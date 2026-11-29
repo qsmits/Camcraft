@@ -104,16 +104,29 @@ pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, widt
 /// box sits in the control column. Returns the box's response (callers
 /// read `.changed()`).
 pub fn check_row(ui: &mut Ui, label: &str, v: &mut bool) -> Response {
+    check_row_with(ui, label, v, |ui, v| ui.checkbox(v, ""))
+}
+
+pub(super) fn check_row_with(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut bool,
+    draw_box: impl FnOnce(&mut Ui, &mut bool) -> Response,
+) -> Response {
     ui.horizontal(|ui| {
-        // The caption toggles too, as a checkbox's own text would.
         let lab = label_cell(ui, label);
         remember(ui, &lab);
         let hit = ui.interact(lab.rect, lab.id.with("toggle"), egui::Sense::click());
-        let mut r = ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.checkbox(v, "")).inner.labelled_by(lab.id);
-        // The blank checkbox's empty name must not hide its associated caption.
-        r.ctx.accesskit_node_builder(r.id, |node| node.clear_label());
-        if hit.clicked() {
+        let caption_clicked = hit.enabled() && hit.clicked();
+        // Set the value before drawing so paint and AccessKit agree this frame.
+        if caption_clicked {
             *v = !*v;
+        }
+        let mut r = ui
+            .with_layout(Layout::right_to_left(Align::Center), |ui| draw_box(ui, v))
+            .inner
+            .labelled_by(lab.id);
+        if caption_clicked {
             r.mark_changed();
         }
         r

@@ -19,6 +19,10 @@ camcraft-gpu = { workspace = true }
 # #4394: the design system (theme tokens, theme files, contrast checks);
 # egui + serde_json only. docs/decisions/4394-ui-kit-crate.md.
 camcraft-ui-kit = { workspace = true }
+# LOCAL ONLY (#4601): the Contour pilot needs the pinned sibling checkout.
+# The full kit also owns viewport chrome, so keep it out of camcraft-ui-kit.
+solidcraft-ui-kit = { path = "../../../../../../solidcraft/crates/ui-kit" }
+solidcraft-theme = { path = "../../../../../../solidcraft/crates/theme" }
 flecs_ecs = { workspace = true }
 winit = { workspace = true }
 image = { workspace = true }

@@ -5,12 +5,12 @@
 //! just-tessellated frame a SECOND time into a private texture (egui
 //! draws the same clipped primitives on request; the 3D view is an image
 //! widget, so the re-render reads the textures it already uploaded),
-//! copies the texture to a CPU buffer, and on the map callback answers
-//! with `Event::Screenshot` for every waiting token. The window keeps
+//! copies the texture to a CPU buffer, and after mapping it completes
+//! every waiting screenshot callback on the frame thread. The window keeps
 //! repainting while a shot is outstanding; nothing blocks a frame.
 //!
 //! Provenance: our own code, specced from egui's public capture API
-//! (`ViewportCommand`/`Event` in egui's docs) and wgpu's documented
+//! (`ViewportCommand`/`ScreenshotCallback` in egui's docs) and wgpu's documented
 //! copy-and-map flow with `COPY_BYTES_PER_ROW_ALIGNMENT`. egui-wgpu's
 //! optional capture feature was read and dropped: its read-back refuses
 //! the sRGB surface format this shell configures, and it would drag a
@@ -23,7 +23,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use egui::{Color32, ColorImage, UserData};
+use egui::{Color32, ColorImage, ScreenshotCallback};
 use egui_wgpu::wgpu;
 
 use crate::state::State;
@@ -36,11 +36,17 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(8);
 /// Bytes in one pixel of every format this module reads back.
 const BYTES_PER_PIXEL: u32 = 4;
 
+#[derive(Clone)]
+pub(super) struct Request {
+    pub(super) callback: ScreenshotCallback,
+    pub(super) for_report: bool,
+}
+
 /// The channel message from the map callback (any thread) to the frame
-/// loop: the picture, and the tokens that were waiting when it began.
+/// loop: the picture, and the requests that were waiting when it began.
 struct ShotDone {
     image: Option<Arc<ColorImage>>,
-    tokens: Vec<UserData>,
+    requests: Vec<Request>,
     in_flight: Arc<AtomicBool>,
 }
 
@@ -48,11 +54,11 @@ struct ShotDone {
 fn complete(
     tx: &Sender<ShotDone>,
     in_flight: &Arc<AtomicBool>,
-    tokens: Vec<UserData>,
+    requests: Vec<Request>,
     image: Option<Arc<ColorImage>>,
 ) {
     // Send failures too. A receiver dropped during shutdown owns no picture.
-    let _ = tx.send(ShotDone { image, tokens, in_flight: Arc::clone(in_flight) });
+    let _ = tx.send(ShotDone { image, requests, in_flight: Arc::clone(in_flight) });
     in_flight.store(false, Ordering::Release);
 }
 
@@ -74,7 +80,7 @@ fn swizzle_for(format: wgpu::TextureFormat) -> Option<[usize; 4]> {
 
 /// A capture in flight between `begin` and its map callback: the private
 /// texture to render into, the staging buffer to copy it to, and the
-/// tokens this shot answers. The frame loop encodes the second egui pass
+/// requests this shot answers. The frame loop encodes the second egui pass
 /// and `encode_copy` on it, then hands it to `finish` after the submit.
 pub(super) struct Shot {
     tex: wgpu::Texture,
@@ -83,7 +89,7 @@ pub(super) struct Shot {
     size: [u32; 2],
     padded: u32,
     swizzle: [usize; 4],
-    tokens: Vec<UserData>,
+    requests: Vec<Request>,
     tx: Sender<ShotDone>,
     in_flight: Arc<AtomicBool>,
 }
@@ -127,7 +133,7 @@ impl Shot {
             size,
             padded,
             swizzle,
-            tokens,
+            requests,
             tx,
             in_flight,
             ..
@@ -181,13 +187,13 @@ impl Shot {
             if image.is_none() {
                 diag_warn!("report capture (#2745): picture was not read; the text report is complete");
             }
-            complete(&tx, &in_flight, tokens, image);
+            complete(&tx, &in_flight, requests, image);
         });
     }
 }
 
 /// The per-Shell capture state: the private texture (kept and reused
-/// while the size holds), the waiting tokens, and the completion channel.
+/// while the size holds), the waiting requests, and the completion channel.
 /// Main-thread data only - the wgpu objects are `Arc`-backed handles,
 /// and the callback crossing threads touches only the channel and the
 /// `in_flight` flag.
@@ -195,7 +201,7 @@ pub(super) struct Capture {
     tex: Option<wgpu::Texture>,
     view: Option<wgpu::TextureView>,
     size: [u32; 2],
-    waiting: Vec<(UserData, Instant)>,
+    waiting: Vec<(Request, Instant)>,
     in_flight: Arc<AtomicBool>,
     shot_since: Option<Instant>,
     tx: Sender<ShotDone>,
@@ -218,10 +224,10 @@ impl Capture {
         }
     }
 
-    /// The frame loop records one requested token here. A request that
+    /// The frame loop records one request here. A request that
     /// arrives while a shot is in flight rides the next one.
-    pub(super) fn want(&mut self, token: UserData, now: Instant) {
-        self.waiting.push((token, now));
+    pub(super) fn want(&mut self, request: Request, now: Instant) {
+        self.waiting.push((request, now));
     }
 
     /// True while any request is waiting or in flight: the frame loop
@@ -266,7 +272,7 @@ impl Capture {
     /// on first use, remade when the window resizes - never while a shot
     /// is in flight, `due` has that gated) and a staging buffer aligned
     /// to `COPY_BYTES_PER_ROW_ALIGNMENT`. An unreadable surface format is
-    /// a logged refusal that drops the waiting tokens: the Prime
+    /// a logged refusal that drops the waiting requests: the Prime
     /// Directive refuses visibly.
     pub(super) fn begin(
         &mut self,
@@ -308,7 +314,7 @@ impl Capture {
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let tokens = self.waiting.drain(..).map(|(token, _)| token).collect();
+        let requests = self.waiting.drain(..).map(|(request, _)| request).collect();
         // Each shot owns its flag. A callback after a timeout must not
         // release a newer shot or deliver its obsolete result.
         self.in_flight = Arc::new(AtomicBool::new(true));
@@ -320,36 +326,27 @@ impl Capture {
             size,
             padded,
             swizzle,
-            tokens,
+            requests,
             tx: self.tx.clone(),
             in_flight: Arc::clone(&self.in_flight),
         })
     }
 
-    /// Drain finished pictures into egui events for the next `ctx.run`.
-    /// The token travels back untouched, so each door answers only its
-    /// own request; `report::window` is the only door on the native
-    /// shell's root viewport today (#1696).
-    pub(super) fn drain_events(&mut self, state: &mut State) -> Vec<egui::Event> {
-        let mut out = Vec::new();
+    /// Deliver each finished picture to its own callback before drawing.
+    pub(super) fn drain(&mut self, state: &mut State) {
         while let Ok(done) = self.rx.try_recv() {
             if self.shot_since.is_none() || !Arc::ptr_eq(&done.in_flight, &self.in_flight) {
                 continue; // A timed-out shot cannot answer a fresh request.
             }
             self.shot_since = None;
-            for token in done.tokens {
+            for request in done.requests {
                 if let Some(image) = &done.image {
-                    out.push(egui::Event::Screenshot {
-                        viewport_id: egui::ViewportId::ROOT,
-                        user_data: token,
-                        image: Arc::clone(image),
-                    });
-                } else {
-                    super::super::report::capture_failed(state, &token);
+                    request.callback.complete(Arc::clone(image));
+                } else if request.for_report {
+                    super::super::report::capture_failed(state);
                 }
             }
         }
-        out
     }
 
     /// Nudge the map callbacks. Non-blocking: `Poll` only looks at what

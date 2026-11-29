@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use camcraft_app::post::options::{DeclaredOption, OptionKind, OptionValue};
 use camcraft_app::{posting, setup_post_options};
-use egui::{ComboBox, DragValue, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, DragValue, Role, TextEdit, Ui, WidgetInfo};
 
 use super::fields;
 use super::layout::{check_row, group, hint, prop_row_hint};
@@ -60,7 +60,7 @@ fn draw_option_row(
             let mut b = matches!(*val, OptionValue::Bool(true));
             let r = check_row(ui, &opt.title, &mut b);
             r.widget_info(|| {
-                WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), b, &opt.title)
+                WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), b, &opt.title)
             });
             if !opt.description.is_empty() {
                 hint(ui, &opt.description);

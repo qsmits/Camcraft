@@ -64,7 +64,6 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
     let sections = [rect(&h, "Origin and orientation"), rect(&h, "Quarter turns"), rect(&h, "Turn X+")];
     assert!(sections[0].max.y < sections[1].min.y && sections[1].max.y < sections[2].min.y, "{sections:?}");
 
-    let spins: Vec<Rect> = h.query_all_by(|n| n.role() == Role::SpinButton).map(|n| n.rect()).collect();
     let mut column: Vec<f32> = Vec::new();
     for label in [
         "X origin",
@@ -74,11 +73,12 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
         "Tilt about Y (pitch)",
         "Turn about Z (yaw)",
     ] {
-        let l = rect(&h, label);
-        let field = spins
-            .iter()
-            .find(|s| (s.center().y - l.center().y).abs() <= l.height() * 0.5 + 1.0 && s.min.x > l.max.x)
-            .unwrap_or_else(|| panic!("the {label} field is not on its label's row ({l:?} vs {spins:?})"));
+        let l = h.get_by_role_and_label(Role::Label, label).rect();
+        let field = h.get_by_role_and_label(Role::SpinButton, label).rect();
+        assert!(
+            (field.center().y - l.center().y).abs() <= l.height() * 0.5 + 1.0 && field.min.x > l.max.x,
+            "the {label} field is not on its label's row ({l:?} vs {field:?})"
+        );
         column.push(field.min.x);
     }
     assert!(column.iter().all(|x| (x - column[0]).abs() < 0.5), "the fields share one column: {column:?}");
@@ -244,11 +244,10 @@ fn quarter_turns_follow_each_oblique_setup_axis_in_both_directions() {
 }
 
 fn spin_live(h: &Harness<'static, State>, label: &str) -> bool {
-    let l = rect(h, label);
-    let spin = h
-        .get_all_by_role(Role::SpinButton)
-        .find(|s| (s.rect().center().y - l.center().y).abs() < 4.0 && s.rect().min.x > l.max.x)
-        .unwrap_or_else(|| panic!("spin button for {label}"));
+    let l = h.get_by_role_and_label(Role::Label, label).rect();
+    let spin = h.get_by_role_and_label(Role::SpinButton, label);
+    let r = spin.rect();
+    assert!((r.center().y - l.center().y).abs() < 4.0 && r.min.x > l.max.x, "spin button for {label}");
     !spin.accesskit_node().is_disabled()
 }
 

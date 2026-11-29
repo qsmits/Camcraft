@@ -14,7 +14,10 @@
 //! picture is not what a triage needs). Their code was not read; the
 //! mechanism is egui's public API. No vendor material consulted.
 
-use egui::{Button, Context, Id, Image, Response, TextEdit, Ui, Vec2, Window};
+use std::sync::Arc;
+
+use egui::mutex::Mutex;
+use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2, Window};
 
 use super::icons::{Icon, IconSet};
 use crate::state::State;
@@ -23,24 +26,39 @@ use crate::state::State;
 /// template, not on an issue form.
 const ISSUE_NEW_URL: &str = "https://github.com/NeoTech/Camcraft/issues/new";
 
-/// The one token this window answers. The shell replies to every
-/// screenshot request with it; a reply carrying any other token belongs
-/// to another door and stays unread here. `UserData` compares by Arc
-/// identity, so cloning keeps the match. The payload is deliberately not
-/// a zero-sized type: Rust never allocates for those, so every
-/// `UserData::new(())` shares one dangling pointer and would compare
-/// equal to every other - a `()` token answers foreign requests too.
-pub(crate) fn shot_token() -> &'static egui::UserData {
-    static TOKEN: std::sync::OnceLock<egui::UserData> = std::sync::OnceLock::new();
-    TOKEN.get_or_init(|| egui::UserData::new("camcraft-report-shot"))
+type ShotMailbox = Arc<Mutex<Option<Arc<ColorImage>>>>;
+
+fn shot_key() -> Id {
+    Id::new("camcraft-report-shot")
 }
 
-/// A failed native read-back answers only this door, even if it closed.
-/// The browser already has the complete text; never issue CopyImage here.
-pub(crate) fn capture_failed(state: &mut State, token: &egui::UserData) {
-    if token == shot_token() {
-        state.status = "Screenshot: picture was not copied - the text report is complete".to_owned();
-    }
+/// The callback owns only the mailbox, so it can also answer after the
+/// dialog closes without holding the context alive.
+pub(super) fn screenshot_callback(ctx: &Context) -> ScreenshotCallback {
+    ctx.data_mut(|data| {
+        let mailbox = Arc::clone(data.get_temp_mut_or_default::<ShotMailbox>(shot_key()));
+        let callback = ScreenshotCallback::new(move |image| {
+            // Like the old event reader, use the first report picture in a frame.
+            mailbox.lock().get_or_insert(image);
+        });
+        data.get_temp_mut_or_default::<Vec<ScreenshotCallback>>(shot_key())
+            .push(callback.clone());
+        callback
+    })
+}
+
+/// A screenshot callback carries only success. The native shell takes these
+/// identities with the frame output to distinguish report failures.
+#[cfg(any(test, not(target_arch = "wasm32")))]
+pub(super) fn take_screenshot_callbacks(ctx: &Context) -> Vec<ScreenshotCallback> {
+    ctx.data_mut(|data| data.remove_temp::<Vec<ScreenshotCallback>>(shot_key()))
+        .unwrap_or_default()
+}
+
+/// A failed report read-back still answers the door if it closed.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn capture_failed(state: &mut State) {
+    state.status = "Screenshot: picture was not copied - the text report is complete".to_owned();
 }
 
 /// What the user files: a defect, or an enhancement. The two GitHub
@@ -125,21 +143,16 @@ pub(crate) fn request_screenshot(ctx: &Context) {
         let _ = ctx;
         return;
     }
-    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(shot_token().clone()));
+    ctx.send_viewport_cmd_to(
+        egui::ViewportId::ROOT,
+        egui::ViewportCommand::Screenshot(screenshot_callback(ctx)),
+    );
 }
 
 /// A picture that answers our request, if one arrived this frame.
-fn taken_shot(ctx: &Context) -> Option<std::sync::Arc<egui::ColorImage>> {
-    ctx.input(|i| {
-        i.events.iter().find_map(|event| match event {
-            egui::Event::Screenshot { viewport_id, user_data, image }
-                if *viewport_id == egui::ViewportId::ROOT && user_data == shot_token() =>
-            {
-                Some(image.clone())
-            }
-            _ => None,
-        })
-    })
+fn taken_shot(ctx: &Context) -> Option<Arc<ColorImage>> {
+    let mailbox = ctx.data(|data| data.get_temp::<ShotMailbox>(shot_key()))?;
+    mailbox.lock().take()
 }
 
 /// The status strip's door: the glyph when the icon set is up, the words
@@ -154,7 +167,7 @@ pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
         }
         None => ui.small_button("Report an issue"),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Report an issue"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Report an issue"));
     resp
 }
 
@@ -228,18 +241,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_shot_token_matches_only_itself() {
-        // The token identity the Event::Screenshot reply is checked with:
-        // a clone matches, a fresh request never matches another token.
-        // The full round trip (request, shell answer, clipboard) rides
-        // report_tests: the shell-side half needs a real GPU.
-        let token = shot_token();
-        assert_eq!(*token, token.clone());
-        let other = egui::UserData::new("some-other-door");
-        assert_ne!(*token, other);
-        // The law the payload choice protects: two tokens of the same
-        // non-zero payload are still two different tokens.
-        let third = egui::UserData::new("some-other-door");
-        assert_ne!(other, third);
+    fn the_screenshot_callback_matches_only_itself() {
+        let ctx = Context::default();
+        let first = screenshot_callback(&ctx);
+        let second = screenshot_callback(&ctx);
+        assert_eq!(first, first.clone());
+        assert_ne!(first, second);
+        assert_eq!(take_screenshot_callbacks(&ctx), [first, second]);
+        assert!(take_screenshot_callbacks(&ctx).is_empty());
     }
 }

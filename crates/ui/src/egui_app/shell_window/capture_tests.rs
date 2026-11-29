@@ -20,6 +20,14 @@ fn harness() -> Harness<'static, State> {
     )
 }
 
+fn report_request(ctx: &egui::Context) -> Request {
+    let callback = report::screenshot_callback(ctx);
+    Request {
+        for_report: report::take_screenshot_callbacks(ctx).contains(&callback),
+        callback,
+    }
+}
+
 #[test]
 fn failed_readback_reaches_visible_status_without_copying_an_image() {
     let mut h = harness();
@@ -31,12 +39,11 @@ fn failed_readback_reaches_visible_status_without_copying_an_image() {
     complete(
         &capture.tx,
         &capture.in_flight,
-        vec![report::shot_token().clone()],
+        vec![report_request(&h.ctx)],
         None,
     );
     assert!(capture.busy(), "a queued failure still needs a frame");
-    let events = capture.drain_events(h.state_mut());
-    h.input_mut().events.extend(events);
+    capture.drain(h.state_mut());
     h.step();
     assert_eq!(
         h.state().status,
@@ -57,8 +64,9 @@ fn cancelled_map_uses_the_real_callback_failure_path() {
     let Some(gpu) = crate::headless_gpu::test_gpu("report capture cancellation").expect("GPU policy") else {
         return;
     };
+    let mut h = harness();
     let mut capture = Capture::new();
-    capture.want(report::shot_token().clone(), Instant::now());
+    capture.want(report_request(&h.ctx), Instant::now());
     let shot = capture
         .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)
         .expect("shot");
@@ -68,10 +76,8 @@ fn cancelled_map_uses_the_real_callback_failure_path() {
     // device loss and requires no permanent fault-injection option.
     buffer.unmap();
     capture.pump(&gpu.device);
-    let mut h = harness();
     h.state_mut().status = "copying the whole window".to_owned();
-    let events = capture.drain_events(h.state_mut());
-    h.input_mut().events.extend(events);
+    capture.drain(h.state_mut());
     h.step();
     assert_eq!(
         h.state().status,
@@ -85,18 +91,23 @@ fn foreign_failure_preserves_status_and_closed_report_still_gets_its_failure() {
     let mut h = harness();
     assert!(!h.state().report_open);
     let mut capture = Capture::new();
-    for (token, expected) in [
-        (UserData::new("another door"), "keep me"),
+    for (request, expected) in [
         (
-            report::shot_token().clone(),
+            Request {
+                callback: ScreenshotCallback::new(|_| panic!("failure must not carry an image")),
+                for_report: false,
+            },
+            "keep me",
+        ),
+        (
+            report_request(&h.ctx),
             "Screenshot: picture was not copied - the text report is complete",
         ),
     ] {
         h.state_mut().status = "keep me".to_owned();
         capture.shot_since = Some(Instant::now());
-        complete(&capture.tx, &capture.in_flight, vec![token], None);
-        let events = capture.drain_events(h.state_mut());
-        assert!(events.is_empty(), "failure never carries an image");
+        complete(&capture.tx, &capture.in_flight, vec![request], None);
+        capture.drain(h.state_mut());
         h.step();
         assert_eq!(h.state().status, expected);
         h.get_by_label(expected);
@@ -105,21 +116,29 @@ fn foreign_failure_preserves_status_and_closed_report_still_gets_its_failure() {
 }
 
 #[test]
-fn success_answers_all_tokens_and_a_waiting_request_recovers_after_failure() {
+fn success_answers_all_callbacks_and_a_waiting_request_recovers_after_failure() {
     let Some(gpu) = crate::headless_gpu::test_gpu("report capture recovery").expect("GPU policy") else {
         return;
     };
+    let mut h = harness();
     let mut capture = Capture::new();
-    capture.want(report::shot_token().clone(), Instant::now());
+    capture.want(report_request(&h.ctx), Instant::now());
     let failed = capture
         .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)
         .expect("shot");
-    let other = UserData::new("another door");
-    capture.want(other.clone(), Instant::now());
-    capture.want(report::shot_token().clone(), Instant::now());
-    complete(&failed.tx, &failed.in_flight, failed.tokens, None);
-    let mut h = harness();
-    assert!(capture.drain_events(h.state_mut()).is_empty());
+    let other_image = Arc::new(egui::mutex::Mutex::new(None));
+    let other_mailbox = Arc::clone(&other_image);
+    capture.want(
+        Request {
+            callback: ScreenshotCallback::new(move |image| *other_mailbox.lock() = Some(image)),
+            for_report: false,
+        },
+        Instant::now(),
+    );
+    capture.want(report_request(&h.ctx), Instant::now());
+    complete(&failed.tx, &failed.in_flight, failed.requests, None);
+    capture.drain(h.state_mut());
+    assert!(other_image.lock().is_none(), "the waiting request has not been answered");
     assert!(capture.busy(), "later requests survive the failed shot");
     assert!(capture.due(h.state_mut(), Instant::now()));
     let shot = capture
@@ -130,11 +149,12 @@ fn success_answers_all_tokens_and_a_waiting_request_recovers_after_failure() {
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("map callback");
     assert!(capture.busy(), "a completed image still needs a frame");
-    let events = capture.drain_events(h.state_mut());
-    assert_eq!(events.len(), 2);
-    assert!(matches!(&events[0], egui::Event::Screenshot {user_data, ..} if *user_data == other));
-    assert!(matches!(&events[1], egui::Event::Screenshot {user_data, ..} if user_data == report::shot_token()));
-    h.input_mut().events.extend(events);
+    capture.drain(h.state_mut());
+    assert_eq!(
+        other_image.lock().as_ref().map(|image| image.size),
+        Some([2, 2]),
+        "the other requester got the same capture"
+    );
     h.step();
     assert!(h
         .output()
@@ -157,7 +177,14 @@ fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
     let now = Instant::now();
     let mut capture = Capture::new();
     let mut state = State::new();
-    capture.want(report::shot_token().clone(), now);
+    let ctx = egui::Context::default();
+    capture.want(
+        Request {
+            callback: ScreenshotCallback::new(|_| panic!("an expired request must not be answered")),
+            for_report: true,
+        },
+        now,
+    );
     let old = capture
         .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)
         .expect("old shot");
@@ -165,21 +192,21 @@ fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
     assert!(!capture.due(&mut state, later));
     assert!(!capture.busy());
     for image in [None, Some(Arc::new(ColorImage::filled([1, 1], Color32::RED)))] {
-        capture.want(report::shot_token().clone(), later);
+        capture.want(report_request(&ctx), later);
         let fresh = capture
             .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)
             .expect("fresh shot");
         state.status = "fresh request".to_owned();
-        complete(&old.tx, &old.in_flight, old.tokens.clone(), image);
-        assert!(capture.drain_events(&mut state).is_empty());
+        complete(&old.tx, &old.in_flight, old.requests.clone(), image);
+        capture.drain(&mut state);
         assert_eq!(state.status, "fresh request");
         assert!(capture.in_flight.load(Ordering::Acquire));
         assert!(capture.shot_since.is_some());
-        complete(&fresh.tx, &fresh.in_flight, fresh.tokens, None);
-        capture.drain_events(&mut state);
+        complete(&fresh.tx, &fresh.in_flight, fresh.requests, None);
+        capture.drain(&mut state);
         assert!(!capture.busy());
     }
-    capture.want(report::shot_token().clone(), now);
+    capture.want(report_request(&ctx), now);
     assert!(!capture.due(&mut state, later));
     assert!(!capture.busy(), "an unread waiting request also times out");
 }

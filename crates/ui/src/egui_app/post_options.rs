@@ -24,7 +24,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let mut want = now.explain;
     let label = "Explain G-code (add a comment to each block)";
     let response = super::layout::check_row(ui, label, &mut want);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), want, label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
     super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
     super::layout::consequence(ui, "The program gets longer.");
     if want != now.explain {
@@ -57,7 +57,7 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
     };
     let mut pick: Option<ThreadingOutput> = None;
     ui.horizontal(|ui| {
-        ui.label("Threading");
+        let caption = ui.label("Threading");
         egui::ComboBox::from_id_salt("post_threading")
             .selected_text(label(now.threading))
             .show_ui(ui, |ui| {
@@ -68,6 +68,7 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
+            .labelled_by(caption.id)
             .on_hover_text(format!("How a thread posts: one G76 multi-pass cycle the control runs, or every pass as {pass} moves"));
     });
     if let Some(t) = pick {
@@ -129,7 +130,7 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
     };
     let mut pick: Option<EndUnits> = None;
     ui.horizontal(|ui| {
-        ui.label("End in");
+        let caption = ui.label("End in");
         egui::ComboBox::from_id_salt("post_end_units")
             .selected_text(label(now.end_units))
             .show_ui(ui, |ui| {
@@ -140,6 +141,7 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
+            .labelled_by(caption.id)
             .on_hover_text("the unit the control is left in after the program: M30 does not reset the unit word on these controls, so a mm program on an inch-run control leaves the DRO and MDI in mm unless the unit word is written before program end");
     });
     if let Some(u) = pick {
@@ -154,7 +156,7 @@ pub(super) fn between_setups_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut pick: Option<camcraft_app::schema::BetweenSetups> = None;
     ui.horizontal(|ui| {
-        ui.label("Between setups");
+        let caption = ui.label("Between setups");
         egui::ComboBox::from_id_salt("post_between_setups")
             .selected_text(now.between_setups.label())
             .show_ui(ui, |ui| {
@@ -165,6 +167,7 @@ pub(super) fn between_setups_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
+            .labelled_by(caption.id)
             .on_hover_text("where the program moves on to the next setup the part has to be re-clamped: pause there with a comment naming the next setup, stop only with the optional-stop switch on, run straight on (several vises on one table), or write each setup as its own program");
     });
     if let Some(b) = pick {
@@ -178,7 +181,7 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut pick: Option<camcraft_app::schema::WcsRotationOutput> = None;
     ui.horizontal(|ui| {
-        ui.label("WCS rotation");
+        let caption = ui.label("WCS rotation");
         egui::ComboBox::from_id_salt("post_wcs_rotation")
             .selected_text(now.wcs_rotation.label())
             .show_ui(ui, |ui| {
@@ -189,6 +192,7 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
+            .labelled_by(caption.id)
             .on_hover_text(
                 "Bake posts table XY coordinates relative to the work offset origin. Do not enter a rotation on the control. Control posts rotated WCS coordinates with G68/G69 or ROT RPL=/ROT; do not enter an additional rotation on the control.",
             );
