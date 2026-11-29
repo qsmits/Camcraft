@@ -243,22 +243,31 @@ impl WorkMaterial {
     }
 }
 
-/// Feed-per-tooth scale by cutter diameter: the handbook tables' trend
-/// (small cutters take thin chips), as five bands around the 10 mm
-/// reference the table states. Our own factors.
+/// Feed-per-tooth scale by cutter diameter, relative to the 10 mm
+/// reference the table states (#4605). Small cutters take thin chips:
+/// Machinery's Handbook, 31st ed., "Speeds and Feeds for Milling",
+/// Table 15a, gives end-mill feed per tooth that rises with the cutter
+/// diameter without steps. Our own factors: 1.0 from the 10 mm reference
+/// to 12 mm, the former bands' values at 3, 6 and 20 mm (and 1.8 from
+/// 32 mm up), joined by straight lines, and in proportion to the diameter
+/// below 3 mm. The factor is
+/// continuous, monotone, and never above the former bands, which jumped
+/// 2x at 6 mm (a 6.35 mm cutter got the 10 mm chip load). A diameter
+/// that is not positive and finite gives no chip load.
 #[must_use]
 pub fn fz_scale(d: f64) -> f64 {
-    if d <= 3.0 {
-        0.25
-    } else if d <= 6.0 {
-        0.5
-    } else if d <= 12.0 {
-        1.0
-    } else if d <= 20.0 {
-        1.4
-    } else {
-        1.8
+    const KNOTS: [(f64, f64); 7] =
+        [(0.0, 0.0), (3.0, 0.25), (6.0, 0.5), (10.0, 1.0), (12.0, 1.0), (20.0, 1.4), (32.0, 1.8)];
+    if !d.is_finite() || d <= 0.0 {
+        return 0.0;
     }
+    for w in KNOTS.windows(2) {
+        let ((d0, f0), (d1, f1)) = (w[0], w[1]);
+        if d <= d1 {
+            return f0 + (d - d0) / (d1 - d0) * (f1 - f0);
+        }
+    }
+    1.8
 }
 
 /// Spindle speed for a cutting speed: n = Vc*1000/(pi*D), rpm.
