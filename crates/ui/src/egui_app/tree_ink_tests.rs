@@ -56,7 +56,8 @@ fn applied_theme_fills_both_egui_theme_slots() {
         for slot in [egui::Theme::Dark, egui::Theme::Light] {
             let v = &ctx.style_of(slot).visuals;
             assert_eq!(v.panel_fill, t.ink, "{name}: {slot:?} slot's panel is the table's ink");
-            assert_eq!(v.window_fill, t.ink_alt, "{name}: {slot:?} slot's window is the table's");
+            // #655: SolidCraft's model - windows on the panel ground.
+            assert_eq!(v.window_fill, t.ink, "{name}: {slot:?} slot's window is the table's");
             assert_eq!(v.override_text_color, Some(t.text), "{name}: {slot:?} slot's text");
             let (label, _) = row_inks(&t, false, false);
             let r = contrast::ratio(label, v.panel_fill);

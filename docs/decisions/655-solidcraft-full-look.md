@@ -20,8 +20,7 @@ Every caller of the built-in tables (the live table, the theme switcher, the
 theme-file overlays, the painted strips, the tests) gets the SolidCraft look
 from this one place. No page names a SolidCraft colour.
 
-`Tokens::visuals()` follows SolidCraft's skinning model: egui's light or
-dark base by the ground, windows on the panel ground with a 1 px hairline,
+`Tokens::visuals()` follows SolidCraft's skinning model: windows on the panel ground with a 1 px hairline,
 header fills one step up, the same hover fill in both themes, pressed and
 selected fills on `accent_soft`, title bars on the header ground.
 `apply_to` also publishes the theme to the kit (`solidcraft_theme::set_dark`
@@ -29,10 +28,10 @@ and, for a theme file, `set_accent`), so SolidCraft's own controls (the
 checkbox adapter) draw with the palette on screen. The adapter no longer
 copies CamCraft tokens into a scoped SolidCraft palette.
 
-`theme::apply` installs SolidCraft's interface faces through
-`solidcraft_look::fonts::install`: IBM Plex Sans in the kit's four weight
-families, Plex Mono for monospace, egui's faces behind them and Hack last
-for symbols (the U+2192 fix of #4626 stays covered).
+`theme::apply` keeps egui's faces with Hack last (the U+2192 fix of #4626)
+and binds the kit's weight families (`type_face::with_weight_families`), the
+kit's host contract, so SolidCraft controls draw their medium, semibold and
+bold text.
 
 **Mapping (SolidCraft -> CamCraft).**
 
@@ -41,7 +40,8 @@ for symbols (the U+2192 fix of #4626 stays covered).
 | `ink` | `panel` |
 | `ink_alt` (strips, headers, window title) | `panel_header` |
 | `well` | `field` |
-| `text`, `text_dim` | `text`, `text_dim` |
+| `text` | `text` |
+| `text_dim` | `text_dim`, 3 % (dark) or 12 % (light) toward `text`: CamCraft's contrast law needs 4.5:1 on the header ground, where SolidCraft's dim ink reads 4.49:1 (dark) and 4.0:1 (light) |
 | `text_faint` | `text_dim` moved 31 % toward `panel` (SolidCraft has no third step) |
 | `border` | `border` |
 | `accent`, `selection_stroke` | `accent` |
@@ -74,12 +74,18 @@ built-in tables.
   (#506) and lets the document pick the theme. `visuals()` restates the
   model over CamCraft's names instead, so the painted path and the widget
   path read one table.
-- `solidcraft_look::install` (icons, glyphs, built-in themes): CamCraft keeps
-  its own icons (#661). Only the font definitions are used.
+- `solidcraft_look` (icons, glyphs, built-in themes, IBM Plex): CamCraft
+  keeps its own icons (#661). The Plex faces were tried in this trial
+  (`solidcraft_look::fonts::install`). Plex has a taller line than egui's
+  default face, and at 1280x720 the property pages no longer fit: the
+  Model and Stock pages put Apply under the leaf, the machine page footer
+  covers "Load other", the Setup post page's "Load post (.cps)" is wider
+  than the leaf, and two pages scroll for 10 frames. Plex waits for a
+  design decision on the type scale (smaller body size, or a denser
+  layout). Until then no Plex font file is linked.
 - The kit number field: it rewrites an untouched value on focus loss
   (#4603). CamCraft's native numeric fields stay.
 
 **Cost to change later.** Remove the skin: point `DARK`/`LIGHT` back at
-the classic tables, drop the `solidcraft-theme` dependency of the kit and
-the `solidcraft-look` line of `crates/ui`, and restore the old font setup in
-`theme::apply`.
+the classic tables, drop the `solidcraft-theme` dependency of the kit, and
+the weight-family binding in `theme::apply`.

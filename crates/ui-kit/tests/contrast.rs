@@ -49,7 +49,8 @@ fn the_follow_law_round_trips_and_translates() {
     // stays a lift. The number is the law's - pinned.
     let rust = Color32::from_rgb(0xC0, 0x50, 0x4D);
     let hover = contrast::follow(rust, &Tokens::DARK, Tokens::DARK.accent_hover);
-    assert_eq!(hover, Color32::from_rgb(0xC5, 0x71, 0x82));
+    // #655: the dark base is SolidCraft's palette, so its hover step is.
+    assert_eq!(hover, Color32::from_rgb(0xCB, 0x74, 0x59));
     assert!(contrast::luma(hover) > contrast::luma(rust), "hover lifts");
 }
 

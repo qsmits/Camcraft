@@ -26,8 +26,6 @@ camcraft-ui-kit = { workspace = true }
 # viewport chrome, so keep it out of camcraft-ui-kit.
 solidcraft-ui-kit = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
 solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
-# The interface faces only (IBM Plex, OFL 1.1; decision 655-solidcraft-full-look).
-solidcraft-look = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
 flecs_ecs = { workspace = true }
 winit = { workspace = true }
 image = { workspace = true }

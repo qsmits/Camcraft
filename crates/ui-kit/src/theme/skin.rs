@@ -36,7 +36,10 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.ink_alt = sc.panel_header;
     t.well = sc.field;
     t.text = sc.text;
-    t.text_dim = sc.text_dim;
+    // CamCraft's contrast law (`contrast::readable`) needs the dim ink at
+    // 4.5:1 on the header ground too. SolidCraft's reads 4.5 (dark) and
+    // 4.0 (light) there, so it moves a few steps toward the body text.
+    t.text_dim = mix(sc.text_dim, sc.text, if dark { 8 } else { 32 });
     // SolidCraft has no third text step: the faint ink sits between the
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
@@ -70,6 +73,28 @@ impl Tokens {
     #[must_use]
     pub fn is_built_in(&self) -> bool {
         *self == Tokens::DARK || *self == Tokens::LIGHT
+    }
+}
+
+/// The application bar's inks (SolidCraft's dark top bar, in both themes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AppBar {
+    pub fill: Color32,
+    pub text: Color32,
+    pub hover: Color32,
+    pub open: Color32,
+}
+
+/// The menu bar's inks for table `t`: SolidCraft's app bar for the two
+/// built-in tables; a theme file keeps the strip ground and its own text,
+/// as before the skin (the file format has no app bar keys).
+#[must_use]
+pub fn app_bar(t: &Tokens) -> AppBar {
+    if t.is_built_in() {
+        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+        AppBar { fill: sc.app_bar, text: sc.app_bar_text, hover: sc.app_bar_hover, open: sc.app_bar_tab_active }
+    } else {
+        AppBar { fill: t.strip_fill(), text: t.text, hover: t.field_hover, open: t.field_active }
     }
 }
 
@@ -109,6 +134,20 @@ mod tests {
             assert_eq!(t.control_height, c.control_height);
             assert_eq!(t.row_height, c.row_height);
             assert_eq!(t.item_spacing_y, c.item_spacing_y);
+        }
+    }
+
+    #[test]
+    fn the_app_bar_is_solidcraft_s_on_the_built_ins_only() {
+        assert_eq!(app_bar(&Tokens::DARK).fill, Sc::dark().app_bar);
+        assert_eq!(app_bar(&Tokens::LIGHT).fill, Sc::light().app_bar);
+        let mut file = Tokens::LIGHT;
+        file.ink_alt = Color32::from_rgb(240, 240, 240);
+        assert_eq!(app_bar(&file).fill, file.ink_alt);
+        // Its text reads on its fill in both themes.
+        for t in [Tokens::DARK, Tokens::LIGHT] {
+            let bar = app_bar(&t);
+            assert!(crate::contrast::ratio(bar.text, bar.fill) >= 4.5);
         }
     }
 

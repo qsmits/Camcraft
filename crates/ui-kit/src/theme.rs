@@ -28,7 +28,7 @@ mod dropdown;
 mod legal;
 mod skin;
 mod tables;
-pub use skin::{from_solidcraft, publish};
+pub use skin::{AppBar, app_bar, from_solidcraft, publish};
 pub use dropdown::DropGeom;
 
 /// One theme's whole truth: colours, then geometry.
@@ -246,7 +246,7 @@ impl Tokens {
         // error, not default-egui grey. (Geometry routes through
         // `style()`; the const guard below covers those names.)
         let Tokens {
-            ink, ink_alt, well, text, text_dim, text_faint, border, accent,
+            ink, ink_alt, well, text, text_dim, text_faint, border, accent: _,
             accent_hover, field_bg, field_hover, field_active, selection_bg,
             selection_stroke, viewport: _, ribbon_ink: _,
             handle_shade: _, handle_text: _, pick_rim: _,
@@ -271,11 +271,9 @@ impl Tokens {
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
             menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
         } = *self;
-        // #655: the SolidCraft skinning model - egui's own base for the
-        // ground, windows on the panel ground with a hairline, header
+        // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
         // fills one step up, hover and pressed fills that keep the ink.
-        let light = contrast::light_ground(ink);
-        let mut v = if light { Visuals::light() } else { Visuals::dark() };
+        let mut v = Visuals::dark();
         v.panel_fill = ink;
         v.window_fill = ink;
         v.window_stroke = Stroke::new(1.0, border);
