@@ -49,3 +49,21 @@ zero and negative values through the existing Apply validation, pointer
 drag and keyboard steps, the named SpinButton, and the focus ring. Verify
 both 1280×720 and 1366×768 layouts, one Apply history entry, and one Undo
 that restores the original bits.
+
+### Focus-loss rounding fixed in the pinned egui (2026-11-29)
+
+The blocker above is fixed on the fork branch
+`qsmits/solidcraft` `camcraft/number-field-focus-loss`, which this branch
+now pins. The vendored egui `DragValue` keeps the text it rendered when the
+editing began. A field that is left without typing (Tab, Enter, Escape, a
+click elsewhere) keeps its value bit for bit and reports no change.
+
+Our native unit-lens fields are the same `DragValue`, so they get the fix
+too. `untouched_contour_plunge_feed_keeps_its_bits_{metric,imperial}` and
+`untouched_contour_stock_to_leave_keeps_its_bits_{metric,imperial}` pin it.
+
+Chosen: keep the native Plunge feed field for now. Reason: the swap to the
+kit control is now a look-and-layout change, not a correctness fix. It
+still needs the layout checks above (1280×720, 1366×768, focus ring, named
+SpinButton). The kit field also sets its own accessible label from the kit
+layout. Dropped: a swap in this commit.
