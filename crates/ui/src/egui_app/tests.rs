@@ -163,6 +163,8 @@ mod tool_library_holder_files;
 mod tool_library_generic_gauge;
 // #3898 (U7 of #3663): My library, the component editor and the stack.
 mod tool_library_components;
+// #4339: the "Convert to components" preview.
+mod tool_library_convert;
 mod tool_library_stack;
 mod tool_library_turning_stack;
 mod tool_library_mockup;
@@ -177,6 +179,8 @@ mod ribbon_cell_fill;
 mod theme_op_tabs_tree;
 mod theme_tree_hits;
 mod waterjet_recipe;
+// #4081: the Laser Profile on the ribbon and its page.
+mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
@@ -3000,6 +3004,8 @@ fn tips_match_the_imgui_table() {
             == camcraft_app::operation::Family::Sinker;
         let is_waterjet = camcraft_app::operation::KindInfo::ALL[i].family()
             == camcraft_app::operation::Family::Waterjet;
+        let is_laser = camcraft_app::operation::KindInfo::ALL[i].family()
+            == camcraft_app::operation::Family::Laser;
         let want = if is_turn {
             "The document's machine is a mill - turning operations do not drive it; mount a lathe or a mill-turn (Setup > Machine)".to_owned()
         } else if is_wire {
@@ -3014,6 +3020,9 @@ fn tips_match_the_imgui_table() {
         } else if is_waterjet {
             // #1883: nor the jet's.
             "The document's machine is a mill - waterjet operations do not drive it; mount a waterjet (Setup > Machine)".to_owned()
+        } else if is_laser {
+            // #4081: nor the beam's.
+            "The document's machine is a mill - laser cutting operations do not drive it; mount a laser cutter (Setup > Machine)".to_owned()
         } else if let Some(reason) = tool_law {
             // M10.1 B: the demo's one flat end mill cannot cut every
             // mill kind - those cells say which tool kind is missing.

@@ -118,6 +118,7 @@ mod component_tools;
 mod holder_shape_tools;
 // #4389: holder files.
 mod holder_file_tools;
+mod convert_tools;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.

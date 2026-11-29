@@ -42,6 +42,9 @@ mod hobby_routers;
 // #4081: the laser machine kind and the laser head at the app doors.
 #[path = "machine/laser_kind.rs"]
 mod laser_kind;
+// #4081: the Laser Profile operation.
+#[path = "machine/laser_profile.rs"]
+mod laser_profile;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
