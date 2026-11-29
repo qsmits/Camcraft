@@ -106,7 +106,9 @@ fn a_recent_project_over_unsaved_changes_takes_opens_prompt() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Open").click();
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "other.camproj").click();
-    h.run_steps(2);
+    // egui 0.37 needs more than two frames before the new modal is in the
+    // AccessKit tree: let the frames settle, as the unsaved.rs tests do.
+    h.run();
     assert!(h.state().state.unsaved_prompt.is_some(), "the open is held for the prompt");
     h.get_by_label("Unsaved changes");
     crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::DontSave);
