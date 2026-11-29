@@ -23,8 +23,11 @@ mod solidcraft;
 pub(crate) mod setups;
 // #2516: Tab, Shift+Tab and Enter over the pane's value fields.
 pub mod field_ring;
+// #1122: the page status banner and the action bar (split from `form`).
+mod status;
 pub(crate) use controls::*;
 pub(crate) use form::*;
+pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use scroll_gutter::keep_scroll_gutter;
 pub(crate) use solidcraft::solidcraft_check_row;
@@ -32,6 +35,8 @@ pub(crate) use solidcraft::solidcraft_check_row;
 mod banner_tests;
 #[cfg(test)]
 mod form_seam_tests;
+#[cfg(test)]
+mod form_seam_ops_tests;
 
 use egui::{Rect, Sense, Ui, Vec2};
 use egui_dock::{DockState, Node, NodePath, Split, SurfaceIndex};
