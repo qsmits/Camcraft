@@ -137,7 +137,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             });
         }
         ui.add_space(pal.item_spacing_y * 2.0);
-        let inks = BarInks { accent: pal.accent, on_accent: super::theme::on_accent(pal), danger: pal.text };
+        let inks = BarInks { danger: pal.text };
         let bar = [
             Action { label: OPEN, kind: ActionKind::Primary, enabled: true, hint: Some("Choose a project file"), why_not: None },
             Action { label: NEW, kind: ActionKind::Secondary, enabled: true, hint: Some("Start an empty project"), why_not: None },

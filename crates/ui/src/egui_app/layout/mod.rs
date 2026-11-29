@@ -30,7 +30,7 @@ pub(crate) use form::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
 pub(crate) use scroll_gutter::keep_scroll_gutter;
-pub(crate) use solidcraft::solidcraft_check_row;
+pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_dropdown, kit_number, solidcraft_check_row};
 #[cfg(test)]
 mod banner_tests;
 #[cfg(test)]

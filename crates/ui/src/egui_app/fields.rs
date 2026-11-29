@@ -118,10 +118,8 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         .with_main_align(egui::Align::Min)
         .with_cross_align(egui::Align::Min);
     if u == Unit::Millimeters {
-        ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            ui.add(DragValue::new(v).speed(0.1).suffix(suffix))
-        })
-        .inner
+        // #655: the SolidCraft kit's number field.
+        super::layout::kit_number(ui, v, 0.1, suffix, width)
     } else {
         let mut d = units::to_display(*v, u);
         let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
@@ -133,6 +131,7 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
             )
         })
         .inner;
+        super::layout::kit_bevel(ui, &resp);
         if resp.changed() {
             *v = units::from_display(d, u);
         }
@@ -152,8 +151,7 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
-    let h = ui.spacing().interact_size.y;
-    let r = ui.add_sized([CTRL_W, h], DragValue::new(v).speed(0.1));
+    let r = super::layout::kit_number(ui, v, 0.1, "", CTRL_W);
     super::layout::name_by_row(ui, ring(ui, r))
 }
 
@@ -257,24 +255,21 @@ pub(super) fn orientation_editor(ui: &mut Ui, u: Unit, tilt: &mut Option<Tilt>) 
 
 /// Combo over `&[&str]` with a usize model (imgui's combo idiom).
 pub(crate) fn combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str]) -> egui::Response {
-    let cur = names.get((*idx).min(names.len().saturating_sub(1))).copied().unwrap_or("");
-    let r = ComboBox::from_id_salt(id).width(CTRL_W).selected_text(cur).show_ui(ui, |ui| {
-        for (i, n) in names.iter().enumerate() {
-            ui.selectable_value(idx, i, *n);
-        }
-    });
-    super::layout::name_by_row(ui, r.response)
+    // #655: the SolidCraft kit's dropdown. An index past the list shows
+    // the last name, as before; only a pick writes the model.
+    let shown = (*idx).min(names.len().saturating_sub(1));
+    let mut pick = shown;
+    let r = super::layout::kit_dropdown(ui, id, &mut pick, names, CTRL_W);
+    if pick != shown {
+        *idx = pick;
+    }
+    super::layout::name_by_row(ui, r)
 }
 
 /// Same, for owned name lists (tool/source lists built per frame).
 pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) {
-    let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
-    let r = ComboBox::from_id_salt(id).width(CTRL_W).selected_text(cur).show_ui(ui, |ui| {
-        for (i, n) in names.iter().enumerate() {
-            ui.selectable_value(idx, i, n.as_str());
-        }
-    });
-    super::layout::name_by_row(ui, r.response);
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    combo(ui, id, idx, &refs);
 }
 
 /// #1864: Per-chain side and direction overrides for DXF sketch contours.

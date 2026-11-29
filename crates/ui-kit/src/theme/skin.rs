@@ -99,6 +99,24 @@ pub fn on_accent(t: &Tokens) -> Color32 {
     }
 }
 
+/// SolidCraft's window shadow (`shell_shadow`) and menu shadow (its
+/// `Container::menu_frame`) for the two built-in tables; `None` for a theme
+/// file, which keeps egui's own.
+#[must_use]
+pub fn shadows(t: &Tokens) -> Option<(egui::Shadow, egui::Shadow)> {
+    if !t.is_built_in() {
+        return None;
+    }
+    let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+    let menu = egui::Shadow {
+        offset: [0, sc.space_14 as i8],
+        blur: (sc.space_24 + sc.space_12) as u8,
+        spread: 0,
+        color: sc.app_bar.gamma_multiply(0.18),
+    };
+    Some((sc.shell_shadow(), menu))
+}
+
 /// The application bar's inks (SolidCraft's dark top bar, in both themes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AppBar {

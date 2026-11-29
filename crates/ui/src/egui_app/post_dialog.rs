@@ -17,7 +17,6 @@ use super::colorvision::text_inks;
 use super::layout::{Action, ActionKind, BarInks, action_bar};
 use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
 use super::post_script_options;
-use super::theme;
 use crate::state::{CommandKind, State};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,7 +123,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let mut open = true;
     let mut clicked_action: Option<usize> = None;
-    let pal = theme::current();
 
     Window::new("Post")
         .id(egui::Id::unique("post-dialog"))
@@ -133,8 +131,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .show(ctx, |ui| {
             let inks = text_inks(ui, &state.world);
             let bar_inks = BarInks {
-                accent: pal.accent,
-                on_accent: super::theme::on_accent(&pal),
                 danger: inks.error,
             };
             ui.horizontal(|ui| {

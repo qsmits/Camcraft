@@ -277,6 +277,10 @@ impl Tokens {
         v.panel_fill = ink;
         v.window_fill = ink;
         v.window_stroke = Stroke::new(1.0, border);
+        // #655: SolidCraft's window and menu elevation on its own tables.
+        if let Some((window, popup)) = skin::shadows(self) {
+            (v.window_shadow, v.popup_shadow) = (window, popup);
+        }
         v.faint_bg_color = ink_alt;
         v.extreme_bg_color = well;
         v.code_bg_color = well;

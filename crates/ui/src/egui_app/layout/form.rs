@@ -94,6 +94,7 @@ pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
         let mut r = ui.add(TextEdit::singleline(text).id_salt(id_salt).desired_width(width));
+        super::kit_bevel(ui, &r);
         if let Some(l) = row_label_id(ui) {
             r = r.labelled_by(l);
         }
@@ -105,7 +106,7 @@ pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, widt
 /// box sits in the control column. Returns the box's response (callers
 /// read `.changed()`).
 pub fn check_row(ui: &mut Ui, label: &str, v: &mut bool) -> Response {
-    check_row_with(ui, label, v, |ui, v| ui.checkbox(v, ""))
+    super::solidcraft_check_row(ui, label, v)
 }
 
 pub(super) fn check_row_with(
@@ -239,11 +240,8 @@ pub fn group_open<R>(
 /// A number with its unit as a suffix inside the field; returns the
 /// response (`changed()` on an edit).
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
-    let mut dv = DragValue::new(v).speed(speed);
-    if !unit.is_empty() {
-        dv = dv.suffix(format!(" {unit}"));
-    }
-    let r = ui.add_sized(Vec2::new(CTRL_W, ui.spacing().interact_size.y), dv);
+    let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
+    let r = super::kit_number(ui, v, speed, &suffix, CTRL_W);
     name_by_row(ui, r)
 }
 

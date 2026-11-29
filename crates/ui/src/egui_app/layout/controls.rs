@@ -11,29 +11,29 @@ use egui::{Button, DragValue, Label, Response, RichText, Ui, Vec2, WidgetText};
 
 /// A form action button (e.g. "Detect holes").
 pub fn button(ui: &mut Ui, label: impl Into<WidgetText>) -> Response {
-    ui.button(label)
+    super::kit_button(ui, true, false, label)
 }
 
 /// A form action button that is greyed out while `enabled` is false
 /// (e.g. "Add skim" at the skim limit).
 pub fn button_enabled(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>) -> Response {
-    ui.add_enabled(enabled, Button::new(label))
+    super::kit_button(ui, enabled, false, label)
 }
 
 /// A compact inline button that is greyed out while `enabled` is false.
 pub fn small_button_enabled(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>) -> Response {
-    ui.add_enabled(enabled, Button::new(label).small())
+    super::kit_button(ui, enabled, true, label)
 }
 
 /// A check box with its own caption, for a box that is not a property
 /// row (a group header's switch); a row uses `check_row`.
 pub fn checkbox(ui: &mut Ui, v: &mut bool, label: impl Into<WidgetText>) -> Response {
-    ui.checkbox(v, label)
+    super::kit_checkbox(ui, v, label)
 }
 
 /// A compact inline button inside a list or row (e.g. "Remove 1").
 pub fn small_button(ui: &mut Ui, label: impl Into<WidgetText>) -> Response {
-    ui.small_button(label)
+    super::kit_button(ui, true, true, label)
 }
 
 /// One read-only text row in a form list (e.g. a detected hole entry).
@@ -58,12 +58,14 @@ pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
 /// label (#1119).
 pub fn drag_row(ui: &mut Ui, dv: DragValue<'_>) -> Response {
     let r = ui.add(dv);
+    super::kit_bevel(ui, &r);
     seam_field(ui, r)
 }
 
 /// [`drag_row`] at the control column's width (`CTRL_W`).
 pub fn drag_sized_row(ui: &mut Ui, dv: DragValue<'_>) -> Response {
     let r = ui.add_sized(Vec2::new(super::CTRL_W, ui.spacing().interact_size.y), dv);
+    super::kit_bevel(ui, &r);
     seam_field(ui, r)
 }
 
