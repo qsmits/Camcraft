@@ -307,16 +307,21 @@ impl Tokens {
         v.widgets.hovered.fg_stroke = Stroke::new(1.0, contrast::on_fill(hover));
         v.widgets.hovered.corner_radius = r;
         v.widgets.active.bg_fill = field_active;
-        v.widgets.active.weak_bg_fill = accent_hover;
+        // #4655: egui 0.36 reads strong text (`ui.strong`, `.strong()`)
+        // from the pressed ink, so that ink must read on every panel,
+        // not only on the pressed fill. The pressed fill is therefore
+        // the pressed FIELD fill, where the body text reads (10:1 dark,
+        // 13:1 light); the accent stays on its outline. Before, the
+        // fill was the hover accent with black ink: strong text drew
+        // black on the dark panels (1.6:1, #4612, #4537), and button
+        // labels (always `text`, the override) read 2.7:1 when pressed.
+        v.widgets.active.weak_bg_fill = field_active;
         v.widgets.active.bg_stroke = Stroke::new(1.0, accent_hover);
-        // The active (pressed) fill is the HOVER accent, one step
-        // lighter - and there white only reads 3.8:1 on dark's blue.
-        // The derivation picks black (5.5:1): pressed chrome is
-        // momentary, readable chrome is the point. The first tables
-        // hand-typed white here; the arithmetic now overrules the
-        // habit, which is exactly what M6.1 D exists to do.
-        v.widgets.active.fg_stroke = Stroke::new(1.0, contrast::on_fill(accent_hover));
+        v.widgets.active.fg_stroke = Stroke::new(1.0, text);
         v.widgets.active.corner_radius = r;
+        // #4538: the text cursor is the body text ink. egui's dark
+        // default (a pale blue) vanished on the light theme's white field.
+        v.text_cursor.stroke = Stroke::new(2.0, text);
         v.widgets.open.bg_fill = field_bg;
         if light {
             (v.widgets.open.weak_bg_fill, v.widgets.open.fg_stroke) = (ink_alt, Stroke::new(1.0, text));

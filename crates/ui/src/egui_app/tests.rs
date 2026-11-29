@@ -184,6 +184,7 @@ mod stock_source_default;
 mod ribbon_rows;
 mod ribbon_cell_fill;
 mod theme_op_tabs_tree;
+mod theme_strong_ink;
 mod theme_tree_hits;
 mod waterjet_recipe;
 // #4081: the Laser Profile on the ribbon and its page.

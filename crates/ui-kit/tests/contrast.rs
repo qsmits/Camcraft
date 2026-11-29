@@ -2,7 +2,8 @@
 //! both built-in columns clear their own readability gate, the follow law
 //! is an identity on its base and a translation on a new accent, an
 //! accent-only file derives its family and says so, and an unreadable
-//! file refuses by name. Moved unchanged from `crates/ui/tests/theme_files.rs`
+//! file refuses by name, and the egui visuals keep strong text, pressed
+//! chrome and the text cursor readable (#4655). Moved unchanged from `crates/ui/tests/theme_files.rs`
 //! with the module; this binary builds egui and serde_json only.
 //! Provenance: our own tests, specced from the ROADMAP's M6.1 notes and
 //! WCAG 2.1's contrast definition.
@@ -26,11 +27,10 @@ fn both_builtin_columns_clear_their_own_gate() {
     assert!((contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001, "and its floor");
     assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::WHITE);
     assert_eq!(contrast::on_fill(Tokens::LIGHT.accent), Color32::WHITE);
-    // The finding the derivation made for us: the pressed fill (the
-    // hover accent, one step lighter) never read 4.5:1 with white -
-    // 3.8 dark, 4.3 light - while black clears both. The first
-    // tables' hand-typed white there was a bug wearing a habit;
-    // visuals() now asks the arithmetic, and pressed chrome reads.
+    // On the hover accent (one step lighter) white never read 4.5:1 -
+    // 3.8 dark, 4.3 light - while black clears both. Since #4655 the
+    // pressed fill is no longer the hover accent (see the strong-text
+    // test below); the arithmetic itself stays pinned here.
     assert_eq!(contrast::on_fill(Tokens::DARK.accent_hover), Color32::BLACK);
     assert_eq!(contrast::on_fill(Tokens::LIGHT.accent_hover), Color32::BLACK);
 }
@@ -91,5 +91,46 @@ fn unreadable_files_refuse_by_name() {
         );
         let err = tf::parse_text(&text, "gate").expect_err(want);
         assert!(err.contains(want), "{err}");
+    }
+}
+
+/// #4612, #4537 (bundle #4655): egui 0.36 draws strong text in the
+/// pressed widget ink (`Visuals::strong_text_color`). That ink was black
+/// for the pressed accent, so every `ui.strong` and every group title
+/// drew black on the dark panels (1.6:1). Strong text must read on each
+/// ground it is drawn on, and the pressed ink on the pressed fill.
+#[test]
+fn strong_text_reads_on_every_ground_in_both_themes() {
+    for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
+        let v = t.visuals();
+        let strong = v.strong_text_color();
+        for (ground, bg) in [("panel", v.panel_fill), ("window", v.window_fill), ("well", v.extreme_bg_color)] {
+            let r = contrast::ratio(strong, bg);
+            assert!(r >= contrast::BODY, "{name}: strong text on the {ground} reads {r:.2}:1");
+        }
+        let pressed = &v.widgets.active;
+        for (fill, bg) in [("weak fill", pressed.weak_bg_fill), ("fill", pressed.bg_fill)] {
+            // Button labels draw in the override ink in every state.
+            for (ink, c) in [("pressed ink", pressed.fg_stroke.color), ("label ink", t.text)] {
+                let r = contrast::ratio(c, bg);
+                assert!(r >= contrast::BODY, "{name}: {ink} on the pressed {fill} reads {r:.2}:1");
+            }
+        }
+    }
+}
+
+/// #4538 (bundle #4655): the text cursor kept egui's dark default, a pale
+/// blue, and vanished on the light theme's white field. It is the body
+/// text ink now, 2 px wide, on the text edit ground of each theme.
+#[test]
+fn the_text_cursor_reads_on_the_text_field_in_both_themes() {
+    for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
+        let v = t.visuals();
+        let cursor = v.text_cursor.stroke;
+        assert!(cursor.width >= 2.0, "{name}: the cursor is {} px wide", cursor.width);
+        for (ground, bg) in [("text edit ground", v.text_edit_bg_color()), ("field", t.field_bg)] {
+            let r = contrast::ratio(cursor.color, bg);
+            assert!(r >= contrast::BODY, "{name}: the cursor on the {ground} reads {r:.2}:1");
+        }
     }
 }

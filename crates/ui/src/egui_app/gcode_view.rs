@@ -110,15 +110,24 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                         .show(ui, |ui| {
                             for (i, b) in blocks.iter().enumerate() {
                                 let txt = format!("{:>4}  {}", b.first + 1, b.label);
-                                let rt = egui::RichText::new(txt).monospace().size(11.0).color(
-                                    if sel == Some(i) {
-                                        ui.visuals().strong_text_color()
-                                    } else {
-                                        ui.visuals().text_color()
-                                    },
-                                );
-                                let r =
-                                    ui.add(Label::new(rt).selectable(false).sense(Sense::click()));
+                                let rt = egui::RichText::new(txt).monospace().size(11.0);
+                                // #4655: the selected block wears the
+                                // selection fill and the strong weight,
+                                // not an ink alone; a frame without
+                                // margin moves no row.
+                                let picked = sel == Some(i);
+                                let fill = if picked {
+                                    ui.visuals().selection.bg_fill
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                };
+                                let rt = if picked { rt.strong() } else { rt };
+                                let r = egui::Frame::new()
+                                    .fill(fill)
+                                    .show(ui, |ui| {
+                                        ui.add(Label::new(rt).selectable(false).sense(Sense::click()))
+                                    })
+                                    .inner;
                                 if r.clicked() {
                                     jump.set(Some(b.first));
                                 }
