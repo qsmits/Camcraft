@@ -33,10 +33,12 @@ const BUTTON_H: f32 = 24.0;
 /// the action row below the visible bottom of a 720 px window: the page
 /// draws three titled groups, two radios, two help lines and eight
 /// overview rows in a 274 px pane, so its rows sit one px closer.
-const ROW_GAP: f32 = 2.0;
+/// #655: SolidCraft's IBM Plex has a taller line; one px more comes off.
+const ROW_GAP: f32 = 1.0;
 /// #2105: the row gap of the machine overview readout (its own, not the
 /// form grid's: eight rows in a short pane).
-const OVERVIEW_GAP: f32 = 2.0;
+/// #655: the readout rows touch (Plex's own line gap separates them).
+const OVERVIEW_GAP: f32 = 0.0;
 /// The group titles (the structural twin reads them).
 pub(super) const GROUPS: [&str; 3] = ["Which machine", "Machine file", "Change machine"];
 /// The one line under "Machine file" saying what the group does.

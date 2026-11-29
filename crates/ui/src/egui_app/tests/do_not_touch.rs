@@ -90,6 +90,9 @@ fn geometry_boundaries_shows_do_not_touch_controls_rows_and_viewport_marks() {
         "Boundary group must show the Do not touch section"
     );
     assert!(h.query_by_label("Clearance").is_some());
+    // #655: the page is taller with IBM Plex; scroll to the button first.
+    h.get_by_label("Pick protected").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
     assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch));
@@ -141,6 +144,8 @@ fn geometry_boundaries_shows_do_not_touch_controls_rows_and_viewport_marks() {
 
     // Clicking the remove button removes one row from Do not touch.
     assert_eq!(h.query_all_by_label("×").count(), 2 + h.state().state.op_ui.geo.len());
+    h.query_all_by_label("×").last().expect("do not touch ×").scroll_to_me();
+    h.run_steps(3);
     h.query_all_by_label("×").last().expect("do not touch ×").click();
     h.run_steps(2);
     assert_eq!(h.state().state.op_ui.area.do_not_touch.picks.len(), 1);
@@ -181,6 +186,9 @@ fn contour_shows_pick_protected_and_no_unsupported_note() {
     h.run_steps(3);
     expand_boundary(&mut h);
     assert!(h.query_by_label_contains("is supported on").is_none(), "Contour supports Do not touch (#3344)");
+    // #655: the page is taller with IBM Plex; scroll to the button first.
+    h.get_by_label("Pick protected").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
     assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch));
@@ -232,6 +240,9 @@ fn adaptive2d_shows_the_pick_protected_button_and_no_unsupported_note() {
     h.run_steps(3);
     expand_boundary(&mut h);
     assert!(h.query_by_label_contains("is supported on").is_none(), "2D Adaptive supports Do not touch (#3346)");
+    // #655: the page is taller with IBM Plex; scroll to the button first.
+    h.get_by_label("Pick protected").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
     assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch));
@@ -426,6 +437,9 @@ fn pocket2d_boundaries_shows_pick_protected_and_takes_viewport_click() {
 
     assert!(h.query_by_label("Do not touch").is_some());
     assert!(h.query_by_label("Pick protected").is_some(), "2D Pocket Boundary group must show Pick protected");
+    // #655: the page is taller with IBM Plex; scroll to the button first.
+    h.get_by_label("Pick protected").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
     assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch));
