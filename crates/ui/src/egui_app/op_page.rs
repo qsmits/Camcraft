@@ -280,7 +280,7 @@ fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) {
 }
 
 /// The fixed bottom bar, with the one refusal line above it.
-fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool, pal: &Tokens) {
+fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool, _pal: &Tokens) {
     let unchanged = live.is_some_and(|o| o.params == state.op_ui.params && o.area == state.op_ui.area);
     // Apply never reads as a dead button: the hint says why it is dark,
     // or which edited field the door will refuse (crate::feedback).

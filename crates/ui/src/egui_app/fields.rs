@@ -7,7 +7,7 @@
 //! Provenance: our own port of the M-c page widgets (egui DragValue /
 //! ComboBox, the vendored egui 0.36 docs); no vendor material involved.
 
-pub(super) use egui::{ComboBox, DragValue, Ui};
+pub(super) use egui::{DragValue, Ui};
 pub(super) use flecs_ecs::prelude::World;
 
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};

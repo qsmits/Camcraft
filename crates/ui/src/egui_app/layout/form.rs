@@ -27,7 +27,7 @@
 //! is the generic pattern of desktop property inspectors. No vendor
 //! material, strings or layouts copied.
 
-use egui::{Align, DragValue, Id, Label, Layout, Response, RichText, TextEdit, Ui, Vec2};
+use egui::{Align, Id, Label, Layout, Response, RichText, TextEdit, Ui, Vec2};
 
 use super::row_name::{name_by_row, named_by};
 
