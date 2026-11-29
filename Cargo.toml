@@ -3,6 +3,8 @@ resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
   "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu", "crates/pathkernel",
   "xtask"]
+# vendor/: patched third-party crates, not ours (vendor/README.md).
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.28.0"
@@ -122,27 +124,27 @@ clipper2-rust = "=1.2.0"
 # STEP no longer reads through truck-stepio or ruststep (#917, #2790).
 truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["tessellation"] }
 
-# LOCAL ONLY (#4601): these paths require access to the pinned sibling
-# checkout and the two local patched public archives. Do not publish this
-# configuration until source access and redistribution are confirmed.
-# Paths are relative to this manifest.
-# Before resolving, verify the sibling SolidCraft checkout is clean at
-# 76270f287431560d5d62555e933b4ca63493c4a4 and confirm these patch paths.
+# SolidCraft UI kit (#655, docs/decisions/655-solidcraft-ui-kit.md): the
+# egui family and winit come from SolidCraft's own vendor/ tree at the same
+# pinned revision as solidcraft-ui-kit (crates/ui/Cargo.toml). Cargo finds
+# each package by name in that repository. Change the rev in all places at
+# once. egui_dock and egui_kittest carry a small CamCraft patch each, in
+# vendor/ (vendor/README.md).
 [patch.crates-io]
-ecolor = { path = "../../../../solidcraft/vendor/egui/crates/ecolor" }
-eframe = { path = "../../../../solidcraft/vendor/egui/crates/eframe" }
-egui = { path = "../../../../solidcraft/vendor/egui/crates/egui" }
-egui-wgpu = { path = "../../../../solidcraft/vendor/egui/crates/egui-wgpu" }
-egui-winit = { path = "../../../../solidcraft/vendor/egui/crates/egui-winit" }
+ecolor = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+eframe = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+egui = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+egui-wgpu = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+egui-winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
 # Public dock 0.22.0 with accessible names on its resize handles.
-egui_dock = { path = ".local-solidcraft/egui_dock-0.22.0" }
-egui_glow = { path = "../../../../solidcraft/vendor/egui/crates/egui_glow" }
-# Public kittest 0.37.0 with the adapter result aligned to the local renderer.
-egui_kittest = { path = ".local-solidcraft/egui_kittest-0.37.0" }
-emath = { path = "../../../../solidcraft/vendor/egui/crates/emath" }
-epaint = { path = "../../../../solidcraft/vendor/egui/crates/epaint" }
-epaint_default_fonts = { path = "../../../../solidcraft/vendor/egui/crates/epaint_default_fonts" }
-winit = { path = "../../../../solidcraft/vendor/winit" }
+egui_dock = { path = "vendor/egui_dock-0.22.0-camcraft" }
+egui_glow = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+# Public kittest 0.37.0 with the adapter selector of the patched egui-wgpu.
+egui_kittest = { path = "vendor/egui_kittest-0.37.0-camcraft" }
+emath = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+epaint = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+epaint_default_fonts = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
+winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
 
 # Third-party code is optimized even in dev builds: an unoptimized
 # tessellation or wgpu pass is 5-20x slower and makes imports feel like

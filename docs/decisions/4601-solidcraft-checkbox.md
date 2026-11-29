@@ -9,6 +9,11 @@ or verified. A controls-only package could let us move the adapter into
 
 ### Local inputs
 
+Superseded on 2026-11-29 by `docs/decisions/655-solidcraft-ui-kit.md`: the
+SolidCraft crates now come from a pinned git rev of the public repository,
+and the two patched archives are in `vendor/`. The rest of this section is
+the history of the local pilot.
+
 This commit is for local verification. The manifest paths need the clean
 SolidCraft checkout at `76270f287431560d5d62555e933b4ca63493c4a4`, outside
 Camcraft. Provision `.local-solidcraft/` from the tested pilot snapshot;

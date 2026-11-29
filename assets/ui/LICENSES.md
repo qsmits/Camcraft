@@ -459,6 +459,60 @@ LICENSE (verbatim):
        See the License for the specific language governing permissions and
        limitations under the License.
 
+## SolidCraft UI kit (crates/ui, the `layout/solidcraft.rs` adapter - #655)
+
+`solidcraft-ui-kit` and `solidcraft-theme` come from
+https://github.com/tangency-labs/solidcraft, rev
+76270f287431560d5d62555e933b4ca63493c4a4, as a git dependency. No source is
+copied into this repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
+
+The kit and the theme are under the SolidCraft Brand and Interface Licence
+(`LICENSE-BRAND` in that repository), copyright (c) 2026 the SolidCraft
+maintainers. Section 3a of that licence requires written permission to link
+them from another program. The SolidCraft maintainers gave CamCraft that
+permission (request: tangency-labs/solidcraft#15340; grant reported by the
+NeoTech/Camcraft maintainer on 2026-11-29). The licence's no-warranty clause
+(section 6) applies: the Brand Material is provided "as is", without warranty
+of any kind. CamCraft does not use the SolidCraft name, logo or app icon.
+
+The kit's other workspace crates at the same rev (`solidcraft-ui-registry`,
+`solidcraft-ui-text`, `solidcraft-color`, `solidcraft-viewport-egui`,
+`solidcraft-viewport-gpu`) are MIT OR Apache-2.0, copyright (c) 2026 the
+SolidCraft maintainers; the MIT text is the one of the egui stack section
+above, with that copyright line.
+
+The same rev supplies SolidCraft's patched egui 0.37.0 family (`vendor/egui`:
+MIT OR Apache-2.0, the egui notice above applies) and patched winit 0.30.13
+(`vendor/winit`: Apache-2.0, copyright the winit contributors; the Apache
+License 2.0 text is in the solidcore section above).
+
+The kit's viewport crates also link SolidCraft's vendored copy of solidcore
+at the same rev (`solidcore`, `solidcore-convert`, `solidcore-record`,
+`solidcore-tess`, and `solidcraft-viewport`, MIT OR Apache-2.0). solidcore is
+Apache-2.0 and carries the same NOTICE as the solidcore section above (a Rust
+port of NVIDIA's USD BRep SMLib and SM_API, copyright (c) 2020-2026 NVIDIA
+CORPORATION & AFFILIATES); that notice applies to this copy too.
+
+IBM Plex: SolidCraft bundles the IBM Plex Sans and IBM Plex Mono fonts
+(copyright IBM Corp., SIL Open Font License 1.1) in its `solidcraft-look`
+crate. The two crates that CamCraft links (`solidcraft-ui-kit`,
+`solidcraft-theme`) do not depend on `solidcraft-look`, so CamCraft embeds no
+Plex font file. If a later change links `solidcraft-look`, add the OFL 1.1
+text here.
+
+### Patched crates in vendor/ (vendor/README.md)
+
+- `vendor/egui_dock-0.22.0-camcraft/`: crates.io `egui_dock` 0.22.0, MIT,
+  copyright (c) 2022 Adam Gąsior (the egui_dock notice above). One patch
+  (`camcraft.patch`): accessible names on the dock resize handles.
+- `vendor/egui_kittest-0.37.0-camcraft/`: crates.io `egui_kittest` 0.37.0,
+  MIT OR Apache-2.0, copyright (c) 2018-2021 Emil Ernerfeldt (the egui
+  notice above). One patch (`camcraft.patch`): the headless adapter selector
+  returns `Ok(Some(adapter))` for SolidCraft's patched egui-wgpu. Dev
+  dependency only; not in the shipped binary.
+
+Each folder keeps its original licence files.
+
 ## CamCraft logotype (assets/logo/)
 
 The logotype is the project's own artwork, made by the maintainer; the sizes under `assets/logo/icons/` are generated from it by `cargo xtask logo`.

@@ -1,0 +1,10 @@
+--- a/src/wgpu.rs
++++ b/src/wgpu.rs
+@@ -53,6 +53,7 @@
+             .first()
+             .map(|a| (*a).clone())
+             .ok_or_else(|| "No adapter found".to_owned())
++            .map(Some)
+     }));
+ 
+     egui_wgpu::WgpuSetup::CreateNew(setup)

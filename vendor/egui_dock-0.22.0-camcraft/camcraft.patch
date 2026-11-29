@@ -1,0 +1,27 @@
+--- a/src/widgets/dock_area/show/separator.rs
++++ b/src/widgets/dock_area/show/separator.rs
+@@ -204,9 +204,9 @@
+ 
+         duplicate! {
+             [
+-                orientation   dim_point  dim_size  sep_axis  ak_orientation;
+-                [Horizontal]  [x]        [width]   [X]       [Vertical];
+-                [Vertical]    [y]        [height]  [Y]       [Horizontal];
++                orientation   dim_point  dim_size  sep_axis  ak_orientation  dock_label                         floating_label;
++                [Horizontal]  [x]        [width]   [X]       [Vertical]      ["Resize side-by-side dock panels"] ["Resize side-by-side floating panels"];
++                [Vertical]    [y]        [height]  [Y]       [Horizontal]    ["Resize stacked dock panels"]      ["Resize stacked floating panels"];
+             ]
+             if let Node::orientation(split) = &mut self.dock_state[path.surface][path.node] {
+                 let rect = split.rect;
+@@ -286,6 +286,11 @@
+                 let fraction = split.fraction;
+                 let step = style.separator.arrow_key_step_distance / rect.dim_size().max(1.0);
+                 ui.ctx().accesskit_node_builder(response.id, |node| {
++                    node.set_label(if path.surface.is_main() {
++                        dock_label
++                    } else {
++                        floating_label
++                    });
+                     node.set_orientation(accesskit::Orientation::ak_orientation);
+                     node.set_numeric_value(fraction.into());
+                     node.set_min_numeric_value(0.0);
