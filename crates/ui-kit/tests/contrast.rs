@@ -25,7 +25,9 @@ fn both_builtin_columns_clear_their_own_gate() {
     assert_eq!(contrast::readable(&Tokens::LIGHT), None, "light must read");
     assert!((contrast::ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01, "the formula's ceiling");
     assert!((contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001, "and its floor");
-    assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::WHITE);
+    // #655: SolidCraft's dark accent is light enough that black reads
+    // better on it (5.9:1 against white's 3.5:1).
+    assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::BLACK);
     assert_eq!(contrast::on_fill(Tokens::LIGHT.accent), Color32::WHITE);
     // On the hover accent (one step lighter) white never read 4.5:1 -
     // 3.8 dark, 4.3 light - while black clears both. Since #4655 the
@@ -66,7 +68,7 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
         "rust",
     )
     .expect("a red accent is legal - the derivation carries the family with it");
-    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xC5, 0x71, 0x82)); // lifts
+    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCB, 0x74, 0x59)); // lifts (#655 dark base)
     assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
     assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBC, 0x00, 0x00));
     assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBD, 0x00, 0x00));

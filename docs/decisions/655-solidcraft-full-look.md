@@ -41,16 +41,16 @@ bold text.
 | `ink_alt` (strips, headers, window title) | `panel_header` |
 | `well` | `field` |
 | `text` | `text` |
-| `text_dim` | `text_dim`, 3 % (dark) or 12 % (light) toward `text`: CamCraft's contrast law needs 4.5:1 on the header ground, where SolidCraft's dim ink reads 4.49:1 (dark) and 4.0:1 (light) |
+| `text_dim` | `text_dim`, 36 % (dark) or 20 % (light) toward `text`: CamCraft's contrast law needs 4.5:1 on each row ground (header, hover, selection); SolidCraft's dim ink reads 4.0 to 4.5:1 there |
 | `text_faint` | `text_dim` moved 31 % toward `panel` (SolidCraft has no third step) |
 | `border` | `border` |
-| `accent`, `selection_stroke` | `accent` |
+| `accent` | `accent` |
+| `selection_stroke` | `accent_hover` (CamCraft's ride law; SolidCraft strokes with `accent`) |
 | `accent_hover` | `accent`, 19 % lighter (dark) or 16 % darker (light) |
 | `field_bg`, `field_hover`, `field_active` | `control_fill`, `hover`, `accent_soft` |
 | `selection_bg` | `accent_soft` |
 | `viewport` | `viewport_top` |
 | `ribbon_ink` | `icon` |
-| `bad_ink`, `warn_ink` | `error`, `warning` |
 | `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_md`, `radius_md` |
 
 **Shell chrome.** Two pieces follow SolidCraft's chrome, with CamCraft's
@@ -73,7 +73,8 @@ CamCraft's code and take the SolidCraft palette through the tokens.
 
 **What stays CamCraft's.** The CAM-only token groups keep the classic
 values of the same ground: the viewport furniture (view cube, axes, marker,
-hover gold), the overlays, the tool drawings, the mount marks, the window
+hover gold), the overlays, the tool drawings with their refusal and warning inks
+(`bad_ink`, `warn_ink`), the mount marks, the window
 close button, and the verdict palettes of `theme/verdict.rs`. The height
 planes and move-type groups of the #4245 decisions are not in the token
 table yet; when they come, they go next to these groups, not into the
@@ -82,6 +83,12 @@ item spacing 8/3, button padding 4/1, all ribbon and tree metrics. SolidCraft's
 forms use a control height of 28 and spacing 6/4; at 1366x768 that does not
 fit a CAM property pane. Theme files keep their format and overlay the new
 built-in tables.
+
+**Theme files.** The shipped light theme `horizon-day.json` spelled a
+selection stroke that read 3.0:1 on the old header ground and 2.9:1 on
+SolidCraft's. It now spells a darker stroke of the same hue (`#B84822`).
+On SolidCraft's dark accent CamCraft's `on_fill` law picks black text
+(5.9:1), where SolidCraft draws white (3.5:1).
 
 **Dropped.**
 

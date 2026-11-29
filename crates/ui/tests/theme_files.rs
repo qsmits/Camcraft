@@ -68,8 +68,10 @@ fn the_shipped_example_parses() {
     // b -35.0%) off the accent; teal's blue is already below that
     // sink, so red and blue clamp out and green carries the step -
     // #005200. The exact number IS the law: pinned so a changed
-    // arithmetic is a changed test, never a silent restyle.
-    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x00, 0x52, 0x00));
+    // arithmetic is a changed test, never a silent restyle. #655: the
+    // dark base is SolidCraft's, whose pressed fill is its soft accent,
+    // so the step (and the pin) is #0D2E00.
+    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x0D, 0x2E, 0x00));
     assert_eq!(theme.tokens.radius_widget, 3);
     assert_eq!(theme.tokens.glyph_px, 22.0);
     // Untouched fields keep the dark column's numbers.
@@ -181,7 +183,7 @@ fn colours_override_by_name() {
     assert_eq!(t.tokens.ink, Color32::from_rgb(0x10, 0x11, 0x12));
     assert_eq!(t.tokens.well, Color32::from_rgba_unmultiplied(0x0A, 0x0B, 0x0C, 0xFF));
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xAA, 0xBB, 0xCC));
-    assert_eq!(t.tokens.accent, Color32::from_rgb(0x35, 0x6D, 0xA8), "untouched stays dark");
+    assert_eq!(t.tokens.accent, Tokens::DARK.accent, "untouched stays dark");
 }
 
 /// Unknown schema keys are reported, unknown TOKENS are refusals -

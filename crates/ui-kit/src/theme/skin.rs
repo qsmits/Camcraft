@@ -2,9 +2,10 @@
 //! the built-in `Tokens::DARK` and `Tokens::LIGHT` are SolidCraft's own
 //! dark and light palettes (`solidcraft_theme::Tokens`), mapped onto this
 //! table's names at compile time. One place maps the chrome: grounds, text,
-//! hairlines, accent, field fills, selection, the viewport ground, status
-//! inks and the corner radii. The CAM-only groups (viewport furniture,
-//! overlays, tool drawings, mount marks, the window close button) and the
+//! hairlines, accent, field fills, selection, the viewport ground and the
+//! corner radii. The CAM-only groups (viewport furniture, overlays, tool
+//! drawings with their refusal and warning inks, mount marks, the window
+//! close button) and the
 //! dense geometry (row and control heights, ribbon metrics, spacing) stay
 //! CamCraft's own, from the classic table of the same ground.
 //! Provenance: our own mapping over SolidCraft's public token contract
@@ -36,10 +37,11 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.ink_alt = sc.panel_header;
     t.well = sc.field;
     t.text = sc.text;
-    // CamCraft's contrast law (`contrast::readable`) needs the dim ink at
-    // 4.5:1 on the header ground too. SolidCraft's reads 4.5 (dark) and
-    // 4.0 (light) there, so it moves a few steps toward the body text.
-    t.text_dim = mix(sc.text_dim, sc.text, if dark { 8 } else { 32 });
+    // CamCraft's contrast law needs the dim ink at 4.5:1 on every ground a
+    // row sits on: the header ground, the hover fill and the selection
+    // fill. SolidCraft's reads 4.0 to 4.5 there, so it moves toward the
+    // body text (36 % dark, 20 % light).
+    t.text_dim = mix(sc.text_dim, sc.text, if dark { 92 } else { 52 });
     // SolidCraft has no third text step: the faint ink sits between the
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
@@ -50,11 +52,11 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.field_hover = sc.hover;
     t.field_active = sc.accent_soft;
     t.selection_bg = sc.accent_soft;
-    t.selection_stroke = sc.accent;
+    // CamCraft's ride law: the selection stroke is the hover accent (a
+    // theme file that spells only the accent derives both alike).
+    t.selection_stroke = t.accent_hover;
     t.viewport = sc.viewport_top;
     t.ribbon_ink = sc.icon;
-    t.bad_ink = sc.error;
-    t.warn_ink = sc.warning;
     t.radius_widget = sc.radius_sm / 2;
     t.radius_window = sc.radius_md;
     t.radius_menu = sc.radius_md;
