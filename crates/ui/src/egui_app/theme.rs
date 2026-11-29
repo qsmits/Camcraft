@@ -18,6 +18,15 @@ mod verdict;
 /// Install the live theme. Called per Context (windowed); the switcher
 /// re-calls it on change (M6.1 C).
 pub fn apply(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    // The bundled Hack face has U+2192 for stitched-ring and post trace labels.
+    // Keep the default proportional faces ahead of it.
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .push("Hack".to_owned());
+    ctx.set_fonts(fonts);
     apply_to(ctx, &current());
 }
 
