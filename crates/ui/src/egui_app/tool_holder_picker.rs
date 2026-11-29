@@ -32,7 +32,7 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     let picked = state.tool_profile_ui.library.clone();
     let mut choose = None;
     super::layout::prop_row(ui, HOLDER, |ui| {
-        egui::ComboBox::from_id_salt("tool_library_holder")
+        let picker = egui::ComboBox::from_id_salt("tool_library_holder")
             .selected_text(picked.as_deref().unwrap_or("choose a holder"))
             .width(170.0)
             .show_ui(ui, |ui| {
@@ -43,6 +43,7 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
                     }
                 }
             });
+        super::layout::name_by_row(ui, picker.response);
     });
     if let Some(n) = choose {
         state.pick_library_holder(&n);

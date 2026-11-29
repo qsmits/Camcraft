@@ -4,7 +4,7 @@
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
 use camcraft_app::{model, operation, posting, setup, setup_post_options};
-use egui::{ComboBox, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::colorvision::text_inks;
 use super::fields;
@@ -172,7 +172,7 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
 
 fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
     let r = check_row(ui, label, v);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *v, label));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *v, label));
 }
 
 pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {

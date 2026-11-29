@@ -167,13 +167,14 @@ pub(super) fn body_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit
 fn axis_combo(ui: &mut Ui, axis: &mut [f64; 3]) {
     let text = tool_body_view::axis_label(*axis)
         .map_or_else(|| format!("picked ({:.2}, {:.2}, {:.2})", axis[0], axis[1], axis[2]), str::to_owned);
-    ComboBox::from_id_salt("tool_body_axis").selected_text(text).show_ui(ui, |ui| {
+    let axis_picker = ComboBox::from_id_salt("tool_body_axis").selected_text(text).show_ui(ui, |ui| {
         for (name, d) in AXIS_CHOICES {
             if ui.selectable_label(tool_body_view::axis_label(*axis) == Some(name), name).clicked() {
                 *axis = d;
             }
         }
     });
+    super::layout::name_by_row(ui, axis_picker.response);
 }
 
 /// #2017: the tool page's one preview is the side view beside the fields.

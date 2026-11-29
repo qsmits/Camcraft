@@ -15,7 +15,7 @@ use camcraft_app::units::{MM_PER_INCH, Unit};
 
 use crate::state::State;
 
-use super::layout::{check_row, consequence, prop_row, row_label_id};
+use super::layout::{check_row, consequence, name_by_row, prop_row, row_label_id};
 
 /// m per foot, for the ft/min lens of an inch document.
 const M_PER_FT: f64 = 0.3048;
@@ -56,10 +56,11 @@ pub(super) fn turning_rows(ui: &mut Ui, state: &mut State) {
     t.feed_per_rev = f / ls;
     let mut capped = t.max_rpm.is_some();
     prop_row(ui, "Max rpm", |ui| {
-        ui.checkbox(&mut capped, "");
+        super::fields::named(ui.checkbox(&mut capped, ""), "Limit max rpm");
         if capped {
             let m = t.max_rpm.get_or_insert(3000.0);
-            ui.add(DragValue::new(m).range(1.0..=100_000.0).speed(10.0).max_decimals(0).suffix(" rpm"));
+            let cap = ui.add(DragValue::new(m).range(1.0..=100_000.0).speed(10.0).max_decimals(0).suffix(" rpm"));
+            name_by_row(ui, cap);
         } else {
             t.max_rpm = None;
             ui.label("the machine's maximum alone");

@@ -286,6 +286,7 @@ fn a_wheel_scroll_after_a_click_releases_the_pin() {
         unit: egui::MouseWheelUnit::Line,
         delta: egui::vec2(0.0, -10.0),
         phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
         modifiers: egui::Modifiers::NONE,
     });
     harness.run_steps(30);

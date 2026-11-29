@@ -81,21 +81,23 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak("No component stack: the tool is standalone.");
     } else {
         egui::Grid::new("tool_library_stack").striped(true).show(ui, |ui| {
-            for h in HEADS {
-                ui.label(RichText::new(h).strong());
-            }
+            let columns = HEADS.map(|h| ui.label(RichText::new(h).strong()).id);
             ui.label("");
             ui.end_row();
             for (i, link) in draft.links.iter_mut().enumerate() {
                 let row = derived.rows.iter().find(|(r, _, _)| r.component.id() == link.component);
                 ui.label(i.saturating_add(1).to_string());
-                ui.label(row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()));
+                let component = ui.label(row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()));
                 match link.mount.as_mut() {
                     Some(m) => {
                         ui.label(m.port.clone().unwrap_or_else(|| "-".to_owned()));
-                        ui.add(egui::DragValue::new(&mut m.z_rot_deg).speed(1.0).range(-360.0..=360.0));
+                        ui.add(egui::DragValue::new(&mut m.z_rot_deg).speed(1.0).range(-360.0..=360.0))
+                            .labelled_by(columns[3])
+                            .labelled_by(component.id);
                         let mut p = m.projection_mm.unwrap_or(0.0);
                         ui.add(egui::DragValue::new(&mut p).speed(0.5).range(0.0..=1000.0))
+                            .labelled_by(columns[4])
+                            .labelled_by(component.id)
                             .on_hover_text("from the holder's port to the cutting tip; 0: home on the bore stop");
                         m.projection_mm = (p > 0.0).then_some(p);
                     }

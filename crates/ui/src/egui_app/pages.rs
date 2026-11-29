@@ -220,7 +220,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
         let super::post_pick::PostChoice { names, sel, file_sel, text } = super::post_pick::choose(&current, &scan);
         let mut pick: Option<String> = None;
         let mut pick_file: Option<std::path::PathBuf> = None;
-        egui::ComboBox::from_id_salt("post_registry")
+        let post = egui::ComboBox::from_id_salt("post_registry")
             .selected_text(text)
             .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
@@ -237,6 +237,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
+        super::fields::named(post.response, "Post processor");
         let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
         if super::fields::named(refresh, REFRESH_POSTS).clicked() {
             posting::rescan();
@@ -273,7 +274,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
     ui.horizontal(|ui| {
-        ui.label("Output");
+        let label = ui.label("Output");
         egui::ComboBox::from_id_salt("post_output")
             .selected_text(if per_op { "One file per operation" } else { "One program" })
             .show_ui(ui, |ui| {
@@ -281,6 +282,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                 ui.selectable_value(&mut pick, true, "One file per operation");
             })
             .response
+            .labelled_by(label.id)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
     });
     if pick != per_op {

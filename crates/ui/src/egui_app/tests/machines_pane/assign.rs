@@ -64,6 +64,7 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -10_000.0),
         phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Trackpad,
         modifiers: Modifiers::NONE,
     });
     h.run_steps(30);
