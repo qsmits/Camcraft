@@ -14,8 +14,8 @@ use camcraft_app::{model, setup, sketch};
 
 use crate::state::{CommandKind, State};
 
-use super::fields::{num, num_plain};
-use super::layout::prop_grid;
+use super::fields::{num, num_plain_row};
+use super::layout::{grid_row, prop_grid};
 
 /// The door's label (also what the structural tests read).
 pub(crate) const ADD_LABEL: &str = "Add DXF profile…";
@@ -50,15 +50,9 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     ui.separator();
     ui.label(RichText::new(name).strong());
     prop_grid(ui, &format!("stock_profile_grid_{name}"), |ui| {
-        ui.label("Profile X");
-        num(ui, u, &mut draft[0]);
-        ui.end_row();
-        ui.label("Profile Y");
-        num(ui, u, &mut draft[1]);
-        ui.end_row();
-        ui.label("Profile angle (deg)");
-        num_plain(ui, &mut draft[2]);
-        ui.end_row();
+        grid_row(ui, "Profile X", |ui| num(ui, u, &mut draft[0]));
+        grid_row(ui, "Profile Y", |ui| num(ui, u, &mut draft[1]));
+        grid_row(ui, "Profile angle (deg)", |ui| num_plain_row(ui, &mut draft[2]));
     });
     if draft == placed {
         state.sketch_ui.drafts.remove(name);

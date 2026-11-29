@@ -90,8 +90,8 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         let mut new_label = None;
         let mut cancel_rename = false;
         if let Some((key, draft)) = state.rename_draft.as_mut() && key == &target {
-            list_row(ui, "Name");
-            let response = ui.text_edit_singleline(draft);
+            let name = list_row(ui, "Name");
+            let response = ui.text_edit_singleline(draft).labelled_by(name.id);
             ui.horizontal(|ui| {
                 if button(ui, "Apply name").clicked()
                     || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {

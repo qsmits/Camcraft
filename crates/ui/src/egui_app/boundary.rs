@@ -32,7 +32,7 @@ use crate::shortcut_keys::command_key;
 use crate::state::{BoundaryPick, GeoPick, State};
 
 use super::colorvision::{ink, palette_of, text_inks};
-use super::fields::{combo, num};
+use super::fields::{combo, named, num};
 use super::layout::{auto_value, choice_button_enabled, consequence, group, group_open, hint, list_row, list_row_wrapped, prop_row, prop_row_hint, small_button, small_button_enabled};
 
 /// One line each: what the roles do and how to pick (the user's "very
@@ -212,7 +212,7 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
     let col = role_rgb(state, e.role);
     ui.horizontal_wrapped(|ui| {
         list_row(ui, RichText::new(format!("{}.", n + 1)).color(col).strong());
-        egui::ComboBox::from_id_salt(("area_role", n)).selected_text(RichText::new(e.role.label()).color(col)).show_ui(ui, |ui| {
+        let role_combo = egui::ComboBox::from_id_salt(("area_role", n)).selected_text(RichText::new(e.role.label()).color(col)).show_ui(ui, |ui| {
             for role in Role::ALL {
                 let block = boundary_draft::role_block(state, e, role);
                 let r = choice_button_enabled(ui, block.is_none(), role == e.role, role.label());
@@ -223,6 +223,7 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
                 }
             }
         });
+        named(role_combo.response, &format!("Boundary {} role", n + 1));
         list_row(ui, &e.summary);
     });
     if e.role.is_open() {
