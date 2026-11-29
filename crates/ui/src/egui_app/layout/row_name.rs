@@ -12,7 +12,7 @@ use egui::{Id, Response, Ui};
 /// Where `prop_row` keeps the label id of the row whose controls it
 /// draws now (#1119).
 fn open_row_key() -> Id {
-    Id::new("camcraft.form.open_row")
+    Id::unique("camcraft.form.open_row")
 }
 
 fn set_open_row(ui: &Ui, row: Option<Id>) {

@@ -111,7 +111,7 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
     let (anchor, width) = g.tree_anchor(rect, ui.ctx().content_rect(), ix, pal.row_height);
     let panel = Rect::from_min_size(anchor, Vec2::new(width, lines.len() as f32 * pal.row_height));
     let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.id().with(("fixture-menu", ix)))
+    egui::Area::new(ui.scope_id().with(("fixture-menu", ix)))
         .fixed_pos(anchor)
         .order(egui::Order::Foreground)
         .movable(false)
@@ -131,9 +131,9 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
                 let live = cmd.is_some() && why.is_none();
                 let resp = cmd.as_ref().map(|_| {
                     let resp = ui.add_enabled_ui(live, |ui| {
-                        ui.interact(r, ui.id().with(("fixture-menu-row", k)), Sense::click())
+                        ui.interact(r, ui.scope_id().with(("fixture-menu-row", k)), Sense::click())
                     }).inner;
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, label));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, label));
                     if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp }
                 });
                 if resp.as_ref().is_some_and(egui::Response::hovered) {

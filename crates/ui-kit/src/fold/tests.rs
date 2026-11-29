@@ -45,7 +45,7 @@ fn the_chip_is_a_button_named_for_its_pane_and_takes_a_click() {
         let input = egui::RawInput { events, ..Default::default() };
         let mut out = ctx.run_ui(input, |ui| {
             let st = ChipState { tone: ChipTone::Attention, text: "2 stale".into(), detail: String::new() };
-            let resp = fold_chip(ui, rect, egui::Id::new("chip"), "Browser", Some(&st), &Tokens::DARK);
+            let resp = fold_chip(ui, rect, egui::Id::unique("chip"), "Browser", Some(&st), &Tokens::DARK);
             clicked |= resp.clicked();
         });
         // The font atlas delta must be taken, or epaint refuses the drop.
@@ -104,7 +104,7 @@ fn a_short_pane_paints_the_glyph_alone_not_nothing() {
 fn chip_shapes(ctx: &egui::Context, st: &ChipState, height: f32) -> (Rect, Vec<egui::Shape>) {
     let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(CHIP_WIDTH, height));
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        fold_chip(ui, rect, egui::Id::new("chip"), "Browser", Some(st), &Tokens::DARK);
+        fold_chip(ui, rect, egui::Id::unique("chip"), "Browser", Some(st), &Tokens::DARK);
     });
     out.textures_delta.clear();
     (rect, out.shapes.into_iter().map(|c| c.shape).collect())

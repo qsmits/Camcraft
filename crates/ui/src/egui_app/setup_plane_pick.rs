@@ -44,7 +44,7 @@ impl Default for Draft {
 
 /// One setup row's control.
 pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
-    let id = ui.id().with(("setup_plane_draft", setup));
+    let id = ui.scope_id().with(("setup_plane_draft", setup));
     let mut d: Draft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, Draft::default));
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664

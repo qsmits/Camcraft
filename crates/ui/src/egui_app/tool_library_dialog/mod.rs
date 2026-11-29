@@ -156,7 +156,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     // small radius, no shadow; the panels give their own margins.
     let frame = egui::Frame::window(&ctx.global_style()).shadow(egui::Shadow::NONE).inner_margin(0.0);
     Window::new(TITLE)
-        .id(Id::new("tool-library"))
+        .id(Id::unique("tool-library"))
         .title_bar(false)
         .frame(frame)
         .collapsible(false)

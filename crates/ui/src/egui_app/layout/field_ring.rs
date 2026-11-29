@@ -34,7 +34,7 @@ struct Ring {
 }
 
 fn key() -> Id {
-    Id::new("camcraft.field_ring")
+    Id::unique("camcraft.field_ring")
 }
 
 fn with<R>(ctx: &Context, f: impl FnOnce(&mut Ring) -> R) -> R {
@@ -113,32 +113,32 @@ mod tests {
     use super::*;
 
     fn ring() -> Vec<(Id, Option<Id>)> {
-        let (a, b) = (Some(Id::new("A")), Some(Id::new("B")));
-        vec![(Id::new(1), a), (Id::new(2), a), (Id::new(3), b), (Id::new(4), b)]
+        let (a, b) = (Some(Id::unique("A")), Some(Id::unique("B")));
+        vec![(Id::unique(1), a), (Id::unique(2), a), (Id::unique(3), b), (Id::unique(4), b)]
     }
 
     #[test]
     fn tab_and_shift_tab_walk_the_ring_and_wrap() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::new(2)), true, false, false), Some(Id::new(3)), "Tab crosses into the next group");
-        assert_eq!(target(&f, Some(Id::new(4)), true, false, false), Some(Id::new(1)), "Tab wraps");
-        assert_eq!(target(&f, Some(Id::new(3)), true, true, false), Some(Id::new(2)), "Shift+Tab goes back");
-        assert_eq!(target(&f, Some(Id::new(1)), true, true, false), Some(Id::new(4)), "Shift+Tab wraps");
+        assert_eq!(target(&f, Some(Id::unique(2)), true, false, false), Some(Id::unique(3)), "Tab crosses into the next group");
+        assert_eq!(target(&f, Some(Id::unique(4)), true, false, false), Some(Id::unique(1)), "Tab wraps");
+        assert_eq!(target(&f, Some(Id::unique(3)), true, true, false), Some(Id::unique(2)), "Shift+Tab goes back");
+        assert_eq!(target(&f, Some(Id::unique(1)), true, true, false), Some(Id::unique(4)), "Shift+Tab wraps");
     }
 
     #[test]
     fn enter_moves_within_the_group_only() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::new(1)), false, false, true), Some(Id::new(2)));
-        assert_eq!(target(&f, Some(Id::new(2)), false, false, true), None, "the group's last field keeps egui's commit");
+        assert_eq!(target(&f, Some(Id::unique(1)), false, false, true), Some(Id::unique(2)));
+        assert_eq!(target(&f, Some(Id::unique(2)), false, false, true), None, "the group's last field keeps egui's commit");
     }
 
     #[test]
     fn a_focus_outside_the_ring_or_no_key_moves_nothing() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::new(9)), true, false, false), None, "a combo or a button keeps egui's order");
+        assert_eq!(target(&f, Some(Id::unique(9)), true, false, false), None, "a combo or a button keeps egui's order");
         assert_eq!(target(&f, None, true, false, false), None);
-        assert_eq!(target(&f, Some(Id::new(1)), false, false, false), None);
-        assert_eq!(target(&[(Id::new(1), None)], Some(Id::new(1)), true, false, false), None, "one field: nowhere to go");
+        assert_eq!(target(&f, Some(Id::unique(1)), false, false, false), None);
+        assert_eq!(target(&[(Id::unique(1), None)], Some(Id::unique(1)), true, false, false), None, "one field: nowhere to go");
     }
 }

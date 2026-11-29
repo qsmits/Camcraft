@@ -186,7 +186,7 @@ pub fn fold_chip(
 ) -> Response {
     let resp = ui.interact(rect, id, Sense::click());
     let label = chip_label(title);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let painter = ui.painter_at(rect);
     let hovered = resp.hovered();
     painter.rect_filled(rect, 0.0, pal.ink_alt);

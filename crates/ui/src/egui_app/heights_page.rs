@@ -28,11 +28,11 @@ pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
 pub(super) const HEIGHT_SRC_ID: &str = "camcraft.height_src";
 
 fn op_src(ui: &Ui) -> Option<SrcRef> {
-    ui.data(|d| d.get_temp(egui::Id::new(HEIGHT_SRC_ID)))
+    ui.data(|d| d.get_temp(egui::Id::unique(HEIGHT_SRC_ID)))
 }
 
 fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
-    ui.data(|d| d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::new(HEIGHT_TILT_ID)))
+    ui.data(|d| d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::unique(HEIGHT_TILT_ID)))
         .flatten()
 }
 

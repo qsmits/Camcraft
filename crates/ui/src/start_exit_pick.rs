@@ -44,11 +44,11 @@ pub(crate) enum StartExitAct {
 }
 
 pub(crate) fn armed_id() -> egui::Id {
-    egui::Id::new("camcraft.start_exit_pick.armed")
+    egui::Id::unique("camcraft.start_exit_pick.armed")
 }
 
 pub(crate) fn act_id() -> egui::Id {
-    egui::Id::new("camcraft.start_exit_pick.act")
+    egui::Id::unique("camcraft.start_exit_pick.act")
 }
 
 /// Arm viewport picking for `role` without inventing a coordinate.

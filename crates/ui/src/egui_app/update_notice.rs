@@ -19,7 +19,7 @@ use crate::build_info;
 use crate::state::State;
 
 fn result_id() -> egui::Id {
-    egui::Id::new("update-notes-browser-result")
+    egui::Id::unique("update-notes-browser-result")
 }
 
 /// The update notice to show in the UI, or `None` when disabled, missing, or

@@ -84,7 +84,7 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
     }
     let mut open = true;
     egui::Window::new("Set API key...")
-        .id(egui::Id::new("ai_key_editor"))
+        .id(egui::Id::unique("ai_key_editor"))
         .open(&mut open)
         .resizable(true)
         .default_width(440.0)

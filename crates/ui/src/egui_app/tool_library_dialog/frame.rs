@@ -9,7 +9,7 @@
 //! Provenance: our own dialog frame after the #3663 mock-ups and the egui
 //! panel docs; no HSMWorks material involved.
 
-use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Button, Layout, RichText, Role, Ui, WidgetInfo};
 
 use super::super::{colorvision, contrast, error_text, theme};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
@@ -141,7 +141,7 @@ pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let r = ui.add(Button::new("×").frame(false));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, CLOSE_WINDOW));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, CLOSE_WINDOW));
             if r.on_hover_text("close the tool library; an unapplied draft is dropped").clicked() {
                 ask = Some(Ask::Close);
             }

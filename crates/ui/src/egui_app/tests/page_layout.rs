@@ -399,7 +399,7 @@ fn layout_window_gcode_wrap_and_trace() {
     let screen = h.ctx.content_rect();
     let gcode_rect = |h: &H| {
         h.ctx
-            .memory(|m| m.area_rect(egui::Id::new("gcode-viewer")))
+            .memory(|m| m.area_rect(egui::Id::unique("gcode-viewer")))
             .expect("G-code window: not open")
     };
     let before = gcode_rect(&h);

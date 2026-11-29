@@ -49,8 +49,8 @@ pub use super::ribbon_cell::cell;
 /// Attach an AccessKit `MenuItem` node to a custom-painted dropdown row.
 pub(super) fn menu_item(resp: &Response, label: &str, enabled: bool, checked: Option<bool>) {
     resp.widget_info(|| match checked {
-        Some(on) => egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, label),
-        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label),
+        Some(on) => egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
     });
     resp.ctx
         .accesskit_node_builder(resp.id, |b| b.set_role(egui::accesskit::Role::MenuItem));
@@ -212,16 +212,16 @@ pub fn tree(
         // Row first, eye after: egui allocates topmost right-first by
         // creation order; the eye pixel is created later so the eye
         // claims the click, not the row.
-        let row_resp = ui.interact(rr, ui.id().with(("tree-row", ix)), Sense::click_and_drag());
+        let row_resp = ui.interact(rr, ui.scope_id().with(("tree-row", ix)), Sense::click_and_drag());
         row_resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Browser: {}", row.label))
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label))
         });
         let eye_rect = if has_eye(row.kind) {
             let er = Rect::from_center_size(
                 Pos2::new(rr.right() - eye_reserve * 0.5, rr.center().y),
                 Vec2::new(eye_w, glyph_px),
             );
-            let r = ui.interact(er.intersect(rr), ui.id().with(("tree-eye", ix)), Sense::click());
+            let r = ui.interact(er.intersect(rr), ui.scope_id().with(("tree-eye", ix)), Sense::click());
             if r.clicked() {
                 hit.eye = Some(ix);
             }
@@ -253,7 +253,7 @@ pub fn tree(
         let gx = rr.left() + inset_x + row.depth as f32 * indent;
         if matches!(row.kind, Kind::Setup(_)) {
             let radio_rect = Rect::from_center_size(Pos2::new(gx, rr.center().y), Vec2::splat(glyph_px));
-            if ui.interact(radio_rect.intersect(rr), ui.id().with(("tree-radio", ix)), Sense::click()).clicked() {
+            if ui.interact(radio_rect.intersect(rr), ui.scope_id().with(("tree-radio", ix)), Sense::click()).clicked() {
                 hit.radio = Some(ix);
             }
         }
@@ -352,7 +352,7 @@ pub fn tree(
     // after the loop so the response lives past its borrow of `ui`.
     for (ix, r) in eye_resps {
         let tip = if rows[ix].hidden { "Show" } else { "Hide" };
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{tip} {}", rows[ix].label)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip} {}", rows[ix].label)));
         r.on_hover_text(format!("{tip} in the viewport (view state; geometry still cuts)"));
     }
     hit

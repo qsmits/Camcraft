@@ -73,7 +73,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         ui.colored_label(ui.visuals().error_fg_color, format!("Index swing refused: {why}"));
     }
     if let Some(v) = stated {
-        let id = Id::new(("setup_nose_to_axis", name));
+        let id = Id::unique(("setup_nose_to_axis", name));
         let mut d = ui.data(|m| m.get_temp::<f64>(id)).unwrap_or_else(|| units::to_display(v, u));
         let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
         let resp = ui.add(DragValue::new(&mut d).speed(speed).suffix(format!(" {}", u.suffix())));

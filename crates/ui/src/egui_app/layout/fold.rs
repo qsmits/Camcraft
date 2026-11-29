@@ -212,7 +212,7 @@ pub(crate) fn chips(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut cr
     let mut ask: Option<Tab> = None;
     for (tab, pane) in folded_side_panes(dock) {
         let Some(rect) = kit::chip_rect(pane, tab_bar) else { continue };
-        let id = egui::Id::new(("pane-fold-chip", tab.title()));
+        let id = egui::Id::unique(("pane-fold-chip", tab.title()));
         let line = super::fold_state::of(state, &tab);
         if kit::fold_chip(ui, rect, id, tab.title(), line.as_ref(), pal).clicked() {
             ask = Some(tab);

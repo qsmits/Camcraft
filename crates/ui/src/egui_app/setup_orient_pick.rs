@@ -98,7 +98,7 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // The id must be read once, outside the horizontal: a child Ui (the
     // horizontal's own) would name a different temp slot than the match
     // below reads, and the dropdown would never switch the content.
-    let id = ui.id().with(("orient_plane", setup));
+    let id = ui.scope_id().with(("orient_plane", setup));
     let mut method: PlaneMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PlaneMethod::Axes));
     ui.horizontal(|ui| {
         ui.label(RichText::new("Plane orientation").strong());
@@ -123,7 +123,7 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
 
 fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // Same law as plane_side: one id, read outside the horizontal.
-    let id = ui.id().with(("orient_point", setup));
+    let id = ui.scope_id().with(("orient_point", setup));
     let mut method: PointMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PointMethod::ModelBox));
     ui.horizontal(|ui| {
         ui.label(RichText::new("Orientation point").strong());
@@ -166,7 +166,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
             CylDraft { target: TargetAxis::Z, angle: 0.0, flip: false }
         }
     }
-    let id = ui.id().with(("setup_cylinder", setup));
+    let id = ui.scope_id().with(("setup_cylinder", setup));
     let mut d: CylDraft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, CylDraft::default));
     ui.label("    Pick the bore's or cylinder's curved wall - its facet normals name the axis");
     let mine = state.cylinder_pick.as_ref().is_some_and(|p| p.setup == setup);
@@ -239,7 +239,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
-    let id = ui.id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
+    let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
     ui.horizontal(|ui| {
         ComboBox::from_id_salt(id)

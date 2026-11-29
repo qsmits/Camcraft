@@ -26,8 +26,8 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
         // Closed by ✖ or a document switch: allocate nothing, and drop
         // any click pin or queued click so a reopen starts clean.
         ctx.data_mut(|d| {
-            d.remove_temp::<(u64, usize, usize)>(Id::new(PIN_ID));
-            d.remove_temp::<usize>(Id::new(PENDING_ID));
+            d.remove_temp::<(u64, usize, usize)>(Id::unique(PIN_ID));
+            d.remove_temp::<usize>(Id::unique(PENDING_ID));
         });
         return;
     }
@@ -61,7 +61,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     };
     let jump = std::cell::Cell::new(None::<usize>);
     Window::new(format!("G-code - {stem}"))
-        .id(Id::new("gcode-viewer"))
+        .id(Id::unique("gcode-viewer"))
         .open(&mut open)
         .default_size([560.0, 400.0])
         .show(ctx, |ui| {
@@ -135,7 +135,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     // A click (listing row or trace block) is queued for the next
     // frame's listing, which scrolls and pins the cursor (#1089).
     if let Some(row) = jump.take() {
-        ctx.data_mut(|d| d.insert_temp(Id::new(PENDING_ID), row));
+        ctx.data_mut(|d| d.insert_temp(Id::unique(PENDING_ID), row));
         ctx.request_repaint();
     }
     view.open = open;
@@ -165,8 +165,8 @@ fn gcode_listing(
     // A queued click: scroll so the row sits at the middle (instantly -
     // no animation, so the middle row read back below is settled this
     // frame) and pin the cursor to the clicked row (#1089).
-    let pend_id = Id::new(PENDING_ID);
-    let pin_id = Id::new(PIN_ID);
+    let pend_id = Id::unique(PENDING_ID);
+    let pin_id = Id::unique(PIN_ID);
     let pending = ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id));
     let n_rows = program.lines().count();
     let row_h0 = ui.text_style_height(&egui::TextStyle::Monospace);
@@ -262,7 +262,7 @@ fn gcode_listing(
                 |ui| {
                     ui.set_min_size(Vec2::new(width, row_h));
                     let rect = ui.max_rect();
-                    let bg = ui.interact(rect, ui.id().with(("row", i)), Sense::click());
+                    let bg = ui.interact(rect, ui.scope_id().with(("row", i)), Sense::click());
                     if at_cursor {
                         ui.painter().rect_filled(rect, 0.0, cursor_fill(ui));
                     }

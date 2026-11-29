@@ -57,7 +57,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         format!("Machine: {}", ed.machine.model)
     };
     Window::new(title)
-        .id(egui::Id::new("machine-editor"))
+        .id(egui::Id::unique("machine-editor"))
         .open(&mut open)
         .default_size([480.0, 560.0])
         .show(ctx, |ui| {

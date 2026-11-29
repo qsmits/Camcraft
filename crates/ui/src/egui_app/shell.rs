@@ -257,7 +257,7 @@ impl TabViewer for ShellTabs<'_> {
     fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
         // Title-derived: stable across frames, collision-free while the
         // dockspace holds one tab per title (true for the whole migration).
-        egui::Id::new(tab.title())
+        egui::Id::unique(tab.title())
     }
 
     fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {

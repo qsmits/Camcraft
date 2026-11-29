@@ -61,7 +61,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup));
     }
     let mut act: Option<Act> = None;
-    let response = Modal::new(Id::new("fixture-library")).show(ctx, |ui| {
+    let response = Modal::new(Id::unique("fixture-library")).show(ctx, |ui| {
         ui.set_max_width(420.0);
         match dialog {
             FixtureLibDialog::Save(d) => {

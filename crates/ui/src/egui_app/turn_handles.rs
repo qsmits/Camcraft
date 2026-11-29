@@ -32,8 +32,8 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
         let w = if hot == Some(*axis) { 3.5 } else { 2.0 };
         let line: Vec<egui::Pos2> = pts.iter().map(|p| egui::pos2(p[0], p[1])).collect();
         let label = format!("Rotate about {}", ["X", "Y", "Z"][*axis]);
-        let response = ui.interact(egui::Rect::from_points(&line), ui.id().with(("turn_handle", axis)), egui::Sense::hover());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &label));
+        let response = ui.interact(egui::Rect::from_points(&line), ui.scope_id().with(("turn_handle", axis)), egui::Sense::hover());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
         if !enabled {
             ui.ctx().accesskit_node_builder(response.id, |node| {
                 node.set_description(turn_drag::edge_on_hint(*axis));

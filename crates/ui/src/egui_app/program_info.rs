@@ -42,7 +42,7 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
 /// changed the value, else `None`. Unfocused, the field shows the
 /// document's value, so an undo is seen at once.
 fn field(ui: &mut Ui, salt: &str, shown: &str, width: f32, hint: &str, hover: &str) -> Option<String> {
-    let id = ui.id().with(salt);
+    let id = ui.scope_id().with(salt);
     let mut draft: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.to_owned());
     let resp = ui
         .add(TextEdit::singleline(&mut draft).id(id).desired_width(width).hint_text(hint))

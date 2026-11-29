@@ -126,7 +126,7 @@ fn draw_option_row(
                 }
                 return changed;
             }
-            let id = ui.id().with((id_prefix, &opt.key));
+            let id = ui.scope_id().with((id_prefix, &opt.key));
             let mut draft: String = ui
                 .data_mut(|d| d.get_temp::<String>(id))
                 .unwrap_or_else(|| shown.clone());

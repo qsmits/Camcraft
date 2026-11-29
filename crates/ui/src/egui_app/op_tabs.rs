@@ -179,7 +179,7 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize, pal: &Tokens)
                 galley,
                 ink,
             );
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, *name));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *name));
             if resp.clicked() {
                 tab = i;
             }

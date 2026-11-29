@@ -242,8 +242,8 @@ pub(crate) fn draw(
         let hov = hover.is_some_and(|p| r.contains(p));
         let lab = label(kind);
         let tip = tooltip(kind, state);
-        let resp = ui.interact(r, ui.id().with(("viewport_nav", kind)), egui::Sense::hover());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, lab));
+        let resp = ui.interact(r, ui.scope_id().with(("viewport_nav", kind)), egui::Sense::hover());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, lab));
         if hov && state.drag.is_none() {
             resp.on_hover_text(tip);
         }

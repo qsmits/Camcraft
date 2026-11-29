@@ -29,7 +29,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         return;
     }
     let held = setup_workholding::of(&state.world, Some(name));
-    let id = ui.id().with(("setup_workholding_draft", name));
+    let id = ui.scope_id().with(("setup_workholding_draft", name));
     let mut draft: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held.unwrap_or(2000.0)));
     let mut queued: Option<Option<f64>> = None;
     ui.horizontal(|ui| {

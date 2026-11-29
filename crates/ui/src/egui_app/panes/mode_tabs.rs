@@ -43,7 +43,7 @@ pub(super) fn ribbon_tabs(ui: &mut Ui, state: &mut State, pal: &Tokens, strip: R
             egui::Pos2::new(x, band.top()),
             egui::Pos2::new(x + w, band.bottom()),
         );
-        let resp = ui.interact(r, ui.id().with(("ribbon-tab", caption)), Sense::click());
+        let resp = ui.interact(r, ui.scope_id().with(("ribbon-tab", caption)), Sense::click());
         let painter = ui.painter();
         if active {
             painter.rect_filled(
@@ -73,7 +73,7 @@ pub(super) fn ribbon_tabs(ui: &mut Ui, state: &mut State, pal: &Tokens, strip: R
             ink,
         );
         let clicked = resp.clicked();
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, caption));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, caption));
         ui.ctx().accesskit_node_builder(resp.id, |b| {
             b.set_role(egui::accesskit::Role::Tab);
             b.set_selected(active);

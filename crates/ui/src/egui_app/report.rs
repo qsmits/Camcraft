@@ -29,7 +29,7 @@ const ISSUE_NEW_URL: &str = "https://github.com/NeoTech/Camcraft/issues/new";
 type ShotMailbox = Arc<Mutex<Option<Arc<ColorImage>>>>;
 
 fn shot_key() -> Id {
-    Id::new("camcraft-report-shot")
+    Id::unique("camcraft-report-shot")
 }
 
 /// The callback owns only the mailbox, so it can also answer after the
@@ -191,7 +191,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     if !state.report_open {
         return;
     }
-    let id = Id::new("report-issue");
+    let id = Id::unique("report-issue");
     let folded = ctx.data(|d| d.get_temp::<bool>(id.with("collapsed"))).unwrap_or(false);
     let mut open = true;
     let mut filed: Option<ReportKind> = None;

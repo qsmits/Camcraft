@@ -98,7 +98,7 @@ pub(crate) fn summary(j: &SheetJob) -> String {
 /// One setup's checklist.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let held = sheet_job::of(&state.world, name);
-    let id = ui.id().with(("setup_sheet_job_draft", name));
+    let id = ui.scope_id().with(("setup_sheet_job_draft", name));
     let mut d: SheetJob = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
     let limit = camcraft_app::stock::MAX_STOCK_DIM;
     mm_row(ui, "    Sheet length (X)", &mut d.length, limit);

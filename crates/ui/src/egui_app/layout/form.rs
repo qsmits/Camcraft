@@ -39,7 +39,7 @@ pub const GROUP_GAP: f32 = 6.0;
 
 /// Where the last row's label response waits for a [`hint`] this frame.
 fn last_label_id() -> Id {
-    Id::new("camcraft.form.last_label")
+    Id::unique("camcraft.form.last_label")
 }
 
 fn remember(ui: &Ui, r: &Response) {

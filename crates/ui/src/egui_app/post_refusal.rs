@@ -54,7 +54,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let changed_since = refusal.doc_version != state.doc_version;
     let mut open = true;
     Window::new("Post refused")
-        .id(Id::new("post-refusal"))
+        .id(Id::unique("post-refusal"))
         .open(&mut open)
         .collapsible(false)
         .default_width(WINDOW_WIDTH)

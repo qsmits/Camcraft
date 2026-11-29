@@ -23,7 +23,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .and_then(|path| path.file_name())
         .map_or_else(|| String::from("Untitled"), |n| n.to_string_lossy().into_owned());
     let mut choice = None;
-    let response = Modal::new(Id::new("unsaved-prompt")).show(ctx, |ui| {
+    let response = Modal::new(Id::unique("unsaved-prompt")).show(ctx, |ui| {
         ui.set_max_width(360.0);
         ui.heading("Unsaved changes");
         ui.label(format!("Save the changes to {name} before {verb}?"));

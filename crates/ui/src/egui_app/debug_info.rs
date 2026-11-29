@@ -28,7 +28,7 @@ pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
         }
         None => ui.small_button("Debug info"),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Debug info"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Debug info"));
     resp
 }
 

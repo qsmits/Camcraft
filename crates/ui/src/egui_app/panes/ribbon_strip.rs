@@ -31,7 +31,7 @@ pub fn ribbon(
 ) {
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
     painted::strip_bg(ui.painter(), rect, pal);
-    let base = ui.id().with("ribbon");
+    let base = ui.scope_id().with("ribbon");
     // The workspace tabs sit above the cells: the
     // active machine mode is one click away, and the switch is the same
     // undoable `LoadBuiltinMachine` the Machine door queues.

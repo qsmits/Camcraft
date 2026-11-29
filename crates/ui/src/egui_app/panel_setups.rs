@@ -23,7 +23,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     }
     let mut open = true;
     Window::new("Panel setups")
-        .id(Id::new("panel-setups"))
+        .id(Id::unique("panel-setups"))
         .open(&mut open)
         .resizable(false)
         .collapsible(false)

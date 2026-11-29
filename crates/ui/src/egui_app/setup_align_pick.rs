@@ -66,7 +66,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
                  is set separately below.",
             );
     });
-    let id = ui.id().with(("setup_align_draft", setup));
+    let id = ui.scope_id().with(("setup_align_draft", setup));
     let (mut draft, mut pivot): ([f64; 3], TurnPivot) =
         ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || ([0.0; 3], TurnPivot::default())));
     ui.horizontal(|ui| {

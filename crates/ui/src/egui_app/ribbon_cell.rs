@@ -90,7 +90,7 @@ pub fn cell(
         None => pal.text_faint,
     };
     painter.galley(Pos2::new(rect.center().x - galley.size().x * 0.5, label_top), galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, toggled, label));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, toggled, label));
     resp
 }
 

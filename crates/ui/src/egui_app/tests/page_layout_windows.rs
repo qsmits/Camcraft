@@ -39,7 +39,7 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
 /// Modal area: its full frame stays on screen, including every anchor and the dismiss button.
 fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
     let screen = h.ctx.content_rect();
-    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::new(id)));
+    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
     assert!(screen.contains_rect(modal), "{who}: {modal:?} leaves the screen {screen:?}");
     assert_stack_in(h, modal, who, anchors);

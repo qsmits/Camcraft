@@ -128,7 +128,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let pal = theme::current();
 
     Window::new("Post")
-        .id(egui::Id::new("post-dialog"))
+        .id(egui::Id::unique("post-dialog"))
         .open(&mut open)
         .default_size([560.0, 660.0])
         .show(ctx, |ui| {

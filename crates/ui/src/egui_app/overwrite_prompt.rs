@@ -19,7 +19,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let name = file_name(path);
     let mut choice = None;
-    let response = Modal::new(Id::new("overwrite-prompt")).show(ctx, |ui| {
+    let response = Modal::new(Id::unique("overwrite-prompt")).show(ctx, |ui| {
         ui.set_max_width(360.0);
         ui.heading(format!("{name}: the file on disk changed"));
         ui.label(format!(

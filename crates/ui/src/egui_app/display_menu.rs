@@ -44,7 +44,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     if !state.display_menu_open {
         return;
     }
-    let area = egui::Area::new(egui::Id::new("viewport-display-menu"))
+    let area = egui::Area::new(egui::Id::unique("viewport-display-menu"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_BOTTOM)
         .fixed_pos(egui::pos2(button.center().x, button.min.y - GAP))

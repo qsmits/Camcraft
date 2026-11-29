@@ -9,7 +9,7 @@
 //! Provenance: our own; the caption-button hover convention (neutral fill,
 //! red close) is the common desktop one. No vendor material consulted.
 
-use egui::{Align, Id, Layout, Rect, Response, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Id, Layout, Rect, Response, RichText, Role, Sense, Stroke, Ui, WidgetInfo, vec2};
 
 use super::theme;
 
@@ -24,7 +24,7 @@ pub fn collapsed(ui: &Ui, id: Id) -> bool {
 fn caption(ui: &mut Ui, close: bool, label: &str, glyph: impl FnOnce(&Ui, Rect, Stroke)) -> Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(vec2(h * 1.3, h), Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     let mut ink = ui.visuals().text_color();
     if resp.hovered() {
         // The desktop caption-close red and its white cross (#1120: tokens).

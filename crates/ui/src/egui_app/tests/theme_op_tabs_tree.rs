@@ -233,7 +233,7 @@ fn ribbon_min_label_floor_comes_from_theme() {
             .with_size(Vec2::new(120.0, 80.0))
             .build_ui(move |ui| {
                 let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(40.0, pal.cell_h));
-                painted::cell(ui, egui::Id::new("min_floor"), rect, "Operation", &pal, true, false, None);
+                painted::cell(ui, egui::Id::unique("min_floor"), rect, "Operation", &pal, true, false, None);
             });
         h.run_steps(2);
         collect_shapes(&h)

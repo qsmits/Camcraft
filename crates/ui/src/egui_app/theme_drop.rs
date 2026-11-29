@@ -115,7 +115,7 @@ pub(super) fn show(
                     ui.interact(*r, id.with(("theme-row", k)), Sense::click())
                 }).inner;
                 if !matches!(row, ThemeRow::VisionCaption) {
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, &label));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, &label));
                 }
                 let resp = if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp };
                 if resp.hovered() && live {

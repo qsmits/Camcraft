@@ -12,7 +12,7 @@ use crate::state::State;
 pub(super) const DONATION_URL: &str = "https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800";
 
 fn result_id() -> egui::Id {
-    egui::Id::new("donate-browser-result")
+    egui::Id::unique("donate-browser-result")
 }
 
 /// The native worker reports back without holding or changing the document.

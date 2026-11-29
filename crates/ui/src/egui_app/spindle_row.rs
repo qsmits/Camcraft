@@ -101,7 +101,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         }
         // A draft rides egui's temp memory while the field is held, so
         // a drag or a half-typed number is not a command per frame.
-        let id = Id::new(("spindle_speed", name, as_vc));
+        let id = Id::unique(("spindle_speed", name, as_vc));
         let mut v = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(shown);
         let resp = ui.add(DragValue::new(&mut v).range(0.0..=200_000.0).speed(10.0).max_decimals(1).suffix(suffix));
         let resp = super::layout::name_by_row(ui, resp);
