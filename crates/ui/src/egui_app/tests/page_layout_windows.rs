@@ -8,6 +8,7 @@ type H = Harness<'static, ShellUi>;
 
 /// Every anchor exists, sits inside `container`, and stacks top to bottom.
 fn assert_stack_in(h: &H, container: egui::Rect, who: &str, anchors: &[&str]) {
+    super::name_census::census(h, &format!("window: {who}"));
     let mut last: Option<(&str, f32)> = None;
     for a in anchors {
         let Some(node) = h.query_by_label(a) else {

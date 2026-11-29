@@ -36,8 +36,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let shown = setup_relative::describe(&state.world, name).unwrap_or_else(|| "Not linked".to_owned());
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
-        ui.label("    Relative to previous setup");
-        ComboBox::from_id_salt(("setup_relative", name))
+        let lab = ui.label("    Relative to previous setup");
+        let r = ComboBox::from_id_salt(("setup_relative", name))
             .selected_text(&shown)
             .show_ui(ui, |ui| {
                 if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
@@ -60,6 +60,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
                  centre of its bounds. While linked, changing how {prev} holds the part moves this setup's \
                  part (and its stock) with it. The work offset is not changed."
             ));
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     let id = ui.scope_id().with(("setup_relative_draft", name));
     let held = setup_relative::angles(&state.world, name);
@@ -68,7 +70,9 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         ui.label("      Turn from previous");
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
-            ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            // #1119: each field names its axis.
+            let r = ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            let _ = super::fields::named(r, &format!("Turn from previous {axis}"));
         }
         if ui
             .button("Apply")

@@ -22,8 +22,8 @@ use camcraft_app::{model, setup, setup_wcs_tilt};
 use crate::interact;
 use crate::state::{CommandKind, State, quat_yaw_deg};
 
-use super::fields::{num_by, num_plain_by};
-use super::layout::{group, prop_grid};
+use super::fields::{num, num_plain};
+use super::layout::{grid_row, group, name_by_row, prop_grid};
 
 /// The "Anchor on" choices; index 2 is the #739 circle centre.
 pub(super) const SOURCES: [&str; 3] = ["Stock box", "Model bounds", "Circle centre"];
@@ -71,21 +71,19 @@ fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
     let w = &mut state.wcs_ui;
     prop_grid(ui, "wcs_origin_grid", |ui| {
         for (label, v) in [("X origin", &mut w.x), ("Y origin", &mut w.y), ("Z origin", &mut w.z)] {
-            let caption = ui.label(label);
-            num_by(ui, u, v, caption.id);
-            ui.end_row();
+            grid_row(ui, label, |ui| num(ui, u, v));
         }
         for (label, v, tilt_axis) in [
             ("Tilt about X (roll)", &mut w.roll_deg, true),
             ("Tilt about Y (pitch)", &mut w.pitch_deg, true),
             ("Turn about Z (yaw)", &mut w.yaw_deg, false),
         ] {
-            let caption = ui.label(label);
-            let enabled = !is_mill || !tilt_axis;
-            ui.add_enabled_ui(enabled, |ui| num_plain_by(ui, v, caption.id))
-                .response
-                .on_disabled_hover_text(MILL_TILT_HINT);
-            ui.end_row();
+            grid_row(ui, label, |ui| {
+                let enabled = !is_mill || !tilt_axis;
+                ui.add_enabled_ui(enabled, |ui| num_plain(ui, v))
+                    .response
+                    .on_disabled_hover_text(MILL_TILT_HINT);
+            });
         }
     });
     if is_mill {
@@ -203,14 +201,14 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
 fn anchor_section(ui: &mut Ui, state: &mut State) {
     let src = state.wcs_ui.anchor_source.min(CIRCLE);
     prop_grid(ui, "wcs_anchor_grid", |ui| {
-        let label = ui.label("Anchor on");
-        let picker = ComboBox::from_id_salt("wcs_src").selected_text(SOURCES[src]).show_ui(ui, |ui| {
-            for (i, s) in SOURCES.iter().enumerate() {
-                ui.selectable_value(&mut state.wcs_ui.anchor_source, i, *s);
-            }
+        grid_row(ui, "Anchor on", |ui| {
+            let r = ComboBox::from_id_salt("wcs_src").selected_text(SOURCES[src]).show_ui(ui, |ui| {
+                for (i, s) in SOURCES.iter().enumerate() {
+                    ui.selectable_value(&mut state.wcs_ui.anchor_source, i, *s);
+                }
+            });
+            name_by_row(ui, r.response);
         });
-        picker.response.labelled_by(label.id);
-        ui.end_row();
     });
     // One armed viewport pick at a time: each choice disarms the other's.
     if state.wcs_ui.anchor_source.min(CIRCLE) == CIRCLE {

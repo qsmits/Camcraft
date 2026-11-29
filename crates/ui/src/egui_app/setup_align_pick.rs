@@ -37,8 +37,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     let current = setup_align::stored(&state.world, setup);
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
-        ui.label("    Part alignment").on_hover_text(FLOW_TIP);
-        ComboBox::from_id_salt(("setup_align", setup))
+        let lab = ui.label("    Part alignment").on_hover_text(FLOW_TIP);
+        let r = ComboBox::from_id_salt(("setup_align", setup))
             .selected_text(align_text(current))
             .show_ui(ui, |ui| {
                 for p in AlignPreset::ALL {
@@ -65,6 +65,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
                  clears them all. The stock follows and is rebuilt square to the table; the work offset \
                  is set separately below.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     let id = ui.scope_id().with(("setup_align_draft", setup));
     let (mut draft, mut pivot): ([f64; 3], TurnPivot) =
@@ -73,12 +75,14 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
         ui.label("      Turn");
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
-            ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            // #1119: each field names its axis.
+            let r = ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            let _ = super::fields::named(r, &format!("Turn {axis}"));
         }
     });
     ui.horizontal(|ui| {
-        ui.label("      about");
-        ComboBox::from_id_salt(("setup_align_pivot", setup))
+        let lab = ui.label("      about");
+        let r = ComboBox::from_id_salt(("setup_align_pivot", setup))
             .selected_text(pivot.label())
             .show_ui(ui, |ui| {
                 for p in TurnPivot::ALL {
@@ -90,6 +94,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
                 "What stays put as the part turns: the WCS origin keeps the part's point on \
                  the origin there; the part centre keeps the centre of its bounds put.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
         let tip = match pivot {
             TurnPivot::WcsOrigin => {
                 "Turn the part by these angles (X, then Y, then Z) from where it sits now, about the \

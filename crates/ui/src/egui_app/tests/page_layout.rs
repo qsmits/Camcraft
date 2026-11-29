@@ -44,6 +44,7 @@ fn page_in(mut h: H, t: UiTarget) -> H {
 /// The page law: each anchor is drawn, lies across the Properties leaf's
 /// width, starts inside its height, and the anchors stack top to bottom.
 fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
+    super::name_census::census(h, &format!("page: {page}"));
     let Some(leaf) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("{page} page: the Properties leaf is not laid out");
     };

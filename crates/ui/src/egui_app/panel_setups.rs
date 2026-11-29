@@ -37,12 +37,14 @@ fn body(ui: &mut egui::Ui, state: &mut State) {
     ui.add_space(6.0);
     let named = !state.setup_name_draft.trim().is_empty();
     ui.horizontal(|ui| {
-        ui.label("Name");
+        // #1119: the row's label is the field's accessible name.
+        let lab = ui.label("Name");
         ui.add(
             TextEdit::singleline(&mut state.setup_name_draft)
                 .hint_text("My setup")
                 .desired_width(180.0),
-        );
+        )
+        .labelled_by(lab.id);
         let hint = if named {
             "Save the open panels with their sides, sizes and tab order"
         } else {

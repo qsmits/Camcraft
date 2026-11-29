@@ -66,7 +66,7 @@ fn fields(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         140.0,
     );
     prop_row(ui, "Wire tool", |ui| {
-        ComboBox::from_id_salt("agie-inspection-tool")
+        let r = ComboBox::from_id_salt("agie-inspection-tool")
             .width(ui.available_width())
             .truncate()
             .selected_text(if draft.tool.is_empty() {
@@ -83,9 +83,11 @@ fn fields(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
                     }
                 }
             });
+        // #1119: the property row's label names the combo.
+        super::layout::name_by_row(ui, r.response);
     });
     prop_row(ui, "DXF opening", |ui| {
-        ComboBox::from_id_salt("agie-inspection-chain")
+        let r = ComboBox::from_id_salt("agie-inspection-chain")
             .width(ui.available_width())
             .truncate()
             .selected_text(
@@ -111,6 +113,8 @@ fn fields(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
                     }
                 }
             });
+        // #1119: the property row's label names the combo.
+        super::layout::name_by_row(ui, r.response);
     });
     text_row(
         ui,

@@ -57,8 +57,8 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
     };
     let mut pick: Option<ThreadingOutput> = None;
     ui.horizontal(|ui| {
-        let caption = ui.label("Threading");
-        egui::ComboBox::from_id_salt("post_threading")
+        let lab = ui.label("Threading");
+        let r = egui::ComboBox::from_id_salt("post_threading")
             .selected_text(label(now.threading))
             .show_ui(ui, |ui| {
                 for t in [ThreadingOutput::G76Cycle, ThreadingOutput::G32Passes] {
@@ -68,8 +68,9 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
-            .labelled_by(caption.id)
             .on_hover_text(format!("How a thread posts: one G76 multi-pass cycle the control runs, or every pass as {pass} moves"));
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if let Some(t) = pick {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { threading: t, ..now }));
@@ -130,8 +131,8 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
     };
     let mut pick: Option<EndUnits> = None;
     ui.horizontal(|ui| {
-        let caption = ui.label("End in");
-        egui::ComboBox::from_id_salt("post_end_units")
+        let lab = ui.label("End in");
+        let r = egui::ComboBox::from_id_salt("post_end_units")
             .selected_text(label(now.end_units))
             .show_ui(ui, |ui| {
                 for u in [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters] {
@@ -141,8 +142,9 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
-            .labelled_by(caption.id)
             .on_hover_text("the unit the control is left in after the program: M30 does not reset the unit word on these controls, so a mm program on an inch-run control leaves the DRO and MDI in mm unless the unit word is written before program end");
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if let Some(u) = pick {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { end_units: u, ..now }));
@@ -156,8 +158,8 @@ pub(super) fn between_setups_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut pick: Option<camcraft_app::schema::BetweenSetups> = None;
     ui.horizontal(|ui| {
-        let caption = ui.label("Between setups");
-        egui::ComboBox::from_id_salt("post_between_setups")
+        let lab = ui.label("Between setups");
+        let r = egui::ComboBox::from_id_salt("post_between_setups")
             .selected_text(now.between_setups.label())
             .show_ui(ui, |ui| {
                 for b in camcraft_app::schema::BetweenSetups::ALL {
@@ -167,8 +169,9 @@ pub(super) fn between_setups_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
-            .labelled_by(caption.id)
             .on_hover_text("where the program moves on to the next setup the part has to be re-clamped: pause there with a comment naming the next setup, stop only with the optional-stop switch on, run straight on (several vises on one table), or write each setup as its own program");
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if let Some(b) = pick {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { between_setups: b, ..now }));
@@ -181,8 +184,8 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut pick: Option<camcraft_app::schema::WcsRotationOutput> = None;
     ui.horizontal(|ui| {
-        let caption = ui.label("WCS rotation");
-        egui::ComboBox::from_id_salt("post_wcs_rotation")
+        let lab = ui.label("WCS rotation");
+        let r = egui::ComboBox::from_id_salt("post_wcs_rotation")
             .selected_text(now.wcs_rotation.label())
             .show_ui(ui, |ui| {
                 for r in camcraft_app::schema::WcsRotationOutput::ALL {
@@ -192,10 +195,11 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
                 }
             })
             .response
-            .labelled_by(caption.id)
             .on_hover_text(
                 "Bake posts table XY coordinates relative to the work offset origin. Do not enter a rotation on the control. Control posts rotated WCS coordinates with G68/G69 or ROT RPL=/ROT; do not enter an additional rotation on the control.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if let Some(r) = pick {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { wcs_rotation: r, ..now }));

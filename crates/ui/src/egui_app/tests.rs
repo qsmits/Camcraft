@@ -136,6 +136,10 @@ mod page_layout;
 mod page_layout_windows;
 mod pocket_climb;
 mod contour_plunge_feed;
+// #1119: the census of unnamed widgets, run from the layout tests.
+mod name_census;
+// #1119 slice 6: the setup rows with their own label name each control.
+mod setup_row_names;
 // #3892: the tool library window (page_layout.rs is full).
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.

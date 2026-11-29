@@ -17,7 +17,7 @@ use camcraft_app::units::Unit;
 
 use crate::state::ToolUi;
 
-use super::fields::{combo, num_feed_named, num_feed_row, num_named, num_plain_named, num_row};
+use super::fields::{combo, named, num_feed_named, num_feed_row, num_named, num_plain_named, num_row};
 use super::layout::prop_row;
 
 /// Append a row for the first material the table does not name yet,
@@ -156,7 +156,8 @@ fn table_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&
                     }
                     Some(m) => {
                         let mut idx = WorkMaterial::ALL.iter().position(|x| *x == m).unwrap_or(0);
-                        combo(ui, "material", &mut idx, &labels);
+                        // #1119: a table cell has no row label; the combo takes the column's name.
+                        named(combo(ui, "material", &mut idx, &labels), "Material");
                         if let Some(m) = WorkMaterial::ALL.get(idx) {
                             row.material = Some(*m);
                         }

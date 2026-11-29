@@ -70,7 +70,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     });
     ui.horizontal(|ui| {
         ui.label("     ");
-        ComboBox::from_id_salt(("setup_plane", setup))
+        let r = ComboBox::from_id_salt(("setup_plane", setup))
             .selected_text(pick::plane_label(d.plane))
             .show_ui(ui, |ui| {
                 for p in PLANES {
@@ -79,6 +79,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
             })
             .response
             .on_hover_text("The plane the picked face is laid on.");
+        // #1119: no label beside it; the combo carries a plain name.
+        let _ = super::fields::named(r, "Face plane");
         ui.checkbox(&mut d.flip, "Face down").on_hover_text(
             "On: the picked face goes down onto the plane, its outside facing -Z for G17, -Y for G18, \
              -X for G19, with the part on top of it. Off: the face looks out along +Z / +Y / +X.",

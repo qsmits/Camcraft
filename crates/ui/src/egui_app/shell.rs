@@ -381,14 +381,17 @@ fn viewport_panel(
             if total > 0.0 {
                 // #2608: step to an operation's start (sim_steps).
                 super::sim_steps::op_step_buttons(ui, sim, &sc, &starts, held);
-                ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
-                egui::ComboBox::from_id_salt("sim_speed")
+                // #1119: the scrub and the speed have no label beside them.
+                let scrub = ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
+                let _ = super::fields::named(scrub, "Simulation time");
+                let speed = egui::ComboBox::from_id_salt("sim_speed")
                     .selected_text(format!("{:.0}x", sim.speed))
                     .show_ui(ui, |ui| {
                         for sp in [1.0, 2.0, 4.0, 8.0] {
                             ui.selectable_value(&mut sim.speed, sp, format!("{sp:.0}x"));
                         }
                     });
+                let _ = super::fields::named(speed.response, "Playback speed");
                 // Readout AFTER the widgets: the scrub sets t this frame.
                 let t = sim.t;
                 ui.label(sim_readout(&sc, t, unit));

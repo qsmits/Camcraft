@@ -101,8 +101,8 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     let id = ui.scope_id().with(("orient_plane", setup));
     let mut method: PlaneMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PlaneMethod::Axes));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Plane orientation").strong());
-        ComboBox::from_id_salt(id)
+        let lab = ui.label(RichText::new("Plane orientation").strong());
+        let r = ComboBox::from_id_salt(id)
             .selected_text(method.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(150.0);
@@ -110,6 +110,8 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
                     ui.selectable_value(&mut method, m, m.label()).on_hover_text(m.hint());
                 }
             });
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -126,8 +128,8 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     let id = ui.scope_id().with(("orient_point", setup));
     let mut method: PointMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PointMethod::ModelBox));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Orientation point").strong());
-        ComboBox::from_id_salt(id)
+        let lab = ui.label(RichText::new("Orientation point").strong());
+        let r = ComboBox::from_id_salt(id)
             .selected_text(method.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(150.0);
@@ -140,6 +142,8 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
                 "Where this setup's WCS origin sits. The frame comes from the plane side; \
                  the point only moves the origin, the rotation is kept.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -190,16 +194,20 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
         ui.label(format!("      wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
     }
     ui.horizontal(|ui| {
-        ui.label("      Lands on");
-        ComboBox::from_id_salt(id.with("target"))
+        let lab = ui.label("      Lands on");
+        let r = ComboBox::from_id_salt(id.with("target"))
             .selected_text(d.target.label())
             .show_ui(ui, |ui| {
                 for t in [TargetAxis::X, TargetAxis::Y, TargetAxis::Z] {
                     ui.selectable_value(&mut d.target, t, t.label());
                 }
             });
-        ui.add(egui::DragValue::new(&mut d.angle).speed(1.0).suffix("°"))
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
+        let r = ui
+            .add(egui::DragValue::new(&mut d.angle).speed(1.0).suffix("°"))
             .on_hover_text("The angle about the axis it landed on, applied after the landing.");
+        let _ = super::fields::named(r, "Angle after landing");
         ui.checkbox(&mut d.flip, "Flip axis").on_hover_text("Run the wall's axis the other way.");
         ui.data_mut(|m| m.insert_temp(id, d));
     });
@@ -242,7 +250,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
     ui.horizontal(|ui| {
-        ComboBox::from_id_salt(id)
+        let r = ComboBox::from_id_salt(id)
             .selected_text(point.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(90.0);
@@ -252,6 +260,8 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
             })
             .response
             .on_hover_text("Which reading of the box the origin takes.");
+        // #1119: no row label beside it, so the combo carries a plain name.
+        let _ = super::fields::named(r, "Box point");
         ui.data_mut(|m| m.insert_temp(id, point));
         let read = if stock {
             camcraft_app::model::stock_world_aabb_for(&state.world, Some(setup))

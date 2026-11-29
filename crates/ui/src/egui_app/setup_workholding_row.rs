@@ -33,8 +33,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let mut draft: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held.unwrap_or(2000.0)));
     let mut queued: Option<Option<f64>> = None;
     ui.horizontal(|ui| {
-        ui.label(ROW_LABEL);
-        ui.add(DragValue::new(&mut draft).speed(10.0).range(1.0..=setup_workholding::MAX_STATED_RPM).suffix(" rpm"));
+        // #1119: the row's label is the field's accessible name.
+        let lab = ui.label(ROW_LABEL);
+        ui.add(DragValue::new(&mut draft).speed(10.0).range(1.0..=setup_workholding::MAX_STATED_RPM).suffix(" rpm"))
+            .labelled_by(lab.id);
         let hover = "The chuck's or collet's rated maximum rpm. Constant surface speed is clamped to it \
                      (with the machine's and the tool's), and a constant-rpm turning operation over it is \
                      refused at the post.";

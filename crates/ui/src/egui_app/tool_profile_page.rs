@@ -255,19 +255,22 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
                     (String::new(), ""),
                     (String::new(), ""),
                 ];
-                let columns = heads.map(|(h, tip)| {
+                for (h, tip) in heads {
                     if tip.is_empty() {
-                        ui.label(h).id
+                        ui.label(h);
                     } else {
-                        ui.label(h).on_hover_text(tip).on_disabled_hover_text(tip).id
+                        ui.label(h).on_hover_text(tip).on_disabled_hover_text(tip);
                     }
-                });
+                }
                 ui.end_row();
                 for (i, p) in points.iter_mut().enumerate() {
-                    let row = ui.label(format!("{}", i + 1));
-                    len_cell(ui, u, &mut p.z).labelled_by(columns[1]).labelled_by(row.id);
-                    len_cell(ui, u, &mut p.r).labelled_by(columns[2]).labelled_by(row.id);
-                    len_cell(ui, u, &mut p.arc).labelled_by(columns[3]).labelled_by(row.id);
+                    ui.label(format!("{}", i + 1));
+                    // #1119: a table cell has no row label; each carries
+                    // its point and column as its accessible name.
+                    let at = i + 1;
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.z), &format!("Point {at} height"));
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.r), &format!("Point {at} radius"));
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.arc), &format!("Point {at} arc"));
                     if i + 1 < n && ui.small_button("+").on_hover_text("insert a point after this one").clicked() {
                         insert = Some(i);
                     } else if i + 1 >= n {
@@ -285,18 +288,20 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
 }
 
 /// A compact unit-lens length cell (the `fields::num` law, narrower).
+/// Inside an open property row the row's label names it (#1119).
 pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
     let w = [54.0, ui.spacing().interact_size.y];
-    if u == Unit::Millimeters {
+    let r = if u == Unit::Millimeters {
         ui.add_sized(w, egui::DragValue::new(v).speed(0.1))
     } else {
         let mut d = units::to_display(*v, u);
-        let response = ui.add_sized(w, egui::DragValue::new(&mut d).speed(0.1 / 25.4));
-        if response.changed() {
+        let r = ui.add_sized(w, egui::DragValue::new(&mut d).speed(0.1 / 25.4));
+        if r.changed() {
             *v = units::from_display(d, u);
         }
-        response
-    }
+        r
+    };
+    super::layout::name_by_row(ui, r)
 }
 
 /// The flat side view: the cutter, neck and shank outline and the

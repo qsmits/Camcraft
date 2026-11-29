@@ -77,6 +77,8 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         let mut d = ui.data(|m| m.get_temp::<f64>(id)).unwrap_or_else(|| units::to_display(v, u));
         let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
         let resp = ui.add(DragValue::new(&mut d).speed(speed).suffix(format!(" {}", u.suffix())));
+        // #1119: the field stands under its check box; it takes the quantity's name.
+        let resp = super::fields::named(resp, NOSE);
         if resp.dragged() || resp.has_focus() {
             ui.data_mut(|m| m.insert_temp(id, d));
         }

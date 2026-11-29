@@ -68,7 +68,7 @@ use super::theme::Tokens;
 // The value widgets graduated to `fields` with the property grid (user
 // review 2026-11-06); the setup pages below and the sibling modules keep
 // reading them through this path.
-pub(crate) use super::fields::{field, num, num_plain};
+pub(crate) use super::fields::{captioned, field, num, num_plain};
 
 // --------------------------------------------------------------- properties
 
@@ -220,7 +220,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
         let super::post_pick::PostChoice { names, sel, file_sel, text } = super::post_pick::choose(&current, &scan);
         let mut pick: Option<String> = None;
         let mut pick_file: Option<std::path::PathBuf> = None;
-        let post = egui::ComboBox::from_id_salt("post_registry")
+        let r = egui::ComboBox::from_id_salt("post_registry")
             .selected_text(text)
             .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
@@ -237,7 +237,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
-        super::fields::named(post.response, "Post processor");
+        // #1119: the "Post" caption above names the combo.
+        let _ = super::fields::named(r.response, "Post");
         let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
         if super::fields::named(refresh, REFRESH_POSTS).clicked() {
             posting::rescan();
@@ -274,16 +275,17 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
     ui.horizontal(|ui| {
-        let label = ui.label("Output");
-        egui::ComboBox::from_id_salt("post_output")
+        let lab = ui.label("Output");
+        let r = egui::ComboBox::from_id_salt("post_output")
             .selected_text(if per_op { "One file per operation" } else { "One program" })
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut pick, false, "One program");
                 ui.selectable_value(&mut pick, true, "One file per operation");
             })
             .response
-            .labelled_by(label.id)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if pick != per_op {
         state.pending.push_back(CommandKind::SetPerOpOutput(pick));
@@ -591,18 +593,12 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
         };
     }
     ui.add_space(6.0);
-    field(ui, "X");
-    num(ui, u, &mut state.model_ui.x);
-    field(ui, "Y");
-    num(ui, u, &mut state.model_ui.y);
-    field(ui, "Z");
-    num(ui, u, &mut state.model_ui.z);
-    field(ui, "Tilt about X (roll)");
-    num_plain(ui, &mut state.model_ui.roll_deg);
-    field(ui, "Tilt about Y (pitch)");
-    num_plain(ui, &mut state.model_ui.pitch_deg);
-    field(ui, "Turn about Z (yaw)");
-    num_plain(ui, &mut state.model_ui.yaw_deg);
+    captioned(ui, "X", |ui| num(ui, u, &mut state.model_ui.x));
+    captioned(ui, "Y", |ui| num(ui, u, &mut state.model_ui.y));
+    captioned(ui, "Z", |ui| num(ui, u, &mut state.model_ui.z));
+    captioned(ui, "Tilt about X (roll)", |ui| num_plain(ui, &mut state.model_ui.roll_deg));
+    captioned(ui, "Tilt about Y (pitch)", |ui| num_plain(ui, &mut state.model_ui.pitch_deg));
+    captioned(ui, "Turn about Z (yaw)", |ui| num_plain(ui, &mut state.model_ui.yaw_deg));
     ui.label("Quarter-turns about world axes (apply immediately):");
     const TURNS: [(&str, usize, f64); 6] = [
         ("X+", 0, 1.0),
@@ -635,10 +631,11 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // status line and stays here while this model is on the page.
     ui.add_space(6.0);
     ui.label("Mesh repair");
-    field(ui, "Weld tolerance");
-    num(ui, u, &mut state.repair_ui.weld_tol);
-    field(ui, "Largest hole to fill (edges)");
-    ui.add(DragValue::new(&mut state.repair_ui.max_hole_edges).range(3..=100_000));
+    captioned(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
+    captioned(ui, "Largest hole to fill (edges)", |ui| {
+        let r = ui.add(DragValue::new(&mut state.repair_ui.max_hole_edges).range(3..=100_000));
+        super::layout::name_by_row(ui, r)
+    });
     hint(
         ui,
         "Welds vertices closer than the tolerance, drops degenerate facets, then closes every \

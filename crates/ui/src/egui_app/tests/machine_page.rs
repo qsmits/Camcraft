@@ -38,11 +38,12 @@ fn rect(h: &H, label: &str) -> egui::Rect {
         .find(|(_, l)| l.tabs.contains(&Tab::Properties))
         .map(|(_, l)| l.viewport.top())
         .expect("the properties leaf");
-    let all: Vec<egui::Rect> = h
-        .query_all_by_label(label)
-        .map(|n| n.rect())
-        .filter(|r| r.center().y >= pane_top)
-        .collect();
+    let hits: Vec<_> = h.query_all_by_label(label).filter(|n| n.rect().center().y >= pane_top).collect();
+    // #1119: a field takes its caption's text as its name; the caption's
+    // own text node is the one this helper means.
+    let texts: Vec<egui::Rect> =
+        hits.iter().filter(|n| egui_kittest::kittest::NodeT::accesskit_node(*n).role() == egui::accesskit::Role::Label).map(|n| n.rect()).collect();
+    let all: Vec<egui::Rect> = if texts.is_empty() { hits.iter().map(|n| n.rect()).collect() } else { texts };
     assert_eq!(all.len(), 1, "{label:?} drawn exactly once: {all:?}");
     all[0]
 }

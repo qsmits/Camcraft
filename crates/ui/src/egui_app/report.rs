@@ -206,10 +206,12 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
             }
             ui.separator();
             ui.label("CamCraft fills the title, the description and the label into GitHub, and copies the whole window to the clipboard. Type a short title:");
-            ui.add_sized(
+            let r = ui.add_sized(
                 [ui.available_width(), 0.0],
                 TextEdit::singleline(&mut state.report_title).hint_text("e.g. Contour leaves a witness line"),
             );
+            // #1119: the prompt above is long; the field takes a short name.
+            let _ = super::fields::named(r, "Issue title");
             ui.horizontal(|ui| {
                 for kind in [ReportKind::Bug, ReportKind::Feature] {
                     if ui.button(kind.button()).clicked() {

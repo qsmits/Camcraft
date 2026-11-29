@@ -71,8 +71,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     let mut chosen = current;
     ui.horizontal(|ui| {
         // #1648: no indent - the row now sits in its own titled group on the WCS page.
-        ui.label("Work offset");
-        ComboBox::from_id_salt(("setup_wcs", setup))
+        let lab = ui.label("Work offset");
+        let r = ComboBox::from_id_salt(("setup_wcs", setup))
             .selected_text(entry_text(&table, current))
             .show_ui(ui, |ui| {
                 for i in entries(&table, current) {
@@ -85,6 +85,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
                 "Which work offset the posted program uses for this setup, as this setup's post \
                  names it. It only names the controller's register - the origin stays where it is placed.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if chosen != current {
         state.pending.push_back(CommandKind::SetSetupWorkOffset {
