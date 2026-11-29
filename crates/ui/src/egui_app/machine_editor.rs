@@ -169,18 +169,18 @@ fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine) {
     pages::field(ui, "Spindle (rpm)");
     ui.horizontal(|ui| {
         ui.label("min");
-        opt(ui, |ui, v| fields::num_plain_named(ui, v, "Spindle min rpm"), &mut m.spindle_min);
+        opt(ui, "Spindle min rpm", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_min);
         ui.label("max");
-        opt(ui, |ui, v| fields::num_plain_named(ui, v, "Spindle max rpm"), &mut m.spindle_max);
+        opt(ui, "Spindle max rpm", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_max);
     });
     ui.horizontal(|ui| {
         ui.label("motor power");
         ui.label("kW");
-        opt(ui, |ui, v| fields::num_plain_named(ui, v, "Spindle motor power (kW)"), &mut m.spindle_power);
+        opt(ui, "Spindle motor power (kW)", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_power);
         ui.label("· body");
-        opt(ui, |ui, v| fields::num_named(ui, u, v, "Spindle body diameter"), &mut m.spindle_d);
+        opt(ui, "Spindle body diameter", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_d);
         ui.label("mm");
-        opt(ui, |ui, v| fields::num_named(ui, u, v, "Spindle body length above holder"), &mut m.spindle_len);
+        opt(ui, "Spindle body length above holder", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_len);
         ui.label("mm above holder");
     });
 }
@@ -200,12 +200,12 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
                 ui.label("rotary");
             }
             ui.label("rapid");
-            opt(ui, |ui, v| fields::num_feed_named(ui, u, v, &format!("Axis {ax} rapid")), &mut a.rapid);
+            opt(ui, &format!("Axis {ax} rapid"), |ui, v, n| fields::num_feed_named(ui, u, v, n), &mut a.rapid);
             ui.label("feed");
-            opt(ui, |ui, v| fields::num_feed_named(ui, u, v, &format!("Axis {ax} feed")), &mut a.feed);
+            opt(ui, &format!("Axis {ax} feed"), |ui, v, n| fields::num_feed_named(ui, u, v, n), &mut a.feed);
             ui.label("travel");
             let mut stated = a.travel.is_some();
-            if ui.checkbox(&mut stated, "").changed() {
+            if fields::named(ui.checkbox(&mut stated, ""), &format!("Axis {ax} travel stated")).changed() {
                 a.travel = if stated { Some((0.0, 1.0)) } else { None };
             }
             if let Some((lo, hi)) = &mut a.travel {
@@ -214,7 +214,7 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
                 fields::num_named(ui, u, hi, &format!("Axis {ax} travel max"));
             }
             ui.label("res");
-            opt(ui, |ui, v| fields::num_named(ui, u, v, &format!("Axis {ax} resolution")), &mut a.resolution);
+            opt(ui, &format!("Axis {ax} resolution"), |ui, v, n| fields::num_named(ui, u, v, n), &mut a.resolution);
             if !a.rotary {
                 draw_direction(ui, i, a);
             }
@@ -276,14 +276,14 @@ fn draw_tooling(ui: &mut Ui, u: Unit, m: &mut Machine) {
     pages::field(ui, "Tooling");
     ui.horizontal(|ui| {
         ui.label("max tool length");
-        opt(ui, |ui, v| fields::num_named(ui, u, v, "Max tool length"), &mut m.max_tool_length);
+        opt(ui, "Max tool length", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.max_tool_length);
         ui.label("· max diameter");
-        opt(ui, |ui, v| fields::num_named(ui, u, v, "Max tool diameter"), &mut m.max_tool_diameter);
+        opt(ui, "Max tool diameter", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.max_tool_diameter);
     });
     ui.horizontal(|ui| {
         ui.label("changer");
         let mut stated = m.tool_count.is_some();
-        if ui.checkbox(&mut stated, "").changed() {
+        if fields::named(ui.checkbox(&mut stated, ""), "Tool changer slots stated").changed() {
             m.tool_count = if stated { Some(1) } else { None };
         }
         if let Some(n) = &mut m.tool_count {
@@ -352,13 +352,14 @@ fn coolant_name(ui: &mut Ui, i: usize, name: &mut String) {
 /// The stated/unstated widget: the law that `None` checks nothing,
 /// wearing a checkbox. Toggling on seeds a neutral 1.0 the user then
 /// edits - never a 0 that reads back as unstated.
-fn opt(ui: &mut Ui, show: impl FnOnce(&mut Ui, &mut f64), v: &mut Option<f64>) {
+/// `name` names the value field; the checkbox is "`name` stated" (#1119).
+fn opt(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui, &mut f64, &str), v: &mut Option<f64>) {
     let mut stated = v.is_some();
-    if ui.checkbox(&mut stated, "").changed() {
+    if fields::named(ui.checkbox(&mut stated, ""), &format!("{name} stated")).changed() {
         *v = if stated { Some(1.0) } else { None };
     }
     match v {
-        Some(x) => show(ui, x),
+        Some(x) => show(ui, x, name),
         None => {
             ui.label("unstated");
         }
