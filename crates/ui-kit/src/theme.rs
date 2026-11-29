@@ -28,7 +28,7 @@ mod dropdown;
 mod legal;
 mod skin;
 mod tables;
-pub use skin::{AppBar, app_bar, from_solidcraft, publish};
+pub use skin::{AppBar, app_bar, from_solidcraft, on_accent, publish};
 pub use dropdown::DropGeom;
 
 /// One theme's whole truth: colours, then geometry.

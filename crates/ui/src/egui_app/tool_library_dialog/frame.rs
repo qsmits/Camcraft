@@ -11,7 +11,7 @@
 
 use egui::{Align, Button, Layout, RichText, Role, Ui, WidgetInfo};
 
-use super::super::{colorvision, contrast, error_text, theme};
+use super::super::{colorvision, error_text, theme};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
 use camcraft_app::tools::ToolKind;
 
@@ -262,8 +262,8 @@ fn title(ui: &Ui, text: &str) -> RichText {
 /// The primary button: filled with the theme's accent while enabled.
 fn primary(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
     let btn = if enabled {
-        let accent = theme::current().accent;
-        Button::new(RichText::new(label).strong().color(contrast::on_fill(accent))).fill(accent)
+        let pal = theme::current();
+        Button::new(RichText::new(label).strong().color(theme::on_accent(&pal))).fill(pal.accent)
     } else {
         Button::new(label)
     };

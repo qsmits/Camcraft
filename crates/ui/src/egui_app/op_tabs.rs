@@ -24,7 +24,6 @@ use egui::{CornerRadius, Stroke, Ui, Vec2};
 
 use camcraft_app::operation::OpType;
 
-use super::contrast;
 use super::theme::{Tokens, clamp};
 
 /// The section names in tab-bar order. The guard indices in
@@ -142,7 +141,7 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize, pal: &Tokens)
                 continue;
             }
             let sel = tab == i;
-            let ink = if sel { contrast::on_fill(pal.accent) } else { ui.visuals().text_color() };
+            let ink = if sel { super::theme::on_accent(pal) } else { ui.visuals().text_color() };
             let font = egui::FontId::proportional(font_px);
             let galley = ui.ctx().fonts_mut(|f| f.layout_no_wrap((*name).to_owned(), font.clone(), ink));
             let w = pad_x + icon_px + icon_gap + galley.size().x + pad_x;

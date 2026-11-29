@@ -37,11 +37,7 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.ink_alt = sc.panel_header;
     t.well = sc.field;
     t.text = sc.text;
-    // CamCraft's contrast law needs the dim ink at 4.5:1 on every ground a
-    // row sits on: the header ground, the hover fill and the selection
-    // fill. SolidCraft's reads 4.0 to 4.5 there, so it moves toward the
-    // body text (36 % dark, 20 % light).
-    t.text_dim = mix(sc.text_dim, sc.text, if dark { 92 } else { 52 });
+    t.text_dim = sc.text_dim;
     // SolidCraft has no third text step: the faint ink sits between the
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
@@ -52,11 +48,23 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.field_hover = sc.hover;
     t.field_active = sc.accent_soft;
     t.selection_bg = sc.accent_soft;
-    // CamCraft's ride law: the selection stroke is the hover accent (a
-    // theme file that spells only the accent derives both alike).
-    t.selection_stroke = t.accent_hover;
+    t.selection_stroke = sc.accent;
     t.viewport = sc.viewport_top;
     t.ribbon_ink = sc.icon;
+    // SolidCraft's egui spacing (its `apply`) and its type sizes for the
+    // painted rows and captions. Control and row heights stay egui's 18 /
+    // CamCraft's 20, which SolidCraft's own egui widgets use too (its kit
+    // fields bring their own 28-point height).
+    t.item_spacing_x = sc.space_6;
+    t.item_spacing_y = sc.space_4;
+    t.button_padding_x = sc.space_6;
+    t.button_padding_y = sc.space_3;
+    t.font_row = sc.font_label;
+    t.font_row_suffix = sc.font_small;
+    t.font_label = sc.font_small;
+    t.font_label_min = sc.font_panel;
+    t.font_caption = sc.font_panel;
+    t.font_op_tab = sc.font_body;
     t.radius_widget = sc.radius_sm / 2;
     t.radius_window = sc.radius_md;
     t.radius_menu = sc.radius_md;
@@ -75,6 +83,19 @@ impl Tokens {
     #[must_use]
     pub fn is_built_in(&self) -> bool {
         *self == Tokens::DARK || *self == Tokens::LIGHT
+    }
+}
+
+/// The ink of text on an accent fill (a primary button, a selected tab):
+/// SolidCraft's `on_accent` on the built-in tables; for a theme file, the
+/// better of white and black on its accent (`contrast::on_fill`).
+#[must_use]
+pub fn on_accent(t: &Tokens) -> Color32 {
+    if t.is_built_in() {
+        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+        sc.on_accent
+    } else {
+        crate::contrast::on_fill(t.accent)
     }
 }
 
@@ -135,7 +156,7 @@ mod tests {
             assert_eq!(t.overlay_panel, c.overlay_panel);
             assert_eq!(t.control_height, c.control_height);
             assert_eq!(t.row_height, c.row_height);
-            assert_eq!(t.item_spacing_y, c.item_spacing_y);
+            assert_eq!(t.cell_h, c.cell_h);
         }
     }
 

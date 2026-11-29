@@ -14,7 +14,6 @@ use camcraft_app::{posting, setup_post_options};
 use egui::{RichText, ScrollArea, Window};
 
 use super::colorvision::text_inks;
-use super::contrast;
 use super::layout::{Action, ActionKind, BarInks, action_bar};
 use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
 use super::post_script_options;
@@ -135,7 +134,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             let inks = text_inks(ui, &state.world);
             let bar_inks = BarInks {
                 accent: pal.accent,
-                on_accent: contrast::on_fill(pal.accent),
+                on_accent: super::theme::on_accent(&pal),
                 danger: inks.error,
             };
             ui.horizontal(|ui| {

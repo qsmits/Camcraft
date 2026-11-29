@@ -361,7 +361,7 @@ fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation
         },
     ];
     let visible = if inspect.is_some() { &bar[..] } else { &bar[..5] };
-    let bar_inks = BarInks { accent: pal.accent, on_accent: super::contrast::on_fill(pal.accent), danger: inks.error };
+    let bar_inks = BarInks { accent: pal.accent, on_accent: super::theme::on_accent(pal), danger: inks.error };
     match action_bar(ui, visible, &bar_inks) {
         Some(0) => {
             start_exit_pick::disarm(state);

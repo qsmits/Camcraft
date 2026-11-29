@@ -124,10 +124,10 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
         }
     }
     if !spelled("selection_stroke") {
-        // Both built-in columns store the stroke AT the hover; the law
-        // rides through files too, spelled or derived, so the focus
-        // line always matches the button the eye just followed.
-        t.selection_stroke = t.accent_hover;
+        // The stroke rides the accent state the base strokes with: the
+        // classic tables stroke AT the hover, SolidCraft's (#655) AT the
+        // accent. Spelled or derived, the focus line keeps that role.
+        t.selection_stroke = if base.selection_stroke == base.accent { t.accent } else { t.accent_hover };
         if t.selection_stroke != base.selection_stroke {
             notes.push("selection_stroke rides accent_hover (not spelled)".to_owned());
         }
