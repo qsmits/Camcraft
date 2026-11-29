@@ -72,7 +72,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                     let can = !matches!(row.verdict, Verdict::NoMatch(_));
                     let tick = ui.add_enabled(can, egui::Checkbox::without_text(picked));
                     let name = tick_label(&row.tool);
-                    tick.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, can, *picked, &name));
+                    tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, *picked, &name));
                     ui.label(&row.tool);
                     ui.label(if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") });
                     ui.label(result_text(&row.verdict));
