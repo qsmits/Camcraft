@@ -51,18 +51,18 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.selection_stroke = sc.accent;
     t.viewport = sc.viewport_top;
     t.ribbon_ink = sc.icon;
-    // SolidCraft's egui spacing (its `apply`) and its type sizes for the
-    // painted rows and captions. Control and row heights stay egui's 18 /
-    // CamCraft's 20, which SolidCraft's own egui widgets use too (its kit
-    // fields bring their own 28-point height).
+    // SolidCraft's horizontal egui spacing (its `apply`) and its type sizes
+    // for the painted rows and captions. Control and row heights stay
+    // egui's 18 / CamCraft's 20, which SolidCraft's own egui widgets use too
+    // (its kit form rows bring their own 28-point height).
+    // Vertical spacing stays CamCraft's (3 / 1): with SolidCraft's 4 / 3 the
+    // property pages no longer fit at 1280x720 (decision 655).
     t.item_spacing_x = sc.space_6;
-    t.item_spacing_y = sc.space_4;
     t.button_padding_x = sc.space_6;
-    t.button_padding_y = sc.space_3;
     t.font_row = sc.font_label;
     t.font_row_suffix = sc.font_small;
     t.font_label = sc.font_small;
-    t.font_label_min = sc.font_panel;
+    t.font_label_min = sc.font_micro;
     t.font_caption = sc.font_panel;
     t.font_op_tab = sc.font_body;
     t.radius_widget = sc.radius_sm / 2;

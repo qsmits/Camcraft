@@ -322,7 +322,9 @@ fn browser_tree_and_pane_follow_theme_tokens() {
         near(img.width(), glyph, &format!("{tag} tree glyph edge"));
     };
 
-    check_tree("dark", theme::Tokens::DARK, 12.0, 16.0, 16.0, 18.0, 14.0, 6.0, 6.0, 24.0);
+    // #655: the dark header font is SolidCraft's row size plus the boost.
+    let dark_hdr = theme::Tokens::DARK.font_row + theme::Tokens::DARK.tree_header_boost;
+    check_tree("dark", theme::Tokens::DARK, 12.0, 16.0, 16.0, 18.0, dark_hdr, 6.0, 6.0, 24.0);
     let custom = parse_custom();
     check_tree("custom", custom, 18.0, 26.0, 22.0, 26.0, 17.0, 11.0, 10.0, 36.0);
 
