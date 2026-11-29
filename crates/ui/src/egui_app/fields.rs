@@ -300,14 +300,17 @@ pub(super) fn sketch_chain_overrides_ui(
                 }
             };
             ui.horizontal(|ui| {
-                ui.label(format!("{} · {} ({auto_tag})", info.label, info.layer));
+                let chain = ui.label(format!("{} · {} ({auto_tag})", info.label, info.layer));
                 if info.closed {
                     let mut idx = match side {
                         None => 0,
                         Some(ChainSide::Inside) => 1,
                         Some(ChainSide::Outside) => 2,
                     };
-                    combo(ui, &format!("c_ov_side_{i}"), &mut idx, &["Auto", "Inside", "Outside"]);
+                    // #1119: the chain's caption names its side picker.
+                    super::layout::named_by(ui, chain.id, |ui| {
+                        combo(ui, &format!("c_ov_side_{i}"), &mut idx, &["Auto", "Inside", "Outside"]);
+                    });
                     side = match idx {
                         1 => Some(ChainSide::Inside),
                         2 => Some(ChainSide::Outside),
