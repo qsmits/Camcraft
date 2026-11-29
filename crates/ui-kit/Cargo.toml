@@ -5,7 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
-# #4394: egui and serde_json only - no camcraft crate, no flecs, no engine.
+# #4394: egui and serde_json only - no camcraft crate, no flecs, no engine
+# (#655 adds SolidCraft's theme crate, which needs only egui and serde).
 # The kit cannot see the document; that is the point of the crate.
 [dependencies]
 egui = { workspace = true }
@@ -16,6 +17,9 @@ serde_json = { workspace = true }
 # the wasm shell). winit is named only for its default features (x11 and
 # wayland, as camcraft-ui has them): eframe turns them off, and a Linux
 # window needs one. Both crates are already in the lock - no new crate.
+# #655: SolidCraft's token contract. The built-in tables are its palettes
+# (`theme/skin.rs`); same pinned rev as crates/ui (decision 655).
+solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "76270f287431560d5d62555e933b4ca63493c4a4" }
 eframe = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 

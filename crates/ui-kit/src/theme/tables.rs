@@ -1,5 +1,8 @@
-//! The two built-in token tables, `Tokens::DARK` and `Tokens::LIGHT`
-//! (moved unchanged out of `theme.rs` for the 400-line law, #2021).
+//! CamCraft's classic token tables, `Tokens::CLASSIC_DARK` and
+//! `Tokens::CLASSIC_LIGHT` (moved unchanged out of `theme.rs` for the
+//! 400-line law, #2021). Since the SolidCraft skin (#655, `skin.rs`) the
+//! built-in `DARK`/`LIGHT` take their chrome from SolidCraft's palettes;
+//! these tables still give the CAM-only colours and the geometry.
 //! Provenance: our own numbers; the dark column carries the imgui shell's
 //! values, the light column is the same shell inverted.
 
@@ -10,7 +13,7 @@ use super::Tokens;
 impl Tokens {
     /// The imgui shell's numbers, as tokens - unchanged values, now the
     /// dark COLUMN of a table that will carry a second one (M6.1 C).
-    pub const DARK: Tokens = Tokens {
+    pub const CLASSIC_DARK: Tokens = Tokens {
         ink: Color32::from_rgb(0x23, 0x26, 0x2B),
         ink_alt: Color32::from_rgb(0x2C, 0x30, 0x37),
         well: Color32::from_rgb(0x1B, 0x1E, 0x22),
@@ -133,7 +136,7 @@ impl Tokens {
     /// rides `contrast::readable` and the light golden, M6.1 D). Geometry is
     /// identical in both columns - sizes are the shell's body, not its
     /// weather; a theme file is what restyles them, per document.
-    pub const LIGHT: Tokens = Tokens {
+    pub const CLASSIC_LIGHT: Tokens = Tokens {
         ink: Color32::from_rgb(0xEC, 0xEE, 0xF2),
         ink_alt: Color32::from_rgb(0xF6, 0xF7, 0xF9),
         well: Color32::from_rgb(0xDF, 0xE2, 0xE8),

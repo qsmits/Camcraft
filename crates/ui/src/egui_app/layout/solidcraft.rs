@@ -1,35 +1,14 @@
-//! Local one-checkbox adapter over SolidCraft's public checkbox and scoped theme APIs.
+//! Local one-checkbox adapter over SolidCraft's public checkbox. Since the
+//! SolidCraft skin (#655, decision 655-solidcraft-full-look) the theme is
+//! installed once for the whole shell (`theme::apply_to` publishes it to
+//! the kit), so the control draws with the kit's own tokens as they are.
 
 use egui::{Response, Ui};
-use solidcraft_theme::{Tokens, scoped_panel_tokens};
 
 use super::form::check_row_with;
-use crate::egui_app::{contrast, theme};
 
 pub(crate) fn solidcraft_check_row(ui: &mut Ui, label: &str, value: &mut bool) -> Response {
-    check_row_with(ui, label, value, |ui, value| {
-        let cam = theme::current();
-        let mut tokens = if contrast::light_ground(cam.ink) {
-            Tokens::light()
-        } else {
-            Tokens::dark()
-        };
-        tokens.control_fill = cam.field_bg;
-        tokens.control_border = ui.visuals().widgets.inactive.bg_stroke.color;
-        tokens.borders.control = Some(ui.visuals().widgets.inactive.bg_stroke);
-        tokens.borders.bevel = None;
-        tokens.hover = cam.field_hover;
-        tokens.form_primary = cam.accent_hover;
-        tokens.form_primary_fill = cam.accent;
-        tokens.on_accent = contrast::on_fill(cam.accent);
-        tokens.form_ink = cam.text;
-        tokens.font_label = cam.font_label;
-        tokens.space_14 = ui.spacing().icon_width;
-        tokens.radius_sm = cam.radius_widget.min((0.3 * tokens.space_14).round() as u8);
-
-        let _palette = scoped_panel_tokens(tokens);
-        solidcraft_ui_kit::checkbox(ui, "", value)
-    })
+    check_row_with(ui, label, value, |ui, value| solidcraft_ui_kit::checkbox(ui, "", value))
 }
 
 #[cfg(test)]

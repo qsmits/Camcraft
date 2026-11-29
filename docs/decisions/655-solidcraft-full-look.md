@@ -1,0 +1,85 @@
+## #655 - The complete SolidCraft look (trial, fork only)
+
+**Context.** The maintainer reported on Discord on 2026-11-29: "we got OK on
+using Solidcrafts-UI kit, so we could look at reusing that skinning model,
+should be a complete look n feel essentially". Decision 655
+(`655-solidcraft-ui-kit.md`) records that permission and the pinned
+source. The user approved a trial of the complete look on the fork branch
+`side/solidcraft-full`. The workflow stays CAM-first (#4245). The visual
+language is SolidCraft's: flat docked panes with hairlines, small radii,
+structure from type, compact rows.
+
+**Chosen: one seam, in the design-system crate.** `camcraft-ui-kit`
+depends on `solidcraft-theme` (same rev). `crates/ui-kit/src/theme/skin.rs`
+maps SolidCraft's palette onto CamCraft's token names at compile time:
+
+- `Tokens::DARK = from_solidcraft(solidcraft_theme::Tokens::dark(), CLASSIC_DARK)`
+- `Tokens::LIGHT = from_solidcraft(solidcraft_theme::Tokens::light(), CLASSIC_LIGHT)`
+
+Every caller of the built-in tables (the live table, the theme switcher, the
+theme-file overlays, the painted strips, the tests) gets the SolidCraft look
+from this one place. No page names a SolidCraft colour.
+
+`Tokens::visuals()` follows SolidCraft's skinning model: egui's light or
+dark base by the ground, windows on the panel ground with a 1 px hairline,
+header fills one step up, the same hover fill in both themes, pressed and
+selected fills on `accent_soft`, title bars on the header ground.
+`apply_to` also publishes the theme to the kit (`solidcraft_theme::set_dark`
+and, for a theme file, `set_accent`), so SolidCraft's own controls (the
+checkbox adapter) draw with the palette on screen. The adapter no longer
+copies CamCraft tokens into a scoped SolidCraft palette.
+
+`theme::apply` installs SolidCraft's interface faces through
+`solidcraft_look::fonts::install`: IBM Plex Sans in the kit's four weight
+families, Plex Mono for monospace, egui's faces behind them and Hack last
+for symbols (the U+2192 fix of #4626 stays covered).
+
+**Mapping (SolidCraft -> CamCraft).**
+
+| CamCraft token | SolidCraft token |
+|---|---|
+| `ink` | `panel` |
+| `ink_alt` (strips, headers, window title) | `panel_header` |
+| `well` | `field` |
+| `text`, `text_dim` | `text`, `text_dim` |
+| `text_faint` | `text_dim` moved 31 % toward `panel` (SolidCraft has no third step) |
+| `border` | `border` |
+| `accent`, `selection_stroke` | `accent` |
+| `accent_hover` | `accent`, 19 % lighter (dark) or 16 % darker (light) |
+| `field_bg`, `field_hover`, `field_active` | `control_fill`, `hover`, `accent_soft` |
+| `selection_bg` | `accent_soft` |
+| `viewport` | `viewport_top` |
+| `ribbon_ink` | `icon` |
+| `bad_ink`, `warn_ink` | `error`, `warning` |
+| `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_md`, `radius_md` |
+
+**What stays CamCraft's.** The CAM-only token groups keep the classic
+values of the same ground: the viewport furniture (view cube, axes, marker,
+hover gold), the overlays, the tool drawings, the mount marks, the window
+close button, and the verdict palettes of `theme/verdict.rs`. The height
+planes and move-type groups of the #4245 decisions are not in the token
+table yet; when they come, they go next to these groups, not into the
+mapping. The dense geometry stays too: control height 18, row height 20,
+item spacing 8/3, button padding 4/1, all ribbon and tree metrics. SolidCraft's
+forms use a control height of 28 and spacing 6/4; at 1366x768 that does not
+fit a CAM property pane. Theme files keep their format and overlay the new
+built-in tables.
+
+**Dropped.**
+
+- A second, hand-written copy of SolidCraft's palette in CamCraft: it drifts.
+  The mapping reads the token contract at the pinned rev.
+- Calling `solidcraft_theme::apply` for the egui visuals: it writes only the
+  active theme slot and fixes the OS theme. CamCraft writes both slots
+  (#506) and lets the document pick the theme. `visuals()` restates the
+  model over CamCraft's names instead, so the painted path and the widget
+  path read one table.
+- `solidcraft_look::install` (icons, glyphs, built-in themes): CamCraft keeps
+  its own icons (#661). Only the font definitions are used.
+- The kit number field: it rewrites an untouched value on focus loss
+  (#4603). CamCraft's native numeric fields stay.
+
+**Cost to change later.** Remove the skin: point `DARK`/`LIGHT` back at
+the classic tables, drop the `solidcraft-theme` dependency of the kit and
+the `solidcraft-look` line of `crates/ui`, and restore the old font setup in
+`theme::apply`.

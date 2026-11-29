@@ -18,15 +18,11 @@ mod verdict;
 /// Install the live theme. Called per Context (windowed); the switcher
 /// re-calls it on change (M6.1 C).
 pub fn apply(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    // The bundled Hack face has U+2192 for stitched-ring and post trace labels.
-    // Keep the default proportional faces ahead of it.
-    fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .push("Hack".to_owned());
-    ctx.set_fonts(fonts);
+    // #655: SolidCraft's interface faces (IBM Plex Sans in the kit's four
+    // weight families, Plex Mono), with egui's faces behind them and Hack
+    // last for the symbols they lack (U+2192 of the stitched-ring and post
+    // trace labels, #4626).
+    solidcraft_look::fonts::install(ctx);
     apply_to(ctx, &current());
 }
 

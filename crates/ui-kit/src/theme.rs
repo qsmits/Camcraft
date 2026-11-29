@@ -26,7 +26,9 @@ use crate::contrast;
 pub mod clamp;
 mod dropdown;
 mod legal;
+mod skin;
 mod tables;
+pub use skin::{from_solidcraft, publish};
 pub use dropdown::DropGeom;
 
 /// One theme's whole truth: colours, then geometry.
@@ -269,10 +271,15 @@ impl Tokens {
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
             menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
         } = *self;
-        let mut v = Visuals::dark();
+        // #655: the SolidCraft skinning model - egui's own base for the
+        // ground, windows on the panel ground with a hairline, header
+        // fills one step up, hover and pressed fills that keep the ink.
+        let light = contrast::light_ground(ink);
+        let mut v = if light { Visuals::light() } else { Visuals::dark() };
         v.panel_fill = ink;
-        v.window_fill = ink_alt;
-        v.faint_bg_color = well;
+        v.window_fill = ink;
+        v.window_stroke = Stroke::new(1.0, border);
+        v.faint_bg_color = ink_alt;
         v.extreme_bg_color = well;
         v.code_bg_color = well;
         v.override_text_color = Some(text);
@@ -297,10 +304,9 @@ impl Tokens {
         v.widgets.inactive.fg_stroke = Stroke::new(1.0, text);
         v.widgets.inactive.corner_radius = r;
         v.widgets.hovered.bg_fill = field_hover;
-        // #698: light hovers field_hover, not the accent (egui's bare title
-        // glyphs took white-on-accent ink), and its title bars wear ink_alt.
-        let light = contrast::light_ground(ink);
-        let hover = if light { field_hover } else { accent };
+        // #698: hovers take field_hover, not the accent (egui's bare title
+        // glyphs took white-on-accent ink); #655: dark too, as SolidCraft.
+        let hover = field_hover;
         v.widgets.hovered.weak_bg_fill = hover;
         v.widgets.hovered.bg_stroke = Stroke::new(1.0, accent_hover);
         // Glyphs ride the hover fill (M6.1 D): WHITE on steel blue, black on pale.
@@ -323,9 +329,8 @@ impl Tokens {
         // default (a pale blue) vanished on the light theme's white field.
         v.text_cursor.stroke = Stroke::new(2.0, text);
         v.widgets.open.bg_fill = field_bg;
-        if light {
-            (v.widgets.open.weak_bg_fill, v.widgets.open.fg_stroke) = (ink_alt, Stroke::new(1.0, text));
-        }
+        // egui reads the open fill for a window's title bar: header ground.
+        (v.widgets.open.weak_bg_fill, v.widgets.open.fg_stroke) = (ink_alt, Stroke::new(1.0, text));
         v.widgets.open.bg_stroke = stroke_1px;
         v.widgets.open.corner_radius = r;
         for exp in [
@@ -379,6 +384,7 @@ pub fn with_alpha(c: Color32, alpha: u8) -> Color32 {
 /// egui's stock light visuals while the painted tree drew this table's
 /// ink on it. The document's theme is the only theme; the OS never picks.
 pub fn apply_to(ctx: &egui::Context, t: &Tokens) {
+    publish(t);
     let visuals = t.visuals();
     for slot in [egui::Theme::Dark, egui::Theme::Light] {
         let mut style = t.style(&ctx.style_of(slot));
