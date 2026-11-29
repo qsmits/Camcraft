@@ -169,14 +169,14 @@ fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine) {
     pages::field(ui, "Spindle (rpm)");
     ui.horizontal(|ui| {
         ui.label("min");
-        opt(ui, "Spindle min rpm", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_min);
+        opt(ui, "Spindle min rpm", fields::num_plain_named, &mut m.spindle_min);
         ui.label("max");
-        opt(ui, "Spindle max rpm", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_max);
+        opt(ui, "Spindle max rpm", fields::num_plain_named, &mut m.spindle_max);
     });
     ui.horizontal(|ui| {
         ui.label("motor power");
         ui.label("kW");
-        opt(ui, "Spindle motor power (kW)", |ui, v, n| fields::num_plain_named(ui, v, n), &mut m.spindle_power);
+        opt(ui, "Spindle motor power (kW)", fields::num_plain_named, &mut m.spindle_power);
         ui.label("· body");
         opt(ui, "Spindle body diameter", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_d);
         ui.label("mm");
