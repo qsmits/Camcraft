@@ -10,6 +10,9 @@
 
 use egui::{Align, Button, Color32, Label, Layout, RichText, Ui, Vec2};
 
+/// Width of the status band's accent bar (#655).
+const BAND_BAR_W: f32 = 3.0;
+
 /// How a status banner reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
@@ -41,7 +44,19 @@ pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, ink: Color32, de
         "> "
     };
     let text = RichText::new(format!("{arrow}{line}")).color(ink).strong();
-    let r = ui.add(Label::new(text).sense(egui::Sense::click()).truncate());
+    // #655: SolidCraft's slim status band - a short accent bar in the
+    // tone's ink left of the line, no box or card around it.
+    let r = ui
+        .horizontal(|ui| {
+            ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
+            ui.add(Label::new(text).sense(egui::Sense::click()).truncate())
+        })
+        .inner;
+    let bar = egui::Rect::from_min_size(
+        egui::pos2(r.rect.left() - BAND_BAR_W - ui.spacing().item_spacing.x, r.rect.top()),
+        Vec2::new(BAND_BAR_W, r.rect.height()),
+    );
+    ui.painter().rect_filled(bar, 1.0, ink);
     if !details.is_empty() && r.clicked() {
         open = !open;
         ui.ctx().data_mut(|d| d.insert_temp(key, open));

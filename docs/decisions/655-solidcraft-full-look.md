@@ -53,6 +53,24 @@ bold text.
 | `bad_ink`, `warn_ink` | `error`, `warning` |
 | `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_md`, `radius_md` |
 
+**Shell chrome.** Two pieces follow SolidCraft's chrome, with CamCraft's
+own widgets (no kit component replaces a CamCraft pane):
+
+- The menu bar is SolidCraft's application bar: a dark band in both
+  themes (`app_bar`), its titles in `app_bar_text`, a quiet hover
+  (`app_bar_hover`) and open fill (`app_bar_tab_active`). The menus that
+  open from it keep the window theme. `theme::app_bar(t)` gives these inks
+  for the built-in tables; a theme file keeps the strip ground and its own
+  text, because the file format has no app bar keys (adding three keys
+  would pass the format's 64-entry colour cap).
+- The page status banner is a slim band: a 3 px bar in the tone's ink left
+  of the line, no box or card.
+
+The kit's `ribbon`, `app_bar`, `panel` and `status` components were not
+taken: each brings SolidCraft's own command model and layout state. The
+ribbon, the dock pane headers, the fold chips and the status strip keep
+CamCraft's code and take the SolidCraft palette through the tokens.
+
 **What stays CamCraft's.** The CAM-only token groups keep the classic
 values of the same ground: the viewport furniture (view cube, axes, marker,
 hover gold), the overlays, the tool drawings, the mount marks, the window

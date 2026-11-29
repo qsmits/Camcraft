@@ -2,15 +2,14 @@
 //! View, read from the same command table as the ribbon; our own design
 //! notes (desktop menu-bar convention), no third-party text.
 
-use egui::{Rect, Ui};
+use egui::{Color32, Rect, Ui};
 
 use camcraft_app::machine::Kind;
 use camcraft_app::operation;
 
 use crate::state::State;
 
-use crate::egui_app::painted;
-use crate::egui_app::theme::Tokens;
+use crate::egui_app::theme::{self, Tokens};
 
 use super::cmd::{Cmd, text_of, tip_of};
 use super::gates::{disabled_reason, enabled};
@@ -29,9 +28,23 @@ pub fn menu_bar_h(t: &Tokens) -> f32 {
 /// change of its own (AGENTS.md "Everything Is a Command").
 pub fn menu_bar(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
-    painted::strip_bg(ui.painter(), rect, pal);
+    // #655: SolidCraft's application bar - a dark band in both themes,
+    // its titles in the bar's own ink, a quiet hover and open fill. The
+    // menus that open from it keep the window's theme.
+    let bar = theme::app_bar(pal);
+    ui.painter().rect_filled(rect, 0.0, bar.fill);
     let machine = camcraft_app::machine::kind_of(&state.world);
-    egui::MenuBar::new().ui(ui, |ui| {
+    let style = move |s: &mut egui::Style| {
+        egui::containers::menu::menu_style(s);
+        let w = &mut s.visuals.widgets;
+        s.visuals.override_text_color = Some(bar.text);
+        for (state, fill) in [(&mut w.inactive, Color32::TRANSPARENT), (&mut w.hovered, bar.hover), (&mut w.active, bar.open), (&mut w.open, bar.open)] {
+            state.weak_bg_fill = fill;
+            state.fg_stroke.color = bar.text;
+            state.bg_stroke = egui::Stroke::NONE;
+        }
+    };
+    egui::MenuBar::new().style(style).ui(ui, |ui| {
         ui.add_space(pal.item_spacing_x);
         for m in Menu::ALL {
             let r = ui.menu_button(m.title(), |ui| menu_body(ui, state, m, machine));
