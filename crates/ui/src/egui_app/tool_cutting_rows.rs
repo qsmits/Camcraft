@@ -181,7 +181,8 @@ fn table_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&
                     Some(m) => {
                         let before = WorkMaterial::ALL.iter().position(|x| *x == m).unwrap_or(0);
                         let mut idx = before;
-                        combo(ui, "material", &mut idx, &labels);
+                        // #1119: a table cell has no row label; the combo takes the column's name.
+                        named(combo(ui, "material", &mut idx, &labels), "Material");
                         if idx != before && let Some(m) = WorkMaterial::ALL.get(idx) {
                             row.material = Some(*m);
                         }

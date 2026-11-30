@@ -97,7 +97,7 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     prop_grid(ui, "stock_face_to_size_grid", |ui| {
         ui.label("Tool");
         let mut idx = tools.iter().position(|t| *t == d.spec.tool).unwrap_or(0);
-        combo_owned(ui, "face_to_size_tool", &mut idx, &tools);
+        super::fields::named(combo_owned(ui, "face_to_size_tool", &mut idx, &tools), "Facing tool");
         d.spec.tool = tools.get(idx).cloned().unwrap_or_default();
         ui.end_row();
         ui.label("");
