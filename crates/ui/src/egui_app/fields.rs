@@ -266,12 +266,12 @@ pub(super) fn orientation_editor(ui: &mut Ui, u: Unit, tilt: &mut Option<Tilt>) 
 }
 
 /// Combo over `&[&str]` with a usize model (imgui's combo idiom).
-pub(crate) fn combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str]) {
-    combo_with_missing(ui, id, idx, names, None);
+pub(crate) fn combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str]) -> egui::Response {
+    combo_with_missing(ui, id, idx, names, None)
 }
 
 /// Optionally show the current label when its index is outside the options.
-pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str], missing: Option<&str>) {
+pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str], missing: Option<&str>) -> egui::Response {
     let cur = names.get(*idx).copied().or(missing).or_else(|| names.last().copied()).unwrap_or("");
     let r = ComboBox::from_id_salt(id).width(CTRL_W).selected_text(cur).show_ui(ui, |ui| {
         for (i, n) in names.iter().enumerate() {
@@ -282,14 +282,14 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
 }
 
 /// Same, for owned name lists (tool/source lists built per frame).
-pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) {
+pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) -> egui::Response {
     let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
     let r = ComboBox::from_id_salt(id).width(CTRL_W).selected_text(cur).show_ui(ui, |ui| {
         for (i, n) in names.iter().enumerate() {
             ui.selectable_value(idx, i, n.as_str());
         }
     });
-    super::layout::name_by_row(ui, r.response);
+    super::layout::name_by_row(ui, r.response)
 }
 
 /// #1864: Per-chain side and direction overrides for DXF sketch contours.
