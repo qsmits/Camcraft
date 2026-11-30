@@ -79,7 +79,10 @@ fn typing_over_an_auto_off_input_keeps_it_manual() {
             "the number field stays after typing {ch:?}"
         );
     }
-    assert!((pitch(&h) - 0.5).abs() < 1e-9, "the draft holds the typed 0.5 ({})", pitch(&h));
+    assert_eq!(pitch(&h), 1.0, "the draft waits for numeric commit");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!((pitch(&h) - 0.5).abs() < 1e-9, "the committed draft holds 0.5 ({})", pitch(&h));
     // Apply commits it through the command history; one undo restores Auto (0).
     h.get_by_label("Apply").click();
     h.run();

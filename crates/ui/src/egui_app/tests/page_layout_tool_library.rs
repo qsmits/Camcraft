@@ -23,7 +23,7 @@ fn library_window(h: &H) -> egui::Rect {
 
 /// The tool library is its own window: (#3897) the Cutting tools | Holders
 /// switch first, then (#4335) the one header row of the list - the source
-/// tabs, the search box, New tool…, Import… and Export… - then "N of M
+/// tabs, the search box, Guided setup…, New tool…, Import… and Export… - then "N of M
 /// tools", the column heads and the rows with the categories on their
 /// left. It floats beside the dock and leaves the Properties pane free, so
 /// both can be used at once. #4334: the header row holds the title, the
@@ -32,7 +32,7 @@ fn library_window(h: &H) -> egui::Rect {
 #[test]
 fn layout_window_tool_library() {
     use crate::egui_app::tool_library_dialog::list::{self, RECIPES};
-    use crate::egui_app::tool_library_dialog::list_header::{CATALOG, DOCUMENT, EXPORT, IMPORT, NEW, SEARCH};
+    use crate::egui_app::tool_library_dialog::list_header::{CATALOG, DOCUMENT, EXPORT, GUIDED, IMPORT, NEW, SEARCH};
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
@@ -53,12 +53,12 @@ fn layout_window_tool_library() {
     let all = rect(categories::ALL);
     assert!(all.right() < rect(RECIPES).left(), "the categories {all:?} stand left of the rows");
     // #4335: one header row, from left to right.
-    let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, NEW, IMPORT, EXPORT].map(rect);
+    let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, GUIDED, NEW, IMPORT, EXPORT].map(rect);
     for pair in row.windows(2) {
         assert!(pair[0].right() <= pair[1].left() + 1.0, "the header row runs left to right: {pair:?}");
         assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "one header row: {pair:?}");
     }
-    assert!(win.expand(1.0).contains_rect(row[6]), "Export {:?} stays in the window {win:?}", row[6]);
+    assert!(win.expand(1.0).contains_rect(row[7]), "Export {:?} stays in the window {win:?}", row[7]);
     assert!(row[0].bottom() <= rect(&count).top() + 1.0 && rect(&count).bottom() <= rect(RECIPES).top() + 1.0, "the count stands between the header row and the column heads");
     // #4335: the column heads, from left to right.
     let heads: Vec<egui::Rect> = list::heads(h.state().state.units()).iter().filter(|t| !t.is_empty()).map(|t| rect(t)).collect();

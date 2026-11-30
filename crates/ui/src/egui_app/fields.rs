@@ -10,6 +10,9 @@
 pub(super) use egui::{DragValue, Ui};
 pub(super) use flecs_ecs::prelude::World;
 
+#[path = "fields_numeric.rs"]
+pub(super) mod numeric;
+
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};
 pub(super) use camcraft_app::model;
 pub(super) use camcraft_app::operation::{
@@ -118,16 +121,23 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         .with_main_align(egui::Align::Min)
         .with_cross_align(egui::Align::Min);
     if u == Unit::Millimeters {
-        // #655: the SolidCraft kit's number field.
-        super::layout::kit_number(ui, v, 0.1, suffix, width)
+        // #655: CamCraft's numeric commit policy (fields_numeric) with the
+        // SolidCraft kit's input bevel.
+        let r = ui
+            .allocate_ui_with_layout([width, h].into(), layout, |ui| {
+                numeric::add(ui, DragValue::new(v).speed(0.1).suffix(suffix), None)
+            })
+            .inner;
+        super::layout::kit_bevel(ui, &r);
+        r
     } else {
         let mut d = units::to_display(*v, u);
         let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            ui.add(
+            numeric::add(ui,
                 DragValue::new(&mut d)
                     .speed(0.1 / 25.4)
                     .custom_formatter(move |n, _| format!("{n:.prec$}"))
-                    .suffix(suffix),
+                    .suffix(suffix), None,
             )
         })
         .inner;
@@ -151,7 +161,9 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
-    let r = super::layout::kit_number(ui, v, 0.1, "", CTRL_W);
+    let h = ui.spacing().interact_size.y;
+    let r = numeric::add(ui, DragValue::new(v).speed(0.1), Some([CTRL_W, h].into()));
+    super::layout::kit_bevel(ui, &r);
     super::layout::name_by_row(ui, ring(ui, r))
 }
 
@@ -211,7 +223,9 @@ pub(crate) fn int_range_row<N: egui::emath::Numeric>(
     v: &mut N,
     range: std::ops::RangeInclusive<N>,
 ) {
-    super::layout::drag_row(ui, DragValue::new(v).range(range));
+    let r = numeric::add(ui, DragValue::new(v).range(range), None);
+    super::layout::kit_bevel(ui, &r);
+    super::layout::name_by_row(ui, ring(ui, r));
 }
 
 /// A lens-free number with its unit as the suffix ("°", "s", "%").
@@ -255,8 +269,22 @@ pub(super) fn orientation_editor(ui: &mut Ui, u: Unit, tilt: &mut Option<Tilt>) 
 
 /// Combo over `&[&str]` with a usize model (imgui's combo idiom).
 pub(crate) fn combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str]) -> egui::Response {
-    // #655: the SolidCraft kit's dropdown. An index past the list shows
-    // the last name, as before; only a pick writes the model.
+    combo_with_missing(ui, id, idx, names, None)
+}
+
+/// Optionally show the current label when its index is outside the options.
+/// #655: the SolidCraft kit's dropdown; an index past the list shows the
+/// `missing` label (egui's combo, the kit has no free text) or the last
+/// name, and only a pick writes the model.
+pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str], missing: Option<&str>) -> egui::Response {
+    if let (true, Some(label)) = (*idx >= names.len(), missing) {
+        let r = egui::ComboBox::from_id_salt(id).width(CTRL_W).selected_text(label).show_ui(ui, |ui| {
+            for (i, n) in names.iter().enumerate() {
+                ui.selectable_value(idx, i, *n);
+            }
+        });
+        return super::layout::name_by_row(ui, r.response);
+    }
     let shown = (*idx).min(names.len().saturating_sub(1));
     let mut pick = shown;
     let r = super::layout::kit_dropdown(ui, id, &mut pick, names, CTRL_W);

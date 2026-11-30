@@ -144,3 +144,9 @@ fn a_retract_above_the_part_is_the_plain_hop() {
         ]
     );
 }
+
+#[test]
+fn straight_refuses_non_finite_input() {
+    let sups = build_sups(&mesa(), R);
+    assert!(!straight_ok(p(f64::NAN, 0.0, TOP), p(9.0, -2.0, BASE), R, &sups));
+}

@@ -1,7 +1,7 @@
 //! Tool change, length offset, spindle and coolant words, and the section split at a state change.
 //! Provenance: M6/T, G43/G49, M3/M4/M5 and M7/M8/M9 semantics from RS-274/NGC (NISTIR 6556 §3.6.2, §3.7) and ISO 6983.
 //!
-//! A section is one run of moves with one tool, work offset, length offset, spindle
+//! A section is one run of moves with one tool, work offset and origin, length offset, spindle
 //! and coolant state (#3657 review 5). A change of any of these after a move of the
 //! section closes it at that move boundary, and the next move starts a new section
 //! with the new state. Thus each move has the state that was active when it ran.
@@ -81,18 +81,20 @@ impl<'a> Interpreter<'a> {
     /// An empty section takes the state (and the cursor) as its start. A section with
     /// moves and a different state is closed, and a new one starts at the cursor.
     pub(crate) fn sync_section(&mut self) {
+        let origin = self.wcs_origin(self.modal.work_offset);
         if !self.current.has_moves() {
             self.current = SectionBuilder::new(self.current.index, self.pos, &self.modal);
+            self.current.work_origin = origin;
             return;
         }
-        if self.current.state_matches(&self.modal) {
+        // A G10 of the active offset changes its origin: that also starts a section.
+        if self.current.state_matches(&self.modal) && self.current.work_origin == origin {
             return;
         }
         let next_idx = self.sections.len() + 1;
-        let prev = std::mem::replace(
-            &mut self.current,
-            SectionBuilder::new(next_idx, self.pos, &self.modal),
-        );
+        let mut next = SectionBuilder::new(next_idx, self.pos, &self.modal);
+        next.work_origin = origin;
+        let prev = std::mem::replace(&mut self.current, next);
         self.sections.push(prev.finish());
     }
 

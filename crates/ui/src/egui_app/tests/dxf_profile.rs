@@ -18,6 +18,8 @@ use camcraft_app::sketch;
 use camcraft_app::stock::StockShape;
 
 use crate::state::DxfSource;
+#[path = "dxf_profile_numeric.rs"]
+mod numeric_commit;
 
 /// One closed 40 x 20 rectangle on OUTLINE and one open line on GUIDE.
 fn drawing(insunits: Option<i32>) -> Vec<u8> {

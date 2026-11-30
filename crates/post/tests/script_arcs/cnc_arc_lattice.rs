@@ -61,9 +61,6 @@ fn a_near_full_turn_a_stated_full_turn_and_a_visible_arc_keep_their_arc_record()
     assert_eq!(visible, "Arc CCW X 2 Y 0 Z 0 F 500000 I 0 J 50000");
     let xz = written(&[mv(0.0, 0.0, 0.0), arc([0.00009, 0.0, 0.0], (0.0, 50.0), true, ArcPlane::Xz)]);
     assert_eq!(xz, "Arc CCW X 0 Y 0 Z 0 F 500000 I 0 K 50000");
-    // With no known start (the first record) the writer does not guess.
-    let first = written(&[arc(end, (0.0, 50.0), true, ArcPlane::Xy)]);
-    assert_eq!(first, "Arc CCW X 0 Y 0 Z 0 F 500000 I 0 J 50000");
 }
 
 /// #3474: centre (10, 5), radius 10.51 um, a sweep of 0.047 rad. The ends

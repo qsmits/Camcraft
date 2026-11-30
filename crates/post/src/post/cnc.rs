@@ -352,17 +352,18 @@ fn q(v: f64) -> String {
     ((v * 1000.0).round() as i64).to_string()
 }
 
+pub use super::arc_start::is_unknown_arc_start_warning;
+
 /// The writer side: the stream as text, `records` in driver order. The
 /// canonical v1 spelling keys every coordinate (`X 1000`, spaced, as
 /// `docs/CNC-INTERMEDIATE.md` specs it); the parser also accepts the
 /// joined (`X1000`) and legacy positional forms.
 pub fn serialize(records: &[Record]) -> String {
     let mut s = String::from("; HSMW-CNC v1\n");
-    // The true position before each record (#3442): an arc's start, for
-    // the lattice law of `cnc_arc_lattice`. None where a record leaves it
-    // unknown here; an arc after it is written as it is.
-    let mut pos: Option<[f64; 3]> = None;
-    for r in records {
+    // The unrounded start for the lattice law (#3442). A probe leaves the
+    // actual position unknown until an absolute move (#4680).
+    let mut pos = super::arc_start::ArcStart::default();
+    for (index, r) in records.iter().enumerate() {
         match r {
             Record::Param { name, value } => {
                 let v = match value {
@@ -370,6 +371,7 @@ pub fn serialize(records: &[Record]) -> String {
                     Value::Number(n) if n.is_f64() => format!("{:.6}", n.as_f64().unwrap_or(0.0)),
                     other => other.to_string(),
                 };
+                pos.param(name, value.as_f64().or_else(|| num(v.trim()).ok()));
                 s.push_str(&format!("PARAM {name} {v}\n"));
             }
             Record::Warn { text } => s.push_str(&format!("WARN {text}\n")),
@@ -378,8 +380,13 @@ pub fn serialize(records: &[Record]) -> String {
                 s.push_str(if *begin { "SECTION\n" } else { "ENDSECTION\n" });
             }
             Record::Move(m) => {
-                let short = super::cnc_arc_lattice::short_arc_on_lattice(pos, m);
-                pos = Some([m.x, m.y, m.z]);
+                let start = pos.start();
+                if m.center.is_some() && start.is_none() {
+                    s.push_str(&format!("WARN {}\n", super::arc_start::warning(index + 1)));
+                    continue;
+                }
+                let short = super::cnc_arc_lattice::short_arc_on_lattice(start, m);
+                pos.reach([m.x, m.y, m.z]);
                 let f = m
                     .feed
                     .map(|f| format!(" F {}", (f * 1000.0).round() as i64))
@@ -425,7 +432,7 @@ pub fn serialize(records: &[Record]) -> String {
                 }
             }
             Record::Cycle(c) => {
-                pos = Some([c.x, c.y, c.r_z]);
+                pos.reach([c.x, c.y, c.r_z]);
                 let f = c
                     .feed
                     .map(|f| format!(" F {}", (f * 1000.0).round() as i64))
@@ -476,16 +483,16 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Thread(Some(t)) => s.push_str(&t.line()),
             Record::Thread(None) => s.push_str("THREAD END\n"),
             Record::Touch(t) => {
-                pos = None;
+                pos.probe();
                 s.push_str(&super::probe_rec::write_touch(t))
             }
             Record::Found(f) => s.push_str(&super::probe_rec::write_found(f)),
             Record::Retreat(r) => {
-                pos = None;
+                pos.probe();
                 s.push_str(&super::probe_rec::write_retreat(r))
             }
             Record::Guard(g) => {
-                pos = None;
+                pos.probe();
                 s.push_str(&super::probe_rec::write_guard(g))
             }
             Record::Plasma(p) => s.push_str(&p.line()),

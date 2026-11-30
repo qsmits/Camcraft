@@ -294,6 +294,15 @@ fn straight_refused_over_a_biting_slot_keeps_the_hop() {
     let (cj, cs) = (crossing_hops(&j, 12.0), crossing_hops(&st, 12.0));
     assert!(!cs.is_empty(), "no hop at 12 across the slot");
     assert_eq!(cj, cs, "a refused straight link keeps the plain hop");
+    assert!(
+        st.notes.iter().any(|n| n.contains("Straight gap link refused")
+            && n.contains("support facet")
+            && n.contains("region X[")
+            && n.contains("intrusion")
+            && n.contains("plain hop retained")),
+        "missing aggregated refusal diagnostic: {:?}",
+        st.notes
+    );
 }
 
 #[test]

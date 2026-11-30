@@ -70,7 +70,8 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.font_caption = sc.font_panel;
     t.font_op_tab = sc.font_body;
     t.radius_widget = sc.radius_sm / 2;
-    t.radius_window = sc.radius_md;
+    // SolidCraft's window surface (`Container`, `Surface::Window`).
+    t.radius_window = sc.radius_xl;
     t.radius_menu = sc.radius_md;
     t
 }
@@ -103,11 +104,21 @@ pub fn on_accent(t: &Tokens) -> Color32 {
     }
 }
 
-/// SolidCraft's window shadow (`shell_shadow`) and menu shadow (its
-/// `Container::menu_frame`) for the two built-in tables; `None` for a theme
-/// file, which keeps egui's own.
+/// SolidCraft's window chrome (its `Surface::Window` frame): the dialog
+/// hairline, the window shadow (`shell_shadow`) and the menu shadow (its
+/// `Container::menu_frame`). The fill is the panel ground and the corner
+/// radius is `radius_window` (both in the table).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowChrome {
+    pub stroke: egui::Stroke,
+    pub window_shadow: egui::Shadow,
+    pub popup_shadow: egui::Shadow,
+}
+
+/// [`WindowChrome`] for the two built-in tables; `None` for a theme file,
+/// which keeps egui's own shadows and the table's border.
 #[must_use]
-pub fn shadows(t: &Tokens) -> Option<(egui::Shadow, egui::Shadow)> {
+pub fn window_chrome(t: &Tokens) -> Option<WindowChrome> {
     if !t.is_built_in() {
         return None;
     }
@@ -118,7 +129,7 @@ pub fn shadows(t: &Tokens) -> Option<(egui::Shadow, egui::Shadow)> {
         spread: 0,
         color: sc.app_bar.gamma_multiply(0.18),
     };
-    Some((sc.shell_shadow(), menu))
+    Some(WindowChrome { stroke: sc.primary_border(sc.dialog_border), window_shadow: sc.shell_shadow(), popup_shadow: menu })
 }
 
 /// The application bar's inks (SolidCraft's dark top bar, in both themes).
@@ -166,7 +177,7 @@ mod tests {
             assert_eq!(t.accent, sc.accent);
             assert_eq!(t.field_bg, sc.control_fill);
             assert_eq!(t.selection_bg, sc.accent_soft);
-            assert_eq!(t.radius_window, sc.radius_md);
+            assert_eq!(t.radius_window, sc.radius_xl);
         }
     }
 

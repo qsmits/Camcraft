@@ -113,8 +113,8 @@ fn a_reader_of_an_older_version_refuses_the_new_file() {
     let (w, _h) = rich_shop();
     let text = project::save_text(&w).expect("save");
     // A v83 reader meets a file newer than it writes: the same refusal
-    // this build gives a file one version past its own.
-    let newer = text.replacen(&format!("\"version\": {PROJECT_VERSION}"), &format!("\"version\": {}", PROJECT_VERSION + 1), 1);
+    // this build gives a file one version past the newest it reads.
+    let newer = text.replacen(&format!("\"version\": {PROJECT_VERSION}"), &format!("\"version\": {}", project::NEWEST_PROJECT_VERSION + 1), 1);
     let w2 = camcraft_app::world::new_world();
     let Err(e) = project::open(&w2, &newer) else { panic!("a newer file opened") };
     assert!(e.to_string().contains("unsupported project version"), "{e}");

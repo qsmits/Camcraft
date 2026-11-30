@@ -95,6 +95,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         nose_to_axis: d.nose_to_axis.filter(|v| v.is_finite()),
                         workholding_max_rpm: d.workholding_max_rpm,
                         sheet_job: d.sheet_job,
+                        part_in_spindle: d.part_in_spindle.clone(),
                         order: d.order,
                     })
             } else {
@@ -212,12 +213,8 @@ pub fn collect(world: &World) -> ProjectFile {
         })
         .collect();
     ProjectFile {
-        // #3368: a flat or ball taper tip steps the version (file.rs).
-        version: super::written_project_version(
-            entities.iter().filter_map(|e| e.tool.as_ref()).any(|t| !t.tip_form.is_sharp()),
-        ),
-        // mm omits the field (the default); only an inch document pays
-        // for saying so.
+        version: super::part_in_spindle_wire::written_version(&entities),
+        // Only an inch document states its units.
         units: match units::of(world) {
             Unit::Millimeters => None,
             Unit::Inches => Some("in".into()),

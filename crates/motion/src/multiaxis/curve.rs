@@ -512,20 +512,16 @@ pub fn contour_curve(
                 pts.push(*q);
             }
         }
-        let ring = {
-            let e = sub(pts[0], pts[pts.len().saturating_sub(1)]);
-            pts.len() >= 3 && dot(e, e) <= eps2
-        };
-        let distinct = if ring { pts.len() - 1 } else { pts.len() };
-        if distinct < 2 {
-            tracing::warn!(
-                "multi-axis contour: drive curve {} stands on {} distinct point(s) - nothing \
-                 to walk, skipped",
+        if pts.len() < 2 {
+            return Err(GenError::Invalid(format!(
+                "picked drive curve {} needs at least two distinct points - re-pick the chain",
                 ci + 1,
-                distinct
-            );
-            continue;
+            )));
         }
+        let ring = pts.len() >= 3 && {
+            let e = sub(pts[0], pts[pts.len() - 1]);
+            dot(e, e) <= eps2
+        };
         if ring {
             pts.pop();
         }

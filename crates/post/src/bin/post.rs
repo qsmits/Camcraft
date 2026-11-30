@@ -5,7 +5,8 @@
 //! reported rather than fatal) follows the published Fusion 360 post
 //! engine's documented behavior; this Rust, our flag spellings, and
 //! our output text are ours. Development tool and CI check runner:
-//! the in-app validation gate (M1.7b) is what refuses a machine.
+//! the in-app validation gate (M1.7b) is what refuses a machine. An
+//! incomplete stream due to a refused arc also blocks this tool's output.
 
 use camcraft_post::post::{self, engine};
 use serde_json::Value;
@@ -203,6 +204,9 @@ fn run(args: RunArgs<'_>) -> ExitCode {
     };
     match engine::run_with(&cps, &mch, &stream, &options) {
         Ok(out) => {
+            if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
+                return die(format!("output not written: {warning}"));
+            }
             if let Err(e) = std::fs::write(Path::new(output), &out.program) {
                 return die(format!("cannot write {output}: {e}"));
             }

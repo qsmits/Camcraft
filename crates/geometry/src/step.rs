@@ -110,6 +110,15 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
     use camcraft_kernel::solidcore_step::import_step_model_assuming;
 
+    // #4632: the chord cap is checked before any pass and any loosening, so
+    // no later rule (the edge-gap chord, the budget coarsening) can turn a
+    // bad request into a mesh.
+    if !(chord_cap.is_finite() && chord_cap > 0.0) {
+        return Err(StepError::Refused(format!(
+            "STEP import: the mesh tolerance {chord_cap} mm is refused (not a finite positive length)"
+        )));
+    }
+
     let stop = camcraft_kernel::CancelToken::new();
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "STEP import");
     let t_import = std::time::Instant::now();
@@ -132,6 +141,9 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
         }
         _ => None,
     };
+    // The first pass is always at `chord_cap` (#4632): the edge-gap figure
+    // is an upper estimate, so only a refusal of the fine pass loosens the
+    // chord. A file that the fine pass meshes or refuses keeps that verdict.
     let mut chord = chord_cap;
     let mut loosened = false;
     let mut budget_coarsened = false;

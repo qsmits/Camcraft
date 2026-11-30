@@ -33,13 +33,16 @@
 //! Refused by name, never trimmed: a taper on an open run (#1109,
 //! which has no ring to lean), a taper the machine does not state a
 //! maximum for, an angle (or a corner's lean) above that maximum, a
-//! corner too sharp to lean, and a side the lean folds over.
+//! corner too sharp to lean, a side the lean folds over, and a start
+//! hole or a lead that is clear on the top plane only (#4762, `planes`).
 
 use super::{notes, wire_contour, WireParams};
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Point2};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
+
+mod planes;
 
 /// The sharpest turn (as `1 + n1.n2`) a leaning corner may make: a
 /// turn of about 140 degrees, past which the mitre runs away.
@@ -150,6 +153,9 @@ pub fn wire_contour_tapered(loops: &[Loop], chains: &[Vec<Point2>], p: &WirePara
         }
         WireCorner::Cone => cones(ring, d, h, t)?,
     };
+    // #4762: the laws above ran on the top plane only - the start hole
+    // and the lead are judged on every section down to the programmed one.
+    planes::judge(&planes::Cut { lean: &lean, start, side: p.side, top_z: t.top_z, height: h, angle_deg: t.angle_deg })?;
     let z = p.plane_z;
     let mut b = PathBuilder::new(Point3::new(start.x, start.y, z));
     for &(lo, axis) in &lean {
@@ -323,3 +329,6 @@ mod tests {
         assert!(cones(&square, 0.6, 12.0, &t).is_ok(), "the control ring turns no half turn");
     }
 }
+
+#[cfg(test)]
+mod planes_tests;

@@ -10,22 +10,26 @@
 //! #3453 (18 mm sheet, stepdown 4.5, four tabs) and the shop rule "one
 //! stepdown of material per plunge"; no vendor material.
 //!
-//! Gate map (#3679): covers camcraft_sim::verify (plunge_depth, rapids, rest).
+//! The cycle fixtures also pin law (e): the first wider shank or holder
+//! band must stay above the hole mouth (#4697).
+//!
+//! Gate map: covers camcraft_sim::verify (plunge_depth, rapids, rest, reach).
 
-use camcraft_sim::cl::{Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Cycle, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_tools::holder_profile::{HolderBand, HolderStack};
 
 /// The reporter's stepdown (#3453).
 const STEP: f64 = 4.5;
 
-fn rect() -> Region {
+fn rect(half_width: f64) -> Region {
     let l = Loop::new(vec![
-        Point2::new(-40.0, -40.0),
-        Point2::new(40.0, -40.0),
-        Point2::new(40.0, 40.0),
-        Point2::new(-40.0, 40.0),
+        Point2::new(-half_width, -half_width),
+        Point2::new(half_width, -half_width),
+        Point2::new(half_width, half_width),
+        Point2::new(-half_width, half_width),
     ]);
     match l.and_then(|l| Region::new(vec![l])) {
         Ok(r) => r,
@@ -59,7 +63,7 @@ fn square(m: &mut Vec<Move>, cx: f64, cy: f64, h: f64, z: f64) {
 /// `moves` on a flat tool of radius 3 over a stock box whose top is Z 0.
 fn judge(moves: Vec<Move>, stepdown: Option<f64>) -> Vec<Warning> {
     let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
-    let region = rect();
+    let region = rect(40.0);
     let tool = ToolGeom {
         radius: 3.0,
         nose_radius: 0.0,
@@ -259,5 +263,141 @@ fn a_non_finite_stepdown_fails_closed_on_a_dive_in_stock() {
     match w.as_slice() {
         [Warning::PlungeTooDeep { at: 1, mm, .. }] => assert!((mm - 18.0).abs() < 1e-9, "{mm}"),
         other => panic!("the unreadable limit convicts, not {other:?}"),
+    }
+}
+
+const DRILL: ToolGeom = ToolGeom {
+    radius: 4.0,
+    nose_radius: 0.0,
+    flute_len: 20.0,
+    shank_radius: 4.0,
+    shank_len: 30.0,
+    holder_radius: 15.0,
+    holder_len: 40.0,
+};
+const CYCLE_HIT: Warning = Warning::ShankHit { at: 1, part: true };
+
+/// #4697: the plate edges are 100 mm from the cycle, outside both band radii.
+fn judge_cycle(tool: &ToolGeom, cutter: Option<Cutter>, entry_z: f64, r_z: f64, bottom_z: f64) -> Vec<Warning> {
+    judge_cycle_of(CycleKind::Drill, tool, cutter, entry_z, r_z, bottom_z)
+}
+
+fn judge_cycle_of(
+    kind: CycleKind,
+    tool: &ToolGeom,
+    cutter: Option<Cutter>,
+    entry_z: f64,
+    r_z: f64,
+    bottom_z: f64,
+) -> Vec<Warning> {
+    let region = rect(100.0);
+    let path = Toolpath {
+        moves: vec![
+            at(MoveKind::Rapid, (0.0, 0.0, r_z + 5.0), (0.0, 0.0, r_z)),
+            at(MoveKind::Feed, (0.0, 0.0, r_z), (0.0, 0.0, bottom_z)),
+        ],
+        cycles: vec![Cycle {
+            kind,
+            xy: Point2::new(0.0, 0.0),
+            r_z,
+            bottom_z,
+            entry_z,
+            peck: 0.0,
+            dwell: 0.0,
+            first_move: 1,
+        }],
+        ..Toolpath::default()
+    };
+    let cx = VerifyContext {
+        region: &region,
+        stock: Some(&region),
+        tool,
+        cutter,
+        mode: Mode::Area,
+        stock_top_z: 0.0,
+        clearance_z: 10.0,
+        gouge_tol: 0.05,
+        z_tol: 0.05,
+        ..Default::default()
+    };
+    verify(&path, &cx)
+}
+
+#[test]
+fn cycle_reach_refuses_the_reported_holder_intrusion() {
+    assert_eq!(judge_cycle(&DRILL, None, 0.0, 0.0, -55.0), [CYCLE_HIT]);
+    assert!(CYCLE_HIT.blocks_post());
+}
+
+#[test]
+fn cycle_reach_measures_from_the_hole_mouth_to_the_first_wider_band() {
+    // The holder face is 50 mm above the tip. Air below R is not depth,
+    // and the stock's global top is not the hole mouth.
+    assert!(judge_cycle(&DRILL, None, 7.0, 11.0, -43.0).is_empty());
+    assert_eq!(judge_cycle(&DRILL, None, 7.0, 11.0, -43.125), [CYCLE_HIT]);
+
+    let wider_shank = ToolGeom { shank_radius: 5.0, ..DRILL };
+    assert!(judge_cycle(&wider_shank, None, 0.0, 0.0, -20.0).is_empty());
+    assert_eq!(judge_cycle(&wider_shank, None, 0.0, 0.0, -20.125), [CYCLE_HIT]);
+}
+
+#[test]
+fn cycle_reach_credits_a_profiled_holder_nose_that_fits() {
+    let stack = HolderStack {
+        bands: vec![
+            HolderBand { above: 50.0, r: 4.0, len: 10.0 },
+            HolderBand { above: 60.0, r: 15.0, len: 30.0 },
+        ],
+        top: 90.0,
+        neck: Vec::new(),
+    };
+    let cutter = Cutter::flat(&DRILL).with_body(&DRILL, &stack);
+    assert!(cutter.body.is_some());
+    assert!(judge_cycle(&DRILL, Some(cutter), 0.0, 0.0, -55.0).is_empty());
+    assert_eq!(judge_cycle(&DRILL, Some(cutter), 0.0, 0.0, -61.0), [CYCLE_HIT]);
+}
+
+#[test]
+fn cycle_reach_keeps_the_total_limit_when_no_band_is_wider() {
+    let matched = ToolGeom { holder_radius: 4.0, ..DRILL };
+    assert!(judge_cycle(&matched, None, 0.0, 0.0, -90.0).is_empty());
+    assert_eq!(judge_cycle(&matched, None, 0.0, 0.0, -91.0), [CYCLE_HIT]);
+
+    let no_holder = ToolGeom { holder_len: 0.0, ..DRILL };
+    assert!(judge_cycle(&no_holder, None, 0.0, 0.0, -50.0).is_empty());
+    assert_eq!(judge_cycle(&matched, None, f64::NAN, 0.0, -10.0), [CYCLE_HIT]);
+}
+
+/// #4697 review: a tap, bore or ream runs in a hole that an earlier
+/// operation opened. The app judges its shank against that real hole
+/// (#84), so the band limit applies only to a cycle that cuts its own
+/// bore. The shape is an M4 tap: dia. 4 cutter, flute 18, dia. 4.5 shank.
+#[test]
+fn cycle_reach_keeps_the_full_limit_for_a_tool_in_a_prior_hole() {
+    let tap = ToolGeom {
+        radius: 2.0,
+        nose_radius: 0.0,
+        flute_len: 18.0,
+        shank_radius: 2.25,
+        shank_len: 40.0,
+        holder_radius: 22.0,
+        holder_len: 35.0,
+    };
+    let in_a_prior_hole = [
+        CycleKind::Tap,
+        CycleKind::FloatingTap,
+        CycleKind::Bore,
+        CycleKind::BackBore,
+        CycleKind::Ream,
+        CycleKind::FineBore,
+    ];
+    for kind in in_a_prior_hole {
+        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0).is_empty(), "{kind:?}");
+        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.0).is_empty(), "{kind:?}");
+        assert_eq!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.125), [CYCLE_HIT], "{kind:?}");
+    }
+    for kind in [CycleKind::Spot, CycleKind::Drill, CycleKind::Peck, CycleKind::Deep] {
+        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -18.0).is_empty(), "{kind:?}");
+        assert_eq!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0), [CYCLE_HIT], "{kind:?}");
     }
 }

@@ -139,12 +139,23 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
 /// does not). `Ok` says that the shank is in range; `Err` names the holder
 /// that refuses it, with the library's own reason.
 pub(crate) fn clamp_check(pick: &str, resolved: Result<&HolderEntry, String>, shank_d: f64, u: Unit) -> Result<String, String> {
+    clamp_result(pick, resolved, shank_d).map(|clamp| clamp_text(clamp, shank_d, u))
+}
+
+pub(crate) fn clamp_result(
+    pick: &str,
+    resolved: Result<&HolderEntry, String>,
+    shank_d: f64,
+) -> Result<Clamp, String> {
     let e = resolved.map_err(|err| format!("{REFUSED} {pick}: {err}"))?;
-    if let Err(err) = e.fits_shank(shank_d) {
-        return Err(format!("{REFUSED} {}: {err}", e.name()));
-    }
+    e.fits_shank(shank_d)
+        .map_err(|err| format!("{REFUSED} {}: {err}", e.name()))?;
+    Ok(e.clamp)
+}
+
+pub(crate) fn clamp_text(clamp: Clamp, shank_d: f64, u: Unit) -> String {
     let s = short(shank_d, u);
-    Ok(match e.clamp {
+    match clamp {
         Clamp::Er(er) => format!(
             "{FITS} the shank Ø{s} is in the clamping range {} to {} {} ({} collets).",
             short(er.min_bore, u),
@@ -155,7 +166,7 @@ pub(crate) fn clamp_check(pick: &str, resolved: Result<&HolderEntry, String>, sh
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } => {
             format!("{FITS} the shank Ø{s} takes the Ø{} {} bore of the holder.", short(bore, u), u.suffix())
         }
-    })
+    }
 }
 
 /// A length in the document's unit without trailing zeros ("10", "12.5").

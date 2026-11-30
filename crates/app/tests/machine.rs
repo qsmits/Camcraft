@@ -39,12 +39,18 @@ mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
 #[path = "machine/hobby_routers.rs"]
 mod hobby_routers;
+// The SainSmart Genmitsu 3030-PROVer Ultra on the Grbl 1.1 post.
+#[path = "machine/genmitsu_3030_ultra.rs"]
+mod genmitsu_3030_ultra;
 // #4081: the laser machine kind and the laser head at the app doors.
 #[path = "machine/laser_kind.rs"]
 mod laser_kind;
 // #4081: the Laser Profile operation.
 #[path = "machine/laser_profile.rs"]
 mod laser_profile;
+// #3406: part-in-spindle mode and table tool stations on a mill.
+#[path = "machine/part_in_spindle.rs"]
+mod part_in_spindle;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;

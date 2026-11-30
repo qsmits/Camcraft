@@ -103,6 +103,8 @@ fn a_typed_start_point_applies_through_the_history_and_undoes() {
         .expect("editing")
         .type_text("12.5");
     harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
     assert!(same(draft(&harness).0, 12.5, 0.0), "the draft took the typed X: {:?}", draft(&harness));
     assert_eq!(live(harness.state()), (None, None), "the world waits for Apply");
 

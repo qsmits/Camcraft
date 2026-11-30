@@ -28,6 +28,19 @@ fn note_ink() -> Color32 {
 /// cutter of the Profile tab, while it validates. It does not hold the
 /// holder, so it comes with the holder as `body` bands.
 pub(super) fn draw(ui: &mut Ui, t: &tools::Tool, u: Unit, body: Option<&[(f64, f64, f64)]>, steel: Option<&[(f64, f64)]>, wide: bool) {
+    draw_scaled(ui, t.diameter, u, wide, |painter, rect| paint(painter, rect, t, body, steel));
+}
+
+pub(super) fn draw_cutter(ui: &mut Ui, preview: &CutterPreview, u: Unit) {
+    draw_scaled(ui, preview.tool.diameter, u, false, |painter, rect| {
+        paint_outline(painter, rect, &preview.tool, &preview.outline, &[], preview.extent)
+    });
+}
+
+fn draw_scaled(
+    ui: &mut Ui, diameter: f64, u: Unit, wide: bool,
+    paint: impl FnOnce(&egui::Painter, egui::Rect) -> Option<Scale>,
+) {
     const SIDE: f32 = 260.0;
     let (resp, painter) = ui.allocate_painter(
         Vec2::splat(if wide { SIDE } else { ui.available_width().clamp(1.0, SIDE) }),
@@ -35,11 +48,11 @@ pub(super) fn draw(ui: &mut Ui, t: &tools::Tool, u: Unit, body: Option<&[(f64, f
     );
     let rect = resp.rect;
     painter.rect_filled(rect, 4.0, super::tool_model_view::tool_ground());
-    if let Some(s) = paint(&painter, rect, t, body, steel) {
+    if let Some(s) = paint(&painter, rect) {
         painter.text(
             Pos2::new(s.axis_x, rect.max.y - 4.0),
             Align2::CENTER_BOTTOM,
-            format!("Ø {}", units::len(t.diameter, u, 2)),
+            format!("Ø {}", units::len(diameter, u, 2)),
             FontId::proportional(10.0),
             note_ink(),
         );
@@ -51,6 +64,29 @@ pub(super) fn draw(ui: &mut Ui, t: &tools::Tool, u: Unit, body: Option<&[(f64, f
             note_ink(),
         );
     }
+}
+
+/// Model-space geometry for the guide. The painter only maps it to the
+/// current rect and applies the active theme.
+pub(crate) struct CutterPreview {
+    tool: tools::Tool,
+    outline: Vec<(f64, f64)>,
+    extent: (f64, f64),
+}
+
+impl CutterPreview {
+    pub(crate) fn new(tool: tools::Tool) -> Self {
+        let outline = outline_of(&tool, false);
+        let extent = outline_extent(&outline, &[]);
+        Self { tool, outline, extent }
+    }
+}
+
+fn outline_of(t: &tools::Tool, modelled_holder: bool) -> Vec<(f64, f64)> {
+    // A modelled body replaces the parameter holder.
+    let plain = if modelled_holder { tools::Tool { holder_len: 0.0, ..t.clone() }.profile() } else { t.profile() };
+    // #4452: the thread teeth are display only, inside the crest cylinder.
+    super::tool_library_dialog::thread_form::toothed(t, &plain).unwrap_or(plain)
 }
 
 /// #3894: where `paint` put the tool - the axis, the tip line and the
@@ -80,19 +116,20 @@ pub(super) fn paint(
     body: Option<&[(f64, f64, f64)]>,
     steel: Option<&[(f64, f64)]>,
 ) -> Option<Scale> {
-    const PAD: f32 = 18.0;
-    let axis_x = rect.center().x;
-    // A body replaces the parameter holder, as in the collision band stack.
-    let outline = if let Some(s) = steel {
-        s.to_vec()
-    } else {
-        let plain = if body.is_some() { tools::Tool { holder_len: 0.0, ..t.clone() }.profile() } else { t.profile() };
-        // #4452: a thread mill shows its teeth here too, as in the tool
-        // library's views (display only, inside the crest cylinder).
-        super::tool_library_dialog::thread_form::toothed(t, &plain).unwrap_or(plain)
+    let profile;
+    let outline: &[(f64, f64)] = match steel {
+        Some(steel) => steel,
+        None => {
+            profile = outline_of(t, body.is_some());
+            &profile
+        }
     };
-    // #371: a body's bands (above, len, r) widen the frame to hold them.
     let bands = body.unwrap_or_default();
+    paint_outline(painter, rect, t, outline, bands, outline_extent(outline, bands))
+}
+
+/// #371: the body's bands also set the scale when present.
+fn outline_extent(outline: &[(f64, f64)], bands: &[(f64, f64, f64)]) -> (f64, f64) {
     let r_max = outline
         .iter()
         .map(|q| q.1)
@@ -103,6 +140,19 @@ pub(super) fn paint(
         .map(|q| q.0)
         .chain(bands.iter().map(|b| b.0 + b.1))
         .fold(0.0f64, f64::max);
+    (r_max, z_max)
+}
+
+fn paint_outline(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    t: &tools::Tool,
+    outline: &[(f64, f64)],
+    bands: &[(f64, f64, f64)],
+    (r_max, z_max): (f64, f64),
+) -> Option<Scale> {
+    const PAD: f32 = 18.0;
+    let axis_x = rect.center().x;
     if r_max <= 0.0 || z_max <= 0.0 || !r_max.is_finite() || !z_max.is_finite() {
         painter.line_segment(
             [
@@ -179,7 +229,7 @@ pub(super) fn paint(
     // (r = 0) appear on the right only - the mirror skips them so the tip
     // and top close with a single straight segment.
     let mut pts: Vec<Pos2> = Vec::with_capacity(outline.len() * 2);
-    for &(z, r) in &outline {
+    for &(z, r) in outline {
         pts.push(at(z, r));
     }
     for &(z, r) in outline.iter().filter(|q| q.1 > 0.0).rev() {

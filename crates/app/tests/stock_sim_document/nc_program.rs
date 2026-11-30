@@ -30,6 +30,9 @@ use camcraft_sim::fixture::FixtureBox;
 #[path = "nc_safety.rs"]
 mod safety;
 
+#[path = "nc_g10_frame.rs"]
+mod g10_frame;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn tool(name: &str) -> camcraft_app::tools::Tool {

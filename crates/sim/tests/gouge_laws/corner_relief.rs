@@ -132,7 +132,13 @@ fn contact_inside_relief_remains_allowed_with_flute_above_top() {
     let model = block(18.0, 20.0);
     assert!(judge(18.0, 18.0, MoveKind::Feed, &model, false).contains(&Warning::Gouge { at: 0 }));
     let warnings = judge(18.0, 18.0, MoveKind::Feed, &model, true);
-    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(!warnings.contains(&Warning::Gouge { at: 0 }), "{warnings:?}");
+    // #4696: law (c) reads the move along its length. The holder (radius 6,
+    // bottom at Z 33, below the stock top Z 40) stands over the block's
+    // column a quarter of the way along, outside the flute's kerf there.
+    // The same move cut into four pieces always got this report. The
+    // relief allows the flute's contact, not the holder's.
+    assert_eq!(warnings, vec![Warning::ShankHit { at: 0, part: true }], "{warnings:?}");
 }
 
 #[test]

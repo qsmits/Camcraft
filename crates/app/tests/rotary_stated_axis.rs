@@ -504,7 +504,7 @@ fn a_v77_file_opens_and_a_newer_file_is_refused() {
     let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{text}");
     let mut future = saved.clone();
-    future["version"] = serde_json::json!(project::PROJECT_VERSION + 1);
+    future["version"] = serde_json::json!(project::NEWEST_PROJECT_VERSION + 1);
     let back = camcraft_app::world::new_world();
     let raw = serde_json::to_string(&future).expect("json");
     let err = project::open(&back, &raw).expect_err("a future version is refused");

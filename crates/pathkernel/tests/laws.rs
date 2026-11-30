@@ -24,6 +24,8 @@ mod entry;
 mod entry_stage;
 #[path = "laws/exit.rs"]
 mod exit;
+#[path = "laws/fixture_clearance.rs"]
+mod fixture_clearance;
 #[path = "laws/grid.rs"]
 mod grid;
 #[path = "laws/guide.rs"]

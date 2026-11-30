@@ -94,6 +94,12 @@ pub struct AddTool {
 }
 
 impl AddTool {
+    /// The definition this command will land, including material seeding.
+    #[must_use]
+    pub fn definition(&self) -> &Tool {
+        &self.tool
+    }
+
     /// Tool number assigned to this tool at creation.
     #[must_use]
     pub fn number(&self) -> u32 {
@@ -178,6 +184,12 @@ impl AddTool {
     #[must_use]
     pub fn holder(&self) -> Option<&str> {
         self.holder.as_ref().map(|(n, _)| n.as_str())
+    }
+
+    /// The resolved holder and its placement that this add will store.
+    #[must_use]
+    pub fn holder_reference(&self) -> Option<&crate::holder_library::HolderRef> {
+        self.holder.as_ref()?.1.library.as_ref()
     }
 
     /// The add's holder line for the status bar and MCP: the holder it

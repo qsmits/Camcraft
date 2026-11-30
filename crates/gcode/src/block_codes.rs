@@ -6,6 +6,7 @@ use camcraft_geometry::geometry::units::Unit;
 
 use crate::block::{set_group, DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd};
 use crate::lexer::Word;
+use crate::passive_m::apply_passive_m;
 use crate::types::{
     ArcCenterMode, CycleReturnMode, CycleType, DistanceMode, FeedMode, GcodeError, SpindleDir,
     StopKind, WorkOffset,
@@ -25,6 +26,7 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (2, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::ArcCw),
         (3, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::ArcCcw),
         (4, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::Dwell),
+        (10, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::OffsetData),
         (17, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Xy),
         (18, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Xz),
         (19, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Yz),
@@ -111,7 +113,7 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
     }
 }
 
-pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeError> {
+pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word, passive: &[u16]) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -176,11 +178,7 @@ pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
             code: name,
             reason: "subprogram calls (M98/M99) are not supported".to_string(),
         }),
-        _ => Err(GcodeError::UnsupportedCode {
-            line,
-            code: name,
-            reason: "unsupported M-code in 3-axis ISO mode".to_string(),
-        }),
+        _ => apply_passive_m(line, b, c, passive),
     }
 }
 

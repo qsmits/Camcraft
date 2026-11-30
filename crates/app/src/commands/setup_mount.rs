@@ -13,7 +13,7 @@ use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::machine::Machine;
+use crate::machine::{self, Machine};
 use crate::model;
 use crate::schema::{MachineDef, PostRef, SetupDef};
 
@@ -35,6 +35,14 @@ fn write(world: &World, setup: &str, edit: impl FnOnce(&mut SetupDef)) {
         edit(&mut def);
         view.set(def);
     }
+}
+
+/// Refuse a mount that would invalidate a setup's spindle mode.
+pub(super) fn spindle_mode_mount_error(setup: &str, kind: machine::Kind) -> CommandError {
+    CommandError::Invalid(format!(
+        "setup '{setup}': part-in-spindle mode requires a mill; the new machine is a {}",
+        kind.word()
+    ))
 }
 
 /// Write a setup's own machine; `None` follows the document's.
@@ -68,6 +76,15 @@ impl SetSetupMachine {
             ));
         }
         let next = next.map(|(path, machine)| MachineDef { path, machine });
+        if def.part_in_spindle.is_some() {
+            let kind = match &next {
+                Some(own) => machine::kind(own.machine.as_ref()),
+                None => machine::kind(machine::document_of(world).1.as_ref()),
+            };
+            if kind != machine::Kind::Mill {
+                return Err(spindle_mode_mount_error(setup, kind));
+            }
+        }
         if def.machine == next {
             return Err(CommandError::Invalid(match next {
                 None => format!("setup '{setup}' already follows the document's machine"),

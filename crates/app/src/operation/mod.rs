@@ -215,6 +215,7 @@ pub use sketch_memo::{
 };
 mod contour_sketch;
 mod finish_clip;
+mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;

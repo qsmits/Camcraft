@@ -451,6 +451,6 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
 /// so a visible dirty draft is applied before generating from here too.
 pub(crate) fn generate_selected(state: &mut State) {
     if let Some(name) = state.selected_operation() {
-        state.generate_operation(&name);
+        state.pending.push_back(CommandKind::GenerateOperationDraft(name));
     }
 }

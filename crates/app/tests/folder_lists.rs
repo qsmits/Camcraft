@@ -2,7 +2,7 @@
 //! again after a refresh. An added file has an entry, a removed file has
 //! none and gives no error, a malformed file is listed with its refusals,
 //! and a name that has no file is still refused by name. The scan itself
-//! is pinned in `crates/post/tests/folder_scan.rs`.
+//! is pinned in `crates/post/tests/post_engine/folder_scan.rs`.
 //! Gate map (#2380): covers camcraft_app::posting, camcraft_app::machine::library.
 
 use camcraft_app::machine::library::{self, MachineSource};

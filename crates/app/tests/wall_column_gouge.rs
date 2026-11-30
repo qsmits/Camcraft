@@ -5,7 +5,7 @@
 //! reached by a tool finishing that wall, as cut the whole wall's
 //! height. The law that fixes it (lateral slack of `tol` on the gouge
 //! verdict) and the real-gouge convictions are pinned with the kernel
-//! in `crates/sim/tests/wall_slack.rs`; this file is the issue's jobs,
+//! in `crates/sim/tests/gouge_laws/wall_slack.rs`; this file is the issue's jobs,
 //! driven through the MCP tools and the commands as reported.
 //!
 //! Gate map (M4.4): covers app::mcp, app::posting_sim, app::stock_sim, sim::stock_sim.

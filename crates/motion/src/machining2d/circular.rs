@@ -34,7 +34,7 @@
 use std::f64::consts::PI;
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
-use crate::entry::Entry3D;
+use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
@@ -141,12 +141,10 @@ impl CircularParams {
             return Err(GenError::Invalid("retract plane sits inside the material".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
-        if (self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix))
-            && !(0.0..=(self.tool_diameter * 0.5)).contains(&self.helix_radius)
-        {
-            return Err(GenError::Invalid(
-                "helix radius must be positive and no larger than the cutter radius".into(),
-            ));
+        // #4704: the one helix law - radius 0 was accepted here.
+        let cap = Some(self.tool_diameter * 0.5);
+        if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
+            return Err(GenError::Invalid(why));
         }
         Ok(())
     }

@@ -164,3 +164,67 @@ fn mach3_work_offsets_g54_through_g59_and_extended_g59_p() {
         );
     }
 }
+
+/// One G82 hole with a 1.5 s dwell at X0 Y0, Z-10 R1, F100.
+fn dwell_stream() -> String {
+    use camcraft_post::cl::{CycleKind, MoveKind};
+    use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
+    let param = |name: &str, v: f64| Record::Param {
+        name: name.into(),
+        value: json!(v),
+    };
+    cnc::serialize(&[
+        param("SpindleSpeed", 1000.0),
+        param("ClearancePlane", 10.0),
+        param("RetractPlane", 10.0),
+        Record::Tool {
+            number: 1,
+            name: "DRILL".into(),
+        },
+        Record::Section { begin: true },
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid,
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+            feed: None,
+            center: None,
+            ccw: false,
+            plane: Default::default(),
+            abc: None,
+        }),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill,
+            x: 0.0,
+            y: 0.0,
+            r_z: 1.0,
+            bottom_z: -10.0,
+            entry_z: 0.0,
+            peck: 0.0,
+            dwell: 1.5,
+            first_move: 1,
+            feed: Some(100.0),
+        }),
+        Record::Section { begin: false },
+    ])
+}
+
+/// #4693: Mach3's "G04 Dwell param in ms" setting changes G04 only. A
+/// canned-cycle P is always seconds (Using Mach3Mill, G82 and G89), so the
+/// dwellInMilliseconds option must never turn a 1.5 s dwell into P1500.
+#[test]
+fn mach3_cycle_dwell_p_is_seconds_with_and_without_the_ms_option() {
+    let cps = mach3_post();
+    let mch = default_vmc();
+    for opts in [json!({}), json!({ "dwellInMilliseconds": true })] {
+        let out = engine::run_with(&cps, &mch, &dwell_stream(), &opts).expect("posts");
+        assert!(out.warnings.is_empty(), "{opts}: {:?}", out.warnings);
+        let g82 = out
+            .program
+            .lines()
+            .find(|l| l.split_whitespace().any(|w| w == "G82"))
+            .unwrap_or_else(|| panic!("{opts}: no G82 block:\n{}", out.program));
+        let p: Vec<&str> = g82.split_whitespace().filter(|w| w.starts_with('P')).collect();
+        assert_eq!(p, ["P1.5"], "{opts}: cycle dwell P must be seconds: {g82}");
+    }
+}

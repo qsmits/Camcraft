@@ -49,7 +49,7 @@
 //! Provenance: our own port, specced from imgui operations.rs/setup.rs
 //! (our code) and the egui vendored sources; no HSMWorks material involved.
 
-use egui::{DragValue, Id, ScrollArea, Ui, Window};
+use egui::{DragValue, Id, ScrollArea, Ui};
 
 use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
 use camcraft_app::model;
@@ -496,7 +496,7 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
     let mut open = true;
     let mut close_clicked = false;
-    Window::new(title)
+    super::window_chrome::window(ctx, title)
         .id(Id::unique("tool-shape-editor"))
         .open(&mut open)
         .collapsible(false)

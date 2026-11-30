@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use egui::{Id, RichText, ScrollArea, Window};
+use egui::{Id, RichText, ScrollArea};
 
 use crate::state::State;
 
@@ -53,7 +53,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     );
     let changed_since = refusal.doc_version != state.doc_version;
     let mut open = true;
-    Window::new("Post refused")
+    super::window_chrome::window(ctx, "Post refused")
         .id(Id::unique("post-refusal"))
         .open(&mut open)
         .collapsible(false)

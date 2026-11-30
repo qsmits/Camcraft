@@ -42,6 +42,22 @@ pub(super) fn centre_area(area: &Region, forbidden: &[(&'static str, Region)], r
     Ok(c)
 }
 
+/// #4734: the centre area under picked faces - within a tool radius of
+/// their `footprint`, and inside `clip` (the area controls' centre area)
+/// when one exists. No footprint changes nothing.
+pub(super) fn within_picks(clip: Option<Region>, footprint: Option<&Region>, r: f64) -> Result<Option<Region>, GenError> {
+    let Some(footprint) = footprint else { return Ok(clip) };
+    let reach = footprint.offset(r)?;
+    let Some(clip) = clip else { return Ok(Some(reach)) };
+    let both = clip.intersect(&reach)?;
+    if both.area().abs() < AREA_EPS {
+        return Err(GenError::Empty(
+            "the Boundary settings leave none of the picked faces for the tool to stand over - relax them, or re-pick".into(),
+        ));
+    }
+    Ok(Some(both))
+}
+
 fn inside(allow: &Region, p: Point3) -> bool {
     allow.contains(Point2::new(p.x, p.y))
 }

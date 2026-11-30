@@ -250,11 +250,15 @@ pub struct GeomPrintMemo {
 /// source units, the join tolerance, the chains and the import summary;
 /// it is shared (`Arc`) and freed when the last holder goes. Written only
 /// by `ImportDxf`, `InsertText` (#2679: typed text as engraving strokes),
-/// `MoveSketch`, `DeleteEntity` and the project loader.
+/// `MoveSketch`, `CreateSketchRecipe` and `EditSketchRecipe` (#3194),
+/// `DeleteEntity` and the project loader. `recipe` is the shape a
+/// recipe profile was made from; `data` is always that recipe's outline.
+/// A drawing or a text has no recipe.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Sketch {
     pub setup: Option<String>,
     pub data: std::sync::Arc<crate::sketch_data::SketchData>,
+    pub recipe: Option<crate::sketch_recipe::SketchRecipe>,
 }
 
 /// Unit tag marking an entity as a work coordinate system origin: a
@@ -285,6 +289,14 @@ pub struct ToolDef {
     /// import to the lowest unused number in `1-99999` and frozen at legacy
     /// list position on pre-#2442 load; changed only through `SetToolNumber`.
     pub number: Option<u32>,
+}
+
+/// Signals writes to the tool picker inputs. The observers start on first
+/// use; neither the counters nor the observers are saved.
+#[derive(Component, Clone, Default)]
+pub struct ToolPickerRevisions {
+    pub(crate) tools: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) machines: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
@@ -485,6 +497,11 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// through-cut allowance, XY zero, clamp clearance); `None`, the default
 /// and every earlier file, states none. Read through [`crate::sheet_job`];
 /// written only by `SetSheetJob` and the project loader.
+/// `part_in_spindle` (#3406) is a mill setup's part-in-spindle mode: the
+/// mill spindle holds the stock, and lathe tools stand on the table at
+/// their own work offsets. `None`, the default and every earlier file,
+/// states none. Read through [`crate::part_in_spindle`]; written only by
+/// `SetPartInSpindle`, `SetTableStation` and the project loader.
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
@@ -506,6 +523,7 @@ pub struct SetupDef {
     pub nose_to_axis: Option<f64>,
     pub workholding_max_rpm: Option<f64>,
     pub sheet_job: Option<crate::sheet_job::SheetJob>,
+    pub part_in_spindle: Option<crate::part_in_spindle::PartInSpindle>,
     pub order: Option<u32>,
 }
 
@@ -1066,6 +1084,7 @@ pub fn register_schema(world: &World) {
     world.component::<Sketch>();
     world.component::<WcsFlip>();
     world.component::<ToolDef>();
+    world.component::<ToolPickerRevisions>();
     world.component::<ToolBody>();
     world.component::<ToolCutter>();
     world.component::<DocumentComponents>();

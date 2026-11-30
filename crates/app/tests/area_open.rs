@@ -18,6 +18,9 @@
 mod area_support;
 #[path = "area_open/start_point.rs"]
 mod start_point;
+// #4734: the 3D Finish keeps to its picked faces.
+#[path = "area_open/finish3d_faces.rs"]
+mod finish3d_faces;
 
 use area_support::*;
 

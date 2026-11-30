@@ -49,6 +49,18 @@ fn on_outline(r: &Region, p: Point2, tol: f64) -> bool {
     })
 }
 
+/// True when each side of `l` is on the outline of `s`: each vertex and
+/// the middle of each side (#4554). A loop whose vertices are all on the
+/// outline can still cross the stock, as the inner side of a piece that a
+/// keep-out strip cuts off; that side is a wall, so the loop is a wall.
+fn on_stock_outline(l: &Loop, s: &Region) -> bool {
+    let pts = l.points();
+    pts.iter().zip(pts.iter().cycle().skip(1)).all(|(a, b)| {
+        let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
+        on_outline(s, *a, ON_STOCK_TOL) && on_outline(s, mid, ON_STOCK_TOL)
+    })
+}
+
 /// True when the region has an area above the kernel tolerance.
 fn has_area(r: &Region) -> bool {
     let a = r.area();
@@ -138,7 +150,7 @@ pub fn region(
     let (mut walls, mut edge) = (Vec::new(), Vec::new());
     for l in center.loops() {
         let on_stock = match (material, stock) {
-            (MaterialSide::Outside, Some(s)) => l.points().iter().all(|p| on_outline(s, *p, ON_STOCK_TOL)),
+            (MaterialSide::Outside, Some(s)) => on_stock_outline(l, s),
             _ => false,
         };
         if on_stock { edge.push(l.clone()) } else { walls.push(l.clone()) }

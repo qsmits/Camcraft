@@ -1,6 +1,6 @@
 //! The form seam's SolidCraft adapter (#655, decision
-//! 655-solidcraft-full-look): the seam's checkbox, buttons, number fields
-//! and dropdowns draw with SolidCraft's kit components. The theme is
+//! 655-solidcraft-full-look): the seam's checkbox, buttons and dropdowns
+//! draw with SolidCraft's kit components. The theme is
 //! installed once for the whole shell (`theme::apply_to` publishes it to the
 //! kit), so the controls draw with the kit's own tokens as they are. Names
 //! stay CamCraft's: a kit control outside a kit row reports an empty label,
@@ -25,22 +25,6 @@ pub(crate) fn kit_checkbox(ui: &mut Ui, value: &mut bool, label: impl Into<Widge
 pub(crate) fn kit_button(ui: &mut Ui, enabled: bool, small: bool, label: impl Into<WidgetText>) -> Response {
     let kind = if small { Button::Small } else { Button::Normal };
     ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, kind)).inner
-}
-
-/// The kit's number field at `width`, keeping a value outside any range
-/// (no clamp): the edit, drag and focus-loss behaviour are the kit's.
-pub(crate) fn kit_number(ui: &mut Ui, value: &mut f64, speed: f64, suffix: &str, width: f32) -> Response {
-    let h = ui.spacing().interact_size.y;
-    let layout = egui::Layout::centered_and_justified(ui.layout().main_dir())
-        .with_main_align(egui::Align::Min)
-        .with_cross_align(egui::Align::Min);
-    let r = ui
-        .allocate_ui_with_layout(Vec2::new(width, h), layout, |ui| {
-            solidcraft_ui_kit::number_field_preserving(ui, value, f64::MIN..=f64::MAX, speed, suffix)
-        })
-        .inner;
-    clear_empty_name(&r);
-    r
 }
 
 /// The kit's dropdown at `width` over `names`.

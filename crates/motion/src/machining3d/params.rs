@@ -120,13 +120,10 @@ impl Pocket3DParams {
             return Err(GenError::Invalid("retract plane sits inside the material".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
-        if self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix) {
-            let r = self.tool_diameter * 0.5;
-            if self.helix_radius <= 0.0 || self.helix_radius > r {
-                return Err(GenError::Invalid(
-                    "helix radius must be positive and at most the tool radius".into(),
-                ));
-            }
+        // #4704: the one helix law, capped at the tool radius.
+        let cap = Some(self.tool_diameter * 0.5);
+        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
+            return Err(GenError::Invalid(why));
         }
         if matches!(self.strategy, PocketStrategy::Adaptive | PocketStrategy::OffsetRings) {
             // The law's own bounds: a zero load is a zero step (an

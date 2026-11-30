@@ -201,7 +201,7 @@ fn gpu_fixture(tool: SdfTool, name: &str) -> String {
     });
     let mut s = format!(
         "# {name}: the f32 cut twin (#2626) on the block and the first three moves\n\
-         # of crates/sim/tests/stock_cut_twin.rs, for the GPU kernel parity of #2627.\n\
+         # of crates/sim/tests/stock_engines/stock_cut_twin.rs, for the GPU kernel parity of #2627.\n\
          # Written by the_gpu_kernel_fixtures_match_the_twin; CAMCRAFT_BLESS=1 writes it again.\n\
          # f32 values are hex bit patterns. grid: dims cell cap. item: a b r flank margin\n\
          # ball base lo hi. twin: FNV-1a 64 of the twin layer's bits (slot order, LE).\n\

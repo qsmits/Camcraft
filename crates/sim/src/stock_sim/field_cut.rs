@@ -368,11 +368,11 @@ pub(super) fn chords(m: &Move, chord_tol: f64) -> Vec<(Point3, Point3)> {
     match m.arc {
         None => vec![(m.from, m.to)],
         // XZ / YZ arcs (M11.2 A): their own 3-D chords.
-        Some(arc) if !arc.plane.is_xy() => m.segments3(chord_tol),
+        Some(arc) if !arc.plane.is_xy() => super::arc_true::arc_chords3(m, chord_tol),
         Some(arc) => {
             let a2 = Point2::new(m.from.x, m.from.y);
             let b2 = Point2::new(m.to.x, m.to.y);
-            let cs = crate::cl::arc_chords(a2, b2, arc, chord_tol);
+            let cs = crate::cl::arc_chords(a2, b2, arc, super::arc_true::arc_sag(chord_tol));
             let n = cs.len().max(1) as f64;
             let dz = m.to.z - m.from.z;
             cs.into_iter()

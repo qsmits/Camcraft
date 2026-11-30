@@ -16,6 +16,8 @@ pub enum NonModalG {
     Dwell,
     HomeG28,
     SecondaryG30,
+    /// `G10`: set offset data (only `L2`, a work offset origin, is read).
+    OffsetData,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +74,8 @@ pub struct DecodedBlock {
     pub flood_on: bool,
     pub coolant_off: bool,
     pub tsc: Option<bool>,
+    /// Listed passive M codes on the block, in written order.
+    pub passive_m: Vec<u16>,
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub z: Option<f64>,
@@ -114,6 +118,7 @@ impl DecodedBlock {
             || self.flood_on
             || self.coolant_off
             || self.tsc.is_some()
+            || !self.passive_m.is_empty()
             || self.has_any_param_or_axis()
     }
 
@@ -136,7 +141,7 @@ impl DecodedBlock {
     }
 }
 
-pub fn decode_block(parsed: &ParsedLine) -> Result<DecodedBlock, GcodeError> {
+pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -> Result<DecodedBlock, GcodeError> {
     let line = parsed.line;
     let mut b = DecodedBlock {
         line,
@@ -148,7 +153,7 @@ pub fn decode_block(parsed: &ParsedLine) -> Result<DecodedBlock, GcodeError> {
     for w in &parsed.words {
         match w.letter {
             'G' => apply_g(line, &mut b, w)?,
-            'M' => apply_m(line, &mut b, w)?,
+            'M' => apply_m(line, &mut b, w, &options.passive_m)?,
             'X' => set_unique(line, 'X', &mut b.x, w.value)?,
             'Y' => set_unique(line, 'Y', &mut b.y, w.value)?,
             'Z' => set_unique(line, 'Z', &mut b.z, w.value)?,
@@ -206,12 +211,12 @@ pub fn decode_block(parsed: &ParsedLine) -> Result<DecodedBlock, GcodeError> {
     }
     if b.path_control == Some(PathControlG::Continuous)
         && (b.p.is_some() || b.q.is_some())
-        && (b.non_modal == Some(NonModalG::Dwell)
+        && (matches!(b.non_modal, Some(NonModalG::Dwell | NonModalG::OffsetData))
             || matches!(b.group1, Some(Group1G::Cycle(_))))
     {
         return Err(GcodeError::InvalidModal {
             line,
-            message: "G64 P/Q cannot share a block with G4 or a canned cycle".to_string(),
+            message: "G64 P/Q cannot share a block with G4, G10 or a canned cycle".to_string(),
         });
     }
 

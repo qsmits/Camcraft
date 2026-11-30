@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
-  "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu", "crates/pathkernel",
-  "xtask"]
+  "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
+  "crates/pathkernel", "xtask"]
 # vendor/: patched third-party crates, not ours (vendor/README.md).
 exclude = ["vendor"]
 

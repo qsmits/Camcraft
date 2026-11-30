@@ -157,7 +157,7 @@ const KLARTEXT: (&str, &str) = ("Heidenhain Klartext", "heidenhain-klartext");
 // - WIRE EDM (#533): their golden is the wire stream's own (`wire_post.rs`,
 //   `nc/wire-iso/`); a mill golden they refuse by name.
 // - SINKER EDM (#542): their golden is the sinker burn's own
-//   (`crates/post/tests/script_sinker_iso.rs`, `nc/sinker-iso/`); a mill
+//   (`crates/post/tests/script_goldens/script_sinker_iso.rs`, `nc/sinker-iso/`); a mill
 //   golden over a mill machine they refuse by name (the script's own
 //   machine check - the app's serves door, #1232, refuses first).
 

@@ -2,6 +2,7 @@
 //! restore it identically on undo. Our own command model; the snapshot-
 //! and-restore inverse every sibling uses.
 
+use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
@@ -39,6 +40,30 @@ impl ToolRecords {
         })
     }
 
+    /// Snapshot a tool for deletion after checking its table stations.
+    pub(crate) fn for_delete(
+        world: &World,
+        entity: &Entity,
+        name: &str,
+    ) -> Result<Option<Self>, CommandError> {
+        let Some(records) = Self::of(world, entity) else {
+            return Ok(None);
+        };
+        for (setup, entity) in crate::setup::setups(world) {
+            let used = entity.entity_view(world).try_get::<&crate::schema::SetupDef>(|def| {
+                def.part_in_spindle.as_ref().is_some_and(|mode| {
+                    mode.stations.iter().any(|station| station.tool == name)
+                })
+            });
+            if used == Some(true) {
+                return Err(CommandError::Invalid(format!(
+                    "tool '{name}' has a table station in setup '{setup}' - remove the station before deleting the tool"
+                )));
+            }
+        }
+        Ok(Some(records))
+    }
+
     /// The same records under another tool number (#4340: a copy's own).
     pub(crate) fn renumbered(mut self, number: u32) -> Self {
         self.number = Some(number);
@@ -69,7 +94,7 @@ impl DeleteTool {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let records = ToolRecords::of(world, &entity)
+        let records = ToolRecords::for_delete(world, &entity, name)?
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         Ok(DeleteTool {
             name: name.to_string(),

@@ -139,8 +139,21 @@ pub struct ReferencePositions {
     /// Machine-coordinate `G30` secondary reference position (mm).
     pub g30: Option<Point3>,
     /// Default machine-coordinate origin of the active work offset for `G53` moves (mm).
+    ///
+    /// It is one default for each offset that `wcs_origins` and no program
+    /// `G10 L2` state (#4722): a frame change, `G28`, `G30` and `G53` use it.
+    /// It is not a known origin of one offset, so a `G10 L2` does not use it
+    /// as the old value, and `ParsedSection::work_origin` does not give it.
     pub g53_origin: Option<Point3>,
     /// Optional per-WCS origins in machine coordinates (`G54`..`G59`), overriding `g53_origin`.
+    ///
+    /// Precedence with the program (#4722): these are the values at program
+    /// start. A program `G10 L2 P<n>` block replaces the value of its offset
+    /// from that block on, also when the caller gave one (the program wins:
+    /// the control writes the offset when it runs the block, so the machine
+    /// uses the program value). An offset that no `G10` sets keeps the value
+    /// given here. [`crate::ParsedSection::work_origin`] gives the value that
+    /// each section used.
     pub wcs_origins: [Option<Point3>; 6],
 }
 
@@ -166,6 +179,10 @@ impl ReferencePositions {
 /// Caller configuration for parsing a 3-axis NC program.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParseOptions {
+    /// Machine M codes that move no axis (a clamp, a door, a conveyor signal).
+    /// Each listed code on a block is kept as a [`crate::types::PassiveMEvent`] and moves nothing.
+    /// A code that the parser reads itself, or M98/M99, is refused as a value.
+    pub passive_m: Vec<u16>,
     pub dialect: Dialect,
     pub references: ReferencePositions,
 }

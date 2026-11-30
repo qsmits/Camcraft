@@ -99,7 +99,7 @@ impl DeleteEntity {
             stock_material: crate::stock_material::of_entity(world, &entity),
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
-            tool: ToolRecords::of(world, &entity),
+            tool: ToolRecords::for_delete(world, &entity, name)?,
             operation: model::operation_of(world, &entity),
             operation_meta: crate::program_entry::is_sequenced(world, &entity)
                 .then(|| model::operation_meta_of(world, &entity)),

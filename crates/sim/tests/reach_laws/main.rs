@@ -13,6 +13,7 @@ mod posed_rapids;
 mod radial_rapids;
 mod real_tip;
 mod sideways_rapids;
+mod straight_move_reach;
 mod tilt_tolerance;
 mod vertical_rapid_part;
 mod vertical_rapids;

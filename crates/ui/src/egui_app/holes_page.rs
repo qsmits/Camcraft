@@ -8,8 +8,14 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+use super::layout::prop_row_hint;
 use camcraft_app::machine::Kind;
+use camcraft_app::machining2d::BoreStrategy;
+use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
+mod bore_strategy;
+pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
+use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -128,15 +134,26 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             tolerance,
             holes,
             break_through,
+            strategy,
             pass_start,
             entry,
             picks: _,
         } => {
+            let helical = *strategy != BoreStrategy::Rings;
             if tab == SEC_LEADS {
                 // Each hole opens with the entry the user chose (plunge by
                 // default); the descents between levels and the links are
                 // the user's. Ramp and helix angles cap the descent.
                 lead_page::bore_entry_group(ui, u, entry, links);
+                // #2830 x #3828: a helical bore has one level, and its helix
+                // is the entry. The group stays, so a Ramp or Helix entry can
+                // be set back to Plunge; it is refused by name, never ignored.
+                if helical {
+                    hint(ui, HELICAL_ENTRY_HINT);
+                    if *entry != Entry3D::Plunge {
+                        consequence(ui, HELICAL_ENTRY_REFUSED);
+                    }
+                }
                 lead_page::leads_tab(ui, u, "bore", None, links);
             }
             if tab == SEC_GEO {
@@ -164,13 +181,21 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "bore.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "bore.bottom");
                     break_through_row(ui, u, break_through, &drill_default(u));
-                    prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+                    if helical {
+                        prop_row_hint(ui, "Helix pitch", "Z per turn of the helix", |ui| num(ui, u, stepdown));
+                    } else {
+                        prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+                    }
                 });
             }
             if tab == SEC_PASSES {
+                bore_strategy_rows(ui, strategy);
                 // #3360: the shared pass-order row; the rings of a level.
                 super::pass_start_row::pass_start_row(ui, "bore", pass_start);
                 hint(ui, super::pass_start_row::BORE_PASS_START_HINT);
+                if helical && *pass_start != camcraft_app::machining2d::PassStart::Auto {
+                    consequence(ui, super::pass_start_row::HELICAL_PASS_START_REFUSED);
+                }
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
                 hint(ui, "the ring is chords to this tolerance - the same fit law the pocket walls keep");

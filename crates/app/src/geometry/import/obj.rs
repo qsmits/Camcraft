@@ -37,7 +37,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, ImportError> {
         match head {
             "v" => {
                 let p = read_point(&mut tok, line)?;
-                if verts.len() >= MAX_VERTICES {
+                if records.len() >= MAX_VERTICES {
                     return Err(ImportError::TooLarge);
                 }
                 let key = key_of(p);

@@ -34,3 +34,6 @@ The [Multi-axis](@/guide/multi-axis/_index.md) section covers indexed 3+1
 and 3+2, continuous 4-axis, simultaneous 5-axis, TCP and their checks.
 
 Stuck on a message? See [Troubleshooting](@/guide/reference/troubleshooting.md).
+
+Want to support the project? See the [Support CamCraft section](@/guide/reference/faq.md#support-camcraft)
+in the FAQ.

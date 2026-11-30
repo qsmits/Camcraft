@@ -331,7 +331,7 @@ pub(super) fn center_segments_tagged(
             // it stands in - the move's start on the one held coming
             // in, everything after on the one it holds (a move stating
             // nothing keeps the modal tilt, as the post does).
-            for (j, (a, b)) in m.segments3(chord_tol).into_iter().enumerate() {
+            for (j, (a, b)) in super::arc_true::arc_chords3(m, chord_tol).into_iter().enumerate() {
                 let pa = if j == 0 { was } else { held };
                 segs.push((lift(a, pa), lift(b, held)));
             }
@@ -344,7 +344,7 @@ pub(super) fn center_segments_tagged(
             )),
             // XZ / YZ arcs (M11.2 A): their own 3-D chords, lifted.
             Some(arc) if !arc.plane.is_xy() => {
-                for (a, b) in m.segments3(chord_tol) {
+                for (a, b) in super::arc_true::arc_chords3(m, chord_tol) {
                     segs.push((
                         Point3::new(a.x, a.y, a.z + center_lift),
                         Point3::new(b.x, b.y, b.z + center_lift),

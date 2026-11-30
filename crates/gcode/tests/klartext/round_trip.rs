@@ -5,7 +5,7 @@ use camcraft_gcode::{ProgramEnd, SpindleDir, WorkOffset};
 
 use super::{assert_to, moves, near, ok};
 
-/// The golden that `crates/post/tests/script_heidenhain_klartext.rs` writes from `contour.cnc`.
+/// The golden that `crates/post/tests/script_goldens/script_heidenhain_klartext.rs` writes from `contour.cnc`.
 const GOLDEN: &str =
     include_str!("../../../post/tests/recorded/golden/heidenhain-klartext/picomax.nc");
 /// The CL stream (machine frame, micrometres, feed in micrometres per minute) the post read.

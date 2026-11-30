@@ -3,6 +3,7 @@
 //! module keeps its own provenance and Gate map.
 
 mod arc_plane;
+mod arc_plane_true;
 mod arc_sweep;
 mod laid_cylinder;
 mod scan_arc;

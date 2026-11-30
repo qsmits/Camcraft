@@ -67,6 +67,8 @@ pub struct GenJob {
     pub(super) slot_bound: Option<Result<crate::machining2d::SlotBound, GenError>>,
     /// #2848: a rotary op's picked faces, read here; the rotary arms keep to them or refuse by name.
     pub(super) rotary_picks: Option<Result<super::rotary_picks::Picked, GenError>>,
+    /// #4734: a 3D Finish's picked faces, read here; its arm keeps the cut to them or says why not.
+    pub(super) finish_picks: Option<Result<super::finish_picks::Picked, GenError>>,
     /// The rest grid, once [`GenJob::settle_prior`] has cut `prior_staged`.
     pub(super) prior: Option<Result<Arc<crate::rest::PriorState>, GenError>>,
     /// #3035: the rest grid's world reads, done at collect; its stock
@@ -444,7 +446,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         )
     };
     // #388: the op's own setup's machine, active or not.
-    let machine_kind = crate::machine::kind_of_setup(world, setup);
+    // #3406: a part-in-spindle setup's work is a lathe's (the part turns).
+    let machine_kind = crate::part_in_spindle::work_kind(world, setup);
     // The lathe spindle law (issue #62): every kind that turns about the
     // fitted axis - the turning family, and the lathe's axial Drill -
     // must have that axis ON the spindle the post programs (world Z
@@ -525,6 +528,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drive_chains,
         slot_bound,
         rotary_picks: super::rotary_picks::picks_of(world, op),
+        finish_picks: super::finish_picks::picks_of(world, op),
         prior: None,
         prior_staged,
         verify_prior,

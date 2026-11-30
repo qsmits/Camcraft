@@ -327,7 +327,7 @@ fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation
         Action {
             label: "Apply",
             kind: ActionKind::Secondary,
-            enabled: !unchanged,
+            enabled: !unchanged || super::fields::numeric::editing(ui),
             hint: apply_hint.as_deref().or(Some(commit_hint.as_str())),
             why_not: apply_hint.as_deref(),
         },

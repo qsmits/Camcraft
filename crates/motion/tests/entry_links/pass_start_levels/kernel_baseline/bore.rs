@@ -5,10 +5,11 @@ use super::pin;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{BoreHole, BoreParams, PassStart, bore_started};
+use camcraft_motion::machining2d::{BoreHole, BoreParams, BoreStrategy, PassStart, bore_started};
 
 fn params() -> BoreParams {
     BoreParams {
+        strategy: Default::default(),
         holes: vec![BoreHole {
             xy: Point2::new(5.0, 5.0),
             radius: 10.0,
@@ -52,6 +53,7 @@ fn kernel_baseline_bore() {
         ("through", through, PassStart::Auto),
     ];
     for (case, p, start) in cases {
+        assert_eq!(p.strategy, BoreStrategy::Rings);
         pin("bore", case, &bore_started(&p, start).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

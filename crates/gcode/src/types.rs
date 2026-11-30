@@ -2,6 +2,7 @@
 //! Provenance: modal groups and word meanings from RS-274/NGC (NISTIR 6556) and ISO 6983; output types bind to camcraft-cl (`cl::Toolpath`).
 
 use camcraft_cl::cl::Toolpath;
+use camcraft_geometry::geometry::Point3;
 
 pub use crate::dialect::{Dialect, DwellUnit, ModalState, ParseOptions, ReferencePositions};
 pub use crate::error::GcodeError;
@@ -89,6 +90,16 @@ pub enum WorkOffset {
 }
 
 impl WorkOffset {
+    /// The six offsets in table order (`G54` .. `G59`).
+    pub const ALL: [WorkOffset; 6] = [
+        WorkOffset::G54,
+        WorkOffset::G55,
+        WorkOffset::G56,
+        WorkOffset::G57,
+        WorkOffset::G58,
+        WorkOffset::G59,
+    ];
+
     /// 1-based offset number (1 for `G54` .. 6 for `G59`).
     #[must_use]
     pub const fn number(self) -> u8 {
@@ -172,6 +183,16 @@ pub struct StopEvent {
     pub after_move: Option<usize>,
 }
 
+/// One listed passive M code (`ParseOptions::passive_m`) recorded in the program.
+/// It moves nothing. `after_move` is the last move emitted before it, its own block included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PassiveMEvent {
+    pub line: usize,
+    pub code: u16,
+    pub section: usize,
+    pub after_move: Option<usize>,
+}
+
 /// `M2` or `M30` program end marker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgramEnd {
@@ -232,6 +253,13 @@ pub struct ParsedSection {
     /// Tool name of a Klartext `TOOL CALL "NAME"`; `None` for a numbered tool and for RS-274.
     pub tool_name: Option<String>,
     pub work_offset: WorkOffset,
+    /// Machine origin of `work_offset` (mm) while the section's moves ran: the
+    /// caller's value, or the value of a program `G10 L2` before the section.
+    /// The machine position of a move end is this origin plus the move point.
+    /// `None` when neither states it. The shared default
+    /// (`ReferencePositions::g53_origin`) is not given here: it is not a known
+    /// origin of one offset.
+    pub work_origin: Option<Point3>,
     pub length_offset: Option<u32>,
     pub spindle_rpm: Option<f64>,
     pub spindle_dir: SpindleDir,
@@ -249,6 +277,8 @@ pub struct ParsedProgram {
     pub line_map: LineMap,
     pub dwells: Vec<DwellEvent>,
     pub stops: Vec<StopEvent>,
+    /// Listed passive M codes in program order (several on one block keep written order).
+    pub passive_m: Vec<PassiveMEvent>,
     pub ended: Option<ProgramEnd>,
     pub tools: Vec<u32>,
     pub final_modal: ModalState,

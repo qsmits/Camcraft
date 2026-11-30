@@ -14,8 +14,10 @@ mod interp;
 mod klartext;
 mod lexer;
 mod motion;
+mod offset_data;
 mod section;
 mod tooling;
+mod passive_m;
 pub mod types;
 
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
@@ -23,7 +25,7 @@ pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent,
     DwellUnit, FeedMode, GcodeError, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
-    ParsedProgram, ParsedSection, PathControlMode, ProgramEnd, ReferencePositions, SpindleDir,
+    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, ProgramEnd, ReferencePositions, SpindleDir,
     StopEvent, StopKind, WorkOffset,
 };
 

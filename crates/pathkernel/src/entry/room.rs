@@ -76,9 +76,11 @@ fn strip(p: &PlanarRegion) -> Result<Region, Refusal> {
 }
 
 /// The legal room of the tool centre at the depth of the cut: the centre,
-/// the air and the band at the stock edge, less the keep-out grown by the
-/// tool radius, grown by [`ROOM_TOL`]. The link stage reads the same room
-/// for its links outside the stock (#4241).
+/// the air and the band at the stock edge, grown by [`ROOM_TOL`], less the
+/// keep-out grown by the tool radius. The keep-out is removed after the
+/// growth (#4554), so the room keeps the full tool radius from a fixture.
+/// The link stage reads the same room for its links outside the stock
+/// (#4241).
 pub(crate) fn legal_room(p: &PlanarRegion) -> Result<Region, Refusal> {
     let mut legal = p.center().clone();
     if !p.air().is_empty() {
@@ -88,10 +90,11 @@ pub(crate) fn legal_room(p: &PlanarRegion) -> Result<Region, Refusal> {
             legal = geo(legal.union(&s))?;
         }
     }
-    if !p.keep_out().is_empty() {
-        legal = geo(legal.difference(&geo(p.keep_out().offset(p.tool().radius()))?))?;
+    let legal = geo(legal.offset(ROOM_TOL))?;
+    if p.keep_out().is_empty() {
+        return Ok(legal);
     }
-    geo(legal.offset(ROOM_TOL))
+    geo(legal.difference(&geo(p.keep_out().offset(p.tool().radius()))?))
 }
 
 /// The air zone of a descent: the air of the region less the places within
@@ -194,5 +197,28 @@ impl<'a> Ctx<'a> {
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Bounds, MaterialSide, Selection, WorkPlane, region};
+
+    #[test]
+    fn the_legal_room_keeps_the_full_radius_from_a_fixture_face() {
+        // #4554: a 40 by 30 pocket, a fixture face on x = 30, r 1. The
+        // centre ends on x = 29; the room growth must not take it nearer.
+        let p = |x, y| Point2::new(x, y);
+        let sel = Selection::face(vec![p(0.0, 0.0), p(40.0, 0.0), p(40.0, 30.0), p(0.0, 30.0)], vec![]).unwrap();
+        let fixture = Region::new(vec![crate::Loop::new(vec![p(30.0, -10.0), p(50.0, -10.0), p(50.0, 40.0), p(30.0, 40.0)]).unwrap()]).unwrap();
+        let b = Bounds::new(None, fixture, 0.0, -5.0).unwrap();
+        let tool = ToolShape::disc(1.0, 0.0, true, 30.0).unwrap();
+        let r = region(&sel, MaterialSide::Inside, &b, WorkPlane::setup_xy(0.0).unwrap(), tool, 0.0).unwrap();
+        let legal = legal_room(r.planar().unwrap()).unwrap();
+        assert!(legal.contains(p(28.99, 15.0)), "the room holds the centre");
+        assert!(!legal.contains(p(29.0 + 0.5 * ROOM_TOL, 15.0)), "the room reaches nearer than r to the fixture");
+        // The growth stays on the sides with no fixture.
+        assert!(legal.contains(p(1.0 - 0.5 * ROOM_TOL, 15.0)));
     }
 }

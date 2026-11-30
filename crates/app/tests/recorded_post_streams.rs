@@ -9,7 +9,7 @@
 //! generator moves, so a recorded input cannot go stale silently. It lives
 //! in app because app is the one crate that sees both motion and post (no
 //! new crate edge, #919 Q4). The cl-built streams are guarded in post
-//! (`crates/post/tests/recorded_streams.rs`).
+//! (`crates/post/tests/script_goldens/recorded_streams.rs`).
 //!
 //! Regenerate after an intentional generator change, then re-run the post
 //! suites and read their golden diffs:

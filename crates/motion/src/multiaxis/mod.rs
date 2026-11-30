@@ -27,6 +27,8 @@
 //! law; written from those sources and our own design notes only.
 
 mod avoid;
+#[cfg(test)]
+mod avoid_tests;
 mod curv;
 mod curve_walk;
 pub mod deburr_axis;
@@ -35,6 +37,7 @@ mod deburr_axis_tests;
 mod deburr_pose;
 mod deburr_clear;
 mod entry_ramp;
+mod facet_clip;
 mod linalg;
 mod stamp;
 mod stamp_pose;

@@ -50,6 +50,8 @@ fn the_boundary_group_has_an_inside_and_an_outside_offset_row() {
         .expect("editing")
         .type_text("-10");
     harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
     let a = &harness.state().op_ui.area;
     assert_eq!((a.offset, a.outer_offset), (0.0, -10.0), "only the outside offset took the value");
     assert_eq!(live_area(harness.state()).outer_offset, 0.0, "the world waits for Apply");

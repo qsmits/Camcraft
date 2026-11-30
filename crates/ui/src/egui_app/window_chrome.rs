@@ -71,3 +71,19 @@ pub fn title_row(ui: &mut Ui, id: Id, title: &str, open: &mut bool) -> bool {
     });
     folded
 }
+
+/// The one frame of every floating window and dialog (#4797): the theme's
+/// window fill, hairline stroke, corner radius and window shadow, as set in
+/// the visuals. A window that needs other margins changes only those.
+pub fn frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style())
+}
+
+/// The one way to start a floating window (#4797): `egui::Window` with the
+/// shared [`frame`]. Every window in the UI is built here, so a change to
+/// the frame, shadow or title look is made in one place. The caller adds
+/// id, size, `open` and its title-bar choice (egui's own bar, or
+/// [`title_row`]).
+pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
+    egui::Window::new(title).frame(frame(ctx))
+}

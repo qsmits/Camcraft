@@ -14,7 +14,7 @@ use camcraft_app::{model, setup, sketch};
 
 use crate::state::{CommandKind, State};
 
-use super::fields::{num, num_plain_row};
+use super::fields::{num, num_plain_row, numeric};
 use super::layout::{grid_row, prop_grid};
 
 /// The door's label (also what the structural tests read).
@@ -61,7 +61,7 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     }
     let hidden = state.hidden_models.iter().any(|n| n == name);
     ui.horizontal(|ui| {
-        if ui.add_enabled(draft != placed, egui::Button::new("Place profile")).clicked() {
+        if ui.add_enabled(draft != placed || numeric::editing(ui), egui::Button::new("Place profile")).clicked() {
             let [x, y, angle_deg] = draft;
             state.pending.push_back(CommandKind::MoveSketch { name: name.to_owned(), x, y, angle_deg });
         }

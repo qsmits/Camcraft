@@ -254,7 +254,7 @@ fn waterjet_section_under_a_flipped_wcs_is_refused_by_name() {
 fn linearize_full_circles_keeps_both_directions() {
     let cps = format!("linearizeArcs = true;\nchordTolerance = 0.01;\n{ECHO}");
     for direction in ["CW", "CCW"] {
-        let stream = format!("PARAM StartX 10\nArc {direction} X 10000 Y 0 Z 0 F 300000 I 0 J 0\n");
+        let stream = format!("PARAM StartX 10\nPARAM StartY 0\nPARAM StartZ 0\nArc {direction} X 10000 Y 0 Z 0 F 300000 I 0 J 0\n");
         let out = run(&cps, &Value::Null, &stream).expect("full circle posts");
         let points: Vec<(f64, f64)> = out
             .program
@@ -299,7 +299,7 @@ fn linearize_arcs_refuses_a_tolerance_below_the_chord_cap() {
     for direction in ["CW", "CCW"] {
         let cps = format!("linearizeArcs = true;\nchordTolerance = 0.0001;\n{ECHO}");
         let stream =
-            format!("PARAM StartX 1000\nArc {direction} X -1000000 Y 0 Z 0 F 300000 I 0 J 0\n");
+            format!("PARAM StartX 1000\nPARAM StartY 0\nPARAM StartZ 0\nArc {direction} X -1000000 Y 0 Z 0 F 300000 I 0 J 0\n");
         match run(&cps, &Value::Null, &stream) {
             Err(PostError::Refused(why)) => {
                 assert!(

@@ -206,15 +206,15 @@ impl ContourParams {
         if self.blend_turns {
             super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
         }
-        let helix = self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix);
-        if helix && self.helix_radius <= 0.0 {
+        // #4704's one helix law, positivity only
+        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None) {
             // Only positivity: the roughing ladders cap the radius at
             // the tool's so successive turns overlap, but a contour
             // orbit descends an already-open bore and cuts nothing on
             // the way down - fit is certified per level by `dive_room`
             // against the wall, which is where a too-wide disc is
             // refused (loudly, as a substitution).
-            return Err(GenError::Invalid("helix radius must be positive".into()));
+            return Err(GenError::Invalid(why));
         }
         Ok(())
     }

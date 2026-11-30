@@ -23,17 +23,20 @@
 //! practice, no vendor material.
 //!
 //! Gate map (M4.4): covers assets/posts/fanuc.cps, haas.cps, mazak.cps,
-//! sinumerik.cps, tormach.cps, doosan-dnm.cps, linuxcnc.cps (their cycle groups),
+//! sinumerik.cps, tormach.cps, doosan-dnm.cps, linuxcnc.cps, mach3.cps, grblhal.cps,
 //! camcraft_post::post::engine, the post binary.
 
 use crate::recorded;
 
 use std::process::Command;
 
+mod mach3_grblhal;
+
 /// The posts that write canned-cycle words (Heidenhain and Carvera post
 /// the expanded chain, which is the stream's own path).
-const CYCLE_POSTS: [&str; 7] = [
-    "fanuc.cps", "haas.cps", "mazak.cps", "sinumerik.cps", "tormach.cps", "doosan-dnm.cps", "linuxcnc.cps",
+const CYCLE_POSTS: [&str; 9] = [
+    "fanuc.cps", "haas.cps", "mazak.cps", "sinumerik.cps", "tormach.cps", "doosan-dnm.cps",
+    "linuxcnc.cps", "mach3.cps", "grblhal.cps",
 ];
 
 const EPS: f64 = 1e-6;
@@ -192,6 +195,10 @@ fn check_from(program: &str, hop: f64, exit: f64, from_start: bool) -> Read {
 /// Post `stream` (a `.cnc` text) through `script` with the binary, no
 /// machine: the program, or the binary's refusal as an error.
 fn post(script: &str, stream: &str, tag: &str) -> Result<String, String> {
+    post_in_units(script, stream, tag, "mm")
+}
+
+fn post_in_units(script: &str, stream: &str, tag: &str, units: &str) -> Result<String, String> {
     let dir = std::env::temp_dir();
     let stem = format!("camcraft_cycle_hop_{tag}_{}_{}", script.trim_end_matches(".cps"), std::process::id());
     let input = dir.join(format!("{stem}.cnc"));
@@ -206,6 +213,7 @@ fn post(script: &str, stream: &str, tag: &str) -> Result<String, String> {
         cmd.arg("--option").arg("retractMode=g30");
     }
     let r = cmd
+        .args(["--units", units])
         .arg("--log")
         .arg(&log)
         .arg(&cps)
@@ -244,6 +252,11 @@ fn assert_hop_law_from(stream: &str, tag: &str, from_start: bool) {
     let hop = param(stream, "RetractPlane");
     let exit = param(stream, "ClearancePlane");
     for script in CYCLE_POSTS {
+        // The from-start fixture probes before its first cycle. These two
+        // posts deliberately refuse probe cycles.
+        if from_start && matches!(script, "mach3.cps" | "grblhal.cps") {
+            continue;
+        }
         let program = post(script, stream, tag).unwrap_or_else(|e| panic!("{script} {tag}: must post: {e}"));
         let r = check_from(&program, hop, exit, from_start);
         assert_eq!(r.holes, 2, "{script} {tag}: two holes drilled by cycle words:\n{program}");

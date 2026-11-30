@@ -109,7 +109,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     }
     let mut open = true;
-    egui::Window::new(TITLE)
+    super::window_chrome::window(ctx, TITLE)
         .id(egui::Id::unique("settings-window"))
         .open(&mut open)
         .collapsible(false)

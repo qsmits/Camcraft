@@ -8,7 +8,8 @@
 //! Gate map (M4.4): covers app::mcp, app::script, app::project::json,
 //! app::cli, app::tool_library, app::commands (tool_import),
 //! app::operation (detect_holes, #312), app::mcp::pockets (detect_pockets, #35),
-//! app::pattern_folder, app::commands::pattern_folder, app::mcp::pattern_tools (#3012).
+//! app::pattern_folder, app::commands::pattern_folder, app::mcp::pattern_tools (#3012),
+//! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196).
 
 mod common;
 #[path = "mcp/add_tool_spindle_warning.rs"]
@@ -26,6 +27,9 @@ mod drill_deep;
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
 mod mcp_finish3d_pass_start;
+// #3196: face to size from numbers.
+#[path = "mcp/face_to_size.rs"]
+mod face_to_size;
 mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
@@ -57,10 +61,16 @@ mod slot_tool_fit;
 #[path = "mcp/source_names.rs"]
 mod source_names;
 // #1880: import_svg, the importSvg script verb and the ImportSvg command.
+// #3194: quick ops - recipe profiles and their 2D Contour.
+#[path = "mcp/sketch_recipe.rs"]
+mod sketch_recipe;
 #[path = "mcp/svg.rs"]
 mod svg;
 #[path = "mcp/trochoid_pass_start.rs"]
 mod trochoid_pass_start;
+// #3406: part-in-spindle mode and table stations.
+#[path = "mcp/part_in_spindle.rs"]
+mod part_in_spindle;
 
 use camcraft_app::mcp::{self, Server};
 

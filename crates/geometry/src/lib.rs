@@ -24,6 +24,7 @@ pub mod hole_pattern;
 pub mod boundary_chains;
 pub mod dxf;
 pub mod dxf_profile;
+mod dxf_profile_units;
 pub mod nesting;
 pub mod profile_derive;
 pub mod profile_mesh;
@@ -43,6 +44,8 @@ pub mod step_diag;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod step_units;
 pub mod sketch_data;
+// #3194: shapes stated by their dimensions, compiled to sketch outlines.
+pub mod sketch_recipe;
 // #1880: SVG drawings read as the same 2D primitives as DXF ones.
 pub mod svg;
 // #2679: typed text as single-line engraving strokes.

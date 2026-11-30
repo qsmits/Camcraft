@@ -151,6 +151,8 @@ fn the_stated_axis_group_arms_edits_and_undoes_on_every_rotary_kind() {
         h.run();
         on_row(&h, "Direction Y", Role::SpinButton).type_text("1");
         h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
         assert_eq!(draft_axis(&h), Some([1.0, 1.0, 0.0]), "kind {kind}: the draft took the typed Y");
         assert_eq!(live_axis(h.state()), None, "kind {kind}: a staged edit must not write the document");
         // Apply writes one command; one undo restores the unstated op.

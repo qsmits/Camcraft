@@ -287,6 +287,21 @@ impl<'c, 'a> Rest<'c, 'a> {
         cleared.min(self.cx.stock_top_z)
     }
 
+    /// Surface after completed moves plus the current straight prefix.
+    /// Material ahead of the sampled tip must still stand (#4696).
+    pub(super) fn surface_before_partial(
+        &self,
+        q: Point2,
+        upto: usize,
+        partial: Option<&Cut>,
+    ) -> f64 {
+        let previous = self.surface_before(q, upto);
+        match partial {
+            Some(c) if self.clears(c, q) => previous.min(c.2),
+            _ => previous,
+        }
+    }
+
     /// q's whole cut-order staircase (see [`Steps`]), for a reader that
     /// memoizes one column across many moves (law (c3)'s path-wide
     /// memo). One upward walk: a clearing chord becomes a step when its

@@ -105,6 +105,11 @@ impl EdgeGap {
     /// looser tolerance is not coarser than `chord_mm`.
     #[must_use]
     pub fn loose_chord_mm(&self, chord_mm: f64) -> Option<f64> {
+        // #4632: a chord that is not a finite positive length gets no looser
+        // chord: the mesher refuses it by name.
+        if !(chord_mm.is_finite() && chord_mm > 0.0) {
+            return None;
+        }
         let s = self.cap.stated_mm?;
         let loose = (STATED_FACTOR * s).min(EDGE_GAP_LIMIT_MM);
         let explains = self.widest_mm.is_finite() && self.widest_mm > chord_mm;
@@ -217,6 +222,9 @@ mod tests {
         assert_eq!(gap(Some(1e-6), 0.009).loose_chord_mm(0.005), None);
         assert_eq!(gap(Some(0.01), 0.015).loose_chord_mm(0.02), None);
         assert_eq!(gap(Some(0.01), f64::NAN).loose_chord_mm(0.005), None);
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(gap(Some(0.01), 0.015).loose_chord_mm(bad), None, "{bad}");
+        }
         assert_eq!(
             gap(Some(0.01), 0.01507).loose_note(0.02),
             "This file's edges sit up to 0.015 mm off their surfaces. The file states a tolerance of 0.010 mm. \

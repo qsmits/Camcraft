@@ -230,7 +230,7 @@ impl Dexel {
             None => self.cut_cone(m.from, m.to, r, cot),
             // XZ / YZ arcs (M11.2 A): their own 3-D chords.
             Some(arc) if !arc.plane.is_xy() => {
-                for (a, b) in m.segments3(chord_tol) {
+                for (a, b) in super::arc_true::arc_chords3(m, chord_tol) {
                     self.cut_cone(a, b, r, cot);
                 }
             }
@@ -256,7 +256,7 @@ impl Dexel {
             ),
             // XZ / YZ arcs (M11.2 A): their own 3-D chords, lifted.
             Some(arc) if !arc.plane.is_xy() => {
-                for (a, b) in m.segments3(chord_tol) {
+                for (a, b) in super::arc_true::arc_chords3(m, chord_tol) {
                     self.cut_ball(
                         Point3::new(a.x, a.y, a.z + r),
                         Point3::new(b.x, b.y, b.z + r),
@@ -284,7 +284,7 @@ impl Dexel {
             None => self.cut_chord(m.from, m.to, r),
             // XZ / YZ arcs (M11.2 A): their own 3-D chords.
             Some(arc) if !arc.plane.is_xy() => {
-                for (a, b) in m.segments3(chord_tol) {
+                for (a, b) in super::arc_true::arc_chords3(m, chord_tol) {
                     self.cut_chord(a, b, r);
                 }
             }

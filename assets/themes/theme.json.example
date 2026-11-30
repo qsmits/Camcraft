@@ -74,7 +74,7 @@
   },
   "geometry": {
     "radius_widget": 2,
-    "radius_window": 6,
+    "radius_window": 10,
     "radius_menu": 6,
     "item_spacing_x": 6.0,
     "item_spacing_y": 3.0,

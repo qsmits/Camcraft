@@ -586,7 +586,7 @@ fn hole_in_the_middle(bottom_z: f64) -> Toolpath {
 
 #[test]
 fn a_deeper_than_the_tool_hole_warns_from_its_cycle() {
-    // Law (e): entry to bottom spans 136 mm; flute+shank+holder is 130.
+    // Law (e): entry to bottom spans 136 mm; the wider shank starts at 30.
     // The plunge itself provokes nothing - the reach lives in the cycle.
     let r = rect(0.0, 0.0, 100.0, 100.0);
     let tool = deep_tool();
@@ -599,11 +599,10 @@ fn a_deeper_than_the_tool_hole_warns_from_its_cycle() {
 
 #[test]
 fn a_hole_within_reach_verifies_silent() {
-    // Same chain, 10 mm short of the reach law: nothing fires - and
-    // nothing may, because this is the shape every clean drill op makes.
+    // A 29 mm depth leaves the wider shank 1 mm above the mouth.
     let r = rect(0.0, 0.0, 100.0, 100.0);
     let tool = deep_tool();
-    let t = hole_in_the_middle(-115.0);
+    let t = hole_in_the_middle(-24.0);
     assert_eq!(verify(&t, &ctx(&r, None, &tool, Mode::Boundary)), Vec::new());
 }
 

@@ -76,6 +76,7 @@ fn part() -> Mesh {
 /// A milled bore of one hole, from the part's top to `floor`.
 fn bore(xy: Point2, radius: f64, floor: f64) -> OpParams {
     OpParams::Bore {
+        strategy: Default::default(),
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         break_through: None,
         links: camcraft_app::links::Links::PLANAR,

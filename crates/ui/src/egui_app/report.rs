@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use egui::mutex::Mutex;
-use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2, Window};
+use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2};
 
 use super::icons::{Icon, IconSet};
 use crate::state::State;
@@ -195,7 +195,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     let folded = ctx.data(|d| d.get_temp::<bool>(id.with("collapsed"))).unwrap_or(false);
     let mut open = true;
     let mut filed: Option<ReportKind> = None;
-    Window::new("Report an issue")
+    super::window_chrome::window(ctx, "Report an issue")
         .id(id)
         .title_bar(false)
         .resizable(!folded)

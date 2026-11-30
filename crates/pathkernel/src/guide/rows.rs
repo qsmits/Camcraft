@@ -10,7 +10,7 @@
 //! `docs/decisions/4176-kernel-guides-rings-rows.md`. Written new: no code
 //! path of the old Face and Zigzag planners of `camcraft-motion` is ported.
 
-use super::cover::{ARC_SAG, Ask, Raw, check_step, check_tol, finish, geo, judge, planar};
+use super::cover::{ARC_SAG, Ask, Raw, check_step, check_tol, finish, geo, grown_center, judge, planar};
 use super::mark::{Mark, MarkKind};
 use super::rings::length;
 use super::{Family, GuideChoice, GuidePlanner, GuideSet, RowsChoice};
@@ -64,8 +64,10 @@ fn plan(p: &PlanarRegion, c: &RowsChoice, tol: f64) -> Result<Verdict<GuideSet>,
     }
     // The rows run on the boundary at the two extremes, so that a wall
     // parallel to the rows is cut; the clip area is the centre grown by a
-    // quarter of the tolerance, so that a row on the boundary is kept.
-    let clip = geo(center.offset(0.25 * tol))?;
+    // quarter of the tolerance, so that a row on the boundary is kept. The
+    // keep-out grown by the tool radius is then removed again (#4554): the
+    // growth must not take a row end nearer to a fixture than the radius.
+    let clip = grown_center(p, 0.25 * tol)?;
     let mut raws = Vec::new();
     let mut crumbs = 0usize;
     let count = gaps as u32;

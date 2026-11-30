@@ -61,6 +61,7 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Inventables X-Carve 2021 1000 mm", Kind::Mill),
         ("Inventables X-Carve Pro 4x4", Kind::Mill),
         ("Inventables X-Carve Pro 4x2", Kind::Mill),
+        ("SainSmart Genmitsu 3030-PROVer Ultra", Kind::Mill),
         ("Doosan DNM 5700", Kind::Mill),
         ("Doosan DNM 5700 + rotary table", Kind::Mill),
         ("Haas VF-2", Kind::Mill),

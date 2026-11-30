@@ -9,8 +9,8 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    BoreHole, BoreParams, CircularParams, PassStart, ThreadHole, ThreadParams, ThreadPasses,
-    bore_started, circular, thread_mill,
+    BoreHole, BoreParams, BoreStrategy, CircularParams, PassStart, ThreadHole, ThreadParams,
+    ThreadPasses, bore_started, circular, thread_mill,
 };
 
 const SIDES: [(&str, PassStart); 2] = [("Inside", PassStart::Inside), ("Outside", PassStart::Outside)];
@@ -76,6 +76,7 @@ fn bore_readings_of_the_old_planner() {
     let mut cases = Vec::new();
     for (sname, start) in SIDES {
         let p = BoreParams {
+            strategy: Default::default(),
             holes: vec![BoreHole {
                 xy: Point2::new(0.0, 0.0),
                 radius: HOLE_R,
@@ -99,6 +100,7 @@ fn bore_readings_of_the_old_planner() {
             helix_radius: 1.5,
             links: Links::PLANAR,
         };
+        assert_eq!(p.strategy, BoreStrategy::Rings);
         let path = bore_started(&p, start).unwrap_or_else(|e| panic!("bore {sname}: {e}"));
         // Bore has no planned step: the limit is the full width.
         cases.push((format!("disc {sname}"), path, hole_spec(180.0)));

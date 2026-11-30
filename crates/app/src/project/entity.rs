@@ -330,6 +330,11 @@ pub struct SetupDto {
     /// step). Absent - every older file - states none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet_job: Option<crate::sheet_job::SheetJob>,
+    /// #3406: the setup's part-in-spindle mode, v86. Absent states none.
+    /// Older readers must refuse the version rather than discard the
+    /// mode and post an admitted axial Drill as ordinary milling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_in_spindle: Option<crate::part_in_spindle::PartInSpindle>,
     /// #3447: the setup's place in the program (its creation order), v77.
     /// Absent - every older file - sorts first, by name. An old reader
     /// must refuse the file rather than drop the key and post in name order.

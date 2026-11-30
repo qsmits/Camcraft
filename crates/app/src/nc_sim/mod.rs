@@ -202,7 +202,7 @@ fn sections<'a>(
         }
         let n = src.tool_number.ok_or(NcSimError::NoTool { line })?;
         let tool = map.get(n).ok_or_else(|| NcSimError::UnmappedTools { numbers: vec![n], reasons: Vec::new() })?;
-        let frame = frame_for(world, opts, machine, src.work_offset.index())
+        let frame = frame::section_frame(world, opts, machine, program, src)
             .map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
         let moves = src
             .toolpath

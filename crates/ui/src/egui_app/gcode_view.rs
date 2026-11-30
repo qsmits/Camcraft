@@ -4,7 +4,7 @@
 //! and ephemeral view state only; specced from our own design notes, no
 //! HSMWorks material involved.
 
-use egui::{Align, Id, Label, Layout, ScrollArea, Sense, Ui, Vec2, Window};
+use egui::{Align, Id, Label, Layout, ScrollArea, Sense, Ui, Vec2};
 
 use crate::state::{PostView, State};
 
@@ -61,7 +61,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
             .position(|b| ln >= b.first && ln < b.last.max(b.first + 1))
     };
     let jump = std::cell::Cell::new(None::<usize>);
-    Window::new(format!("G-code - {stem}"))
+    super::window_chrome::window(ctx, format!("G-code - {stem}"))
         .id(Id::unique("gcode-viewer"))
         .open(&mut open)
         .default_size([560.0, 400.0])

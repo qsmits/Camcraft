@@ -11,7 +11,7 @@ use camcraft_app::commands::PostSettingsEdit;
 use camcraft_app::post::options::{DeclaredOption, OptionValue};
 use camcraft_app::schema::{PostOptions, PostRef, ProgramInfo};
 use camcraft_app::{posting, setup_post_options};
-use egui::{RichText, ScrollArea, Window};
+use egui::{RichText, ScrollArea};
 
 use super::colorvision::text_inks;
 use super::layout::{Action, ActionKind, BarInks, action_bar};
@@ -124,7 +124,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let mut open = true;
     let mut clicked_action: Option<usize> = None;
 
-    Window::new("Post")
+    super::window_chrome::window(ctx, "Post")
         .id(egui::Id::unique("post-dialog"))
         .open(&mut open)
         .default_size([560.0, 660.0])

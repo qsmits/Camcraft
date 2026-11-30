@@ -85,6 +85,18 @@ pub(crate) fn geo<T>(r: Result<T, camcraft_geometry::geo2d::GeoError>) -> Result
     r.map_err(|e| crate::geo_refusal(Stage::Guide, &e, GUIDE_GEOMETRY, GUIDE_GEOMETRY_INVALID))
 }
 
+/// The cutter-centre area grown by `margin` for a containment test of a
+/// guide, less the keep-out grown by the tool radius (#4554). The growth is
+/// for the approximation of the area: it must not take a guide nearer to a
+/// fixture than the tool radius.
+pub(crate) fn grown_center(p: &PlanarRegion, margin: f64) -> Result<Region, Refusal> {
+    let grown = geo(p.center().offset(margin))?;
+    if p.keep_out().is_empty() {
+        return Ok(grown);
+    }
+    geo(grown.difference(&geo(p.keep_out().offset(p.tool().radius()))?))
+}
+
 /// The closed walks of loops, for a sweep.
 pub(crate) fn loop_walks(loops: &[Loop]) -> Vec<Vec<Point2>> {
     loops.iter().map(|l| l.points().iter().chain(l.points().first()).copied().collect()).collect()

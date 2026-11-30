@@ -83,7 +83,7 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
         return;
     }
     let mut open = true;
-    egui::Window::new("Set API key...")
+    crate::egui_app::window_chrome::window(ui.ctx(), "Set API key...")
         .id(egui::Id::unique("ai_key_editor"))
         .open(&mut open)
         .resizable(true)

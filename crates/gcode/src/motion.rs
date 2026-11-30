@@ -18,6 +18,9 @@ impl<'a> Interpreter<'a> {
         if b.non_modal == Some(NonModalG::Dwell) {
             return self.execute_dwell(b, allow_h);
         }
+        if b.non_modal == Some(NonModalG::OffsetData) {
+            return self.execute_offset_data(b, allow_h);
+        }
 
         if let Some(nm @ (NonModalG::HomeG28 | NonModalG::SecondaryG30)) = b.non_modal {
             check_unused_words(b, false, false, g64_consumed, g64_consumed, allow_h, false)?;

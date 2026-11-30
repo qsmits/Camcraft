@@ -13,7 +13,7 @@ use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "rename_tool",
-    description: "Give a document tool a new name. Each operation that uses the tool follows it to the new name in the same step; the tool keeps its number, holder, stick-out, drawn cutter and component stack, and a generated operation that was up to date stays up to date. One undo step restores the old name everywhere. Refused by name, changing nothing: an empty name, an unknown name, an entity that is not a tool, the same name, a name another entity has or a setup reserves, a name an operation still names, or a name the machine reserves.",
+    description: "Give a document tool a new name. Each operation and each table station that uses the tool follows it to the new name in the same step; the tool keeps its number, holder, stick-out, drawn cutter and component stack, and a generated operation that was up to date stays up to date. One undo step restores the old name everywhere. Refused by name, changing nothing: an empty name, an unknown name, an entity that is not a tool, the same name, a name another entity has or a setup reserves, a name an operation still names, or a name the machine reserves.",
     schema,
     run: rename_tool,
 }];

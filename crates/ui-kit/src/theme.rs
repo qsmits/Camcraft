@@ -277,9 +277,11 @@ impl Tokens {
         v.panel_fill = ink;
         v.window_fill = ink;
         v.window_stroke = Stroke::new(1.0, border);
-        // #655: SolidCraft's window and menu elevation on its own tables.
-        if let Some((window, popup)) = skin::shadows(self) {
-            (v.window_shadow, v.popup_shadow) = (window, popup);
+        // #655: SolidCraft's window chrome on its own tables: the dialog
+        // hairline, its window shadow and its menu shadow.
+        if let Some(chrome) = skin::window_chrome(self) {
+            v.window_stroke = chrome.stroke;
+            (v.window_shadow, v.popup_shadow) = (chrome.window_shadow, chrome.popup_shadow);
         }
         v.faint_bg_color = ink_alt;
         v.extreme_bg_color = well;

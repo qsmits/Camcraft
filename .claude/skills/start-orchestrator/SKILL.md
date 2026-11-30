@@ -1,6 +1,6 @@
 ---
 name: start-orchestrator
-description: Start the CamCraft agent team from a clean session - first the 60-minute heartbeat loop of the main session, then the coordinator (Fable), its four context scouts, the issue workers, and the link to the review session (SlaveSession). Carries the standing orders that the maintainer gave while the team ran (merge in batches without waiting for the review session, take over conflicting and idle PRs, delta review by a read-only Opus agent, ask only when two sides are exclusive). Use at the start of a session when the maintainer says "start the orchestrator", "start the team", or "work the issues", and after a restart of the main session.
+description: Start the CamCraft agent team from a clean session - first the 60-minute heartbeat loop of the main session, then the coordinator (Fable), its four context scouts, the issue workers, and the relay to a second session (skill second-session). Carries the standing orders that the maintainer gave while the team ran (merge in batches without waiting for a second session, take over conflicting and idle PRs, delta review by a read-only Opus agent, ask only when two sides are exclusive). Use at the start of a session when the maintainer says "start the orchestrator", "start the team", or "work the issues", and after a restart of the main session.
 ---
 
 # start-orchestrator - start the agent team
@@ -53,7 +53,7 @@ start it with `model: opus` and say so). Its brief has:
 
 - the handover file path, if it exists, and the line "check each fact at
   GitHub";
-- the build cap: at most 3 local builds at `-j 6`, the review session's
+- the build cap: at most 3 local builds at `-j 6`, the second session's
   builds included;
 - the standing orders of section 5;
 - [the ownership guard](../issue-claims/references/ownership.md): before
@@ -65,25 +65,21 @@ start it with `model: opus` and say so). Its brief has:
   that starts with `ASK:`, and that the coordinator continues with other work.
 
 The coordinator starts its own four `context-scout` agents (`scout-1` to
-`scout-4`, Haiku) and its own workers. It cannot message the review session.
-The main session relays between them.
+`scout-4`, Haiku) and its own workers.
 
-## 4. The review session (SlaveSession)
+## 4. Reviews and the second session
 
-SlaveSession is a separate local session. The maintainer starts it. This
-skill cannot start it. It posts reviews, sets review labels and watches the
-post-merge runs. It sends lines: `REVIEWED`, `RUN`, `TRIAGED`, `BLOCKED`.
+The `second-session` skill sets up, changes and stops a second session, and it
+has the line formats and the relay rules. This skill does not start a second
+session. Run that skill if the maintainer wants one.
 
-- Relay each of its lines to the coordinator. Check each review id and head
-  sha at GitHub first: it has quoted wrong ids before.
-- Relay a coordinator line (`REQ review #N <sha>`, `REQ watch`, `REMIND`,
-  `STATUS?`) to it with `SendMessage`.
-- If no SlaveSession is running, the coordinator uses read-only Opus reviews
-  and merges on them. Do not start a Claude PR-reviewer as a fallback unless
-  the maintainer asks.
+- The coordinator cannot message a second session. The main session relays.
+- If no second session takes reviews, the coordinator uses read-only Opus
+  reviews and merges on them. Do not start a Claude PR-reviewer as a fallback
+  unless the maintainer asks.
 
 Review requests and relays carry the ownership record URL, base and exact
-head. This applies to SlaveSession and read-only Opus reviews, including a
+head. This applies to a second session and read-only Opus reviews, including a
 delta review. The dispatcher checks collaborator authority under the guard;
 a contributor pre-check claims no reviewer ownership. Require the reviewer
 to read the record before work, re-read ownership and head before a verdict
@@ -93,8 +89,8 @@ performs these same guard steps; it does not bypass the coordinator's guard.
 
 ## 5. Standing orders (maintainer, 2026-11-18)
 
-- **Do not wait for the review session.** The coordinator resolves
-  conflicts, delta-reviews and merges in batches. SlaveSession is optional
+- **Do not wait for a second session.** The coordinator resolves
+  conflicts, delta-reviews and merges in batches. A second session is optional
   for refreshes and for the delta of a refresh.
 - **Delta review.** A merge of main with a hand-resolved conflict (`DELTA`)
   or new commits get a read-only Opus review of the remerge-diff or of the
@@ -146,7 +142,7 @@ performs these same guard steps; it does not bypass the coordinator's guard.
 
 ## 7. What this skill does not do
 
-- It does not start SlaveSession.
+- It does not start or set up a second session (`second-session` skill).
 - It sets one loop only: the 60-minute heartbeat. No other schedule.
 - It does not merge PR #2465 (the trial PR with `held-for-merge`). The
   maintainer decides that.

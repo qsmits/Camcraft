@@ -4,12 +4,12 @@
 // from our own grblhal.cps (#710): its comment, coolant, traverse and
 // lift laws hold here. The Mach3 differences: `T<n> M6` then `G43 H<n>`
 // (Mach3 keeps a tool table; what M6 itself does is the user's M6Start /
-// M6End macro, so the post lifts Z before it), the dwell unit is a Mach3
-// setting (seconds or milliseconds, a post option here), and no Custom
+// M6End macro, so the post lifts Z before it), a cycle dwell P is in
+// seconds whatever the G04 ms setting is (#4693), and no Custom
 // Macro B (no # variables or [ ] expressions are written). No vendor or
 // CAM post script text and no other CAM's output used; original work.
 // The goldens lock this file's decisions.
-description = "Mach3 Mill (3-axis, G20/G21 from the document, G73/G81/G82/G83/G85/G86/G89 with G98, G2/G3, T M6 + G43 H; no G41/G42, no G84, no probing macros)";
+description = "Mach3 Mill (3-axis, G20/G21 from the document, G73/G81/G82/G83/G85/G86/G89 with G99, G2/G3, T M6 + G43 H; no G41/G42, no G84, no probing macros)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -47,7 +47,7 @@ declaredOptions = {
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
-  dwellInMilliseconds: { type: "boolean", title: "Dwell P in milliseconds", group: "Cycles & arcs", description: "Set this when Mach3's General Config has \"G04 Dwell param in ms\" on: P is then written in milliseconds, else in seconds", default: false },
+  dwellInMilliseconds: { type: "boolean", title: "Dwell P in milliseconds", group: "Cycles & arcs", description: "No effect: Mach3's \"G04 Dwell param in ms\" setting changes G04 only, and this post writes no G04. A canned-cycle dwell P is always in seconds (#4693)", default: false },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -60,8 +60,8 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var inCycle = false;       // a cycle group is open; its chain is suppressed
-var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
-var retractSet = false;    // G98 written once per program
+var cycleSig = "";         // cycle words of the open group (modal X Y holes)
+var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
@@ -521,8 +521,7 @@ function endPreamble() {
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
   smoothOff();
-  if (inCycle) block(["G80"]);
-  inCycle = false;
+  endCycle();
   if (coolant) block(["M9"]);
   coolant = "";
   coolantAsk = "flood";      // the next section states its own ask
@@ -603,19 +602,32 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
   return true;
 }
 
-// While a canned-cycle group is open its expanded hole chain is the
-// cycle block's business only.
+// #994: suppress only the expanded chain on the hole, at or below R.
+// Cancel before writing the stream's hop, traverse, or exit.
+function onHole(p) {
+  return Math.abs(p.X - cycX) < 1e-6 && Math.abs(p.Y - cycY) < 1e-6 && p.Z <= cycR + 1e-6;
+}
+function endCycle() {
+  if (inCycle) block(["G80"]);
+  inCycle = false;
+}
 function onRapid() {
   startPreamble();
   seeZ(properties.Z);
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle && onHole(properties)) return;
+  endCycle();
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
 function onLinear() {
   startPreamble();
   seeZ(properties.Z); seeZ(properties.StartZ);
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle) {
+    if (!onHole(properties)) msg("a cutting move leaves its hole inside a canned-cycle group");
+    return;
+  }
   if (spindleStopped("feed move G1")) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
@@ -625,7 +637,8 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle) { msg("an arc cannot be part of a canned-cycle hole chain"); return; }
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
   seeZ(p.Z); seeZ(p.StartZ);
@@ -713,12 +726,41 @@ function emitArcWithRadius(p, g, fwd) {
 // Mach3 lists G73, G81, G82, G83, G85, G86, G89 with G98/G99; this post
 // writes all of them (G85 for the ream cycle, #1445). One block per hole,
 // holes of an unchanged cycle continuing modally with bare X Y lines.
-// The dwell P is in seconds, or in milliseconds when the user's Mach3 has
-// "G04 Dwell param in ms" on (the dwellInMilliseconds option). Mach3's
+// #4693: a cycle's dwell P is always seconds (Using Mach3Mill, G82 and
+// G89). Mach3's "G04 Dwell param in ms" setting changes G04 only, and
+// this post writes no G04, so the dwellInMilliseconds option never
+// changes a cycle P. Mach3's
 // G84 needs a spindle that follows the feed, which this post cannot
 // know, so a tap is refused by name - a tap cannot be plain moves.
 function secs(s) {
-  return optBool("dwellInMilliseconds", false) ? String(Math.round(Number(s) * 1000)) : trim(Number(s).toFixed(3));
+  return trim(Number(s).toFixed(3));
+}
+// #1028: when the input omits the approach, move over the hole at the
+// section's hop and only then descend to R. An open group has
+// already returned to R, even if the last expanded move was suppressed.
+function cycleSeat(p) {
+  if (xyUnknown) return xyFirst(p.X, p.Y, p.R);
+  var x = inCycle ? cycX : p.StartX, y = inCycle ? cycY : p.StartY;
+  var z = inCycle ? cycR : p.StartZ;
+  var away = Math.abs(x - p.X) >= 1e-6 || Math.abs(y - p.Y) >= 1e-6;
+  if (away) {
+    if (!has(hopZ)) {
+      msg("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
+      return false;
+    }
+    endCycle();
+    var top = Math.max(hopZ, p.R);
+    if (z < top - 1e-6) {
+      block(["G0", wo("Z", top, orgZ)]);
+      z = top;
+    }
+    block(["G0", wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
+  }
+  if (Math.abs(z - p.R) >= 1e-6) {
+    endCycle();
+    block(["G0", wo("Z", p.R, orgZ)]);
+  }
+  return true;
 }
 function onCycle() {
   startPreamble();
@@ -769,17 +811,16 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
-  if (!xyFirst(p.X, p.Y)) return;  // a cycle as the first move: its first hole (#1682: refused - not written)
-  var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
+  if (!cycleSeat(p)) return;
+  var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + p.FeedRate;
   // #2360 (as #2350 for Haas): P is sticky in the dwell cycles, so a
   // changed dwell reopens the cycle and each hole posts its own P.
   if (g === "G82" || g === "G86" || g === "G89") sig += "|" + secs(dwell);
   if (inCycle && sig === cycleSig) {
     block([wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
   } else {
-    if (inCycle) block(["G80"]);
-    // The chain retracts to its initial (clearance) level each hole.
-    if (!retractSet) { block(["G98"]); retractSet = true; }
+    endCycle();
+    block(["G99"]);          // return to R; the stream supplies the hop
     // Q is an increment (peck depth), not a position: no origin shift.
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
@@ -790,6 +831,7 @@ function onCycle() {
     block(words);
     cycleSig = sig;
   }
+  cycX = p.X; cycY = p.Y; cycR = p.R;
   inCycle = true;
 }
 

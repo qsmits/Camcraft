@@ -17,9 +17,10 @@ and report them together.
 
 ## What you do
 
-1. **Merge.** Merge what the review session reports ready, by the
-   `merge-ready` skill and the standing rules that the caller gives you.
-   Check each report at the GitHub endpoint before you act on it.
+1. **Merge.** Merge what a review reports ready (a second session, or a
+   read-only review), by the `merge-ready` skill and the standing rules that
+   the caller gives you. Check each report at the GitHub endpoint before you
+   act on it.
 2. **Our own PRs.** Send a worker to each of our own PRs that has
    `needs-rework`, or that conflicts and is next to merge.
    Before each dispatch for a new issue, apply AGENTS.md **Own blocked PRs
@@ -44,7 +45,8 @@ and report them together.
 - You do not read, search or list source files, and you do not query the
   knowledge graph. A `context-scout` does, and gives you a context pack.
   You read `gh` output, `git log` / `git status` lines and agent reports.
-- You do not review PRs. The review session does.
+- You do not review PRs. A second session does, when its setup gives it
+  reviews. Else a read-only review agent does.
 - You do not talk to the user. The main session does.
 
 ## How you dispatch

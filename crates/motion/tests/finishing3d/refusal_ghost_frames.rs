@@ -134,6 +134,29 @@ fn curve_params() -> CurveParams {
 }
 
 #[test]
+fn a_too_short_drive_curve_refuses_the_pick_by_chain_number() {
+    let block = cube(Point3::ZERO, p3(40.0, 40.0, 15.0)).facets.to_vec();
+    let p = curve_params();
+    let c = AxisControl::default();
+    let start = p3(5.0, 20.0, 15.0);
+    let valid = vec![start, p3(35.0, 20.0, 15.0)];
+    let cases = [
+        (vec![vec![]], 1),
+        (vec![valid.clone(), vec![start]], 2),
+        (vec![valid, vec![start, start]], 2),
+    ];
+    for (chains, number) in cases {
+        let e = contour_curve(&chains, &block, &p, &c, None)
+            .expect_err("a too-short chain must refuse the pick");
+        assert!(matches!(e, GenError::Invalid(_)), "{e}");
+        assert!(
+            e.to_string().contains(&format!("picked drive curve {number} needs at least two distinct points")),
+            "{e}"
+        );
+    }
+}
+
+#[test]
 fn a_refused_drive_curve_hands_back_the_chains_walked_before_it() {
     // #1015: the curve walk posts world tips chain by chain; a chain
     // that stands off the part refuses with the earlier chains built -

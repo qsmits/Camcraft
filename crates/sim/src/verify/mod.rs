@@ -84,8 +84,9 @@
 //!   the cuts before it swept - a station change through uncut stock
 //!   convicts, a retract up its own hole does not.
 //! - [`Warning::ShankHit`] again, from the cycle list: a hole whose
-//!   entry-to-bottom span exceeds flute + shank + holder pushes the
-//!   assembly below the entry surface no matter what the path looks
+//!   entry-to-bottom span exceeds flute + shank + holder (for a cycle
+//!   that cuts its own bore: the first band wider than the cutter,
+//!   #4697) pushes the assembly below the entry surface no matter what the path looks
 //!   like. The move laws cannot see this at a matched drill - the
 //!   plunge sweeps exactly its own disc, so the hole's rim samples
 //!   fall inside the flute radius where law (c)'s annulus is empty -
@@ -219,6 +220,8 @@ mod rapids;
 mod rapids_posed;
 mod rapids_radial;
 mod reach;
+// #4696: the points law (c) reads along a straight move.
+mod reach_points;
 #[cfg(test)]
 mod reach_reference;
 #[cfg(test)]

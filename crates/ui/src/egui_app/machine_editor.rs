@@ -15,7 +15,7 @@
 //! whether a number participates, mirroring the checker's law that
 //! `None` checks nothing and a zero is not a ceiling.
 
-use egui::{ComboBox, DragValue, TextEdit, Ui, Window};
+use egui::{ComboBox, DragValue, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
 
@@ -56,7 +56,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     } else {
         format!("Machine: {}", ed.machine.model)
     };
-    Window::new(title)
+    super::window_chrome::window(ctx, title)
         .id(egui::Id::unique("machine-editor"))
         .open(&mut open)
         .default_size([480.0, 560.0])

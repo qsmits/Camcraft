@@ -1,5 +1,5 @@
 # cut_twin_ball_2627: the f32 cut twin (#2626) on the block and the first three moves
-# of crates/sim/tests/stock_cut_twin.rs, for the GPU kernel parity of #2627.
+# of crates/sim/tests/stock_engines/stock_cut_twin.rs, for the GPU kernel parity of #2627.
 # Written by the_gpu_kernel_fixtures_match_the_twin; CAMCRAFT_BLESS=1 writes it again.
 # f32 values are hex bit patterns. grid: dims cell cap. item: a b r flank margin
 # ball base lo hi. twin: FNV-1a 64 of the twin layer's bits (slot order, LE).

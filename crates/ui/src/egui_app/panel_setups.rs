@@ -13,7 +13,7 @@
 //! Provenance: our own layout, specced from the egui docs; no HSMWorks
 //! material involved.
 
-use egui::{Button, Context, Id, RichText, TextEdit, Window};
+use egui::{Button, Context, Id, RichText, TextEdit};
 
 use crate::state::{LayoutRequest, PanelSetupAsk, State};
 
@@ -22,7 +22,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         return;
     }
     let mut open = true;
-    Window::new("Panel setups")
+    super::window_chrome::window(ctx, "Panel setups")
         .id(Id::unique("panel-setups"))
         .open(&mut open)
         .resizable(false)

@@ -47,6 +47,7 @@ fn box_step_bytes() -> Vec<u8> {
 
 fn spun_dxf_bytes() -> Vec<u8> {
     concat!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n",
         "0\nSECTION\n2\nENTITIES\n",
         "0\nLINE\n8\nCENTRELINE\n10\n-5.0\n20\n0.0\n11\n45.0\n21\n0.0\n",
         "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n0\n",
@@ -62,6 +63,7 @@ fn spun_dxf_bytes() -> Vec<u8> {
 
 fn extruded_dxf_bytes() -> Vec<u8> {
     concat!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n",
         "0\nSECTION\n2\nENTITIES\n",
         "0\nLWPOLYLINE\n8\nOUTLINE\n90\n4\n70\n1\n",
         "10\n0.0\n20\n0.0\n",
@@ -154,6 +156,39 @@ fn refused_profile_or_bad_dxf_is_named_in_dialog() {
         panic!("dialog stays open on refusal");
     };
     assert!(d.error.as_deref().is_some_and(|e| e.contains("blank")), "{:?}", d.error);
+}
+
+/// #4711: a DXF that states no units is refused in the dialog and loads no points.
+#[test]
+fn unitless_dxf_is_refused_by_name_in_profile_dialog() {
+    let mut st = State::new();
+    st.pending.push_back(CommandKind::ProfileFixtureDialog(String::new()));
+    let mut h = dialog(st);
+    h.run();
+    let unitless = |bytes: Vec<u8>| {
+        String::from_utf8_lossy(&bytes).replace("9\n$INSUNITS\n70\n4\n", "9\n$INSUNITS\n70\n0\n")
+    };
+    for (kind, dxf) in [
+        (ProfileKindChoice::Extruded, unitless(extruded_dxf_bytes())),
+        (ProfileKindChoice::Spun, unitless(spun_dxf_bytes())),
+    ] {
+        let before = match h.state_mut().fixture_lib.as_mut() {
+            Some(FixtureLibDialog::Profile(d)) => {
+                d.kind = kind;
+                d.error = None;
+                (d.spun_points.clone(), d.extrude_points.clone())
+            }
+            _ => panic!("profile dialog is open"),
+        };
+        h.state_mut().load_profile_dxf_bytes("no units", dxf.as_bytes());
+        h.run();
+        let Some(FixtureLibDialog::Profile(d)) = &h.state().fixture_lib else {
+            panic!("dialog stays open on refusal");
+        };
+        let err = d.error.as_deref().unwrap_or_default();
+        assert!(err.contains("states no units") && err.contains("$INSUNITS"), "{err:?}");
+        assert_eq!((d.spun_points.clone(), d.extrude_points.clone()), before, "no points loaded");
+    }
 }
 
 #[test]

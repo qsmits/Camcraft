@@ -12,7 +12,8 @@ use std::f64::consts::PI;
 use camcraft_geometry::dxf::{Unit, Units, parse};
 use camcraft_geometry::dxf_profile::{
     ClosedProfile, ExtrudeAxis, HalfProfile, ProfileVertex, extruded_from_dxf, extruded_mesh,
-    extruded_to_dxf, spun_from_dxf, spun_mesh, spun_to_dxf,
+    extruded_from_dxf_with_units, extruded_to_dxf, spun_from_dxf, spun_from_dxf_with_units,
+    spun_mesh, spun_to_dxf,
 };
 use camcraft_geometry::geometry::{Point3, Triangle};
 
@@ -250,4 +251,60 @@ fn closed_annular_spun_section_preserves_closing_edge_and_bulge_on_dxf_roundtrip
         assert_eq!(again.points, half.points);
         assert_closed_outward_solid(&spun_mesh(&again).unwrap(), "roundtripped annulus");
     }
+}
+
+const UNITLESS_RECT: &str =
+    "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n";
+const UNITLESS_HALF: &str = "0\nLINE\n8\nCENTRELINE\n10\n0\n20\n0\n11\n20\n21\n0\n\
+     0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n0\n21\n5\n\
+     0\nLINE\n8\nPROFILE\n10\n0\n20\n5\n11\n10\n21\n5\n\
+     0\nLINE\n8\nPROFILE\n10\n10\n20\n5\n11\n10\n21\n0\n";
+
+/// A DXF with no HEADER section: `$INSUNITS` is absent.
+fn dxf_no_header(entities: &str) -> String {
+    format!("0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n")
+}
+
+/// #4711: a drawing that states no units is never read as millimetres.
+#[test]
+fn unitless_dxf_profile_is_refused_by_name_on_spun_and_extruded() {
+    for dxf in [dxf_wrap(0, UNITLESS_RECT), dxf_no_header(UNITLESS_RECT)] {
+        let err = extruded_from_dxf(dxf.as_bytes(), Some(10.0))
+            .expect_err("unitless extruded DXF")
+            .to_string();
+        assert!(err.contains("$INSUNITS") && err.contains("states no units"), "{err:?}");
+    }
+    for dxf in [dxf_wrap(0, UNITLESS_HALF), dxf_no_header(UNITLESS_HALF)] {
+        let err = spun_from_dxf(dxf.as_bytes()).expect_err("unitless spun DXF").to_string();
+        assert!(err.contains("$INSUNITS") && err.contains("states no units"), "{err:?}");
+    }
+}
+
+/// #4711: the caller's unit scales a file that states none; a unit that the file states wins.
+#[test]
+fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
+    let max_u = |points: &[ProfileVertex]| points.iter().map(|p| p.u).fold(f64::MIN, f64::max);
+    for (unit, scale) in [(Unit::Inches, 25.4), (Unit::Millimeters, 1.0)] {
+        for dxf in [dxf_wrap(0, UNITLESS_RECT), dxf_no_header(UNITLESS_RECT)] {
+            let (prof, depth) =
+                extruded_from_dxf_with_units(dxf.as_bytes(), Some(10.0), Some(unit))
+                    .expect("stated units import");
+            assert!((max_u(&prof.points) - 2.0 * scale).abs() < 1e-9, "{:?}", prof.points);
+            assert_eq!(depth, 10.0, "an explicit depth is millimetres");
+        }
+        let half = spun_from_dxf_with_units(dxf_wrap(0, UNITLESS_HALF).as_bytes(), Some(unit))
+            .expect("stated units spun import");
+        assert!((max_u(&half.points) - 10.0 * scale).abs() < 1e-9, "{:?}", half.points);
+    }
+    // The file states millimetres: the caller's inches do not override it.
+    let mm_file = dxf_wrap(4, UNITLESS_RECT);
+    let (prof, _) = extruded_from_dxf_with_units(mm_file.as_bytes(), Some(10.0), Some(Unit::Inches))
+        .expect("mm file");
+    assert!((max_u(&prof.points) - 2.0).abs() < 1e-9, "{:?}", prof.points);
+    // No caller unit: the same refusal as the plain import.
+    let unitless = dxf_wrap(0, UNITLESS_RECT);
+    let err = extruded_from_dxf_with_units(unitless.as_bytes(), Some(10.0), None)
+        .expect_err("unitless")
+        .to_string();
+    assert!(err.contains("states no units"), "{err:?}");
 }

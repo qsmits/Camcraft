@@ -110,12 +110,11 @@ impl SlotParams {
             return Err(GenError::Invalid("slot width must be positive".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
-        let helix = self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix);
-        if helix && self.helix_radius <= 0.0 {
-            // Only positivity (the contour law): whether the corridor
-            // can HOLD the orbit is certified per level by `dive_room`
-            // against the stadium, where too wide is refused loudly.
-            return Err(GenError::Invalid("helix radius must be positive".into()));
+        // Only positivity (the contour law, #4704's one helix law):
+        // whether the corridor can HOLD the orbit is certified per level
+        // by `dive_room` against the stadium, where too wide is refused loudly.
+        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None) {
+            return Err(GenError::Invalid(why));
         }
         if self.stock_to_leave < 0.0 {
             return Err(GenError::Invalid("stock to leave must not be negative".into()));

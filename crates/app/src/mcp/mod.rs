@@ -54,6 +54,7 @@ mod live;
 mod model_tools;
 // #1862: DXF profiles placed on a setup's stock.
 mod sketch_tools;
+mod sketch_recipe_tools;
 mod svg_tools;
 // #3072: typed text in an outline font as a profile of closed shapes.
 mod outline_text_tools;
@@ -111,6 +112,10 @@ mod thread_infeed_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
+// #3406: part-in-spindle mode and table tool stations.
+mod part_in_spindle_tools;
+// #3196: face a block to height from numbers.
+mod face_to_size_tools;
 // #3073: saved cut recipes.
 mod recipe_tools;
 // #3647: tool components, assemblies and the component library.

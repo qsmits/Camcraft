@@ -53,7 +53,7 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{PathBuilder, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
@@ -62,7 +62,8 @@ use super::params::{scallop_stepover, validate, Finish3DParams};
 use super::raster::placement_guard;
 use super::rings::leg_clears;
 use super::grid::SupSet;
-use super::support::{build_sups, column_clear, dist2_pt_tri};
+use super::link::LinkLaw;
+use super::support::{build_sups, dist2_pt_tri};
 
 /// The boundary-seeded geodesic distance field over the welded
 /// vertices: zero on open-edge vertices, Dijkstra everywhere else.
@@ -302,6 +303,8 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut refused_runs = 0usize;
     let mut breaks = 0usize;
     let mut capped = false;
+    let mut trimmed = 0usize;
+    let law = LinkLaw { clearance_z: p.clearance_z, r, limit: r - p.tolerance, sups: &sups };
     'levels: for segs in &buckets {
         let mut runs = chain(segs);
         runs.retain(|pts| pts.len() >= 2);
@@ -328,23 +331,16 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
                 pieces.push(cur);
             }
             for piece in pieces {
-                let c0 = piece[0];
                 // The verdict lane's law: the tangent STOP is not
-                // the descent. Certify the column from the
-                // clearance plane down, at the tessellated currency.
-                if !column_clear(c0.x, c0.y, c0.z, p.clearance_z + r, r - p.tolerance, &sups) {
+                // the descent. Certify the plunge and the lift
+                // columns from the clearance plane, at the
+                // tessellated currency (`super::link`, #4753).
+                let Some(piece) = law.certify(&piece) else {
                     refused_runs += 1;
                     continue;
-                }
-                b.push(MoveKind::Rapid, Point3::new(c0.x, c0.y, p.clearance_z), None);
-                b.push(
-                    MoveKind::Plunge,
-                    Point3::new(c0.x, c0.y, c0.z - r),
-                    Some(p.plunge_feed),
-                );
-                for &c in &piece[1..] {
-                    b.push(MoveKind::Feed, Point3::new(c.x, c.y, c.z - r), Some(p.feed));
-                }
+                };
+                trimmed += piece.trimmed;
+                law.ride(&mut b, &piece, p.plunge_feed, p.feed);
                 emitted += 1;
                 if emitted >= MAX_RINGS as usize * 64 {
                     capped = true; // a hostile mesh cannot outrun the cap
@@ -373,6 +369,11 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
             "geodesic: {refused_runs} run entries refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }
+    if trimmed > 0 {
+        b.note(format!(
+            "geodesic: {trimmed} run ends moved to the nearest clear column - the plunge and the lift keep clear of the overhang"
+        ));
+    }
     if capped {
         b.note(format!(
             "geodesic: the run count reached the emission cap {}; the rest of the field was not marched - widen the stepover",
@@ -385,8 +386,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
             step, dmax
         )));
     }
-    let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    law.lift(&mut b);
     let path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid(
