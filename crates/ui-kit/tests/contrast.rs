@@ -71,8 +71,7 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
     )
     .expect("a red accent is legal - the derivation carries the family with it");
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCB, 0x74, 0x59)); // lifts (#655 dark base)
-    // #655: SolidCraft's base strokes with its accent, so the stroke rides it.
-    assert_eq!(t.tokens.selection_stroke, t.tokens.accent, "the stroke rides the accent");
+    assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
     // #655: the dark base's pressed fill is its soft accent, as is its
     // selection fill, so both translate to the same red.
     assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBD, 0x00, 0x00));

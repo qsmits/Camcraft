@@ -56,9 +56,9 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | `font_row`, `font_row_suffix`, `font_label`, `font_caption`, `font_label_min`, `font_op_tab` | `font_label`, `font_small`, `font_small`, `font_panel`, `font_micro`, `font_body` |
 | `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_md`, `radius_md` |
 
-A theme file's selection stroke rides the accent state its base strokes
-with (`contrast::follow_states`): the accent on these tables, the hover on
-the classic ones.
+A theme file that changes no accent keeps the base's selection stroke
+(SolidCraft's accent); a file that changes its accent strokes at its hover
+(`contrast::follow_states`), which clears 3:1 where its own accent may not.
 
 **Shell chrome.**
 

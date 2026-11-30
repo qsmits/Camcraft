@@ -124,14 +124,15 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
         }
     }
     if !spelled("selection_stroke") {
-        // The stroke rides the accent state the base strokes with: the
-        // classic tables stroke AT the hover, SolidCraft's (#655) AT the
-        // accent. Spelled or derived, the focus line keeps that role.
-        let (stroke, role) =
-            if base.selection_stroke == base.accent { (t.accent, "accent") } else { (t.accent_hover, "accent_hover") };
-        t.selection_stroke = stroke;
+        // #655: a file that changes no accent keeps its base's stroke (the
+        // SolidCraft tables stroke AT the accent); a file that changes one
+        // gets the stroke AT its hover, which clears 3:1 where a dark
+        // accent of its own may not.
+        if spelled("accent") || spelled("accent_hover") {
+            t.selection_stroke = t.accent_hover;
+        }
         if t.selection_stroke != base.selection_stroke {
-            notes.push(format!("selection_stroke rides {role} (not spelled)"));
+            notes.push("selection_stroke rides accent_hover (not spelled)".to_owned());
         }
     }
     notes
