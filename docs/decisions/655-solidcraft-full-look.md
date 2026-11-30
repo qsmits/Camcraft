@@ -51,7 +51,7 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | `selection_bg` | `accent_soft` |
 | `viewport` | `viewport_top` |
 | `ribbon_ink` | `icon` |
-| text on an accent fill (`theme::on_accent`) | `on_accent` (white) |
+| text on an accent fill (`theme::on_accent`) | black (`contrast::on_fill`), not SolidCraft's white (deviation 9) |
 | `item_spacing_x`, `button_padding_x` | `space_6`, `space_6` |
 | `font_row`, `font_row_suffix`, `font_label`, `font_caption`, `font_label_min`, `font_op_tab` | `font_label`, `font_small`, `font_small`, `font_panel`, `font_micro`, `font_body` |
 | `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_xl` (its window surface), `radius_md` |
@@ -90,8 +90,8 @@ controls draw with SolidCraft's kit components:
   on egui's `DragValue`, with the kit's input bevel; the kit's number field
   has no such policy;
 - `combo` / `combo_owned`: `solidcraft_ui_kit::dropdown`;
-- action bar primary/secondary and the tool library's primary button: kit
-  buttons;
+- action bar secondary buttons: kit buttons; the primary buttons keep the
+  accent fill with black text (deviation 9);
 - inch lens fields, configured `DragValue`s and text rows keep egui's widget
   and take the kit's input bevel.
 
@@ -115,13 +115,20 @@ height belongs to its kit form rows, which are not used).
 3. The Do-not-touch row wraps, so its pick button stays in the pane.
 4. Two WCS/origin page tests use a 1000 px window (was 900 px).
 5. `accent_hover` is derived (SolidCraft has none).
-6. App bar inks, shadows and white-on-accent apply to the built-in tables
+6. App bar inks and shadows apply to the built-in tables
    only; a theme file keeps CamCraft's behaviour.
 7. `text_dim` moves 36 % (dark) / 20 % (light) toward `text`, so it reads
    4.5:1 on the header, hover and selection grounds (the user's decision,
    2026-11-30: "Lift only the dim text").
 8. Number fields are egui's `DragValue` under CamCraft's commit policy,
    with the kit bevel, not the kit's `number_field`.
+9. Text on the accent is black, not SolidCraft's white: white reads 3.54:1
+   (dark) and 4.39:1 (light) on the accent, and no light ink reaches 4.5:1
+   on the dark accent; black reads 5.94:1 and 4.78:1. The accent fill stays
+   SolidCraft's. Primary buttons therefore draw CamCraft's accent button,
+   not the kit's primary (the user's decision, 2026-11-30: "Fix the text
+   color to get above the rule"). Pinned by
+   `text_on_the_accent_clears_the_body_floor`.
 
 **Contrast (decided 2026-11-30).** SolidCraft's palette against CamCraft's
 contrast law, measured (WCAG):
@@ -133,10 +140,11 @@ contrast law, measured (WCAG):
 | SolidCraft `text_dim` on `hover` | 3.91 | 3.88 | 4.5 (tree rows) |
 | SolidCraft `text_dim` on `accent_soft` | 3.42 | 3.70 | 4.5 (tree rows) |
 | lifted `text_dim` on `panel_header` / `hover` / `accent_soft` | 5.99 / 5.24 / 4.58 | 5.03 / 4.82 / 4.60 | 4.5 |
-| white on `accent` (SolidCraft's `on_accent`) | 3.54 | 4.39 | 4.5 (no CamCraft test reads it) |
+| white on `accent` (SolidCraft's `on_accent`) | 3.54 | 4.39 | 4.5 |
+| black on `accent` (CamCraft's `on_accent`, deviation 9) | 5.94 | 4.78 | 4.5 |
 
-The user chose to lift only the dim text (deviation 7). White on the accent
-stays SolidCraft's; no contrast test reads it, and it is below 4.5:1.
+The user chose to lift only the dim text (deviation 7) and to fix the text
+on the accent (deviation 9).
 
 **Dropped.**
 

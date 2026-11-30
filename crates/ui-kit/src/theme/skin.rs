@@ -92,16 +92,14 @@ impl Tokens {
 }
 
 /// The ink of text on an accent fill (a primary button, a selected tab):
-/// SolidCraft's `on_accent` on the built-in tables; for a theme file, the
-/// better of white and black on its accent (`contrast::on_fill`).
+/// the better of white and black on the accent (`contrast::on_fill`). The
+/// user's decision (2026-11-30, "Fix the text color to get above the
+/// rule"): SolidCraft's white reads 3.54:1 (dark) and 4.39:1 (light) on its
+/// accent; no light ink reaches 4.5:1 on the dark accent, so the text is
+/// black (5.94:1 and 4.78:1). The accent fill stays SolidCraft's.
 #[must_use]
 pub fn on_accent(t: &Tokens) -> Color32 {
-    if t.is_built_in() {
-        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
-        sc.on_accent
-    } else {
-        crate::contrast::on_fill(t.accent)
-    }
+    crate::contrast::on_fill(t.accent)
 }
 
 /// SolidCraft's window chrome (its `Surface::Window` frame): the dialog
@@ -204,6 +202,14 @@ mod tests {
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let bar = app_bar(&t);
             assert!(crate::contrast::ratio(bar.text, bar.fill) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn text_on_the_accent_clears_the_body_floor() {
+        for t in [Tokens::DARK, Tokens::LIGHT] {
+            let r = crate::contrast::ratio(on_accent(&t), t.accent);
+            assert!(r >= crate::contrast::BODY, "text on the accent reads {r:.2}:1");
         }
     }
 

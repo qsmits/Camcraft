@@ -114,13 +114,20 @@ pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>], inks: &BarInks) -> Option
     let mut clicked = None;
     ui.separator();
     let draw = |ui: &mut Ui, i: usize, a: &Action<'_>, clicked: &mut Option<usize>| {
-        // #655: the working verbs are SolidCraft kit buttons (its primary
-        // fill and ink, its normal button). The destructive ones keep the
-        // colour-vision danger ink, a CAM state colour.
-        let kit = |kind| move |ui: &mut Ui| solidcraft_ui_kit::button(ui, a.label, kind);
+        // #655: the secondary verbs are SolidCraft kit buttons. The primary
+        // keeps the accent fill with the readable on-accent ink (the kit's
+        // primary draws white, 3.5:1 on the dark accent). The destructive
+        // ones keep the colour-vision danger ink, a CAM state colour.
         let mut r = match a.kind {
-            ActionKind::Primary => ui.add_enabled_ui(a.enabled, kit(solidcraft_ui_kit::Button::Primary)).inner,
-            ActionKind::Secondary => ui.add_enabled_ui(a.enabled, kit(solidcraft_ui_kit::Button::Normal)).inner,
+            ActionKind::Primary => {
+                let pal = crate::egui_app::theme::current();
+                let ink = crate::egui_app::theme::on_accent(&pal);
+                let btn = Button::new(RichText::new(a.label).strong().color(ink)).fill(pal.accent);
+                ui.add_enabled(a.enabled, btn.min_size(Vec2::new(0.0, 24.0)))
+            }
+            ActionKind::Secondary => {
+                ui.add_enabled_ui(a.enabled, |ui| solidcraft_ui_kit::button(ui, a.label, solidcraft_ui_kit::Button::Normal)).inner
+            }
             ActionKind::Destructive => {
                 let btn = Button::new(RichText::new(a.label).color(inks.danger)).stroke(egui::Stroke::new(1.0, inks.danger));
                 ui.add_enabled(a.enabled, btn.min_size(Vec2::new(0.0, 24.0)))
