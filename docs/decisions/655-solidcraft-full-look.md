@@ -54,7 +54,7 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | text on an accent fill (`theme::on_accent`) | `on_accent` (white) |
 | `item_spacing_x`, `button_padding_x` | `space_6`, `space_6` |
 | `font_row`, `font_row_suffix`, `font_label`, `font_caption`, `font_label_min`, `font_op_tab` | `font_label`, `font_small`, `font_small`, `font_panel`, `font_micro`, `font_body` |
-| `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_md`, `radius_md` |
+| `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_xl` (its window surface), `radius_md` |
 
 A theme file that changes no accent keeps the base's selection stroke
 (SolidCraft's accent); a file that changes its accent strokes at its hover
@@ -74,16 +74,21 @@ A theme file that changes no accent keeps the base's selection stroke
   taken: each brings SolidCraft's own command model and layout state. The
   ribbon, pane headers, fold chips and status strip keep CamCraft's code
   and take the SolidCraft palette through the tokens.
-- One window component for all dialogs comes from a separate PR on
-  CamCraft's main; this branch re-skins it when it lands.
+- Every window and dialog is built by CamCraft's one window component
+  (`window_chrome::window` / `frame`, #4813). Its frame reads the visuals,
+  and the skin gives the visuals SolidCraft's `Surface::Window` chrome: the
+  panel fill, the `dialog_border` hairline, the `radius_xl` corner and
+  `shell_shadow`. The tool library takes the same frame and shadow.
 
 **Form controls (the form seam, `layout/solidcraft.rs`).** The seam's
 controls draw with SolidCraft's kit components:
 
 - `check_row` and captioned checkboxes: `solidcraft_ui_kit::checkbox`;
 - seam buttons: `solidcraft_ui_kit::button` (normal and small);
-- millimetre and plain number fields, `value_with_unit`:
-  `number_field_preserving` (no clamp, the pinned fork's focus-loss fix);
+- number fields keep CamCraft's commit policy (`fields_numeric`, from
+  main: text commits on Enter or focus loss, non-finite text is refused)
+  on egui's `DragValue`, with the kit's input bevel; the kit's number field
+  has no such policy;
 - `combo` / `combo_owned`: `solidcraft_ui_kit::dropdown`;
 - action bar primary/secondary and the tool library's primary button: kit
   buttons;
@@ -112,6 +117,8 @@ height belongs to its kit form rows, which are not used).
 5. `accent_hover` is derived (SolidCraft has none).
 6. App bar inks, shadows and white-on-accent apply to the built-in tables
    only; a theme file keeps CamCraft's behaviour.
+8. Number fields are egui's `DragValue` under CamCraft's commit policy,
+   with the kit bevel, not the kit's `number_field`.
 7. `text_dim` moves 36 % (dark) / 20 % (light) toward `text`, so it reads
    4.5:1 on the header, hover and selection grounds (the user's decision,
    2026-11-30: "Lift only the dim text").
