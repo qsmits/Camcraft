@@ -245,7 +245,7 @@ mod issue_2064_pins {
         let inset_milling = find_text_x(&h, "MILLING");
         // #655: the built-in spacing is SolidCraft's, so the shift is 20
         // minus that, not minus the classic 8.
-        let want = 20.0 - theme::Tokens::DARK.item_spacing_x;
+        let want = 20.0 - crate::egui_app::theme::Tokens::DARK.item_spacing_x;
         assert!(
             (inset_milling - base_milling - want).abs() <= 1.5,
             "increasing item_spacing_x to 20 must shift first tab right by {want}px (got {})",
