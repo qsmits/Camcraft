@@ -33,12 +33,12 @@ pub fn reading_pairs(t: &Tokens) -> Vec<(String, f64, f64)> {
         out.push((format!("text on {ground}"), contrast::ratio(t.text, bg), contrast::BODY));
     }
     for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt)] {
-        out.push((format!("text_dim on {ground}"), contrast::ratio(t.text_dim, bg), contrast::BODY));
+        out.push((format!("text_dim on {ground}"), contrast::ratio(t.text_dim, bg), contrast::DIM));
     }
     for (name, fill) in [("accent", t.accent), ("accent_hover", t.accent_hover)] {
-        out.push((format!("ink on {name}"), contrast::ratio(contrast::on_fill(fill), fill), contrast::BODY));
+        out.push((format!("ink on {name}"), contrast::ratio(contrast::on_fill(fill), fill), contrast::DIM));
     }
-    out.push(("ribbon_ink on ink_alt".to_owned(), contrast::ratio(t.ribbon_ink, t.strip_fill()), contrast::BODY));
+    out.push(("ribbon_ink on ink_alt".to_owned(), contrast::ratio(t.ribbon_ink, t.strip_fill()), contrast::DIM));
     out.push(("selection_stroke on ink_alt".to_owned(), contrast::ratio(t.selection_stroke, t.ink_alt), contrast::UI));
     out
 }

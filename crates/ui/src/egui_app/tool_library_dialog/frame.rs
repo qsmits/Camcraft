@@ -261,16 +261,9 @@ fn title(ui: &Ui, text: &str) -> RichText {
 
 /// The primary button: filled with the theme's accent while enabled.
 fn primary(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
-    // #655: the accent fill with the readable on-accent ink while enabled
-    // (the kit's primary draws white, 3.5:1 on the dark accent); the kit's
-    // normal button while disabled.
-    if enabled {
-        let pal = super::super::theme::current();
-        let ink = super::super::theme::on_accent(&pal);
-        ui.add(Button::new(RichText::new(label).strong().color(ink)).fill(pal.accent))
-    } else {
-        ui.add_enabled_ui(false, |ui| solidcraft_ui_kit::button(ui, label, solidcraft_ui_kit::Button::Normal)).inner
-    }
+    // #655: the SolidCraft kit's primary button while enabled.
+    let kind = if enabled { solidcraft_ui_kit::Button::Primary } else { solidcraft_ui_kit::Button::Normal };
+    ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, kind)).inner
 }
 
 /// Why the tool editor's draft cannot be applied (a torch that states a

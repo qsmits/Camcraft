@@ -16,11 +16,16 @@
 use crate::theme::Tokens;
 use egui::Color32;
 
-/// Body-text contrast floor (WCAG 1.4.3 AA for normal text): every
-/// reading pair must clear this.
+/// The contrast rule (#655, the user's decision of 2026-11-30, adopted
+/// from SolidCraft #9468, `crates/look/src/lib_tests.rs`): two tiers.
+/// Body text - `text`, form ink, the ink of a selected row, the warning
+/// and error text inks - clears 4.5:1 (WCAG 1.4.3 AA).
 pub const BODY: f64 = 4.5;
-/// The floor for meaningful non-text (WCAG 1.4.11): the selection
-/// stroke against its ground.
+/// Dim and secondary labels, icons, bold labels (a button's label on
+/// its fill) and marks clear 3:1.
+pub const DIM: f64 = 3.0;
+/// The floor for meaningful non-text (WCAG 1.4.11): a mark such as the
+/// selection stroke. The same number as [`DIM`]; the name says the role.
 pub const UI: f64 = 3.0;
 
 /// The luminance past which a ground counts as light (mid-grey sits at
@@ -66,10 +71,10 @@ pub fn luma(c: Color32) -> f64 {
 /// The WCAG contrast ratio of two colours, 1.0 (identical) to 21.0
 /// (black on white). Alpha is not part of the reading pair - the shell
 /// composites opaquely - so the r/g/b channels answer alone.
+/// The same WCAG formula as SolidCraft's, so the call is SolidCraft's.
 #[must_use]
 pub fn ratio(a: Color32, b: Color32) -> f64 {
-    let (x, y) = (luma(a), luma(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    solidcraft_theme::contrast_ratio(a, b)
 }
 
 /// The readable ink for a filled widget: whichever of white or black
@@ -138,18 +143,13 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
     notes
 }
 
-/// The readability gate: can this table render the text it will be
-/// asked to render? `text` sits on every ground the shell owns, the
-/// dim tier on the two strips, the selection stroke must be visible
-/// against the window ground, and whatever ink `on_fill` chooses must
-/// actually clear body contrast on both accent fills (the pair
-/// visuals() paints). `None` = the table reads; `Some(sentence)` = the
-/// first failure, named with its ratio. Two exemptions, both honest:
-/// the faint tier is disabled-state ink, the one WCAG itself excuses;
-/// and the on-fill pairs cannot fail by the formula's shape (the
-/// better of white and black is always at least 4.58:1), so they are
-/// written here as the law they guard, checkable should `on_fill`
-/// ever grow a third ink.
+/// The readability gate, on the two-tier rule ([`BODY`], [`DIM`]): can
+/// this table render the text it will be asked to render? `text` (body)
+/// sits on every ground the shell owns at 4.5:1; the dim tier on the two
+/// strips, the ink of a button label on both accent fills, the ribbon
+/// icons and the selection stroke (a mark) at 3:1. `None` = the table
+/// reads; `Some(sentence)` = the first failure, named with its ratio. The
+/// faint tier is disabled-state ink, which WCAG itself excuses.
 #[must_use]
 pub fn readable(t: &Tokens) -> Option<String> {
     let grounds = [("ink", t.ink), ("ink_alt", t.ink_alt), ("well", t.well), ("field_bg", t.field_bg)];
@@ -163,24 +163,24 @@ pub fn readable(t: &Tokens) -> Option<String> {
     }
     for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt)] {
         let r = ratio(t.text_dim, bg);
-        if r < BODY {
+        if r < DIM {
             return Some(format!(
-                "text_dim on {ground} reads {r:.1}:1, under the {BODY}:1 floor"
+                "text_dim on {ground} reads {r:.1}:1, under the {DIM}:1 floor"
             ));
         }
     }
     for (name, fill) in [("accent", t.accent), ("accent_hover", t.accent_hover)] {
         let r = ratio(on_fill(fill), fill);
-        if r < BODY {
+        if r < DIM {
             return Some(format!(
                 "no ink is readable on {name} at {r:.1}:1 - spell a stronger {name}"
             ));
         }
     }
     let r = ratio(t.ribbon_ink, t.strip_fill());
-    if r < BODY {
+    if r < DIM {
         return Some(format!(
-            "ribbon_ink on the ribbon ground reads {r:.1}:1, under the {BODY}:1 floor - the ribbon glyphs would vanish"
+            "ribbon_ink on the ribbon ground reads {r:.1}:1, under the {DIM}:1 floor - the ribbon glyphs would vanish"
         ));
     }
     let r = ratio(t.selection_stroke, t.ink_alt);

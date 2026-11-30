@@ -132,7 +132,8 @@ impl Tokens {
     /// accent stepped down for contrast against light (a hover still
     /// lifts, a well still sinks - the RELATIVE laws of the dark column
     /// are what carry over; the numbers are ours, chosen so body text
-    /// clears 4.5:1 against every ground it sits on - the check itself
+    /// clears 4.5:1 against every ground it sits on (dim labels, icons
+    /// and marks 3:1 since the #655 contrast rule) - the check itself
     /// rides `contrast::readable` and the light golden, M6.1 D). Geometry is
     /// identical in both columns - sizes are the shell's body, not its
     /// weather; a theme file is what restyles them, per document.

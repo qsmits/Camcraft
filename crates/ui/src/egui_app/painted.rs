@@ -160,8 +160,8 @@ pub struct TreeHit {
 /// label ink and its eye the suffix ink (#524). The label is body text; the
 /// suffix and a hidden row step down to the dim tier - never the faint
 /// (disabled) one, which reads ~3:1 on the light strip. A selected row is
-/// all body text: the dim tier does not clear the selection fill. Every
-/// ink here clears `contrast::BODY` on the ground it is painted on,
+/// all body text. The label clears `contrast::BODY` and the suffix
+/// `contrast::DIM` (#655 contrast rule) on the ground it is painted on,
 /// pinned by tree_ink_tests.
 #[must_use]
 pub fn row_inks(pal: &Tokens, hidden: bool, selected: bool) -> (Color32, Color32) {

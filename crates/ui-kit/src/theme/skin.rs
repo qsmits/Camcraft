@@ -37,11 +37,7 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.ink_alt = sc.panel_header;
     t.well = sc.field;
     t.text = sc.text;
-    // The user's one deviation (#655, 2026-11-30): SolidCraft's dim ink
-    // reads 3.4 to 4.5:1 on the header, hover and selection grounds, under
-    // CamCraft's 4.5:1 floor; it moves toward the body text (36 % dark,
-    // 20 % light). Every other colour is SolidCraft's.
-    t.text_dim = mix(sc.text_dim, sc.text, if dark { 92 } else { 52 });
+    t.text_dim = sc.text_dim;
     // SolidCraft has no third text step: the faint ink sits between the
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
@@ -92,14 +88,18 @@ impl Tokens {
 }
 
 /// The ink of text on an accent fill (a primary button, a selected tab):
-/// the better of white and black on the accent (`contrast::on_fill`). The
-/// user's decision (2026-11-30, "Fix the text color to get above the
-/// rule"): SolidCraft's white reads 3.54:1 (dark) and 4.39:1 (light) on its
-/// accent; no light ink reaches 4.5:1 on the dark accent, so the text is
-/// black (5.94:1 and 4.78:1). The accent fill stays SolidCraft's.
+/// SolidCraft's `on_accent` (white) on the built-in tables - a bold label,
+/// 3:1 tier (3.54:1 dark, 4.39:1 light); a theme file gets the better of
+/// white and black on its own accent (`contrast::on_fill`), which a pale
+/// accent needs.
 #[must_use]
 pub fn on_accent(t: &Tokens) -> Color32 {
-    crate::contrast::on_fill(t.accent)
+    if t.is_built_in() {
+        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+        sc.on_accent
+    } else {
+        crate::contrast::on_fill(t.accent)
+    }
 }
 
 /// SolidCraft's window chrome (its `Surface::Window` frame): the dialog
@@ -206,10 +206,11 @@ mod tests {
     }
 
     #[test]
-    fn text_on_the_accent_clears_the_body_floor() {
+    fn text_on_the_accent_clears_the_bold_label_floor() {
+        // A button's label on its fill is a bold label: the 3:1 tier.
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let r = crate::contrast::ratio(on_accent(&t), t.accent);
-            assert!(r >= crate::contrast::BODY, "text on the accent reads {r:.2}:1");
+            assert!(r >= crate::contrast::DIM, "text on the accent reads {r:.2}:1");
         }
     }
 

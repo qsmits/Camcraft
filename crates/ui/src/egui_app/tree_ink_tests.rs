@@ -32,10 +32,12 @@ fn tree_row_ink_clears_body_contrast_on_every_row_ground() {
                 // Only a selected row sits on the selection fill.
                 let selected = ground == "selection_bg";
                 let (label, suffix) = row_inks(&t, hidden, selected);
-                for (part, ink) in [("label", label), ("suffix", suffix)] {
+                // #655 contrast rule: the label is body text (4.5:1), the
+                // suffix a dim label (3:1).
+                for (part, ink, floor) in [("label", label, contrast::BODY), ("suffix", suffix, contrast::DIM)] {
                     let r = contrast::ratio(ink, bg);
                     assert!(
-                        r >= contrast::BODY,
+                        r >= floor,
                         "{name}: {part} (hidden={hidden}) {ink:?} on {ground} {bg:?} reads {r:.2}:1"
                     );
                 }

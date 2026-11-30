@@ -42,7 +42,7 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | `ink_alt` (strips, headers, window title) | `panel_header` |
 | `well` | `field` |
 | `text` | `text` |
-| `text_dim` | `text_dim`, 36 % (dark) or 20 % (light) toward `text` (deviation 7) |
+| `text_dim` | `text_dim` |
 | `text_faint` | `text_dim` moved 31 % toward `panel` (SolidCraft has no third step) |
 | `border` | `border` |
 | `accent`, `selection_stroke` | `accent` |
@@ -51,7 +51,7 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | `selection_bg` | `accent_soft` |
 | `viewport` | `viewport_top` |
 | `ribbon_ink` | `icon` |
-| text on an accent fill (`theme::on_accent`) | black (`contrast::on_fill`), not SolidCraft's white (deviation 9) |
+| text on an accent fill (`theme::on_accent`) | `on_accent` (white); a theme file: `contrast::on_fill` |
 | `item_spacing_x`, `button_padding_x` | `space_6`, `space_6` |
 | `font_row`, `font_row_suffix`, `font_label`, `font_caption`, `font_label_min`, `font_op_tab` | `font_label`, `font_small`, `font_small`, `font_panel`, `font_micro`, `font_body` |
 | `radius_widget`, `radius_window`, `radius_menu` | `radius_sm / 2`, `radius_xl` (its window surface), `radius_md` |
@@ -90,8 +90,8 @@ controls draw with SolidCraft's kit components:
   on egui's `DragValue`, with the kit's input bevel; the kit's number field
   has no such policy;
 - `combo` / `combo_owned`: `solidcraft_ui_kit::dropdown`;
-- action bar secondary buttons: kit buttons; the primary buttons keep the
-  accent fill with black text (deviation 9);
+- action bar primary/secondary and the tool library's primary button: kit
+  buttons (the primary's white label is SolidCraft's);
 - inch lens fields, configured `DragValue`s and text rows keep egui's widget
   and take the kit's input bevel.
 
@@ -117,34 +117,36 @@ height belongs to its kit form rows, which are not used).
 5. `accent_hover` is derived (SolidCraft has none).
 6. App bar inks and shadows apply to the built-in tables
    only; a theme file keeps CamCraft's behaviour.
-7. `text_dim` moves 36 % (dark) / 20 % (light) toward `text`, so it reads
-   4.5:1 on the header, hover and selection grounds (the user's decision,
-   2026-11-30: "Lift only the dim text").
-8. Number fields are egui's `DragValue` under CamCraft's commit policy,
+7. Number fields are egui's `DragValue` under CamCraft's commit policy,
    with the kit bevel, not the kit's `number_field`.
-9. Text on the accent is black, not SolidCraft's white: white reads 3.54:1
-   (dark) and 4.39:1 (light) on the accent, and no light ink reaches 4.5:1
-   on the dark accent; black reads 5.94:1 and 4.78:1. The accent fill stays
-   SolidCraft's. Primary buttons therefore draw CamCraft's accent button,
-   not the kit's primary (the user's decision, 2026-11-30: "Fix the text
-   color to get above the rule"). Pinned by
-   `text_on_the_accent_clears_the_body_floor`.
 
-**Contrast (decided 2026-11-30).** SolidCraft's palette against CamCraft's
-contrast law, measured (WCAG):
+**Contrast rule (the user's decision, 2026-11-30: "Lets adopt that rule
+and be done with it").** CamCraft takes SolidCraft's contrast rule (#9468,
+SolidCraft `crates/look/src/lib_tests.rs`): 4.5:1 for body text; 3:1 for dim
+and secondary labels, icons, bold labels and marks. It replaces CamCraft's
+single 4.5:1 floor for every reading pair, and the two earlier deviations
+(lifted dim text, black on the accent) are gone. `contrast::ratio` calls
+`solidcraft_theme::contrast_ratio` (the same WCAG 2.x formula). The tiers
+are `contrast::BODY` (4.5), `contrast::DIM` (3.0) and `contrast::UI` (3.0,
+the name for marks).
 
-| Pair | Dark | Light | Floor |
+| Pair (role) | Tier | Dark | Light |
 |---|---|---|---|
-| SolidCraft `text_dim` on `panel` | 5.07 | 4.53 | 4.5 |
-| SolidCraft `text_dim` on `panel_header` | 4.47 | 4.04 | 4.5 |
-| SolidCraft `text_dim` on `hover` | 3.91 | 3.88 | 4.5 (tree rows) |
-| SolidCraft `text_dim` on `accent_soft` | 3.42 | 3.70 | 4.5 (tree rows) |
-| lifted `text_dim` on `panel_header` / `hover` / `accent_soft` | 5.99 / 5.24 / 4.58 | 5.03 / 4.82 / 4.60 | 4.5 |
-| white on `accent` (SolidCraft's `on_accent`) | 3.54 | 4.39 | 4.5 |
-| black on `accent` (CamCraft's `on_accent`, deviation 9) | 5.94 | 4.78 | 4.5 |
+| `text` on ink, ink_alt, well, field_bg (body) | 4.5 | 10.0+ | 10.0+ |
+| tree row label, selected row (body) | 4.5 | pass | pass |
+| status line, warning/error/missing text inks per colour-vision mode (body) | 4.5 | pass | pass |
+| selected block on the selection fill (selected ink) | 4.5 | pass | pass |
+| `text_dim` on panel / header (dim label) | 3.0 | 5.07 / 4.47 | 4.53 / 4.04 |
+| tree row suffix on hover / selection (dim label) | 3.0 | 3.91 / 3.42 | 3.88 / 3.70 |
+| `ribbon_ink` on the ribbon ground (icon) | 3.0 | pass | pass |
+| white on `accent` (bold label, SolidCraft's `on_accent`) | 3.0 | 3.54 | 4.39 |
+| strong text on panel, window, well (bold label) | 3.0 | pass | pass |
+| `selection_stroke`, text cursor, tool drawings (marks) | 3.0 | pass | pass |
 
-The user chose to lift only the dim text (deviation 7) and to fix the text
-on the accent (deviation 9).
+A theme file's accent label uses `contrast::on_fill` (the better of white
+and black): a pale accent of a file needs it. A file that spells an accent
+strokes its selection at its hover: its own dark accent can fall under 3:1
+as a mark (a red accent reads 2.7:1 on the dark header).
 
 **Dropped.**
 

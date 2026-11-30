@@ -34,3 +34,9 @@ for a separate decision.
 fill with the accent outline, not the bright accent. Strong text and
 group titles are the body text ink in both themes. The selected trace
 block is on the selection fill.
+
+**Superseded in part (#655, 2026-11-30).** The single 4.5:1 floor for every
+reading pair became SolidCraft's two-tier rule: 4.5:1 for body text, 3:1
+for dim labels, icons, bold labels and marks
+(`655-solidcraft-full-look.md`, "Contrast rule").
+

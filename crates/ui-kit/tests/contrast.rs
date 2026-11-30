@@ -113,7 +113,8 @@ fn strong_text_reads_on_every_ground_in_both_themes() {
         let strong = v.strong_text_color();
         for (ground, bg) in [("panel", v.panel_fill), ("window", v.window_fill), ("well", v.extreme_bg_color)] {
             let r = contrast::ratio(strong, bg);
-            assert!(r >= contrast::BODY, "{name}: strong text on the {ground} reads {r:.2}:1");
+            // Strong text is a bold label: the 3:1 tier (#655 contrast rule).
+            assert!(r >= contrast::DIM, "{name}: strong text on the {ground} reads {r:.2}:1");
         }
         let pressed = &v.widgets.active;
         for (fill, bg) in [("weak fill", pressed.weak_bg_fill), ("fill", pressed.bg_fill)] {
@@ -137,7 +138,8 @@ fn the_text_cursor_reads_on_the_text_field_in_both_themes() {
         assert!(cursor.width >= 2.0, "{name}: the cursor is {} px wide", cursor.width);
         for (ground, bg) in [("text edit ground", v.text_edit_bg_color()), ("field", t.field_bg)] {
             let r = contrast::ratio(cursor.color, bg);
-            assert!(r >= contrast::BODY, "{name}: the cursor on the {ground} reads {r:.2}:1");
+            // The cursor is a mark: the 3:1 tier (#655 contrast rule).
+            assert!(r >= contrast::UI, "{name}: the cursor on the {ground} reads {r:.2}:1");
         }
     }
 }
