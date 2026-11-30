@@ -88,7 +88,9 @@ fn the_wcs_page_shows_the_work_offset_dropdown_and_no_setups_page_pointer() {
     for _ in 0..6 {
         if super::structural::painted(&h)
             .iter()
-            .any(|(t, _)| t == "Work offset: the G54-G59 slot this setup posts. It does not move the origin.")
+            // #655: the line the assert below reads (the old G54-G59
+            // wording never matched, so the loop always scrolled).
+            .any(|(t, _)| t.starts_with("Work offset:") && t.ends_with("It does not move the origin."))
         {
             break;
         }
