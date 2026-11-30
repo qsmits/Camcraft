@@ -127,9 +127,11 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
         // The stroke rides the accent state the base strokes with: the
         // classic tables stroke AT the hover, SolidCraft's (#655) AT the
         // accent. Spelled or derived, the focus line keeps that role.
-        t.selection_stroke = if base.selection_stroke == base.accent { t.accent } else { t.accent_hover };
+        let (stroke, role) =
+            if base.selection_stroke == base.accent { (t.accent, "accent") } else { (t.accent_hover, "accent_hover") };
+        t.selection_stroke = stroke;
         if t.selection_stroke != base.selection_stroke {
-            notes.push("selection_stroke rides accent_hover (not spelled)".to_owned());
+            notes.push(format!("selection_stroke rides {role} (not spelled)"));
         }
     }
     notes

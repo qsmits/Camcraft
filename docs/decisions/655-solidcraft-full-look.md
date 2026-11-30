@@ -41,7 +41,8 @@ egui's text styles: body, button and monospace at `font_body` (12), small at
 | `ink` | `panel` |
 | `ink_alt` (strips, headers, window title) | `panel_header` |
 | `well` | `field` |
-| `text`, `text_dim` | `text`, `text_dim` (as they are) |
+| `text` | `text` |
+| `text_dim` | `text_dim`, 36 % (dark) or 20 % (light) toward `text` (deviation 7) |
 | `text_faint` | `text_dim` moved 31 % toward `panel` (SolidCraft has no third step) |
 | `border` | `border` |
 | `accent`, `selection_stroke` | `accent` |
@@ -111,22 +112,24 @@ height belongs to its kit form rows, which are not used).
 5. `accent_hover` is derived (SolidCraft has none).
 6. App bar inks, shadows and white-on-accent apply to the built-in tables
    only; a theme file keeps CamCraft's behaviour.
+7. `text_dim` moves 36 % (dark) / 20 % (light) toward `text`, so it reads
+   4.5:1 on the header, hover and selection grounds (the user's decision,
+   2026-11-30: "Lift only the dim text").
 
-**Open: CamCraft's contrast law against SolidCraft's palette.** The user
-asked to report, not deviate. Measured (WCAG):
+**Contrast (decided 2026-11-30).** SolidCraft's palette against CamCraft's
+contrast law, measured (WCAG):
 
 | Pair | Dark | Light | Floor |
 |---|---|---|---|
-| `text_dim` on `panel` | 5.07 | 4.53 | 4.5 |
-| `text_dim` on `panel_header` | 4.47 | 4.04 | 4.5 |
-| `text_dim` on `hover` | 3.91 | 3.88 | 4.5 (tree rows) |
-| `text_dim` on `accent_soft` | 3.42 | 3.70 | 4.5 (tree rows) |
-| white on `accent` | 3.54 | 4.39 | 4.5 |
+| SolidCraft `text_dim` on `panel` | 5.07 | 4.53 | 4.5 |
+| SolidCraft `text_dim` on `panel_header` | 4.47 | 4.04 | 4.5 |
+| SolidCraft `text_dim` on `hover` | 3.91 | 3.88 | 4.5 (tree rows) |
+| SolidCraft `text_dim` on `accent_soft` | 3.42 | 3.70 | 4.5 (tree rows) |
+| lifted `text_dim` on `panel_header` / `hover` / `accent_soft` | 5.99 / 5.24 / 4.58 | 5.03 / 4.82 / 4.60 | 4.5 |
+| white on `accent` (SolidCraft's `on_accent`) | 3.54 | 4.39 | 4.5 (no CamCraft test reads it) |
 
-`contrast::readable` refuses a table whose dim text is under 4.5:1 on the
-header ground, so the built-in tables fail their own gate. Effects: the
-colour-vision modes and light-based theme files (`horizon-day.json`,
-`teal-night.json`, test files) are refused.
+The user chose to lift only the dim text (deviation 7). White on the accent
+stays SolidCraft's; no contrast test reads it, and it is below 4.5:1.
 
 **Dropped.**
 

@@ -37,7 +37,11 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.ink_alt = sc.panel_header;
     t.well = sc.field;
     t.text = sc.text;
-    t.text_dim = sc.text_dim;
+    // The user's one deviation (#655, 2026-11-30): SolidCraft's dim ink
+    // reads 3.4 to 4.5:1 on the header, hover and selection grounds, under
+    // CamCraft's 4.5:1 floor; it moves toward the body text (36 % dark,
+    // 20 % light). Every other colour is SolidCraft's.
+    t.text_dim = mix(sc.text_dim, sc.text, if dark { 92 } else { 52 });
     // SolidCraft has no third text step: the faint ink sits between the
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
