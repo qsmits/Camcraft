@@ -216,7 +216,13 @@ fn every_builtin_posts_every_golden_byte_exact() {
             // #902: the program's unit is the document's. The Tormach
             // goldens stand for an inch document on the 770MX (what they
             // were run as in PathPilot); the rest for an mm one.
-            let units = if cps_stem == "tormach" { json!({ "Units": "inch" }) } else { serde_json::Value::Null };
+            // #4569: the Mazak goldens stand for a control in the
+            // asynchronous tapping mode (F = feed per minute).
+            let units = match cps_stem {
+                "tormach" => json!({ "Units": "inch" }),
+                "mazak" => json!({ "tapMode": "asynchronous" }),
+                _ => serde_json::Value::Null,
+            };
             let out = engine::run_with(&cps, &mch, &stream, &units)
                 .unwrap_or_else(|e| panic!("{name} on {g}: must post: {e}"));
             if let Some((_, _, why)) = REFUSED.iter().find(|(s, gg, _)| *s == cps_stem && gg == g) {
@@ -403,7 +409,9 @@ fn the_synthesized_stream_locks_the_tool_and_spindle_words() {
             _ => synth_stream(),
         };
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
-        let out = engine::run(&cps, &mch, &stream)
+        // #4569: Mazak refuses G84 until the control's tapping mode is stated.
+        let options = if cps_stem == "mazak" { json!({ "tapMode": "asynchronous" }) } else { serde_json::Value::Null };
+        let out = engine::run_with(&cps, &mch, &stream, &options)
             .unwrap_or_else(|e| panic!("{name} on the synth stream: must post: {e}"));
         assert!(
             out.warnings.is_empty(),

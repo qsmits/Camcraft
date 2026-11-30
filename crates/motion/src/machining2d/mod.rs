@@ -33,6 +33,8 @@ mod bore;
 mod bore_core;
 mod bore_helix;
 mod chamfer;
+mod chamfer_body;
+mod chamfer_body_walls;
 mod chamfer_open;
 mod chamfer_ride;
 mod chamfer_side;
@@ -176,7 +178,8 @@ pub use bore_helix::{
 };
 pub use bore_core::{bore_core_gap, bore_floor_reach, bore_leaves_core, cutting_radius_at, max_bore_diameter};
 pub use chamfer::{chamfer, chamfer_with_tolerance, ChamferParams};
-pub use chamfer_open::chamfer_open_runs;
+pub use chamfer_body::ChamferBody;
+pub use chamfer_open::{chamfer_open_runs, chamfer_open_runs_with_body};
 pub use chamfer_ride::{ride_loops as chamfer_ride_loops, wall_lean as chamfer_wall_lean};
 pub use circular::{circular, CircularParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};

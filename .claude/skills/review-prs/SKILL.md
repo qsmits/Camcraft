@@ -11,6 +11,10 @@ approves and merges by hand - nothing here approves, merges or pushes.
 
 ## 0. One review at a time - the lock
 
+With the `coor` queue, AGENTS.md "Review slots" replaces the one-review rule
+of this section and of section 2: take a slot for the PR and head instead.
+Without the queue, this section applies.
+
 PR reviews never run concurrently (user, 2026-11-07: "make sure we are not
 running concurrent PR reviews"): each one builds the whole workspace, and a
 loop tick can fire while the previous review is still building. The lock is

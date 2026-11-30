@@ -30,6 +30,9 @@ use camcraft_app::tools::{Tool, catalog};
 use flecs_ecs::prelude::World;
 use std::path::{Path, PathBuf};
 
+#[path = "microarc_test_part/document_post.rs"]
+mod document_post;
+
 const IN: f64 = 25.4;
 /// 3/4" bar, 1.5" sticking out of the chuck.
 const R: f64 = 0.375 * IN;

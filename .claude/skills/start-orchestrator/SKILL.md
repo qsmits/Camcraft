@@ -11,8 +11,13 @@ correct. This skill has the start procedure and the standing orders.
 
 The main session keeps the user. It does not orchestrate. It starts the
 coordinator, relays, and asks the maintainer through the question dialog.
+It keeps context scouts available. Its reads obey AGENTS.md **Heavy reads go
+through a scout**.
 
 ## 1. Before you start
+
+If a read below is long, give it to a context scout. If no coordinator runs,
+start a `context-scout` yourself before you read.
 
 1. `git fetch origin` and read `git log origin/main -5`. Do not pull in a
    checkout that another session uses.
@@ -41,7 +46,12 @@ without a notice, or for a run that never ends. The heartbeat covers it.
    or a P1/P2 issue is open and unclaimed, and the coordinator made no merge
    or dispatch for 60 minutes, SendMessage one nudge to the coordinator that
    names what waits. If the coordinator is not running, start it (section 3).
-   If nothing is stalled, answer in one line and do nothing else. No tables.`
+   Check that the context scouts scout-1 to scout-4 are alive, and tell the
+   coordinator which one is not. If no coordinator runs, start a context-scout
+   yourself before you read. Give each long read to a scout (AGENTS.md, Heavy
+   reads go through a scout).
+   If nothing is stalled and no scout is missing, answer in one line and do
+   nothing else. No tables.`
 
 4. The loop lives only as long as the main session. Run this section again at
    each start.
@@ -64,8 +74,8 @@ start it with `model: opus` and say so). Its brief has:
 - the rule that a maintainer decision goes to the main session as one line
   that starts with `ASK:`, and that the coordinator continues with other work.
 
-The coordinator starts its own four `context-scout` agents (`scout-1` to
-`scout-4`, Haiku) and its own workers.
+The coordinator starts and restarts its own four `context-scout` agents
+(`scout-1` to `scout-4`, Haiku). It starts its own workers.
 
 ## 4. Reviews and the second session
 

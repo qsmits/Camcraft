@@ -142,3 +142,49 @@ fn load_other_starts_in_the_user_machines_folder_when_it_exists() {
     assert_eq!(dialog_start(None), None, "no user folder");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The Properties pane's rectangle (the dock leaf that holds the tab).
+fn properties_pane(h: &H) -> egui::Rect {
+    h.state()
+        .dock
+        .iter_leaves()
+        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
+        .map(|(_, l)| l.viewport)
+        .expect("the properties leaf")
+}
+
+/// #5000: the Library row and each overview row under it start and end
+/// inside the Properties pane. The labels are the page's own words that
+/// no other pane draws ("Machine" is also a tree node).
+fn assert_rows_in_pane(h: &H, why: &str) {
+    let pane = properties_pane(h);
+    for label in ["Library", "Machine library", "Kind", "Spindle", "Axes", "Coolant", "Source"] {
+        let all: Vec<egui::Rect> = h
+            .query_all_by_label(label)
+            .map(|n| n.rect())
+            .filter(|r| r.center().y >= pane.top() && r.center().y <= pane.bottom())
+            .collect();
+        assert_eq!(all.len(), 1, "{why}: {label:?} drawn once: {all:?}");
+        let r = all[0];
+        assert!(r.left() >= pane.left() - 0.5, "{why}: {label:?} starts left of the pane: {r:?} vs {pane:?}");
+        assert!(r.right() <= pane.right() + 0.5, "{why}: {label:?} ends right of the pane: {r:?} vs {pane:?}");
+    }
+}
+
+#[test]
+fn a_long_library_label_keeps_the_machine_page_rows_inside_the_pane() {
+    let file = "a-user-machine-with-a-very-long-file-name-for-the-library-row.mch";
+    let dir = user_dir("long_label", &[(file, &mill("LONG NAME MILL"))]);
+    let mut h = machine_page_on(&dir);
+    assert_rows_in_pane(&h, "built-in machine");
+    let long = entry(&dir, file);
+    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(long.source.clone()));
+    h.run_steps(4);
+    assert_eq!(camcraft_app::machine::of(&h.state().state.world).0, long.source.mount_path(), "the long machine is mounted");
+    assert_rows_in_pane(&h, "long library label");
+    // The combo keeps the full label as its value (the pick helpers read it).
+    let full = library_label(&long);
+    let combo = h.get_by_label("Machine library");
+    assert_eq!(combo.value().as_deref(), Some(full.as_str()), "the combo value is the full label");
+    let _ = std::fs::remove_dir_all(&dir);
+}

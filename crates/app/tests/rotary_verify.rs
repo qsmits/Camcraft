@@ -353,11 +353,11 @@ fn a_rough_over_an_oversized_bar_peels_from_the_stock_radius() {
     // d20 bar 7,648 -> 7,578. The air-lap law above is unchanged (#3774).
     // #4620: the ladder now keeps the radial stock allowance. The r6.2
     // matching bar lies inside the r6 wall's leave band, so the rough
-    // peels fewer passes: 2,110 -> 1,606 moves. The d20 bar is 7,171.
+    // peels fewer passes: 2,110 -> 1,606. #4975 (#5004): no level over the skin: 1,031; d20 6,499.
     let snug = cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves.len();
     let big = c.path.moves.len();
     eprintln!("ROTARY OFFSET | d20 bar {big} moves | d12.4 bar {snug} moves");
-    assert_eq!(snug, 1606, "the matching bar has no air level - its ladder must not move");
+    assert_eq!(snug, 1031,"the matching bar has no air level - its ladder must not move");
     assert!(big < 9000, "air levels still clear both laps: {big} moves (11,967 when they did)");
 }
 

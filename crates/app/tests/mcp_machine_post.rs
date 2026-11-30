@@ -75,6 +75,18 @@ fn mounting_the_770mx_offers_pathpilot_and_the_agent_takes_it_as_one_undo_step()
 }
 
 #[test]
+fn the_document_can_take_the_machine_post_offer_without_a_setup() {
+    let mut c = Client::new();
+    let mounted = c.ok("load_machine", json!({ "builtin": "Tormach 770MX + microARC 4" }));
+    let offer = &mounted["post_offer"];
+    assert_eq!(offer["post"], json!("Tormach PathPilot"), "{mounted}");
+    let selected = c.ok("select_post", json!({ "post": offer["post"] }));
+    assert_eq!(selected["previous"], json!("Fanuc (built-in)"), "{selected}");
+    assert_eq!(selected["post"], json!("Tormach PathPilot (built-in)"), "{selected}");
+    assert!(offer["hint"].as_str().is_some_and(|hint| hint.contains("select_post")), "{offer}");
+}
+
+#[test]
 fn the_offer_follows_the_setup_the_machine_went_to_not_the_active_one() {
     let mut c = Client::new();
     c.ok("add_setup", json!({}));

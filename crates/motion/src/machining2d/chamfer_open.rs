@@ -9,6 +9,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
 use super::chamfer::ChamferParams;
+use super::chamfer_body::{BodyLevels, ChamferBody};
 use super::chamfer_side::boundary_inside;
 use super::contour::air_side;
 use super::contour_run_side::{LIFT, SectionAt, Words, material_side, offset_run_side, simple};
@@ -27,10 +28,32 @@ const CHAMFER_WORDS: Words = Words {
 /// selected endpoint through the blend distance. The exit cap feeds back
 /// from the exit endpoint. Rapid moves in air join the cap feeds and the
 /// offset band; no lateral Feed changes Z between the two cone planes.
+/// This door states the law on the face alone: it knows no tool body.
 pub fn chamfer_open_runs(
     runs: &[Vec<Point2>],
     p: &ChamferParams,
     section: &SectionAt<'_>,
+) -> Result<Toolpath, GenError> {
+    open_runs(runs, p, section, None)
+}
+
+/// [`chamfer_open_runs`] with the tool's body known (#4735): a ride whose
+/// tool overlaps the model above the chamfer's top plane - a run that
+/// ends at a wall - is refused by name.
+pub fn chamfer_open_runs_with_body(
+    runs: &[Vec<Point2>],
+    p: &ChamferParams,
+    section: &SectionAt<'_>,
+    body: &ChamferBody,
+) -> Result<Toolpath, GenError> {
+    open_runs(runs, p, section, Some(body))
+}
+
+fn open_runs(
+    runs: &[Vec<Point2>],
+    p: &ChamferParams,
+    section: &SectionAt<'_>,
+    body: Option<&ChamferBody>,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     if runs.is_empty() {
@@ -47,6 +70,7 @@ pub fn chamfer_open_runs(
     let corner_z = p.corner_z();
     let depth = p.break_depth();
     let probe = LIFT.min(depth * 0.25);
+    let body = body.map(|b| BodyLevels::read(b, p, section)).transpose()?;
     let mut passes: Vec<Vec<Point2>> = Vec::with_capacity(runs.len());
     let mut offset_rides: Vec<Vec<Point3>> = Vec::with_capacity(runs.len());
     let mut breaks: Vec<EdgeBreak> = Vec::with_capacity(runs.len());
@@ -159,8 +183,17 @@ pub fn chamfer_open_runs(
                     ));
                 }
             }
-            offset_rides.extend(offset_rides_for(&original, &pass, p)?);
+            let rides = offset_rides_for(&original, &pass, p)?;
+            if let Some(body) = &body {
+                for ride in &rides {
+                    body.clear_ride(ride)?;
+                }
+            }
+            offset_rides.extend(rides);
         } else {
+            if let Some(body) = &body {
+                body.clear(&ride, z)?;
+            }
             passes.push(ride);
         }
         breaks.push(EdgeBreak {

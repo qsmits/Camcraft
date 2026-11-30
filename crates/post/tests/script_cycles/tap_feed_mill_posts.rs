@@ -17,15 +17,19 @@ struct Post {
     cycle: &'static str,
     /// A Fanuc-family control writes a whole-number F with its point (#1836).
     point: bool,
+    /// The Mazak `tapMode` option (#4569), when the post needs one.
+    tap_mode: Option<&'static str>,
 }
 
-const FANUC: Post = Post { stem: "fanuc", machine: "3axis-vmc", cycle: "TAP", point: true };
-const DOOSAN: Post = Post { stem: "doosan-dnm", machine: "doosan-dnm-3axis", cycle: "TAP", point: true };
-const MAZAK: Post = Post { stem: "mazak", machine: "3axis-vmc", cycle: "TAP", point: true };
-const SINUMERIK: Post = Post { stem: "sinumerik", machine: "3axis-vmc", cycle: "TAP", point: false };
-const TORMACH: Post = Post { stem: "tormach", machine: "tormach-1100mx", cycle: "TAP", point: false };
+const FANUC: Post = Post { stem: "fanuc", machine: "3axis-vmc", cycle: "TAP", point: true, tap_mode: None };
+const DOOSAN: Post = Post { stem: "doosan-dnm", machine: "doosan-dnm-3axis", cycle: "TAP", point: true, tap_mode: None };
+const MAZAK: Post = Post { stem: "mazak", machine: "3axis-vmc", cycle: "TAP", point: true, tap_mode: Some("asynchronous") };
+const MAZAK_SYNC: Post = Post { tap_mode: Some("synchronous"), ..MAZAK };
+const MAZAK_UNSTATED: Post = Post { tap_mode: None, ..MAZAK };
+const SINUMERIK: Post = Post { stem: "sinumerik", machine: "3axis-vmc", cycle: "TAP", point: false, tap_mode: None };
+const TORMACH: Post = Post { stem: "tormach", machine: "tormach-1100mx", cycle: "TAP", point: false, tap_mode: None };
 // LinuxCNC posts a rigid tap as G33.1; its G84 is the floating-holder tap.
-const LINUXCNC: Post = Post { stem: "linuxcnc", machine: "linuxcnc-3axis", cycle: "FLOATINGTAP", point: false };
+const LINUXCNC: Post = Post { stem: "linuxcnc", machine: "linuxcnc-3axis", cycle: "FLOATINGTAP", point: false, tap_mode: None };
 
 struct Posted {
     program: String,
@@ -49,7 +53,10 @@ fn post_tap(post: &Post, feed_um: u64, rpm: &str, units: &str) -> Result<Posted,
          Rapid X 0 Y 0 Z 2000\nENDSECTION\n"
     );
     // The LinuxCNC machine file states no safe Z; its G28 retract keeps the test on the tap.
-    let options = json!({ "Units": units, "retractMode": "g28" });
+    let mut options = json!({ "Units": units, "retractMode": "g28" });
+    if let Some(mode) = post.tap_mode {
+        options["tapMode"] = json!(mode);
+    }
     let out = engine::run_with(&cps, &machine, &stream, &options)
         .map_err(|e| e.to_string())?;
     Ok(Posted {
@@ -118,6 +125,54 @@ fn doosan_dnm_g84_keeps_exact_tap_feed() {
 #[test]
 fn mazak_g84_keeps_exact_tap_feed() {
     check_post(&MAZAK);
+}
+
+/// #4569: a G84 block without H lets a control parameter select if F is
+/// the feed per minute or the thread pitch. With no stated mode the tap
+/// is refused by name, and no G84 block is written.
+#[test]
+fn mazak_refuses_tapping_when_the_control_mode_is_unknown() {
+    for mode in [None, Some("unstated")] {
+        let post = Post { tap_mode: mode, ..MAZAK_UNSTATED };
+        for units in ["mm", "inch"] {
+            // A 1 mm pitch at 600 rpm: the stream supplies 600 mm/min.
+            let said = match post_tap(&post, 600_000, "600", units) {
+                Err(error) => error,
+                Ok(out) => {
+                    assert!(g84_feed(&out.program).is_none(), "{mode:?} {units}: G84 without a mode:\n{}", out.program);
+                    out.warnings.join("; ")
+                }
+            };
+            assert!(said.contains("Mazak G84 tapping mode is not established"), "{mode:?} {units}: {said}");
+            assert!(said.contains("TapPrecision") && said.contains("tapMode"), "{mode:?} {units}: {said}");
+        }
+    }
+}
+
+/// #4569: the synchronous mode reads F as the thread pitch F / S.
+#[test]
+fn mazak_synchronous_tap_writes_the_pitch() {
+    let post = &MAZAK_SYNC;
+    assert_feed(post, 600_000, "600", "mm", "F1.");
+    assert_feed(post, 34_500, "115", "mm", "F0.3");
+    assert_feed(post, 133_200, "333", "mm", "F0.4");
+    assert_feed(post, 34_500, "115", "inch", "F0.011811");
+    // 0.010003 mm cannot be written at four decimals within 0.01 percent.
+    assert_tap_refused(post, 10_003, "1000", "mm");
+}
+
+#[test]
+fn mazak_still_posts_drilling_without_a_tapping_mode() {
+    let drill = Post { cycle: "DRILL", ..MAZAK_UNSTATED };
+    let out = post_tap(&drill, 600_000, "600", "mm").expect("ordinary drilling posts");
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    assert!(
+        out.program
+            .lines()
+            .any(|line| line.split_whitespace().any(|w| w == "G81") && line.split_whitespace().any(|w| w == "F600.")),
+        "{}",
+        out.program
+    );
 }
 
 #[test]

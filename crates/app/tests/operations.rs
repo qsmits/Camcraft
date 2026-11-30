@@ -14,6 +14,8 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/rotary_contact.rs"]
+mod rotary_contact;
 
 use flecs_ecs::prelude::World;
 
@@ -5978,8 +5980,7 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
     // bar is planned in two halves, the laid frame (A) and that frame
     // turned half a turn about the axis (B); each half's ladder never
     // sinks below its Bottom in its OWN frame, and its last line IS
-    // the Bottom. B's tips are also held to the Bottom where they touch
-    // the bar: a posed tip on the wall is the contact. The links are
+    // the Bottom. B reads the model contact nearest the ball centre. Links are
     // not the raster (M13.8): a pass retracts along ITS radius onto the
     // 25 mm clearance cylinder, in air - those retract ends are judged
     // by the verdict above, not by the Bottom law.
@@ -5995,14 +5996,10 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge))
         .filter(|m| !on_clearance(m))
         .collect();
-    // The Bottom bound of both halves: every feed and plunge touches the
-    // bar at or over the Bottom in world z (a posed tip on the bar is
-    // where the ball touches; tolerance 0.1). It reads half A's cuts
-    // under the axis plane that the two-half filter keeps as well as
-    // half B's. A per-half reading in each half's own frame cannot fail
-    // here (over the axis plane `low` >= -3, under it B's `-cz - 3` >
-    // -3), so it is not asserted; this bound, the counts and the sector
-    // check below are the bounds.
+    // Check both halves in world z, including A's cuts under the axis plane.
+    // Use the model contact, the half counts and the sector check below.
+    // #4984: check the model contact, not the posed tip or a facet-sag proxy.
+    let mesh = laid_mesh();
     let (mut over, mut under) = (0usize, 0usize);
     for m in &cuts {
         if center(m).1 >= 0.0 {
@@ -6010,7 +6007,10 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         } else {
             under += 1;
         }
-        assert!(m.to.z >= -4.0 - 0.1 - 1e-9, "a cut touches under the Bottom: {m:?}");
+        let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
+        let ball = camcraft_app::geometry::Point3::new(m.to.x + 3.0 * a[0], m.to.y + 3.0 * a[1], m.to.z + 3.0 * a[2]);
+        let touch = rotary_contact::nearest_point(&mesh, ball);
+        assert!(touch.z >= -4.1, "a cut touches under the Bottom: {touch:?}, {m:?}");
     }
     assert!(over > 20 && under > 20, "both halves cut: {over} over the axis plane, {under} under it");
     // #2970: the passes go all the way round - every 30-degree sector
@@ -6251,9 +6251,9 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
     // stepdown (the helper's) skips the window and the staircase law
     // - reading each column's stock off its own surface, the same one
     // pocket3d runs on block work - honestly leaves the whole step to
-    // the finishing kind. 0.5 lands the leave-aware levels at
-    // 6.7/6.2/5.7; the 5.2 plane reads islands at 4.7 and cuts
-    // nothing. The ladder's top and bottom carry the radial leave.
+    // the finishing kind. 0.5 lands the levels at 6.2/5.7 (#4975: no
+    // level over the r6.2 stock skin); the 5.2 plane reads islands at
+    // 4.7 and cuts nothing. The ladder's bottom carries the leave.
     let mut params = rotary_offset_params(14.0, -14.0);
     if let OpParams::RotaryOffset { stepdown, .. } = &mut params {
         *stepdown = 0.5;
@@ -6298,13 +6298,13 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
     assert!(c.warnings.is_empty(), "the wrap ladder on its bar verifies silent: {:?}", c.warnings);
     let t = c.path;
     radial_pose_law("RO1", &t, 2);
-    // The ladder really DESCENDED: the skim ring's TIP stands on the
-    // 6.0 skin plus the 0.5 leave (its ball center one radius out - the
-    // M13 pivot law), the 6.2 level peels the neck column's band one
-    // infeed under it, and the floor ring rides at tip rho 5.7. The
-    // 5.2 plane reads islands at 4.7, so it cuts nothing. The lowest
-    // tip keeps 0.7 mm over the 5.0 neck: never less than the leave.
-    // One plane's spread is not a rough.
+    // The ladder really DESCENDED: the top ring's TIP stands on the
+    // r6.2 stock skin (its ball center one radius out - the M13 pivot
+    // law; #4975 dropped the 6.7 ring over the skin, #5004), and the
+    // floor ring rides at tip rho 5.7, one infeed under it. The 5.2
+    // plane reads islands at 4.7, so it cuts nothing. The lowest tip
+    // keeps 0.7 mm over the 5.0 neck: never less than the leave.
+    // One plane's spread is not a rough: two levels, one infeed apart.
     let (lo, hi) = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).fold(
         (f64::MAX, 0.0f64),
         |(lo, hi), m| {
@@ -6313,13 +6313,13 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
         },
     );
     let tol = 0.1; // the operation's tolerance
-    assert!(hi > 6.5, "no ring at the skin plus leave (max rho {hi})");
+    assert!(hi > 6.0 && hi <= 6.2 + 1e-6, "no ring at the stock skin, or one over it (max rho {hi})");
     assert!(
         lo >= 5.5 - tol && lo < 6.0,
         "the ladder lost the radial leave below the skin: {lo}..{hi}"
     );
     assert!(
-        hi - lo > 0.5,
+        hi - lo > 0.5 - 1e-6,
         "one plane of cut is not a ladder: {lo}..{hi}"
     );
 }

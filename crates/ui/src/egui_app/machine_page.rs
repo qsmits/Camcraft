@@ -124,7 +124,13 @@ fn library_row(ui: &mut Ui, state: &mut State, path: &str) {
                 posting::rescan();
                 reread = true;
             }
-            let cb = egui::ComboBox::from_id_salt("machine_library").selected_text(text).show_ui(ui, |ui| {
+            // #5000: the combo takes the width that is left in the cell and
+            // truncates a longer label (full text on hover). Without the
+            // cap, a long label grows the row to the left, out of the pane,
+            // and each row under it follows.
+            let cell = ui.available_width().max(0.0);
+            let combo = egui::ComboBox::from_id_salt("machine_library").width(cell).truncate();
+            let cb = combo.selected_text(text.clone()).show_ui(ui, |ui| {
                 for (i, group) in [&mine, &shipped].into_iter().enumerate() {
                     if i == 1 && !mine.is_empty() && !shipped.is_empty() {
                         ui.separator();
@@ -142,7 +148,7 @@ fn library_row(ui: &mut Ui, state: &mut State, path: &str) {
             // the app shows up without a remount. Keep (never overwrite)
             // the `true` the Refresh button just set.
             reread |= cb.response.clicked();
-            super::fields::named(cb.response, "Machine library");
+            super::fields::named(cb.response.on_hover_text(text), "Machine library");
         });
         ui.end_row();
     });

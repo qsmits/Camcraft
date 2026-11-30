@@ -701,8 +701,10 @@ fn post_script_body_with(
     let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
         .map_err(|e| format!("post engine: {e}"))?;
     if !out.warnings.is_empty() {
+        let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
+            .unwrap_or_default();
         return Err(format!(
-            "post blocked - {} warning(s): {}",
+            "post blocked - {} warning(s): {}{hint}",
             out.warnings.len(),
             out.warnings.join("; ")
         ));

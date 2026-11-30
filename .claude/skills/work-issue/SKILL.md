@@ -77,9 +77,9 @@ reads. This keeps the worker's context for the change.
   query. Ask instead: SendMessage to your scout with one precise question
   ("who calls `X`", "which tests cover `Y`", "where is the refusal text
   for Z"). Give your worktree path, so that the scout reads your tree.
-- If no scout answers, or the brief names none, start one `context-scout`
-  agent for the question. If that fails too, do the search yourself and
-  say so in your report. Do not stop the issue for it.
+- AGENTS.md **Heavy reads go through a scout** has the rule. If no scout
+  answers, or the brief names none, start one `context-scout` agent for the
+  question. If that is not possible, report to your caller. Do not search.
 - A pack can be wrong or stale. If the code does not agree with it, the
   code is correct: tell the scout, and say it in your report.
 
@@ -151,6 +151,6 @@ something under the safety floor that your label didn't account for):
   claim. A coordinator never pushes in place of a worker that still owns it.
 - Remove the worktree and its target dir.
 - Report to the caller: PR number, tests, anything not exercised, and
-  each search that you did yourself in place of a scout (section 1a).
+  each question that no scout answered (section 1a).
   Never mark the PR ready, merge it, or review it yourself - the
   coordinator (or the main session, when there is no coordinator) decides.

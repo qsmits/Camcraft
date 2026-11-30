@@ -2903,7 +2903,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             Err(e) => Err(e),
                         };
                         let section_at = |z: f64| cut(&m_gen.facets, &m_gen.bodies, z);
-                        let mut next = machining2d::chamfer_open_runs(&runs, &cp, &section_at)
+                        // #4735: the tool's body above the top plane must
+                        // clear the model - a run into a wall is refused.
+                        let body = machining2d::ChamferBody::over(&m_gen.facets, cp.top_z, tool.diameter * 0.5);
+                        let mut next = machining2d::chamfer_open_runs_with_body(&runs, &cp, &section_at, &body)
                             .map_err(|e| e.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut next.notes);
                         let breaks = std::mem::take(&mut next.breaks);

@@ -11,11 +11,13 @@ use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_library::{export_tool_library, parse_tool_library};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
+use std::collections::BTreeMap;
 
 const POSTS: &[&str] = &[
     "Mazak", "Fanuc", "Haas", "Siemens 840D", "Heidenhain", "Tormach PathPilot", "Doosan DNM",
@@ -161,7 +163,11 @@ fn right_hand_tap_still_posts_on_every_tapping_post() {
     for post in POSTS {
         history.execute(&world, SelectPost::new(&world, PostRef::Named((*post).into())).expect("select post"));
         let path = output("right");
-        let posted = posting::post_setup(&world, &path).unwrap_or_else(|e| panic!("{post}: {e}"));
+        // #4569: Mazak refuses G84 until the control's tapping mode is stated.
+        let mode = BTreeMap::from([("tapMode".to_string(), OptionValue::Str("asynchronous".into()))]);
+        let extra = (*post == "Mazak").then_some(&mode);
+        let posted = posting::post_setup_with_script_options(&world, &path, extra)
+            .unwrap_or_else(|e| panic!("{post}: {e}"));
         assert!(!posted.program.is_empty(), "{post}");
         assert!(path.exists(), "{post} writes NC");
         let _ = std::fs::remove_file(path);

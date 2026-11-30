@@ -24,7 +24,9 @@ fn read(rel: &str) -> String {
 fn post(stream: &str) -> engine::PostOutput {
     let mch: serde_json::Value =
         serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
-    engine::run(&read("assets/posts/mazak.cps"), &mch, stream).expect("mazak posts")
+    // #4569: the tap section needs a stated G84 tapping mode.
+    let options = serde_json::json!({ "tapMode": "asynchronous" });
+    engine::run_with(&read("assets/posts/mazak.cps"), &mch, stream, &options).expect("mazak posts")
 }
 
 const HEAD: &str = "; HSMW-CNC v1

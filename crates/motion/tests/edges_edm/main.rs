@@ -4,6 +4,7 @@
 
 mod chamfer_circular;
 mod chamfer_minimum_radius;
+mod chamfer_open_body;
 mod chamfer_open_refusals;
 mod sinker_outline;
 mod v_carve;

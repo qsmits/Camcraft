@@ -106,6 +106,7 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
         super::trunnion_refusals(&v, &axes)
             .into_iter()
             .chain(super::work_length_refusals(&axes))
+            .chain(super::urdf_text_refusals(text, &v))
             .map(|(key, rule)| Refusal::new(key, rule)),
     );
     for head in head_parts(&v) {

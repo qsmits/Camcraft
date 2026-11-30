@@ -51,6 +51,9 @@ mod laser_profile;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;
+// #3638: the optional `kinematics.default.urdf` block.
+#[path = "machine/urdf_block.rs"]
+mod urdf_block;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;

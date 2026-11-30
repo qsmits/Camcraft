@@ -44,7 +44,8 @@ and report them together.
 - You do not write code, tests or docs. A worker does.
 - You do not read, search or list source files, and you do not query the
   knowledge graph. A `context-scout` does, and gives you a context pack.
-  You read `gh` output, `git log` / `git status` lines and agent reports.
+  You read short `gh` output, short `git log` / `git status` lines and agent
+  reports. AGENTS.md **Heavy reads go through a scout** applies to you.
 - You do not review PRs. A second session does, when its setup gives it
   reviews. Else a read-only review agent does.
 - You do not talk to the user. The main session does.

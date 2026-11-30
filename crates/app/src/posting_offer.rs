@@ -69,3 +69,28 @@ pub fn post_offer_for(world: &World, declared: Option<&str>) -> Option<PostOffer
     let serves_mount = post_name(&offer).is_some_and(|n| post_serves(n, kind));
     serves_mount.then_some(PostOffer { post: offer, why: OfferWhy::Kind(serves) })
 }
+
+/// Explain a missing rotary letter from the default post of a setup-free document (#4422).
+pub(super) fn document_rotary_hint(
+    world: &World,
+    post: Option<&PostRef>,
+    setup: Option<&str>,
+    warnings: &[String],
+) -> Option<String> {
+    let post = post?;
+    if post != &PostRef::Builtin
+        || setup.is_some_and(|name| !name.is_empty())
+        || !warnings.iter().any(|warning| warning.starts_with("tilted move commands "))
+    {
+        return None;
+    }
+    let PostOffer { post: PostRef::Named(offered), why: OfferWhy::Machine } =
+        post_offer_for(world, None)?
+    else {
+        return None;
+    };
+    let selected = post_name(post)?;
+    Some(format!(
+        ". This document uses the default {selected} post. The machine names {offered}. You can select it as the document post."
+    ))
+}

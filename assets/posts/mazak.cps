@@ -57,6 +57,21 @@ declaredOptions = {
     default: "G28",
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  // #4569: a G84 block without H leaves the tapping mode to a control
+  // parameter, and the mode decides what F means. The post cannot read
+  // that parameter, so the user states it, or every G84 is refused.
+  tapMode: {
+    type: "enum",
+    title: "G84 tapping mode",
+    group: "Cycles & arcs",
+    description: "The tapping mode that the control parameter selects for a G84 block without H. Not stated: G84 is refused",
+    choices: [
+      { id: "unstated", title: "Not stated (G84 refused)" },
+      { id: "asynchronous", title: "Asynchronous (F = feed per minute)" },
+      { id: "synchronous", title: "Synchronous (F = thread pitch)" },
+    ],
+    default: "unstated",
+  },
 };
 millSpindleReverse = true; // reads PARAM MillSpindle (#988, #1411): M4 for a left-hand-cut mill; the engine refuses a reverse mill spindle for a post without it
 
@@ -152,6 +167,38 @@ function tapPitchHolds(feed) {
   }
   return true;
 }
+// #4569: a G84 block without H leaves the tapping mode to a control
+// parameter. Asynchronous tapping reads F as the feed per minute; the
+// synchronous mode reads F as the thread pitch. The program states the
+// mode by the tapMode option, or the tap is refused by name.
+function tapMode() {
+  var m = optStr("tapMode", "unstated");
+  return m === "asynchronous" || m === "synchronous" ? m : "";
+}
+// The thread pitch F / S of a synchronous tap: mm at four decimals, or
+// inch at six, with its point.
+function tapPitch(feed) {
+  var mm = sRpm > 0 ? feed / sRpm : 0;
+  return pt(trimNum(Number(inch ? mm / 25.4 : mm).toFixed(inch ? 6 : 4)));
+}
+function tapPitchFits(feed) {
+  var want = sRpm > 0 ? feed / sRpm : 0;
+  var got = Number(tapPitch(feed)) * (inch ? 25.4 : 1);
+  if (!(want > 0 && got > 0 && Math.abs(got - want) / want <= 1e-4)) {
+    msg("canned cycle G84 (tap)" + (coolantOp ? " in operation " + coolantOp : "") + " pitch " + want + " mm posts as F" +
+      tapPitch(feed) + " - refused: the written pitch differs by more than 0.01 percent");
+    return false;
+  }
+  return true;
+}
+function tapModeKnown() {
+  if (tapMode()) return true;
+  msg("canned cycle G84 (tap)" + (coolantOp ? " in operation " + coolantOp : "") +
+    " - refused: the Mazak G84 tapping mode is not established. Without H, a control parameter selects" +
+    " if F is the feed per minute or the thread pitch; set the post option tapMode to the mode of the control");
+  return false;
+}
+function tapWord(feed) { return "F" + (tapMode() === "synchronous" ? tapPitch(feed) : tapFeed(feed)); }
 var seqNum = 0;
 var seqNextForce = false;
 var usedBlockNumbers = {};
@@ -992,7 +1039,8 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
-  if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  if (g === "G84" && !tapModeKnown()) return;
+  if (g === "G84" && !(tapMode() === "synchronous" ? tapPitchFits(Number(p.FeedRate)) : tapPitchHolds(Number(p.FeedRate)))) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
@@ -1010,7 +1058,7 @@ function onCycle() {
       words.push(w("Q", p.Q));
     }
     if (ms > 0 && g !== "G73" && g !== "G84") words.push("P" + ms);
-    words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+    words.push(g === "G84" ? tapWord(Number(p.FeedRate)) : fw(p.FeedRate));
     block(words);
     cycleSig = sig;
   }

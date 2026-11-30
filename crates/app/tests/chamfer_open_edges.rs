@@ -4,10 +4,14 @@
 //! stock verification.
 //!
 //! Gate map (#2988): covers app::operation (selection, generate, stitch),
-//! app::posting, motion::machining2d (chamfer), sim::stock_sim (edge_break,
-//! wall_anchor).
+//! app::posting, motion::machining2d (chamfer, chamfer_open, chamfer_body),
+//! sim::stock_sim (edge_break, wall_anchor).
 
 mod area_support;
+mod common;
+// #4735: an open run that ends at a wall is refused by name.
+#[path = "chamfer_open_edges/wall.rs"]
+mod wall;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

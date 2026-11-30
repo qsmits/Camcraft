@@ -85,13 +85,33 @@ file in `.claude/agents/`.
 - **Scouts read, workers write.** The coordinator and the workers do not
   explore the repository. A scout gives them a context pack with exact
   paths and line ranges. A worker reads only those ranges and the lines
-  that it changes. The `work-issue` skill has the fallback for when no
-  scout answers.
+  that it changes.
+- **Heavy reads go through a scout** (#5030). Token-heavy context ingestion
+  always goes through a context scout. This applies to each role, the main
+  session and a second session included.
+  - Token-heavy is:
+    - a search across files, or a directory listing;
+    - a knowledge graph query;
+    - a file read beyond the lines that the role changes or reviews;
+    - a long issue or PR thread, or a long `gh` listing;
+    - a long diff, a log or a transcript.
+  - Not covered:
+    - a short status command;
+    - a worker's read of the ranges of its pack and of the lines that it
+      changes;
+    - a reviewer's own read of the diff and the code that it judges
+      (independent review). It uses a scout to find things around them;
+    - a gate-runner's read of the output of its own gate;
+    - the claim, the owner records and the exact head that a role must check
+      itself (ownership guard).
+  - If no scout answers, the role starts one. If that is not possible, it
+    reports to its caller and does not search.
 - **Scouts do not count as builds.** They never build, test or write to
   GitHub. The limit on local builds applies to workers, gates and reviews.
-- **The coordinator writes no code and reads no source.** It reads `gh`
-  output and agent reports. A maintainer decision goes to the main session
-  as an `ASK:` line, and the coordinator continues with other work.
+- **The coordinator writes no code and reads no source.** It reads short
+  `gh` and `git` status output and agent reports. A maintainer decision goes
+  to the main session as an `ASK:` line, and the coordinator continues with
+  other work.
 - **Reviews and gates do not change.** The review tier, the gate-runner
   and the graph-updater stay as they are.
 
@@ -406,6 +426,15 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   - A `feat` or breaking PR merges at the minor/major cut.
   - Nothing merges while a cut is between its step 1 and its tag.
   - The review is always by an agent that did not write the change.
+  - **Merge queue.** With the queue ("Review slots"), one merger for each base
+    branch holds the merge lease. It enters the PRs in the order of `cargo
+    xtask merge-plan` and merges only the entry that `next` selects. It runs
+    the merge `check` immediately before each merge. A changed head voids the
+    entry: enter the new head when its review counts. While an issue `main is
+    red` is open, only a fix of it merges to `main`. An entry is not an
+    approval. Each rule of this section stays, and a merge that waits for the
+    maintainer stays his. If the broker or its GitHub reader fails, merge as
+    without the queue, and keep the red-main hold.
 - **When a PR merges**, remove `in-review` from its issue. GitHub closes the
   issue from `Fixes #N`. A sub-PR of a side branch is the exception
   (**Side branch**).
@@ -510,8 +539,18 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
     a collaborator's session through `/merge-ready`. Cuts and tags stay with
     the maintainer.
   - Our own issue PRs are reviewed here too when they are ready.
-  - Never two PR reviews at once: one PR for each `/review-prs` run. The
-    lock `.claude/pr-review.lock` guards this (`review-prs` skill).
+  - **Review slots.** The queue is available when `coor --help` lists `queue`
+    and `coor queue review list` answers for the channel (`coor` skill,
+    "Review and merge queues").
+    - With the queue, reviews can run at the same time: one for each review
+      slot, bound to one PR and its full head. The default limits are two for
+      the channel and one for each host. Only a broker admin changes them. A
+      reviewer checks its slot immediately before it posts. Without a live
+      slot, it does not post.
+    - Without the queue, never two PR reviews at once: one PR for each
+      `/review-prs` run. The lock `.claude/pr-review.lock` guards this
+      (`review-prs` skill), with the `coor` lease `review` where `coor` runs.
+    - The limit on local builds applies in the two cases.
 - **Review labels**, one colour for each state:
 
   | Label | Colour | Means |
