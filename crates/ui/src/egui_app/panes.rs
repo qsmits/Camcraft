@@ -46,7 +46,7 @@ pub use status_bar::status;
 pub(super) use cmd::Cmd;
 pub(super) use ribbon_layout::Cell;
 #[cfg(test)]
-pub(super) use cmd::{label_of, ribbon_plan, text_of, tip_of};
+pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
 #[cfg(test)]

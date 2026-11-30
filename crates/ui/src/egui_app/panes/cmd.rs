@@ -170,6 +170,19 @@ fn ribbon_geometry(
 }
 
 
+/// #4498: the AccessKit name of the Generate cell and menu row. The
+/// operation page has its own "Generate" button, so the shell's command
+/// names its subject; the name still starts with the visible word.
+pub(in crate::egui_app) const GENERATE_NAME: &str = "Generate selected operation";
+
+/// The AccessKit name of a command where it differs from its label.
+pub(in crate::egui_app) fn access_name(c: Cmd) -> Option<&'static str> {
+    match c {
+        Cmd::Run => Some(GENERATE_NAME),
+        _ => None,
+    }
+}
+
 /// A command's one label (#4484): the table's, or the registry's for the
 /// Create cells and the section doors.
 pub(in crate::egui_app) fn label_of(c: Cmd) -> &'static str {

@@ -14,7 +14,7 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
     h.run();
     let expected_cells = [
         "New", "Model", "Open", "Save", "Save As", "Post", "Setups", "Stock", "Origin", "Tools",
-        "2D", "3D", "Drill", "Multi", "Undo", "Redo", "Generate", "Delete", "Frame", "Paths",
+        "2D", "3D", "Drill", "Multi", "Undo", "Redo", panes::GENERATE_NAME, "Delete", "Frame", "Paths",
         "Simulate", "Deviate", "Panels", "Theme",
     ];
     for label in expected_cells {

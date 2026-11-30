@@ -223,14 +223,19 @@ fn file_and_edit_menus_list_their_groups_in_order() {
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
     let mut h = shell_harness();
     h.run();
-    assert_eq!(h.query_all_by_role_and_label(Role::Button, "Generate").count(), 1, "the ribbon cell");
+    assert_eq!(panes::text_of(Cmd::Run, &h.state().state), "Generate", "the ribbon's word");
+    assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
     assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
     open_menu(&mut h, "File");
     for row in ["Open\u{2026}", "Save As\u{2026}", "Import model\u{2026}", "Post\u{2026}", "Settings\u{2026}", "Quit"] {
         assert!(h.query_by_role_and_label(Role::Button, row).is_some(), "File menu row {row:?}");
     }
     open_menu(&mut h, "Operation");
-    assert_eq!(h.query_all_by_role_and_label(Role::Button, "Generate").count(), 2, "the ribbon cell and the menu row");
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(),
+        2,
+        "the ribbon cell and the menu row"
+    );
 }
 
 /// #1953: the menu bar's coarse layout. The six menus sit in one row at

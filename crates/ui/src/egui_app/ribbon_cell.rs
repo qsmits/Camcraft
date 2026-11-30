@@ -26,6 +26,10 @@ pub(super) fn cell_box(rect: Rect, label_bottom: f32, pal: &Tokens) -> Rect {
     Rect::from_min_max(rect.min, Pos2::new(rect.right(), bottom))
 }
 
+/// The room a cell label may take past its cell: the ribbon's gap between
+/// two cells (`ribbon_layout::GAP`), half on each side.
+const CAPTION_BLEED: f32 = 4.0;
+
 /// One painted ribbon cell: the bundled glyph centred over a short
 /// caption, a fill by state, dimmed ink when disabled (a disabled cell
 /// stays hoverable and greys, it never vanishes). The label row sits at
@@ -48,7 +52,10 @@ pub fn cell(
     // so a short word reads whole at the narrow 1280 px cell (#948); only a
     // label that still does not fit at the floor truncates with an
     // ellipsis. Its ink is the placeholder: the fill decides it below.
-    let max_w = (rect.width() - 2.0).max(0.0);
+    // #4498: a centred label may use half the gap to each neighbour
+    // (CAPTION_BLEED in all), so two neighbours' labels can touch but never
+    // overlap; "Generate" then reads whole at the 1280 px floor.
+    let max_w = (rect.width() - 2.0 + CAPTION_BLEED).max(0.0);
     let start_px = clamp::range(pal.font_label, clamp::FONT);
     let min_px = clamp::range(pal.font_label_min, clamp::FONT).min(start_px);
     let galley = fit_label(ui, label, start_px, min_px, max_w, Color32::PLACEHOLDER);

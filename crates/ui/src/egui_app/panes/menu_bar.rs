@@ -105,7 +105,8 @@ fn item_as(ui: &mut Ui, state: &mut State, c: Cmd, menu_text: Option<&str>) {
         .on_hover_text(&hover)
         .on_disabled_hover_text(&hover);
     // The row's name is its label alone; the shortcut hint is the tip's.
-    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(text));
+    let name = super::cmd::access_name(c).map_or(text, str::to_owned);
+    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(name));
     if resp.clicked() {
         run_direct(c, state);
     }
