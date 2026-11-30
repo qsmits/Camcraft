@@ -130,12 +130,16 @@ fn plain_unit_feed_and_count_fields_wait_for_numeric_commit() {
         let mut h = Harness::builder()
             .with_size(Vec2::new(300.0, 100.0))
             .build_ui_state(
-                move |ui, values: &mut (f64, i32)| match kind {
-                    "plain" => super::super::fields::num_plain(ui, &mut values.0),
-                    "unit" => super::super::fields::num_unit(ui, &mut values.0, "°"),
-                    "feed" => super::super::fields::num_feed(ui, Unit::Millimeters, &mut values.0),
-                    "count" => super::super::fields::int_range_row(ui, &mut values.1, 1..=9),
-                    _ => unreachable!(),
+                // egui_kittest 0.37 checks names: the row label names the field.
+                move |ui, values: &mut (f64, i32)| {
+                    let label = ui.label("Value").id;
+                    crate::egui_app::layout::named_by(ui, label, |ui| match kind {
+                        "plain" => super::super::fields::num_plain(ui, &mut values.0),
+                        "unit" => super::super::fields::num_unit(ui, &mut values.0, "°"),
+                        "feed" => super::super::fields::num_feed(ui, Unit::Millimeters, &mut values.0),
+                        "count" => super::super::fields::int_range_row(ui, &mut values.1, 1..=9),
+                        _ => unreachable!(),
+                    })
                 },
                 (3.0, 3),
             );
@@ -210,7 +214,9 @@ fn earlier_reader() {
             if ui.button("Read draft").clicked() {
                 values.1 = values.0;
             }
-            super::super::fields::num_plain(ui, &mut values.0);
+            // egui_kittest 0.37 checks names: the row label names the field.
+            let label = ui.label("Value").id;
+            crate::egui_app::layout::named_by(ui, label, |ui| super::super::fields::num_plain(ui, &mut values.0));
         },
         (3.0, 3.0),
     );

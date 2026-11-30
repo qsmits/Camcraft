@@ -117,11 +117,11 @@ height belongs to its kit form rows, which are not used).
 5. `accent_hover` is derived (SolidCraft has none).
 6. App bar inks, shadows and white-on-accent apply to the built-in tables
    only; a theme file keeps CamCraft's behaviour.
-8. Number fields are egui's `DragValue` under CamCraft's commit policy,
-   with the kit bevel, not the kit's `number_field`.
 7. `text_dim` moves 36 % (dark) / 20 % (light) toward `text`, so it reads
    4.5:1 on the header, hover and selection grounds (the user's decision,
    2026-11-30: "Lift only the dim text").
+8. Number fields are egui's `DragValue` under CamCraft's commit policy,
+   with the kit bevel, not the kit's `number_field`.
 
 **Contrast (decided 2026-11-30).** SolidCraft's palette against CamCraft's
 contrast law, measured (WCAG):
