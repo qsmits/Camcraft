@@ -40,7 +40,7 @@
 use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use egui_dock::DockState;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
@@ -81,6 +81,7 @@ fn empty_egui_meshes_are_filtered_before_gpu_submission() {
 }
 
 mod face_origin;
+mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;

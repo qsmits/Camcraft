@@ -11,7 +11,8 @@ use crate::state::{CommandKind, State};
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::{OpType, Section};
 use egui::Vec2;
-use egui_kittest::{Harness, kittest::Queryable};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::Queryable;
 
 fn sections(kind: Kind) -> Vec<Section> {
     ribbon_plan(kind, &[]).into_iter().filter_map(|g| g.section).collect()

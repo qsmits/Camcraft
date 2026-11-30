@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use egui::Vec2;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{ImportFixture, ImportModel};

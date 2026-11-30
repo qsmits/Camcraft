@@ -2,7 +2,8 @@
 //! Provenance: our own callback/channel and status-strip tests; no device loss.
 use super::*;
 use crate::egui_app::{panes, report, theme};
-use egui_kittest::{kittest::Queryable, Harness};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::Queryable;
 
 fn harness() -> Harness<'static, State> {
     Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(

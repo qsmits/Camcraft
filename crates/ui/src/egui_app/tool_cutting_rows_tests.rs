@@ -74,7 +74,7 @@ fn a_torch_recipe_rides_the_draft_and_is_not_drawn_as_a_material_row() {
     assert_eq!(d.to_tool(), torch, "the draft carries the recipe both ways");
     let count = |d: &ToolUi| {
         let mut d = d.clone();
-        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+        let mut h = crate::egui_app::test_harness::Harness::new_ui(move |ui| {
             super::cutting_rows(ui, &mut d, camcraft_app::units::Unit::Millimeters, true);
         });
         h.run();
@@ -112,7 +112,7 @@ fn torch_material_row_button_counts_plain_rows_only() {
         }
         assert!(torch.is_sane(), "{:?}", torch.why_not_sane());
         let mut d = ToolUi::from_tool("Torch", &torch, true);
-        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+        let mut h = crate::egui_app::test_harness::Harness::new_ui(move |ui| {
             super::cutting_rows(ui, &mut d, camcraft_app::units::Unit::Millimeters, true);
         });
         h.run();

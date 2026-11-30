@@ -463,10 +463,11 @@ LICENSE (verbatim):
 
 `solidcraft-ui-kit` and `solidcraft-theme` come from
 https://github.com/qsmits/solidcraft, rev
-41b75bb813796aa0c6181896677e781b08be686a, as a git dependency. That is
+ca7e3ef05fd1962676f236646aea712679d48f25, as a git dependency. That is
 SolidCraft (https://github.com/tangency-labs/solidcraft) rev
-76270f287431560d5d62555e933b4ca63493c4a4 plus one change to its vendored
-egui `DragValue` (MIT OR Apache-2.0), marked `SolidCraft:` in the source and
+76270f287431560d5d62555e933b4ca63493c4a4 plus two changes to its vendored
+egui (MIT OR Apache-2.0): the `DragValue` focus-loss fix and the
+`egui_kittest` wgpu test adapter selector. Both are marked in the source and
 listed in its `vendor/README.md`. No source is copied into this repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
 
 The kit and the theme are under the SolidCraft Brand and Interface Licence
@@ -484,8 +485,9 @@ The kit's other workspace crates at the same rev (`solidcraft-ui-registry`,
 SolidCraft maintainers; the MIT text is the one of the egui stack section
 above, with that copyright line.
 
-The same rev supplies SolidCraft's patched egui 0.37.0 family (`vendor/egui`:
-MIT OR Apache-2.0, the egui notice above applies) and patched winit 0.30.13
+The same rev supplies SolidCraft's patched egui 0.37.0 family, `egui_kittest`
+included (`vendor/egui`: MIT OR Apache-2.0, the egui notice above applies;
+`egui_kittest` is a dev dependency only, not in the shipped binary) and patched winit 0.30.13
 (`vendor/winit`: Apache-2.0, copyright the winit contributors; the Apache
 License 2.0 text is in the solidcore section above).
 
@@ -599,19 +601,6 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
-
-### Patched crates in vendor/ (vendor/README.md)
-
-- `vendor/egui_dock-0.22.0-camcraft/`: crates.io `egui_dock` 0.22.0, MIT,
-  copyright (c) 2022 Adam Gąsior (the egui_dock notice above). One patch
-  (`camcraft.patch`): accessible names on the dock resize handles.
-- `vendor/egui_kittest-0.37.0-camcraft/`: crates.io `egui_kittest` 0.37.0,
-  MIT OR Apache-2.0, copyright (c) 2018-2021 Emil Ernerfeldt (the egui
-  notice above). One patch (`camcraft.patch`): the headless adapter selector
-  returns `Ok(Some(adapter))` for SolidCraft's patched egui-wgpu. Dev
-  dependency only; not in the shipped binary.
-
-Each folder keeps its original licence files.
 
 ## CamCraft logotype (assets/logo/)
 

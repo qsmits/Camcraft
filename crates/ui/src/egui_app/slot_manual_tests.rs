@@ -192,7 +192,7 @@ fn shell_updates_slot_marks_when_properties_is_hidden_and_closed() {
     use super::shell::Tab;
     use crate::state::{LayoutRequest, Panel};
 
-    let mut harness = egui_kittest::Harness::builder()
+    let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .build_ui_state(
             |ui, (state, dock): &mut (State, egui_dock::DockState<Tab>)| {

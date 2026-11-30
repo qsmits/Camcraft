@@ -6,7 +6,7 @@
 
 use egui::Vec2;
 use egui::accesskit::Role;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::model;

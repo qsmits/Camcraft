@@ -131,7 +131,7 @@ mod issue_2064_pins {
         }
     }
 
-    fn apply_geom(h: &mut egui_kittest::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
+    fn apply_geom(h: &mut crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
         let f = TempTheme::write(tag, geom);
         let p = f.0.to_string_lossy().into_owned();
         theme_set(&h.state_mut().state.world, &ThemeRef::File(p));
@@ -139,7 +139,7 @@ mod issue_2064_pins {
         f
     }
 
-    fn find_text_x(h: &egui_kittest::Harness<'static, super::super::ShellUi>, needle: &str) -> f32 {
+    fn find_text_x(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, needle: &str) -> f32 {
         super::super::structural::painted(h)
             .into_iter()
             .find(|(text, _)| text == needle)
@@ -190,7 +190,7 @@ mod issue_2064_pins {
         }
     }
 
-    fn bottom_strip_height(h: &egui_kittest::Harness<'static, super::super::ShellUi>) -> f32 {
+    fn bottom_strip_height(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>) -> f32 {
         let cr = h.ctx.content_rect();
         let strip_fill: egui::Color32 = super::super::theme::current().strip_fill();
         let mut heights = Vec::new();

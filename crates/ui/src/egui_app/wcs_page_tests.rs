@@ -9,7 +9,7 @@
 
 use egui::accesskit::Role;
 use egui::{Rect, Vec2};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::geometry::{Point3, quat_from_euler, transform_point};

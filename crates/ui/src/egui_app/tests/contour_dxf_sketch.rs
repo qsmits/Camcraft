@@ -1,4 +1,4 @@
-//! #1864: `egui_kittest::Harness` shell test for DXF sketch layer picking
+//! #1864: `crate::egui_app::test_harness::Harness` shell test for DXF sketch layer picking
 //! and `mill2d_page` per-chain overrides driving `GenerateOperation` to `OpStatus::Ok`.
 //!
 //! Provenance: our own page harness test; no vendor material consulted.

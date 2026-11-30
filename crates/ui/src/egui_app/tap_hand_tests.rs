@@ -1,7 +1,8 @@
 //! Provenance: issue #1453, our tool editor's staged-edit and Apply contract.
 
 use egui::{Vec2, accesskit::Role};
-use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 use camcraft_app::{model, tools::{catalog, ThreadHand}};
 use crate::state::{CommandKind, State};
 

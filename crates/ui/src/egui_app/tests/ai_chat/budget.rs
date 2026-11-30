@@ -124,7 +124,7 @@ fn a_local_native_rename_changes_the_document_and_undo_turn_restores_it() {
         let reply: Value = serde_json::from_str(&answer.reply.expect("reply")).expect("JSON");
         assert_eq!(reply["result"]["isError"], false, "{reply}");
     }
-    let label = |h: &egui_kittest::Harness<'_, super::super::ShellUi>| {
+    let label = |h: &crate::egui_app::test_harness::Harness<'_, super::super::ShellUi>| {
         let world = &h.state().state.world;
         let op = model::find_by_name(world, "Face1").expect("stable key remains");
         model::operation_label(world, "Face1", &op)

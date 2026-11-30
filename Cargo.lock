@@ -1464,7 +1464,7 @@ dependencies = [
 [[package]]
 name = "ecolor"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "bytemuck",
  "emath",
@@ -1474,7 +1474,7 @@ dependencies = [
 [[package]]
 name = "eframe"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1506,7 +1506,7 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "accesskit",
  "ahash",
@@ -1526,7 +1526,7 @@ dependencies = [
 [[package]]
 name = "egui-wgpu"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1545,7 +1545,7 @@ dependencies = [
 [[package]]
 name = "egui-winit"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -1568,6 +1568,8 @@ dependencies = [
 [[package]]
 name = "egui_dock"
 version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96c26ec38a0fa7191158a6917ccccb1d1d53a39f3b916500f8df4a8c7b75d7dd"
 dependencies = [
  "duplicate",
  "egui",
@@ -1579,6 +1581,7 @@ dependencies = [
 [[package]]
 name = "egui_kittest"
 version = "0.37.0"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "dify",
  "eframe",
@@ -1604,7 +1607,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 [[package]]
 name = "emath"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "bytemuck",
  "serde",
@@ -1651,7 +1654,7 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1677,7 +1680,7 @@ dependencies = [
 [[package]]
 name = "epaint_default_fonts"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 
 [[package]]
 name = "equator"
@@ -4836,7 +4839,7 @@ dependencies = [
 [[package]]
 name = "solidcore"
 version = "1.0.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -4854,10 +4857,10 @@ dependencies = [
 [[package]]
 name = "solidcore-convert"
 version = "0.1.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
- "solidcore 1.0.1 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
- "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
+ "solidcore 1.0.1 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
+ "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
 ]
 
 [[package]]
@@ -4883,7 +4886,7 @@ dependencies = [
 [[package]]
 name = "solidcore-record"
 version = "0.1.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "serde",
  "serde_json",
@@ -4914,13 +4917,13 @@ dependencies = [
 [[package]]
 name = "solidcore-tess"
 version = "0.1.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "rayon",
  "serde",
- "solidcore 1.0.1 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
- "solidcore-convert 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
- "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
+ "solidcore 1.0.1 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
+ "solidcore-convert 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
+ "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
  "spade",
  "thiserror 2.0.21",
 ]
@@ -4942,12 +4945,12 @@ dependencies = [
 [[package]]
 name = "solidcraft-color"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 
 [[package]]
 name = "solidcraft-look"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "egui",
  "log",
@@ -4959,7 +4962,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-theme"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "egui",
  "serde",
@@ -4970,7 +4973,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-ui-kit"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "arboard",
  "egui",
@@ -4992,7 +4995,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-ui-registry"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "egui",
 ]
@@ -5000,7 +5003,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-ui-text"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "flate2",
  "log",
@@ -5012,19 +5015,19 @@ dependencies = [
 [[package]]
 name = "solidcraft-viewport"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "image",
  "serde",
- "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
- "solidcore-tess 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
+ "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
+ "solidcore-tess 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
  "solidcraft-color",
 ]
 
 [[package]]
 name = "solidcraft-viewport-egui"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -5036,13 +5039,13 @@ dependencies = [
 [[package]]
 name = "solidcraft-viewport-gpu"
 version = "0.49.1"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "log",
  "pollster 0.4.0",
  "serde",
- "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
- "solidcore-tess 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a)",
+ "solidcore-record 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
+ "solidcore-tess 0.1.0 (git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25)",
  "solidcraft-color",
  "solidcraft-viewport",
  "thiserror 2.0.21",
@@ -6599,7 +6602,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"
 dependencies = [
  "ahash",
  "android-activity",
@@ -7051,4 +7054,4 @@ dependencies = [
 [[patch.unused]]
 name = "egui_glow"
 version = "0.37.0"
-source = "git+https://github.com/qsmits/solidcraft?rev=41b75bb813796aa0c6181896677e781b08be686a#41b75bb813796aa0c6181896677e781b08be686a"
+source = "git+https://github.com/qsmits/solidcraft?rev=ca7e3ef05fd1962676f236646aea712679d48f25#ca7e3ef05fd1962676f236646aea712679d48f25"

@@ -6,7 +6,7 @@
 
 use egui::Vec2;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, ImportModel};
 use camcraft_app::geometry::feature::FaceKind;

@@ -105,7 +105,7 @@ fn dip_values(state: &State, draft: bool) -> camcraft_app::turning::ThreadDips {
 
 /// Edit the actual numeric widget beside its painted label, without
 /// reaching into the page draft. The form seam does not name these spins.
-fn edit_number(harness: &mut egui_kittest::Harness<'static, State>, label: &str, text: &str) {
+fn edit_number(harness: &mut crate::egui_app::test_harness::Harness<'static, State>, label: &str, text: &str) {
     use egui::accesskit::Role;
     let row = harness.get_by_label(label).rect();
     let spin = harness
@@ -139,7 +139,7 @@ fn dips(state: &State) -> camcraft_app::turning::ThreadDips {
 }
 
 fn dip_number<'a>(
-    h: &'a egui_kittest::Harness<'static, State>,
+    h: &'a crate::egui_app::test_harness::Harness<'static, State>,
     label: &str,
 ) -> egui_kittest::Node<'a> {
     let row = h.get_by_label(label).rect();
@@ -148,7 +148,7 @@ fn dip_number<'a>(
         .expect("a numeric control beside the dip label")
 }
 
-fn type_dip(h: &mut egui_kittest::Harness<'static, State>, label: &str, value: &str) {
+fn type_dip(h: &mut crate::egui_app::test_harness::Harness<'static, State>, label: &str, value: &str) {
     // #2516: Enter in the field above moves the focus here with the text
     // selected; a click on the focused field would only place the cursor.
     if !dip_number(h, label).is_focused() {

@@ -3,8 +3,6 @@ resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
   "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
   "crates/pathkernel", "xtask"]
-# vendor/: patched third-party crates, not ours (vendor/README.md).
-exclude = ["vendor"]
 
 [workspace.package]
 version = "0.28.0"
@@ -125,29 +123,27 @@ clipper2-rust = "=1.2.0"
 truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["tessellation"] }
 
 # SolidCraft UI kit (#655, docs/decisions/655-solidcraft-ui-kit.md): the
-# egui family and winit come from SolidCraft's own vendor/ tree at the same
-# pinned revision as solidcraft-ui-kit (crates/ui/Cargo.toml). The revision
-# is SolidCraft 76270f28 plus one fix on the fork branch
-# camcraft/number-field-focus-loss: a number field left without typing
-# keeps its exact value (#4603). Cargo finds
-# each package by name in that repository. Change the rev in all places at
-# once. egui_dock and egui_kittest carry a small CamCraft patch each, in
-# vendor/ (vendor/README.md).
+# egui family, egui_kittest and winit come from SolidCraft's own vendor/
+# tree at the same pinned revision as solidcraft-ui-kit (crates/ui/Cargo.toml).
+# The revision is SolidCraft 76270f28 plus two commits on the fork branch
+# camcraft/kittest-adapter-option: a number field left without typing keeps
+# its exact value (#4603), and egui_kittest's wgpu test adapter matches the
+# patched egui-wgpu. Cargo finds each package by name in that repository.
+# Change the rev in all places at once. egui_dock is the unchanged crates.io
+# 0.22.0: its resize handles have no accessible name, and the test harness
+# skips only those (crates/ui/src/egui_app/test_harness.rs).
 [patch.crates-io]
-ecolor = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-eframe = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-egui = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-egui-wgpu = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-egui-winit = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-# Public dock 0.22.0 with accessible names on its resize handles.
-egui_dock = { path = "vendor/egui_dock-0.22.0-camcraft" }
-egui_glow = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-# Public kittest 0.37.0 with the adapter selector of the patched egui-wgpu.
-egui_kittest = { path = "vendor/egui_kittest-0.37.0-camcraft" }
-emath = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-epaint = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-epaint_default_fonts = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
-winit = { git = "https://github.com/qsmits/solidcraft", rev = "41b75bb813796aa0c6181896677e781b08be686a" }
+ecolor = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+eframe = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+egui = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+egui-wgpu = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+egui-winit = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+egui_glow = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+egui_kittest = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+emath = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+epaint = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+epaint_default_fonts = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
+winit = { git = "https://github.com/qsmits/solidcraft", rev = "ca7e3ef05fd1962676f236646aea712679d48f25" }
 
 # Third-party code is optimized even in dev builds: an unoptimized
 # tessellation or wgpu pass is 5-20x slower and makes imports feel like

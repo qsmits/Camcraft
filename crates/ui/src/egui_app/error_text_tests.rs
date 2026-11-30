@@ -3,7 +3,7 @@
 //! Provenance: our own tests.
 
 use super::*;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn frame(msg: &'static str) -> Harness<'static> {

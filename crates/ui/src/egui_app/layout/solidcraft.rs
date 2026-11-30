@@ -54,7 +54,7 @@ fn clear_empty_name(r: &Response) {
 #[cfg(test)]
 mod tests {
     use egui::{Key, Role};
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::solidcraft_check_row;

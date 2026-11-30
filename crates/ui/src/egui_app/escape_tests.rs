@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 
 use egui::{Event, Key, Modifiers, Vec2};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use crate::state::{CommandKind, FixtureLibDialog, State};
 

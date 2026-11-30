@@ -218,7 +218,7 @@ fn the_fixtures_page_shows_the_refusal_text_without_logs() {
     open.truncate(open.len() - 1);
     import(&mut state, "OpenVise", open);
     mark(&mut state, "OpenVise");
-    let mut harness = egui_kittest::Harness::builder()
+    let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(700.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), state);
     harness.run();

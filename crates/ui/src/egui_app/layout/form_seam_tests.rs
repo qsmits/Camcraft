@@ -185,7 +185,7 @@ impl Default for SeamProbe {
 #[test]
 fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 260.0)).build_ui_state(
@@ -228,7 +228,7 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
 
 // #2295: a wide property pane must use its free space for field names.
 fn assert_property_label_uses_spare_width(checkbox: bool) {
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
 
     const LABEL: &str = "Maximum spindle acceleration";
     let mut h = Harness::builder().with_size(egui::Vec2::new(560.0, 100.0)).build_ui_state(
@@ -274,7 +274,7 @@ fn checkbox_label_uses_spare_panel_width() {
 fn property_controls_fit_a_narrow_panel_and_checkbox_caption_toggles() {
     use egui_kittest::kittest::Queryable;
     for width in [200.0, 260.0] {
-        let mut h = egui_kittest::Harness::builder()
+        let mut h = crate::egui_app::test_harness::Harness::builder()
             .with_size(egui::Vec2::new(width, 100.0))
             .build_ui_state(
                 |ui, checked: &mut bool| {
@@ -305,7 +305,7 @@ fn truncated_property_label_shows_full_name_on_hover() {
     use egui_kittest::kittest::Queryable;
 
     const LABEL: &str = "Maximum spindle acceleration";
-    let mut h = egui_kittest::Harness::builder()
+    let mut h = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(260.0, 100.0))
         .build_ui(|ui| {
             super::prop_row(ui, LABEL, |ui| {
@@ -348,7 +348,7 @@ struct MoreProbe {
 #[test]
 fn the_2d_seam_helpers_keep_clicks_text_and_names() {
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 300.0)).build_ui_state(

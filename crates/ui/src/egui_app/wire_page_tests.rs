@@ -3,7 +3,8 @@
 //! Gate map (M4.4): covers ui::egui_app::wire_page.
 
 use egui::accesskit::Role;
-use egui_kittest::{Harness, kittest::{Queryable, NodeT}};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::{Queryable, NodeT};
 use camcraft_app::{model, operation::{OpParams, WireContourOp}};
 use crate::state::{CommandKind, State};
 use super::super::dialog_tests::page;

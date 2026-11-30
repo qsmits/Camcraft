@@ -7,7 +7,7 @@
 
 use egui::Vec2;
 use egui::accesskit::{Role, Toggled};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};

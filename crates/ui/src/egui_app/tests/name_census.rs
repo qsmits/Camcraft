@@ -94,8 +94,8 @@ pub(super) fn census<S>(h: &Harness<'static, S>, who: &str) {
 #[test]
 fn census_catches_a_field_without_a_name() {
     let mut a = 1.0_f64;
-    // egui_kittest 0.37 has its own unnamed-widget check, which panics on
-    // this deliberately unnamed field before the census can count it.
+    // The harness has its own unnamed-widget check (test_harness.rs), which
+    // panics on this deliberately unnamed field before the census counts it.
     let h = Harness::builder().with_accessibility_check(false).build_ui(move |ui| {
         ui.horizontal(|ui| {
             ui.label("Bare");

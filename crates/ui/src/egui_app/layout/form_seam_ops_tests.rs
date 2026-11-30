@@ -13,7 +13,7 @@ struct OpsProbe {
 #[test]
 fn the_operation_tab_seam_helpers_keep_clicks_text_and_state() {
     use egui::accesskit::{Role, Toggled};
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 240.0)).build_ui_state(
@@ -55,7 +55,7 @@ fn the_operation_tab_seam_helpers_keep_clicks_text_and_state() {
 #[test]
 fn an_optional_groups_switch_is_named_by_its_group() {
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 200.0)).build_ui_state(

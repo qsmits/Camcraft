@@ -5,7 +5,7 @@
 //! Provenance: our own tests over our own ribbon cell.
 
 use egui::{Color32, Pos2, Rect, Shape, Vec2};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use super::ribbon_rows::{each_theme, line_h};
 use crate::egui_app::ribbon_cell::cell_box;

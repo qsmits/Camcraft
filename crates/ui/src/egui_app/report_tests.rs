@@ -11,7 +11,8 @@
 use egui::accesskit::Role;
 use egui::Vec2;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, LazyRenderer};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::LazyRenderer;
 
 use super::gpu_test_lock::gpu_guard;
 use super::{debug_info, panes, report, theme};

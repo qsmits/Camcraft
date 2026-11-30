@@ -3,7 +3,8 @@
 //! Gate map: covers ui::egui_app::recent_drop, ui::unsaved.
 
 use super::*;
-use egui_kittest::{Harness, kittest::Queryable};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::Queryable;
 use std::path::PathBuf;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
