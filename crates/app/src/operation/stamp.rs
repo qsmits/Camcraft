@@ -598,3 +598,7 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stamp_golden_tests.rs"]
+mod golden_tests;
