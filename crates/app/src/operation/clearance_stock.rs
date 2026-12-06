@@ -56,6 +56,17 @@ pub(super) struct Reread<'a> {
     pub clearance: f64,
     /// The op's model excess (#864/#904).
     pub excess: f64,
+    /// #5766: the op's rapids under the plane are re-read against the
+    /// prior too ([`reread_under_plane`]).
+    pub under_plane: bool,
+}
+
+/// Whether `params` re-reads its lateral rapids under the clearance plane
+/// against the program ahead (#5766): an upright drill's hole-to-hole
+/// rapid rides at the R plane, not the clearance plane.
+#[must_use]
+pub(super) fn reread_under_plane(params: &OpParams) -> bool {
+    matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
 }
 
 /// Re-read `warns`' convictions of traverses at the clearance plane (the
@@ -66,18 +77,19 @@ pub(super) struct Reread<'a> {
 /// costly half: it runs only while such a traverse stays convicted. An
 /// unknown prior is the raw stock.
 pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option<&mut PriorCell>, warns: &mut Vec<Warning>) {
-    if convicted(path, cx.clearance, warns).is_empty() {
+    let under = |warns: &[Warning]| cx.under_plane && warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. }));
+    if convicted(path, cx.clearance, warns).is_empty() && !under(warns) {
         return;
     }
-    if cx.fidelity_known {
+    if cx.fidelity_known && !convicted(path, cx.clearance, warns).is_empty() {
         let solids: Vec<&[Triangle]> = cx.stock.into_iter().chain([cx.part]).collect();
         verify::acquit_traverses_by_solids(path, mode, &solids, cx.tool, (cx.clearance, Z_TOL, cx.excess), warns);
     }
-    if convicted(path, cx.clearance, warns).is_empty() {
+    if convicted(path, cx.clearance, warns).is_empty() && !under(warns) {
         return;
     }
     let Some(dex) = prior.and_then(PriorCell::get) else { return };
-    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess };
+    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane };
     verify::acquit_traverses_by_prior(path, mode, &Columns::of_grid(dex), &tr, warns);
 }
 
