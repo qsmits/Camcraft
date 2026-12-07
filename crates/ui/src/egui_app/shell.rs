@@ -156,12 +156,12 @@ pub(crate) fn shell_layout(
     // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
     // a row. The sides keep their 8.
     let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
+    // #2384: the start page stands in for the dock while it is up. The
+    // kit's page is its own central panel (#5961).
+    if super::home::is_open(state) {
+        super::home::page(ui, state);
+    } else {
     egui::CentralPanel::default().frame(central).show(ui, |ui| {
-        // #2384: the start page stands in for the dock while it is up.
-        if super::home::is_open(state) {
-            super::home::page(ui, state, &pal);
-            return;
-        }
         // #4483: the fold law turns folded side cards into pills.
         if dock.hold_folds() {
             ui.ctx().request_repaint();
@@ -180,6 +180,7 @@ pub(crate) fn shell_layout(
         });
         dock.chips(ui, state, &pal);
     });
+    }
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
     state.sweep_text_profile();

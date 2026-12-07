@@ -107,34 +107,29 @@ fn preference(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Inline after the start page's normal actions, never over the workspace.
-pub(super) fn start_tip(ui: &mut Ui, state: &mut State) {
+/// The tip of the day for the start page's hint line (#5961): the kit's
+/// page has no slot for a card, so the tip is one line of text. The
+/// opt-out and the guide link stay in Help > Tips.
+pub(super) fn start_tip_text(state: &State, mac: bool) -> Option<String> {
     if !state.show_start_tip
         || state.gen_jobs.busy()
         || state.import_in_progress()
         || state.ai_chat.is_running()
         || crate::play_precalc::holds_playhead(state)
     {
-        return;
+        return None;
     }
     let _span = crate::frame_cost::span("ui/start-tip");
-    ui.separator();
-    ui.heading("Tip of the day");
-    match tips::all() {
-        Ok(tips) if !tips.is_empty() => {
-            // One stable selection per UTC day, without random state.
-            #[cfg(not(target_arch = "wasm32"))]
-            let day = camcraft_app::update_check::current_unix_secs().unwrap_or(0) / 86_400;
-            // Browser builds have no system clock syscall; keep the first tip.
-            #[cfg(target_arch = "wasm32")]
-            let day = 0;
-            let index = (day % tips.len() as u64) as usize;
-            entry(ui, state, &tips[index]);
-        }
-        Ok(_) => {}
-        Err(why) => {
-            layout::list_row(ui, why);
-        }
+    let Ok(tips) = tips::all() else { return None };
+    if tips.is_empty() {
+        return None;
     }
-    preference(ui, state);
+    // One stable selection per UTC day, without random state.
+    #[cfg(not(target_arch = "wasm32"))]
+    let day = camcraft_app::update_check::current_unix_secs().unwrap_or(0) / 86_400;
+    // Browser builds have no system clock syscall; keep the first tip.
+    #[cfg(target_arch = "wasm32")]
+    let day = 0;
+    let tip = tips[(day % tips.len() as u64) as usize].for_os(if mac { "macos" } else { "linux" });
+    Some(format!("Tip of the day: {}. {}", tip.title, tip.text))
 }

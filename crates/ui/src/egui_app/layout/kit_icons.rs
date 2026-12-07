@@ -2,7 +2,7 @@
 //! decision 655-solidcraft-ui-kit): the drop-down chevron (`chevron`) and
 //! the closed disclosure chevron (`chevron_right`), and since #5232 the
 //! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
-//! `heart`, `close`). The kit resolves them
+//! `heart`, `close`) and, since #5961, the start page's `new` and `folder`. The kit resolves them
 //! from the icon set that the host installs; with none installed it paints
 //! nothing, and a kit drop-down looked like a number field. CamCraft
 //! installs a set of its own with only these masters, not SolidCraft's
@@ -32,6 +32,10 @@ const BUG_REPORT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 const HEART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 52L13 33A13 13 0 0 1 32 17A13 13 0 0 1 51 33Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 20L44 44M44 20L20 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
+/// #5961: the start page's tiles, our own strokes on the 64 grid.
+const NEW: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M38 10L16 10L16 54L48 54L48 20ZM38 10L38 20L48 20M32 28L32 44M24 36L40 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M8 18L8 50L56 50L56 24L30 24L24 16L8 16Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
 /// show where a caller paints without an ink; the kit's controls pass one.
@@ -51,6 +55,8 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[5], "flat", BUG_REPORT),
         (KIT_GLYPHS[6], "flat", HEART),
         (KIT_GLYPHS[7], "flat", CLOSE),
+        (KIT_GLYPHS[8], "flat", NEW),
+        (KIT_GLYPHS[9], "flat", FOLDER),
     ],
     aliases: &[],
     icon_accents: &[],
