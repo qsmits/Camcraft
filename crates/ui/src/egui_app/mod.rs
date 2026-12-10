@@ -339,8 +339,8 @@ pub(crate) mod viewport_layout;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;
+pub(crate) mod viewport_navbar;
 pub(crate) mod viewport_toolbar;
-pub(crate) mod viewport_toolbar_glyphs;
 pub(crate) mod heights_key;
 // #5505 (revD slice 11): the move-type key card, same place as the heights key.
 pub(crate) mod move_key;

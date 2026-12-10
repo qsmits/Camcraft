@@ -154,11 +154,17 @@ fn a_full_bar_and_a_repeat_are_refused_by_name() {
     assert_eq!(bar::items(&state).len(), MAX_ITEMS);
 }
 
-/// The widest bar still fits a 1024-wide window with room beside it.
+/// The fullest bar (the limit and Display) still fits a 900-wide pane
+/// without folding into More; a narrower pane folds the tail.
 #[test]
-fn the_fullest_bar_fits_a_small_window() {
-    let w = viewport_bar::full_w_for(MAX_ITEMS);
-    assert!(w + 48.0 <= 560.0, "{w}");
+fn the_fullest_bar_fits_a_pane_and_a_narrow_one_folds() {
+    let full: Vec<Nav> = CATALOGUE.into_iter().take(MAX_ITEMS).collect();
+    let pane = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+    let l = crate::egui_app::viewport_navbar::layout(pane, Some(&full));
+    assert!(l.overflow.is_empty() && l.rect.is_positive(), "{MAX_ITEMS} buttons and Display fit 900 px");
+    let narrow = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 600.0));
+    let l = crate::egui_app::viewport_navbar::layout(narrow, Some(&full));
+    assert!(!l.overflow.is_empty() && l.more.is_positive(), "a 300 px pane folds the tail into More");
 }
 
 /// Each button runs the command of its table row: the standard views turn
@@ -238,6 +244,7 @@ fn a_click_on_a_button_runs_it_in_the_shell() {
         assert_ne!(hud(h.state()).nav_rect(kind), egui::Rect::ZERO, "{kind:?} stands on the bar");
         h.get_by_role_and_label(Role::Button, viewport_bar::label(kind));
     }
+    h.get_by_role_and_label(Role::Toolbar, viewport_bar::PILL_LABEL);
 }
 
 /// A button added on the page stands on the bar in the shell.
@@ -285,9 +292,9 @@ fn the_settings_page_edits_and_resets_the_bar() {
     assert!(prefs::load(&dir.join(FILE_NAME)).0.viewport_toolbar.is_none());
 }
 
-/// A right-click on the toolbar opens its Settings page.
+/// The kit's context menu on a button: Remove takes it off the bar.
 #[test]
-fn a_right_click_on_the_bar_opens_the_page() {
+fn the_kit_context_menu_removes_a_button() {
     let mut h = shell_harness();
     h.run();
     let p = hud(h.state()).nav_rect(Nav::Top).center();
@@ -295,6 +302,40 @@ fn a_right_click_on_the_bar_opens_the_page() {
     button_at(&mut h, egui::PointerButton::Secondary, p, true);
     button_at(&mut h, egui::PointerButton::Secondary, p, false);
     h.run_steps(2);
+    h.get_by_label("Remove").click();
+    h.run_steps(3);
+    assert!(!bar::items(&h.state().state).contains(&Nav::Top), "Remove took Top off the bar");
+    assert_eq!(bar::items(&h.state().state).len(), DEFAULT.len() - 1);
+}
+
+/// The kit's context menu on the bar: Customise opens the Settings page,
+/// Reset restores the default set, Hide hides the bar until Settings shows it.
+#[test]
+fn the_kit_context_menu_customises_resets_and_hides() {
+    let bar_menu = |h: &mut Harness<'static, ShellUi>, item: &str| {
+        // The bar's card, between two buttons: the gap of the row.
+        let r = hud(h.state()).bar;
+        let p = egui::pos2(r.min.x + 1.5, r.center().y);
+        set_pos(h, p);
+        button_at(h, egui::PointerButton::Secondary, p, true);
+        button_at(h, egui::PointerButton::Secondary, p, false);
+        h.run_steps(2);
+        h.get_by_label(item).click();
+        h.run_steps(3);
+    };
+    let mut h = shell_harness();
+    h.run();
+    bar::remove(&mut h.state_mut().state, Nav::Pan);
+    bar_menu(&mut h, "Reset");
+    assert!(bar::is_default(&h.state().state), "Reset restores the default set");
+    bar_menu(&mut h, "Customise\u{2026}");
     assert!(h.state().state.settings_open);
     assert_eq!(h.state().state.settings_section, Section::Toolbar);
+    h.state_mut().state.settings_open = false;
+    bar_menu(&mut h, "Hide");
+    assert!(h.state().state.viewport_toolbar_hidden);
+    h.run_steps(2);
+    assert_eq!(hud(h.state()).nav_rect(Nav::Top), egui::Rect::ZERO, "a hidden bar has no buttons");
+    bar::reset(&mut h.state_mut().state);
+    assert!(!h.state().state.viewport_toolbar_hidden, "Reset shows the bar again");
 }

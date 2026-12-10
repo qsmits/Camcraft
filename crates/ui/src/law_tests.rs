@@ -2093,7 +2093,7 @@ mod view_cube_tests {
         let bar = crate::egui_app::viewport_bar::bar_rect(pane);
         assert!((bar.center().x - pane.center().x).abs() < 1e-3, "the ribbon is centred");
         // #5231: the pill rests on the hint line's row at the bottom edge.
-        let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
+        let rest = 700.0 - solidcraft_ui_kit::NAV_BOTTOM - crate::egui_app::viewport_bar::HINT_ROW;
         assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
         assert!(!h.cube.intersects(bar), "the cube and the ribbon never overlap");
         for kind in crate::egui_app::viewport_toolbar::default_bar() {

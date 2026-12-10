@@ -489,7 +489,8 @@ fn viewport_panel(
     // pass draws it last, and both calls see the same rects.
     // #5892: the toolbar's buttons are the person's choice.
     let toolbar = super::viewport_toolbar::items(state);
-    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+    let shown = (!state.viewport_toolbar_hidden).then_some(&toolbar[..]);
+    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, shown);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
@@ -535,11 +536,8 @@ fn viewport_panel(
             && viewcube::click(state, h, p)
         {
             let toolbar = super::viewport_toolbar::items(state);
-            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
-        }
-        // #5892: a right-click on the toolbar opens its settings page.
-        if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
-            super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
+            let shown = (!state.viewport_toolbar_hidden).then_some(&toolbar[..]);
+            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, shown);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
             if state.look_at_plane_armed && left_pressed {
@@ -934,7 +932,7 @@ fn viewport_panel(
             !empty,
             hud.as_ref().map(|h| h.cube),
             &font,
-            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
+            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, shown), |h| h.bar),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
@@ -970,8 +968,12 @@ fn viewport_panel(
             };
             viewcube::draw(ui, h, &state.cam, state, hp, font);
             if let Some(controls) = h.controls {
+                let card = super::viewport_bar::controls_card(h.bar);
+                solidcraft_ui_kit::navigation_surface(ui, card, solidcraft_ui_kit::NavigationSize::Regular, false);
                 super::viewport_bar::controls::draw(ui, state, controls);
             }
+            // #5892: the kit's navigation bar; it runs what the person presses.
+            super::viewport_navbar::show(ui, state, resp.rect, shown);
             super::display_menu::draw(ui, state, h.nav_rect(viewcube::Nav::Display), resp.rect);
         }
     }

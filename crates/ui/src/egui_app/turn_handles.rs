@@ -55,21 +55,3 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
 }
-
-/// The Rotate button's glyph: three quarters of a ring with an arrow head
-/// at its open end - the turn the mode puts on the part.
-pub(crate) fn glyph(ui: &egui::Ui, r: egui::Rect, s: egui::Stroke) {
-    let c = r.center();
-    let rad = r.width() * 0.28;
-    let pts: Vec<egui::Pos2> = (0..=18)
-        .map(|k| {
-            let t = std::f32::consts::FRAC_PI_2 * 3.0 * k as f32 / 18.0;
-            c + egui::vec2(t.cos() * rad, -t.sin() * rad)
-        })
-        .collect();
-    let tip = pts.last().copied().unwrap_or(c);
-    ui.painter().add(egui::Shape::line(pts, s));
-    // The open end points down the ring (at -90 degrees, travelling +x).
-    ui.painter().line_segment([tip, tip + egui::vec2(-3.0, -3.0)], s);
-    ui.painter().line_segment([tip, tip + egui::vec2(-3.0, 3.0)], s);
-}

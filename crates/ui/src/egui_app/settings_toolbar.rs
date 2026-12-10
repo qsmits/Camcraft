@@ -11,7 +11,7 @@ use crate::state::State;
 
 /// The page's lead line.
 pub(crate) const INTRO: &str = "The buttons of the floating toolbar at the bottom of the 3D view. \
-Right-click the toolbar to come here.";
+Right-click the toolbar for Customise, Hide, Reset and Remove.";
 pub(crate) const LEFT: &str = "Left";
 pub(crate) const RIGHT: &str = "Right";
 pub(crate) const REMOVE: &str = "Remove";
@@ -66,6 +66,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State) {
         Some(Edit::Remove(kind)) => bar::remove(state, kind),
         Some(Edit::Add(kind)) => bar::add(state, kind),
         None => {}
+    }
+    if state.viewport_toolbar_hidden && ui.button("Show the toolbar").clicked() {
+        state.viewport_toolbar_hidden = false;
     }
     if super::settings_window::reset_button(ui, RESET_HELP) {
         bar::reset(state);

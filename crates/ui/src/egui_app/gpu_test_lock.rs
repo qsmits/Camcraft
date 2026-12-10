@@ -18,7 +18,7 @@ use crate::headless_gpu::{gpu_holders, test_gpu};
 /// The lib tests that make a wgpu instance. Each must take [`gpu_guard`]
 /// (or the shared device, [`test_gpu`], which takes it);
 /// `every_gpu_test_takes_the_lock` reads their source to pin it.
-const GPU_TESTS: [(&str, &str); 15] = [
+const GPU_TESTS: [(&str, &str); 14] = [
     ("tests.rs", "fn headless_run_succeeds()"),
     // #3379: the pixel snapshots; `snapshot` makes the kittest renderer.
     ("tests.rs", "fn egui_shell_snapshot()"),
@@ -35,7 +35,6 @@ const GPU_TESTS: [(&str, &str); 15] = [
     ("view_pass.rs", "fn fit_target_never_asks_the_device_for_a_texture_past_its_limit()"),
     ("tests/guide_images.rs", "fn render_all_guide_images()"),
     ("tests/review_1710_evidence.rs", "fn review_1710_wcs_page_and_viewport_evidence()"),
-    ("viewport_bar_tooltip_tests.rs", "fn generate_evidence_screenshots()"),
 ];
 
 /// #3605: the integration binaries whose tests share one device. Each
@@ -95,7 +94,6 @@ fn source_of(file: &str) -> &'static str {
         "view_pass.rs" => include_str!("view_pass.rs"),
         "tests/guide_images.rs" => include_str!("tests/guide_images.rs"),
         "tests/review_1710_evidence.rs" => include_str!("tests/review_1710_evidence.rs"),
-        "viewport_bar_tooltip_tests.rs" => include_str!("viewport_bar_tooltip_tests.rs"),
         other => panic!("no source table entry for {other}"),
     }
 }

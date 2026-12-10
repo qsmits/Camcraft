@@ -19,6 +19,7 @@ mod searchable_combo;
 mod solidcraft;
 // #655: the two icons that the kit paints inside its controls.
 mod kit_icons;
+mod kit_nav_icons;
 // #2516: Tab, Shift+Tab and Enter over the pane's value fields.
 pub mod field_ring;
 // #1122: the page status banner and the action bar (split from `form`).

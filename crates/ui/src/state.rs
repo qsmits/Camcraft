@@ -2074,6 +2074,9 @@ pub struct State {
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #5892: the person hid the viewport toolbar (the kit's context menu);
+    /// this session only, brought back in Settings > Viewport toolbar.
+    pub viewport_toolbar_hidden: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2613,6 +2616,7 @@ impl State {
             import_tool_holders: true,
             check_for_updates: true,
             viewport_toolbar: None,
+            viewport_toolbar_hidden: false,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),

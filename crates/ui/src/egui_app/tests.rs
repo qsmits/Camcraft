@@ -332,6 +332,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod dbg_5892;
 mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;

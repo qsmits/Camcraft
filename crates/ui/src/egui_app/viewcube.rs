@@ -98,7 +98,7 @@ const FACE_QUADS: [[usize; 4]; 6] = [
 /// the ribbon, plus the margin on each side.
 #[must_use]
 pub(crate) fn min_width() -> f32 {
-    CUBE_PX.max(viewport_bar::COMPACT_W) + 2.0 * MARGIN
+    CUBE_PX + 2.0 * MARGIN
 }
 
 pub(crate) struct Hud {
@@ -109,6 +109,8 @@ pub(crate) struct Hud {
     /// The bottom control ribbon (`viewport_bar`), grey background.
     pub bar: egui::Rect,
     nav: Vec<(Nav, egui::Rect)>,
+    /// The kit bar's More button (`Rect::NOTHING`: nothing folded).
+    more: egui::Rect,
     /// The upper Move / Rotate strip inside `bar`, when a handle mode is on.
     pub controls: Option<egui::Rect>,
 }
@@ -127,13 +129,13 @@ impl Hud {
     /// Corner furniture with optional expanded Move / Rotate strip in `bar`.
     #[must_use]
     pub fn with_controls(pane: egui::Rect, expanded: bool) -> Option<Hud> {
-        Self::with_items(pane, expanded, &viewport_toolbar::DEFAULT)
+        Self::with_items(pane, expanded, Some(&viewport_toolbar::DEFAULT))
     }
 
     /// The furniture with the person's toolbar buttons (#5892): the bar is
     /// as wide as its buttons, or the Display button alone when they do not fit.
     #[must_use]
-    pub fn with_items(pane: egui::Rect, expanded: bool, items: &[Nav]) -> Option<Hud> {
+    pub fn with_items(pane: egui::Rect, expanded: bool, items: Option<&[Nav]>) -> Option<Hud> {
         if pane.width() < min_width() || pane.height() < 260.0 {
             return None;
         }
@@ -145,12 +147,16 @@ impl Hud {
             egui::pos2(pane.max.x - DISC_MARGIN_RIGHT - DISC_PX, pane.min.y + DISC_MARGIN_TOP),
             egui::vec2(DISC_PX, DISC_PX),
         );
-        let n = items.len();
-        let base = viewport_bar::bar_rect_for(pane, n);
-        let bar = viewport_bar::panel_rect_for(pane, expanded, n);
-        let nav = viewport_bar::buttons_for(base, items);
+        let layout = super::viewport_navbar::layout(pane, items);
+        let bar = viewport_bar::panel_rect_for(pane, expanded, items);
+        let nav = layout
+            .slots
+            .iter()
+            .filter_map(|(slot, r)| super::viewport_navbar::nav_of_slot(slot.id).map(|k| (k, *r)))
+            .collect();
+        let more = layout.more;
         let controls = expanded.then(|| viewport_bar::controls_rect(bar));
-        Some(Hud { cube, disc, bar, nav, controls })
+        Some(Hud { cube, disc, bar, nav, more, controls })
     }
 
     #[must_use]
@@ -161,7 +167,7 @@ impl Hud {
     /// True over the cube or the painted nav buttons (for the hand cursor).
     #[must_use]
     pub fn nav_or_cube_contains(&self, p: egui::Pos2) -> bool {
-        self.cube.contains(p) || self.nav.iter().any(|(_, r)| r.contains(p))
+        self.cube.contains(p) || self.more.contains(p) || self.nav.iter().any(|(_, r)| r.contains(p))
     }
 
     /// Where a nav button lives in this layout - the probes the
@@ -169,10 +175,9 @@ impl Hud {
     /// arithmetic, and the anchor of the Display menu (#2818).
     #[must_use]
     pub fn nav_rect(&self, kind: Nav) -> egui::Rect {
-        self.nav
-            .iter()
-            .find(|(k, _)| *k == kind)
-            .map_or(egui::Rect::ZERO, |(_, r)| *r)
+        let found = self.nav.iter().find(|(k, _)| *k == kind).map(|(_, r)| *r);
+        // A Display button folded into More is reached through More.
+        found.unwrap_or(if kind == Nav::Display && self.more.is_positive() { self.more } else { egui::Rect::ZERO })
     }
 
     /// Cube center and px-per-cube-unit scale, shared by painter and
@@ -270,11 +275,9 @@ pub(crate) fn click(state: &mut State, h: &Hud, p: egui::Pos2) -> bool {
     // Widgets own their pixels before the cube claims any: a nav button
     // sits below the cube's box, but its pixel's 3-D ray still strikes
     // the cube's volume - the raycast must never outrank the button.
-    for (kind, r) in &h.nav {
-        if r.contains(p) {
-            viewport_toolbar::press(state, *kind);
-            return true;
-        }
+    // The kit bar owns its pixels and runs its own presses (`viewport_navbar::show`).
+    if h.nav.iter().any(|(_, r)| r.contains(p)) || h.more.contains(p) {
+        return true;
     }
     if h.cube.contains(p)
         && let Some(d) = hit_dir(&state.cam, h, p)
@@ -376,7 +379,6 @@ pub(crate) fn draw(
         ink_caption,
     );
 
-    viewport_bar::draw(ui, h.bar, &h.nav, state, hover);
 }
 
 /// The kit's semibold face at the viewport's small size, when the kit's

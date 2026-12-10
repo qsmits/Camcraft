@@ -64,6 +64,7 @@ static KIT_ICONS: IconSet = IconSet::new(DATA);
 /// every window and every test context, and a later call does nothing.
 pub(crate) fn ensure_installed() {
     icons::install(&KIT_ICONS);
+    super::kit_nav_icons::add_all();
 }
 
 #[cfg(test)]

@@ -178,8 +178,8 @@ fn the_display_strip_stays_in_a_narrow_view() {
         .rect();
     assert!(view.expand(0.5).contains_rect(pill), "the strip {pill:?} stands in the view {view:?}");
     let all = crate::egui_app::viewport_toolbar::default_bar();
-    let shown: &[_] = if viewport_bar::is_compact(view) { &all[..1] } else { &all };
-    for &kind in shown {
+    let folded: Vec<_> = crate::egui_app::viewport_navbar::layout(view, Some(&all[1..])).overflow.iter().map(|s| s.id).collect();
+    for &kind in all.iter().filter(|k| !folded.iter().any(|id| crate::egui_app::viewport_navbar::nav_of_slot(id) == Some(**k))) {
         let label = viewport_bar::label(kind);
         let b = h
             .query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(label))

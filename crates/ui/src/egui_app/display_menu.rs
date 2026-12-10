@@ -20,9 +20,7 @@ use crate::viewport::ProjectionMode;
 pub(crate) const GROUP_MODE: &str = "Display mode";
 pub(crate) const GROUP_LOOK_AT: &str = "Look at";
 pub(crate) const GROUP_VIEW: &str = "View options";
-/// The groups of the buttons that the pill does not hold (#5497): the pill's
-/// own buttons on a compact pill, and the tools always.
-pub(crate) const GROUP_PILL: &str = "View buttons";
+/// The group of the tools that the bar does not hold (#5497).
 pub(crate) const GROUP_TOOLS: &str = "Tools";
 pub(crate) const LOOK_AT_FACE: &str = "Look at a face";
 pub(crate) const SHOW_GRID: &str = "Grid";
@@ -42,8 +40,6 @@ const GAP: f32 = 8.0;
 /// the menu stands above it, and a press on the button is the button's own
 /// (it closes the menu there), not a "click elsewhere".
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
-    let items = super::viewport_toolbar::items(state);
-    let compact = super::viewport_bar::is_compact_for(pane, items.len());
     if !state.display_menu_open {
         return;
     }
@@ -62,7 +58,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
         .constrain_to(pane)
         .show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state, compact, &items));
+                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state));
             });
         });
     let on_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| button.contains(p));
@@ -84,17 +80,12 @@ const MIN_ROWS: f32 = 24.0;
 
 /// The groups, Tools first. Radios and check boxes carry the check mark of the
 /// active entry and its AccessKit checked state.
-fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool, items: &[super::viewport_bar::Nav]) {
+fn entries(ui: &mut egui::Ui, state: &mut State) {
     // The part-moving tools come first (#5497): Move and Rotate are one
     // open menu away, without a scroll on a low window.
     ui.strong(GROUP_TOOLS);
     nav_rows(ui, state, &super::viewport_bar::MENU_TOOLS);
     ui.separator();
-    if compact {
-        ui.strong(GROUP_PILL);
-        nav_rows(ui, state, items);
-        ui.separator();
-    }
     ui.strong(GROUP_MODE);
     // One drop-down instead of five radio rows: the menu keeps its height
     // for the Tools group at 1366 x 768. Same state field, same modes.

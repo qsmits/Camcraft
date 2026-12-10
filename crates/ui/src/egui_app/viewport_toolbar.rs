@@ -168,6 +168,7 @@ pub(crate) fn shift(state: &mut State, kind: Nav, by: isize) {
 /// Bring the default set back and forget the choice.
 pub(crate) fn reset(state: &mut State) {
     set(state, &DEFAULT);
+    state.viewport_toolbar_hidden = false;
     state.status = String::from("viewport toolbar: default buttons restored");
 }
 

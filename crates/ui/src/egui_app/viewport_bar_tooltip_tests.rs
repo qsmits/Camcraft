@@ -1,5 +1,5 @@
 //! Gate map: covers ui::egui_app::viewport_bar.
-//! Viewport bar tooltip and label tests, plus visual evidence screenshot generator (#2914).
+//! Viewport bar label and tooltip tests (#2914); the kit bar shows the tooltips (#5892).
 //! Provenance: our own tests over our own bar.
 
 use super::*;
@@ -86,245 +86,30 @@ fn nav_buttons_have_distinct_labels_and_descriptive_tooltips() {
     assert!(tooltip(Nav::Zoom, &state).contains("active"));
 }
 
+/// #5892: each kind explains its action in its tooltip, which the kit bar
+/// shows on hover, as the old pill did.
 #[test]
-fn nav_buttons_attach_tooltips_on_hover() {
-    use egui_kittest::kittest::Queryable;
-    use crate::egui_app::test_harness::Harness;
-
-    let state = State::new();
-    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
-    let bar = bar_rect(pane);
-    let btns = buttons(bar);
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(900.0, 600.0))
-        .build_ui(move |ui| {
-            let hover = ui.input(|i| i.pointer.hover_pos());
-            draw(ui, bar, &btns, &state, hover);
-        });
-
-    h.ctx.all_styles_mut(|s| {
-        s.interaction.tooltip_delay = 0.0;
-        s.interaction.show_tooltips_only_when_still = false;
-    });
-
-    h.run_steps(2);
-
-    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
-        match shape {
-            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
-        }
+fn every_kind_explains_its_action_in_its_tooltip() {
+    let expected = [
+        (Nav::Frame, "Fit the whole document in the view."),
+        (Nav::Iso, "Look at the model from an isometric angle."),
+        (Nav::Wire, "Switch between shaded edges and wireframe."),
+        (Nav::Display, "Open or close the menu of display modes and graphics."),
+        (Nav::Paths, "Show or hide all cached toolpaths."),
+        (Nav::Orbit, "Drag to turn the camera around the model."),
+        (Nav::Pan, "Drag to move the view sideways."),
+        (Nav::Zoom, "Drag to move the camera closer or farther."),
+        (Nav::Front, "Look at the model from the front."),
+        (Nav::Back, "Look at the model from the back."),
+        (Nav::Left, "Look at the model from the left."),
+        (Nav::Right, "Look at the model from the right."),
+        (Nav::Top, "Look down at the model from above."),
+        (Nav::Bottom, "Look up at the model from below."),
+        (Nav::Generate, "Generate the selected operation's toolpath"),
+        (Nav::Simulate, "Simulate the tool moves"),
+        (Nav::Post, "Post the NC program"),
+    ];
+    for (kind, action) in expected {
+        assert!(tooltip(kind, &State::new()).contains(action), "{kind:?}");
     }
-
-    let all_buttons = buttons(bar);
-
-    // Verify all buttons have accessible labels
-    for &(kind, btn_rect) in &all_buttons {
-        let lab = label(kind);
-        let node = h.get_by_label(lab);
-        assert_eq!(node.rect(), btn_rect, "node for {:?} must match button rect", kind);
-    }
-
-    // Verify hover tooltip is displayed when hovering over a button
-    let frame = all_buttons.iter().find(|(k, _)| *k == Nav::Frame).map(|(_, r)| *r).unwrap_or(egui::Rect::ZERO);
-    h.hover_at(frame.center());
-    h.run_steps(2);
-
-    let mut painted = Vec::new();
-    for shape in &h.output().shapes {
-        walk(&shape.shape, &mut painted);
-    }
-
-    assert!(
-        painted.iter().any(|s| s.contains("Frame all")),
-        "hovering over Frame button must paint a tooltip containing 'Frame all', got: {:?}",
-        painted
-    );
-}
-
-#[test]
-#[ignore = "evidence generator: opt-in with CAMCRAFT_EVIDENCE_SCREENSHOTS_OUT"]
-fn generate_evidence_screenshots() {
-    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out_dir) = std::env::var_os("CAMCRAFT_EVIDENCE_SCREENSHOTS_OUT")
-        .map(std::path::PathBuf::from)
-    else {
-        return;
-    };
-    let _ = std::fs::create_dir_all(&out_dir);
-    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, 120.0));
-    let bar = bar_rect(pane);
-    let all_buttons = buttons(bar);
-    let find_btn = |nav: Nav| all_buttons.iter().position(|&(k, _)| k == nav);
-
-    let render_shot = |name: &str, mut setup: Box<dyn FnMut(&mut State)>, hover: Option<usize>| {
-        let mut state = State::new();
-        setup(&mut state);
-        let btns = all_buttons.clone();
-        let hover_pos = hover.map(|idx| btns[idx].1.center());
-        let mut h = crate::egui_app::test_harness::Harness::builder()
-            .with_size(egui::vec2(600.0, 120.0))
-            .build_ui(move |ui| {
-                ui.painter().rect_filled(pane, 0.0, egui::Color32::from_rgb(0x17, 0x1A, 0x1F));
-                draw(ui, bar, &btns, &state, hover_pos);
-            });
-
-        h.ctx.all_styles_mut(|s| {
-            s.interaction.tooltip_delay = 0.0;
-            s.interaction.show_tooltips_only_when_still = false;
-        });
-
-        h.run_steps(2);
-        if let Some(pos) = hover_pos {
-            h.hover_at(pos);
-            h.run_steps(3);
-        }
-
-        h.render()
-            .expect("render")
-            .save(out_dir.join(name))
-            .expect("save image");
-    };
-
-    // 00: At rest (baseline)
-    render_shot("00_at_rest.png", Box::new(|_| {}), None);
-
-    // 01: Frame all
-    render_shot("01_frame_all.png", Box::new(|_| {}), find_btn(Nav::Frame));
-
-    // 02: Isometric view
-    render_shot("02_iso_view.png", Box::new(|_| {}), find_btn(Nav::Iso));
-
-    // 03 & 04: Display mode (Shaded vs Wireframe)
-    render_shot(
-        "03_wire_shaded.png",
-        Box::new(|st| st.display = DisplayMode::ShadedEdges),
-        find_btn(Nav::Wire),
-    );
-    render_shot(
-        "04_wire_wireframe.png",
-        Box::new(|st| st.display = DisplayMode::Wireframe),
-        find_btn(Nav::Wire),
-    );
-
-    // 05 & 06: Show all toolpaths (Off vs On)
-    render_shot(
-        "05_paths_off.png",
-        Box::new(|st| st.show_all_paths = false),
-        find_btn(Nav::Paths),
-    );
-    render_shot(
-        "06_paths_on.png",
-        Box::new(|st| st.show_all_paths = true),
-        find_btn(Nav::Paths),
-    );
-
-    // 07 & 08: World axes (Off vs On)
-    render_shot(
-        "07_axes_off.png",
-        Box::new(|st| st.show_world_axes = false),
-        find_btn(Nav::Axes),
-    );
-    render_shot(
-        "08_axes_on.png",
-        Box::new(|st| st.show_world_axes = true),
-        find_btn(Nav::Axes),
-    );
-
-    // 09 & 10: Pick through (Off vs On)
-    render_shot(
-        "09_pick_through_off.png",
-        Box::new(|st| st.pick_through = false),
-        find_btn(Nav::PickThrough),
-    );
-    render_shot(
-        "10_pick_through_on.png",
-        Box::new(|st| st.pick_through = true),
-        find_btn(Nav::PickThrough),
-    );
-
-    // 11 & 12: Move mode (Off vs On)
-    render_shot(
-        "11_move_mode_off.png",
-        Box::new(|st| st.move_handles = false),
-        find_btn(Nav::Move),
-    );
-    render_shot(
-        "12_move_mode_on.png",
-        Box::new(|st| st.move_handles = true),
-        find_btn(Nav::Move),
-    );
-
-    // 13 & 14: Rotate mode (Off vs On)
-    render_shot(
-        "13_rotate_mode_off.png",
-        Box::new(|st| st.rotate_handles = false),
-        find_btn(Nav::Rotate),
-    );
-    render_shot(
-        "14_rotate_mode_on.png",
-        Box::new(|st| st.rotate_handles = true),
-        find_btn(Nav::Rotate),
-    );
-
-    // 15 & 16: Projection (Perspective vs Orthographic)
-    render_shot(
-        "15_projection_perspective.png",
-        Box::new(|st| st.cam.projection = ProjectionMode::Perspective),
-        find_btn(Nav::Projection),
-    );
-    render_shot(
-        "16_projection_ortho.png",
-        Box::new(|st| st.cam.projection = ProjectionMode::Orthographic),
-        find_btn(Nav::Projection),
-    );
-
-    // 17 & 18: Orbit tool (Unlatched vs Latched Active)
-    render_shot(
-        "17_orbit_latched_off.png",
-        Box::new(|st| st.nav_tool = None),
-        find_btn(Nav::Orbit),
-    );
-    render_shot(
-        "18_orbit_latched_on.png",
-        Box::new(|st| st.nav_tool = Some(DragMode::Orbit)),
-        find_btn(Nav::Orbit),
-    );
-
-    // 19 & 20: Pan tool (Unlatched vs Latched Active)
-    render_shot(
-        "19_pan_latched_off.png",
-        Box::new(|st| st.nav_tool = None),
-        find_btn(Nav::Pan),
-    );
-    render_shot(
-        "20_pan_latched_on.png",
-        Box::new(|st| st.nav_tool = Some(DragMode::Pan)),
-        find_btn(Nav::Pan),
-    );
-
-    // 21 & 22: Zoom tool (Unlatched vs Latched Active)
-    render_shot(
-        "21_zoom_latched_off.png",
-        Box::new(|st| st.nav_tool = None),
-        find_btn(Nav::Zoom),
-    );
-    render_shot(
-        "22_zoom_latched_on.png",
-        Box::new(|st| st.nav_tool = Some(DragMode::Zoom)),
-        find_btn(Nav::Zoom),
-    );
-
-    // 23 & 24: Display menu (Closed vs Open)
-    render_shot(
-        "23_display_menu_closed.png",
-        Box::new(|st| st.display_menu_open = false),
-        find_btn(Nav::Display),
-    );
-    render_shot(
-        "24_display_menu_open.png",
-        Box::new(|st| st.display_menu_open = true),
-        find_btn(Nav::Display),
-    );
 }
