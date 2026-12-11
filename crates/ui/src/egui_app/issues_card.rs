@@ -18,6 +18,7 @@ pub(crate) mod machine_reasons;
 pub(crate) mod rows;
 pub(crate) mod setup_refusals;
 pub(crate) mod stale_lines;
+pub(crate) mod thread_fit_rows;
 pub(crate) mod tool_library_reasons;
 
 use egui::{Align, Layout, RichText, Ui};

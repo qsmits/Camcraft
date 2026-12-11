@@ -9,6 +9,10 @@
 
 use super::fields::*;
 
+/// The state word of a Threading pitch that its insert is as wide as or wider
+/// than (#6383). Generate refuses that pair.
+pub(super) const THREAD_TOO_WIDE: &str = "Insert too wide";
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -56,6 +60,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
                 hint(ui, "the chord budget the helix settles at, and the play the verdict measures between insert and modeled flank");
                 prop_row(ui, "Pitch", |ui| num(ui, u, pitch));
+                // #6383: the state word only; the reason is a row of the
+                // Issues card (`issues_card::thread_fit_rows`). It reads the
+                // page draft's pitch against the draft tool's width, by the
+                // predicate that Generate asks. No allocation per frame.
+                if cx.tool.is_some_and(|t| camcraft_app::operation::thread_insert_too_wide(t, *pitch, *tolerance)) {
+                    let ink = super::theme::current().warn_ink;
+                    super::layout::row_result(ui, THREAD_TOO_WIDE, ink, CTRL_W);
+                }
                 hint(ui, "axis travel per turn - the thread's own number, and the lattice the passes walk along");
                 prop_row(ui, "Depth", |ui| num(ui, u, depth));
                 hint(ui, "radial depth of the groove, crest to root - the deepest rung stands this far under the turned skin");

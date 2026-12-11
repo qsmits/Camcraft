@@ -239,6 +239,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     setup_rows(state, &mut out);
     fixture_rows(state, &mut out);
     super::setup_refusals::collect(state, &mut out);
+    super::thread_fit_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     out.sort_by_key(|r| r.level);
