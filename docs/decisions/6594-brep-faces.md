@@ -45,10 +45,16 @@ stamps and the posted G-code stay as they were.
 
 - **Chosen:** the table is stored with the project as an optional field that
   an older build ignores, and checked at load (it must tile the facets, and
-  every vertex must lie on its face within chord + 1 um). S1a keeps it in
-  memory and in the world only and adds no project key. Condition (a) of the
-  order holds: if the key would make an older build refuse a file, S1b stops
-  and the maintainer is told.
+  every vertex must lie on its face within chord + 1 um). S1a kept it in
+  memory and in the world only. S1b adds the key `EntityDto.brep_faces`
+  (`project/brep_faces_dto.rs`): serde default, skip if none, a lenient
+  read, no `PROJECT_VERSION` step. Condition (a) of the order holds:
+  `EntityDto` has no `deny_unknown_fields` (the same as `source_faces`), so
+  an older build ignores the key and opens the file. A table that fails
+  to read, tile or fit is dropped with a logged note and the model opens.
+  The check uses the chord stored in the table itself; a file that states a
+  huge chord weakens the vertex check for its own table only (it cannot
+  refuse a file or move a facet).
 - **Why:** re-reading the STEP file at each open is slow (seconds), needs a
   new mesh, and depends on the pinned kernel version.
 - **Dropped:** re-reading as the main path. It stays an optional repair on a

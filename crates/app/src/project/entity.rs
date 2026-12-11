@@ -715,6 +715,16 @@ pub struct EntityDto {
         deserialize_with = "super::source_faces_dto::lenient"
     )]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
+    /// #6594: the B-rep face table of a STEP model (`schema::BrepFaces`).
+    /// Optional, no version step: an older build ignores the key (this
+    /// struct does not deny unknown keys) and loses only the table. A table
+    /// that does not read, tile or fit its facets is dropped at load.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::brep_faces_dto::lenient"
+    )]
+    pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<EntityKind>,
