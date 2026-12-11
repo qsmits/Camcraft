@@ -92,17 +92,16 @@ fn paths(state: &State) -> Paths {
             continue;
         }
         p.ops += 1;
-        let word = OperationState::of(w, &e).word;
+        let word = OperationState::read(state, &e).word;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
             continue;
         }
         // One exhaustive classification (`check_class`): every warning that
         // stops the post fails a row or leaves its operation unjudged.
-        let (hit, fix, unjudged) = model::with_toolpath(w, &e, |tp| {
-            let any = |c: CheckClass| tp.warnings.iter().any(|x| x.blocks_post() && class(x) == c);
-            (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
-        })
-        .unwrap_or((false, false, false));
+        // #6123: the live warnings, as the op word and the post read them.
+        let live = camcraft_app::operation::first_traverse_entity_warnings(w, &e);
+        let any = |c: CheckClass| live.iter().any(|x| x.blocks_post() && class(x) == c);
+        let (hit, fix, unjudged) = (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged));
         if !unjudged {
             p.current += 1;
         }

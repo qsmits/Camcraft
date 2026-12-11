@@ -341,7 +341,7 @@ fn op_row(
         })
         .unwrap_or_else(|| (String::new(), Icon::Generate));
     // The one operation state (#5488): the same count and word as the band.
-    let op_state = crate::operation_state::OperationState::of(w, entity);
+    let op_state = crate::operation_state::OperationState::read(state, entity);
     let warn_text = match op_state.warning_count_text() {
         t if t.is_empty() => t,
         t => format!("  {t}"),

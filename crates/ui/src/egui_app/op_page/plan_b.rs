@@ -44,7 +44,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // B. Status band, only for an operation that exists.
     let key = banner_key(ui, "op_status");
     let entity = model::find_by_name(&state.world, target);
-    let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::of(&state.world, e));
+    let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::read(state, e));
     let mut details = Vec::new();
     let mut details_open = false;
     match &os {

@@ -77,7 +77,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     // stays a link, in its own short words. A refusal of another kind (the
     // worker did not start, a pick refused) is never hidden.
     let stored = model::find_by_name(&state.world, target)
-        .is_some_and(|e| OperationState::of(&state.world, &e).word == Word::Failed);
+        .is_some_and(|e| OperationState::read(state, &e).word == Word::Failed);
     let msg = state.error_for(ErrorScope::Operation).map(str::to_owned);
     let told_in_issues = stored && msg.as_deref().is_some_and(|m| m.starts_with(crate::gen_worker::GENERATE_FAILED));
     if told_in_issues {

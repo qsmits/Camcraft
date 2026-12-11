@@ -20,7 +20,8 @@ pub(super) const DTS_TYPES: &str = r#"// CamCraft job-script API - the `cam` glo
 // effect is a cam verb, so every world write rides the command
 // history and nothing happens the batch report cannot show.
 
-type OpStatus = "ok" | "stale" | "never" | "failed";
+/** "unsafe": current, but a warning of its own blocks the post; "needs_review": current, but its review notes hold the post (#6123). */
+type OpStatus = "ok" | "unsafe" | "needs_review" | "stale" | "never" | "failed";
 
 interface OperationInfo {
   name: string;
@@ -28,6 +29,10 @@ interface OperationInfo {
   /** null for the implicit first setup (the document's own law). */
   setup: string | null;
   status: OpStatus;
+  /** How many warnings verify and the post read for this operation. */
+  warning_count: number;
+  /** How many of them block the post. */
+  blocking: number;
   /** Generation warnings carried by the cached path, if any. */
   warnings?: string[];
   /** Why the last generation failed; present only when status is "failed". */

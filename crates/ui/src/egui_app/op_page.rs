@@ -230,7 +230,7 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         .unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
-    let os = ent.as_ref().map(|e| OperationState::of(&state.world, e));
+    let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
     details.extend(super::approach_page::entry_status_lines(&notes));

@@ -15,7 +15,7 @@ use crate::commands::{
 use crate::geometry::{Point3, IDENTITY_Q};
 use crate::model;
 use crate::schema::{Location, PostRef};
-use crate::script::{api, fnum, inventory, Env};
+use crate::script::{fnum, inventory, Env};
 use crate::setup;
 
 use serde_json::{json, Map, Value};
@@ -111,7 +111,7 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let status = inventory(env)
         .iter()
         .find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op)
-        .map(|(_, _, s)| api::st_str(*s));
+        .map(|(_, e, s)| crate::operation::status_word(*s, &crate::operation::post_hold(&env.world, e)));
     Ok(json!({ "operation": op, "setup": target, "status": status }))
 }
 
