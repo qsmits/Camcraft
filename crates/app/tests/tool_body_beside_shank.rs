@@ -220,6 +220,7 @@ fn contour_wall_via_mcp(tag: &str, tool: Tool, holder: Vec<SpunPoint>, wall_heig
     } else {
         Ok(post_body)
     };
+    eprintln!("NCDUMP {tag}\n{}", std::fs::read_to_string(&out).unwrap_or_default());
     (ver, post, dir)
 }
 
