@@ -87,6 +87,8 @@ pub(crate) struct ChecksCache {
     /// (tool width and kind, pitch, tolerance) change; not keyed on the
     /// edit revision.
     pub(crate) thread_fit: super::thread_fit_rows::ThreadFitRows,
+    /// The Classic Cut 2S separation gap (#6384): one slot, by edit revision.
+    pub(crate) separation: super::separation_reason::SeparationReason,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,

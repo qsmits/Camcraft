@@ -57,6 +57,8 @@ pub(crate) enum Fix {
     ShowFixture(String),
     /// #5955: open the "Import failed" notice again.
     ShowImportFailure,
+    /// Open the setup's Post page, where the separation cut length is (#6384).
+    SetSeparation(String),
 }
 
 impl Fix {
@@ -71,6 +73,7 @@ impl Fix {
             Fix::ToolLibrary(_) => "Open tool library",
             Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
+            Fix::SetSeparation(_) => "Set separation",
         }
     }
 }
@@ -89,7 +92,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowFixture(_) | Fix::ShowImportFailure | Fix::ToolLibrary(_) => None,
+            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowFixture(_) | Fix::ShowImportFailure | Fix::ToolLibrary(_) | Fix::SetSeparation(_) => None,
         }
     }
 }
@@ -105,6 +108,7 @@ impl IssueRow {
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
+            Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
         }
     }
 
@@ -242,6 +246,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::thread_fit_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
+    super::separation_reason::collect(state, &mut out);
     out.sort_by_key(|r| r.level);
     out
 }
