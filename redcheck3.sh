@@ -21,7 +21,6 @@ PY
 T="cargo test -p camcraft-tools --lib"
 M="cargo test -p camcraft-motion --lib tests_spot_to"
 A="cargo test -p camcraft-app --test"
-];" "];" $A stock_sim_document nc_a_spot_drill
 
 mut old_cycle_word crates/app/src/project/params_impl.rs "(mouth * 1000.0).round() as u32" "(mouth * 100.0).round() as u32" $A tool_library spot_kinds_897
 mut catalog_word crates/tools/src/catalog_asset.rs "KindWord::SpotDrill => ToolKind::SpotDrill," "KindWord::SpotDrill => ToolKind::Drill," $T the_catalog_reader
