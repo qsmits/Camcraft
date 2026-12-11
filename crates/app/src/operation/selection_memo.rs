@@ -130,8 +130,8 @@ pub(super) struct Answer {
     pub(super) notes: Vec<String>,
     /// The early-door refusal the walk found (`door_refusal`).
     pub(super) refusal: Option<String>,
-    /// Auto's side for a Contour: `Some(true)` inside, `None` when there
-    /// is no verdict to quote (see [`contour_auto_side`]).
+    /// Auto's side for a Contour or 2D Chamfer: `Some(true)` inside, `None` when
+    /// there is no verdict to quote (see [`contour_auto_side`]).
     pub(super) inside: Option<bool>,
 }
 

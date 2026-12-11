@@ -3320,9 +3320,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // chains read their actual wall side in the motion arm.
                 inside: *side == Side::Inside,
             };
-            let cut_closed = |region: &Region| {
-                machining2d::chamfer_picked(region, &cp, *tolerance, picks, d * 1.5)
-            };
             match &src {
                 _ if sketch_contour.is_some() => {
                     if !picks.is_empty() {
@@ -3335,9 +3332,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     super::chamfer_sketch::generate_plan(plan, &cp, *tolerance, area.take())?
                 }
                 SrcRef::Selection(_) => {
-                    let (loops, runs, _) = contour_sel
+                    let (loops, runs, auto) = contour_sel
                         .take()
                         .ok_or_else(|| unreached("chamfer selection geometry"))??;
+                    // #6382: Auto on picked rings takes the level law's side.
+                    let cp_rings = ChamferParams { inside: super::contour_auto_pick::chamfer_rings_inside(*side, auto, !loops.is_empty())?, ..cp };
                     if !picks.is_empty() && !runs.is_empty() {
                         return Err(GenError::Invalid(
                             "2D Chamfer: start and exit points require closed model boundaries; the selection contains an open edge run".into(),
@@ -3361,7 +3360,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let mut path = if region.is_empty() && picks.is_empty() {
                         Toolpath::new(Vec::new())
                     } else {
-                        cut_closed(&region)?
+                        machining2d::chamfer_picked(&region, &cp_rings, *tolerance, picks, d * 1.5)?
                     };
                     if !runs.is_empty() {
                         let cut = |facets: &[Triangle],
@@ -3398,7 +3397,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         m_gen,
                         frame.as_ref(),
                     )?;
-                    let path = cut_closed(&region)?;
+                    let path = machining2d::chamfer_picked(&region, &cp, *tolerance, picks, d * 1.5)?;
                     (region, path)
                 }
             }

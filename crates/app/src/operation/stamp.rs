@@ -170,8 +170,8 @@ fn stamp_full(
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
     }
-    // Closed model chamfers now verify the arcs that will post.
-    if matches!(params, OpParams::Chamfer2D { .. }) {
+    // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
+    if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
     }
     // #4649: published sketch chamfers could cache overlapping rides before
