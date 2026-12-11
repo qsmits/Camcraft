@@ -122,6 +122,8 @@ fn ring(ui: &Ui, r: egui::Response) -> egui::Response {
 }
 
 fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width: f32) -> egui::Response {
+    // #5962 slice 2: in a kit row the field fills its share of the column.
+    let width = super::layout::field_width(ui, width);
     let h = ui.spacing().interact_size.y;
     // Long values must overflow forward; add_sized centers overflow and moves the window's origin.
     let layout = egui::Layout::centered_and_justified(ui.layout().main_dir())
@@ -160,8 +162,8 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
-    let h = ui.spacing().interact_size.y;
-    let field = numeric::Field { size: Some([CTRL_W, h].into()), ..numeric::Field::new(0.1) };
+    let size = [super::layout::field_width(ui, CTRL_W), ui.spacing().interact_size.y].into();
+    let field = numeric::Field { size: Some(size), ..numeric::Field::new(0.1) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     super::layout::name_by_row(ui, ring(ui, r))
 }
@@ -228,8 +230,10 @@ pub(crate) fn int_range_row<N: egui::emath::Numeric>(
     v: &mut N,
     range: std::ops::RangeInclusive<N>,
 ) {
-    // egui's whole-number drag speed (a quarter step per point).
-    let r = numeric::add(ui, v, range, numeric::Field::new(0.25));
+    // egui's whole-number drag speed (a quarter step per point); the
+    // field fills its share of a kit row's column (#5962).
+    let size = [super::layout::field_width(ui, ui.spacing().interact_size.x), ui.spacing().interact_size.y].into();
+    let r = numeric::add(ui, v, range, numeric::Field { size: Some(size), ..numeric::Field::new(0.25) });
     super::layout::name_by_row(ui, ring(ui, r));
 }
 
