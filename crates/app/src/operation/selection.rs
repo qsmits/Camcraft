@@ -453,7 +453,7 @@ pub(super) fn selection_geometry_in(
                             plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
                         })
                         .collect();
-                    push_loop(&label, pts, &mut loops, &mut rims)?;
+                    push_patch_ring(&label, (&features, pid), pts, &mut loops, &mut rims)?;
                     drew = true;
                 }
                 if !drew {

@@ -196,6 +196,8 @@ mod picks;
 pub use picks::*;
 mod stitch;
 use stitch::*;
+mod patch_ring;
+use patch_ring::push_patch_ring;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
