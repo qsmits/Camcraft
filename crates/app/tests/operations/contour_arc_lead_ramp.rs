@@ -172,9 +172,22 @@ fn an_auto_contour_patch_refuses_an_invalid_ramp_angle() {
         "name": "C1",
         "params": { "links": { "level": "auto", "ramp_angle": angle } }
     });
+    let updated = c.ok("edit_operation", edit(4.0));
+    let links = &updated["params"]["contour"]["links"];
+    assert_eq!(links["level"], json!("auto"), "{updated}");
+    assert_eq!(links["ramp_angle"], json!(4.0), "{updated}");
+
     for angle in [269.0, 0.0] {
         let result = c.call("edit_operation", edit(angle));
         assert_eq!(result["isError"], json!(true), "Auto must refuse {angle}: {result}");
+        assert!(
+            result["content"][0]["text"].as_str().is_some_and(|text| text.contains("ramp angle")),
+            "Auto must name the ramp angle refusal: {result}"
+        );
     }
-    c.ok("edit_operation", edit(3.0));
+
+    let restored = c.ok("edit_operation", edit(3.0));
+    let links = &restored["params"]["contour"]["links"];
+    assert_eq!(links["level"], json!("auto"), "{restored}");
+    assert!(links["ramp_angle"].is_null(), "the file omits the restored default: {restored}");
 }

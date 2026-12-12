@@ -1,18 +1,25 @@
-//! #6548: a stated level link `clearance` on a 2D Contour. A new Contour starts on `Auto`,
-//! and the file leaves out `Clearance` (the file default, which every older file reads), so
-//! the typed round trip of a patch drops the word and the patch check would call it an
-//! unknown field. It is a known field: the choice stays Clearance, as the user stated it.
+//! #6548: the file omits a stated Clearance link and a default ramp angle on a 2D Contour.
+//! Keep these known values when checking that the typed round trip honored a patch.
 //! Provenance: our own MCP patch check (`edit.rs`); no vendor material.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
-/// Keep `links.level: "clearance"` of a 2D Contour patch in the typed round trip `back`.
-pub(super) fn keep_clearance(key: &str, patch: &Map<String, Value>, back: &mut Map<String, Value>) {
-    let stated = patch.get("links").and_then(Value::as_object).and_then(|l| l.get("level"));
-    if key != "contour" || stated != Some(&json!("clearance")) {
+pub(super) fn keep_contour_defaults(key: &str, patch: &Map<String, Value>, back: &mut Map<String, Value>) {
+    if key != "contour" {
         return;
     }
-    let mut links = back.get("links").and_then(Value::as_object).cloned().unwrap_or_default();
-    links.entry("level").or_insert_with(|| json!("clearance"));
-    back.insert("links".into(), Value::Object(links));
+    let Some(stated) = patch.get("links").and_then(Value::as_object) else {
+        return;
+    };
+    let clearance = stated.get("level").filter(|level| level.as_str() == Some("clearance"));
+    let angle = stated.get("ramp_angle").filter(|angle| {
+        angle.as_f64() == Some(crate::links::Links::PLANAR.ramp_angle)
+    });
+    for (field, value) in [("level", clearance), ("ramp_angle", angle)] {
+        let Some(value) = value else { continue };
+        let links = back.entry("links").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(links) = links.as_object_mut() {
+            links.entry(field).or_insert_with(|| value.clone());
+        }
+    }
 }

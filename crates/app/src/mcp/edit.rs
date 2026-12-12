@@ -111,7 +111,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at their false/zero
     // default, but a literal patch of that default is still a known field: it is kept when a
     // true/positive probe would have come back.
-    super::links_stated::keep_clearance(&key, patch, &mut back); // #6548
+    super::links_stated::keep_contour_defaults(&key, patch, &mut back); // #6548
     for (k, v) in patch {
         let opt_in = (*v == Value::Bool(false) || v.as_f64() == Some(0.0))
             && opt_in_kept(&key, &fields_of(base), k, v.is_boolean());

@@ -65,14 +65,17 @@ impl OpParams {
         feed_start.validate().err().map(str::to_owned)
     }
 
-    /// The by-name refusal of an invalid approach distance (#3745) or of a
-    /// stated [`FeedStart`] on a kind that does not read it (#4720, #5098).
+    /// Named link and approach refusals used by the command and load doors.
     #[must_use]
-    pub(super) fn approach_or_feed_start_refusal(&self) -> Option<String> {
-        let a = &self.links()?.approach;
-        a.approach_distance_refusal()
+    pub(super) fn link_param_refusal(&self) -> Option<String> {
+        let links = self.links()?;
+        links.approach.approach_distance_refusal()
             .map(str::to_owned)
             .or_else(|| self.feed_start_refusal())
+            .or_else(|| match links.level {
+                Link::Auto => links.validate().err().map(str::to_owned),
+                _ => None,
+            })
     }
 
     /// The load door (#5098): a file saved before the door refused it can
