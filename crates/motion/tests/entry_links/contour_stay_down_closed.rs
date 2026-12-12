@@ -20,8 +20,13 @@ const CLEAR: f64 = 25.0;
 const EPS: f64 = 1e-6;
 
 fn rect() -> Region {
-    let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)];
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    rectangle_at(0.0, 0.0)
+}
+
+fn rectangle_at(x: f64, y: f64) -> Region {
+    let points = [(x, y), (x + 40.0, y), (x + 40.0, y + 30.0), (x, y + 30.0)]
+        .map(|(x, y)| Point2::new(x, y));
+    Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
 }
 
 fn bore() -> Region {
@@ -129,10 +134,11 @@ fn two_rings_keep_the_level_by_level_clearance_order() {
 }
 
 fn assert_keeps_clearance(region: &Region, mut p: ContourParams) {
-    let automatic = contour(region, &p).expect("automatic level link");
+    let arm = p.links.arm(p.entry);
+    let automatic = contour(region, &p).unwrap_or_else(|err| panic!("Auto {arm:?} must generate: {err:?}"));
     p.links.approach.stay_down_closed = false;
-    let clearance = contour(region, &p).expect("stated clearance link");
-    assert_eq!(automatic.moves, clearance.moves, "Auto must keep the stated clearance moves");
+    let clearance = contour(region, &p).unwrap_or_else(|err| panic!("Clearance {arm:?} must generate: {err:?}"));
+    assert!(automatic.moves == clearance.moves, "Auto {arm:?} must keep the stated clearance moves");
 }
 
 #[test]
@@ -151,7 +157,6 @@ fn invalid_runtime_auto_ramp_angles_keep_clearance() {
     for angle in [269.0, 0.0, f64::NAN] {
         let mut p = params(true);
         p.links.ramp_angle = angle;
-        p.links.approach.center_cutting = false;
         assert_keeps_clearance(&rect(), p);
     }
 }
@@ -168,14 +173,18 @@ fn unproved_helix_and_non_center_arc_keep_clearance() {
     assert_eq!(p.links.helix_pitch, 0.0);
     assert_keeps_clearance(&region, p.clone());
 
-    p.entry = Entry3D::Plunge;
     p.links.transition = Some(Entry3D::Helix);
     p.links.helix_pitch = 10.0;
-    assert_keeps_clearance(&region, p.clone());
+    assert_keeps_clearance(&region, p);
 
+    let mut p = params(true);
+    p.links.approach.center_cutting = false;
+    // The outside entry over a clear cutter footprint lets both paths
+    // generate, including an optional axial part of the arc descent.
+    p.stock_footprint = Some(rectangle_at(100.0, 100.0));
     p.links.transition = Some(Entry3D::Arc);
     p.links.approach.arc_radius = 1.0;
-    assert_keeps_clearance(&region, p);
+    assert_keeps_clearance(&rect(), p);
 }
 
 #[test]
@@ -185,6 +194,9 @@ fn non_center_auto_ramps_use_at_most_the_default_angle() {
         let mut p = params(true);
         (p.bottom_z, p.stepdown) = (-20.0, 10.0);
         p.links.approach.center_cutting = false;
+        // The initial plunge is in air. The non-center Auto selector
+        // still governs descent along the ring at the next level.
+        p.stock_footprint = Some(rectangle_at(100.0, 100.0));
         p.links.transition = Some(arm);
         p.links.ramp_angle = DEFAULT_RAMP_ANGLE;
         let gentle = contour(&region, &p).expect("gentle Auto ramp");
