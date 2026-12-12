@@ -237,9 +237,9 @@ fn lowering_a_clamp_that_warned_at_generation_allows_post_without_regeneration()
 #[test]
 fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
     let (world, mut h) = world();
-    // Stock top is Z10; clamp top is Z30; clearance Z8 is under both.
+    // Clearance Z8 stays below stock Z10 and clamp Z30, with a downward cut to Z7.
     far_clamp(&world, &mut h, 30.0);
-    let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 9.0));
+    let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 7.0));
     assert_eq!(status, OpStatus::Ok);
     assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
 
