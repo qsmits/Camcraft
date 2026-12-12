@@ -147,7 +147,16 @@ fn armed_every_move_of_a_probe_operation_is_a_g31_that_alarms_on_a_touch() {
     let at = |h: &[&str]| b.iter().position(|w| head(w, h)).unwrap_or_else(|| panic!("{h:?}:\n{p}"));
     let g31_at: Vec<usize> = b.iter().enumerate().filter(|(_, w)| is(w, "G31")).map(|(i, _)| i).collect();
     assert!(at(&["G65", "P9832"]) < g31_at[0] && at(&["G65", "P9833"]) > g31_at[g31_at.len() - 1], "{p}");
-    assert!(at(&["G65", "P9833"]) < at(&["G91", "G28"]), "{p}");
+    // Off before the home at the end. Each later operation also lifts with G91 G28 Z0
+    // before it cancels G49 (#4372, #6625), the probe still on: a Z-only lift away from
+    // the part, never a move at it.
+    let homes: Vec<usize> = b.iter().enumerate().filter(|(_, w)| head(w, &["G91", "G28"])).map(|(i, _)| i).collect();
+    let (last_home, lifts) = homes.split_last().unwrap_or_else(|| panic!("no home:\n{p}"));
+    assert!(at(&["G65", "P9833"]) < *last_home, "{p}");
+    assert!(lifts.iter().all(|&i| b[i] == ["G91", "G28", "Z0"]), "a lift that is not Z only:\n{p}");
+    // A probe never moves with the spindle turning: nothing starts the spindle.
+    let spindle = |w: &Vec<String>| is(w, "M3") || is(w, "M4") || w.iter().any(|t| t.len() > 1 && t.starts_with('S') && t[1..].chars().all(|c| c.is_ascii_digit()));
+    assert!(!b.iter().any(spindle), "the spindle starts in a probe program:\n{p}");
 }
 
 #[test]
