@@ -14,8 +14,8 @@
 //! post::post (tormach.cps), app::operation (tilted Slot), app::machine.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
-    SetStock, SetUnits,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetSetupWcsFromPivot, SetStock, SetUnits,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -134,6 +134,9 @@ fn build(machine_name: &str, s: f64) -> World {
         Location { pos: Point3::new(-s * STICK / 2.0, 0.0, -R), ..Location::default() },
     );
     h.execute(&world, ok(stock, "stock"));
+    // #5455: G54 Y0 Z0 is on the A centreline on each side, so the WCS origin is on the pivot.
+    h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     h.execute(&world, ok(AddTool::new(&world, "EM 1/4", tool(0.25, 0.75, 6000.0, 15.0)), "T1"));
     h.execute(&world, ok(AddTool::new(&world, "EM 1/8", tool(0.125, 0.375, 8000.0, 8.0)), "T2"));
     let ops: [(&str, &str, OpParams); 5] = [

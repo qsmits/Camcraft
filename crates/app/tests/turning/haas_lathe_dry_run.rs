@@ -254,6 +254,13 @@ fn dry_run_axial_drill_peck_drill_and_tap() {
         cross: vec![],
         picks: Default::default(),
     });
+    // #6125: the tap pairs the two drills of its hole, which moves their stamps; generate them
+    // again on the paired reading before the post.
+    for name in ["D1_DRILL", "D2_PECK"] {
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        let e = camcraft_app::model::find_by_name(&world, name).expect("op");
+        assert_eq!(camcraft_app::operation::status_of(&world, &e), OpStatus::Ok, "{name} generated again");
+    }
     let prog = post_clean(&world, json!({ "rigidTapping": true }));
     assert!(prog.contains("G81 X0."), "axial drill G81:\n{prog}");
     assert!(prog.contains("G83 X0.") && prog.contains("Q3."), "axial peck G83 Q:\n{prog}");
