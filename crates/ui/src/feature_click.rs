@@ -256,7 +256,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         return;
     }
     let Some(feature) = sel else {
-        *state.status = format!("the pick on '{}' names no feature - try beside it", found.entity);
+        *state.status = crate::pick_words::body_only(&found.entity, ask.noun());
         return;
     };
     let pick = GeoSel { entity: found.entity, feature };

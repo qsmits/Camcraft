@@ -33,6 +33,14 @@ pub fn selected(picks: &[GeoSel]) -> String {
     if parts.is_empty() { "nothing selected".to_owned() } else { format!("{} selected", parts.join(" and ")) }
 }
 
+/// The click hit only the body of `entity`, and no `noun` of it (#6366):
+/// say so at once, and offer the face pick.
+#[must_use]
+pub fn body_only(entity: &str, noun: &str) -> String {
+    let offer = if noun == "face" { "" } else { " - or switch the pick to Faces" };
+    format!("the click took only the body of '{entity}', no {noun} - click on a face of '{entity}', or beside this point{offer}")
+}
+
 /// "1 point", "3 points".
 #[must_use]
 pub fn count(n: usize, word: &str) -> String {
