@@ -55,6 +55,9 @@ mod mcp_finish3d_pass_start;
 #[path = "mcp/face_to_size.rs"]
 mod face_to_size;
 mod mcp_open;
+// #6550: the plate's hole centres sit on the model's cylinder axes.
+#[path = "mcp/hole_centre_plate.rs"]
+mod hole_centre_plate;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
