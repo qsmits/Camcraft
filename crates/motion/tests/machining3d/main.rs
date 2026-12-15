@@ -23,6 +23,7 @@ mod pocket3d_short_flute;
 mod pocket3d_side_reentry;
 mod pocket3d_stock_to_leave;
 mod pocket3d_troch;
+mod pocket3d_zigzag_crossing;
 mod pocket_refusal;
 mod posed_subtract;
 mod predrilled;
