@@ -316,7 +316,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
-    out.extend(super::page_reasons::rows(state));
+    // MUTANT
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     // #6303: the failed preferences write stands as one row until it lands.
