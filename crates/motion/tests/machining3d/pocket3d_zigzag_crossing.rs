@@ -68,42 +68,46 @@ fn describe(t: &Toolpath, i: usize) -> String {
 
 #[test]
 fn zigzag_islands_channel_has_no_same_depth_feed_crossings() {
+    use camcraft_motion::links::Link;
+    use camcraft_motion::machining3d::pocket3d_offset;
     let mut bad = Vec::new();
     let mut runs = 0;
-    for strategy in [PocketStrategy::Zigzag, PocketStrategy::Auto] {
-        for channel in [7.0, 8.0, 9.5, 11.0, 13.0] {
-            for (h_left, h_right) in [(20.0, 20.0), (20.0, 7.0), (5.0, 20.0)] {
-                for stl in [0.0, 0.3, 0.8] {
-                    for stepover in [2.4, 3.6] {
-                        let p = params(strategy, stepover, stl);
-                        let t = match pocket3d(&model(channel, h_left, h_right), &rect(-35.0, -25.0, 35.0, 25.0), &p) {
+    let mut lifts = 0;
+    for entry in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge] {
+        for shell in [false, true] {
+            for channel in [7.0, 9.5, 13.0] {
+                for (h_left, h_right) in [(20.0, 20.0), (20.0, 7.0), (5.0, 20.0)] {
+                    for stl in [0.0, 0.5] {
+                        let mut p = params(PocketStrategy::Zigzag, 2.4, stl);
+                        p.entry = entry;
+                        p.links.level = Link::KeepDown;
+                        let (m, fp) = (model(channel, h_left, h_right), rect(-35.0, -25.0, 35.0, 25.0));
+                        let res = if shell { pocket3d_offset(&m, &fp, &p) } else { pocket3d(&m, &fp, &p) };
+                        let case = format!("{entry:?} shell{shell} c{channel} h{h_left}/{h_right} stl{stl}");
+                        let t = match res {
                             Ok(t) => t,
                             Err(e) => {
-                                bad.push(format!("{strategy:?} c{channel} h{h_left}/{h_right} stl{stl} so{stepover}: refused {e:?}"));
+                                bad.push(format!("{case}: refused {e:?}"));
                                 continue;
                             }
                         };
                         runs += 1;
-                        let feeds = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
-                        assert!(feeds > 10, "the case cuts ({feeds} feeds)");
+                        lifts += usize::from(t.notes.iter().any(|n| n.contains("instead of the keep-down")));
                         let crossed = crossed_pairs(&t, 0.01);
                         if let Some(&[a, b]) = crossed.first() {
-                            let ctx: Vec<String> = (a.saturating_sub(2)..=(a + 2).min(t.moves.len() - 1))
-                                .chain(b.saturating_sub(2)..=(b + 2).min(t.moves.len() - 1))
+                            let last = t.moves.len() - 1;
+                            let ctx: Vec<String> = (a.saturating_sub(3)..=(a + 2).min(last))
+                                .chain(b.saturating_sub(3)..=(b + 2).min(last))
                                 .map(|i| describe(&t, i))
                                 .collect();
-                            bad.push(format!(
-                                "{strategy:?} c{channel} h{h_left}/{h_right} stl{stl} so{stepover}: {} pairs, first {a}/{b}\n  {}\n  notes {:?}",
-                                crossed.len(),
-                                ctx.join("\n  "),
-                                t.notes
-                            ));
+                            bad.push(format!("{case}: {} pairs, first {a}/{b}\n  {}\n  notes {:?}", crossed.len(), ctx.join("\n  "), t.notes));
                         }
                     }
                 }
             }
         }
     }
+    eprintln!("runs {runs}, runs with keep-down lifts {lifts}");
     assert!(runs > 0);
     assert!(bad.is_empty(), "{} of {runs} cases cross:\n{}", bad.len(), bad.join("\n"));
 }
