@@ -129,16 +129,21 @@ fn the_ring_guide_reserves_the_estimate_of_its_region_in_the_process_budget() {
 fn a_batch_job_never_gets_more_than_one_inner_thread() {
     let (r, g) = big();
     let serial = RingPlanner.guide(&r, &g, TOL);
-    // Inside a batch task: each item on the task's own thread, one at a time.
+    // Inside a batch task: each item on the task's own thread, one at a
+    // time, and no extra scratch reserved.
+    let budget = ScratchBudget::new(64 * ITEM);
+    let reserved = AtomicUsize::new(0);
     type Job = (usize, usize, bool, Result<Verdict<GuideSet>, Refusal>);
     let jobs: Vec<Job> = pool(4).install(|| {
         batch_map(vec![0, 4], |_, threads| {
             let me = std::thread::current().id();
             let (now, most, away) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
-            let runner = hook(
+            let runner = sized(
                 threads,
+                &budget,
                 |_| {
                     most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                    reserved.fetch_max(budget.in_use(), Ordering::SeqCst);
                     then_ok(std::thread::current().id() != me && away.fetch_add(1, Ordering::SeqCst) < usize::MAX)
                 },
                 |_| _ = now.fetch_sub(1, Ordering::SeqCst),
@@ -147,7 +152,7 @@ fn a_batch_job_never_gets_more_than_one_inner_thread() {
             (most.load(Ordering::SeqCst), away.load(Ordering::SeqCst), in_batch(), got)
         })
     });
-    assert_eq!(jobs.len(), 2);
+    assert_eq!((jobs.len(), reserved.load(Ordering::SeqCst)), (2, 0), "two batch jobs, no reservation");
     for (m, away, marked, got) in jobs {
         assert_eq!((m, away, marked), (1, 0, true), "a batch job: one item at a time, on its own thread");
         assert_eq!(got, serial);
