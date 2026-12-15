@@ -196,7 +196,7 @@ pub(super) fn facet_gouge_within(
         let seg_box = match arc {
             Some(a) => {
                 let [pa, pb] = a.ends();
-                Aabb::of(&[*sa, *sb, pa, pb]).grown(bulge)
+                { let _ = (pa, pb); Aabb::of(&[*sa, *sb]).grown(bulge) }
             }
             None => Aabb::of(&[*sa, *sb]).grown(bulge),
         };
