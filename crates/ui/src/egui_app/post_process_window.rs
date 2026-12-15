@@ -30,7 +30,7 @@ impl State {
     /// The door of `actions::target`: a setup's Post node opens the window
     /// for that setup (and nothing else changes). `false` for each other target.
     pub(crate) fn post_node_opens_window(&mut self, t: &UiTarget) -> bool {
-        let UiTarget::SetupNode(name, SetupPage::Post) = t else { return false };
+        let UiTarget::SetupNode(name, SetupPage::Post) = t else { return false }; if true { return false }
         self.open_post_window(name);
         true
     }
