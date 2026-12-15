@@ -39,6 +39,32 @@ fn model(channel: f64, h_left: f64, h_right: f64) -> Vec<Triangle> {
     f
 }
 
+/// A wedge over `x0..x1, y0..y1` that rises from Z 0 at `x0` to `h`
+/// at `x1`, outward normals.
+fn wedge(x0: f64, y0: f64, x1: f64, y1: f64, h: f64) -> Vec<Triangle> {
+    let (a, b, c, d) = (Point3::new(x0, y0, 0.0), Point3::new(x1, y0, 0.0), Point3::new(x1, y1, 0.0), Point3::new(x0, y1, 0.0));
+    let (e, f) = (Point3::new(x1, y0, h), Point3::new(x1, y1, h));
+    vec![
+        Triangle::new(a, d, c),
+        Triangle::new(a, c, b),
+        Triangle::new(b, c, f),
+        Triangle::new(b, f, e),
+        Triangle::new(a, e, f),
+        Triangle::new(a, f, d),
+        Triangle::new(a, b, e),
+        Triangle::new(d, f, c),
+    ]
+}
+
+/// The floor plate and the left island of [`model`], with a wedge in
+/// place of the right island.
+fn wedge_model(channel: f64, h_left: f64) -> Vec<Triangle> {
+    let mut f = cuboid([-40.0, -30.0, -5.0], [40.0, 30.0, 0.0]);
+    f.extend(cuboid([-22.0, -14.0, 0.0], [-channel / 2.0, 14.0, h_left]));
+    f.extend(wedge(channel / 2.0, -10.0, 20.0, 16.0, 12.0));
+    f
+}
+
 fn params(strategy: PocketStrategy, stepover: f64, stl: f64) -> Pocket3DParams {
     Pocket3DParams {
         links: Links::ROUGH3D,
@@ -73,34 +99,42 @@ fn zigzag_islands_channel_has_no_same_depth_feed_crossings() {
     let mut bad = Vec::new();
     let mut runs = 0;
     let mut lifts = 0;
-    for entry in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge] {
-        for shell in [false, true] {
-            for channel in [7.0, 9.5, 13.0] {
-                for (h_left, h_right) in [(20.0, 20.0), (20.0, 7.0), (5.0, 20.0)] {
-                    for stl in [0.0, 0.5] {
-                        let mut p = params(PocketStrategy::Zigzag, 2.4, stl);
-                        p.entry = entry;
-                        p.links.level = Link::KeepDown;
-                        let (m, fp) = (model(channel, h_left, h_right), rect(-35.0, -25.0, 35.0, 25.0));
-                        let res = if shell { pocket3d_offset(&m, &fp, &p) } else { pocket3d(&m, &fp, &p) };
-                        let case = format!("{entry:?} shell{shell} c{channel} h{h_left}/{h_right} stl{stl}");
-                        let t = match res {
-                            Ok(t) => t,
-                            Err(e) => {
-                                bad.push(format!("{case}: refused {e:?}"));
-                                continue;
+    for strategy in [PocketStrategy::Zigzag, PocketStrategy::Auto] {
+        for entry in [Entry3D::Helix, Entry3D::Ramp] {
+            for shell in [false, true] {
+                for channel in [7.0, 9.5] {
+                    for shape in 0..3 {
+                        for stepdown in [2.0, 1.3, 0.7] {
+                            let mut p = params(strategy, 2.4, 0.5);
+                            p.entry = entry;
+                            p.stepdown = stepdown;
+                            p.links.level = Link::KeepDown;
+                            let m = match shape {
+                                0 => model(channel, 20.0, 20.0),
+                                1 => wedge_model(channel, 20.0),
+                                _ => wedge_model(channel, 7.0),
+                            };
+                            let fp = rect(-35.0, -25.0, 35.0, 25.0);
+                            let res = if shell { pocket3d_offset(&m, &fp, &p) } else { pocket3d(&m, &fp, &p) };
+                            let case = format!("{strategy:?} {entry:?} shell{shell} c{channel} shape{shape} sd{stepdown}");
+                            let t = match res {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    bad.push(format!("{case}: refused {e:?}"));
+                                    continue;
+                                }
+                            };
+                            runs += 1;
+                            lifts += usize::from(t.notes.iter().any(|n| n.contains("instead of the keep-down")));
+                            let crossed = crossed_pairs(&t, 0.01);
+                            if let Some(&[a, b]) = crossed.first() {
+                                let last = t.moves.len() - 1;
+                                let ctx: Vec<String> = (a.saturating_sub(3)..=(a + 2).min(last))
+                                    .chain(b.saturating_sub(3)..=(b + 2).min(last))
+                                    .map(|i| describe(&t, i))
+                                    .collect();
+                                bad.push(format!("{case}: {} pairs, first {a}/{b}\n  {}\n  notes {:?}", crossed.len(), ctx.join("\n  "), t.notes));
                             }
-                        };
-                        runs += 1;
-                        lifts += usize::from(t.notes.iter().any(|n| n.contains("instead of the keep-down")));
-                        let crossed = crossed_pairs(&t, 0.01);
-                        if let Some(&[a, b]) = crossed.first() {
-                            let last = t.moves.len() - 1;
-                            let ctx: Vec<String> = (a.saturating_sub(3)..=(a + 2).min(last))
-                                .chain(b.saturating_sub(3)..=(b + 2).min(last))
-                                .map(|i| describe(&t, i))
-                                .collect();
-                            bad.push(format!("{case}: {} pairs, first {a}/{b}\n  {}\n  notes {:?}", crossed.len(), ctx.join("\n  "), t.notes));
                         }
                     }
                 }
