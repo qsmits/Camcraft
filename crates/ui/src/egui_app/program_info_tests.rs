@@ -74,3 +74,17 @@ fn a_refused_value_changes_nothing_and_says_why() {
     assert_eq!(posting::program_info(&state.world), ProgramInfo::default());
     assert!(!state.history.can_undo(), "a refusal pushes no undo unit");
 }
+
+#[test]
+fn shot_7014_throwaway() {
+    let mut st = State::new();
+    run(&mut st, CommandKind::SelectPostNamed("Heidenhain Klartext".into()));
+    run(&mut st, CommandKind::SetProgramComment("TESTONLY".into()));
+    run(&mut st, CommandKind::SetProgramNumber("3155".into()));
+    st.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(&st));
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(|ui, st: &mut State| crate::egui_app::post_dialog::window(ui.ctx(), st), st);
+    h.run();
+    let _gpu = crate::headless_gpu::gpu_guard();
+    std::fs::create_dir_all("shots").ok();
+    h.render().expect("render").save("shots/shot.png").expect("save");
+}
