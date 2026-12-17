@@ -122,6 +122,8 @@ A **Waterjet nozzle** is a tool kind for waterjet machines (see
 
 A **Center drill** can spot a hole with a Drill operation (Spot or Spot to diameter): the checks read its pilot and its cone step, and CamCraft refuses a spot deeper than the pilot plus the cone step.
 
+A **Countersink** is a tool kind with a cone angle (the included angle): a Drill operation with Spot or Spot to diameter, or a 2D Chamfer, cuts with it, and every other drilling cycle is refused by name.
+
 **T-slot, keyseat and dovetail cutters** cut an undercut, with a
 [Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)
 operation. The diameter is the head's, the flute length is the head's
