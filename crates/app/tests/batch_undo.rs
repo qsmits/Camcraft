@@ -3,7 +3,9 @@
 //! (#6879), clean/dirty tracking, empty groups, nested groups, and
 //! reverse-order undo.
 //!
-//! Gate map (M4.4): covers app::commands (batch, mod).
+//! Gate map (M4.4): covers app::commands (batch, mod, history_read, history_undo), app::session.
+
+#[path = "batch_undo/session_revision.rs"] mod session_revision; // #6892
 
 use camcraft_app::commands::{
     AddTool, BatchCommand, CreateOperation, History, SetStock,

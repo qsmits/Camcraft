@@ -42,6 +42,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub mod program_readout;
 pub(crate) mod regenerate_actions;
 pub mod play_precalc;
 pub mod play_layer;
@@ -109,6 +110,7 @@ mod sketch_memo;
 mod floor;
 mod gizmo_label;
 mod work_envelope;
+mod machine_view;
 mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
@@ -125,6 +127,7 @@ mod path_stale;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
+pub(crate) mod region_plane;
 pub mod post_file;
 pub mod plane_pick;
 pub mod pick_words;
@@ -140,6 +143,8 @@ pub mod hole_pick;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
+// #6918: the Tilted plane group's face pick.
+pub mod tilt_face_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;
 pub mod state;

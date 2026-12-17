@@ -47,7 +47,7 @@ fn face() -> OpParams {
 /// Setup1 upright, Setup2 laid on its back (a half turn about X) when
 /// `flip`; each with its own preset, one generated face each, one file per
 /// setup.
-fn two_setups(flip: bool) -> World {
+pub(super) fn two_setups(flip: bool) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("Block", cube(Point3::ZERO, Point3::new(40.0, 40.0, 19.5))));

@@ -14,6 +14,10 @@ use std::path::Path;
 #[path = "slot.rs"]
 mod slot;
 
+// #5371: a 2D Chamfer's cone ride is judged the same way.
+#[path = "chamfer.rs"]
+mod chamfer;
+
 fn top_face_id(c: &mut Client, model: &str) -> String {
     let feats = c.ok("list_features", json!({ "model": model, "kinds": ["faces"] }));
     feats["faces"]

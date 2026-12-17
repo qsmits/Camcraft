@@ -28,6 +28,7 @@ impl History {
                 for frame in &mut self.groups {
                     frame.start_len = frame.start_len.min(self.done.len());
                 }
+                self.bump_revision();
                 Ok(true)
             }
             None => Ok(false),
@@ -39,6 +40,7 @@ impl History {
             Some(command) => {
                 command.command.apply(world);
                 self.done.push(command);
+                self.bump_revision();
                 true
             }
             None => false,
@@ -88,6 +90,7 @@ impl History {
             // so they stay redoable.
             None => self.redo.extend(rolled),
         }
+        self.bump_revision();
         true
     }
 }

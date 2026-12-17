@@ -71,7 +71,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     let apply_hint = crate::feedback::apply_hint(live.map(|o| &o.params), &state.op_ui.params, unchanged);
     let has_path =
         exists && model::find_by_name(&state.world, target).is_some_and(|e| model::has_toolpath(&state.world, &e));
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     // #5887: a generation failure that stands on the operation is told in
     // the Issues card, once. The page does not repeat it; the spot it names
     // stays a link, in its own short words. A refusal of another kind (the

@@ -272,7 +272,7 @@ pub(crate) fn label(rows: &[CheckRow]) -> String {
 
 /// Draw the Checks tab's rows.
 pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) {
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     for row in rows {
         let ink = match row.verdict {
             Verdict::Passed => pal.text,

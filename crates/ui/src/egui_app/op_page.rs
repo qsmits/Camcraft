@@ -116,6 +116,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         }
         menu::rename_editor(ui, state, &target);
         crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
+        super::engrave_text::text_group(ui, state, &target, live.as_ref());
         if exists {
             crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);
@@ -125,7 +126,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         // it has fields for. The open tab is transient pane state
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
-        let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab, pal);
+        let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab);
         if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
             start_exit_pick::disarm(state);
         }
@@ -208,7 +209,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         if let Some(note) = crate::frame_cost::time("ui/properties.op.unresolved", || {
             unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), &state.op_ui.params)
         }) {
-            ui.colored_label(text_inks(ui, &state.world).warn, note);
+            ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
@@ -296,7 +297,7 @@ pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) 
     if notes.is_empty() {
         return;
     }
-    let warn = text_inks(ui, &state.world).warn;
+    let warn = text_inks(ui, &state.session_prefs).warn;
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(warn, format!("Needs review: {}", notes.join("; ")));

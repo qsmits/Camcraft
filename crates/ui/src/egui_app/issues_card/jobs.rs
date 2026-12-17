@@ -220,7 +220,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
         ui.label(RichText::new("No generation runs or waits.").color(pal.text_dim));
         return None;
     }
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut ask = None;
     for row in &rows {
         ui.horizontal(|ui| {

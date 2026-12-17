@@ -17,7 +17,6 @@
 //! Provenance: our own code; no HSMWorks material.
 
 use std::collections::VecDeque;
-use std::sync::atomic::Ordering;
 
 use camcraft_app::clock::Instant;
 
@@ -194,7 +193,7 @@ impl GenJobs {
         let r = self.running.take()?;
         self.rx = None;
         self.done += 1;
-        r.cancel.store(true, Ordering::Relaxed);
+        r.job.cancel();
         self.ended.push(&r.name, JobEnd::Cancelled);
         Some(r.name)
     }

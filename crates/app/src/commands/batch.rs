@@ -43,7 +43,11 @@ impl History {
             return false;
         };
         self.hand_before_up(frame.before.take());
-        commit_frame(frame, &mut self.done, &mut self.saved)
+        let folded = commit_frame(frame, &mut self.done, &mut self.saved);
+        if folded {
+            self.bump_revision();
+        }
+        folded
     }
 
     /// Close the innermost open group without collapsing its commands into one batch.
