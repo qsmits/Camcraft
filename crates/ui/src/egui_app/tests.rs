@@ -187,6 +187,7 @@ mod setup_row_names;
 // #3892: the tool library window (page_layout.rs is full).
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
+mod shots_6300;
 mod tool_library_editor;
 // #4334: the frame (header and footer) of the tool library window.
 mod tool_library_frame;
