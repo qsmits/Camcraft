@@ -136,3 +136,16 @@ fn a_copy_that_does_not_collect_the_same_is_refused() {
     let refused = staged.into_world().err().expect("a copy that saves other text is refused");
     assert!(refused.cause.contains("does not save as the document"), "{refused}");
 }
+
+/// #7480: the post judges kept parts and corner reliefs through `collect_job`, which reads the
+/// planner choice (#7382). The file does not hold it, so a copy would judge with the other planner.
+#[test]
+fn a_planner_choice_on_the_world_keeps_the_post_in_the_window() {
+    let live = casting_job(true);
+    assert!(Staged::of(&live).is_ok(), "no choice on the world: the document copies");
+    for v2 in [true, false] {
+        camcraft_app::operation::planner_choice::set_planner_choice(&live, v2);
+        let cause = Staged::of(&live).err().expect("a choice on the world is not copied").cause;
+        assert!(cause.contains("PlannerChoice"), "v2 {v2}: {cause}");
+    }
+}
