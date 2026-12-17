@@ -513,7 +513,7 @@ mod warning_fold_tests {
 
     fn shank_run(from: usize, to: usize, part: bool) -> Vec<Warning> {
         (from..=to)
-            .map(|at| Warning::ShankHit { at, part })
+            .map(|at| Warning::ShankHit { at, part, point: None, short_mm: 0.0 })
             .collect()
     }
 
@@ -633,10 +633,10 @@ mod warning_fold_tests {
     #[test]
     fn flavors_group_apart_and_order_is_first_appearance() {
         let mut w = shank_run(10, 12, false);
-        w.push(Warning::ShankHit { at: 500, part: true });
+        w.push(Warning::ShankHit { at: 500, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInStock { at: 3 });
         w.push(Warning::RapidInPart { at: 4 });
-        w.push(Warning::ShankHit { at: 540, part: true });
+        w.push(Warning::ShankHit { at: 540, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInPart { at: 6 });
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 4);
