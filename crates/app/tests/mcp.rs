@@ -184,8 +184,12 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn tmp_dir(tag: &str) -> PathBuf {
+    // A per-call counter: tests of one process run in parallel threads and
+    // may share a tag, so the pid alone would give them one folder (#7353).
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-mcp-{tag}-{}", std::process::id()));
+    p.push(format!("camcraft-mcp-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p

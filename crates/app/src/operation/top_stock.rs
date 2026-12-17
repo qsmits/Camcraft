@@ -106,14 +106,29 @@ pub(super) fn dives_into(
             Some(Ok(None)) => continue,
             _ => m,
         };
+        // #7212: the rapid and plunge laws read the column that holds
+        // each sample of the disc, so a wall or an island whose cells
+        // stand within half a cell diagonal of the disc convicts the
+        // dive. Read the prior over the same reach, never a narrower one.
         let under = prior
-            .and_then(|d| crate::verify::prior_surface(&Columns::of_grid(d), q, tool_r))
+            .and_then(|d| {
+                let cols = Columns::of_grid(d);
+                let reach = tool_r + law_pad(cols.cell());
+                crate::verify::prior_surface(&cols, q, reach)
+            })
             .map_or(raw, |p| p.min(raw));
         if mv.to.z < under - Z_TOL {
             return true;
         }
     }
     false
+}
+
+/// #7212: half a cell diagonal of the prior grid - how far past the
+/// tool's disc a column centre can be and still answer for a sample in
+/// the disc. A cell size that no number can read pads by nothing.
+fn law_pad(cell: f64) -> f64 {
+    if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 
 /// The tool's disc at `q` as a region (32 chords, circumscribed so it

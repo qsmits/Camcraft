@@ -253,3 +253,14 @@ fn even_an_approved_live_call_is_refused_before_dispatch() {
         "{reply}"
     );
 }
+
+#[test]
+fn leaked_temp_dirs_in_the_server_cwd_are_git_ignored() {
+    // A killed run leaves `.tmpXXXX` here; it must not void the gate's tree check (#7327).
+    let git = std::process::Command::new("git")
+        .args(["check-ignore", "-q", "--no-index", ".tmpAbC123/program.nc"])
+        .status();
+    if let Ok(status) = git {
+        assert!(status.success(), "a leaked .tmp* directory is not ignored");
+    }
+}
