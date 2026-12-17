@@ -1,9 +1,7 @@
 //! The memoized-geometry seam of the model module (M5.3 A): feature
 //! topology cached by content digest (M1.5), and the derived geometry
-//! signature cached per entity against the revision counter that
-//! [`super::set_facets`] moves with every landing (M3.1's counter doing
-//! M5.3's work). Both caches are pure fuel - correctness is independent
-//! of hits, and no verdict ever reads them for truth.
+//! signature cached per entity until the facets change or the revision
+//! differs. A cache miss computes the same value from the live facets.
 
 use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
@@ -122,11 +120,9 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
 
 /// The local-frame geometry signature of an entity's mounted facets
 /// (M3.1 A's digest), memoized per entity: a hit needs the live
-/// revision to equal the entry's, and `set_facets` moves the counter
-/// with EVERY landing, so content cannot change while the key stands.
-/// Restore commands pin the counter back together with the exact bytes
-/// that revision carried (see [`super::set_rev`]), which is what lets
-/// an undo/redo oscillation replay hits instead of re-hashing.
+/// revision to equal the entry's. `set_facets` drops the entry at every
+/// landing because a later edit can reuse a revision number after undo
+/// (#7462).
 ///
 /// The answer is identical to `revision::signature(&features_of_local(
 /// facets_of(..)?))` computed fresh on every call - the whole point of

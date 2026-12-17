@@ -26,7 +26,7 @@ use crate::geometry::brep_faces::BrepFaces;
 use crate::geometry::source_faces::SourceFaces;
 use crate::geometry::{Mesh, revision};
 use crate::model;
-use crate::schema::{Facets, FixtureDef, Revision};
+use crate::schema::{Facets, FixtureDef, GeoSig, Revision};
 use crate::stock::StockShape;
 
 mod stock_restore;
@@ -370,9 +370,9 @@ impl Command for UpdateModel {
             match &self.prev_facets {
                 Some(tris) => model::set_facets(world, &entity, tris.clone()),
                 None => {
-                    // No facet component to restore: the id, not the Rust
-                    // type, is what `remove` takes (flecs_ecs 0.2.2 law).
-                    entity.entity_view(world).remove(world.component::<Facets>());
+                    let view = entity.entity_view(world);
+                    view.remove(world.component::<Facets>());
+                    view.remove(world.component::<GeoSig>());
                 }
             }
             model::set_rev(world, &entity, self.prev_rev);

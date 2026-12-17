@@ -49,22 +49,17 @@ pub struct Facets {
     pub tris: std::sync::Arc<[Triangle]>,
 }
 
-/// How many times geometry has landed on this model. M3.1's shape was `1` at import, `+1` per
-/// `UpdateModel`; M5.3 A moved the increment into `model::set_facets`, so EVERY landing moves it - a
-/// write can never leave a fresh-looking memo entry behind, because the memo key moves with the write.
-/// Restore commands (`UpdateModel::invert`, the project loader) pin the counter back to a past value
-/// while landing the exact bytes that value carried - the pairing the memo trusts. Staleness is still
-/// derived from the stamp against the live facets, never from this counter (AGENTS.md: no stored stale
-/// flags); the counter only says when a derived digest may be REUSED, not what is true. Entities
-/// without the component read as revision 0, which is exactly what pre-v20 project files meant.
+/// Geometry revision of the model. `model::set_facets` increments it when it lands geometry.
+/// Undo and project load restore the counter alongside the geometry. The counter can repeat
+/// after undo (#7462). Operation status follows the signature of the live geometry.
+/// Entities without this component read as revision 0, as in project files before v20.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Revision(pub u64);
 
 /// The newest derived geometry signature of a model, paired with the revision it describes (M5.3 A).
-/// Valid exactly while `rev` is the live revision counter (which `set_facets` moves with every landing)
-/// and gated on the facets still being mounted. Derived state, never a stored stale flag: correctness
-/// is independent of hits (the FEATURES_CACHE law), and as a component it dies with the entity it
-/// describes - no cache outlives its subject. Not serialized: a fresh world re-derives on first read.
+/// Reads require mounted facets and the same live revision. Writing or removing facets clears
+/// the cache because undo can reuse a revision. The cache dies with the entity and is rebuilt
+/// on the first read after project load.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GeoSig {
     pub rev: u64,

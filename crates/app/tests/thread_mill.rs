@@ -18,6 +18,8 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
+#[path = "thread_mill/geometry_signature.rs"]
+mod geometry_signature;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
