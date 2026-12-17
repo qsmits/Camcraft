@@ -131,6 +131,7 @@ mod pass_start;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;

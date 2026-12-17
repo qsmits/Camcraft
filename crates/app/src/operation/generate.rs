@@ -4797,7 +4797,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #1057: the containment kinds' declared rims, read untightened.
                 rims: &rims,
                 // #3451: stock above the part is not a finished bore wall.
-                rim_top_z: matches!(&params, OpParams::Drill { .. }).then_some(material.top),
+                // #7188: nor is a part face out of the tool's reach of the
+                // holes - a mouth below the part top caps the cone there.
+                rim_top_z: match &params {
+                    OpParams::Drill { holes, .. } => {
+                        Some(super::rim_top::drill_rim_top(holes, geom.radius, &material.facets, material.top))
+                    }
+                    _ => None,
+                },
                 // #1408: a turning nose path's verdict turns the work
                 // about the spindle its kernel fitted.
                 lathe_axis: super::turning_axis::lathe_axis_of(&params, &geom, &material.facets),
