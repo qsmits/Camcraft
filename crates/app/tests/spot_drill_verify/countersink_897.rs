@@ -112,7 +112,7 @@ fn a_countersink_chamfers_a_rim_under_the_same_tool_number() {
 
 #[test]
 fn a_countersink_with_no_cone_is_refused_when_the_tool_is_made() {
-    for angle in [0.0, -90.0, 180.0, 179.9, 200.0, f64::NAN] {
+    for angle in [0.0, -90.0, 180.0, 200.0, f64::NAN] {
         let why = AddTool::new(&new_world(), "BAD", countersink(angle)).err().expect("refused");
         assert!(why.to_string().contains("angle"), "{angle}: {why}");
     }

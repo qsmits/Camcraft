@@ -253,6 +253,7 @@ icon_table! {
     // a narrow pilot under a cone.
     ToolSpotDrill => "tool-spot-drill", "icon-tool-spot-drill";
     ToolCenterDrill => "tool-center-drill", "icon-tool-center-drill";
+    ToolCountersink => "tool-countersink", "icon-tool-countersink";
     // The operation page's section tabs (M1.4's named sections), one
     // per tab the page shows; drawn from what each section is.
     SecGeometry => "sec-geometry", "icon-sec-geometry";

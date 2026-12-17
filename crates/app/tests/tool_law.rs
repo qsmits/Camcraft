@@ -53,6 +53,7 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Counterbore,
         ToolKind::SpotDrill,
         ToolKind::CenterDrill,
+        ToolKind::Countersink,
     ];
     for k in &all {
         match k {
@@ -83,7 +84,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::Reamer
             | ToolKind::Counterbore
             | ToolKind::SpotDrill
-            | ToolKind::CenterDrill => {}
+            | ToolKind::CenterDrill
+            | ToolKind::Countersink => {}
         }
     }
     all

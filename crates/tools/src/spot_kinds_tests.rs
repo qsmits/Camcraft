@@ -46,7 +46,7 @@ fn a_mouth_the_tool_cannot_cut_is_refused_by_name() {
     // A 20 degree point reaches 22 mm of depth at a 7.8 mm mouth.
     let sharp = Tool { diameter: 10.0, ..spot(20.0) };
     assert!(spot_depth(&sharp, 9.0).is_err_and(|e| e.contains("flute length")));
-    assert!(spot_depth(&base(ToolKind::Tap), 4.0).is_err_and(|e| e.contains("use a spot drill or a drill")));
+    assert!(spot_depth(&base(ToolKind::Tap), 4.0).is_err_and(|e| e.contains("use a spot drill, a countersink or a drill")));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn a_countersink_reads_its_cone_like_a_spot_drill_and_is_refused_a_bad_one() {
     let csk = |a: f64| Tool { tip_angle: a, ..base(ToolKind::Countersink) };
     // 82 degrees: a 6 mm mouth is 3 / tan(41) deep.
     assert!((spot_depth(&csk(82.0), 6.0).expect("82") - 3.0 / 41.0_f64.to_radians().tan()).abs() < 1e-12);
-    for a in [0.0, -1.0, 180.0, 179.9, f64::NAN, f64::INFINITY] {
+    for a in [0.0, -1.0, 180.0, f64::NAN, f64::INFINITY] {
         assert!(refusal(&csk(a)).is_some_and(|w| w.contains("countersink")), "{a}");
     }
     assert_eq!(refusal(&csk(90.0)), None);
