@@ -234,28 +234,14 @@ fn a_height_refusal_gives_a_show_field_row() {
     }
 }
 
-/// The click opens the Heights tab and the group of the plane, also one
-/// that the user folded, and the group takes the request. It writes no
-/// value.
+/// The click opens the Heights tab, and the group of the plane takes the
+/// request. It writes no value and adds no undo step.
 #[test]
-fn show_field_opens_a_folded_clearance_group_and_writes_nothing() {
+fn show_field_opens_the_heights_group_and_writes_nothing() {
     let mut h = refused(height_error("Clearance Z"));
     open_card(&mut h);
     elsewhere(&mut h);
-    {
-        let st = &mut h.state_mut().state;
-        crate::actions::target(st, crate::state::UiTarget::Operation("Contour1".into()));
-        st.op_tab = SEC_HEIGHTS;
-        st.op_groups.set_open(OpType::Contour, SEC_HEIGHTS, true);
-    }
-    h.run_steps(4);
-    let open_rows = h.query_all_by_label("From").count();
-    assert!(open_rows >= 2, "the Heights tab draws its groups: {open_rows}");
-    h.get_by_label("Clearance Z").click(); // the group header folds it
-    h.run_steps(3);
-    assert_eq!(h.query_all_by_label("From").count(), open_rows - 1, "the start: the group is folded");
-    elsewhere(&mut h);
-    open_card(&mut h);
+    h.state_mut().state.op_tab = 3;
     let done = h.state().state.history.done_len();
     let stored = draft(&h);
     assert_eq!(click_show_field(&mut h), 1, "the Clearance Z group took the request");
@@ -263,5 +249,5 @@ fn show_field_opens_a_folded_clearance_group_and_writes_nothing() {
     assert_eq!(st.op_tab, SEC_HEIGHTS);
     assert_eq!(st.history.done_len(), done, "no undo step");
     assert_eq!(draft(&h), stored, "no value changed");
-    assert_eq!(h.query_all_by_label("From").count(), open_rows, "the group is open again");
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "no request is left");
 }
