@@ -113,6 +113,11 @@ impl Cutter {
         }
         c.undercut = Undercut::of(t);
         c.pilot = camcraft_tools::hole_kinds::pilot(t);
+        // #897: a center drill is a pilot under a cone step; both read.
+        if t.kind == ToolKind::CenterDrill {
+            c.pilot = camcraft_tools::spot_kinds::pilot(t);
+            c.tip_angle = t.tip_angle;
+        }
         c
     }
 
@@ -153,6 +158,10 @@ impl Cutter {
     #[must_use]
     pub fn tip_height(&self) -> f64 {
         let atoms = self.atoms();
+        // #897: a center drill reaches its full radius at the top of its cone step.
+        if let (Some(_), Some(a)) = (self.centre(), atoms.get(1)) {
+            return a.z1;
+        }
         // #4990: a pilot is flat but narrow; the full radius starts at
         // the cutting face above it.
         if let (Some(_), Some(a)) = (self.read_pilot(), atoms.first()) {
@@ -170,6 +179,16 @@ impl Cutter {
         })
     }
 
+    /// A center drill's `(pilot radius, pilot length, tan of the cone's half angle)` (#897):
+    /// a readable pilot with a cone behind it. `None` for every other cutter, and for a
+    /// cone that is flat or no angle (the flat cylinder stands in: it can only over-report).
+    pub(super) fn centre(&self) -> Option<(f64, f64, f64)> {
+        let (pr, len) = self.read_pilot()?;
+        let a = self.tip_angle;
+        let t = (a.to_radians() * 0.5).tan();
+        (a > 0.0 && a < 180.0 && !is_flat_drill_angle(a) && t.is_finite() && t > 0.0).then_some((pr, len, t))
+    }
+
     /// Height above the tip at which the cutting surface stands at
     /// radial distance `rho` from the axis (#106): 0 inside a square
     /// end or a bull's flat, the corner arc's rise outside it (a ball
@@ -182,6 +201,10 @@ impl Cutter {
             return 0.0;
         }
         let Some(a) = self.atoms().into_iter().next() else { return 0.0 };
+        if let (Some((pr, len, k)), Some(top)) = (self.centre(), self.atoms().get(1).map(|f| f.z1)) {
+            // #897: the pilot's rise is nothing; past it the cone climbs.
+            return if rho <= pr { 0.0 } else { (len + (rho - pr) / k).min(top) };
+        }
         if let Some((pr, _)) = self.read_pilot() {
             return if rho <= pr { 0.0 } else { a.z1 };
         }
@@ -192,6 +215,7 @@ impl Cutter {
                 if e <= 0.0 { 0.0 } else if e >= cr { a.z1 } else { cr - (cr * cr - e * e).max(0.0).sqrt() }
             }
             Prof::Cone { k, .. } => rho / k,
+            Prof::Frustum { .. } => 0.0,
             // A dovetail's bottom is flat; a ball rises as a sphere.
             Prof::Dove { .. } => 0.0,
             Prof::Zone { rc, sc, rad } => {
@@ -232,6 +256,14 @@ impl Cutter {
                 }
             }
             z = fl;
+        } else if let Some((pr, len, k)) = self.centre() {
+            // #897: a center drill: the pilot, then the cone step out to the full radius.
+            v.push(Atom { z0: 0.0, z1: len, prof: Prof::Flat(pr), cap: false, seat: false });
+            let top = (len + (r - pr) / k).min(fl);
+            if top > len {
+                v.push(Atom { z0: len, z1: top, prof: Prof::Frustum { r0: pr, k, r }, cap: false, seat: false });
+            }
+            z = top.max(len);
         } else if self.tip_angle > 0.0
             && self.tip_angle < 180.0
             && !is_flat_drill_angle(self.tip_angle)
@@ -257,7 +289,7 @@ impl Cutter {
         if fl > z {
             // #1444: a disc head's top face cuts the roof it stands under.
             // #4990: over a pilot, the bottom is the cutting face.
-            let seat = z > 0.0 && self.read_pilot().is_some();
+            let seat = z > 0.0 && self.read_pilot().is_some() && self.centre().is_none();
             v.push(Atom { z0: z, z1: fl, prof: Prof::Flat(r), cap: self.undercut.is_some(), seat });
         }
         let mut band = |z0: f64, len: f64, br: f64| {
@@ -289,6 +321,9 @@ pub(super) enum Prof {
     Bull { flat: f64, cr: f64 },
     /// Point cone, capped at the flute radius.
     Cone { k: f64, r: f64 },
+    /// Cone step of a center drill (#897): rho = min(r0 + k s, r), from the
+    /// pilot's radius `r0` out to the flute radius `r`.
+    Frustum { r0: f64, k: f64, r: f64 },
     /// Dovetail head (#1444): rho = r - k s, widest at its bottom.
     Dove { r: f64, k: f64 },
     /// Torus zone (#4004): rho = rc + sqrt(rad^2 - (s - sc)^2), a
@@ -348,6 +383,7 @@ impl Atom {
                 flat + (cr * cr - t * t).max(0.0).sqrt()
             }
             Prof::Cone { k, r } => (k * s).min(r),
+            Prof::Frustum { r0, k, r } => (r0 + k * s).min(r),
             Prof::Dove { r, k } => (r - k * s).max(0.0),
             Prof::Zone { rc, sc, rad } => {
                 let e = s - sc;
@@ -362,7 +398,7 @@ impl Atom {
     /// equator's for a ball or torus zone whose span holds it.
     pub(super) fn rho_peak(&self, lo: f64, hi: f64) -> f64 {
         match self.prof {
-            Prof::Flat(_) | Prof::Bull { .. } | Prof::Cone { .. } => self.rho(hi),
+            Prof::Flat(_) | Prof::Bull { .. } | Prof::Cone { .. } | Prof::Frustum { .. } => self.rho(hi),
             Prof::Dove { .. } => self.rho(lo),
             Prof::Zone { rc, sc, rad } => {
                 let eq = self.z0 + sc;
@@ -377,7 +413,7 @@ impl Atom {
 
     pub(super) fn rho_max(&self) -> f64 {
         match self.prof {
-            Prof::Flat(r) | Prof::Cone { r, .. } | Prof::Dove { r, .. } | Prof::Ball(r) => r,
+            Prof::Flat(r) | Prof::Cone { r, .. } | Prof::Frustum { r, .. } | Prof::Dove { r, .. } | Prof::Ball(r) => r,
             Prof::Bull { flat, cr } => flat + cr,
             Prof::Zone { rc, rad, .. } => (rc + rad).max(0.0),
         }

@@ -83,14 +83,64 @@ fn a_mouth_wider_than_the_tool_or_a_zero_mouth_is_refused() {
     assert!(e.to_string().contains("no diameter"), "{e}");
 }
 
+/// A D8 center drill, pilot D2 x 3, 60 degree cone: it plunges 3 + 3 / tan(30) = 8.196 mm
+/// before its full diameter enters the material.
+fn centre() -> Tool {
+    Tool { kind: ToolKind::CenterDrill, tip_angle: 60.0, tip_diameter: 2.0, width: 3.0, flute_len: 12.0, ..drill_tool(8.0) }
+}
+
 #[test]
-fn a_center_drill_is_refused_by_name() {
-    let tool = Tool { kind: ToolKind::CenterDrill, tip_angle: 60.0, tip_diameter: 2.0, width: 3.0, flute_len: 12.0, ..drill_tool(8.0) };
-    let hs = [hole(2.0)];
-    let e = drill(&params(&tool, &hs, CycleChoice::spot_to(6.0).unwrap())).unwrap_err();
-    assert!(e.to_string().contains("center drill is not cut yet"), "{e}");
-    let e = drill(&params(&tool, &hs, CycleChoice::Spot)).unwrap_err();
-    assert!(e.to_string().contains("center drill is not cut yet"), "{e}");
+fn a_center_drill_spots_inside_its_pilot_and_cone() {
+    let (tool, hs) = (centre(), [hole(0.0)]);
+    let t = drill(&params(&tool, &hs, CycleChoice::Spot)).unwrap();
+    assert!((t.cycles[0].bottom_z - 8.0).abs() < 1e-9, "the plain spot keeps its 2 mm: {}", t.cycles[0].bottom_z);
+    // Spot to D6: the pilot, then the cone from D2 out to D6.
+    let t = drill(&params(&tool, &hs, CycleChoice::spot_to(6.0).unwrap())).unwrap();
+    let want = 10.0 - (3.0 + 2.0 / 30.0_f64.to_radians().tan());
+    assert!((t.cycles[0].bottom_z - want).abs() < 1e-9, "{} vs {want}", t.cycles[0].bottom_z);
+    assert!(t.cycles[0].kind == CycleKind::Spot);
+}
+
+#[test]
+fn a_center_drill_deeper_than_its_cone_step_is_refused_by_name() {
+    let (tool, hs) = (centre(), [hole(0.0)]);
+    let cone = 3.0 + 3.0 / 30.0_f64.to_radians().tan();
+    let mut p = params(&tool, &hs, CycleChoice::Spot);
+    p.bottom_z = Some(10.0 - cone + 1e-3);
+    assert!(drill(&p).is_ok(), "just inside the cone step");
+    // Past the cone step by a hair, by a little, and to the hole's floor: the pilot is no depth gauge.
+    for bottom in [10.0 - cone - 1e-3, 10.0 - cone - 0.5, 10.0 - 9.5, 0.0] {
+        p.bottom_z = Some(bottom);
+        let e = drill(&p).unwrap_err();
+        assert!(e.to_string().contains("spots no deeper than its cone step"), "to {bottom}: {e}");
+    }
+}
+
+#[test]
+fn a_center_drill_only_spots_it_is_refused_every_cycle_to_the_floor() {
+    let (tool, hs) = (centre(), [hole(0.0)]);
+    for cycle in [CycleChoice::Auto, CycleChoice::Drill, CycleChoice::Peck, CycleChoice::Deep, CycleChoice::Bore, CycleChoice::Ream] {
+        let e = drill(&params(&tool, &hs, cycle)).unwrap_err();
+        assert!(e.to_string().contains("a center drill only spots"), "{cycle:?}: {e}");
+    }
+}
+
+#[test]
+fn a_center_drill_with_no_pilot_or_no_cone_never_spots() {
+    let hs = [hole(0.0)];
+    for t in [
+        Tool { width: 0.0, ..centre() },
+        Tool { tip_diameter: 0.0, ..centre() },
+        Tool { tip_diameter: 8.0, ..centre() },
+        Tool { tip_angle: 0.0, ..centre() },
+        Tool { tip_angle: 180.0, ..centre() },
+        Tool { tip_angle: f64::NAN, ..centre() },
+        Tool { width: 12.0, ..centre() },
+    ] {
+        for c in [CycleChoice::Spot, CycleChoice::spot_to(4.0).unwrap()] {
+            assert!(drill(&params(&t, &hs, c)).is_err(), "{t:?} {c:?}");
+        }
+    }
 }
 
 #[test]

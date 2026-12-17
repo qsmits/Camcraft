@@ -131,14 +131,26 @@ pub(crate) fn outline(t: &Tool, p: &mut Vec<(f64, f64)>) -> bool {
     true
 }
 
-/// Why a hole cycle cannot cut with this tool, or `None`. A center drill
-/// is refused: the simulation and the gouge check read one cone from the
-/// tip, so they would cut the pilot's length too deep. A later slice of
-/// #897 teaches them the stepped outline.
+/// How deep below the entry plane a center drill can plunge before its full
+/// diameter enters the material: the pilot's length, then the cone from the
+/// pilot's diameter out to the full diameter (#897). `None` for another kind
+/// or numbers that draw no pilot or cone.
 #[must_use]
-pub fn cycle_refusal(t: &Tool) -> Option<String> {
+pub fn cone_depth(t: &Tool) -> Option<f64> {
+    let (pr, len) = pilot(t)?;
+    let th = tan_half(t.tip_angle)?;
+    let d = len + (t.diameter * 0.5 - pr) / th;
+    d.is_finite().then_some(d)
+}
+
+/// Why a stock simulation cannot represent this tool, or `None`. A center
+/// drill is refused there: the stock model sweeps one cone from the tip, so
+/// it would cut the pilot's length too deep. The checks of a toolpath
+/// (`sim::verify`) read its pilot and cone step; the stock simulation does not yet.
+#[must_use]
+pub fn simulation_refusal(t: &Tool) -> Option<String> {
     (t.kind == ToolKind::CenterDrill).then(|| {
-        "a center drill is not cut yet: no check reads its pilot and cone step - use a spot drill".to_string()
+        "a center drill is not simulated yet: the stock model does not read its pilot and cone step - use a spot drill".to_string()
     })
 }
 

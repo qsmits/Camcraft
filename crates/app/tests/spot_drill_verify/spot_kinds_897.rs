@@ -266,7 +266,7 @@ fn a_spot_drill_on_auto_over_a_deep_hole_is_refused_by_name_not_posted() {
 }
 
 /// A new Drill and the hole-group plan mount a tool that drills: a spot drill
-/// is refused on Auto and a center drill on every cycle (#5776's order).
+/// is refused on Auto, and a center drill only spots.
 #[test]
 fn a_new_drill_is_offered_a_hole_tool_before_the_tools_that_only_spot() {
     use camcraft_app::drilling::{HoleGroup, HoleType};

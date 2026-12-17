@@ -58,7 +58,7 @@ fn planned(kind: ToolKind, angle: f64) -> Result<Vec<Planned>, String> {
 #[test]
 fn a_center_drill_is_refused_by_name() {
     let why = planned(ToolKind::CenterDrill, 60.0).err().expect("no plan reads a center drill's pilot");
-    assert!(why.contains("S1: tool T: a center drill is not cut yet"), "{why}");
+    assert!(why.contains("S1: tool T: a center drill is not simulated yet"), "{why}");
 }
 
 #[test]

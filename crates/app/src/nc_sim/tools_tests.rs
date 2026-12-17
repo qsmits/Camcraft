@@ -31,6 +31,6 @@ fn a_spot_drill_sweeps_its_point_cone_as_a_drill() {
 
 #[test]
 fn a_center_drill_is_refused_by_name() {
-    let why = atom(&mapped(ToolKind::CenterDrill, 60.0)).err().expect("no check reads its pilot");
-    assert!(why.contains("T3 'SP'") && why.contains("center drill is not cut yet"), "{why}");
+    let why = atom(&mapped(ToolKind::CenterDrill, 60.0)).err().expect("the stock model reads no pilot");
+    assert!(why.contains("T3 'SP'") && why.contains("center drill is not simulated yet"), "{why}");
 }

@@ -279,10 +279,6 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
 /// `at` is the hole's mouth: the sentence names its X and Y, the
 /// refusal points at it (#261 part 2).
 pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at: Point3) -> Result<(), GenError> {
-    // #897: no check reads a center drill's pilot and cone step yet, on any cycle.
-    if let Some(why) = camcraft_tools::spot_kinds::cycle_refusal(tool) {
-        return Err(GenError::invalid_at(why, at));
-    }
     // #897: a rigid spot point spots; Auto, a drill, a peck or a bore to the hole's floor is not its cut.
     if tool.kind == crate::tools::ToolKind::SpotDrill && kind != CycleKind::Spot {
         return Err(GenError::invalid_at(
@@ -290,8 +286,16 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
             at,
         ));
     }
+    // #897: a center drill's checks read its pilot and cone step, but only a dimple
+    // is its cut: its body would follow the cycle past the cone into the hole.
+    if tool.kind == crate::tools::ToolKind::CenterDrill && kind != CycleKind::Spot {
+        return Err(GenError::invalid_at(
+            format!("a center drill only spots: use the Spot cycle or Spot to diameter, not a {kind:?} cycle, at ({}, {})", at.x, at.y),
+            at,
+        ));
+    }
     // #897: a point that is no cone, or a flat bottom, makes no dimple.
-    if tool.kind == crate::tools::ToolKind::SpotDrill
+    if matches!(tool.kind, crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::CenterDrill)
         && let Some(why) = camcraft_tools::spot_kinds::refusal(tool)
     {
         return Err(GenError::invalid_at(format!("cannot spot the hole at ({}, {}): {why}", at.x, at.y), at));
