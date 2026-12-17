@@ -362,3 +362,40 @@ fn a_bore_widening_under_its_mouth_is_still_refused() {
     let msg = stepped_thread(&profile).1.expect_err("refused");
     assert!(msg.contains("does not run unbroken down to the thread's floor at z 8.000"), "{msg}");
 }
+
+/// PROOF F1: a straight 6 mm shank over three rows of teeth, in a 12 mm deep M8.
+#[test]
+fn proof_f1_a_thick_shank_in_the_thread() {
+    for (flute, shank) in [(3.75, 6.0), (3.75, 5.0), (3.75, 4.0)] {
+        let tool = Tool { flute_len: flute, shank_d: shank, shank_len: 30.0, ..catalog_tool(MULTI) };
+        let (world, mut history) = world_with(R_M8, &[(MULTI, tool)]);
+        let path = make(&world, &mut history, MULTI, thread(R_M8, None, ThreadHand::Right, true));
+        let reach = helix(&path).iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
+        let (lo, hi) = helix(&path).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), m| (l.min(m.from.z), h.max(m.to.z)));
+        println!("PROOF F1 flute {flute} shank {shank}: orbit {reach:.4}, shank reaches {:.4}, wall {R_M8:.4}, into the wall {:.4}; tip z {lo:.3}..{hi:.3}, hole z {FLOOR}..{TOP}; blocking {:?}; gate {:?}; posts {}",
+            reach + shank / 2.0, reach + shank / 2.0 - R_M8, blocking(&world), posting::verification_gate(&world), posting::stream_records(&world).is_ok());
+    }
+}
+
+/// PROOF F6: a path of disc A is current on disc C after an undo.
+#[test]
+fn proof_f6_an_old_path_counts_as_current() {
+    use camcraft_app::commands::UpdateModel;
+    use camcraft_app::operation::status_of;
+    let (world, mut history) = world_with(R_M8, &[(MULTI, catalog_tool(MULTI))]);
+    let tool_path = make(&world, &mut history, MULTI, thread(R_M8, None, ThreadHand::Right, true));
+    let op = model::find_by_name(&world, "Thread1").expect("op");
+    let disc = model::find_by_name(&world, "disc").expect("disc");
+    let status = || format!("{:?} rev {}", status_of(&world, &op), model::rev_of(&world, &disc));
+    println!("PROOF F6 1 generated on A (hole {R_M8}): {} moves, {}", tool_path.moves.len(), status());
+    let mut update = |h: &mut History, r: f64| h.execute(&world, UpdateModel::new(&world, "disc", disc_with_hole(r)).expect("update"));
+    update(&mut history, 5.0);
+    println!("PROOF F6 2 update to B (hole 5.0): {}", status());
+    update(&mut history, R_M8);
+    println!("PROOF F6 3 update to A again: {}", status());
+    assert!(history.undo(&world));
+    update(&mut history, 3.1);
+    println!("PROOF F6 4 undo, then update to C (hole 3.1), no read between: {}; gate {:?}; posts {}", status(), posting::verification_gate(&world), posting::stream_records(&world).is_ok());
+    let fresh = camcraft_app::geometry::revision::signature(&model::features_of_local(&model::facets_of(&world, &disc).expect("facets")));
+    println!("PROOF F6 5 signature read {:?}, of the facets {fresh:?}", model::geometry_signature(&world, &disc));
+}
