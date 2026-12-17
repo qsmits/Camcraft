@@ -42,10 +42,15 @@ const FRESH_FRAMES: u64 = 10;
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
-    let height = |label: &'static str, kinds: &[OpType]| kinds.contains(&kind).then_some((label, SEC_HEIGHTS));
+    // The Contour page draws its heights as compact rows ("Clearance",
+    // "Retract"); the other kinds draw titled groups ("Clearance Z").
+    let contour = kind == OpType::Contour;
+    let height = |label: &'static str, short: &'static str, kinds: &[OpType]| {
+        kinds.contains(&kind).then_some((if contour { short } else { label }, SEC_HEIGHTS))
+    };
     match key {
-        k if k == GenError::CLEARANCE_FIELD => height(GenError::CLEARANCE_FIELD, CLEARANCE_KINDS),
-        k if k == GenError::RETRACT_FIELD => height(GenError::RETRACT_FIELD, RETRACT_KINDS),
+        k if k == GenError::CLEARANCE_FIELD => height(GenError::CLEARANCE_FIELD, "Clearance", CLEARANCE_KINDS),
+        k if k == GenError::RETRACT_FIELD => height(GenError::RETRACT_FIELD, "Retract", RETRACT_KINDS),
         _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
     }
 }
@@ -135,6 +140,7 @@ mod tests {
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
         assert_eq!(find(OpType::Pocket, GenError::CLEARANCE_FIELD), Some(("Clearance Z", SEC_HEIGHTS)));
         assert_eq!(find(OpType::Pocket, GenError::RETRACT_FIELD), Some(("Retract Z", SEC_HEIGHTS)));
+        assert_eq!(find(OpType::Contour, GenError::CLEARANCE_FIELD), Some(("Clearance", SEC_HEIGHTS)), "the compact row");
         assert_eq!(find(OpType::Slot, GenError::CLEARANCE_FIELD), Some(("Clearance Z", SEC_HEIGHTS)));
         assert_eq!(find(OpType::Slot, GenError::RETRACT_FIELD), None, "a Slot draws no Retract Z");
         assert_eq!(find(OpType::Face, GenError::CLEARANCE_FIELD), None, "a kind that no listed generator serves");

@@ -108,6 +108,10 @@ pub(super) fn height_row(
     let src = op_src(ui);
     let tilt = op_tilt(ui);
     ui.push_id(tag, |ui| {
+        // #6442: a refusal that names this row scrolls to it; no value is written.
+        if super::layout::field_find::take(ui.ctx(), label) {
+            ui.scroll_to_cursor(Some(egui::Align::Center));
+        }
         let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len().saturating_sub(1));
         let before = idx;
         prop_row_wide(ui, label, CTRL_W, |ui| {
