@@ -152,7 +152,7 @@ impl BoreParams {
                 .map(|h| h.top_z)
                 .fold(f64::NEG_INFINITY, f64::max)
         {
-            return Err(GenError::Invalid("clearance plane below a hole entry".into()));
+            return Err(GenError::invalid_field("clearance plane below a hole entry", GenError::CLEARANCE_FIELD));
         }
         // The hop must clear the tops the ride crosses between holes.
         let top = self
@@ -161,7 +161,7 @@ impl BoreParams {
             .map(|h| h.top_z)
             .fold(f64::NEG_INFINITY, f64::max);
         if self.retract_z.is_some_and(|rz| rz < top) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         // #4704: the one helix law, for the entry too (it read only the
