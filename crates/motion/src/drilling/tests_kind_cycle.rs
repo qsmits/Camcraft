@@ -293,3 +293,17 @@ fn a_center_drill_is_refused_on_a_cross_hole_by_name() {
     assert_eq!(on_cross(&long, CycleChoice::Spot), "center-cross");
     assert_eq!(on_cross(&long, CycleChoice::Auto), "center-only");
 }
+
+/// The limit that a center drill's refusal names is a depth that it accepts (the limit is rounded down).
+#[test]
+fn the_cone_step_limit_in_the_refusal_is_a_depth_that_passes() {
+    // Cone step: 3.0005 + 2 / tan 30 = 6.46460 mm; its micron rounding is 6.465, one half micron too deep.
+    let t = Tool { width: 3.0005, ..tool(ToolKind::CenterDrill) };
+    let said = match drill(&z_params(&t, &hole(), CycleChoice::Spot, Some(10.0 - 6.465))) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("6.465 mm is past the step"),
+    };
+    let limit: f64 = said.split("spot ").last().and_then(|s| s.split(' ').next()).and_then(|n| n.parse().ok()).expect(&said);
+    assert!(limit < 6.465, "the limit is rounded down: {said}");
+    assert!(drill(&z_params(&t, &hole(), CycleChoice::Spot, Some(10.0 - limit))).is_ok(), "{said}");
+}

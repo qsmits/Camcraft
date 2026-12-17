@@ -96,11 +96,13 @@ fn centre_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3) -> Resul
         ));
     };
     if !depth.is_finite() || depth > cone + AUTO_TOL {
-        let (depth, cone) = (mm(depth), mm(cone));
+        // The limit is rounded DOWN to the micron: the number the refusal names is a depth it accepts.
+        let (depth, cone) = (mm(depth), mm_down(cone));
         return Err(GenError::invalid_at(
             format!(
-                "a center drill spots no deeper than its cone step: the spot at ({x}, {y}) is {depth} mm deep and \
-                 the pilot and cone end at {cone} mm, where its full diameter would plunge - spot {cone} mm deep or less"
+                "a center drill spots no deeper than its cone step: the spot at ({x}, {y}) is {depth} mm deep, \
+                 measured from the top of the material over the hole, and the pilot and cone end at {cone} mm, \
+                 where its full diameter would plunge - spot {cone} mm deep or less"
             ),
             at,
         ));
@@ -112,4 +114,9 @@ fn centre_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3) -> Resul
 fn mm(v: f64) -> String {
     let s = format!("{v:.3}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A limit as the refusal speaks it: down to the micron, so that a depth of the number named passes.
+fn mm_down(v: f64) -> String {
+    mm((v * 1000.0 + 1e-9).floor() / 1000.0)
 }

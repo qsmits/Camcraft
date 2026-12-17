@@ -114,13 +114,11 @@ and the helix angle come from the tool. Lathe tools, the probe, the
 electrode and the beam and wire tools keep a plain revolved model. The
 flutes are a picture only: the collision, gouge and verify checks, the
 simulation and the toolpaths keep the full revolved envelope of the tool.
-A theme colours the holder, the shank and the flutes with the keys
-`tool_model_holder`, `tool_model_shank` and `tool_model_flute`.
+A theme colours the holder, the shank and the flutes with the keys `tool_model_holder`, `tool_model_shank` and `tool_model_flute`.
 
-A **Waterjet nozzle** is a tool kind for waterjet machines (see
-[Machine types](@/guide/check-and-post/machines.md)).
+A **Waterjet nozzle** is a tool kind for waterjet machines (see [Machine types](@/guide/check-and-post/machines.md)).
 
-A **Center drill** can spot a hole with a Drill operation (Spot or Spot to diameter): the checks read its pilot and its cone step, and CamCraft refuses a spot deeper than the pilot plus the cone step.
+A **Center drill** can spot a hole with a Drill operation (Spot or Spot to diameter): the checks read its pilot and its cone step, and CamCraft refuses a spot deeper than the pilot plus the cone step, counted from the top of the material over the hole. A program with a center drill is not stock-simulated: the post shows the note "stock sim did not judge this program", and the stock checks do not read that program. A later operation does not count on any stock that a center drill removed: it sees that stock as still standing.
 
 **T-slot, keyseat and dovetail cutters** cut an undercut, with a
 [Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)
