@@ -399,3 +399,26 @@ fn proof_f6_an_old_path_counts_as_current() {
     let fresh = camcraft_app::geometry::revision::signature(&model::features_of_local(&model::facets_of(&world, &disc).expect("facets")));
     println!("PROOF F6 5 signature read {:?}, of the facets {fresh:?}", model::geometry_signature(&world, &disc));
 }
+
+/// PROOF F1b: which law catches the shank, by how far it stands in the wall.
+#[test]
+fn proof_f1b_the_stock_law_beside_the_part_law() {
+    let unc = 25.4 / 12.0;
+    let mut cases: Vec<(&str, f64, f64, f64, f64, f64, f64)> = Vec::new();
+    for shank in [4.8, 5.0, 5.2, 5.4, 5.6, 5.8, 6.0] {
+        cases.push(("M8", R_M8, R_M8, 6.0, 1.25, 3.75, shank));
+    }
+    for shank in [2.0, 2.5, 2.8, 3.2, 3.6, 4.0] {
+        cases.push(("9/16-12 on its bore", 6.1516, 5.9981, 4.0, unc, 2.0 * unc + 0.001, shank));
+    }
+    for (what, wall, minor, diameter, pitch, flute, shank) in cases {
+        let tool = Tool { diameter, pitch, flute_len: flute, shank_d: shank, shank_len: 30.0, ..catalog_tool(MULTI) };
+        let (world, mut history) = world_with(wall, &[(MULTI, tool)]);
+        let path = make(&world, &mut history, MULTI, thread(minor, None, ThreadHand::Right, true));
+        let orbit = helix(&path).iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
+        let all = blocking(&world);
+        let count = |w: &str| all.iter().filter(|b| b.contains(w)).count();
+        println!("PROOF F1b {what} shank {shank}: into the wall {:.4}; blocking {} (uncut stock {}, others {:?}); gate {:?}", orbit + shank / 2.0 - wall, all.len(), count("uncut stock"),
+            all.iter().filter(|b| !b.contains("uncut stock")).take(2).collect::<Vec<_>>(), posting::verification_gate(&world));
+    }
+}
