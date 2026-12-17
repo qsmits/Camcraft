@@ -71,10 +71,12 @@ fn case_a_a_drill_after_a_center_drill_gets_no_rapid_below_the_standing_stock() 
 }
 
 #[test]
-fn case_a_control_a_spot_drill_is_still_credited_its_cone() {
+fn case_a_control_a_spot_drill_and_a_countersink_are_credited_their_cone() {
     // A 90 degree spot to Z17 leaves the stock under the D4 disk standing to Z19 at most (17 + 2).
-    assert_eq!(drill_after_spot(ToolKind::SpotDrill, 17.0, 19.5), Ok(()));
-    assert!(drill_after_spot(ToolKind::SpotDrill, 17.0, 18.0).is_err(), "the cone stands to Z19 at the disk's edge");
+    for kind in [ToolKind::SpotDrill, ToolKind::Countersink] {
+        assert_eq!(drill_after_spot(kind, 17.0, 19.5), Ok(()), "{kind:?}");
+        assert!(drill_after_spot(kind, 17.0, 18.0).is_err(), "{kind:?}: the cone stands to Z19 at the disk's edge");
+    }
 }
 
 #[test]
@@ -86,8 +88,10 @@ fn case_b_the_pre_drilled_entry_after_a_center_drill_keeps_its_helix() {
 }
 
 #[test]
-fn case_b_control_a_spot_drill_leaves_the_entry_as_asked_too() {
-    let t = pocket_after_spot(ToolKind::SpotDrill, 17.0);
-    assert!(centre_plunges(&t).is_empty(), "{:?}", t.notes);
-    assert!(helix_moves(&t) > 0, "{:?}", t.notes);
+fn case_b_control_a_spot_drill_and_a_countersink_leave_the_entry_as_asked_too() {
+    for kind in [ToolKind::SpotDrill, ToolKind::Countersink] {
+        let t = pocket_after_spot(kind, 17.0);
+        assert!(centre_plunges(&t).is_empty(), "{kind:?}: {:?}", t.notes);
+        assert!(helix_moves(&t) > 0, "{kind:?}: {:?}", t.notes);
+    }
 }

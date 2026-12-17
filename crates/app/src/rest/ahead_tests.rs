@@ -52,7 +52,7 @@ fn ahead_of_second(kind: ToolKind) -> Vec<Ahead> {
 
 #[test]
 fn a_spot_drill_ahead_sweeps_its_cone_like_a_drill() {
-    for kind in [ToolKind::SpotDrill, ToolKind::Drill] {
+    for kind in [ToolKind::SpotDrill, ToolKind::Countersink, ToolKind::Drill] {
         let a = ahead_of_second(kind);
         assert_eq!(a.len(), 1, "{kind:?}");
         assert!(a[0].cut, "{kind:?} cut");

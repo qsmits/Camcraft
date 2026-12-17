@@ -120,7 +120,7 @@ A **Waterjet nozzle** is a tool kind for waterjet machines (see [Machine types](
 
 A **Center drill** can spot a hole with a Drill operation (Spot or Spot to diameter): the checks read its pilot and its cone step, and CamCraft refuses a spot deeper than the pilot plus the cone step, counted from the top of the material over the hole. A program with a center drill is not stock-simulated: the post shows the note "stock sim did not judge this program", and the stock checks do not read that program. A later operation does not count on any stock that a center drill removed: it sees that stock as still standing.
 
-A **Countersink** is a tool kind with a cone angle (the included angle): a Drill operation with Spot or Spot to diameter, or a 2D Chamfer, cuts with it, and every other drilling cycle is refused by name.
+A **Countersink** is a tool kind with a cone angle (the included angle): a Drill operation with Spot or Spot to diameter, or a 2D Chamfer, cuts with it, and every other drilling cycle is refused by name. A later operation counts on the cone that a countersink cut, as for a spot drill, and on nothing wider.
 
 **T-slot, keyseat and dovetail cutters** cut an undercut, with a
 [Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)

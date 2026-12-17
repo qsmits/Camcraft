@@ -181,6 +181,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
 /// flat cylinder of the body diameter would credit stock that its pilot and cone
 /// never cut, and a later rapid or plunge would enter metal. A spot drill is
 /// credited its point cone, as a twist drill is: that cone is the whole tool.
+/// A countersink is the same cone (apex at the tip, no pilot, no body step), so it is credited that cone.
 fn credits_removal(kind: crate::tools::ToolKind) -> bool {
     use crate::tools::ToolKind as K;
     match kind {
@@ -188,7 +189,7 @@ fn credits_removal(kind: crate::tools::ToolKind) -> bool {
         K::EndMill | K::BallNose | K::BullNose | K::Drill | K::Tap | K::Bore | K::Turning | K::Groove
         | K::Thread | K::Form | K::Taper | K::Waterjet | K::Laser | K::ThreadMill | K::ThreadMillSingle
         | K::TSlot | K::Keyseat | K::Dovetail | K::Lollipop | K::FormMill | K::Reamer | K::Counterbore
-        | K::SpotDrill => true,
+        | K::SpotDrill | K::Countersink => true,
     }
 }
 
