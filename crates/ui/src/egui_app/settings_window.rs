@@ -23,7 +23,7 @@ use solidcraft_ui_kit::{Icon, settings_page};
 
 use super::layout;
 use super::settings_graphics as graphics;
-use super::settings_rows::block;
+use super::settings_rows::row;
 use crate::shortcut_keys::command_key_for;
 use crate::state::{CommandKind, State};
 
@@ -255,9 +255,9 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let options = state.theme_options();
     let selected = state.theme_selection_text();
     let help = "The colours of the whole application.";
-    block(ui, THEME, Some(help), |ui| {
-        solidcraft_ui_kit::named_control(ui, THEME, |ui| {
-            layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
+    row(ui, THEME, Some(help), |ui| {
+        layout::prop_row_hint(ui, THEME, help, |ui| {
+            let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
                 for (k, (label, cmd)) in options.iter().enumerate() {
                     let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
                     let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
@@ -270,18 +270,22 @@ fn appearance(ui: &mut Ui, state: &mut State) {
                         chose_theme = Some(k);
                     }
                 }
-            })
+            });
+            layout::name_by_row(ui, r);
         });
     });
     let help = "Remap the colours for a colour-vision deficiency.";
-    block(ui, COLOR_VISION, Some(help), |ui| {
-        let rows: Vec<(ColorVision, String, Option<&str>)> =
-            ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
-        let mut mode = vision;
-        solidcraft_ui_kit::named_control(ui, COLOR_VISION, |ui| layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W));
-        if mode != vision {
-            chose = Some(CommandKind::SelectColorVision(mode));
-        }
+    row(ui, COLOR_VISION, Some(help), |ui| {
+        layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
+            let rows: Vec<(ColorVision, String, Option<&str>)> =
+                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
+            let mut mode = vision;
+            let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
+            if mode != vision {
+                chose = Some(CommandKind::SelectColorVision(mode));
+            }
+            layout::name_by_row(ui, r);
+        });
     });
     ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
@@ -327,14 +331,17 @@ fn ui_scale_hint() -> &'static str {
 fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let mut chose = None;
     let hint = ui_scale_hint();
-    block(ui, UI_SCALE, Some(hint), |ui| {
-        let rows: Vec<(UiScale, String, Option<&str>)> =
-            UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
-        let mut pick = state.ui_scale;
-        solidcraft_ui_kit::named_control(ui, UI_SCALE, |ui| layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W));
-        if pick != state.ui_scale {
-            chose = Some(pick);
-        }
+    row(ui, UI_SCALE, Some(hint), |ui| {
+        layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
+            let rows: Vec<(UiScale, String, Option<&str>)> =
+                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
+            let mut pick = state.ui_scale;
+            let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
+            if pick != state.ui_scale {
+                chose = Some(pick);
+            }
+            layout::name_by_row(ui, r);
+        });
     });
     if let Some(s) = chose {
         state.select_ui_scale(s);

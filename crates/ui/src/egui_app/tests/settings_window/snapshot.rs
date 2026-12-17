@@ -183,6 +183,7 @@ fn cancel_gives_back_a_non_default_look_after_restore_and_a_preview() {
         st.select_ui_scale(view::UiScale::ALL[2]);
     }
     h.run_steps(2);
+    let kept = files(&dir);
     settings::open_at(&mut h.state_mut().state, Section::Appearance);
     h.run_steps(4);
     let before = values(&h);
@@ -197,7 +198,7 @@ fn cancel_gives_back_a_non_default_look_after_restore_and_a_preview() {
     press(&mut h, settings::CANCEL);
     assert!(!window_open(&h));
     assert_eq!(values(&h), before, "Cancel gives back each value exactly");
-    assert_eq!(files(&dir), (prefs::ViewPrefs::default(), view::ViewPrefs::default()), "nothing is written");
+    assert_eq!(files(&dir), kept, "the window writes nothing");
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
 }
 
