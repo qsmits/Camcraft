@@ -178,8 +178,8 @@ fn cancel_gives_back_a_non_default_look_after_restore_and_a_preview() {
     press(&mut h, settings::CANCEL);
     {
         let st = &mut h.state_mut().state;
-        st.select_theme(ThemeRef::Named("light".into()));
-        st.select_color_vision(ColorVision::Deutan);
+        st.settings_pick(crate::state::CommandKind::SelectTheme(ThemeRef::Named("light".into())));
+        st.settings_pick(crate::state::CommandKind::SelectColorVision(ColorVision::Deutan));
         st.select_ui_scale(view::UiScale::ALL[2]);
     }
     h.run_steps(2);
