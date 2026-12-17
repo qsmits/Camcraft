@@ -63,7 +63,7 @@ fn a_spot_inside_the_cone_step_clears_a_bore_that_the_full_body_would_cut() {
     assert!(w.is_empty(), "the pilot and cone step clear the bore: {w:?}");
     let e = model::find_by_name(&world, "Spot").expect("entity");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
-    let c = model::toolpath_of(&world, &e).expect("toolpath").path.cycles[0].clone();
+    let c = model::toolpath_of(&world, &e).expect("toolpath").path.cycles[0];
     assert!((c.bottom_z - (TOP - 6.0)).abs() < 1e-9, "{}", c.bottom_z);
 }
 
