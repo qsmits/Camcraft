@@ -20,7 +20,7 @@ use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_
 use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
-const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
+const TOOL_KINDS: [(tools::ToolKind, &str); 29] = [
     (tools::ToolKind::EndMill, "End mill"),
     (tools::ToolKind::BallNose, "Ball nose"),
     (tools::ToolKind::BullNose, "Bull nose"),

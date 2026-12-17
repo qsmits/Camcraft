@@ -166,6 +166,7 @@ fn kind_slot(kind: ToolKind) -> usize {
         // `spot_kinds_tests` pins them.
         ToolKind::SpotDrill => 26,
         ToolKind::CenterDrill => 27,
+        ToolKind::Countersink => 28,
     }
 }
 
