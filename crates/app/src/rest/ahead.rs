@@ -111,15 +111,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         // electrode (#541) burns a box no disc mask models: counting
         // it as nothing leaves the material standing for a later op -
         // the safe side (air, never a gouge).
-        let probe = tool.as_ref().is_some_and(|t| {
-            matches!(
-                t.kind,
-                crate::tools::ToolKind::Probe
-                    | crate::tools::ToolKind::Torch
-                    | crate::tools::ToolKind::Electrode
-                    | crate::tools::ToolKind::Wire
-            )
-        });
+        let probe = tool.as_ref().is_some_and(|t| !credits_removal(t.kind));
         let (cut, sig, moves) = if probe {
             (false, 0, Vec::new())
         } else {
@@ -178,6 +170,26 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         });
     }
     out
+}
+
+/// Whether a later operation may count on the stock that a tool of this kind
+/// cut: `false` credits nothing, so the material stays standing (the safe side:
+/// air, never a gouge). The match is exhaustive on purpose: a new tool kind does
+/// not compile until its author decides what it removes (#897).
+///
+/// A center drill (and a countersink) is credited nothing: its body is wider
+/// than its pilot, so a flat cylinder of the body diameter would credit stock
+/// that its pilot and cone never cut, and a later rapid or plunge would enter
+/// metal. A spot drill is credited its point cone, as a twist drill is.
+fn credits_removal(kind: crate::tools::ToolKind) -> bool {
+    use crate::tools::ToolKind as K;
+    match kind {
+        K::Probe | K::Torch | K::Electrode | K::Wire | K::CenterDrill => false,
+        K::EndMill | K::BallNose | K::BullNose | K::Drill | K::Tap | K::Bore | K::Turning | K::Groove
+        | K::Thread | K::Form | K::Taper | K::Waterjet | K::Laser | K::ThreadMill | K::ThreadMillSingle
+        | K::TSlot | K::Keyseat | K::Dovetail | K::Lollipop | K::FormMill | K::Reamer | K::Counterbore
+        | K::SpotDrill => true,
+    }
 }
 
 /// One predecessor's contribution to the digest: a never-cutting

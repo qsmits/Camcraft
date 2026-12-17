@@ -3728,8 +3728,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     .map(|b| b.with_point(tip_run - run));
                 }
                 // #2443 review: Auto counts uncut stock over a mouth as
-                // depth (the part, the raw stock, the program ahead).
-                let tops = if *cycle == drilling::CycleChoice::Auto {
+                // depth (the part, the raw stock, the program ahead); so does a center drill's spot (#897).
+                let tops = if *cycle == drilling::CycleChoice::Auto || tool.kind == crate::tools::ToolKind::CenterDrill {
                     let stock = stock_facets.as_deref().unwrap_or(&[]);
                     super::drill_prior::material_tops(holes, &material.facets, stock, 0.5 * d, &mut verify_prior, lathe_axial)
                 } else {

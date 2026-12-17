@@ -38,10 +38,15 @@ fn params(cycle: CycleChoice, bottom_z: Option<f64>) -> OpParams {
 
 /// The bored blank, the tool and one op; `Err` is the generate refusal.
 fn run(tool: Tool, p: OpParams) -> Result<(World, History), String> {
+    run_in(tool, p, TOP)
+}
+
+/// [`run`] with the raw stock's top at `stock_top`.
+fn run_in(tool: Tool, p: OpParams, stock_top: f64) -> Result<(World, History), String> {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("blank", bored_blank()));
-    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: TOP }, Location::default()).expect("stock"));
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: stock_top }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, "Centre", tool).expect("center drill"));
     history.execute(&world, CreateOperation::new(&world, "Spot", "Centre", SrcRef::Entity("blank".into()), p).expect("create"));
     let generate = GenerateOperation::new(&world, "Spot").map_err(|e| e.to_string())?;
@@ -115,4 +120,21 @@ fn a_spot_past_the_cone_step_is_refused_when_the_operation_is_made_not_posted() 
         let why = run(centre(6.0, 1.0, 3.0), params(cycle, None)).err().expect("refused");
         assert!(why.contains("a center drill only spots"), "{cycle:?}: {why}");
     }
+}
+
+#[test]
+fn raw_stock_above_the_mouth_counts_in_the_depth_of_the_spot() {
+    // Stock top 15, mouth 12: a spot to Z 6 is 9 mm under the stock top, past the 7.33 mm cone step.
+    // The finished wall is not cut (6 mm under the mouth), but the D6 body would enter the raw stock.
+    let raised = |bottom: f64| {
+        let mut p = params(CycleChoice::Spot, Some(bottom));
+        if let OpParams::Drill { top_z, clearance_z, .. } = &mut p {
+            (*top_z, *clearance_z) = (Height::fixed(15.0), Height::fixed(30.0));
+        }
+        p
+    };
+    let why = run_in(centre(6.0, 1.0, 3.0), raised(6.0), 15.0).err().expect("refused");
+    assert!(why.contains("spots no deeper than its cone step") && why.contains("top of the material"), "{why}");
+    // Z 7.7 is 7.3 mm under the stock top: inside the step, it generates.
+    assert!(run_in(centre(6.0, 1.0, 3.0), raised(7.7), 15.0).is_ok());
 }

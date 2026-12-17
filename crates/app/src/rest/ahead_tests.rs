@@ -37,6 +37,10 @@ fn ahead_of_second(kind: ToolKind) -> Vec<Ahead> {
     tool.kind = kind;
     tool.tip_angle = 90.0;
     tool.flute_len = 12.0;
+    if kind == ToolKind::CenterDrill {
+        // The pilot data a center drill needs; its body (D6) is wider than its pilot (D1).
+        (tool.tip_angle, tool.tip_diameter, tool.width, tool.flute_len) = (60.0, 1.0, 3.0, 14.0);
+    }
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
     for name in ["S1", "S2"] {
@@ -56,4 +60,14 @@ fn a_spot_drill_ahead_sweeps_its_cone_like_a_drill() {
         assert!((cone - 1.0).abs() < 1e-12, "{kind:?}: cot(45) = 1, got {cone}");
         assert!(a[0].drill, "{kind:?} is a pointed drill");
     }
+}
+
+#[test]
+fn a_center_drill_ahead_is_credited_nothing() {
+    // Its body is wider than its pilot: a flat D6 cylinder (or any cone) would credit stock that only the
+    // pilot and the cone step cut. Later operations must see that stock standing.
+    let a = ahead_of_second(ToolKind::CenterDrill);
+    assert_eq!(a.len(), 1);
+    assert!(!a[0].cut, "a center drill cuts nothing that a later operation may count on");
+    assert!(a[0].moves.is_empty() && a[0].cone.is_none() && !a[0].drill);
 }
