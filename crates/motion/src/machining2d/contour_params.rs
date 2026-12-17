@@ -217,14 +217,14 @@ impl ContourParams {
             return Err(GenError::Invalid("cut top below cut bottom".into()));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z < self.top_z {
             // Hops travel at the retract plane; one at or below the
             // material top would drag across solid - a gouge by
             // definition, refused by name. Above clearance is legal in
             // old files and gets clamped, not refused (see `contour`).
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         if self.tolerance <= 0.0 {
             return Err(GenError::Invalid("tolerance must be positive".into()));

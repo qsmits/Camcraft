@@ -19,7 +19,7 @@ use camcraft_app::units;
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
+use super::layout::{check_row, consequence, field_find, group, group_id, hint, prop_row, readout, readout_before_field};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -50,6 +50,14 @@ pub(super) fn height_editor(
     tag: &str,
 ) {
     ui.push_id(tag, |ui| {
+        // #6442: a refusal that names this group (Clearance Z, Retract Z)
+        // opens the group, also one that the user folded, and scrolls to
+        // it. It writes no value.
+        if field_find::take(ui.ctx(), title) {
+            let id = group_id(ui, title);
+            ui.data_mut(|d| d.insert_persisted(id, true));
+            ui.scroll_to_cursor(Some(egui::Align::Center));
+        }
         group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag)));
     });
 }

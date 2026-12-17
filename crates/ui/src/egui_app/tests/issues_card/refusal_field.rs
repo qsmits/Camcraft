@@ -11,7 +11,7 @@ use egui_kittest::kittest::Queryable;
 use super::super::pane_fold::{seeded, H};
 use super::*;
 use crate::egui_app::layout::field_find;
-use crate::egui_app::op_tabs::SEC_GEO;
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
 use camcraft_app::commands::CommandError;
 use camcraft_app::operation::{KindInfo, OpType};
 
@@ -217,4 +217,51 @@ fn the_chamfer_page_draws_the_side_row() {
     assert_eq!(h.state().state.op_ui.params.kind(), OpType::Chamfer2D, "the draft is a Chamfer");
     assert!(h.query_all_by_label_contains("Chamfer width").next().is_some(), "the page is the Chamfer page");
     assert!(h.query_all_by_label_contains("Side").next().is_some(), "the Chamfer page draws the Side row");
+}
+
+fn height_error(field: &'static str) -> CommandError {
+    CommandError::MachiningField { msg: format!("Contour1: the {field} is wrong"), field }
+}
+
+/// The height-order refusals give a Show field row, as Side does.
+#[test]
+fn a_height_refusal_gives_a_show_field_row() {
+    for field in ["Clearance Z", "Retract Z"] {
+        let h = refused(height_error(field));
+        let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
+        assert_eq!(failed.len(), 1, "{failed:?}");
+        assert_eq!(failed[0].fix, Fix::Correct("Contour1".into()), "{field}");
+    }
+}
+
+/// The click opens the Heights tab and the group of the plane, also one
+/// that the user folded, and the group takes the request. It writes no
+/// value.
+#[test]
+fn show_field_opens_a_folded_clearance_group_and_writes_nothing() {
+    let mut h = refused(height_error("Clearance Z"));
+    open_card(&mut h);
+    elsewhere(&mut h);
+    {
+        let st = &mut h.state_mut().state;
+        crate::actions::target(st, crate::state::UiTarget::Operation("Contour1".into()));
+        st.op_tab = SEC_HEIGHTS;
+        st.op_groups.set_open(OpType::Contour, SEC_HEIGHTS, true);
+    }
+    h.run_steps(4);
+    let open_rows = h.query_all_by_label("From").count();
+    assert!(open_rows >= 2, "the Heights tab draws its groups: {open_rows}");
+    h.get_by_label("Clearance Z").click(); // the group header folds it
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("From").count(), open_rows - 1, "the start: the group is folded");
+    elsewhere(&mut h);
+    open_card(&mut h);
+    let done = h.state().state.history.done_len();
+    let stored = draft(&h);
+    assert_eq!(click_show_field(&mut h), 1, "the Clearance Z group took the request");
+    let st = &h.state().state;
+    assert_eq!(st.op_tab, SEC_HEIGHTS);
+    assert_eq!(st.history.done_len(), done, "no undo step");
+    assert_eq!(draft(&h), stored, "no value changed");
+    assert_eq!(h.query_all_by_label("From").count(), open_rows, "the group is open again");
 }

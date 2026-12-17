@@ -10,6 +10,7 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
+use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
@@ -18,13 +19,21 @@ use egui::{Context, Id};
 
 use crate::actions;
 use crate::egui_app::layout::field_find;
-use crate::egui_app::op_tabs::SEC_GEO;
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
 const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
+
+/// The kinds whose Heights tab draws the "Clearance Z" group.
+const CLEARANCE_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Slot, OpType::Adaptive2D, OpType::Offset2D, OpType::Chamfer2D, OpType::Circular, OpType::Bore];
+/// The kinds whose Heights tab draws the "Retract Z" group (a Slot has no
+/// retract plane row).
+const RETRACT_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Chamfer2D, OpType::Circular, OpType::Bore];
 
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
@@ -33,7 +42,12 @@ const FRESH_FRAMES: u64 = 10;
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
-    FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section))
+    let height = |label: &'static str, kinds: &[OpType]| kinds.contains(&kind).then_some((label, SEC_HEIGHTS));
+    match key {
+        k if k == GenError::CLEARANCE_FIELD => height(GenError::CLEARANCE_FIELD, CLEARANCE_KINDS),
+        k if k == GenError::RETRACT_FIELD => height(GenError::RETRACT_FIELD, RETRACT_KINDS),
+        _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
+    }
 }
 
 /// The row and section that the stored `key` names on the page of the
@@ -119,6 +133,11 @@ mod tests {
         assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
+        assert_eq!(find(OpType::Pocket, GenError::CLEARANCE_FIELD), Some(("Clearance Z", SEC_HEIGHTS)));
+        assert_eq!(find(OpType::Pocket, GenError::RETRACT_FIELD), Some(("Retract Z", SEC_HEIGHTS)));
+        assert_eq!(find(OpType::Slot, GenError::CLEARANCE_FIELD), Some(("Clearance Z", SEC_HEIGHTS)));
+        assert_eq!(find(OpType::Slot, GenError::RETRACT_FIELD), None, "a Slot draws no Retract Z");
+        assert_eq!(find(OpType::Face, GenError::CLEARANCE_FIELD), None, "a kind that no listed generator serves");
     }
 
     fn pass(ctx: &Context) {
