@@ -82,6 +82,7 @@ mod indexable_gate;
 mod params;
 mod hole_digest;
 mod hole_openings;
+mod hole_dips;
 mod slot_fit;
 pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.

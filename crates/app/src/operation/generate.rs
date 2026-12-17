@@ -330,6 +330,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 &mut keep_parts,
                 &mut neighbour_parts,
                 &mut area,
+                &mut avoid_spec,
                 &mut params,
             )?;
             Some((yw, saved))
@@ -602,13 +603,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             // #3343: the keep-out of the protected items at each level, for
             // every tip height from the level up to the clearance plane, in
-            // the facer's turned frame.
+            // the facer's turned frame (`avoid_spec` is already in `W_gen`).
             let keep_at = |z: f64| -> Result<Region, GenError> {
                 match &avoid_spec {
                     Some(spec) => {
                         let ko = spec.keepout_region(z, fparams.clearance_z.max(z), verify::AVOID_PAD).map_err(GenError::Invalid)?;
-                        // #3527: the items stand in Setup S; under a turned WCS the facer works in `W_gen`.
-                        let ko = match &yaw_ctx { Some((yw, _)) => yw.enter_region(&ko)?, None => ko };
                         boundary_turn::turn_region(&ko, turn)
                     }
                     None => Ok(Region::empty()),
@@ -1150,8 +1149,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (holes, hole_notes) =
                 super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some(), yaw_now)
                     .map_err(GenError::Invalid)?;
-            super::predrilled_typed::clear_of_avoid(&pp.links.approach, avoid_spec.as_ref(), pp.bottom_z, pp.clearance_z.max(pp.top_z))
-                .map_err(GenError::Invalid)?;
+            super::predrilled_typed::clear_of_avoid(
+                &pp.links.approach,
+                avoid_spec.as_ref(),
+                pp.bottom_z,
+                pp.clearance_z.max(pp.top_z),
+                yaw_now,
+            )
+            .map_err(GenError::Invalid)?;
             let (relieved_region, zones) = super::corner_relief::check_op_relief(
                 &region,
                 &super::corner_relief::JobReliefCtx {
@@ -1911,9 +1916,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // own area; a pick that cannot limit it is named in a note.
             let picked = super::finish_picks::limit(finish_picks.take(), &m_gen.facets, "3D Finish", false)?;
             let clip = super::finish_clip::within_picks(clip, picked.footprint.as_ref(), d * 0.5)?;
-            let clip = super::avoid::finish_centre_area(
-                clip, &region, avoid_spec.as_ref(), &fp, yaw_ctx.as_ref().map(|(yaw, _)| *yaw),
-            )?;
+            let clip = super::avoid::finish_centre_area(clip, &region, avoid_spec.as_ref(), &fp)?;
             // The land model (#1196): the path is PLANNED on the model
             // plus lids over its closed openings narrower than the
             // stated width - only ever added facets, so the path can
@@ -3340,9 +3343,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::Taper {
+            if !matches!(tool.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::SpotDrill) {
                 return Err(GenError::Invalid(format!(
-                    "2D Chamfer rides its face on a cone - it needs a chamfer mill, '{}' is a {}",
+                    "2D Chamfer rides its face on a cone - it needs a chamfer mill or a spot drill, '{}' is a {}",
                     tool_name, tool.kind
                 )));
             }
@@ -4524,6 +4527,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         params = saved.params;
         keep_parts = saved.keep_parts;
         neighbour_parts = saved.neighbour_parts;
+        avoid_spec = saved.avoid_spec;
         verify_prior.clear_yaw();
         if let Some(b) = &mut broke {
             b.tip = yw.exit_point(b.tip);
@@ -5134,6 +5138,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             if let Some(spec) = &avoid_spec {
                 let mut route_notes = super::avoid::route_links(&mut path, spec, z_ceiling);
                 let (av_warns, av_notes) = super::avoid::verify_avoid(&path, spec);
+                if !av_notes.is_empty() {
+                    drop_stay_clear_notes(&mut path.notes);
+                }
                 path.notes.append(&mut route_notes);
                 path.notes.extend(av_notes);
                 warns.extend(av_warns);
@@ -5270,6 +5277,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ));
             if let Some(spec) = &avoid_spec {
                 let (av_warns, av_notes) = super::avoid::verify_avoid(&path, spec);
+                if !av_notes.is_empty() {
+                    drop_stay_clear_notes(&mut path_world.notes);
+                }
                 path_world.notes.extend(av_notes);
                 warns.extend(av_warns);
             }
@@ -5279,6 +5289,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // index is the one the returned path carries.
             warns.extend(strategy_fallback(&path_world));
             Ok((path_world, warns))
+        }
+    }
+}
+
+pub(super) fn drop_stay_clear_notes(notes: &mut [String]) {
+    for note in notes {
+        if note.contains("; remaining path stays clear") {
+            *note = note.replace("; remaining path stays clear", "");
         }
     }
 }
@@ -5324,8 +5342,9 @@ const CONTAIN_STEP: f64 = 0.25;
 /// and stack against the part solid at every sampled position, the
 /// containment kinds' tessellated hole rims excused (`SolidLaw`) - the
 /// round walls of the holes the op declares, measured about each hole's
-/// own axis (#1205), never a flat - and a thread mill's `bores` their
-/// threads (#1071).
+/// own axis (#1205), never a flat, with the arc-sample widening on the
+/// declared wall (#7027) - and a thread mill's `bores` their threads
+/// (#1071).
 #[allow(clippy::too_many_arguments)] // the path, the part, the cutter and the law's inputs
 pub(super) fn contain_into(
     warns: &mut Vec<Warning>,
@@ -5349,7 +5368,8 @@ pub(super) fn contain_into(
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.as_slice(),
         _ => &[],
     };
-    let walls: Vec<verify::HoleAxis> = holes.iter().map(|h| verify::HoleAxis::vertical(h.xy.x, h.xy.y)).collect();
+    let walls: Vec<verify::HoleAxis> =
+        holes.iter().map(|h| verify::HoleAxis::declared(h.xy.x, h.xy.y, h.radius, h.floor_z)).collect();
     for w in verify::solid_hits_threaded(path, facets, cutter, &law, &walls, bores) {
         if !warns.contains(&w) {
             warns.push(w);
