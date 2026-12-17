@@ -52,8 +52,10 @@ fn column(c: CycleChoice) -> usize {
 }
 
 /// The words of each refusal, and its short name in the tables.
-const RULES: [(&str, &str); 9] = [
-    ("a center drill is not cut yet", "center"),
+const RULES: [(&str, &str); 11] = [
+    ("a center drill only spots", "center-only"),
+    ("a center drill spots no deeper", "center-deep"),
+    ("a center drill is not cut on a cross hole", "center-cross"),
     ("a spot drill only spots", "spot-only"),
     ("a chamfer mill only spots", "cone-only"),
     ("does not spot to a diameter", "no-mouth"),
@@ -179,7 +181,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
         (K::Reamer, format!("Ream 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Counterbore, format!("Drill 2 | Spot 8 | no-mouth | Drill 2 | Peck 2 | Deep 2 | {opened}")),
         (K::SpotDrill, format!("spot-only | Spot 8 | Spot 7.5 {}", "| spot-only ".repeat(9))),
-        (K::CenterDrill, format!("center {}", "| center ".repeat(11))),
+        (K::CenterDrill, format!("center-only | Spot 8 | Spot 4.402 {}", "| center-only ".repeat(9))),
         (K::Taper, format!("Spot 8 | Spot 8 | no-mouth {}", "| cone-only ".repeat(9))),
     ];
     for (kind, want) in rows {
@@ -209,7 +211,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole()
         (K::Reamer, cell("not-radial", "solid", "solid")),
         (K::Counterbore, cell("cut 8", "cut 2", "cut 8")),
         (K::SpotDrill, cell("spot-only", "cut 2", "spot-only")),
-        (K::CenterDrill, cell("center", "center", "center")),
+        (K::CenterDrill, cell("center-only", "center-cross", "center-only")),
         (K::Taper, cell("cut 2", "cut 2", "cone-only")),
     ] {
         check(&format!("cross {kind}"), &want, |c| on_cross(&tool(kind), c));
@@ -267,16 +269,27 @@ fn a_chamfer_mill_spots_no_deeper_than_its_cone() {
     }
 }
 
-/// A center drill is refused at each depth: inside its pilot, past its cone
-/// and past its flutes, where its body would enter the hole.
+/// A center drill spots inside its pilot and cone step (3 + 2 / tan 30 = 6.464 mm on the D6 test
+/// tool) and is refused past it, by name; the flute still bounds a spot to a diameter.
 #[test]
-fn a_center_drill_is_refused_at_each_depth() {
-    let short = Tool { flute_len: 5.0, ..tool(ToolKind::CenterDrill) };
-    for bottom in [9.0, 6.0, 2.0, -40.0] {
-        for c in [CycleChoice::Auto, CycleChoice::Spot, CycleChoice::Drill] {
-            assert_eq!(on_z(&short, c, Some(bottom)), "center", "{c:?} to {bottom}");
-        }
+fn a_center_drill_is_refused_past_its_cone_step() {
+    let t = tool(ToolKind::CenterDrill);
+    for (bottom, want) in [(9.0, "Spot 9"), (6.0, "Spot 6"), (3.6, "Spot 3.6"), (3.5, "center-deep"), (2.0, "center-deep"), (-40.0, "center-deep")] {
+        assert_eq!(on_z(&t, CycleChoice::Spot, Some(bottom)), want, "to {bottom}");
     }
+    for c in [CycleChoice::Auto, CycleChoice::Drill, CycleChoice::Peck] {
+        assert_eq!(on_z(&t, c, Some(9.0)), "center-only", "{c:?}");
+    }
+    let short = Tool { flute_len: 5.0, ..t };
     let past = on_z(&short, CycleChoice::SpotTo { mouth_um: 6000 }, None);
     assert!(past.contains("more than the 5 mm flute length"), "{past}");
+}
+
+/// A cross hole reads no center drill: refused by name, however shallow.
+#[test]
+fn a_center_drill_is_refused_on_a_cross_hole_by_name() {
+    // A 7.5 mm pilot puts the cone step deeper (11 mm) than the 8 mm of the cross hole.
+    let long = Tool { width: 7.5, ..tool(ToolKind::CenterDrill) };
+    assert_eq!(on_cross(&long, CycleChoice::Spot), "center-cross");
+    assert_eq!(on_cross(&long, CycleChoice::Auto), "center-only");
 }

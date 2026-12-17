@@ -22,6 +22,9 @@ use camcraft_app::world::new_world;
 // #897: the spot drill kind, spot to a stated diameter, and the chamfer with the same head.
 #[path = "spot_drill_verify/spot_kinds_897.rs"]
 mod spot_kinds_897;
+// #897: the checks read a center drill's pilot and cone step.
+#[path = "spot_drill_verify/centre_drill_897.rs"]
+mod centre_drill_897;
 
 const TOP: f64 = 12.0;
 const FLOOR: f64 = 2.0;

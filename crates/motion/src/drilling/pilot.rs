@@ -50,6 +50,15 @@ pub(super) fn tip_below_face(tool: &Tool, h: &Hole, face: f64, mouth: Point3) ->
 /// and no pilot bore check, so a piloted counterbore is refused there by
 /// name. The Z hole cuts it ([`tip_below_face`]).
 pub(super) fn refuse_on_cross(tool: &Tool, at: Point3) -> Result<(), GenError> {
+    // #897: a center drill's pilot and cone step are read on a Z hole only.
+    if tool.kind == crate::tools::ToolKind::CenterDrill {
+        return Err(GenError::invalid_at(
+            "a center drill is not cut on a cross hole yet - its pilot has no depth check there; \
+             cut it on a Z hole, or use a spot drill"
+                .to_string(),
+            at,
+        ));
+    }
     match camcraft_tools::hole_kinds::pilot(tool) {
         Some((pr, len)) => Err(GenError::invalid_at(
             format!(

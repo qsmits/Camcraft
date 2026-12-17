@@ -35,6 +35,9 @@ pub fn spots(choice: CycleChoice, tool: ToolKind) -> bool {
 /// it runs and `depth` its plunge into material. `Ok` for any other
 /// tool kind. `at` is the hole's mouth; the refusal names it.
 pub(super) fn cone_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3) -> Result<(), GenError> {
+    if tool.kind == ToolKind::CenterDrill {
+        return centre_refusal(tool, kind, depth, at);
+    }
     if tool.kind != ToolKind::Taper {
         return Ok(());
     }
@@ -70,6 +73,34 @@ pub(super) fn cone_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3)
             format!(
                 "the spot at ({x}, {y}) is {depth} mm deep and the chamfer mill's cone is {cone} mm long: \
                  its full diameter would plunge - spot {cone} mm deep or less"
+            ),
+            at,
+        ));
+    }
+    Ok(())
+}
+
+/// The center drill's depth law (#897): a spot stops inside its cone step.
+/// Deeper, the full diameter of its body would enter the material, and the
+/// stock held back by the pilot is a plunge the checks would read as a gouge.
+/// Other cycles are refused by `refuse_solid_cycle`; this reads the Spot.
+fn centre_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3) -> Result<(), GenError> {
+    if kind != CycleKind::Spot {
+        return Ok(());
+    }
+    let (x, y) = (at.x, at.y);
+    let Some(cone) = camcraft_tools::spot_kinds::cone_depth(tool) else {
+        return Err(GenError::invalid_at(
+            format!("a center drill with no usable pilot and cone cannot spot the hole at ({x}, {y})"),
+            at,
+        ));
+    };
+    if !depth.is_finite() || depth > cone + AUTO_TOL {
+        let (depth, cone) = (mm(depth), mm(cone));
+        return Err(GenError::invalid_at(
+            format!(
+                "a center drill spots no deeper than its cone step: the spot at ({x}, {y}) is {depth} mm deep and \
+                 the pilot and cone end at {cone} mm, where its full diameter would plunge - spot {cone} mm deep or less"
             ),
             at,
         ));

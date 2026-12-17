@@ -129,11 +129,13 @@ pub(super) fn rho_expanded(atom: &super::probe::Atom, w: f64, m: f64) -> f64 {
         return 0.0;
     }
     match atom.prof {
+        // #897: a center drill's cone step is read as its circumscribed
+        // cylinder too: it holds the step, so the keep-out only over-reports.
         // #1444: an undercut head is read as its circumscribed cylinder.
         // `Dove` is widest (r) at its bottom and `Ball` has radius r, so
         // the cylinder holds the head at each Z stretch of `avoid_poly`,
         // and the keep-out can only over-report, never under-report.
-        Prof::Flat(r) | Prof::Dove { r, .. } | Prof::Ball(r) => {
+        Prof::Flat(r) | Prof::Dove { r, .. } | Prof::Ball(r) | Prof::Frustum { r, .. } => {
             if w < atom.z0 {
                 r + (m * m - (atom.z0 - w).powi(2)).max(0.0).sqrt()
             } else if w > atom.z1 {

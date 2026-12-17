@@ -86,9 +86,19 @@ fn the_profiles_draw_the_point_and_the_pilot() {
 }
 
 #[test]
-fn a_center_drill_is_refused_a_hole_cycle_a_spot_drill_is_not() {
-    assert!(cycle_refusal(&center(60.0, 2.0, 3.0)).is_some_and(|w| w.contains("pilot")));
-    assert_eq!(cycle_refusal(&spot(90.0)), None);
+fn a_center_drill_is_refused_the_stock_simulation_a_spot_drill_is_not() {
+    assert!(simulation_refusal(&center(60.0, 2.0, 3.0)).is_some_and(|w| w.contains("pilot")));
+    assert_eq!(simulation_refusal(&spot(90.0)), None);
+}
+
+#[test]
+fn a_center_drills_cone_depth_is_the_pilot_then_the_cone() {
+    // D10, pilot 2 x 3, 60 degree cone: 3 + (5 - 1) / tan(30).
+    let d = cone_depth(&center(60.0, 2.0, 3.0)).expect("a depth");
+    assert!((d - (3.0 + 4.0 / 30.0_f64.to_radians().tan())).abs() < 1e-9, "{d}");
+    assert_eq!(cone_depth(&spot(90.0)), None, "a spot drill states no pilot");
+    assert_eq!(cone_depth(&center(0.0, 2.0, 3.0)), None, "no cone, no depth");
+    assert_eq!(cone_depth(&center(60.0, 0.0, 3.0)), None, "no pilot, no depth");
 }
 
 #[test]

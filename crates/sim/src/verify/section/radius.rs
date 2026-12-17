@@ -27,8 +27,15 @@ impl Radius {
             // a prior tilt. Keep the existing law for the whole path.
             && path.moves.iter().all(|m| m.axis.is_none());
         let cutter = Cutter::judged(cx.tool, cx.cutter);
-        let cone = judged.then(|| cutter.atoms().into_iter().next()).flatten().filter(|atom| matches!(atom.prof, Prof::Cone { .. }));
-        let pilot = judged.then(|| cutter.read_pilot()).flatten().map(|(pr, _)| pr);
+        let atoms = if judged { cutter.atoms() } else { Vec::new() };
+        // #897: a center drill reads its pilot's radius down to the pilot's length and its
+        // cone step below that (the step atom starts at the pilot's top, so `Atom::rho` holds
+        // the pilot's radius until then): the same cone-relaxed law, over a stepped tip.
+        let cone = if cutter.centre().is_some() { atoms.get(1) } else { atoms.first() }
+            .copied()
+            .filter(|atom| matches!(atom.prof, Prof::Cone { .. } | Prof::Frustum { .. }));
+        // #4990: a counterbore's pilot is what runs in the hole; a center drill's is only its tip.
+        let pilot = judged.then(|| cutter.read_pilot()).flatten().filter(|_| cutter.centre().is_none()).map(|(pr, _)| pr);
         Self { nominal: cx.tool.radius, top: cx.rim_top_z.unwrap_or(cx.stock_top_z), cone, pilot }
     }
 

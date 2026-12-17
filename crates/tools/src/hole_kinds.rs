@@ -131,8 +131,8 @@ pub(crate) fn outline(t: &Tool, p: &mut Vec<(f64, f64)>) -> bool {
 /// A full cylinder removes the material below a reamer's lead chamfer.
 #[must_use]
 pub fn simulation_refusal(t: &Tool) -> Option<String> {
-    // #897: a center drill's pilot is not read by the stock model either.
-    crate::spot_kinds::cycle_refusal(t).or_else(|| {
+    // #897: a center drill's pilot and cone step are not read by the stock model.
+    crate::spot_kinds::simulation_refusal(t).or_else(|| {
         lead(t).map(|_| {
             "a chamfered reamer is not simulated yet: the stock model does not read the lead chamfer - \
              use a reamer with a square front"
