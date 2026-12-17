@@ -12,6 +12,13 @@ use crate::cl::{CycleKind, Toolpath};
 pub(super) struct ReachStats {
     pub(super) slices: usize,
     pub(super) sample_tests: usize,
+    /// Samples whose disc cover read the index buckets, and those of them
+    /// some disc box held (#7104): equal when no sample far from every
+    /// box pays a bucket read.
+    pub(super) bucket_reads: usize,
+    pub(super) boxed_samples: usize,
+    /// Discs dropped once their band read the part (#7104).
+    pub(super) discs_dropped: usize,
     /// Longest raw sample list one grid indexed (#5625). The tests read it.
     pub(super) max_raw: usize,
     /// Sum of those raw lists, before each grid's own dedup.

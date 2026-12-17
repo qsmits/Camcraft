@@ -231,6 +231,7 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 mod prior;
+mod prior_bound;
 // #7112: a mark's depth re-read on the surface the program ahead left.
 mod prior_mark;
 mod prior_traverse;
