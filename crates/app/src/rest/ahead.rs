@@ -177,10 +177,10 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
 /// air, never a gouge). The match is exhaustive on purpose: a new tool kind does
 /// not compile until its author decides what it removes (#897).
 ///
-/// A center drill (and a countersink) is credited nothing: its body is wider
-/// than its pilot, so a flat cylinder of the body diameter would credit stock
-/// that its pilot and cone never cut, and a later rapid or plunge would enter
-/// metal. A spot drill is credited its point cone, as a twist drill is.
+/// A center drill is credited nothing: its body is wider than its pilot, so a
+/// flat cylinder of the body diameter would credit stock that its pilot and cone
+/// never cut, and a later rapid or plunge would enter metal. A spot drill is
+/// credited its point cone, as a twist drill is: that cone is the whole tool.
 fn credits_removal(kind: crate::tools::ToolKind) -> bool {
     use crate::tools::ToolKind as K;
     match kind {
