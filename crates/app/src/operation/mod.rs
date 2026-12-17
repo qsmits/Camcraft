@@ -366,6 +366,8 @@ pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
+// #5798: the stock and part top in a tilted frame.
+mod tilted_top;
 mod top_stock;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
