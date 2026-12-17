@@ -120,6 +120,8 @@ A theme colours the holder, the shank and the flutes with the keys
 A **Waterjet nozzle** is a tool kind for waterjet machines (see
 [Machine types](@/guide/check-and-post/machines.md)).
 
+A **Center drill** can spot a hole with a Drill operation (Spot or Spot to diameter): the checks read its pilot and its cone step, and CamCraft refuses a spot deeper than the pilot plus the cone step.
+
 **T-slot, keyseat and dovetail cutters** cut an undercut, with a
 [Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)
 operation. The diameter is the head's, the flute length is the head's
