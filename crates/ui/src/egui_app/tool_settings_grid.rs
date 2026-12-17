@@ -55,7 +55,7 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     (tools::ToolKind::Laser, "Laser head"),
     // #3573, #897: a reamer's lead, a counterbore's pilot, a spot drill's point, a center drill's pilot and cone.
     (tools::ToolKind::Reamer, "Reamer"), (tools::ToolKind::Counterbore, "Counterbore"),
-    (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"),
+    (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"), (tools::ToolKind::Countersink, "Countersink"),
 ];
 
 /// The settings grid: the groups, in the order the tool reads.

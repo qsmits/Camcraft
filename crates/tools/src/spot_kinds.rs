@@ -36,16 +36,17 @@ pub fn pilot(t: &Tool) -> Option<(f64, f64)> {
 pub fn refusal(t: &Tool) -> Option<String> {
     let (d, a, fl) = (t.diameter, t.tip_angle, t.flute_len);
     match t.kind {
-        ToolKind::SpotDrill => {
+        ToolKind::SpotDrill | ToolKind::Countersink => {
+            let name = t.kind;
             if tan_half(a).is_none() {
-                return Some(format!("a spot drill's point angle {a} degrees must be over 0 and under 180"));
+                return Some(format!("a {name}'s point angle {a} degrees must be over 0 and under 180"));
             }
             // The one flat-drill rule (#3902, `Tool::is_flat_drill`): an angle
             // in the 180 band is a flat bottom. A spot drill has a point, so
             // its angle stays out of the band, and every path reads it as a cone.
             if is_flat_drill_angle(a) {
                 return Some(format!(
-                    "a spot drill's point angle {a} degrees is a flat bottom: it must be under 180 by more than {FLAT_DRILL_ANGLE_TOL}"
+                    "a {name}'s point angle {a} degrees is a flat bottom: it must be under 180 by more than {FLAT_DRILL_ANGLE_TOL}"
                 ));
             }
             None
@@ -89,7 +90,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
     let depth = match t.kind {
         // A drill's point is the same cone: spotting to a diameter with a
         // drill that stands in for a spot drill reads the same law.
-        ToolKind::SpotDrill | ToolKind::Drill => {
+        ToolKind::SpotDrill | ToolKind::Countersink | ToolKind::Drill => {
             // A flat-bottom drill (#3902, the 180 band) has no point to reach a
             // mouth; a spot drill in the band is refused as a tool already.
             if is_flat_drill_angle(t.tip_angle) {
@@ -106,7 +107,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
             }
             len + (0.5 * mouth - pr) / th
         }
-        _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill or a drill")),
+        _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill, a countersink or a drill")),
     };
     if !depth.is_finite() || !t.flute_len.is_finite() || depth > t.flute_len + 1e-9 {
         return Err(format!("the spot diameter {mouth} mm needs {depth:.3} mm of depth, more than the {} mm flute length", t.flute_len));

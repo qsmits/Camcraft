@@ -167,7 +167,7 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         if matches!(t.kind, crate::tools::ToolKind::Reamer | crate::tools::ToolKind::Counterbore) {
             version = version.max(HOLE_KINDS_VERSION);
         }
-        if matches!(t.kind, crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::CenterDrill) {
+        if matches!(t.kind, crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::CenterDrill | crate::tools::ToolKind::Countersink) {
             version = version.max(SPOT_KINDS_VERSION);
         }
         let mut def = project::tool_to_json(&t);

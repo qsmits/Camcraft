@@ -149,6 +149,7 @@ pub(crate) fn kind_name(k: ToolKind) -> &'static str {
         ToolKind::Counterbore => "counterbore",
         ToolKind::SpotDrill => "spot drill",
         ToolKind::CenterDrill => "center drill",
+        ToolKind::Countersink => "countersink",
     }
 }
 

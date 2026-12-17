@@ -28,13 +28,13 @@ pub(super) fn order(ty: OpType, fit: &mut [(String, ToolKind)]) {
         // on every cycle, so both come before the chamfer mills.
         OpType::Drill => fit.sort_by_key(|(_, k)| match k {
             ToolKind::CenterDrill => 0,
-            ToolKind::SpotDrill => 1,
+            ToolKind::SpotDrill | ToolKind::Countersink => 1,
             ToolKind::Taper => 2,
             _ => 3,
         }),
         // #897: a spot drill chamfers only at its own point angle, so a new
         // 2D Chamfer mounts a chamfer mill when the library has one.
-        OpType::Chamfer2D => fit.sort_by_key(|(_, k)| *k != ToolKind::SpotDrill),
+        OpType::Chamfer2D => fit.sort_by_key(|(_, k)| !matches!(k, ToolKind::SpotDrill | ToolKind::Countersink)),
         _ => {}
     }
 }

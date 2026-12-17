@@ -56,6 +56,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         // #897: the spot drill and the center drill append.
         crate::tools::ToolKind::SpotDrill => 26,
         crate::tools::ToolKind::CenterDrill => 27,
+        crate::tools::ToolKind::Countersink => 28,
     });
     for v in [
         tool.diameter,
@@ -82,7 +83,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     // is a different cut - marked Stale through here, never through
     // the params stamp, which never reads it.
     match tool.kind {
-        crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => w(h, tool.tip_angle),
+        crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::Countersink => w(h, tool.tip_angle),
         crate::tools::ToolKind::Tap => w(h, tool.pitch),
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's

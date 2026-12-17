@@ -1508,7 +1508,7 @@ impl ToolUi {
                 ToolKind::Laser => 23,
                 // #3573, #897: the reamer, the counterbore, the spot drill and the center drill append.
                 ToolKind::Reamer => 24, ToolKind::Counterbore => 25,
-                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27,
+                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27, ToolKind::Countersink => 28,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1577,7 +1577,7 @@ impl ToolUi {
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
             24 => ToolKind::Reamer, 25 => ToolKind::Counterbore,
-            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill,
+            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill, 28 => ToolKind::Countersink,
             _ => ToolKind::EndMill,
         }
     }

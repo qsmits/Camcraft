@@ -242,7 +242,7 @@ pub fn pick_tool_for_hole_group(
                         model::find_by_name(world, name)
                             .and_then(|e| model::tool_of(world, &e))
                             .is_some_and(|t| {
-                                !matches!(t.kind, ToolKind::Tap | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::CenterDrill)
+                                !matches!(t.kind, ToolKind::Tap | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::CenterDrill | ToolKind::Countersink)
                                     && t.diameter.is_finite()
                                     && t.diameter > 0.0
                                     && t.diameter <= max_dia

@@ -163,6 +163,10 @@ pub enum ToolKind {
     /// Center drill (#897, [`crate::spot_kinds`]): `tip_diameter` and `width` are the pilot,
     /// `tip_angle` the countersink cone's INCLUDED angle (60 degrees by the public standards).
     CenterDrill,
+    /// Countersink (#897, [`crate::spot_kinds`]): a rigid cone; `tip_angle` is its INCLUDED angle
+    /// (60, 82, 90, 100 or 120 degrees). It cuts a conical mouth to a stated diameter (Spot to
+    /// diameter) and breaks a rim as a 2D Chamfer; it never drills. No new field.
+    Countersink,
 }
 
 impl core::fmt::Display for ToolKind {
@@ -196,6 +200,7 @@ impl core::fmt::Display for ToolKind {
             ToolKind::Counterbore => "counterbore",
             ToolKind::SpotDrill => "spot drill",
             ToolKind::CenterDrill => "center drill",
+            ToolKind::Countersink => "countersink",
         };
         f.write_str(s)
     }
@@ -515,7 +520,7 @@ impl Tool {
             // other way in purpose - apex at the tip center opening
             // upward to the full radius - so it shares the drill's
             // line math exactly (a 90-degree cone meets r at z = r).
-            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::Countersink => {
                 // The point cone: apex at the tip center, opening at
                 // half the included angle, meeting the full radius at
                 // z = r / tan(tip/2) - or the flute top first, clamped,

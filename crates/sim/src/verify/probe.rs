@@ -110,7 +110,7 @@ impl Cutter {
         match t.kind {
             ToolKind::BallNose => c.corner_r = c.radius,
             ToolKind::BullNose => c.corner_r = t.corner_r,
-            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill if !t.is_flat_drill() => c.tip_angle = t.tip_angle,
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::Countersink if !t.is_flat_drill() => c.tip_angle = t.tip_angle,
             _ => {}
         }
         c.undercut = Undercut::of(t);

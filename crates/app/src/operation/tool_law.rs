@@ -50,7 +50,7 @@ pub const CONE: &[ToolKind] = &[ToolKind::Taper, ToolKind::FormMill];
 /// point is the same cone with no flat - one 90 degree head spots a hole
 /// and breaks its mouth as ONE tool number. The Deburr and the others
 /// stay on [`CONE`].
-pub const CHAMFER_2D: &[ToolKind] = &[ToolKind::Taper, ToolKind::FormMill, ToolKind::SpotDrill];
+pub const CHAMFER_2D: &[ToolKind] = &[ToolKind::Taper, ToolKind::FormMill, ToolKind::SpotDrill, ToolKind::Countersink];
 
 /// The helical thread mill (#894): the multi-form and single-form
 /// thread-mill kinds and nothing else. A Tap is a rigid tap - one
@@ -75,6 +75,7 @@ pub const HOLE_CYCLES: &[ToolKind] = &[
     ToolKind::Counterbore,
     ToolKind::SpotDrill,
     ToolKind::CenterDrill,
+    ToolKind::Countersink,
     ToolKind::Taper,
 ];
 

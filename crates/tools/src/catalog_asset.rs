@@ -70,6 +70,7 @@ enum KindWord {
     Counterbore,
     SpotDrill,
     CenterDrill,
+    Countersink,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -176,6 +177,7 @@ impl Def {
                 KindWord::Counterbore => ToolKind::Counterbore,
                 KindWord::SpotDrill => ToolKind::SpotDrill,
                 KindWord::CenterDrill => ToolKind::CenterDrill,
+                KindWord::Countersink => ToolKind::Countersink,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

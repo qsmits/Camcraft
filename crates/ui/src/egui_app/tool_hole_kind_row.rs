@@ -44,7 +44,7 @@ pub(super) fn seed(draft: &mut ToolUi) {
         }
         // #897: a spot drill needs a point; a center drill a cone, a pilot
         // and its length (a 60 degree cone, a pilot 40 percent of the body).
-        ToolKind::SpotDrill => {
+        ToolKind::SpotDrill | ToolKind::Countersink => {
             if !(draft.tip_angle > 0.0 && draft.tip_angle < 180.0) {
                 draft.tip_angle = 90.0;
             }
@@ -82,6 +82,11 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
             });
             prop_row_hint(ui, "Pilot length", "the pilot below the cutting face; the flute length includes it", |ui| {
                 num_row(ui, u, &mut state.tool_ui.width)
+            });
+        }
+        ToolKind::Countersink => {
+            prop_row_hint(ui, "Cone angle (deg)", "the included angle of the countersink cone - 60, 82, 90, 100 or 120 are common; it cuts a conical mouth to a stated diameter and breaks a rim", |ui| {
+                num_plain_row(ui, &mut state.tool_ui.tip_angle)
             });
         }
         ToolKind::SpotDrill => {
@@ -132,6 +137,12 @@ mod tests {
         seed(&mut s);
         assert_eq!(s.tip_angle, 90.0);
         assert_eq!(s.to_tool().why_not_sane(), None);
+        let mut k = draft(28);
+        assert_eq!(k.tool_kind(), ToolKind::Countersink);
+        k.tip_angle = 0.0;
+        seed(&mut k);
+        assert_eq!(k.tip_angle, 90.0);
+        assert_eq!(k.to_tool().why_not_sane(), None);
         let mut c = draft(27);
         c.tip_angle = 0.0;
         seed(&mut c);

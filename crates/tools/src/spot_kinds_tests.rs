@@ -92,6 +92,18 @@ fn a_center_drill_is_refused_the_stock_simulation_a_spot_drill_is_not() {
 }
 
 #[test]
+fn a_countersink_reads_its_cone_like_a_spot_drill_and_is_refused_a_bad_one() {
+    let csk = |a: f64| Tool { tip_angle: a, ..base(ToolKind::Countersink) };
+    // 82 degrees: a 6 mm mouth is 3 / tan(41) deep.
+    assert!((spot_depth(&csk(82.0), 6.0).expect("82") - 3.0 / 41.0_f64.to_radians().tan()).abs() < 1e-12);
+    for a in [0.0, -1.0, 180.0, 179.9, f64::NAN, f64::INFINITY] {
+        assert!(refusal(&csk(a)).is_some_and(|w| w.contains("countersink")), "{a}");
+    }
+    assert_eq!(refusal(&csk(90.0)), None);
+    assert!(spot_depth(&csk(90.0), 11.0).is_err(), "wider than the tool");
+}
+
+#[test]
 fn a_center_drills_cone_depth_is_the_pilot_then_the_cone() {
     // D10, pilot 2 x 3, 60 degree cone: 3 + (5 - 1) / tan(30).
     let d = cone_depth(&center(60.0, 2.0, 3.0)).expect("a depth");

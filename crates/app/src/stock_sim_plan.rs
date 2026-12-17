@@ -166,7 +166,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::Countersink => {
                 if tool.is_flat_drill() {
                     (None, false)
                 } else {

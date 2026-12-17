@@ -133,13 +133,13 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         let flat_drill = tool.as_ref().is_some_and(crate::tools::Tool::is_flat_drill);
         let cone = tool
             .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill))
+            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::Countersink))
             .filter(|t| !flat_drill && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
-            && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+            && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::Countersink));
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),

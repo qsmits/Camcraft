@@ -892,7 +892,7 @@ pub enum ToolKindDto {
     FormMill,
     /// The hole kinds (#3573, #897): additive words, an older build refuses them by name. They
     /// read the shared keys: `tip_angle`, `tip_diameter` and `width`.
-    Reamer, Counterbore, SpotDrill, CenterDrill,
+    Reamer, Counterbore, SpotDrill, CenterDrill, Countersink,
 }
 
 impl ToolDto {
@@ -925,6 +925,7 @@ impl ToolDto {
                 ToolKind::FormMill => ToolKindDto::FormMill,
                 ToolKind::Reamer => ToolKindDto::Reamer, ToolKind::Counterbore => ToolKindDto::Counterbore,
                 ToolKind::SpotDrill => ToolKindDto::SpotDrill, ToolKind::CenterDrill => ToolKindDto::CenterDrill,
+                ToolKind::Countersink => ToolKindDto::Countersink,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1019,6 +1020,7 @@ impl ToolDto {
                 ToolKindDto::FormMill => ToolKind::FormMill,
                 ToolKindDto::Reamer => ToolKind::Reamer, ToolKindDto::Counterbore => ToolKind::Counterbore,
                 ToolKindDto::SpotDrill => ToolKind::SpotDrill, ToolKindDto::CenterDrill => ToolKind::CenterDrill,
+                ToolKindDto::Countersink => ToolKind::Countersink,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

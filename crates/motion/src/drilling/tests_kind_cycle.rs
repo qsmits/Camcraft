@@ -52,11 +52,12 @@ fn column(c: CycleChoice) -> usize {
 }
 
 /// The words of each refusal, and its short name in the tables.
-const RULES: [(&str, &str); 11] = [
+const RULES: [(&str, &str); 12] = [
     ("a center drill only spots", "center-only"),
     ("a center drill spots no deeper", "center-deep"),
     ("a center drill is not cut on a cross hole", "center-cross"),
     ("a spot drill only spots", "spot-only"),
+    ("a countersink only spots", "spot-only"),
     ("a chamfer mill only spots", "cone-only"),
     ("does not spot to a diameter", "no-mouth"),
     ("remove the stated bottom", "two-depths"),
@@ -77,7 +78,7 @@ fn tool(kind: ToolKind) -> Tool {
     let opens = matches!(kind, ToolKind::Tap | ToolKind::Bore | ToolKind::Reamer);
     let base = Tool { kind, pitch: 1.0, shank_d: 5.0, center_cutting: !opens, ..drill_tool(6.0) };
     match kind {
-        ToolKind::SpotDrill | ToolKind::Taper => Tool { tip_angle: 90.0, ..base },
+        ToolKind::SpotDrill | ToolKind::Countersink | ToolKind::Taper => Tool { tip_angle: 90.0, ..base },
         ToolKind::CenterDrill => Tool { tip_angle: 60.0, tip_diameter: 2.0, width: 3.0, ..base },
         _ => base,
     }
@@ -181,6 +182,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
         (K::Reamer, format!("Ream 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Counterbore, format!("Drill 2 | Spot 8 | no-mouth | Drill 2 | Peck 2 | Deep 2 | {opened}")),
         (K::SpotDrill, format!("spot-only | Spot 8 | Spot 7.5 {}", "| spot-only ".repeat(9))),
+        (K::Countersink, format!("spot-only | Spot 8 | Spot 7.5 {}", "| spot-only ".repeat(9))),
         (K::CenterDrill, format!("center-only | Spot 8 | Spot 4.402 {}", "| center-only ".repeat(9))),
         (K::Taper, format!("Spot 8 | Spot 8 | no-mouth {}", "| cone-only ".repeat(9))),
     ];
@@ -211,6 +213,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole()
         (K::Reamer, cell("not-radial", "solid", "solid")),
         (K::Counterbore, cell("cut 8", "cut 2", "cut 8")),
         (K::SpotDrill, cell("spot-only", "cut 2", "spot-only")),
+        (K::Countersink, cell("spot-only", "cut 2", "spot-only")),
         (K::CenterDrill, cell("center-only", "center-cross", "center-only")),
         (K::Taper, cell("cut 2", "cut 2", "cone-only")),
     ] {

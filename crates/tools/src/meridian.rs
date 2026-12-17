@@ -228,7 +228,7 @@ impl Tool {
                     square
                 }
             }
-            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::Countersink => {
                 // #3902: a 180-degree flat-bottom drill has a square tip
                 // (f64 tan(90 deg) is finite ~1.63e16, so exclude 180 explicitly).
                 let flat_drill = self.is_flat_drill();
@@ -283,6 +283,7 @@ impl Tool {
                 | ToolKind::BullNose
                 | ToolKind::Drill
                 | ToolKind::SpotDrill
+                | ToolKind::Countersink
                 | ToolKind::Taper
                 | ToolKind::TSlot
                 | ToolKind::Keyseat
@@ -313,7 +314,7 @@ impl Tool {
         }
         if matches!(
             self.kind,
-            ToolKind::Drill | ToolKind::SpotDrill | ToolKind::Taper | ToolKind::Dovetail
+            ToolKind::Drill | ToolKind::SpotDrill | ToolKind::Countersink | ToolKind::Taper | ToolKind::Dovetail
         ) {
             if !self.tip_angle.is_finite() {
                 return Err(MeridianError::FieldNotFinite("tip angle"));
