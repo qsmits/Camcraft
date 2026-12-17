@@ -166,6 +166,41 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
 }
 
+/// A look that is not the default is previewed away by Restore page
+/// defaults and by a pick, then Cancel gives back exactly the look that
+/// the window opened with, and no file is written.
+#[test]
+fn cancel_gives_back_a_non_default_look_after_restore_and_a_preview() {
+    let _g = snapshot_guard();
+    let _restore = RestoreDark;
+    let dir = temp_dir("cancel-look");
+    let mut h = open_on(&dir, Section::Appearance);
+    press(&mut h, settings::CANCEL);
+    {
+        let st = &mut h.state_mut().state;
+        st.select_theme(ThemeRef::Named("light".into()));
+        st.select_color_vision(ColorVision::Deutan);
+        st.select_ui_scale(view::UiScale::ALL[2]);
+    }
+    h.run_steps(2);
+    settings::open_at(&mut h.state_mut().state, Section::Appearance);
+    h.run_steps(4);
+    let before = values(&h);
+    assert_eq!(before.theme, ThemeRef::Named("light".into()), "the look the window opens with");
+    assert_ne!(before.ui_scale, view::UiScale::default(), "the scale is not the default either");
+    press(&mut h, settings::RESET);
+    let reset = values(&h);
+    assert_eq!((reset.theme.clone(), reset.vision), (ThemeRef::Dark, ColorVision::Off), "Restore shows the defaults at once");
+    assert_eq!(reset.ui_scale, view::UiScale::default());
+    pick(&mut h, settings::COLOR_VISION, ColorVision::Tritan.label());
+    assert_eq!(values(&h).vision, ColorVision::Tritan, "a pick after the restore shows at once");
+    press(&mut h, settings::CANCEL);
+    assert!(!window_open(&h));
+    assert_eq!(values(&h), before, "Cancel gives back each value exactly");
+    assert_eq!(files(&dir), (prefs::ViewPrefs::default(), view::ViewPrefs::default()), "nothing is written");
+    assert!(h.state().state.pending.is_empty(), "a setting, never a command");
+}
+
 #[test]
 fn escape_and_the_gear_close_as_cancel() {
     let dir = temp_dir("escape");
