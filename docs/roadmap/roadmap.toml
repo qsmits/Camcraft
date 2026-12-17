@@ -480,7 +480,7 @@ exit_criteria = [
 id = "machine-breadth-m1"
 name = "Posts for production controls"
 goal = "Okuma, Brother, Hurco, Haas pre-NGC, Fagor and ProtoTRAK users can post."
-issues = [1964, 1975, 1980, 2573, 4113, 4647, 5410, 5554, 5559, 5576]
+issues = [1964, 1975, 1980, 2573, 4113, 4647, 5410, 5554, 5559, 5576, 7518]
 
 [[area.milestone]]
 id = "machine-breadth-m2"

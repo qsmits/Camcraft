@@ -11,6 +11,7 @@
 //! (our design notes); no HSMWorks material involved.
 
 pub(crate) mod check_class;
+pub(crate) mod apply_reasons;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod edit_words;

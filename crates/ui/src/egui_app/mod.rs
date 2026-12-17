@@ -206,6 +206,10 @@ mod first_steps; mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
+// #5465: the WCS origin from the rotary pivot, under the rotary rows.
+mod setup_rotary_pivot;
+// #5465: one stated point's X/Y/Z rows (one command for each drag or typed number).
+mod xyz_rows;
 // #3592: the trunnion-mount rows of a setup's Machine page.
 mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.

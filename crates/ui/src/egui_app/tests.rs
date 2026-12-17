@@ -317,6 +317,8 @@ mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
 mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
+mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
+mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
