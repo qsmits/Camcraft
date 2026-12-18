@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::update_check::ReleaseInfo;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
+use camcraft_app::view::{Antialias, LineWidth, UiScale, ViewAnimSpeed};
 use solidcraft_ui_kit::prefs_window;
 
 use super::{CommandKind, ErrorScope, State};
@@ -39,6 +39,8 @@ pub struct SettingValues {
     ground_shadow: bool,
     ambient_occlusion: bool,
     show_gizmo_names: bool,
+    animate_views: bool,
+    view_anim_speed: ViewAnimSpeed,
     import_tool_holders: bool,
     ai_offline_only: bool,
     check_for_updates: bool,
@@ -214,6 +216,8 @@ impl State {
             ground_shadow: self.ground_shadow,
             ambient_occlusion: self.ambient_occlusion,
             show_gizmo_names: self.show_gizmo_names,
+            animate_views: self.view_anim.on,
+            view_anim_speed: self.view_anim.speed,
             import_tool_holders: self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             check_for_updates: self.check_for_updates,
@@ -253,7 +257,7 @@ impl State {
             }
         }
         let view = |v: &SettingValues| {
-            (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
+            (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names, v.animate_views, v.view_anim_speed)
         };
         let prefs = |v: &SettingValues| {
             let flags = (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.debug_v2_paths);
@@ -266,6 +270,7 @@ impl State {
         self.ground_shadow = s.ground_shadow;
         self.ambient_occlusion = s.ambient_occlusion;
         self.show_gizmo_names = s.show_gizmo_names;
+        (self.view_anim.on, self.view_anim.speed) = (s.animate_views, s.view_anim_speed);
         self.import_tool_holders = s.import_tool_holders;
         self.ai_chat.offline_only = s.ai_offline_only;
         self.check_for_updates = s.check_for_updates;

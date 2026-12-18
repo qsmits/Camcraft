@@ -10,13 +10,14 @@
 //!
 //! #2958: the line width and the anti-aliasing ride the same file.
 //! #4563: the UI scale rides it too.
+//! #7556: so do the view-change easing switch and its speed.
 //!
 //! Gate map (M4.4): covers app::view.
 
 use std::path::{Path, PathBuf};
 
 use camcraft_app::recent;
-use camcraft_app::view::{self, Antialias, LineWidth, UiScale, ViewPrefs, FILE_NAME, FORMAT};
+use camcraft_app::view::{self, Antialias, LineWidth, UiScale, ViewAnimSpeed, ViewPrefs, FILE_NAME, FORMAT};
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -205,4 +206,33 @@ fn the_ui_scale_steps_hold_at_the_ends() {
     assert_eq!(UiScale::P100.step(-1), UiScale::P75);
     assert_eq!(UiScale::P75.step(-1), UiScale::P75);
     assert_eq!(UiScale::P250.step(1), UiScale::P250);
+}
+
+/// #7556: the easing is on at normal speed by default; an old file without the keys loads that;
+/// a choice and an unknown speed word behave like every other view setting.
+#[test]
+fn the_view_animation_round_trips_and_an_old_file_loads_it_on() {
+    let d = dir("anim");
+    let file = file_in(&d);
+    assert!(ViewPrefs::default().animate_views);
+    assert_eq!(ViewPrefs::default().view_anim_speed, ViewAnimSpeed::Normal);
+    std::fs::write(&file, format!("{{\"format\":\"{FORMAT}\",\"view\":{{\"show_gizmo_names\":false}}}}")).expect("write");
+    let (old, note) = view::load(&file);
+    assert_eq!((old.animate_views, old.view_anim_speed, note), (true, ViewAnimSpeed::Normal, None), "an old file loads as before");
+    assert!(!old.show_gizmo_names, "and keeps what it had");
+    for speed in ViewAnimSpeed::ALL {
+        view::save(&file, &ViewPrefs { animate_views: false, view_anim_speed: speed, ..ViewPrefs::default() }).expect("save");
+        let back = view::load(&file).0;
+        assert_eq!((back.animate_views, back.view_anim_speed), (false, speed));
+    }
+    let text = std::fs::read_to_string(&file).expect("read");
+    std::fs::write(&file, text.replace("Fast", "Warp")).expect("write");
+    let (odd, _) = view::load(&file);
+    assert_eq!(odd.view_anim_speed, ViewAnimSpeed::Normal, "a word this build does not know is the default");
+}
+
+#[test]
+fn a_view_change_takes_a_positive_time_that_shrinks_with_the_speed() {
+    let t = ViewAnimSpeed::ALL.map(ViewAnimSpeed::seconds);
+    assert!(t[0] > t[1] && t[1] > t[2] && t[2] > 0.0, "{t:?}");
 }

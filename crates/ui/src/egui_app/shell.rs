@@ -332,9 +332,9 @@ fn viewport_panel(
     viewport_points: &mut [f32; 2],
     left_press: &mut Option<[f32; 2]>,
 ) {
-    // The camera orbits in the mounted machine's frame (#1993): a lathe
-    // shows its spindle axis across the screen.
+    // The camera orbits in the mounted machine's frame (#1993); #7556: a view change eases.
     crate::view_frame::sync(state);
+    crate::view_anim::frame(state, ui.ctx());
     // M1.7c move simulation: the timeline is rebuilt from the world on
     // every document change (`cached_script`, keyed on `doc_version`),
     // which is why a document switch needs no reset - the playhead simply
@@ -971,7 +971,7 @@ fn viewport_panel(
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
             let hp = if state.drag.is_none() {
-                pos.filter(|p| hot && h.contains(*p))
+                pos.filter(|p| h.contains(*p) && (hot || h.on_turn_button(*p)))
             } else {
                 None
             };

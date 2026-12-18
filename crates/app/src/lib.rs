@@ -305,6 +305,8 @@ pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.
 pub mod view;
+// #7556: how fast a view change eases (a view.json setting).
+pub mod view_anim_speed;
 // #261: the moves a cached path's warnings name.
 pub mod warned_moves;
 pub mod world;

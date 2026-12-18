@@ -3,6 +3,7 @@
 //! the camera where the toolbar's own press would.
 
 use super::*;
+use crate::view_frame::{ISO_PITCH, ISO_YAW};
 use solidcraft_ui_kit::view_compass::ViewAction;
 
 const SIX: [(&str, [f64; 3]); 6] = [
@@ -84,7 +85,6 @@ fn a_direction_that_is_no_standard_view_changes_nothing() {
     let mut state = State::new();
     let before = state.cam;
     apply(&mut state, ViewAction::Snap { axis: "x", direction: [0.7, 0.7, 0.0] });
-    apply(&mut state, ViewAction::TurnAround);
     assert_eq!((state.cam.yaw, state.cam.pitch), (before.yaw, before.pitch));
 }
 
@@ -110,7 +110,7 @@ fn a_press_on_a_nav_button_runs_it() {
     state.cam.yaw = 0.2;
     let h = hud();
     assert!(click(&mut state, &h, h.nav_rect(Nav::Iso).center()));
-    assert_eq!((state.cam.yaw, state.cam.pitch), (-0.9, 0.5));
+    assert_eq!((state.cam.yaw, state.cam.pitch), (ISO_YAW, ISO_PITCH), "#7556: the true isometric");
 }
 
 #[test]
