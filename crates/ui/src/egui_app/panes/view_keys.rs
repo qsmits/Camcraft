@@ -68,7 +68,9 @@ pub(in crate::egui_app) fn early(ui: &Ui, state: &mut State) {
 pub(in crate::egui_app) fn late(ui: &Ui, state: &mut State) {
     let ctx = ui.ctx();
     let field_had_focus = ctx.data(|d| d.get_temp::<bool>(focused_id())).unwrap_or(false);
-    ctx.data_mut(|d| d.insert_temp(focused_id(), ctx.memory(|m| m.focused().is_some())));
+    // Read the focus first: a lock inside `data_mut` would deadlock the context.
+    let focused_now = ctx.memory(|m| m.focused().is_some());
+    ctx.data_mut(|d| d.insert_temp(focused_id(), focused_now));
     let wanted = field_had_focus || ctx.data(|d| d.get_temp::<bool>(wanted_id())).unwrap_or(true);
     if wanted || !ui.input(|i| i.key_pressed(Key::Escape) && i.modifiers == Modifiers::NONE) {
         return;
