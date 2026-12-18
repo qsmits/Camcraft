@@ -124,3 +124,43 @@ fn the_selection_reads_on_the_light_and_the_dark_ground() {
         }
     }
 }
+
+/// Pin: hover and the Geometry-page picks are not the selection. Each
+/// overlay ink that marks a hovered or picked item stays 20 or more
+/// CIEDE2000 from the selected face and edge, on each ground.
+#[test]
+fn hover_and_picks_stay_different_from_the_selection() {
+    use super::ground_ink::{Overlay, overlay_ink};
+    for light in [false, true] {
+        let (face, edge) = selection_inks(ColorVision::Off, light);
+        for o in [Overlay::Hover, Overlay::RowHover, Overlay::Pick] {
+            for (name, sel) in [("face", face), ("edge", edge)] {
+                let d = seen(ColorVision::Off, overlay_ink(o, light), sel);
+                eprintln!("TABLE hover {o:?} light {light} vs {name}: {d:.1}");
+                assert!(d >= MIN_DE00, "{o:?} light {light} vs {name}: {d:.1}");
+            }
+        }
+    }
+}
+
+/// Second action: a selected model that is hidden draws nothing (so no
+/// selection ink shows), and it is a selected, drawn part again when it is
+/// shown; the selection itself never left. A theme switch in between does
+/// not touch the selected state.
+#[test]
+fn a_selected_model_that_is_hidden_draws_nothing_and_returns_selected() {
+    use camcraft_app::commands::ImportModel;
+    use camcraft_app::geometry::{Point3, cube};
+    let mut st = State::new();
+    st.history.execute(&st.world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 10.0))));
+    st.pending.push_back(crate::state::CommandKind::Select(Some("part".into())));
+    st.drain_actions();
+    let drawn = |st: &State| super::world::collect(st).parts.iter().filter(|p| !p.stock && p.selected).count();
+    assert_eq!(drawn(&st), 1, "selected and drawn");
+    st.hidden_models.push("part".into());
+    assert_eq!(drawn(&st), 0, "hidden: nothing is drawn");
+    super::theme::set_current(&super::theme::Tokens::LIGHT);
+    st.hidden_models.clear();
+    assert_eq!(drawn(&st), 1, "shown again, still selected, after a theme switch");
+    super::theme::set_current(&super::theme::Tokens::DARK);
+}
