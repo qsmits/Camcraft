@@ -7,13 +7,6 @@ use egui::{Id, Key, Modifiers, PointerButton, Ui};
 
 use crate::state::{CommandKind, GeoPick, State};
 
-/// The home view: isometric, then fit the document. The one action behind
-/// the Home key, the middle double-click and the `view.home` menu row.
-pub(crate) fn home(state: &mut State) {
-    crate::actions::view_iso(state);
-    crate::actions::frame_all(state);
-}
-
 /// Ctrl+A has an effect only while picking is on: a face, edge or vertex
 /// mode, on a page where the view takes picks.
 pub(crate) fn select_all_live(state: &State) -> bool {
@@ -59,7 +52,7 @@ pub(in crate::egui_app) fn early(ui: &Ui, state: &mut State) {
         && state.viewport_hot
         && crate::interact::inside_viewport(state, [p.x, p.y])
     {
-        home(state);
+        crate::actions::view_home(state);
     }
 }
 

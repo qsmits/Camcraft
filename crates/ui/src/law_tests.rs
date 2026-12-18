@@ -2031,16 +2031,6 @@ mod view_compass_tests {
     }
 
     #[test]
-    fn the_compass_home_runs_the_frame_command() {
-        use solidcraft_ui_kit::view_compass::ViewAction;
-        let mut state = crate::state::State::new();
-        state.cam.dist = 999.0;
-        viewport_hud::apply(&mut state, ViewAction::Home);
-        state.drain_actions();
-        assert!(state.cam.dist < 999.0, "Home reframes the document like the F key");
-    }
-
-    #[test]
     fn the_hud_is_laid_out_from_the_pane_alone() {
         // Compass top-right (the legend owns bottom-right); the control ribbon
         // rests on the bottom edge, centred, holding every

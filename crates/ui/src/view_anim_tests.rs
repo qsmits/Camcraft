@@ -1,4 +1,4 @@
-//! #7556: the true isometric angle, the home view, the half turn and the easing of view
+//! #7556: the true isometric angle, the half turn and the easing of view
 //! changes. The easing is asserted on `step` with a given clock, never on pixels.
 //! Provenance: our own tests, specced from the issue's "How it should work".
 
@@ -32,16 +32,6 @@ fn the_isometric_angle_is_the_true_one() {
         assert!((v.abs() / l - 1.0 / 3.0f64.sqrt()).abs() < 1e-9, "the three axes draw equally short: {e:?}");
     }
     assert!(e[0] > 0.0 && e[1] < 0.0 && e[2] > 0.0, "from the front-right-top corner");
-}
-
-#[test]
-fn home_goes_to_the_isometric_view_and_fits() {
-    let mut s = State::new();
-    s.cam = Camera { yaw: 2.0, pitch: -0.4, dist: 999.0, ..Camera::default() };
-    crate::actions::view_home(&mut s);
-    s.drain_actions();
-    assert_eq!((s.cam.yaw, s.cam.pitch), (ISO_YAW, ISO_PITCH));
-    assert!(s.cam.dist < 999.0, "and the fit ran");
 }
 
 #[test]

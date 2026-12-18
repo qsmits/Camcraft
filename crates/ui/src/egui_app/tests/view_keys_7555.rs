@@ -8,6 +8,7 @@
 use super::*;
 use crate::egui_app::viewport_bar::Nav;
 use crate::state::Sim;
+use crate::view_frame::{ISO_PITCH, ISO_YAW};
 use crate::viewport::Camera;
 
 /// Send one key with its modifiers, as the shell receives it, and settle.
@@ -107,11 +108,16 @@ fn home_goes_isometric_then_fits_and_is_one_action() {
     let st = &mut h.state_mut().state;
     st.cam = st.cam.oriented(0.0, 0.0);
     st.cam.dist = fitted.dist * 4.0;
+    st.sim = Some(Sim::new());
     h.run_steps(2);
+    let sim = h.state().state.sim;
+    let top = h.state().state.history.top_id();
     press(&mut h, Key::Home, Modifiers::NONE);
     let now = cam_of(&h);
-    assert_eq!((now.yaw, now.pitch), (-0.9, 0.5), "Home looks from the isometric side");
+    assert_eq!((now.yaw, now.pitch), (ISO_YAW, ISO_PITCH), "Home looks from the isometric side");
     assert!((now.dist - fitted.dist).abs() < 1e-6, "Home then fits the document");
+    assert_eq!(h.state().state.sim, sim, "Home leaves the simulation alone");
+    assert_eq!(h.state().state.history.top_id(), top, "Home adds no undo step");
     // The menu row runs the same action.
     let row = panes::TABLE.iter().find(|r| r.id == "view.home").expect("the home-view row");
     assert_eq!(row.cmd, Cmd::Home);
@@ -134,7 +140,7 @@ fn a_middle_double_click_in_the_view_goes_home() {
     }
     h.run_steps(3);
     let now = cam_of(&h);
-    assert_eq!((now.yaw, now.pitch), (-0.9, 0.5), "a middle double-click goes to the home view");
+    assert_eq!((now.yaw, now.pitch), (ISO_YAW, ISO_PITCH), "a middle double-click goes to the home view");
     assert!((now.dist - fitted.dist).abs() < 1e-6, "and fits the document");
 }
 
@@ -171,19 +177,6 @@ fn view_keys_while_a_dialog_is_open_move_the_camera_only() {
     press(&mut h, Key::Num5, Modifiers::COMMAND);
     assert!(h.state().state.unsaved_prompt.is_some(), "the dialog stays open");
     assert_eq!(h.state().state.history.top_id(), top, "a view key changes no document");
-}
-
-#[test]
-fn home_while_a_simulation_plays_moves_the_camera_and_not_the_playhead() {
-    let mut h = shell_harness();
-    h.run();
-    h.state_mut().state.sim = Some(Sim::new());
-    h.run_steps(2);
-    let top = h.state().state.history.top_id();
-    press(&mut h, Key::Home, Modifiers::NONE);
-    assert!(h.state().state.sim.is_some(), "the simulation stays armed");
-    assert_eq!(h.state().state.history.top_id(), top);
-    assert_eq!(cam_of(&h).yaw, -0.9, "Home still goes to the home view");
 }
 
 #[test]
