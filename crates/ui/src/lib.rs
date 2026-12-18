@@ -116,6 +116,10 @@ mod work_envelope;
 mod machine_view;
 mod operator_side;
 pub mod view_frame;
+// #7556: view changes ease to the new camera.
+pub mod view_anim;
+#[cfg(test)]
+mod view_anim_tests;
 pub mod mcp_host;
 pub mod mcp_generate;
 pub mod operations;

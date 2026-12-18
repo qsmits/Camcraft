@@ -3150,7 +3150,7 @@ fn the_nav_bar_drives_view_state() {
     set_pos(&mut harness, c + egui::vec2(30.0, 0.0));
     button_at(&mut harness, egui::PointerButton::Primary, c + egui::vec2(30.0, 0.0), false);
     harness.run_steps(2);
-    assert_ne!(harness.state().state.cam.yaw, -0.9, "the orbit must move yaw");
+    assert_ne!(harness.state().state.cam.yaw, crate::view_frame::ISO_YAW, "the orbit must move yaw");
     let p = {
         let h = hud(harness.state());
         h.nav_rect(viewport_hud::Nav::Iso).center()
@@ -3158,8 +3158,8 @@ fn the_nav_bar_drives_view_state() {
     click_viewport(&mut harness, p);
     {
         let sh = harness.state();
-        assert_eq!(sh.state.cam.yaw, -0.9, "Iso is the house yaw, exactly");
-        assert_eq!(sh.state.cam.pitch, 0.5);
+        let iso = (crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+        assert_eq!((sh.state.cam.yaw, sh.state.cam.pitch), iso, "Iso is the true isometric, exactly (#7556)");
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
@@ -5161,9 +5161,8 @@ fn rename_button_edits_the_browser_label_through_the_command() {
     assert!(model::find_by_name(&state.world, "Contour1").is_some());
 }
 
-/// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex), and a click queues the face/
-/// edge pick's own SetOperationGeometry with that corner for the open op.
+/// M13.4: Vertex mode through the real shell - hovering a block corner lights it (the hover carries
+/// the vertex), and a click queues the face/edge pick's own SetOperationGeometry with that corner.
 #[test]
 fn vertex_mode_hover_and_click_pick_a_corner() {
     let mut harness = shell_harness();
@@ -5172,8 +5171,9 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
     harness.run();
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex);
 
-    // The seed block's corner nearest the eye that projects inside the
-    // pane: a convex body's nearest corner is never hidden.
+    // The seed block's corner nearest the eye inside the pane (a convex body's is never hidden),
+    // from the old house angle: from the true isometric of #7556 the stock's corner is nearest.
+    harness.state_mut().state.cam = crate::viewport::Camera { yaw: -0.9, pitch: 0.5, ..harness.state().state.cam };
     let ([x0, y0], [x1, y1]) = harness.state().state.viewport_rect;
     let (w, hgt) = (x1 - x0, y1 - y0);
     let mvp = harness.state().state.cam.mvp((w / hgt) as f64);

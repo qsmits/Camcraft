@@ -42,6 +42,8 @@ impl State {
         self.antialias = prefs.antialias;
         self.ui_scale = prefs.ui_scale;
         self.ribbon_view.folded = prefs.ribbon_folded;
+        self.view_anim.on = prefs.animate_views;
+        self.view_anim.speed = prefs.view_anim_speed;
         self.view_store = Some(path.to_path_buf());
         if let Some(why) = note {
             *self.status = why;
@@ -85,6 +87,8 @@ impl State {
             antialias: self.antialias,
             ui_scale: self.ui_scale,
             ribbon_folded: self.ribbon_view.folded,
+            animate_views: self.view_anim.on,
+            view_anim_speed: self.view_anim.speed,
         };
         view::save(path, &prefs)
     }
@@ -109,6 +113,12 @@ impl State {
         self.ui_scale = next;
         self.persist_view();
         *self.status = format!("UI scale: {}", next.word());
+    }
+
+    /// #7556: turn the view-change easing on or off, or set its speed; kept at once.
+    pub(crate) fn set_view_anim(&mut self, on: bool, speed: view::ViewAnimSpeed) {
+        (self.view_anim.on, self.view_anim.speed) = (on, speed);
+        self.persist_view();
     }
 
     /// #5499: fold the ribbon to its tab row, or open it; kept at once.

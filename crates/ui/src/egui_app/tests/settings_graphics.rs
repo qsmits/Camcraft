@@ -17,6 +17,9 @@ use crate::egui_app::settings_window::Section;
 use crate::state::DisplayMode;
 use camcraft_app::view;
 
+#[path = "settings_graphics/view_anim.rs"]
+mod view_anim;
+
 type Toggled = egui::accesskit::Toggled;
 
 const PERFORMANCE: &str = QualityPreset::Performance.label();

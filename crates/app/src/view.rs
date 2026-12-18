@@ -26,6 +26,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub use crate::view_anim_speed::ViewAnimSpeed;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::recent::config_dir_for;
@@ -77,6 +78,13 @@ pub struct ViewPrefs {
     /// #5499: the ribbon is folded to its tab row. Default open.
     #[serde(default)]
     pub ribbon_folded: bool,
+    /// #7556: standard views, compass clicks and Fit ease to the new camera.
+    /// Default ON, as in SolidCraft; an old file gets the default.
+    #[serde(default = "default_names_on")]
+    pub animate_views: bool,
+    /// #7556: how fast those changes ease. Default normal.
+    #[serde(default)]
+    pub view_anim_speed: ViewAnimSpeed,
 }
 
 /// The key of the default display mode: shaded faces with their edges.
@@ -94,6 +102,8 @@ impl Default for ViewPrefs {
             antialias: Antialias::default(),
             ui_scale: UiScale::default(),
             ribbon_folded: false,
+            animate_views: true,
+            view_anim_speed: ViewAnimSpeed::default(),
         }
     }
 }

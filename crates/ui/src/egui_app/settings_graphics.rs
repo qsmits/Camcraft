@@ -10,7 +10,7 @@
 //! Provenance: our own rows, moved from our Display menu (#2834); layout
 //! after the settings-page practice of issue #5534; our own wording.
 
-use camcraft_app::view::{Antialias, LineWidth};
+use camcraft_app::view::{Antialias, LineWidth, ViewAnimSpeed};
 use egui::Ui;
 
 use super::layout;
@@ -25,6 +25,8 @@ use crate::state::State;
 pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
 pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
 pub(crate) const PRESET: &str = "Preset";
+pub(crate) const ANIMATE_VIEWS: &str = "Animate view changes";
+pub(crate) const ANIM_SPEED: &str = "Animation speed";
 
 /// The line width segments, as `line_label` words them (a test pins it).
 pub(crate) const LINE_NAMES: [&str; 4] = ["1 pt", "1.5 pt", "2 pt", "3 pt"];
@@ -60,6 +62,23 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     }
     rows(ui, state);
     super::settings_moved::origin_names_row(ui, state);
+    animation_rows(ui, state);
+}
+
+/// #7556: the view-change easing: a switch, and its speed (kept at once, as every view setting).
+fn animation_rows(ui: &mut Ui, state: &mut State) {
+    let (mut on, speed) = (state.view_anim.on, state.view_anim.speed);
+    let help = "Standard views, the view compass, Fit and Home ease to the new view instead of jumping.";
+    let flipped = switch_row(ui, ANIMATE_VIEWS, &mut on, help);
+    let words = ViewAnimSpeed::ALL.map(|s| s.word());
+    let mut at = ViewAnimSpeed::ALL.iter().position(|&s| s == speed).unwrap_or(usize::MAX);
+    let before = at;
+    let help = "How long a view change takes.";
+    ui.add_enabled_ui(on, |ui| block(ui, ANIM_SPEED, Some(help), |ui| segments(ui, &mut at, &words, Segments::default())));
+    let next = ViewAnimSpeed::ALL.get(at).copied().filter(|_| at != before).unwrap_or(speed);
+    if flipped || next != speed {
+        state.set_view_anim(on, next);
+    }
 }
 
 /// Restore page defaults on Graphics: a 1.5 pt line width and 4x
@@ -72,6 +91,9 @@ pub(crate) fn defaults(state: &mut State) {
     }
     if !state.show_gizmo_names {
         state.set_gizmo_names(true);
+    }
+    if (state.view_anim.on, state.view_anim.speed) != (true, ViewAnimSpeed::default()) {
+        state.set_view_anim(true, ViewAnimSpeed::default());
     }
     if state.line_width != LineWidth::default() {
         state.select_line_width(LineWidth::default());

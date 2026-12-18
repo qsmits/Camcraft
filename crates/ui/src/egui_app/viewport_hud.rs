@@ -18,6 +18,7 @@ pub(crate) use super::viewport_bar::Nav;
 pub(crate) use super::viewport_bar::pick_through_label;
 use super::viewport_bar;
 use super::viewport_toolbar;
+use crate::actions;
 use crate::state::State;
 use crate::viewport::Camera;
 use solidcraft_ui_kit::view_compass::{self, Compass, Drag, ViewAction, ViewAxes};
@@ -110,6 +111,13 @@ impl Hud {
         self.compass.center()
     }
 
+    /// #7556: true over the turn-around button, a widget of its own: the pane is not hovered there,
+    /// yet the kit acts on that button only while it is handed the pointer.
+    #[must_use]
+    pub fn on_turn_button(&self, p: egui::Pos2) -> bool {
+        egui::Rect::from_center_size(self.centre() + egui::vec2(37.0, -37.0), egui::vec2(18.0, 18.0)).contains(p)
+    }
+
     /// True when `p` is on the compass circle (a press there may start an orbit).
     #[must_use]
     fn on_compass(&self, p: egui::Pos2) -> bool {
@@ -150,7 +158,8 @@ pub(crate) fn click(state: &mut State, h: &Hud, p: egui::Pos2) -> bool {
 
 /// What the compass chose, run as the toolbar's own command: a tip looks along its axis
 /// (a second click on the view that is already there turns to the opposite side, as the
-/// tip's hover text says), Home reframes the document.
+/// tip's hover text says), Home goes to the home view (#7556), the turn-around button
+/// turns the view half a turn.
 pub(crate) fn apply(state: &mut State, action: ViewAction) {
     match action {
         ViewAction::Snap { direction, .. } => {
@@ -161,9 +170,17 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
                 viewport_toolbar::press(state, kind);
             }
         }
-        ViewAction::Home => viewport_toolbar::press(state, Nav::Frame),
-        ViewAction::TurnAround => {}
+        ViewAction::Home => actions::view_home(state),
+        ViewAction::TurnAround => turn_around(state),
     }
+}
+
+/// #7556: the half turn about the up axis of the orbit frame, as the compass button of SolidCraft.
+fn turn_around(state: &mut State) {
+    crate::view_anim::begin(state);
+    let yaw = state.cam.yaw + std::f64::consts::PI;
+    let yaw = if yaw > std::f64::consts::PI { yaw - std::f64::consts::TAU } else { yaw };
+    state.cam = state.cam.oriented(yaw, state.cam.pitch);
 }
 
 /// The tip's hover text mentions holding Shift to snap only when a drag here snaps: it does not
@@ -209,7 +226,7 @@ pub(crate) fn draw(
         orbiting: orbit.orbiting,
         snap_hint: SNAP_HINT,
         home_label: "Home".to_owned(),
-        turn_around_label: None,
+        turn_around_label: Some("Turn around".to_owned()),
     };
     let action = view_compass::show(ui, &compass);
     let ink = super::ground_ink::hint_ink(&super::theme::current());

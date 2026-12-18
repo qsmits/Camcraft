@@ -1946,16 +1946,15 @@ pub struct State {
     /// set with `hover` when the mesh answers a stock hover, cleared on
     /// every hover refresh. View state - not undoable, not saved.
     pub hover_mesh: Option<camcraft_app::geometry::Triangle>,
-    /// True when the viewport panel was under the pointer last frame (the
-    /// shell writes it, and gates pointer drags on it - a click on a menu
-    /// or popup over the image must never orbit).
+    /// True when the viewport panel was under the pointer last frame (the shell writes it, and
+    /// gates pointer drags on it - a click on a menu or popup over the image must never orbit).
     pub viewport_hot: bool,
     pub cam: Camera,
-    /// Models hidden in the viewport (eye toggle in the browser). View
-    /// state like the camera - not undoable, not saved; a hidden model
-    /// still cuts: visibility is display, not suppression (a toolpath
-    /// computed from it keeps running - hiding geometry must never
-    /// silently change what the machine does).
+    pub view_anim: crate::view_anim::ViewAnim,
+    /// Models hidden in the viewport (eye toggle in the browser). View state like the camera -
+    /// not undoable, not saved; a hidden model still cuts: visibility is display, not suppression
+    /// (a toolpath computed from it keeps running - hiding geometry must never silently change
+    /// what the machine does).
     pub hidden_models: Vec<String>,
     pub model_groups: ModelGroupViewState,
     /// #1863: a DXF drawing that states no unit, held for the units prompt.
@@ -2687,6 +2686,7 @@ impl State {
             cut_recipe_apply: false,
             browser_folds: solidcraft_ui_kit::browser::FoldMemory::default(),
             cam: Camera::default(),
+            view_anim: crate::view_anim::ViewAnim::default(),
             show_world_axes: true,
             pick_through: false,
             last_pick_entry: None,

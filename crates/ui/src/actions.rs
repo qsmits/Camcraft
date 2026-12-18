@@ -82,6 +82,7 @@ pub(crate) fn paste_operation(state: &mut State) {
 
 /// View: reframe the camera on the whole document (ephemeral, no command).
 pub(crate) fn frame_all(state: &mut State) {
+    crate::view_anim::begin(state);
     state.pending.push_back(CommandKind::FrameAll);
 }
 
@@ -92,14 +93,12 @@ pub(crate) fn frame_at(state: &mut State, p: [f64; 3]) {
     state.cam.target = p;
 }
 
-/// Ribbon Inspect > Deviate (M2.3 stage B): arm or disarm the program
-/// material sim. Arming runs the whole program - ops in posting order,
-/// `stock_sim::simulate_document` walking `posting::program_ops`, so
-/// what gets judged is exactly what would post - and stores the
-/// verdict as view state (AGENTS.md's exemption, like `Sim`'s playhead:
-/// never a command, never saved, retired by a document switch). The
-/// simulation reads the world and writes nothing to it; a refusal
-/// leaves the cell dark and the status line says why.
+/// Ribbon Inspect > Deviate (M2.3 stage B): arm or disarm the program material sim. Arming runs the
+/// whole program - ops in posting order, `stock_sim::simulate_document` walking
+/// `posting::program_ops`, so what gets judged is exactly what would post - and stores the verdict
+/// as view state (AGENTS.md's exemption, like `Sim`'s playhead: never a command, never saved,
+/// retired by a document switch). The simulation reads the world and writes nothing to it; a
+/// refusal leaves the cell dark and the status line says why.
 pub(crate) fn toggle_deviate(state: &mut State) {
     state.field_view = None; // either way, the old traced stock retires
     if state.program_sim.is_some() {
@@ -129,13 +128,11 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     }
 }
 
-/// M7.2 B3b + C: the traced viewport stock's field. With Deviate armed
-/// and the transport down it is the whole program, walked once per
-/// arming; with the transport up it is the playback field cut to the
-/// playhead (judged when Deviate is armed too), rebuilt on any document
-/// edit. Asked by the GPU-backed shell only (a headless run never pays
-/// for a picture it cannot show); a refusal is kept and said on the
-/// status line - the sheet stands, named.
+/// M7.2 B3b + C: the traced viewport stock's field. With Deviate armed and the transport down it is
+/// the whole program, walked once per arming; with the transport up it is the playback field cut to
+/// the playhead (judged when Deviate is armed too), rebuilt on any document edit. Asked by the
+/// GPU-backed shell only (a headless run never pays for a picture it cannot show); a refusal is
+/// kept and said on the status line - the sheet stands, named.
 pub(crate) fn ensure_field_view(state: &mut State) {
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
@@ -211,12 +208,11 @@ fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// The machine's vote as a status clause (M2.3 C): `None` when no
-/// machine is mounted - the unstated-limit law in document form, so the
-/// line never claims a judgment that was made. `check_document` walks
-/// the same `program_ops` gate the sim just walked, so the vote is
-/// always about exactly what was deviated. It informs; stage D is what
-/// makes it gate. Pure, so the ui tests keep its shape without a window.
+/// The machine's vote as a status clause (M2.3 C): `None` when no machine is mounted - the
+/// unstated-limit law in document form, so the line never claims a judgment that was made.
+/// `check_document` walks the same `program_ops` gate the sim just walked, so the vote is always
+/// about exactly what was deviated. It informs; stage D is what makes it gate. Pure, so the ui
+/// tests keep its shape without a window.
 #[must_use]
 pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
     // #388: each machine judges the ops its own setups run; the vote
@@ -296,13 +292,20 @@ pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_
 /// (ephemeral, like the camera itself - no command; `target` and `dist`
 /// survive, so orienting never pans or zooms).
 pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
+    crate::view_anim::begin(state);
     state.cam = state.cam.toward(d);
 }
 
-/// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
-/// lands on, spelled as an orientation for the nav bar.
+/// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll` lands on.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(-0.9, 0.5);
+    crate::view_anim::begin(state);
+    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+}
+
+/// View: the home view (#7556) - isometric, then fit the whole document. One easing.
+pub(crate) fn view_home(state: &mut State) {
+    view_iso(state);
+    frame_all(state);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -377,16 +380,13 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     state.tool_cutter_ui = crate::state::ToolCutterUi::default();
 }
 
-/// Quick-add an operation of `kind` (index into the registry the ribbon's
-/// Create cells follow): name it after the kind it is - "2D Pocket2" says
-/// what geometry is coming, the way a pressed tool previews its work
-/// (M9.1) - give it the newest tool that can cut the kind (the M10.1
-/// tool law's table, asked of app), cut the stock with retyped default
-/// params, then make it both selected and targeted so the operation's
-/// own pane lands on the click. Without a tool the refusal is loud on
-/// the status line - the ribbon disables the button too, but every
-/// surface shares this one effect. With tools but none that fit, the
-/// newest one is handed on so `CreateOperation` refuses by name.
+/// Quick-add an operation of `kind` (index into the registry the ribbon's Create cells follow):
+/// name it after the kind it is - "2D Pocket2" says what geometry is coming, the way a pressed tool
+/// previews its work (M9.1) - give it the newest tool that can cut the kind (the M10.1 tool law's
+/// table, asked of app), cut the stock with retyped default params, then make it both selected and
+/// targeted so the operation's own pane lands on the click. Without a tool the refusal is loud on
+/// the status line - the ribbon disables the button too, but every surface shares this one effect.
+/// With tools but none that fit, the newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
