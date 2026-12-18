@@ -243,7 +243,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             }
         }
         Fix::ShowImportFailure => {
-            if let Some(failure) = state.import_failure.as_mut() {
+            if let Some(failure) = state.import_failure_mut().as_mut() {
                 failure.notice_open = true;
             }
         }

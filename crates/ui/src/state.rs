@@ -2075,9 +2075,6 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
-    /// #5955: the last failed import, `Some` until an import lands or the
-    /// document is switched. Its row stands in the Issues card.
-    pub import_failure: Option<crate::egui_app::import_failure::ImportFailure>,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -2712,7 +2709,6 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
-            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,

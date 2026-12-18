@@ -427,8 +427,8 @@ issues go when their causes are fixed.
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.
 5. **Add an operation.** Pick one from an operation group, for example
-   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: {{ <icon name="sec-geometry" /> }} Geometry, {{ <icon name="sec-heights" /> }} Heights,
-   {{ <icon name="sec-passes" /> }} Passes, {{ <icon name="sec-leads" /> }} Lead in / Lead out, {{ <icon name="sec-feeds" /> }} Feeds (and {{ <icon name="sec-machine" /> }} Machine for a few kinds). A kind
+   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: Geometry, Heights,
+   Passes, Lead in / Lead out, Feeds (and Machine for a few kinds). A kind
    only shows the tabs it has settings for.
 6. **Generate.** Click {{ <icon name="act-generate" /> }} **Generate** at the bottom of the page. **Apply**
    commits edited settings without generating; **Clear toolpath** removes
