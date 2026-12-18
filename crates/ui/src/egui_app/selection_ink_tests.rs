@@ -164,3 +164,28 @@ fn a_selected_model_that_is_hidden_draws_nothing_and_returns_selected() {
     assert_eq!(drawn(&st), 1, "shown again, still selected, after a theme switch");
     super::theme::set_current(&super::theme::Tokens::DARK);
 }
+
+/// Pin: a rapid line over a selected face or edge stays 20 or more apart
+/// from `sel_face` and `sel_edge` under each eye, on each ground (the old
+/// rapid blues were 1.7 to 16), and keeps its distance from the other move
+/// inks, rest, gouge and the pick violet.
+#[test]
+fn a_rapid_line_stays_clear_of_the_selection_and_the_other_inks() {
+    use super::ground_ink::{Overlay, overlay_ink};
+    for light in [false, true] {
+        for mode in ALL {
+            let p = palette_for(mode, light);
+            let pick = overlay_ink(Overlay::Pick, light);
+            for (name, c) in [("face", p.select_hot), ("edge", p.select_warm)] {
+                let d = seen(mode, p.rapid, c);
+                eprintln!("TABLE rapid {mode:?} light {light} vs {name}: {d:.1}");
+                assert!(d >= MIN_DE00, "{mode:?} light {light}: rapid/{name} {d:.1}");
+            }
+            for (name, c) in [("feed", p.feed), ("plunge", p.plunge), ("rest", p.rest), ("gouge", p.gouge), ("pick", pick)] {
+                let d = seen(mode, p.rapid, c);
+                eprintln!("TABLE rapid {mode:?} light {light} vs {name}: {d:.1}");
+                assert!(d >= MIN_DE00, "{mode:?} light {light}: rapid/{name} {d:.1}");
+            }
+        }
+    }
+}

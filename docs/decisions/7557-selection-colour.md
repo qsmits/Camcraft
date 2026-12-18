@@ -29,10 +29,19 @@ every mode and on both grounds (pinned by test).
    protan. `edge_wire` on the dark ground went from (0.62, 0.66, 0.72) to
    (0.72, 0.76, 0.82): 25 apart.
 
-**Not changed (follow-up).** The rapid move colour (0.30, 0.50, 0.95) is 4.5
-apart from `sel_face`: a rapid line over a selected face is hard to see. The
-rapid ink is a line ink with its own pins in each colour mode; changing it is
-outside this issue. The Geometry page's picks keep their violet: they mark
+**Rapid ink (3).** The old rapid blues were 1.7 to 16 apart from the
+selection blues, so a rapid line over a selected face was hard to see. The
+rapid ink is now near-white (0.95, 0.95, 0.95) on the dark ground in every
+mode, near-black (0.05, 0.05, 0.12) on the light ground, and a dark gray
+(0.35, 0.36, 0.38) on the light ground for protan and deutan (the plunge
+ink there is near-black). Result: 23 to 48 apart from `sel_face` and
+`sel_edge` in all four modes on both grounds, and 20.8 or more from feed,
+plunge, rest, gouge and the pick violet (pinned by test). Dropped: a rapid
+halo in the wide-line shader (a new pipeline for one colour), and another
+hue (violet is the pick, orange is the cut and rest, red is plunge and
+gouge). A rapid is now the one move without a hue.
+
+**Not changed.** The Geometry page's picks keep their violet: they mark
 geometry that an operation uses, not a selected model, and they have their
 own table (`LineInks::pick`). The hover inks (gold) stay different from the
 selection blue.

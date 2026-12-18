@@ -33,13 +33,17 @@ const HOUSE_LIGHT: TextInks = TextInks {
 const SEL_FACE: [f32; 3] = [76.0 / 255.0, 127.0 / 255.0, 203.0 / 255.0];
 const SEL_EDGE: [f32; 3] = [0.0, 127.0 / 255.0, 1.0];
 
+/// #7557: the rapid inks moved off the selection blue.
+const RAPID_DARK: [f32; 3] = [0.95, 0.95, 0.95];
+const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
+
 const OFF: Semantic = Semantic {
     clean: [0.42, 0.50, 0.62],
     rest: [0.98, 0.72, 0.20],
     gouge: [0.90, 0.18, 0.14],
     unjudged: [0.45, 0.46, 0.48],
     feed: [0.20, 0.85, 0.35],
-    rapid: [0.30, 0.50, 0.95],
+    rapid: RAPID_DARK,
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.10, 0.78, 0.82],
     select_hot: SEL_FACE,
@@ -57,7 +61,7 @@ const RED_GREEN: Semantic = Semantic {
     gouge: [0.75, 0.10, 0.10],
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.95, 0.85, 0.25],
-    rapid: [0.30, 0.50, 0.95],
+    rapid: RAPID_DARK,
     plunge: [0.75, 0.30, 0.00],
     arrow: [0.10, 0.78, 0.82],
     select_hot: SEL_FACE,
@@ -83,7 +87,7 @@ const TRITAN: Semantic = Semantic {
     gouge: [0.80, 0.05, 0.05],
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.20, 0.85, 0.35],
-    rapid: [0.20, 0.40, 0.60],
+    rapid: RAPID_DARK,
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.95, 0.95, 0.95],
     select_hot: SEL_FACE,
@@ -105,7 +109,7 @@ const TRITAN: Semantic = Semantic {
 
 const OFF_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.08, 0.36, 0.12],
-    rapid: [0.01, 0.31, 0.90],
+    rapid: RAPID_LIGHT,
     plunge: [0.90, 0.13, 0.13],
     arrow: [0.00, 0.42, 0.47],
     bound_include: [0.10, 0.80, 1.00],
@@ -116,7 +120,7 @@ const OFF_LIGHT_GROUND: Semantic = Semantic {
 
 const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.55, 0.42, 0.00],
-    rapid: [0.01, 0.31, 0.90],
+    rapid: [0.35, 0.36, 0.38],
     plunge: [0.22, 0.08, 0.00],
     arrow: [0.00, 0.42, 0.47],
     bound_include: [0.00, 0.30, 0.85],
