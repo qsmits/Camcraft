@@ -175,7 +175,7 @@ fn the_dark_ground_keeps_the_house_inks() {
     assert_eq!(overlay_ink(Overlay::Cut, false), [0.90, 0.35, 0.30]);
     assert_eq!(overlay_ink(Overlay::Pick, false), [0.72, 0.44, 0.86]);
     assert_eq!(overlay_ink(Overlay::Hover, false), [1.0, 0.85, 0.40]);
-    assert_eq!(wire_ink(false), [0.62, 0.66, 0.72]);
+    assert_eq!(wire_ink(false), [0.72, 0.76, 0.82]);
     assert_eq!(palette_for(ColorVision::Off, false), &Semantic::OFF);
 }
 
@@ -194,7 +194,7 @@ fn each_line_colour_const_keeps_its_value_after_the_table_move() {
         ("SKETCH_RGB", crate::sketch_overlay::SKETCH_RGB, [0.35, 0.85, 0.95]),
         ("OPEN_END_RGB", crate::sketch_overlay::OPEN_END_RGB, [0.95, 0.25, 0.80]),
         ("ENVELOPE_RGB", crate::work_envelope::ENVELOPE_RGB, [0.35, 0.55, 0.70]),
-        ("wire_ink(dark)", wire_ink(false), [0.62, 0.66, 0.72]),
+        ("wire_ink(dark)", wire_ink(false), [0.72, 0.76, 0.82]),
         ("wire_ink(light)", wire_ink(true), [0.20, 0.23, 0.28]),
         ("RowHover(dark)", overlay_ink(Overlay::RowHover, false), [1.00, 0.25, 0.75]),
         ("RowHover(light)", overlay_ink(Overlay::RowHover, true), [0.85, 0.00, 0.50]),

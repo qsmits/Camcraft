@@ -1,0 +1,41 @@
+## #7557 - 3D selection takes SolidCraft's sel_face and sel_edge
+
+**Decided.** A selected model, fixture or stock in the 3D view is drawn with
+the theme tokens `sel_face` (face fill, wireframe) and `sel_edge` (edges,
+stock fill) of SolidCraft's table, read each frame through
+`colorvision::selection_inks`. The shader no longer holds an amber literal
+(`fs_main` takes `u.hot`). The palette tables `select_hot` / `select_warm`
+read the built-in tokens (const), and `palette_live` puts the live tokens of
+a theme file on top, so a theme switch needs no restart.
+
+**Why.** One theme, one look in both apps. The old amber was also the "rest"
+verdict colour (0.98, 0.72, 0.20), so a selected part looked like material
+left behind.
+
+**Contrast (CIEDE2000, normal eye; the same pairs under protan, deutan and
+tritan are in the PR body).** Face/edge against rest 56/63, gouge 46/49,
+feed 56/61, plunge 44/47. Both blues stay 20 or more from rest and gouge in
+every mode and on both grounds (pinned by test).
+
+**Two collisions that the tokens bring, and what was done.**
+1. The plain stock tint (steel blue) is close to the selection blue (face
+   8.3, edge 12.3). The gate pair "selected/plain stock" now compares the
+   stock as drawn (tint, alpha, ground): selected stock wears `sel_edge` at
+   alpha 0.70 (was 0.55), 21.6 apart from plain stock in the normal eye,
+   22 to 25 in the three modes, on the dark and the light ground.
+   Dropped: `sel_face` at 0.55 (13), a lifted `sel_face` (fails on the light
+   ground, 4 to 7), and a new stock tint (would move unjudged/clean).
+2. The wireframe line ink was 19.5 apart from `sel_face`, under the floor in
+   protan. `edge_wire` on the dark ground went from (0.62, 0.66, 0.72) to
+   (0.72, 0.76, 0.82): 25 apart.
+
+**Not changed (follow-up).** The rapid move colour (0.30, 0.50, 0.95) is 4.5
+apart from `sel_face`: a rapid line over a selected face is hard to see. The
+rapid ink is a line ink with its own pins in each colour mode; changing it is
+outside this issue. The Geometry page's picks keep their violet: they mark
+geometry that an operation uses, not a selected model, and they have their
+own table (`LineInks::pick`). The hover inks (gold) stay different from the
+selection blue.
+
+**Cost to change later.** Every colour is a token: a different selection
+colour is a theme change, not a code change.

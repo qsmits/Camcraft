@@ -188,7 +188,8 @@ pub(crate) fn encode(
         }
     }
     // M13.4: both verdict painters wear the viewer's palette.
-    let pal = super::colorvision::palette_of(&state.session_prefs);
+    let live = super::colorvision::palette_live(&state.session_prefs);
+    let pal = &live;
     view.set_palette(pal);
     view.set_effects(state.effects());
     if let Some(se) = stock_eye.as_mut() {

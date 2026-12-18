@@ -27,6 +27,12 @@ const HOUSE_LIGHT: TextInks = TextInks {
     missing: Color32::from_rgb(70, 78, 92),
 };
 
+/// #7557: SolidCraft's `sel_face` (76, 127, 203) and `sel_edge`
+/// (0, 127, 255) as display floats. The rows held the rest amber and its
+/// remaps before; the selection is not a verdict colour any more.
+const SEL_FACE: [f32; 3] = [76.0 / 255.0, 127.0 / 255.0, 203.0 / 255.0];
+const SEL_EDGE: [f32; 3] = [0.0, 127.0 / 255.0, 1.0];
+
 const OFF: Semantic = Semantic {
     clean: [0.42, 0.50, 0.62],
     rest: [0.98, 0.72, 0.20],
@@ -36,8 +42,8 @@ const OFF: Semantic = Semantic {
     rapid: [0.30, 0.50, 0.95],
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.10, 0.78, 0.82],
-    select_hot: [0.98, 0.72, 0.20],
-    select_warm: [0.55, 0.35, 0.05],
+    select_hot: SEL_FACE,
+    select_warm: SEL_EDGE,
     bound_include: [0.20, 0.75, 0.95],
     bound_exclude: [0.92, 0.25, 0.60],
     bound_open: [0.98, 0.62, 0.12],
@@ -54,8 +60,8 @@ const RED_GREEN: Semantic = Semantic {
     rapid: [0.30, 0.50, 0.95],
     plunge: [0.75, 0.30, 0.00],
     arrow: [0.10, 0.78, 0.82],
-    select_hot: [0.98, 0.85, 0.20],
-    select_warm: [0.55, 0.48, 0.10],
+    select_hot: SEL_FACE,
+    select_warm: SEL_EDGE,
     bound_include: [0.25, 0.45, 1.00],
     bound_exclude: [0.95, 0.90, 0.30],
     bound_open: [0.95, 0.95, 0.95],
@@ -80,8 +86,8 @@ const TRITAN: Semantic = Semantic {
     rapid: [0.20, 0.40, 0.60],
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.95, 0.95, 0.95],
-    select_hot: [1.00, 0.45, 0.70],
-    select_warm: [0.56, 0.25, 0.40],
+    select_hot: SEL_FACE,
+    select_warm: SEL_EDGE,
     bound_include: [0.10, 0.70, 0.75],
     bound_exclude: [0.90, 0.15, 0.20],
     bound_open: [0.95, 0.95, 0.95],
