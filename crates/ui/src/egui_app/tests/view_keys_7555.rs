@@ -108,7 +108,7 @@ fn home_goes_isometric_then_fits_and_is_one_action() {
     let st = &mut h.state_mut().state;
     st.cam = st.cam.oriented(0.0, 0.0);
     st.cam.dist = fitted.dist * 4.0;
-    st.sim = Some(Sim::new());
+    st.sim = Some(Sim { t: 0.2, playing: false, speed: 1.0 });
     h.run_steps(2);
     let sim = h.state().state.sim;
     let top = h.state().state.history.top_id();
