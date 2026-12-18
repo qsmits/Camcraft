@@ -40,6 +40,7 @@ fn the_picomax_control_is_the_itnc_49x_profile() {
             m140: Tri::Yes,
             m136_m137: Tri::Yes,
             drill_c200: C200::Q211,
+            drill_c205: C205::Q379,
             cycle247: Cycle247::PresetTable,
             dwell: Dwell::Cycle9,
             cycle9: Tri::Yes,
@@ -170,6 +171,63 @@ fn cycle_200_level_boundaries() {
         ("TNC 320", "771851-01", C200::Q395),
     ] {
         assert_eq!(flags(model, nc).drill_c200, want, "{model} {nc}");
+    }
+}
+
+/// #4095 slice A: the cycle 205 (UNIVERSAL PECKING) level, each boundary on
+/// both sides (`differences.md` B3 rows; Q list and order of 340 49x-03
+/// confirmed in User's Manual 533 190-22, "UNIVERSAL PECKING (Cycle 205)").
+#[test]
+fn cycle_205_level_boundaries() {
+    use C205::{None, Q208, Q257, Q373, Q379, Unknown};
+    for (model, nc, want) in [
+        ("TNC 310", "286040-01", None),
+        ("TNC 410", "286060-01", None),
+        ("TNC 426", "280462-01", None),
+        ("TNC 426", "280472-01", None),
+        ("TNC 426", "280474-01", Q257),
+        ("TNC 426", "280476-01", Q257),
+        ("iTNC 530", "340420-01", Q257),
+        ("iTNC 530", "340422-01", Q379),
+        ("iTNC 530", "340490-03", Q379),
+        ("iTNC 530", "340494-08", Q379),
+        ("iTNC 530", "606420-03", Q379),
+        ("iTNC 530", "606425-04", Q208),
+        ("iTNC 530", "606425-04 SP8", Q208),
+        ("TNC 320", "340551-01", Q379),
+        ("TNC 320", "340551-06", Q379),
+        ("TNC 320", "771851-01", Q208),
+        ("TNC 320", "771851-06", Q208),
+        ("TNC 320", "771851-18", Q373),
+        ("TNC 620", "340561-01", Q379),
+        ("TNC 620", "734980-02", Q379),
+        ("TNC 620", "817600-01", Q208),
+        ("TNC 620", "817600-08", Q208),
+        ("TNC 620", "817600-16", Q373),
+        ("TNC 640", "340590-01", Q379),
+        ("TNC 640", "340590-02", Q379),
+        ("TNC 640", "340590-04", Q208),
+        ("TNC 640", "340595-11", Q208),
+        ("TNC 640", "340595-16", Q373),
+        ("TNC 640", "340595-18", Q373),
+        ("TNC7", "817625-16", Unknown),
+        ("TNC7", "817625-17", Q373),
+    ] {
+        assert_eq!(flags(model, nc).drill_c205, want, "{model} {nc}");
+    }
+}
+
+#[test]
+fn cycle_205_level_reaches_the_script() {
+    for (model, nc, want) in [
+        ("iTNC 530", "340490-03", "q379"),
+        ("iTNC 530", "606425-04", "q208"),
+        ("TNC 426", "280474-01", "q257"),
+        ("TNC 426", "280472-01", "none"),
+        ("TNC7", "817625-16", "unknown"),
+    ] {
+        let v = script_value(&json!({ "model": model, "nc_software": nc }));
+        assert_eq!(v["drillC205"], want, "{model} {nc}");
     }
 }
 
