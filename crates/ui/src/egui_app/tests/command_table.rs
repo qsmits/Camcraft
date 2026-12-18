@@ -76,22 +76,31 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
     }
 }
 
-/// One key press never fires two commands, and each tip names its key.
+/// One key press never fires two commands (#7555: a row can have several keys), and
+/// each tip names the row's first key.
 #[test]
 fn no_two_commands_share_a_shortcut() {
     let h = shell_harness();
     let state = &h.state().state;
-    let keyed: Vec<_> = panes::TABLE.iter().filter_map(|r| r.key.map(|k| (r, k))).collect();
+    let keyed: Vec<_> = panes::TABLE.iter().filter(|r| r.key.is_some()).collect();
     assert!(keyed.len() >= 10, "the keyboard layer reads the table");
-    for (i, (a, ka)) in keyed.iter().enumerate() {
-        for (b, kb) in &keyed[i + 1..] {
-            assert!(!ka.overlaps(kb), "{} and {} share the shortcut {}", a.id, b.id, ka.hint());
+    for (i, a) in keyed.iter().enumerate() {
+        for ka in a.keys() {
+            for b in &keyed[i..] {
+                for kb in b.keys() {
+                    if std::ptr::eq(ka, kb) {
+                        continue;
+                    }
+                    assert!(!ka.overlaps(kb), "{} and {} share the shortcut {}", a.id, b.id, ka.hint());
+                }
+            }
         }
+        let first = a.key.expect("keyed");
         assert!(
-            panes::tip_of(a.cmd, state).ends_with(&format!("\t{}", ka.hint())),
+            panes::tip_of(a.cmd, state).ends_with(&format!("\t{}", first.hint())),
             "{}: the tip names the key {}",
             a.id,
-            ka.hint()
+            first.hint()
         );
     }
 }
@@ -198,7 +207,7 @@ fn groups(m: panes::Menu) -> Vec<Vec<&'static str>> {
     out
 }
 
-/// #4498: the File and Edit menus list their groups in the stated order.
+/// #4498: the File and Edit menus list their groups in the stated order. #7555: Edit gains Select all after Delete; View gains Home view at the head of the standard views.
 #[test]
 fn file_and_edit_menus_list_their_groups_in_order() {
     assert_eq!(
@@ -214,14 +223,14 @@ fn file_and_edit_menus_list_their_groups_in_order() {
     );
     assert_eq!(
         groups(panes::Menu::Edit),
-        vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
+        vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete", "edit.select_all"]]
     );
     assert_eq!(
         groups(panes::Menu::View),
         vec![
             vec!["view.panels", "view.theme"],
             vec!["inspect.frame", "view.projection", "view.measure"],
-            vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
+            vec!["view.home", "view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
             vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
         ]
     );

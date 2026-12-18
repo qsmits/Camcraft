@@ -64,6 +64,7 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         Cmd::Deviate => state.has_toolpaths(),
         Cmd::Copy => state.selected_operation().is_some(),
         Cmd::Paste => state.operation_clipboard.is_some(),
+        Cmd::SelectAll => super::view_keys::select_all_live(state),
         _ => true,
     }
 }
@@ -84,6 +85,7 @@ pub(in crate::egui_app) fn disabled_reason(c: Cmd, state: &State) -> Option<&'st
         Cmd::Delete => Some("Select something first"),
         Cmd::Simulate | Cmd::Deviate => Some("Generate a toolpath first"),
         Cmd::Paste => Some("Copy an operation first"),
+        Cmd::SelectAll => Some("Turn on face, edge or vertex picking first"),
         _ => None,
     }
 }
@@ -309,6 +311,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // its own word (no fitting glyph in the bundled set).
         Cmd::View | Cmd::Theme => None,
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Measure | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
+        Cmd::Home | Cmd::SelectAll | Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Measure | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }
 }

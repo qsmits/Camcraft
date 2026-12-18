@@ -35,6 +35,9 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::RegenerateAll => crate::regenerate_actions::regenerate_all(state),
         Cmd::Delete => actions::delete_selected(state),
         Cmd::Frame => actions::frame_all(state),
+        // #7555: the one home-view action (Home key, middle double-click).
+        Cmd::Home => super::view_keys::home(state),
+        Cmd::SelectAll => super::view_keys::select_all(state),
         Cmd::Paths => state.toggle_all_toolpaths(),
         Cmd::Simulate => {
             // View state, like Paths: the cell arms or disarms the

@@ -49,6 +49,7 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 mod table;
+pub(in crate::egui_app) mod view_keys;
 mod theme_door;
 mod view_menus;
 mod workflow;
@@ -86,7 +87,7 @@ pub(super) use table::TABLE;
 pub(super) use run::run_cmd;
 pub(super) use gates::{disabled_reason, enabled};
 #[cfg(test)]
-pub(super) use table::{Menu, id_of, menu_rows};
+pub(super) use table::{Menu, id_of, key_hints, menu_rows};
 #[cfg(test)]
 pub(super) use gates::{GateRoute, browser_refusal, follow_gate, gate_route, icon_of, toggled};
 #[cfg(test)]
@@ -124,13 +125,14 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing)))
+            .filter(|r| r.fires(i, typing))
             .map(|r| r.cmd)
             .collect()
     });
     for c in fired {
         run::run_direct(c, state);
     }
+    view_keys::early(ui, state);
 }
 
 // ------------------------------------------------------------------ browser

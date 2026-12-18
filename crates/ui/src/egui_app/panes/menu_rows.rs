@@ -167,7 +167,7 @@ pub(super) fn sections(machine: Kind) -> Vec<(operation::Section, Vec<usize>)> {
 fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> Item {
     let text = menu_text.map_or_else(|| text_of(c), str::to_owned);
     let mut item = rows.item(&text, Act::Run(c));
-    if let Some(k) = table::key_hint(c) {
+    if let Some(k) = table::key_hints(c) {
         item = item.key(&k);
     }
     if let Some(name) = super::cmd::access_name(c) {

@@ -281,7 +281,7 @@ mod one_pick_rule;
 mod pick_through;
 mod display_menu;
 // #6941: Measure as a named command: menu row, Search commands, bare I.
-mod measure_command;
+mod measure_command; mod view_keys_7555;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;

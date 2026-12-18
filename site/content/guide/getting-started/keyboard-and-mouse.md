@@ -23,13 +23,14 @@ is in [Not bound yet](#not-bound-yet).
 | Post the program | Ctrl+P | Cmd+P |
 | Quit | Ctrl+Q | Cmd+Q (the app menu's Quit does the same) |
 | Undo | Ctrl+Z | Cmd+Z |
-| Redo | Ctrl+Y or Ctrl+Shift+Y | Cmd+Y or Cmd+Shift+Y |
+| Redo | Ctrl+Y, Ctrl+Shift+Y or Ctrl+Shift+Z | Cmd+Y, Cmd+Shift+Y or Cmd+Shift+Z |
 | Copy the selected operation | Ctrl+C | Cmd+C |
 | Paste the copied operation | Ctrl+V | Cmd+V |
-| Delete the selected item | Delete | Fn+Delete (the forward-delete key; not checked on hardware) |
+| Delete the selected item | Delete or Backspace | Backspace (the Mac delete key), or Fn+Delete |
+| Select every face, edge or vertex of the pick mode (picking on) | Ctrl+A | Cmd+A |
 | Commit a typed value (parameter and step-budget fields) | Enter | Enter (Return) |
 
-New, open, save, post, quit, copy, paste and delete do nothing while a text
+New, open, save, post, quit, copy, paste, delete and select all do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
@@ -38,7 +39,8 @@ work everywhere.
 Escape closes the top window of a stack: **Tips**, **Keyboard
 shortcuts**, **Panel setups**, the **Set API key** entry and similar
 windows. One press closes one window, never the one under it, and Escape
-waits while a prompt is open. Closing the **Set API key** entry stores
+waits while a prompt is open. When no window, menu, tool, drag or text field
+wants Escape, it clears the selection in the view. Closing the **Set API key** entry stores
 nothing.
 
 Enter never answers a prompt that asks for a decision. In **Unsaved
@@ -58,7 +60,9 @@ close button are **Cancel**.
 
 | Action | Windows/Linux | macOS |
 |---|---|---|
-| Frame the whole scene | F | F |
+| Frame the whole scene | F or End | F or End |
+| Home view (isometric, then frame the whole scene) | Home, or a middle double-click in the view | Same |
+| Front, Back, Left, Right, Top, Bottom, Isometric view | Ctrl+1 to Ctrl+7 | Cmd+1 to Cmd+7 |
 | Switch perspective and orthographic | P | P |
 | Measure features: arm or close (outside a text field) | I | I |
 | Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
@@ -183,7 +187,6 @@ These have no keyboard or mouse binding in the app today:
 
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
-- Select all (Cmd+A or Ctrl+A) outside a text field.
 - Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
 - Arrow keys to orbit or pan.
 - Escape or Enter in the machine editor and the tool shape editor. Both

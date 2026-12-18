@@ -319,3 +319,34 @@ fn each_click_selects_option_writes_its_own_pick_mode() {
         assert_eq!(h.state().state.geo_pick, mode, "{label}");
     }
 }
+
+/// #7555: Ctrl+A picks every item of the active pick mode in one undo step; with picking
+/// off it does nothing; a following Escape does not touch the picks.
+#[test]
+fn ctrl_a_selects_all_while_picking_is_on_and_does_nothing_when_it_is_off() {
+    let key = |h: &mut Harness<'static, ShellUi>, k: egui::Key, m: Modifiers| {
+        h.input_mut().events.push(Event::ModifiersChanged(m));
+        h.input_mut().events.push(Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m });
+        h.run_steps(3);
+        h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(2);
+    };
+    let (mut h, name) = op_harness(OpType::Face, GeoPick::Face);
+    assert!(picks(&h, &name).is_empty());
+    key(&mut h, egui::Key::A, Modifiers::COMMAND);
+    let all = picks(&h, &name);
+    assert!(all.len() >= 2, "Ctrl+A picks the faces: {all:?} / {}", h.state().state.status);
+    let top_id = h.state().state.history.top_id();
+    key(&mut h, egui::Key::Escape, Modifiers::NONE);
+    assert_eq!(picks(&h, &name), all, "Escape after Ctrl+A leaves the picks");
+    assert_eq!(h.state().state.history.top_id(), top_id, "and adds no step");
+    undo(&mut h);
+    assert!(picks(&h, &name).is_empty(), "one Undo takes back the whole Ctrl+A");
+
+    let (mut h, name) = op_harness(OpType::Face, GeoPick::Model);
+    let top_id = h.state().state.history.top_id();
+    key(&mut h, egui::Key::A, Modifiers::COMMAND);
+    assert!(picks(&h, &name).is_empty(), "picking off: Ctrl+A selects nothing");
+    assert!(h.state().state.pending.is_empty());
+    assert_eq!(h.state().state.history.top_id(), top_id, "and changes no document");
+}

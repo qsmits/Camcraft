@@ -42,6 +42,10 @@ pub(in crate::egui_app) enum Cmd {
     RegenerateAll,
     Delete,
     Frame,
+    /// #7555: the home view (isometric, then fit). Menu and keyboard.
+    Home,
+    /// #7555: Ctrl+A in the view while picking is on. Menu and keyboard.
+    SelectAll,
     Paths,
     Simulate,
     Deviate,
@@ -316,6 +320,8 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::RegenerateStale | Cmd::RegenerateAll => regeneration_tip(c, state).into(),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
+        Cmd::Home => with_key("Home view: isometric, then fit the whole document", c),
+        Cmd::SelectAll => with_key("Select every face, edge or vertex of the active pick mode", c),
         Cmd::Paths => if state.show_all_paths {
             "Hide every toolpath".into()
         } else {
@@ -334,7 +340,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Measure => with_key("Measure features: click faces, edges and points in the view and read their sizes", c),
         Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
         Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
-        Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
+        Cmd::Nav(kind) => with_key(&super::super::viewport_bar::tooltip(kind, state), c),
     }
 }
 

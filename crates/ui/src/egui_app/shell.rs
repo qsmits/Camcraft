@@ -227,8 +227,7 @@ pub(crate) fn shell_layout(
     super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
     super::guided_setup::window(ui.ctx(), state);
     super::step_units_prompt::window(ui.ctx(), state); // #1874: the length unit of a STEP file that states none.
-    // #1863: the DXF units prompt (None on a fresh State).
-    super::dxf_units_dialog::window(ui.ctx(), state);
+    super::dxf_units_dialog::window(ui.ctx(), state); // #1863: the DXF units prompt.
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
     // #5489: the machine-mode prompt (None on a fresh State).
@@ -237,6 +236,7 @@ pub(crate) fn shell_layout(
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
+    panes::view_keys::late(ui, state); // #7555: an Escape that nobody took clears the selection.
     // #1507: the panes set the row hover after the viewport drew; a change
     // needs one more frame for the highlight to follow (or clear).
     if state.geo_hover != state.geo_hover_drawn {

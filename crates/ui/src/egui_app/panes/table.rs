@@ -119,6 +119,12 @@ pub(in crate::egui_app) struct Row {
     /// The menu that lists the command, if any.
     pub menu: Option<Menu>,
     pub key: Option<Shortcut>,
+    /// #7555: more keys that run the same command (Backspace for Delete,
+    /// End for Frame). The menu lists them after `key`; the tip names `key`.
+    pub also: &'static [Shortcut],
+    /// #7555: the menu row has no room for all keys: it shows one, the last on
+    /// macOS (Cmd+Shift+Z) and the first elsewhere (Ctrl+Y).
+    pub compact: bool,
     /// #4498: the menu row's own text, where it differs from the ribbon's
     /// short caption. A row that opens a dialog ends with "…" (the desktop
     /// menu convention); a row that acts at once does not.
@@ -142,6 +148,26 @@ impl Row {
         Row { order: n, ..self }
     }
 
+    /// The row with more keys (#7555).
+    const fn also(self, keys: &'static [Shortcut]) -> Row {
+        Row { also: keys, ..self }
+    }
+
+    /// The menu row shows one key only (#7555).
+    const fn compact(self) -> Row {
+        Row { compact: true, ..self }
+    }
+
+    /// Does one of the row's keys fire in this frame's input?
+    pub(in crate::egui_app) fn fires(&self, i: &InputState, typing: bool) -> bool {
+        self.keys().any(|k| k.fires(i, typing))
+    }
+
+    /// Every key of the row, the first one is the tip's.
+    pub(in crate::egui_app) fn keys(&self) -> impl Iterator<Item = &Shortcut> {
+        self.key.iter().chain(self.also.iter())
+    }
+
     /// The row in group `g` of its menu.
     const fn group(self, g: u8) -> Row {
         Row { group: g, ..self }
@@ -156,6 +182,10 @@ const fn bare(key: Key, text: &'static str) -> Option<Shortcut> {
     Some(Shortcut { key, command: Some(false), shift: None, alt: Some(false), typing: false, text })
 }
 
+/// #7555: the End key, a second key of Frame.
+const BARE_END: Shortcut =
+    Shortcut { key: Key::End, command: Some(false), shift: None, alt: Some(false), typing: false, text: "End" };
+
 const fn row(
     cmd: Cmd,
     id: &'static str,
@@ -164,7 +194,7 @@ const fn row(
     menu: Option<Menu>,
     key: Option<Shortcut>,
 ) -> Row {
-    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0, order: 0 }
+    Row { cmd, id, label, ribbon, menu, key, also: &[], compact: false, menu_label: None, group: 0, order: 0 }
 }
 
 /// The table. Row order is ribbon order inside a group and menu order
@@ -200,7 +230,8 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Z, command: Some(true), shift: Some(false), alt: Some(false), typing: true, text: "Z" }),
     ),
-    // Ctrl+Y and Ctrl+Shift+Y both redo (imgui law).
+    // Ctrl+Y and Ctrl+Shift+Y both redo (imgui law); #7555: Ctrl+Shift+Z too.
+    // The Shift+Z key has shift Some(true), so it never overlaps Undo.
     row(
         Cmd::Redo,
         "edit.redo",
@@ -208,7 +239,9 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(MODIFY),
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
-    ),
+    )
+    .also(&[Shortcut { key: Key::Z, command: Some(true), shift: Some(true), alt: Some(false), typing: true, text: "Shift+Z" }])
+    .compact(),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
     row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
     row(Cmd::RegenerateStale, "operation.regenerate_stale", "Regenerate stale", Some(MODIFY), Some(Menu::Operation), None).group(1),
@@ -228,9 +261,16 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Delete, command: None, shift: None, alt: None, typing: false, text: "Del" }),
     )
+    // #7555: the Mac "delete" key sends Backspace. `typing: false`: a focused field keeps it.
+    .also(&[Shortcut { key: Key::Backspace, command: None, shift: None, alt: None, typing: false, text: "Backspace" }])
     .group(1),
+    // #7555: Ctrl+A picks every item of the active pick mode (Geometry page's button).
+    row(Cmd::SelectAll, "edit.select_all", "Select all", None, Some(Menu::Edit), ctrl(Key::A, Some(false), "A")).group(1),
     // #4498: Frame fits the view, so it is a View row (group 1).
-    row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
+    // #7555: End fits as in SolidCraft; F stays for current users.
+    row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F"))
+        .also(&[BARE_END])
+        .group(1),
     row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
     row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), ctrl(Key::M, Some(false), "M")).group(2),
     row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
@@ -242,13 +282,16 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     row(Cmd::Measure, "view.measure", "Measure features", None, Some(Menu::View), bare(Key::I, "I")).group(1),
     // #5892: the standard views and the camera tools: the viewport toolbar's
     // buttons are these rows, so the menu and the bar run one command.
-    row(Cmd::Nav(Nav::Front), "view.front", "Front view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Back), "view.back", "Back view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Left), "view.left", "Left view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Right), "view.right", "Right view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Top), "view.top", "Top view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Bottom), "view.bottom", "Bottom view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Iso), "view.iso", "Isometric view", None, Some(Menu::View), None).group(2),
+    // #7555: Home goes to the home view (isometric, then fit); one action for the key,
+    // the middle double-click and the compass.
+    row(Cmd::Home, "view.home", "Home view", None, Some(Menu::View), bare(Key::Home, "Home")).group(2).order(0),
+    row(Cmd::Nav(Nav::Front), "view.front", "Front view", None, Some(Menu::View), ctrl(Key::Num1, Some(false), "1")).group(2).order(1),
+    row(Cmd::Nav(Nav::Back), "view.back", "Back view", None, Some(Menu::View), ctrl(Key::Num2, Some(false), "2")).group(2).order(2),
+    row(Cmd::Nav(Nav::Left), "view.left", "Left view", None, Some(Menu::View), ctrl(Key::Num3, Some(false), "3")).group(2).order(3),
+    row(Cmd::Nav(Nav::Right), "view.right", "Right view", None, Some(Menu::View), ctrl(Key::Num4, Some(false), "4")).group(2).order(4),
+    row(Cmd::Nav(Nav::Top), "view.top", "Top view", None, Some(Menu::View), ctrl(Key::Num5, Some(false), "5")).group(2).order(5),
+    row(Cmd::Nav(Nav::Bottom), "view.bottom", "Bottom view", None, Some(Menu::View), ctrl(Key::Num6, Some(false), "6")).group(2).order(6),
+    row(Cmd::Nav(Nav::Iso), "view.iso", "Isometric view", None, Some(Menu::View), ctrl(Key::Num7, Some(false), "7")).group(2).order(7),
     row(Cmd::Nav(Nav::Orbit), "view.orbit", "Orbit tool", None, Some(Menu::View), None).group(3),
     row(Cmd::Nav(Nav::Pan), "view.pan", "Pan tool", None, Some(Menu::View), None).group(3),
     row(Cmd::Nav(Nav::Zoom), "view.zoom", "Zoom tool", None, Some(Menu::View), None).group(3),
@@ -277,6 +320,17 @@ pub(in crate::egui_app) fn menu_rows(m: Menu) -> Vec<&'static Row> {
 /// The shortcut hint of a command, if it has a key.
 pub(in crate::egui_app) fn key_hint(c: Cmd) -> Option<String> {
     row_of(c).and_then(|r| r.key).map(|k| k.hint())
+}
+
+/// #7555: every key of a command for its menu row (`F, End`).
+pub(in crate::egui_app) fn key_hints(c: Cmd) -> Option<String> {
+    let r = row_of(c)?;
+    let mut hints: Vec<String> = r.keys().map(|k| k.hint()).collect();
+    if r.compact && hints.len() > 1 {
+        let one = if cfg!(target_os = "macos") { hints.pop() } else { hints.into_iter().next() };
+        hints = one.into_iter().collect();
+    }
+    (!hints.is_empty()).then(|| hints.join(", "))
 }
 
 /// A stable id for any command (#5889: the kit ribbon's handles read it,
