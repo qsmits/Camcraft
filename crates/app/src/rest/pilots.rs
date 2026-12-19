@@ -47,7 +47,7 @@ pub fn turned_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Turne
 }
 
 /// cot(59 deg): the 118-degree twist drill point (machine-tool handbooks).
-const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
+pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 
 /// Every Drill operation ahead of `name` in its setup that has cut. Read
 /// on a lathe too - the axial hole is a cylinder about the spindle, so
@@ -58,11 +58,22 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
         .map(|a| {
-            // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim.
+            // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
+            // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).
             let oversize = a.corner.filter(|&c| c > a.radius);
+            let cone = if oversize.is_some() {
+                None
+            } else if let Some(c) = a.corner {
+                let base = if a.flat_bottom { 0.0 } else { a.cone.unwrap_or(STANDARD_POINT_COT) };
+                Some(base.max(c / a.radius))
+            } else if a.flat_bottom {
+                None
+            } else {
+                a.cone.or(Some(STANDARD_POINT_COT))
+            };
             DrillAhead {
                 radius: a.radius,
-                cone: if a.flat_bottom || oversize.is_some() { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
+                cone,
                 moves: match oversize {
                     Some(c) => credit::raised(&a.moves, c).into_owned(),
                     None => a.moves,

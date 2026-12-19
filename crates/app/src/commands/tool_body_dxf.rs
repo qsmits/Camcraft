@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{CommandError, SetToolBody};

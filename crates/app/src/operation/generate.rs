@@ -3305,17 +3305,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            // #1503: with a selection picked, the slot must fit inside
-            // it - refused by name, never cut across a wall into the
-            // model and reported OK.
-            // #1868: sketch picks are judged by their slot room instead.
+            // #1503/#1523: with a selection picked, the slot must fit
+            // its room - one confine law for both slot arms, refused by
+            // name, never cut across a wall into the model and reported
+            // OK. Sketch picks (#1868) ride the same law.
             let mut curve = None;
             if let Some(room) = slot_bound.take() {
                 let room = room?;
                 room.judge(*a, *b, *width)?;
                 curve = room.center_path().cloned();
-            } else if matches!(src, SrcRef::Selection(_)) {
-                super::slot_fit::refuse_unfit_slot(params.kind().info().label, *a, *b, *width, &region)?;
             }
             if curve.is_some() {
                 super::slot_sketch_path::refuse_straight_only(&params, false)?;

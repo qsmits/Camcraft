@@ -84,6 +84,8 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Sodick AQ600L", Kind::WireEdm),
         ("AGIECUT Classic 2S (template)", Kind::WireEdm),
         ("G-EDM Wire EDM (template)", Kind::WireEdm),
+        // #7518: X Y U V, no strokes (no manual gives them).
+        ("Brother HS-70A", Kind::WireEdm),
         // #1970: the example XYZAC trunnion - A and C tilt and turn the work: a mill.
         ("AC trunnion 5-axis (Mach4, example)", Kind::Mill),
         // #4081: the Grbl laser template - X and Y only, declared laser.

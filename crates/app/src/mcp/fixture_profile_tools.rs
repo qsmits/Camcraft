@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj, opt_nums, point, setup_or_active};

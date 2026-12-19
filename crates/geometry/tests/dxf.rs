@@ -1,7 +1,8 @@
 //! Provenance: hand-built examples from Autodesk's public ASCII DXF group conventions.
 //! Gate map (M4.4): covers camcraft_geometry::dxf.
 
-use camcraft_geometry::dxf::{Limits, Primitive, Unit, Units, parse, parse_with_limits};
+use camcraft_geometry::dxf::{parse, parse_with_limits};
+use camcraft_geometry::drawing::{Entity2D as Primitive, ImportLimits as Limits, Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI};
 

@@ -193,6 +193,7 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
         | Warning::RapidNotJudged { at }
+        | Warning::SectionUnjudged { at, .. }
         | Warning::RapidInPart { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::FirstTraverseUnderTable { at, .. }

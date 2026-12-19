@@ -122,6 +122,7 @@ mod lead_ext;
 mod lead_fit;
 mod lead_seam;
 mod ladder_links;
+mod link_proofs;
 mod level_flanks;
 mod level_order;
 mod level_rings;

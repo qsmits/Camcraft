@@ -31,13 +31,14 @@ pub(super) const WORKSPACE: &str = "camcraft.main";
 
 /// The panes that are panels, with their kind (the saved name) and their
 /// instance id. The viewport is no panel: it is the ground.
-const PANELS: [(Tab, &str, &str); 6] = [
+const PANELS: [(Tab, &str, &str); 7] = [
     (Tab::Browser, "camcraft.browser", "browser"),
     (Tab::Properties, "camcraft.properties", "properties"),
     (Tab::Machines, "camcraft.machines", "machines"),
     (Tab::AiChat, "camcraft.ai-chat", "ai-chat"),
     (Tab::DebugInfo, "camcraft.debug-info", "debug-info"),
     (Tab::Issues, "camcraft.issues", "issues"),
+    (Tab::OperationGraph, "camcraft.operation-graph", "operation-graph"),
 ];
 
 /// A pane's width bounds as the engine holds them (logical points).

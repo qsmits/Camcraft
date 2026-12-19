@@ -284,3 +284,39 @@ fn a_post_asks_in_the_window_too() {
     rig.harness.get_by_label(&format!("Path: {}", shown(&out)));
     assert!(!out.exists());
 }
+
+#[test]
+fn live_mcp_post_does_not_publish_while_a_window_post_checks() {
+    let dir = std::env::temp_dir().join(format!("camcraft-post-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let output = dir.join("part.nc");
+    let mut rig = Rig::new();
+    rig.harness = super::super::shell_harness();
+    super::super::post_refusal::make_the_seed_postable(&mut rig.harness);
+    let (tx, inbox) = Inbox::channel();
+    rig.tx = tx;
+    let st = &mut rig.harness.state_mut().state;
+    st.ui_link = Some(inbox);
+    let (release, hold) = std::sync::mpsc::channel::<()>();
+    st.post_jobs.background = true;
+    st.post_jobs.before = Some(Box::new(move || { let _ = hold.recv(); }));
+    st.pending.push_back(CommandKind::PostProgramFile(output.clone()));
+    st.drain_actions();
+    assert!(st.post_jobs.busy());
+    let request = dir.join("mcp.nc");
+    let args = json!({ "output": request });
+    for stopping in [false, true] {
+        if stopping {
+            rig.harness.state_mut().state.cancel_post();
+        }
+        let text = rig.call("post", &args);
+        assert!(text.contains("refused") && text.contains("still running or stopping"), "{text}");
+        assert!(text.contains("part.nc") && text.contains("mcp.nc"), "{text}");
+        assert!(!output.exists() && !request.exists());
+    }
+    drop(release);
+    rig.harness.state_mut().state.post_jobs.join_stopped();
+    let text = rig.call("post", &args);
+    assert!(text.contains("approval pending"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

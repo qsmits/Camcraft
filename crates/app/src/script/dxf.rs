@@ -10,17 +10,17 @@ use super::{arg_str, fnum, only_keys, Env};
 use crate::commands::{DxfOptions, ImportDxf, ImportSvg};
 use crate::sketch;
 use crate::units::Unit;
-use camcraft_geometry::dxf;
+use camcraft_geometry::drawing;
 
 use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
 /// The unit word of a DXF unit: `mm`, `in`, else its lower-case name.
-fn unit_word(unit: dxf::Unit) -> String {
+fn unit_word(unit: drawing::Unit) -> String {
     match unit {
-        dxf::Unit::Millimeters => "mm".into(),
-        dxf::Unit::Inches => "in".into(),
+        drawing::Unit::Millimeters => "mm".into(),
+        drawing::Unit::Inches => "in".into(),
         other => format!("{other:?}").to_lowercase(),
     }
 }
@@ -36,9 +36,9 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
     let pose = sketch::world_pose(world, &entity);
     let warning = sketch::off_stock_warning(world, name);
     let stated = match units.stated {
-        dxf::Units::Known(u) => json!(unit_word(u)),
-        dxf::Units::MissingOrUnitless => Value::Null,
-        dxf::Units::Unsupported(code) => json!(format!("$INSUNITS {code}")),
+        drawing::Units::Known(u) => json!(unit_word(u)),
+        drawing::Units::MissingOrUnitless => Value::Null,
+        drawing::Units::Unsupported(code) => json!(format!("$INSUNITS {code}")),
     };
     Some(json!({
         "profile": name,

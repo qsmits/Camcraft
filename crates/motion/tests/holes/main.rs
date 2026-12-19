@@ -6,6 +6,7 @@ mod bore_carried_ramp;
 mod bore_helix;
 mod bore_pass_start;
 mod bore_ramp_angle;
+mod bore_rings;
 mod break_through;
 mod center_cut_law;
 mod center_cut_owed;

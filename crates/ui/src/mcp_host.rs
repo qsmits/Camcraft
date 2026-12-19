@@ -41,6 +41,12 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    if let Some(path) = state.post_jobs.active_target()
+        && let Some(refusal) = camcraft_app::mcp::busy_post_refusal(request.line(), path)
+    {
+        request.answer(refusal.reply);
+        return;
+    }
     let before_entries = state.history.done_entry_ids();
     let before_revision = state.history.revision();
     let before_groups = camcraft_app::model_group::groups(&state.world);

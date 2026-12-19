@@ -20,6 +20,7 @@ mod avoid_adaptive;
 mod avoid_contour;
 mod avoid_engrave;
 mod avoid_pocket;
+mod benchmark_5568;
 mod fallback_feed;
 mod helix_entry_lap;
 mod optimal_load;

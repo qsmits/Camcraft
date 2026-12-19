@@ -359,7 +359,9 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         }
         let out = result.unwrap_or_else(|e| panic!("{stem}: {e}"));
         // #4531: the Mazak ISO tape code has upper case letters only.
-        let iso = |s: &str| if stem == "mazak" { s.to_uppercase() } else { s.to_string() };
+        // #7518: the Brother HS wire post writes its notes in upper case
+        // too, as the example programs of the Brother manuals do.
+        let iso = |s: &str| if matches!(stem, "mazak" | "brother-hs-wire") { s.to_uppercase() } else { s.to_string() };
         let note = &iso(note);
         let line = out.program.lines().find(|l| l.contains(note.as_str()))
             .unwrap_or_else(|| panic!("{stem}: full bound absent\n{}", out.program));
