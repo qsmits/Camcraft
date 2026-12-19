@@ -339,7 +339,7 @@ fn box_through_tap(drill: (camcraft_app::drilling::Hole, Option<f64>, camcraft_a
         plunge_feed: 200.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: _,
+        picks: Default::default(), deep_peck: None,
     };
     let (hole, bt, from) = drill;
     h.execute(&world, CreateOperation::new(&world, "Drill1", "D5.1", SrcRef::Stock, op(hole, CycleChoice::Deep, bt, from)).expect("drill op"));

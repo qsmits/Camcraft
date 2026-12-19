@@ -102,6 +102,8 @@ mod tests_bore_door;
 mod tests_spot_cone;
 #[cfg(test)]
 mod tests_kind_cycle;
+#[cfg(test)]
+mod tests_deep_peck;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;

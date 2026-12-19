@@ -80,7 +80,7 @@ fn drill_from(break_through: Option<f64>, break_through_from: BreakThroughFrom) 
         cross: Vec::new(),
         break_through,
         break_through_from,
-        picks: Default::default(), deep_peck: _,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
