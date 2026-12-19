@@ -7,8 +7,8 @@
 
 use camcraft_app::schema::ColorVision;
 
-use super::colorvision::{self, MIN_DE00, ink3, palette_for, selection_inks};
-use super::cvd;
+use crate::egui_app::colorvision::{self, MIN_DE00, ink3, palette_for, selection_inks};
+use crate::egui_app::cvd;
 use crate::state::State;
 
 const ALL: [ColorVision; 4] = [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
@@ -116,9 +116,9 @@ fn the_viewport_palette_follows_the_theme_at_run_time() {
 /// face read on it (3:1 for a graphic).
 #[test]
 fn the_selection_reads_on_the_light_and_the_dark_ground() {
-    for (light, ground) in [(false, super::theme::Tokens::DARK.viewport), (true, super::theme::Tokens::LIGHT.viewport)] {
+    for (light, ground) in [(false, crate::egui_app::theme::Tokens::DARK.viewport), (true, crate::egui_app::theme::Tokens::LIGHT.viewport)] {
         for (name, c) in [("face", selection_inks(ColorVision::Off, light).0), ("edge", selection_inks(ColorVision::Off, light).1)] {
-            let r = super::contrast::ratio(colorvision::ink(c), ground);
+            let r = crate::egui_app::contrast::ratio(colorvision::ink(c), ground);
             eprintln!("TABLE ground light {light} {name} {r:.2}:1");
             assert!(r >= 2.9, "{name} on the {} ground reads {r:.2}:1", if light { "light" } else { "dark" });
         }
@@ -130,7 +130,7 @@ fn the_selection_reads_on_the_light_and_the_dark_ground() {
 /// CIEDE2000 from the selected face and edge, on each ground.
 #[test]
 fn hover_and_picks_stay_different_from_the_selection() {
-    use super::ground_ink::{Overlay, overlay_ink};
+    use crate::egui_app::ground_ink::{Overlay, overlay_ink};
     for light in [false, true] {
         let (face, edge) = selection_inks(ColorVision::Off, light);
         for o in [Overlay::Hover, Overlay::RowHover, Overlay::Pick] {
@@ -155,14 +155,14 @@ fn a_selected_model_that_is_hidden_draws_nothing_and_returns_selected() {
     st.history.execute(&st.world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 10.0))));
     st.pending.push_back(crate::state::CommandKind::Select(Some("part".into())));
     st.drain_actions();
-    let drawn = |st: &State| super::world::collect(st).parts.iter().filter(|p| !p.stock && p.selected).count();
+    let drawn = |st: &State| crate::egui_app::world::collect(st).parts.iter().filter(|p| !p.stock && p.selected).count();
     assert_eq!(drawn(&st), 1, "selected and drawn");
     st.hidden_models.push("part".into());
     assert_eq!(drawn(&st), 0, "hidden: nothing is drawn");
-    super::theme::set_current(&super::theme::Tokens::LIGHT);
+    crate::egui_app::theme::set_current(&crate::egui_app::theme::Tokens::LIGHT);
     st.hidden_models.clear();
     assert_eq!(drawn(&st), 1, "shown again, still selected, after a theme switch");
-    super::theme::set_current(&super::theme::Tokens::DARK);
+    crate::egui_app::theme::set_current(&crate::egui_app::theme::Tokens::DARK);
 }
 
 /// Pin: a rapid line over a selected face or edge stays 20 or more apart
@@ -171,7 +171,7 @@ fn a_selected_model_that_is_hidden_draws_nothing_and_returns_selected() {
 /// inks, rest, gouge and the pick violet.
 #[test]
 fn a_rapid_line_stays_clear_of_the_selection_and_the_other_inks() {
-    use super::ground_ink::{Overlay, overlay_ink};
+    use crate::egui_app::ground_ink::{Overlay, overlay_ink};
     for light in [false, true] {
         for mode in ALL {
             let p = palette_for(mode, light);

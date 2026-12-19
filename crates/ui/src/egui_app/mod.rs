@@ -455,8 +455,6 @@ mod setup_post_gap_tests;
 #[cfg(test)]
 mod colorvision_tests;
 #[cfg(test)]
-mod selection_ink_tests;
-#[cfg(test)]
 mod viewport_ground_tests;
 #[cfg(test)]
 mod tree_ink_tests;
