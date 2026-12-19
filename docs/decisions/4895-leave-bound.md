@@ -5,6 +5,7 @@
 - Lower bound: each clearing move keeps the tool at least the leave minus
   0.0005 from the finished walls (0.1995 for the leave 0.2; control 4).
   It has no exemption.
+  Superseded for a6: the lower bound is the leave minus 0.0055 (0.1945 for the leave 0.2); see number 1 of `4895-a6-leave-finish.md`.
 - The rest is measured from the finish lap: for each tool-centre point of
   the lap (leave 0), the distance to the region that the clearing tool
   centre swept.

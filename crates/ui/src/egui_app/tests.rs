@@ -77,6 +77,8 @@ mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
+mod op_graph;
+mod op_graph_snarl;
 mod kit_review_5268;
 mod kit_rows_surfaces;
 mod fixture_dialog_rows;
@@ -511,7 +513,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    sh.state.drain_actions();
+    sh.state.drain_frame_actions();
     let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
@@ -525,8 +527,8 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         &mut sh.viewport_points,
         &mut sh.left_press,
     );
+    sh.state.finish_post_frame();
 }
-
 /// `frame` WITHOUT the drain: the real shell layout, but queued dialog
 /// arms never execute (rfd modals are hand-test-only - same reason
 /// `shortcuts_only` exists, for tests that need the whole ribbon on

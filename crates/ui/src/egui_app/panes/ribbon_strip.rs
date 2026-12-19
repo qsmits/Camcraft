@@ -209,7 +209,7 @@ fn doors(ui: &mut Ui, state: &mut State, pal: &Tokens, base: egui::Id, drawn: &R
                 state.ribbon_view_open = false;
             }
             Some(button) => {
-                let rows = view_rows_of(button, body, pal);
+                let rows = view_rows_of(button, body, pal, state.debug_op_graph);
                 layout::view_drop(ui, state, pal, base.with("view-drop"), button, &rows);
             }
         }

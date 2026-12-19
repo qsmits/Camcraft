@@ -58,7 +58,7 @@ mod across;
 mod ahead;
 mod carried_cache;
 pub(crate) mod credit;
-mod pilots;
+pub(crate) mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod staged;

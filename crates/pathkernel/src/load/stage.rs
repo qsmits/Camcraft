@@ -25,7 +25,9 @@ pub const DEFAULT_LIMIT: f64 = 0.5;
 
 /// Refusal reason: a region that is not planar.
 pub const LOAD_NOT_PLANAR: &str = "the load stage reads planar regions only";
-/// Refusal reason: the stock reach of constant engagement (Adaptive).
+/// Refusal reason: the stock reach of constant engagement (Adaptive). The
+/// morphing spiral does not take this load choice: its load is checked by
+/// [`super::load_limit`] (check only, #4895 step a5).
 pub const STOCK_REACH_ELSEWHERE: &str =
     "constant engagement on the in-process stock (Adaptive) is planned by the HSM planner behind the load trait, not by this stage";
 /// Refusal reason: the controlled curves and their marks do not make an

@@ -46,7 +46,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::FluteShort { at, .. }
         // #3679: the feed plunge deeper than one stepdown below the
         // uncut floor.
-        | Warning::PlungeTooDeep { at, .. } => [Some(*at), None],
+        | Warning::PlungeTooDeep { at, .. }
+        | Warning::SectionUnjudged { at, .. } => [Some(*at), None],
         // #3748: the first cut of the selected entry.
         | Warning::EntryNotRecommended { at, .. }
         // #3884: the plunge is the user's entry; its first cut.
@@ -129,6 +130,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // takes 238. A shared key groups the two kinds on one display
             // line, which a blocking finding must not do.
             Warning::ProbeReach { .. } => (238, false),
+            // #7677: failed model slice - blocking, its own line naming the plane and move.
+            Warning::SectionUnjudged { .. } => (239, false),
             // A sinker finish out of order (#543): advisory, its own line.
             Warning::SinkerFinishOrder { .. } => (215, false),
             // An undercut cutter's Z move under material (#1444): its own line,
@@ -200,6 +203,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::ProbeReach { at, .. }
+            | Warning::SectionUnjudged { at, .. }
             | Warning::SinkerFinishOrder { at, .. }
             | Warning::DrillUndersize { at, .. }
             | Warning::StrategyFallback { at, .. }

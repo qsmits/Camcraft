@@ -8,6 +8,7 @@ mod recorded;
 
 mod recorded_streams;
 mod script_agie_native;
+mod script_brother_hs_wire;
 mod script_carvera;
 mod script_centroid_lathe;
 mod script_centroid_mill;

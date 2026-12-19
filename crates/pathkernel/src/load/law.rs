@@ -20,7 +20,7 @@ const CELLS_PER_R: f64 = 20.0;
 /// The most raster cells of one read: a coarser cell above it.
 const MAX_CELLS: f64 = 4.0e6;
 /// The reads along a cut across one tool radius.
-const SAMPLES_PER_R: f64 = 8.0;
+pub(super) const SAMPLES_PER_R: f64 = 8.0;
 
 /// Refusal reason: the stock raster cannot be made for the region.
 pub const NO_RASTER: &str = "the load stage cannot make a stock raster: the cutter-centre area is empty or out of range";

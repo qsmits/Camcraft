@@ -2,7 +2,7 @@
 //! canonical guide set with its named stretches. The choices are in
 //! `guide/choice.rs`, the planners in the files of `guide/`: rings and rows
 //! (#4176, first part); the medial line, the trace and the helix (second
-//! part).
+//! part); the morphing spiral (`guide/spiral.rs`, #4895 step a4).
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 2: Guide curves"; contour-parallel and direction-parallel paths as
 //! in Held (1991).
@@ -24,6 +24,7 @@ pub mod medial;
 pub mod parts;
 pub mod rings;
 pub mod rows;
+pub mod spiral;
 pub mod trace;
 
 pub use all::Guides;

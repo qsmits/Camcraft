@@ -212,6 +212,7 @@ fn view_door_toggle(harness: &mut Harness<'static, ShellUi>, panel: crate::state
         crate::state::Panel::Properties => "Properties",
         crate::state::Panel::Machines => "Machines",
         crate::state::Panel::AiChat => "AI Chat",
+        crate::state::Panel::OperationGraph => crate::egui_app::operation_graph::ROW,
     };
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
     harness.run_steps(2);

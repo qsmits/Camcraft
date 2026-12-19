@@ -386,7 +386,7 @@ gives no total), a bar and **Cancel**. Each waiting job has a row with
 drops the queue. Under them the tab lists the failed and refused operations
 (each says "see Issues"), a failure that no operation state records, with
 its whole cause, and the recent generated and cancelled ends. The tab label
-counts failed and refused apart, for example "Jobs 0 · 1 failed".
+counts failed and refused apart, for example "Jobs 0 · 1 failed". A post that runs has the first row.
 
 ### Checks
 

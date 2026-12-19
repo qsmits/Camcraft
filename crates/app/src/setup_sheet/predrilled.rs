@@ -86,7 +86,7 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         let Some((diameter, lift)) = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .and_then(|t| crate::rest::credit::of(&t, &op.params))
-            .map(|c| (c.radius * 2.0, c.lift + c.corner.filter(|&n| n > c.radius).unwrap_or(0.0)))
+            .map(|c| (c.radius * 2.0, c.lift + c.corner.filter(|&n| n > c.radius * crate::rest::pilots::STANDARD_POINT_COT).unwrap_or(0.0)))
             .filter(|(d, _)| d.is_finite() && *d > 0.0)
         else {
             continue;
@@ -166,5 +166,59 @@ pub(super) fn render_predrilled(
             h.by,
             h.tool,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::drilling::{CycleChoice, Hole};
+    use crate::geo2d::Point2;
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{Height, SrcRef};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+    use crate::tools::{Tool, ToolKind, catalog};
+
+    #[test]
+    fn a_boring_bar_nose_past_the_standard_point_raises_the_predrilled_floor() {
+        for (nose, want_bottom) in [(0.0, 16.0), (2.0, 16.0), (3.0, 19.0), (4.0, 20.0), (4.5, 20.5)] {
+            let world = crate::world::new_world();
+            let mut h = History::default();
+            h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+            let base = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+            // A boring bar needs air on its axis down to its lowest point (#7547): a D1 drill as deep as the
+            // bar opens it first. The bar's floor outside r 0.5 is its own.
+            let d1 = Tool { diameter: 1.0, shank_d: 1.0, flute_len: 20.0, ..base.clone() };
+            h.execute(&world, AddTool::new(&world, "D1", d1).expect("drill tool"));
+            let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, diameter: 8.0, shank_d: 8.0, flute_len: 20.0, ..base };
+            h.execute(&world, AddTool::new(&world, "BAR", bar).expect("bar tool"));
+            let drill = |radius: f64| OpParams::Drill {
+                break_through: None,
+                break_through_from: Default::default(),
+                clearance_z: Height::fixed(35.0),
+                retract_z: None,
+                top_z: Height::fixed(20.0),
+                bottom_z: Some(Height::fixed(16.0)),
+                cycle: CycleChoice::Auto,
+                peck: 0.0,
+                dwell: 0.0,
+                feed: 100.0,
+                plunge_feed: 50.0,
+                holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z: 16.0, through: false, stepped: false }],
+                cross: vec![],
+                picks: Default::default(),
+            };
+            for (op, tool, radius) in [("A", "D1", 0.5), ("B", "BAR", 4.0)] {
+                h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Entity("Part".into()), drill(radius)).expect("create"));
+                h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+            }
+            let holes = drilled_ahead(&world, "NEXT", None);
+            assert_eq!(holes.len(), 2, "nose {nose}");
+            assert!((holes[1].diameter - 8.0).abs() < 1e-9, "nose {nose}: the bar's hole comes second");
+            assert!((holes[1].bottom - want_bottom).abs() < 1e-9, "nose {nose}: got {}, want {want_bottom}", holes[1].bottom);
+        }
     }
 }

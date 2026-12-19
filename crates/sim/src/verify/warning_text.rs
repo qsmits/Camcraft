@@ -137,6 +137,10 @@ impl core::fmt::Display for Warning {
                     EnvelopeUnjudgedWhy::Unjudgeable => "a move or cutter shape that the law cannot measure (an arc, a tilted move)",
                 }
             ),
+            Warning::SectionUnjudged { at, z_mm } => write!(
+                f,
+                "model section at plane Z{z_mm:.3} failed to slice at move {at}: rest and island laws NOT JUDGED"
+            ),
             Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "flat or bull-nose rest unmeasured from move {at}"),
             Warning::RestUnjudged { at, cells, claims } => write!(
                 f,

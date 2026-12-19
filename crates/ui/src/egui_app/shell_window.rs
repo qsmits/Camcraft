@@ -29,6 +29,7 @@ mod capture;
 mod eye_boot;
 mod frame;
 mod native_frame;
+mod post_timer;
 mod run;
 pub(crate) use run::run_windowed;
 mod start;
@@ -84,6 +85,7 @@ struct Shell {
     frame_watch: FrameWatch,
     /// Next redraw requested by egui or an active background task.
     next_repaint: Option<std::time::Instant>,
+    post_wakeup: Option<post_timer::Wake>,
     /// One extra frame lets input-driven viewport changes reach the scene.
     followup_redraw: bool,
     /// A hidden surface has no useful frame timer.
@@ -113,6 +115,7 @@ impl Shell {
         state.gen_jobs.background = true;
         // #7556: only the real window eases a view change; tests and MCP jump.
         state.view_anim.live = true;
+        state.post_jobs.background = true; // #7054: and post on one.
         // #662: the user's recent projects and models, read once.
         state.load_recent();
         // #645: the user's view preferences (the #727 name toggle), read once.
@@ -149,6 +152,7 @@ impl Shell {
             gpu_want: want,
             frame_watch: FrameWatch::new(std::time::Instant::now()),
             next_repaint: None,
+            post_wakeup: None,
             followup_redraw: false,
             occluded: false,
             pending_resize: None,

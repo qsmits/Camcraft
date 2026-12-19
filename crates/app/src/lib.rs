@@ -42,6 +42,7 @@ pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
+pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
 pub mod fixture_view;
@@ -175,6 +176,8 @@ pub use camcraft_geometry::sketch_edit;
 pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
+// #5146: the drawing types the sketch and profile code holds, for app and ui callers.
+pub use camcraft_geometry::drawing;
 pub mod sketch;
 // #4476: hole patterns on the stock - the door of MCP and the Stock page.
 pub mod hole_pattern_op;
