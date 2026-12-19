@@ -67,7 +67,7 @@ pub(super) fn walk(
         } else {
             ring_chords(rho, ARC_FIT_TOL) / 2
         };
-        let ring = ring_loop(p.center, rho, p.climb, phase);
+        let ring = ring_loop(p.center, rho, p.climb, phase, ARC_FIT_TOL);
         runs.push(ring_walk(p.center, &ring, p.climb));
         passes.push(ring);
     }

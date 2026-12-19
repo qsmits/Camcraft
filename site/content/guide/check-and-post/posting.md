@@ -51,6 +51,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Sodick Wire EDM (LN2W) | `sodick-ln2w.cps` | Sodick LN2W (AQ400L / AQ600L), vertical 2-axis work; millimetres only | `sodick-aq600l.mch` (its default post); replace example technology values |
 | Agie Wire EDM (AgieVision) | `agie-native.cps` | AgieVision ISO, SBR and SBL job files for the AGIECUT Classic 2S | `agiecut-classic-2s.mch` template; select the post manually |
 | G-EDM Wire EDM | `g-edm.cps` | G-EDM G-RBLv3, 2-axis wire | None dedicated |
+| Brother HS Wire EDM | `brother-hs-wire.cps` | Brother HS series (written for the HS-70A), vertical 2-axis work; not verified on a control | `brother-hs70a.mch` (its default post); enter the travels and replace the example conditions |
 | Sinker EDM (ISO) | `sinker-iso.cps` | Generic ISO-style sinker; EDM words from machine codes | `sinker-edm.mch` template; fill its EDM code templates |
 | Load by file | `waterjet-iso.cps` | Generic ISO abrasive waterjet | None dedicated; not a built-in picker entry, and CamCraft refuses waterjet posting |
 

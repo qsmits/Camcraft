@@ -80,12 +80,13 @@ pub(crate) enum ViewRow {
     Reset,
 }
 
-pub(crate) const ROWS: [ViewRow; 7] = [
+pub(crate) const ROWS: [ViewRow; 8] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
     ViewRow::Panel(Panel::Machines),
     ViewRow::Panel(Panel::AiChat),
+    ViewRow::Panel(Panel::OperationGraph),
     ViewRow::Setups,
     ViewRow::Reset,
 ];
@@ -97,21 +98,31 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Panel(Panel::Properties) => "Properties",
         ViewRow::Panel(Panel::Machines) => "Machines",
         ViewRow::Panel(Panel::AiChat) => "AI Chat",
+        ViewRow::Panel(Panel::OperationGraph) => super::operation_graph::ROW,
         ViewRow::Setups => "Panel setups...",
         ViewRow::Reset => "Reset layout",
     }
 }
 
+/// #7534: whether `row` is listed. The Operation graph row is listed only
+/// while the "DEBUG Operation graph" setting is on; each other row always.
+pub(crate) fn listed(row: ViewRow, debug_op_graph: bool) -> bool {
+    debug_op_graph || row != ViewRow::Panel(Panel::OperationGraph)
+}
+
 /// The View dropdown rows sit under the button and fit within the strip.
+/// `debug_op_graph` is the setting that lists the Operation graph row.
 pub(super) fn view_rows(
     button: Rect,
     strip: Rect,
     row_h: f32,
     w: f32,
     gap: f32,
+    debug_op_graph: bool,
 ) -> Vec<(ViewRow, Rect)> {
     let left = button.left().min(strip.right() - w).max(strip.left());
     ROWS.iter()
+        .filter(|r| listed(**r, debug_op_graph))
         .enumerate()
         .map(|(k, r)| {
             (

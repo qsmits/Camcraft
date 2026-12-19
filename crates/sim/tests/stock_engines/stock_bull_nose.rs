@@ -334,6 +334,19 @@ fn the_corner_leaves_rest_a_flat_end_mill_would_remove() {
 }
 
 #[test]
+fn both_engines_lift_the_floor_under_an_oversize_nose() {
+    let moves = [mv(p(6.25, 6.25, 4.0), p(6.25, 6.25, 2.0), None)];
+    let (column, field) = both(&moves, 2.0, Some(3.0));
+    for (stock, label) in [(&column, "column"), (&field, "field")] {
+        for offset in [0.0_f64, 1.5] {
+            let expected = 5.0 - (9.0 - (offset + 1.0).powi(2)).sqrt();
+            let got = stock.top(6.25, 6.25 + offset);
+            assert!((got - expected).abs() < 0.02, "{label}, offset {offset}: {got} vs {expected}");
+        }
+    }
+}
+
+#[test]
 fn bull_refusals_say_the_same_words_either_way() {
     let m = [mv(p(6.0, 6.0, 4.0), p(6.0, 6.0, 4.0), None)];
     let refuse = |b: Backend, ball: bool, cone: Option<f64>, corner: Option<f64>| {
@@ -343,7 +356,7 @@ fn bull_refusals_say_the_same_words_either_way() {
     };
     for (ball, cone, corner, what) in [
         (false, None, Some(0.0), "zero corner"),
-        (false, None, Some(2.5), "corner past the radius"),
+        (false, None, Some(f64::INFINITY), "infinite corner"),
         (false, None, Some(f64::NAN), "NaN corner"),
         (true, None, Some(1.0), "ball and bull"),
         (false, Some(1.0), Some(1.0), "cone and bull"),

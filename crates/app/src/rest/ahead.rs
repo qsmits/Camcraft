@@ -114,7 +114,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         // mask and no path signature: it is a never-cutting operation here.
         let credit = match &tool {
             Some(t) => credit::of(t, &op.params),
-            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false }),
+            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
         let (cut, sig, moves) = if credit.is_none() {
@@ -153,12 +153,19 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tool
                 .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten()),
+                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+                .or(credit.and_then(|c| c.corner)),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
                 // review B1): the feed law credits its whole nose kerf.
-                .filter(|t| matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
+                // Only in a turning operation: an axial Drill or Bore cycle with a boring bar cuts to its
+                // programmed bottom (`credit::of`, #7452).
+                .filter(|t| match t.kind {
+                    crate::tools::ToolKind::Turning => true,
+                    crate::tools::ToolKind::Bore => crate::cutting_turn::css_op(&op.params),
+                    _ => false,
+                })
                 .map(|t| t.nose_radius)
                 .filter(|n| n.is_finite() && *n > 0.0),
             band: tool

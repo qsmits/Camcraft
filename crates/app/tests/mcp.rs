@@ -68,6 +68,9 @@ mod hole_pattern;
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
+// #7645: a pick on a counterbore wall, rim or step finds the stepped hole.
+#[path = "mcp/hole_pick_stepped.rs"]
+mod hole_pick_stepped;
 // #6131: group detected holes by diameter and type; one action makes one op per group.
 #[path = "mcp/hole_groups.rs"]
 mod hole_groups;

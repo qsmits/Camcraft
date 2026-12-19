@@ -108,6 +108,7 @@ const OPEN: &[(&str, &str)] = &[
     ("maxicam-s0609.mch", "no document of this model was found"),
     ("mikron-wf3-dcm-linuxcnc.mch", "the sources do not state which of the table and the ram is X and which is Y"),
     ("sainsmart-genmitsu-3030-prover-ultra.mch", "stated for a sibling model only"),
+    ("brother-hs70a.mch", "the HS-70A, HS-300 and HS-50A manuals do not state which member moves in X, Y, U and V (#7518)"),
     ("sodick-alc400g.mch", "no maker document states whether X and Y move the table or the column"),
     ("sodick-aq600l.mch", "no maker document states whether X and Y move the table or the column"),
     ("tormach-xstech-pro.mch", "the maker's parts diagram is of the xsTECH; none was found for the Pro"),

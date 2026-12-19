@@ -110,8 +110,10 @@ pub fn acquit_kerf_by_stock_top(
         }
         let own = |q: Point2| rest.surface_before(q, at);
         let in_stock = |q: Point2| rest.in_stock(q);
-        if !buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock) && !law_c(at, m) {
-            return true; // neither law (c4)'s word nor law (c)'s
+        if (!buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock) && !law_c(at, m))
+            || rest.failed_slice().is_some()
+        {
+            return true; // neither law (c4)'s word nor law (c)'s, or a slice failed
         }
         let capped = |q: Point2| own(q).min(solid_top(q));
         if buried(m, cx, &kerf, (chord_tol, kerf_step), &capped, &in_stock) {

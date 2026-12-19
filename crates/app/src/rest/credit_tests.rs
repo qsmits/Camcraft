@@ -52,7 +52,7 @@ fn each_kind_is_credited_what_it_surely_removed() {
     for k in nothing {
         assert_eq!(of(&tool(k), &p), None, "{k:?}");
     }
-    let full = Some(Credit { radius: 4.0, lift: 0.0, flat_bottom: false });
+    let full = Some(Credit { radius: 4.0, lift: 0.0, flat_bottom: false, corner: None });
     let whole = [
         K::EndMill, K::BallNose, K::BullNose, K::Taper, K::Drill, K::SpotDrill, K::Bore, K::Turning, K::Groove, K::Thread,
         K::Form, K::Waterjet, K::Laser, K::Counterbore, K::Reamer,
@@ -62,7 +62,7 @@ fn each_kind_is_credited_what_it_surely_removed() {
     }
     // A pilot of 3 x 8 mm: the body ends at the cutting face, 8 mm above the tip.
     let piloted = Tool { tip_diameter: 3.0, width: 8.0, ..tool(K::Counterbore) };
-    assert_eq!(of(&piloted, &p), Some(Credit { radius: 4.0, lift: 8.0, flat_bottom: true }));
+    assert_eq!(of(&piloted, &p), Some(Credit { radius: 4.0, lift: 8.0, flat_bottom: true, corner: None }));
     // A 90 degree lead from 6 to 8 mm is 1 mm long.
     let led = of(&Tool { tip_diameter: 6.0, tip_angle: 90.0, ..tool(K::Reamer) }, &p).expect("a reamer is credited");
     assert!(led.radius == 4.0 && (led.lift - 1.0).abs() < 1e-9 && led.flat_bottom, "{led:?}");

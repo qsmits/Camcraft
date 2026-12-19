@@ -77,6 +77,8 @@ mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
+mod op_graph;
+mod op_graph_snarl;
 mod kit_review_5268;
 mod kit_rows_surfaces;
 mod fixture_dialog_rows;

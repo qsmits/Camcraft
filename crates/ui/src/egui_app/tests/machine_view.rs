@@ -344,5 +344,16 @@ fn each_shipped_machine_is_drawn_on_the_floor_or_names_its_reason() {
         assert!(placed.iter().all(|p| p.kind != BodyKind::ToolEnvelope), "{name}: no tool envelope");
         drawn.push(*name);
     }
-    assert_eq!(drawn, ["VMC 3-axis", MILL], "the shipped 3-axis mills that state each size");
+    assert_eq!(
+        drawn,
+        [
+            "VMC 3-axis",
+            "Tormach PCNC 770",
+            "Tormach PCNC 770 (Series 3)",
+            "Tormach PCNC 1100 (Series I)",
+            "Tormach PCNC 1100 (Series II)",
+            MILL,
+        ],
+        "the shipped 3-axis mills that state each size"
+    );
 }

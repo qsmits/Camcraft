@@ -102,9 +102,11 @@ fn fine(dx: f64, dy: f64) -> CycleChoice {
 fn world_with(tool: Tool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = StockShape::Cylinder { diameter: 60.0, height: 10.0 };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     h.execute(&world, ImportModel::from_mesh("puck", puck()));
+    // #7547: the stock is the puck itself, so its bore is the hole ahead
+    // of the bar. A bar into a solid stock is refused by name.
+    let stock = StockShape::FromModel { source: "puck".into() };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add bar"));
     (world, h)
 }

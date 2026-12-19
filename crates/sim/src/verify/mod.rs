@@ -256,6 +256,8 @@ mod reach_points;
 mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod failed_slice_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
 mod disc_index;

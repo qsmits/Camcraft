@@ -163,6 +163,10 @@ mod save_guard_tests;
 pub mod vertex_pick;
 pub mod viewport;
 pub mod wcs_circle_pick;
+// #7665: the Z level follows the compass cell that placed the origin.
+pub(crate) mod wcs_anchor_z;
+#[cfg(test)]
+mod wcs_anchor_z_tests;
 
 #[cfg(test)]
 mod file_pick_tests;

@@ -368,3 +368,18 @@ fn each_z_level_option_writes_its_own_level() {
         assert_eq!(h.state().wcs_ui.anchor_z, level, "{label}");
     }
 }
+
+/// #7665: on the page, SW at Middle and then Z level Top moves the origin
+/// to the top at once, without a second click on SW.
+#[test]
+fn the_z_level_moves_an_origin_that_a_cell_placed() {
+    let mut h = page(with_stock());
+    h.pick_choice("Z level", "Middle");
+    h.get_by_label("SW").click();
+    h.run();
+    let mid = location(h.state(), "G54").pos;
+    h.pick_choice("Z level", "Top");
+    h.run();
+    let top = location(h.state(), "G54").pos;
+    assert!(top.z > mid.z && top.x == mid.x && top.y == mid.y, "{mid:?} -> {top:?}");
+}

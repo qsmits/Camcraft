@@ -41,8 +41,8 @@ mod pick_button;
 mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
-// #1696: the Report door - the window that fills GitHub's new-issue form
-// in, and the screenshot it puts on the clipboard.
+pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
+// #1696: the Report door - the new-issue form window and its screenshot.
 mod report;
 // #2744: the shared report names each path by its last component only.
 mod report_scrub;

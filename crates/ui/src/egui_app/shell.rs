@@ -53,6 +53,9 @@ pub(crate) enum Tab {
     /// #5503: the Issues card (revD slice 10), the bottom card under the
     /// view; folded, it is the Issues pill at the view's lower left.
     Issues,
+    /// #7534: the read-only Operation graph panel (View > Panels, listed
+    /// while the "DEBUG Operation graph" setting is on).
+    OperationGraph,
 }
 
 impl Tab {
@@ -66,6 +69,7 @@ impl Tab {
             Tab::Tools => "Tool library",
             Tab::DebugInfo => "Debug info",
             Tab::Issues => "Issues",
+            Tab::OperationGraph => super::operation_graph::ROW,
         }
     }
 }
@@ -303,6 +307,7 @@ impl PaneBody for ShellTabs<'_> {
             Tab::Machines => machines_pane::draw(ui, self.state),
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
+            Tab::OperationGraph => super::operation_graph::draw(ui, self.state),
             Tab::Issues => {
                 let _s = crate::frame_cost::span("ui/issues");
                 let pal = theme::current();

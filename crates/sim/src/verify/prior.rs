@@ -202,6 +202,7 @@ pub(super) fn acquit_reach_by_prior(
                     ahead.map_or(own, |t| own.min(t))
                 };
                 super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
+                    || rest.failed_slice().is_some()
             })
     });
 }

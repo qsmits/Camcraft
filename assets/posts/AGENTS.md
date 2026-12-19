@@ -180,13 +180,18 @@ write (the gate), so the released program never carries one.
 - **The machine is truth.** Read `machine.spindleMax` (refuse rpm above
   it by name), `machine.coolants` (the program's coolant word is the
   machine's own first-Flood `mCode`, or stay silent; M9 is the fixed
-  stop pair; a section's `PARAM Coolant` - `off`, `mist`,
+  stop pair, so no pump-off pair is written; a section's `PARAM Coolant`
+  - `off`, `mist`,
   `through-tool`, flood when unstated (#112) - picks the machine's
   entry of that family instead, refused by `message()` when the
   machine states no code for it; the ask resets to flood at section
   end; a flood ask on a machine whose list states only other kinds is
   refused the same way, and every coolant refusal names the section's
-  `OperationName` (#150); names compare case-blind, spaces and
+  `OperationName` (#150); a coolant code the control's manual gives
+  another function to is refused by name and posted nowhere, because a
+  saved project carries its own copy of the machine and keeps the old
+  words (#7292, `doosan-dnm.cps` coolantRefusal); names compare
+  case-blind, spaces and
   underscores read as hyphens; a section's `PARAM AfterOperation` -
   `optional-stop`, `stop`, `home` (#110) - is written after its
   spindle stop in the dialect's own words, a home the dialect cannot
@@ -531,6 +536,22 @@ decision record of the offset. Its goldens ride under `nc/sodick-ln2w/`
 pins are in `crates/post/tests/script_goldens/sodick_ln2w/pins.rs` and, for the offset,
 `crates/post/tests/script_goldens/sodick_ln2w/offset.rs` (test binary
 `script_goldens`, module `script_sodick_ln2w`).
+
+`brother-hs-wire.cps` (#7518, "Brother HS Wire EDM") is the sixth
+`WIRE_POSTS` entry, never the default; `brother-hs70a.mch` names it as its
+post. Its words are Brother's, from the HS-70A operation manual, the HS-50A
+maintenance manual's alarm list and the HS-300 user's guide: `%`, an `O`
+line, `G21` / `G20 G90`, `G92 X Y` at the first start point (the operator
+stands the wire there), an `M00` stop to thread and load the condition,
+`G40`, the cut with no `F`, an `M00` stop to cut the wire, `M02`. It reads
+no `edm.codes`. Each word that no manual confirms for the HS-70A is a
+declared option (`numberFormat`, `startPoint`, `unitWord`, `programNumber`,
+`conditionCall`, `lineEnding`). It refuses by name taper, 4-axis, a leaning
+move, a trip home, a block over 128 characters and a block with two M
+codes. It was not run on a control; `docs/decisions/7518-brother-hs-wire-post.md`
+lists the sources and `docs/user-guide/brother-hs70a-first-test.md` the
+first test and the open questions. Its goldens ride under
+`nc/brother-hs-wire/` (`crates/app/tests/brother_hs_wire_post.rs`).
 
 ## Adding a post to the app
 
