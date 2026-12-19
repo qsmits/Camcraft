@@ -110,7 +110,7 @@ pub use boss::recognize_bosses;
 pub use bottom_note::bottom_opening_note;
 pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
-pub use cycle::drill;
+pub use cycle::{drill, drill_in};
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
 pub use floor::{floor_state, FloorState};
 pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};

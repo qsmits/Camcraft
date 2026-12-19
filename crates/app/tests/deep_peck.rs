@@ -20,8 +20,10 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{CycleKind, DeepPeck, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
+use camcraft_app::machine::Machine;
+use camcraft_app::units::{self, Unit};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Triangle};
@@ -250,4 +252,65 @@ fn the_chain_of_a_small_drill_has_no_rapid_in_stock_and_the_cycle_check_stays_qu
         assert!(!rapid, "dia {d}: {:?}", tp.warnings);
         assert!(tp.path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && m.to.z < 12.0 - 1e-9), "the chain re-enters the hole at rapid");
     }
+}
+
+/// The by-name refusal of a generated operation, as the sentence the user reads.
+fn generate_refusal(world: &World, name: &str) -> String {
+    let op = model::operation_of(world, &model::find_by_name(world, name).expect("op")).expect("operation");
+    camcraft_app::operation::generate(world, &op, "").err().map(|e| e.to_string()).expect("the generator must refuse")
+}
+
+/// #740: every refusal of the group speaks the document's unit at the display rounding: no bare
+/// millimetres in an inch document, no float noise (0.1 + 0.2) in either.
+#[test]
+fn every_refusal_value_speaks_the_document_unit_without_float_noise() {
+    let (world, mut h) = fresh();
+    // The command door: a minimum peck above the peck depth (0.30000000000000004 against 0.3).
+    let noisy = |g: DeepPeck| drill(CycleChoice::Deep, 0.3, Some(g));
+    let door = DeepPeck { min_peck: 0.1 + 0.2, advance_stop: 0.05, ..group() };
+    let why = refusal(&world, noisy(door));
+    assert!(why.contains("the minimum peck 0.300 mm is more than the peck depth 0.300 mm"), "{why}");
+    assert!(!why.contains("0.30000000000000004"), "{why}");
+    let why = refusal(&world, drill(CycleChoice::Deep, 4.0, Some(DeepPeck { advance_stop: 6.0, ..group() })));
+    assert!(why.contains("the advance stop 6.000 mm must be above zero") && why.contains("smallest peck 4.000 mm"), "{why}");
+    // The generator's own door: a deepened start at the hole bottom (R 12, floor 2).
+    let start = DeepPeck { start_depth: 12.0, ..group() };
+    h.execute(&world, create(&world, "S", drill(CycleChoice::Deep, 4.0, Some(start))).expect("the door passes a stated bottom"));
+    let why = generate_refusal(&world, "S");
+    assert!(
+        why.contains("hole 1 at (0.000, 0.000): the deepened start 12.000 mm is not above the hole bottom 2.000 mm (R plane 12.000 mm)"),
+        "{why}"
+    );
+    // The same worlds in inches.
+    units::set(&world, Unit::Inches);
+    let why = generate_refusal(&world, "S");
+    assert!(
+        why.contains("hole 1 at (0.00000, 0.00000): the deepened start 0.47244 in is not above the hole bottom 0.07874 in (R plane 0.47244 in)"),
+        "{why}"
+    );
+    assert!(!why.contains(" mm"), "{why}");
+    let why = refusal(&world, noisy(door));
+    assert!(why.contains("the minimum peck 0.01181 in is more than the peck depth 0.01181 in"), "{why}");
+    let why = refusal(&world, drill(CycleChoice::Deep, 4.0, Some(DeepPeck { advance_stop: 6.0, ..group() })));
+    assert!(why.contains("the advance stop 0.23622 in") && why.contains("smallest peck 0.15748 in") && !why.contains(" mm"), "{why}");
+}
+
+fn lathe() -> Machine {
+    Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() }
+}
+
+/// #4095 review: a lathe's axial drill is no pecking chain (no lathe post is audited for it): the
+/// group is refused by name at the command door when the setup's machine is a lathe, and at
+/// generation when the machine was changed after the operation was made.
+#[test]
+fn a_lathe_axial_drill_with_the_group_is_refused_by_name() {
+    let (world, mut h) = fresh();
+    h.execute(&world, create(&world, "M", drill(CycleChoice::Deep, 4.0, Some(group()))).expect("a mill takes the group"));
+    h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(lathe())).expect("machine"));
+    let why = generate_refusal(&world, "M");
+    assert!(why.contains("deep-hole pecking is for the mill's Z holes") && why.contains("lathe"), "{why}");
+    let why = refusal(&world, drill(CycleChoice::Deep, 4.0, Some(group())));
+    assert!(why.contains("deep-hole pecking is for the mill's Z holes") && why.contains("lathe"), "{why}");
+    // The group off is still a Drill on a lathe: the door lets it by.
+    assert!(create(&world, "plain", drill(CycleChoice::Deep, 4.0, None)).is_ok());
 }

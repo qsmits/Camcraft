@@ -10,11 +10,18 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::tools::ToolKind;
+use crate::units::Unit;
 /// Machine a hole list: a contiguous cut group per hole (positioning
 /// rapids sit between the groups) plus one [`Cycle`] record each. The
 /// chain is chained and finite by construction; nonsense in,
 /// `GenError` out.
 pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
+    drill_in(p, Unit::Millimeters)
+}
+
+/// [`drill`] whose deep-hole pecking refusals speak the document's `unit`
+/// (#740; stored values and the error location stay millimetres).
+pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
     let d = p.tool.diameter;
     if !(d.is_finite() && d > 0.0) || !p.r_z.is_finite() || !p.clearance_z.is_finite() {
         return Err(GenError::Invalid("drill tool or heights not usable".into()));
@@ -42,7 +49,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
         if p.dwell > 0.0 {
             return Err(GenError::Invalid("deep-hole pecking cannot dwell at the bottom yet: set the dwell to 0".into()));
         }
-        if let Some(why) = dp.refusal(p.peck) {
+        if let Some(why) = dp.refusal_in(p.peck, unit) {
             return Err(GenError::Invalid(why));
         }
     }
@@ -181,7 +188,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
             CycleKind::Deep if p.deep.is_some() => {
                 if let Some(dp) = &p.deep {
                     let one = super::deep_peck::Hole1 { xy: h.xy, r_z: p.r_z, bottom, n: i + 1, mouth };
-                    peck = super::deep_peck::chain(&mut b, &one, p.peck, p.plunge_feed, dp)?;
+                    peck = super::deep_peck::chain(&mut b, &one, p.peck, p.plunge_feed, dp, unit)?;
                 }
             }
             CycleKind::Peck | CycleKind::Deep => {

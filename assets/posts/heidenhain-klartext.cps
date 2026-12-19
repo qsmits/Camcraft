@@ -236,6 +236,10 @@ function onParameter(name, value) {
     // post's BLK FORM reads StockZBottom, not these.
     case "StockShape": case "StockShapeBottom": case "StockShapeDiameter":
       return;
+    // #4095: the dump marks a section whose holes post as the plain-move chain of deep-hole pecking.
+    case "DeepPeckChain":
+      if (value === true) { section.DeepPeckChain = true; return; }
+      break;
     case "SectionMode":
       if (value === "3-axis") return;
       break;
@@ -650,12 +654,13 @@ function owedHop() {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
 }
-// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: a drill also feeds straight along its own axis with no cycle open (the chain of a deep-hole pecking hole).
+// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
   var kind = toolKindWord();
   if (kind !== "drill" && kind !== "tap") return;
   var p = properties;
-  if (kind === "tap" || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
+  var chain = section.DeepPeckChain === true && kind === "drill" && p.Z <= p.StartZ + CYCLE_TOL;
+  if (kind === "tap" || (!chain && !sameHole(p)) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
       Math.abs(p.StartY - p.Y) > CYCLE_TOL || what === "arc") {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }

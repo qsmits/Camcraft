@@ -3691,6 +3691,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     super::pick_kinds::PICK_TURRET
                 )));
             }
+            // #4095: the group's chain is the mill's; a lathe's axial drill is refused by name.
+            if let Some(why) = params.deep_peck_machine_refusal(machine_kind) {
+                return Err(GenError::Invalid(why));
+            }
             let ordered = params.holes_in_pick_order(holes).map_err(GenError::Invalid)?;
             let holes = ordered.as_slice();
             // No region feeds the generator - the hole list is the
@@ -3837,7 +3841,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 } else {
                     Vec::new()
                 };
-                drilling::drill(&drilling::CycleParams {
+                drilling::drill_in(&drilling::CycleParams {
                     material_top: &tops,
                     through_clear: run,
                     break_through_from: tip_from,
@@ -3852,7 +3856,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     plunge_feed: *plunge_feed,
                     tool: &tool,
                     holes, deep: *deep_peck,
-                })
+                }, unit)
                 .and_then(|mut t| {
                     // Issue #84: flute reach and holder from the stock;
                     // #89: a raw-stock refusal is re-read against what

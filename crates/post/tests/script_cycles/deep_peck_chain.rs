@@ -22,23 +22,24 @@ const HOP: f64 = 5.0;
 /// The depths of the chain below: the deepened start, then each peck, then the bottom.
 const DEPTHS: [f64; 5] = [-3.0, -8.0, -13.0, -18.0, -20.0];
 
-/// Posts that post no mill drilling at all (EDM, wire, plasma, waterjet, laser, lathes).
-const NO_MILL_DRILLING: [&str; 14] = [
+/// Posts that post no mill drilling at all (EDM, wire, plasma, waterjet, laser).
+const NO_MILL_DRILLING: [&str; 10] = [
     "agie-native",
     "brother-hs-wire",
-    "centroid-lathe",
-    "fanuc-lathe",
     "g-edm",
     "grbl-laser",
-    "haas-lathe",
     "sinker-iso",
     "sodick-ln2w",
     "sodick-wire",
-    "tormach-lathe",
     "tormach-plasma",
     "waterjet-iso",
     "wire-iso",
 ];
+
+/// The lathe posts. The group is refused on a lathe machine by name (command door and
+/// generator), so a chain should never reach them; the audit below still runs one through
+/// each, so that what they do with it is known and pinned.
+const LATHE_POSTS: [&str; 4] = ["centroid-lathe", "fanuc-lathe", "haas-lathe", "tormach-lathe"];
 
 /// The mill posts that refuse the chain by name. None: every one writes it.
 const REFUSE_THE_CHAIN: [&str; 0] = [];
@@ -50,8 +51,8 @@ fn read(rel: &str) -> String {
 }
 
 /// One hole of the chain of the group (start 3, peck 5, advance stop 1), as motion makes it.
-fn program() -> Toolpath {
-    let at = |z: f64| Point3::new(10.0, 10.0, z);
+fn program(xy: f64) -> Toolpath {
+    let at = |z: f64| Point3::new(xy, xy, z);
     let mut b = PathBuilder::new(at(HOP));
     b.push(MoveKind::Rapid, at(R), None);
     let fm = b.moves_len();
@@ -73,7 +74,7 @@ fn program() -> Toolpath {
     };
     b.push_cycle(Cycle {
         kind: CycleKind::Deep,
-        xy: Point2::new(10.0, 10.0),
+        xy: Point2::new(xy, xy),
         r_z: R,
         bottom_z: -20.0,
         entry_z: 0.0,
@@ -87,6 +88,11 @@ fn program() -> Toolpath {
 }
 
 fn stream() -> String {
+    stream_at(10.0)
+}
+
+/// The same hole over (`xy`, `xy`); a lathe's axial hole is on the spindle axis (0, 0).
+fn stream_at(xy: f64) -> String {
     let d = Dump {
         op_name: "Deep",
         tool_number: 4,
@@ -102,16 +108,17 @@ fn stream() -> String {
         stock_bottom_z: Some(-30.0),
         ..Dump::default()
     };
-    cnc::serialize(&dump(&program(), &d))
+    cnc::serialize(&dump(&program(xy), &d))
 }
 
-/// The 3-axis mill; the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
+/// The 3-axis mill (the lathe file for a lathe post); the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
 fn mill(stem: &str) -> serde_json::Value {
     if stem.starts_with("heidenhain") {
         let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
         return camcraft_post::post::machine::mirror(&parsed);
     }
-    serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json")
+    let file = if LATHE_POSTS.contains(&stem) { "lathe.mch" } else { "3axis-vmc.mch" };
+    serde_json::from_str(&read(&format!("assets/machines/{file}"))).expect("machine json")
 }
 
 fn posts() -> Vec<String> {
@@ -165,7 +172,7 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
     assert!(!text.contains("CYCLE"), "the dump hands no cycle record to a post for this hole:\n{text}");
     let mut refused: Vec<String> = Vec::new();
     for stem in posts() {
-        if NO_MILL_DRILLING.contains(&stem.as_str()) {
+        if NO_MILL_DRILLING.contains(&stem.as_str()) || LATHE_POSTS.contains(&stem.as_str()) {
             continue;
         }
         let cps = read(&format!("assets/posts/{stem}.cps"));
@@ -203,4 +210,29 @@ fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
         let blocks = out.program.lines().filter(linear).filter(|l| l.contains("Z-")).count();
         assert!(blocks >= DEPTHS.len(), "{stem}: {blocks} cutting blocks:\n{}", out.program);
     }
+}
+
+/// The lathe posts are audited too (#4095 review): each one either writes the chain's depths
+/// with no canned-cycle word, or refuses by name. Which of the two is pinned.
+/// (The hole stands on the spindle axis, where a lathe's axial hole is.)
+#[test]
+fn every_lathe_post_is_audited_for_the_chain() {
+    let text = stream_at(0.0);
+    let mut seen: Vec<String> = Vec::new();
+    for stem in LATHE_POSTS {
+        let cps = read(&format!("assets/posts/{stem}.cps"));
+        match engine::run(&cps, &mill(stem), &text) {
+            Err(e) => seen.push(format!("{stem}: refuses: {e}")),
+            Ok(o) if !o.warnings.is_empty() => seen.push(format!("{stem}: warns: {:?}", o.warnings)),
+            Ok(o) => {
+                assert!(cycle_words(&o.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&o.program), o.program);
+                let zs = z_words(&o.program);
+                let all = DEPTHS.iter().all(|want| zs.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3));
+                seen.push(format!("{stem}: {}", if all { "writes the chain" } else { "writes some other motion" }));
+            }
+        }
+    }
+    // On the spindle axis each lathe post writes the chain; a hole off the axis is the posts' own milling refusal.
+    let want: Vec<String> = LATHE_POSTS.iter().map(|s| format!("{s}: writes the chain")).collect();
+    assert_eq!(seen, want);
 }

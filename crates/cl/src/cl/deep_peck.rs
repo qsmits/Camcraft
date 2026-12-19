@@ -7,6 +7,8 @@
 //! pp. 346-348) and the TNC 640 cycles manual 1303406-22 (pp. 95-101), read
 //! for behaviour only. No vendor text and no vendor code is copied.
 
+use crate::geometry::units::{self, Unit};
+
 /// The optional group, in millimetres, as the operation states it. Every
 /// value is a length except `preposition_feed` (mm/min). A hole's chain is
 /// made from these by `camcraft_motion::drilling`; the record travels with
@@ -53,8 +55,18 @@ impl DeepPeck {
     /// The by-name refusal of values that no chain can be made from, or
     /// `None` when the group is usable with a peck of `peck` mm. One law for
     /// the command door (validate early) and the generator's own door.
+    /// Millimetres; [`Self::refusal_in`] speaks the document's unit.
     #[must_use]
     pub fn refusal(&self, peck: f64) -> Option<String> {
+        self.refusal_in(peck, Unit::Millimeters)
+    }
+
+    /// [`Self::refusal`] with each value spelled in the document's `unit`
+    /// at the display rounding (#740: stored values stay millimetres, the
+    /// sentence is the edge).
+    #[must_use]
+    pub fn refusal_in(&self, peck: f64, unit: Unit) -> Option<String> {
+        let l = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
         if !self.is_finite() || !peck.is_finite() {
             return Some("deep-hole pecking: every value must be a finite number".into());
         }
@@ -69,7 +81,7 @@ impl DeepPeck {
             ("deepened start", self.start_depth),
         ];
         if let Some((name, v)) = lengths.iter().find(|(_, v)| *v < 0.0) {
-            return Some(format!("deep-hole pecking: the {name} {v} must be zero or more"));
+            return Some(format!("deep-hole pecking: the {name} {} must be zero or more", l(*v)));
         }
         if self.preposition_feed.is_some_and(|f| f <= 0.0) {
             return Some("deep-hole pecking: the pre-positioning feed must be above zero (leave it empty for the plunge feed)".into());
@@ -78,7 +90,11 @@ impl DeepPeck {
             return Some("deep-hole pecking: a decrement per peck needs a minimum peck above zero".into());
         }
         if self.min_peck > peck {
-            return Some(format!("deep-hole pecking: the minimum peck {} is more than the peck depth {peck}", self.min_peck));
+            return Some(format!(
+                "deep-hole pecking: the minimum peck {} is more than the peck depth {}",
+                l(self.min_peck),
+                l(peck)
+            ));
         }
         if self.chip_break_depth > 0.0 {
             if !(self.chip_break_retract > 0.0 && self.chip_break_retract < self.chip_break_depth) {
@@ -88,16 +104,18 @@ impl DeepPeck {
             }
             if self.chip_break_depth >= peck {
                 return Some(format!(
-                    "deep-hole pecking: the chip-break depth {} must be less than the peck depth {peck}",
-                    self.chip_break_depth
+                    "deep-hole pecking: the chip-break depth {} must be less than the peck depth {}",
+                    l(self.chip_break_depth),
+                    l(peck)
                 ));
             }
         }
         let smallest = if self.min_peck > 0.0 { peck.min(self.min_peck) } else { peck };
         if !(self.advance_stop > 0.0 && self.advance_stop < smallest) {
             return Some(format!(
-                "deep-hole pecking: the advance stop {} must be above zero (zero would rapid onto the cut face) and less than the smallest peck {smallest}",
-                self.advance_stop
+                "deep-hole pecking: the advance stop {} must be above zero (zero would rapid onto the cut face) and less than the smallest peck {}",
+                l(self.advance_stop),
+                l(smallest)
             ));
         }
         None

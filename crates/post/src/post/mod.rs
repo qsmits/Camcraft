@@ -332,6 +332,10 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         out.push(Record::Param { name: "StartY".into(), value: json!(p.y) });
         out.push(Record::Param { name: "StartZ".into(), value: json!(p.z) });
     }
+    // #4095: a section whose holes post as the plain-move chain of deep-hole pecking says so (a post may then allow its drill an axial feed outside a cycle).
+    if t.cycles.iter().any(|c| c.deep.is_some()) {
+        out.push(Record::Param { name: "DeepPeckChain".into(), value: json!(true) });
+    }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
     comment_params(d, &mut out);

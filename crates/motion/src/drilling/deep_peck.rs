@@ -35,6 +35,7 @@ use crate::cl::{DeepPeck, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
+use crate::units::{self, Unit};
 
 /// More plunging depths or moves than this is not a plan.
 const MAX_DEPTHS: usize = 4096;
@@ -60,9 +61,14 @@ pub(super) fn chain(
     entered_peck: f64,
     plunge_feed: f64,
     dp: &DeepPeck,
+    unit: Unit,
 ) -> Result<f64, GenError> {
-    let fail = |why: String| GenError::invalid_at(format!("hole {} at ({}, {}): {why}", h.n, h.xy.x, h.xy.y), h.mouth);
-    if let Some(why) = dp.refusal(entered_peck) {
+    // #740: the sentence speaks the document's unit; the location stays mm.
+    let l = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
+    let fail = |why: String| {
+        GenError::invalid_at(format!("hole {} at ({}, {}): {why}", h.n, units::len(h.xy.x, unit, 3), units::len(h.xy.y, unit, 3)), h.mouth)
+    };
+    if let Some(why) = dp.refusal_in(entered_peck, unit) {
         return Err(GenError::invalid_at(why, h.mouth));
     }
     let p0 = entered_peck;
@@ -72,7 +78,9 @@ pub(super) fn chain(
     if z_start - h.bottom <= EPS {
         return Err(fail(format!(
             "the deepened start {} is not above the hole bottom {} (R plane {})",
-            dp.start_depth, h.bottom, h.r_z
+            l(dp.start_depth),
+            l(h.bottom),
+            l(h.r_z)
         )));
     }
     if dp.start_depth > 0.0 {
