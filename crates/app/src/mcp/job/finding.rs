@@ -26,6 +26,7 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::Envelope { at, .. } => ("envelope", *at),
         Warning::RestUnjudged { at, .. } => ("rest_unjudged", *at),
         Warning::EnvelopeUnjudged { at, .. } => ("envelope_unjudged", *at),
+        Warning::SectionUnjudged { at, .. } => ("section_unjudged", *at),
         Warning::RestUnformed { at, .. } => ("rest_unformed", *at),
         Warning::Scallop { at, .. } => ("scallop", *at),
         Warning::ProbeSearch { at, .. } => ("probe_search", *at),

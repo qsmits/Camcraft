@@ -60,8 +60,7 @@ control-specific post. The `ooznest-workbee-1000x1500.mch` file describes
 an Estlcam machine, but CamCraft supplies no Estlcam post. A machine file
 alone does not establish that a compatible post exists.
 
-A post is a `.cps` script, so you can load your own with
-**Load post (.cps)**.
+A post is a `.cps` script, so you can load your own with **Load post (.cps)**.
 
 **Agie Wire EDM job:** choose **One program** and write to a new job
 directory. The job includes nominal ISO geometry, a resource manifest and
@@ -70,8 +69,7 @@ a setup script with zero erosion steps. See
 for supported cuts, separation settings and the checks to make on the
 control.
 
-To write or debug a script, see the
-[Post-processor API](@/guide/reference/post-processors.md).
+To write or debug a script, see the [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
 project with the project's name and the `.nc` extension. It is a window
@@ -79,6 +77,8 @@ with a title bar, a close button and a footer with **Post…**, **Cancel**
 and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
+
+The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see

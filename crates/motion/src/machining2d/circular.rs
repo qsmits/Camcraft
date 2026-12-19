@@ -198,9 +198,9 @@ pub(crate) fn ring_chords(rho: f64, tol: f64) -> usize {
 /// (trace's closure law - an unclosed ring would leave its own width
 /// uncut at the seam). The polygon is what the descents (the ramp
 /// along the first cut, the links) walk; the cut itself rides
-/// [`ring_walk`]'s true arcs.
-fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize) -> Vec<Point2> {
-    let n = ring_chords(rho, ARC_FIT_TOL);
+/// [`ring_walk`]'s true arcs; `tol` is the chord budget (#3756).
+pub(super) fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize, tol: f64) -> Vec<Point2> {
+    let n = ring_chords(rho, tol);
     let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
     for k in phase..phase.saturating_add(n) {
         let j = k % n;
@@ -231,7 +231,7 @@ fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize) -> Vec<Point2>
 /// A ring whose half-turn chord (its diameter) is under
 /// [`MIN_ARC_CHORD`] walks its polygon instead: a post could round the
 /// arc's ends together and a control would cut a full circle.
-fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
+pub(super) fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
     let n = ring.len().saturating_sub(1);
     let wide = ring.first().is_some_and(|p| 2.0 * (p.x - center.x).hypot(p.y - center.y) >= MIN_ARC_CHORD);
     match (ring.get(n / 2), ring.last()) {
@@ -341,12 +341,12 @@ pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenErr
         }
         let phase = match (&cert, helix) {
             (Some(room), true) => {
-                let at = |i: usize| ring_loop(p.center, rho, p.climb, i).first().copied().unwrap_or(p.center);
+                let at = |i: usize| ring_loop(p.center, rho, p.climb, i, ARC_FIT_TOL).first().copied().unwrap_or(p.center);
                 ring_phase(ring_chords(rho, ARC_FIT_TOL), at, room, p.helix_radius, &flown)
             }
             _ => 0,
         };
-        let ring = ring_loop(p.center, rho, p.climb, phase);
+        let ring = ring_loop(p.center, rho, p.climb, phase, ARC_FIT_TOL);
         let runs = vec![ring_walk(p.center, &ring, p.climb)];
         let pass = vec![ring];
         if forced {
@@ -387,7 +387,7 @@ fn finish(mut b: PathBuilder, clearance_z: f64) -> Result<Toolpath, GenError> {
 
 /// Inscribed polygon for entry room. Every possible ring phase is a
 /// vertex of its own band's polygon.
-fn disk(center: Point2, radius: f64) -> Option<Region> {
+pub(super) fn disk(center: Point2, radius: f64) -> Option<Region> {
     let mut pts = Vec::with_capacity(RING_MAX_CHORDS + 1);
     for k in 0..RING_MAX_CHORDS {
         let t = 2.0 * PI * k as f64 / RING_MAX_CHORDS as f64;

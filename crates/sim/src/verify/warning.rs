@@ -162,6 +162,11 @@ pub enum Warning {
     /// measured, so it never reads as one; reported at the first cutting
     /// move, which locates nothing. Holds the post.
     EnvelopeUnjudged { at: usize, why: EnvelopeUnjudgedWhy },
+    /// #7677: a model section at cut plane `z_mm` failed to slice when
+    /// move `at` asked for it (for example an open or unreadable mesh).
+    /// Laws that rely on the section stand down for the path rather than
+    /// reading a failed plane as empty or as air. Holds the post.
+    SectionUnjudged { at: usize, z_mm: f64 },
     /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
     /// cannot form the model - a corner tighter than the cutter (#1531):
     /// posed to touch the point, the cutter would enter the model. Measured

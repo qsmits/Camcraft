@@ -8,7 +8,7 @@
 //! `mcp/hole_pattern_tools.rs`); hole centres from a profile's circles by
 //! plain placement transforms; no vendor material consulted.
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 pub use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 use flecs_ecs::prelude::World;
 use serde_json::{Map, Value, json};

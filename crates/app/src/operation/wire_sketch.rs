@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use flecs_ecs::prelude::World;
 
 use camcraft_geometry::wire_round_profile::WireProfile;

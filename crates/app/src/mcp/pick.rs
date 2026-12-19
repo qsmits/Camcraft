@@ -197,8 +197,13 @@ pub(super) fn picks_view(w: &World, items: &[GeoSel]) -> Vec<Value> {
 }
 
 /// The feature-kind door: refusals the generation walks make by name,
-/// said at the pick instead, before anything lands in the History.
+/// said at the pick instead, before anything lands in the History. The
+/// command's own rule ([`operation::feature_kind_refusal`], #7627) is said
+/// here first, without the command's prefix.
 pub(super) fn kind_door(w: &World, label: &str, params: &OpParams, items: &[GeoSel]) -> Result<(), String> {
+    if let Some(why) = operation::feature_kind_refusal(w, params, items) {
+        return Err(why);
+    }
     let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
     if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
         // Their picks ARE the path: curves only (selection's

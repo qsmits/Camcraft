@@ -47,6 +47,9 @@ image = { workspace = true }
 # viewport.rs and the renderer agree on types without a second dep line.
 egui = { workspace = true }
 egui-wgpu = { workspace = true }
+# #7534: the Operation graph pane draws its stages in an egui-snarl node
+# editor (MIT OR Apache-2.0). Only this crate uses it.
+egui-snarl = { workspace = true }
 # Theme files (M6.1 B): the camcraft-theme/1 reader walks serde_json
 # Values directly - every refusal names the key it tripped on, which a
 # derived deserializer's error soup cannot promise.

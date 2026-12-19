@@ -77,3 +77,24 @@ fn status(st: &crate::state::State) -> OpStatus {
     let e = camcraft_app::model::find_by_name(&st.world, "Contour1").expect("seed operation");
     camcraft_app::operation::status_of(&st.world, &e)
 }
+
+#[test]
+fn the_op_graph_row_is_off_by_default_cancel_restores_it_and_ok_keeps_it() {
+    use crate::egui_app::settings_planner::DEBUG_OP_GRAPH;
+    let dir = temp_dir("op-graph-row");
+    let file = dir.join(prefs::FILE_NAME);
+    let mut h = open_on(&dir, Section::Tools);
+    let node = super::row_check(&h, DEBUG_OP_GRAPH);
+    assert_eq!(node.accesskit_node().role(), Role::CheckBox);
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False), "off by default");
+    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().state.debug_op_graph);
+    super::press(&mut h, settings::CANCEL);
+    assert!(!h.state().state.debug_op_graph, "Cancel puts it back");
+    let mut h = open_on(&dir, Section::Tools);
+    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
+    h.run_steps(3);
+    super::press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.debug_op_graph, "OK keeps it in prefs.json");
+}

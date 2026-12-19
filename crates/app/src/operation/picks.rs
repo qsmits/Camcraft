@@ -2,6 +2,9 @@
 
 use super::*;
 
+mod kind_door;
+pub use kind_door::feature_kind_refusal;
+
 /// Which stitched ring (0-based, the stitcher's own order) each pick took
 /// part in: one entry per item, `None` for picks that closed nothing or
 /// were themselves closed chains. The chips' `· → ring k` note reads
