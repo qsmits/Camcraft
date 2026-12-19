@@ -19,6 +19,6 @@ pub(super) fn follow(base: &mut SettingValues, seen: &SettingValues, now: &Setti
         theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
         animate_views, view_anim_speed,
         import_tool_holders, ai_offline_only, check_for_updates, regenerate_linked, debug_v2_paths, viewport_toolbar,
-        cadmpeg
+        mouse_mapping, cadmpeg
     );
 }
