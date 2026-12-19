@@ -220,23 +220,27 @@ fn the_hold_key_is_taken_with_its_copy() {
 }
 
 /// An answer for a document that moved on while the worker ran is dropped.
+/// The edit comes with no frame in between, so the worker's answer lands on
+/// the changed document (a frame would drop the hold before).
 #[test]
 fn a_hold_for_an_older_key_is_dropped() {
     let mut h = postable();
     let release = gate(&mut h);
     open(&mut h);
     until_running(&mut h);
-    background(&mut h, LONG);
     edit(&mut h);
     drop(release);
     for _ in 0..3000 {
-        h.run_steps(1);
+        h.state_mut().state.advance_hold();
         if !h.state().state.post_jobs.hold.running() {
             break;
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+    assert!(!h.state().state.post_jobs.hold.running(), "the answer arrived");
     assert!(h.state().state.post_jobs.hold.reading().is_none(), "the old answer is not kept");
+    background(&mut h, LONG);
+    h.run_steps(2);
     assert_eq!(line(&h), "Verification: checking");
 }
 
