@@ -389,13 +389,14 @@ fn layout_window_settings() {
     };
     let tabs: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_stack_in(&h, window(&h), title, &tabs);
-    let pages: [(Section, &[&str]); 8] = [
+    let pages: [(Section, &[&str]); 9] = [
         (Section::Appearance, &["Colour theme", "Colour vision", "UI scale", settings::RESET]),
         (Section::Graphics, &["Line width", "Anti-aliasing", "Show origin names", settings::RESET]),
         (Section::Device, &["Adapter", "Backend", "Sample counts", settings::OK]),
         (Section::Tools, &["Import tool holders", settings::RESET]),
         (Section::Ai, &["Offline only", settings::RESET]),
         (Section::Toolbar, &["On the toolbar", "Add a button", settings::RESET]),
+        (Section::Navigation, &["Mouse mapping", settings::RESET]),
         (Section::Updates, &["Check for updates", settings::APPLY]),
         (Section::About, &["Source commit", crate::build_info::SOURCE_SHA]),
     ];

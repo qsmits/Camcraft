@@ -114,7 +114,7 @@ impl History {
             }
             let tool = match (op.cone, op.corner) {
                 (Some(cot), _) => SdfTool::Taper { r: op.radius, cot },
-                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank },
+                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank: flank.max(corner) },
                 (None, None) if op.ball => SdfTool::Shanked { r: op.radius, shank: flank },
                 _ => SdfTool::Flat { r: op.radius, flank },
             };

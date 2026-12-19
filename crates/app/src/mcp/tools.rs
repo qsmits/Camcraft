@@ -342,6 +342,10 @@ fn s_edit_op() -> Value {
     // #3329: the region kinds, whose start is the descent place of each level.
     let region: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Region).map(|k| k.label).collect();
     let params = format!("{params} Region picks, taken by {}: each level's first pass starts at its point nearest the start pick (a ring is re-seated there) and the descent rides the entry rule; the last pass ends at its point nearest the exit pick; the X and Y are read. 3D Pocket: a zigzag row chain starts at its nearer end; refused under Adaptive and with Rest roughing. 2D Offset: the first ring is the one that Pass starts at gives; a pick farther than 1.5 tool diameters from its ring or from the entry is refused; refused on a tilt.", region.join(", "));
+    // #3327: the 2D Adaptive takes a start point only.
+    let params = format!(
+        "{params} 2D Adaptive: picks.start places the entry of the first pass - the helix or the dive, on the Spiral method with the Helix or Plunge entry and Pass starts at Auto - at that model X and Y; a point outside the area the tool centre can reach (or inside a Do not touch keep-out), a helix that does not fit about it, or a plan that cannot grow from it is refused by name, never moved; an exit point is refused (next slice of #3327)."
+    );
     let params = format!(
         "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top. spindle_rpm (positive number, or null to clear) overrides the tool's spindle speed for this operation."
     );

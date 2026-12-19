@@ -5,7 +5,7 @@
 //! 400-line limit (#318); twist drill point geometry from machine-tool
 //! handbooks. No vendor implementation inspected.
 
-use super::ahead::ahead_of;
+use super::{ahead::ahead_of, credit};
 use crate::cl::Move;
 use flecs_ecs::prelude::World;
 
@@ -13,9 +13,10 @@ use flecs_ecs::prelude::World;
 /// pre-drilled entry credit it (#103, #3902): its cut moves, the drill's
 /// radius and the cot of its point's half-angle. A drill that states no
 /// point (tip angle 0) is read as the standard 118-degree point: an
-/// unstated point must not credit full radius down to the tip (review
-/// S3). A 180-degree flat-bottom drill (#3902) explicitly states a flat
-/// point and credits the full radius down to its tip (`cone: None`).
+/// unstated point must not credit full radius down to the tip (review S3).
+/// With explicit flat credit, `cone` is `None`. The full radius ends at
+/// the bottom of the credited moves: the tip for a 180-degree drill, the
+/// raised face for a piloted counterbore or a reamer with a lead.
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -56,10 +57,17 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
-        .map(|a| DrillAhead {
-            radius: a.radius,
-            cone: if a.flat_drill { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
-            moves: a.moves,
+        .map(|a| {
+            // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim.
+            let oversize = a.corner.filter(|&c| c > a.radius);
+            DrillAhead {
+                radius: a.radius,
+                cone: if a.flat_bottom || oversize.is_some() { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
+                moves: match oversize {
+                    Some(c) => credit::raised(&a.moves, c).into_owned(),
+                    None => a.moves,
+                },
+            }
         })
         .collect()
 }

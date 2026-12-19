@@ -42,7 +42,7 @@
 //!   minimum: the column is never lowered past where the tool went.
 
 use super::dexel::Dexel;
-use super::dexel_bull::golden;
+use super::dexel_bull::{corner_floor, golden};
 
 use crate::cl::{ArcMove, Move};
 use crate::geometry::Point3;
@@ -63,7 +63,7 @@ pub(super) enum Atom {
     Ball,
     /// The chamfer cone: `cot` of its half-angle from the axis.
     Cone(f64),
-    /// The bull nose: its corner radius `c`, `0 < c <= r`.
+    /// A rounded cutter with corner radius `c`.
     Bull(f64),
 }
 
@@ -75,10 +75,7 @@ impl Atom {
             Atom::Flat => 0.0,
             Atom::Ball => r - (r * r - d * d).max(0.0).sqrt(),
             Atom::Cone(cot) => cot * d,
-            Atom::Bull(c) => {
-                let e = (d - (r - c)).max(0.0);
-                c - (c * c - e * e).max(0.0).sqrt()
-            }
+            Atom::Bull(c) => corner_floor(0.0, d, r, c),
         }
     }
 
@@ -104,7 +101,7 @@ impl Atom {
             Atom::Bull(c) => {
                 let flat = r - c;
                 let s = (flat * flat - (rad - rho).powi(2)) / (4.0 * rad * rho);
-                let edge = (s > 0.0 && s < 1.0 && s.is_finite()).then(|| 2.0 * s.sqrt().asin());
+                let edge = (flat > 0.0 && s > 0.0 && s < 1.0).then(|| 2.0 * s.sqrt().asin());
                 [dist_bend, edge]
             }
         }
