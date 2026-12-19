@@ -33,7 +33,21 @@ fn assert_bore_batch(cutting: bool) {
     let world = blank();
     add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 1.0)]);
     let bore = if cutting { vec![pass(1.0, 2.0)] } else { Vec::new() };
-    add_op(&world, 1, ToolKind::Bore, TOOL_RADIUS, bore);
+    // A boring bar rides its nose centre only in a turning operation (#7452): an axial cycle has no nose.
+    // A facing is the one turning pass that the column grid reads.
+    let e = add_op(&world, 1, ToolKind::Bore, TOOL_RADIUS, bore);
+    let mut op = crate::model::operation_of(&world, &e).expect("the bore operation");
+    op.params = crate::operation::OpParams::Facing {
+        tolerance: 0.05,
+        clearance_z: crate::operation::Height::fixed(5.0),
+        top_z: crate::operation::Height::fixed(3.0),
+        bottom_z: crate::operation::Height::fixed(0.0),
+        stepdown: 0.5,
+        feed: 120.0,
+        plunge_feed: 80.0,
+        picks: Default::default(),
+    };
+    e.entity_view(&world).set(op);
     add_op(&world, 2, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 1.5)]);
     add_op(&world, 3, ToolKind::EndMill, TOOL_RADIUS, vec![]);
     let name = op_name(3);

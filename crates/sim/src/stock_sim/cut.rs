@@ -9,10 +9,8 @@ use crate::geometry::Triangle;
 /// that cut them. `ball` picks the exact sphere atom for a ball nose
 /// and leaves the flat-disc atom for everything whose final hole or
 /// groove IS its cylinder (end mills, drills, taps). `corner` picks
-/// the exact bull-nose atom (M13.1): the corner radius of a
-/// torus-cornered end mill, `0 < corner <= radius`. Before it the
-/// bull nose swept the flat disc, over-reporting removal beside every
-/// fillet wall; now the corner leaves what the real tool leaves.
+/// the rounded atom for a bull nose (M13.1) or an axial boring bar (#7452).
+/// The corner radius is positive and can extend the arc past the axis.
 /// `cone` picks the exact cone atom for a chamfer mill (M2.4 B): the
 /// cotangent of the cone's half-angle from the axis, moves read as the
 /// path of the virtual sharp on the axis. `ball`, `cone` and `corner`
@@ -24,6 +22,7 @@ pub struct SimOp<'a> {
     pub radius: f64,
     pub ball: bool,
     pub cone: Option<f64>,
+    /// Radius of the arc tangent to the wall and the programmed bottom. The arc can extend past the axis.
     pub corner: Option<f64>,
 }
 
@@ -251,10 +250,9 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
                     "op {i} asks for a bull-nose corner on a ball or a cone - no tool is both"
                 )));
             }
-            if !(c.is_finite() && c > 0.0 && c <= op.radius) {
+            if !(c.is_finite() && c > 0.0) {
                 return Err(StockError::Invalid(format!(
-                    "op {i} bull-nose corner radius {c} is not finite-positive within the tool radius {}",
-                    op.radius
+                    "op {i} rounded corner radius {c} is not finite-positive"
                 )));
             }
         }
