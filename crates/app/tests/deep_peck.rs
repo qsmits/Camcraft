@@ -340,14 +340,15 @@ fn picomax() -> (World, History) {
 #[test]
 fn the_picomax_posts_cycle_205_and_the_program_reads_back_and_matches_its_plan() {
     let cases = [
-        ("plain", group(), true),
-        ("deepened start", DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() }, true),
-        ("decrement", DeepPeck { decrement: 1.0, min_peck: 1.5, ..group() }, true),
-        ("chip breaking", DeepPeck { chip_break_depth: 1.5, chip_break_retract: 0.5, ..group() }, false),
+        ("plain", 3.0, group(), true),
+        ("one plunging depth", 12.0, group(), true),
+        ("deepened start", 3.0, DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() }, true),
+        ("decrement", 3.0, DeepPeck { decrement: 1.0, min_peck: 1.5, ..group() }, true),
+        ("chip breaking", 3.0, DeepPeck { chip_break_depth: 1.5, chip_break_retract: 0.5, ..group() }, false),
     ];
-    for (name, deep, cycle) in cases {
+    for (name, peck, deep, cycle) in cases {
         let (world, mut h) = picomax();
-        made(&world, &mut h, "D", drill(CycleChoice::Deep, 3.0, Some(deep)));
+        made(&world, &mut h, "D", drill(CycleChoice::Deep, peck, Some(deep)));
         let posted = camcraft_app::posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(posted.program.contains("CYCL DEF 205 UNIVERSAL PECKING"), cycle, "{name}:\n{}", posted.program);
         let problems = readback::post_and_read(&world).expect("plans and reads").expect("posts");
