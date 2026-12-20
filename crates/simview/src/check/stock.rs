@@ -20,7 +20,7 @@ use super::args::ToolSpec;
 use super::frames::{shifted, span};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
-use super::report::Report;
+use super::report::{Frame, Position, Report};
 
 const CHECK: &str = "stock";
 const HOLDER: &str = "holder law";
@@ -189,6 +189,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             continue;
         }
         let frame = s.index_a.map(|a| format!(" (part frame, A{a})")).unwrap_or_default();
+        let in_frame = s.index_a.map_or(Frame::Stock, |a| Frame::Part { a });
         let tool = match s.tool.map(|n| (n, tools.get(&n))) {
             Some((_, Some(t))) => *t,
             Some((n, None)) => {
@@ -237,11 +238,13 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             }
             if let Some(p) = hit.rapid {
                 found += 1;
-                report.fail(CHECK, &format!("line {line}: the rapid runs T{t_no} through material at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z));
+                let what = format!("line {line}: the rapid runs T{t_no} through material at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z);
+                report.fail_at(CHECK, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
             }
             if let Some((name, p)) = hit.band {
                 holder_found += 1;
-                report.fail(HOLDER, &format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip){frame}", p.x, p.y, p.z));
+                let what = format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip){frame}", p.x, p.y, p.z);
+                report.fail_at(HOLDER, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
             }
             if hit.exhausted {
                 let why = format!("line {line}: the disc probe exceeds its work limit; this and later moves are not judged");

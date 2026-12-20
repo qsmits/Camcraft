@@ -44,7 +44,7 @@ pub(crate) const BOTH: &str = "lead/lag and shift both set: generate refuses thi
 pub(super) fn shift_row(ui: &mut Ui, u: Unit, shift: &mut f64, lead: f64, lag: f64) {
     let lock = lean_lock(lead, lag, *shift);
     ui.add_enabled_ui(!lock.shift_off, |ui| prop_row(ui, "Lateral shift", |ui| num(ui, u, shift)));
-    hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X); the contact lands on the side of the ball. Needs a stated axis; the heights stay the radial component. Leans the tool about the rotary, so it is the way to lean on a one-rotary (4-axis) machine");
+    hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X); the contact lands on the side of the ball. Needs a stated axis; the heights stay the radial component. It leans the tool about the rotary, as a lead does: the lead holds the angle, the shift the offset");
     if lock.shift_off {
         consequence(ui, SHIFT_OFF);
     }
@@ -55,9 +55,9 @@ pub(super) fn lean_rows(ui: &mut Ui, lead: &mut f64, lag: &mut f64, max_tilt: &m
     let lock = lean_lock(*lead, *lag, shift);
     ui.add_enabled_ui(!lock.lean_off, |ui| {
         prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead, "°"));
-        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) machine it is a turn about the rotary on a pass round the part; a helical pass leans it off that turn, and the post refuses those moves");
+        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) table the lead turns the tool about the rotary only, to the side the pass turns; a pass that runs along the axis, or turns both ways, is refused. On a mill-turn's spindle C the C stamp holds the tool on its radial station: generate refuses a lead there");
         prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag, "°"));
-        hint(ui, "a tool angle: lean across the feed (side tilt), off the radial - clears the wall the tool has just cut. It tilts toward the rotary axis, so a one-rotary (4-axis) machine cannot reach it: generate refuses it by name there");
+        hint(ui, "a tool angle: lean across the feed (side tilt), off the radial - clears the wall the tool has just cut. It tilts toward the rotary axis, so a one-rotary machine (a 4-axis table, or a mill-turn's C) cannot reach it: generate refuses it by name there");
     });
     if lock.lean_off {
         consequence(ui, LEAN_OFF);

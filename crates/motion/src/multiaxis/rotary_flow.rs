@@ -126,15 +126,14 @@ pub struct RotaryFlowParams<'a> {
     /// even on a full band. The default is [`RotaryLinkStyle::Lift`],
     /// today's program.
     pub link_style: RotaryLinkStyle,
-    /// The lateral tool shift (#6037), mm: the ball centre stands this
-    /// far along `axis x radial` beside the part axis, the tool axis
-    /// parallel to the radial (`rotary_flow_frame`). 0 is today's
-    /// program, bit for bit.
+    /// The lateral tool shift (#6037), mm: the ball centre stands this far along `axis x radial`
+    /// beside the part axis, the tool axis parallel to the radial (`rotary_flow_frame`). 0: bit for bit.
     pub lateral_shift: f64,
-    /// The tangential lead-in and lead-out where a Lift hop joins a
-    /// pass (#6762, `rotary_lead`). [`RotaryLead::None`] is today's
-    /// plunge and lift, bit for bit.
+    /// The tangential lead-in and lead-out where a Lift hop joins a pass (#6762,
+    /// `rotary_lead`). [`RotaryLead::None`] is today's plunge and lift, bit for bit.
     pub pass_lead: RotaryLead,
+    /// One rotary (#7342): the lead turns the tool about the part axis only; a lag is refused.
+    pub lean_about_axis: bool,
 }
 
 /// The Rotary Flow program: the picked guide chains of the work's
@@ -297,7 +296,7 @@ pub(super) fn flow_core(
     let stock_rho = stock
         .filter(|s| !s.is_empty())
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
     let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow");
     // #7470: a stepdown level cuts its passes on their stock spans
     // only, linked by the Lift hop; a spiral cannot be split.

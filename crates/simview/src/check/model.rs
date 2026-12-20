@@ -26,7 +26,7 @@ use camcraft_sim::machine_model::{
 use super::frames::span;
 use super::inputs::MachineFile;
 use super::program::Program;
-use super::report::Report;
+use super::report::{Frame, Position, Report};
 use super::sat::{boxes_overlap, is_convex, overlap, Hull};
 use super::urdf;
 
@@ -267,10 +267,8 @@ fn sweep(program: &Program, m: &MachineFile, model: &MachineModel, head: &[bool]
                             b.part_id
                         ),
                     };
-                    report.fail(
-                        CHECK,
-                        &format!("line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})", at[0], at[1], at[2], source.judged_on()),
-                    );
+                    let what = format!("line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})", at[0], at[1], at[2], source.judged_on());
+                    report.fail_at(CHECK, &what, Position { x: at[0], y: at[1], z: at[2], frame: Frame::Machine });
                 }
                 Some(Hit::Hull(i, j)) => {
                     unproved += 1;

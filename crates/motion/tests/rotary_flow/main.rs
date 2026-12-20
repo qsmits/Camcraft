@@ -26,6 +26,7 @@ mod cut_sense;
 mod fixture;
 mod guides;
 mod lead;
+mod lean;
 mod lobes;
 mod rotary_guided;
 mod rotor;
@@ -44,3 +45,5 @@ mod leave;
 // The radial stepdown (#7470).
 mod stepdown;
 mod stepdown_groove;
+// A lean on the stepdown levels (#7342 on #7470).
+mod stepdown_lean;

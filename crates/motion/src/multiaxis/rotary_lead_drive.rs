@@ -62,6 +62,7 @@ impl<'m> Leads<'m> {
     /// The program's opening onto the pass `centres`.
     pub(super) fn open(&mut self, emit: &mut Emitter<'_>, centres: &[Point3]) -> Result<(), GenError> {
         let first = first_of(centres, self.kind)?;
+        emit.aim(centres)?; // #7342: the plunge arrives under the first cut pose
         let Some(read) = self.read else {
             return emit.open(first);
         };
@@ -82,6 +83,7 @@ impl<'m> Leads<'m> {
     /// cylinder.
     pub(super) fn link(&mut self, emit: &mut Emitter<'_>, last: Point3, centres: &[Point3], cyl: f64) -> Result<(), GenError> {
         let first = first_of(centres, self.kind)?;
+        emit.aim(centres)?; // #7342: the plunge arrives under the first cut pose
         let Some(read) = self.read else {
             return emit.link(last, first, cyl);
         };

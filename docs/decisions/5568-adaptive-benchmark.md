@@ -14,17 +14,19 @@ of each one. None of the five has a small, safe fix:
 The fixtures use the dimensions of the issue text. The exact models of
 the issue are not in the repository, so two readings differ in their
 text (rows 1 and 4). The 3D rows give the texts and the numbers of the
-issue. Times in release on main: open slot spiral 3.7 s, trochoidal
-11.1 s (plans, no fallback), 3D Pocket 17.5 s; two bosses spiral 0.3 s,
-trochoidal 51.3 s, 3D Pocket 9.8 s.
+issue. Times in release on `main` (`2102d7be8`): open slot spiral 3.7 s,
+trochoidal 11.1 s (plans, no fallback), 3D Pocket 17.5 s; two bosses
+spiral 0.3 s, 3D Pocket 9.8 s. On PR #5898 head `1bc4fc3df6` (`main`
+`92b56d80b`), two bosses trochoidal took 23.1 s (was 51.3 s on
+`2102d7be8`).
 
 | Run | Reading on main | Cause | Code |
 |---|---|---|---|
 | Open slot, 2D Adaptive spiral | Offset rings: "would post 135573 moves (over 120000)" (the issue's part: "9 passes a level by retract hops") | The growth spiral goes round the whole cleared area on each revolution. In a slot the wall runs are lifted and split, so the plan has many moves and many passes. The result sits on the limit of the move law and the hop law | `machining2d/pocket_hsm.rs` `over_budget`; `adaptive/grow.rs` `grow`; `adaptive/lift.rs` `travel` |
 | Open slot, 3D Pocket adaptive | Offset rings on 3 levels: "~600.5 k outline vertices processed (limit 600 k)" after 84 revolutions | The same spiral, one plan for each level. The slot needs about 85 revolutions, which is about 605 k vertices: 1 percent over the geometry law | `adaptive/budget.rs` `Work::over` (law 3); `adaptive/grow.rs:163` |
 | Two bosses, 2D Adaptive spiral | Offset rings: "a channel 36.4 mm wide and ~210 mm long ... too narrow and long to plan" | The area round two islands is no star cell. One growth spiral round both islands needs 80 revolutions of a 420 mm ring. The up-front law refuses it | `adaptive/grow.rs:124-131`; `adaptive/budget.rs` `least_work`, `too_long` |
-| Two bosses, 2D Adaptive trochoidal | Plans (48 lanes, 79 deg, no fallback) in 51.3 s in release: over the 20 s of the issue. The issue's part gave "the loops would cross themselves" | The crossing refusal is not reproduced on this fixture (the boss positions of the issue's part are not known). The crossing is found after the plan is made. The time is that of 947 loops a level | `machining2d/adaptive_troch.rs:274-292` `check_path` |
-| Two bosses, 3D Pocket adaptive | Offset rings on 3 levels: "cut from the air would cut 100.0% of D at (70.43, 39.51)" | The stock ring is cut from the air. Between the bosses the fronts break into short runs. Each lead-in uses most of its run before it reaches its front, so each run stops short of the wall. The wall lap then cuts the wedge that they left at the full tool width. A probe of `plan_from_air` on this level read: 17 spiral and 66 open fronts, 75 passes, 49 retract hops (limit 8), worst load 100 percent of D at (70.43, 39.52), on the wall lap of the second boss. The runs between the bosses end at x 74.4, 73.5, 72.7 ... 64.8, each one more short of the boss wall. A fix of the wedge alone does not keep the plan: the hop law refuses it next | `adaptive/air_rings.rs` `leads` (338-396), the wall laps (209-227); `adaptive/air_chain.rs` `link`. The hop count is the open defect of #1950 |
+| Two bosses, 2D Adaptive trochoidal | Plans (48 lanes, 79 deg, no fallback) in 23.1 s in release on PR #5898 head `1bc4fc3df6` (`main` `92b56d80b`; was 51.3 s on `2102d7be8`): over the 20 s of the issue. The issue's part gave "the loops would cross themselves" | The crossing refusal is not reproduced on this fixture (the boss positions of the issue's part are not known). The crossing is found after the plan is made. The time is that of 947 loops a level | `machining2d/adaptive_troch.rs:274-292` `check_path` |
+| Two bosses, 3D Pocket adaptive | Offset rings on 4 levels on PR #5898 head `1bc4fc3df6` (`main` `92b56d80b`; was 3 levels on `2102d7be8`): "cut from the air would cut 100.0% of D at (70.43, 39.51)" | The stock ring is cut from the air. Between the bosses the fronts break into short runs. Each lead-in uses most of its run before it reaches its front, so each run stops short of the wall. The wall lap then cuts the wedge that they left at the full tool width. A probe of `plan_from_air` on this level read: 17 spiral and 66 open fronts, 75 passes, 49 retract hops (limit 8), worst load 100 percent of D at (70.43, 39.52), on the wall lap of the second boss. The runs between the bosses end at x 74.4, 73.5, 72.7 ... 64.8, each one more short of the boss wall. A fix of the wedge alone does not keep the plan: the hop law refuses it next | `adaptive/air_rings.rs` `leads` (338-396), the wall laps (209-227); `adaptive/air_chain.rs` `link`. The hop count is the open defect of #1950 |
 
 Two trial changes were made, measured and dropped. Neither is in this
 PR.

@@ -15,6 +15,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle};
+use crate::machining2d::GenError;
 use crate::multiaxis::axis::{self, Axis};
 
 use super::types::{OpParams, RadialHeight, RadialSource};
@@ -139,13 +140,18 @@ pub fn radial_context(
     // generator and the verify resolver run. (Rotary Flow states no
     // radial field today, so this arm is the seam's named half: the
     // day the kind gains a radial field, it reads through it.)
-    radial_context_about_scoped(
-        world,
-        setup,
-        src,
-        crate::rotary_stated::op_stated(params),
-        matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }),
-    )
+    let stated = crate::rotary_stated::op_stated(params);
+    match params {
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => {
+            radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any_scoped)
+        }
+        // #7175: Rotary Parallel's own judge - the whole-model gate, else
+        // the scoped one (`rotary_stated::judged_parallel`).
+        OpParams::RotaryParallel { .. } => radial_context_by(world, setup, src, stated, |f, l| {
+            crate::rotary_stated::judged_parallel(f, l).map(|(ax, _)| ax)
+        }),
+        _ => radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any),
+    }
 }
 
 /// [`radial_context`] from the op's own statement alone - what the
@@ -174,16 +180,24 @@ pub fn radial_context_about_scoped(
     stated: Option<[f64; 3]>,
     flow: bool,
 ) -> Result<RadialContext, String> {
+    if flow {
+        radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any_scoped)
+    } else {
+        radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any)
+    }
+}
+
+/// The resolver's body, the stated lines read by `judge`.
+fn radial_context_by(
+    world: &World,
+    setup: Option<&str>,
+    src: &super::types::SrcRef,
+    stated: Option<[f64; 3]>,
+    judge: impl Fn(&[Triangle], &[crate::multiaxis::axis_stated::Stated]) -> Result<Axis, GenError>,
+) -> Result<RadialContext, String> {
     let part = super::material::source_facets(world, setup, src)?;
     let ax = match crate::rotary_stated::axis_lines_of(world, setup, stated) {
-        Some(Ok(lines)) => {
-            if flow {
-                crate::multiaxis::axis_stated::judged_any_scoped(&part, &lines)
-            } else {
-                crate::multiaxis::axis_stated::judged_any(&part, &lines)
-            }
-            .map_err(|e| e.to_string())?
-        }
+        Some(Ok(lines)) => judge(&part, &lines).map_err(|e| e.to_string())?,
         Some(Err(e)) => return Err(e.to_string()),
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };

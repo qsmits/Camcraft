@@ -57,9 +57,9 @@
 //! wrong stated axis is refused at its own stations, never posted.
 //! The relaxation lives here, shared by the consumers the generator,
 //! the verify resolver and the radial heights read, so they answer for
-//! one and the same line. The ring/raster kinds (Rotary Contour,
-//! Parallel, Offset) keep [`judged_any`]'s whole-model gate: their
-//! ladders still plan contact for a turned surface.
+//! one and the same line. Rotary Contour and Offset keep [`judged_any`]'s
+//! whole-model gate (contact for a turned surface); Rotary Parallel reads
+//! the scoped law only where it refuses: the wrap passes (#7175).
 //!
 //! Provenance: the judging law is `axis.rs`'s own (its published
 //! sources); a stated rotary line through the work offset's origin is

@@ -157,7 +157,7 @@ fn seam(
                     f.tol_chord
                 ));
             }
-            emit.pass(&ramp)?;
+            emit.ramp(&ramp)?; // #7342: the joined pass's turn
         }
         SeamLink::Hop { why } => {
             notes.push(format!(

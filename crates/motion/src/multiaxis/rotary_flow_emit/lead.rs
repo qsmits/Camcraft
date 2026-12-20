@@ -63,8 +63,10 @@ impl Emitter<'_> {
         let top = station(self.ax, self.basis, th, v, cyl);
         let air = station_radial(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
         let next = self.cut_pose(c1, c1 - c0).map_err(|e| e.to_string())?;
-        let mut chain = Vec::with_capacity(pts.len() + 2);
+        let mut chain = Vec::with_capacity(pts.len() + 3);
         chain.push((top, air));
+        // #7342: leaning, the tool turns at `top`, in the air (`lead`).
+        chain.extend((self.tilted() && air != pose).then_some((top, pose)));
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
@@ -92,7 +94,7 @@ impl Emitter<'_> {
         let (top, top_pose) = match cyl {
             Some(c) => {
                 let top = station(self.ax, self.basis, th, v, c);
-                (top, self.cut_pose(top, top - last).map_err(|e| e.to_string())?)
+                (top, self.exit_pose(top, last).map_err(|e| e.to_string())?) // #7342: as `retract`
             }
             None => {
                 let top = station(self.ax, self.basis, th, v, self.clear);
@@ -108,12 +110,19 @@ impl Emitter<'_> {
     }
 
     /// Post a planned lead: a lead-in's plunge at plunge feed, then the
-    /// circle's chords at feed, every move under the one held pose.
+    /// circle's chords at feed, every move under the one held pose. A
+    /// leaned lead-in first turns to that pose in the air, about the
+    /// ball centre over the pass start (#7342).
     pub(in crate::multiaxis) fn lead(&mut self, plan: &LeadPlan) -> Result<(), GenError> {
         let (feed, plunge) = (self.feed, self.plunge_feed);
         let r = self.r;
+        let (held, tilted) = (self.held, self.tilted());
         let b = self.b()?;
         b.set_axis(Some(plan.pose));
+        if plan.into && tilted && held != Some(plan.pose) {
+            let top = super::super::retip::along(b.at(), held.unwrap_or(super::super::retip::UP), r);
+            b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None);
+        }
         for (i, q) in plan.pts.iter().enumerate() {
             let tip = tip_of(*q, Some(plan.pose), r);
             if plan.into && i == 0 {

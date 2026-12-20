@@ -142,6 +142,7 @@ mod rotary_side_drop_tests;
 mod wrap_exit;
 mod retip;
 mod rotary_leave;
+mod rotary_parallel_wrap;
 // #7470: the radial stepdown's levels and air test.
 mod rotary_ladder;
 pub mod ruling;
@@ -167,6 +168,7 @@ pub use parallel5d::{parallel5d, parallel5d_seamed};
 pub use rough::{multiaxis_rough, multiaxis_rough_prev};
 pub use radial::RadialHeights;
 pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, rotary_parallel, rotary_parallel_in, rotary_parallel_over, rotary_parallel_over_stated, rotary_parallel_radial};
+pub use rotary_parallel_wrap::{freeform_line, rotary_parallel_wrap, rotary_parallel_wrap_avoiding, rotary_parallel_wrap_leave};
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;

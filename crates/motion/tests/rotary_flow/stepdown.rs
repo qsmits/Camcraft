@@ -47,9 +47,9 @@ use crate::fixture::*;
 /// The oval's semi-axes, the blank's radius, the ball's radius.
 const A: f64 = 10.0;
 const B: f64 = 6.0;
-const BLANK_R: f64 = 10.5;
-const BALL_R: f64 = 2.0;
-const LEAVE: f64 = 0.3;
+pub(crate) const BLANK_R: f64 = 10.5;
+pub(crate) const BALL_R: f64 = 2.0;
+pub(crate) const LEAVE: f64 = 0.3;
 const STEP: f64 = 1.0;
 
 fn oval_r(th: f64) -> f64 {
@@ -57,7 +57,7 @@ fn oval_r(th: f64) -> f64 {
 }
 
 /// The oval tube from v -5 to 5, open at both ends.
-fn oval_tube() -> Vec<Triangle> {
+pub(crate) fn oval_tube() -> Vec<Triangle> {
     let (nth, nv) = (96usize, 10usize);
     let mut f = Vec::new();
     for i in 0..nth {
@@ -73,7 +73,7 @@ fn oval_tube() -> Vec<Triangle> {
 }
 
 /// The band's two closed guide rings on the oval, at v -2 and 2.
-fn oval_pair() -> Vec<Vec<Point3>> {
+pub(crate) fn oval_pair() -> Vec<Vec<Point3>> {
     let nth = 96usize;
     let ring = |v: f64| (0..=nth).map(|i| {
         let th = TAU * (i % nth) as f64 / nth as f64;
@@ -84,15 +84,15 @@ fn oval_pair() -> Vec<Vec<Point3>> {
 
 /// The round blank: a 96-gon prism of vertex radius 10.5, past the
 /// tube's ends.
-fn blank() -> Vec<Triangle> {
+pub(crate) fn blank() -> Vec<Triangle> {
     prism(96, BLANK_R, -7.0, 7.0)
 }
 
-fn ladder() -> Ladder {
+pub(crate) fn ladder() -> Ladder {
     Ladder { stepdown: STEP, max_passes: None }
 }
 
-fn tool() -> camcraft_motion::tools::Tool {
+pub(crate) fn tool() -> camcraft_motion::tools::Tool {
     ball(2.0 * BALL_R)
 }
 

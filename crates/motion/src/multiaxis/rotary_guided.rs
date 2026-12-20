@@ -140,6 +140,7 @@ impl RotaryGuidedParams<'_> {
             lateral_shift: self.lateral_shift,
             // #6762: Rotary Guided takes the shared lead in its own slice.
             pass_lead: super::rotary_lead::RotaryLead::None,
+            lean_about_axis: false,
         }
     }
 }

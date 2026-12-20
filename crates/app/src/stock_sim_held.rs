@@ -297,25 +297,28 @@ impl Held {
 
     /// The verdict (with top and carried underside credits applied before
     /// merging) and the tops the viewer draws (a carried body's `display`:
-    /// a column cut through is air, not a sheet).
+    /// a column cut through is air, not a sheet), with a carried body's
+    /// lowest floor (#7379; a plain grid has none: its floor is its
+    /// stock's bottom).
     pub(crate) fn verdict_with_credits(
         self,
         facets: &[Triangle],
         tol: f64,
         credit_top: impl FnOnce(&mut Deviation, &Dexel),
         credit_bot: impl FnOnce(&mut Deviation, &Dexel, &[Triangle]),
-    ) -> Result<(Deviation, Dexel), String> {
+    ) -> Result<(Deviation, Dexel, Option<f64>), String> {
         match self {
             Held::Plain(Stock::Column(d)) => {
                 let mut dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;
                 credit_top(&mut dev, &d);
-                Ok((dev, d))
+                Ok((dev, d, None))
             }
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(c) => {
                 let body = c.into_body()?;
                 let dev = body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())?;
-                Ok((dev, body.display()))
+                let floor = body.bounds().map(|(lo, _)| lo.z);
+                Ok((dev, body.display(), floor))
             }
         }
     }

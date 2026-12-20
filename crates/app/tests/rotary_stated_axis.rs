@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps the radial kinds
-//!   locked (the radial drop, a separate slice of this issue, is the
-//!   coming answer for that work);
+//!   reporter's helical rotor on a stated A keeps Rotary Contour
+//!   locked, while Rotary Parallel plans its proved radial-drop wrap
+//!   passes there (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -357,21 +357,8 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
     assert_eq!([read.origin.x, read.origin.y], [0.0, 0.0], "anchored through the work offset origin");
 }
 
-#[test]
-fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
-    // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. The radial raster would gouge on helical lobes (the
-    // decision doc's law), so the disagreement refusal keeps the kind
-    // locked - the radial drop, a separate slice of this issue, is the
-    // coming answer. No path is cached.
-    let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
-    let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
-    assert!(err.contains("share no rotation axis"), "{err}");
-    assert!(err.contains("not supported yet (#2772)"), "{err}");
-    let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
-}
+#[path = "rotary_stated_axis/screw_rotor.rs"]
+mod screw_rotor;
 
 #[test]
 fn the_screw_rotor_without_a_stated_line_keeps_the_old_refusal() {

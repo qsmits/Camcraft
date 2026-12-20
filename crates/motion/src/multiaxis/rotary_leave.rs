@@ -148,7 +148,7 @@ pub fn lay_down(kind: &str, path: &mut Toolpath, s: f64) -> Result<(), GenError>
 }
 
 /// Plans with the grown ball, lays the tips down and states the note.
-fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
+pub(super) fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
     let mut path = run().map_err(|e| named(kind, s, e))?;
     lay_down(kind, &mut path, s)?;
     path.notes.push(leave_note(kind, s));
