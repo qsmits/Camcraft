@@ -86,6 +86,8 @@ mod carry_profile;
 mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
+mod carry_side_section;
+mod carry_spans;
 mod columns;
 mod cut;
 mod dexel;
@@ -104,6 +106,8 @@ mod edge_break;
 mod corner_relief;
 // #7091: a through bore is air on its true circle, not on its chords.
 mod true_bore;
+// A declared wire thread insert's prep bore (STI): the cut past the drawn wall.
+mod insert_bore;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
 mod mark;
@@ -161,6 +165,7 @@ mod ridge_scan;
 mod scan;
 mod scan_arc;
 mod scan_hidden;
+mod scan_hidden_scope;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
 // #7409: the rotary ball kinds' envelope against the part grown by their allowance.
@@ -199,6 +204,7 @@ pub use edge_break::credit_breaks;
 pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
 pub use corner_relief::credit_corner_reliefs;
 pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
+pub use insert_bore::{credit_insert_bores, InsertBore};
 pub use wall_anchor::{models_a_bevel, on_walls};
 pub use mark::{credit_marks, Mark};
 // The floor a mark must leave on the part's underside (#1595).
@@ -228,7 +234,7 @@ pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
 pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
-    envelope_scan_within, EnvelopeReport,
+    envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::envelope_scan_leave;

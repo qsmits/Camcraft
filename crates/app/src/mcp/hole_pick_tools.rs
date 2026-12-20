@@ -2,7 +2,8 @@
 //! pick over MCP. A point on a hole's round wall or its round edge names
 //! one recognised hole of the operation's source (`operation::pick_hole`,
 //! the click's own rule), and the new list is stored as one undoable
-//! `EditOperationParams`.
+//! `EditOperationParams`. The sheet profiles' tab pick (#5319) rides
+//! along as a child module: both are the viewport's picks over MCP.
 //!
 //! Provenance: our own tool surface over this repo's commands; no vendor
 //! material.
@@ -16,6 +17,14 @@ use crate::operation::{self, HolePick, HolePickAction, OpParams};
 use crate::script::Env;
 
 use serde_json::{json, Map, Value};
+
+#[path = "sheet_tab_tools.rs"]
+mod sheet_tab_tools;
+
+/// The viewport's pick tools: the hole pick's and the tab pick's.
+pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
+    TOOLS.iter().chain(sheet_tab_tools::TOOLS)
+}
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {

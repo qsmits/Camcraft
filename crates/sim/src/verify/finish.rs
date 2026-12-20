@@ -14,6 +14,15 @@ use super::upright::is_upright;
 
 use crate::cl::{MoveKind, Toolpath};
 
+/// Runs only the finish-envelope law (f) against `cx` (#7262: used for
+/// live pattern-copy verification in setup coordinates).
+#[must_use]
+pub fn verify_finish_envelope(path: &Toolpath, cx: &VerifyContext) -> Vec<Warning> {
+    let mut warns = Vec::new();
+    finish_envelope(path, cx, cx.gouge_tol, &mut warns);
+    warns
+}
+
 /// #7409: the allowance law (f) grows the part by on a rotary ball
 /// program, None where it judges the bare part. The scan branch below
 /// and the generator's verdict note read this one predicate.
@@ -112,7 +121,7 @@ pub(super) fn finish_envelope(
                 // answers to the part grown by it (`scan_leave`).
                 crate::stock_sim::envelope_scan_leave(facets, cx.stock_model, &path.moves, r, leave, tol)
             } else {
-                crate::stock_sim::envelope_scan_with_stock(facets, cx.stock_model, &path.moves, r, tol)
+                crate::stock_sim::envelope_scan_with_stock_scope(facets, cx.stock_model, cx.finish_scope, &path.moves, r, tol)
             } {
                 Ok(rep) => {
                     // The hidden half unjudged (M13.1): said by name,

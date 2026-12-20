@@ -84,6 +84,8 @@ mod outline_text_tools;
 mod machine_tools;
 mod order_tools;
 mod program_entry_tools;
+// #6133: suppress / unsuppress an operation, as the GUI's right-click row.
+mod op_suppress_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).

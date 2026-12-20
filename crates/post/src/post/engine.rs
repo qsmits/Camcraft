@@ -52,6 +52,9 @@ pub struct PostOutput {
     /// `WARN` records plus every `message()` the script logged - the
     /// validation gate's counted warnings, in file order.
     pub warnings: Vec<String>,
+    /// Diagnostics that do not block the post (#3596): the app shows
+    /// them with the program. Never counted with `warnings`.
+    pub notices: Vec<String>,
     /// Records the script swallowed by returning false from
     /// `onCommand` (a post filtering coolant-only records is legal;
     /// silent loss is not - so it is counted).
@@ -113,6 +116,7 @@ pub fn run_program_with(
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
     let records = super::normalize_program_order(cnc::parse(stream)?);
+    let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
@@ -166,7 +170,7 @@ pub fn run_program_with(
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
+    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)?))?;
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s
@@ -243,9 +247,9 @@ pub fn run_program_with(
                 base.insert(name.clone(), value.clone());
                 known.param(name, value.as_f64());
                 match name.as_str() {
-                    "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
-                    "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
-                    "StartZ" => pos.2 = value.as_f64().unwrap_or(0.0),
+                    "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
+                    "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
+                    "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                     _ => {}
                 }
                 // Publish the running param set so `onParameter` (and
@@ -728,6 +732,7 @@ pub fn run_program_with(
         line_map,
         blocks,
         warnings,
+        notices,
         swallowed,
     })
 }

@@ -84,11 +84,13 @@ pub fn split(text: &str, code: i32, stalled: bool, head: &str, stems: &[String])
             } else {
                 let why = match total {
                     _ if stalled => "the process stalled".to_string(),
+                    Some(t) if t == summed && !stray && code != 0 && summed.1 == 0 => "after a complete result line".to_string(),
                     None => "the log has no complete libtest result line (a crash, an early exit or a build error)".to_string(),
                     Some(t) if t != summed => format!("the libtest result line ({} passed, {} failed, {} ignored) does not match the test lines of the steps ({} passed, {} failed, {} ignored)", t.0, t.1, t.2, summed.0, summed.1, summed.2),
                     Some(_) => "its result is not of one step".to_string(),
                 };
-                let why = format!("error: gate group: exit code {code}, {why}: each step of the group is red");
+                let sep = if why.starts_with("after ") { " " } else { ", " };
+                let why = format!("error: gate group: exit code {code}{sep}{why}: each step of the group is red");
                 Part { ok: false, stall: stalled, code: code.max(1), text: format!("{head}\n{text}\n{why}\n") }
             }
         })

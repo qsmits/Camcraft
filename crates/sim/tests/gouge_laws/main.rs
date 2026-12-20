@@ -18,6 +18,7 @@ mod envelope_gouge_span;
 mod failed_slice;
 mod gouge_overcut;
 mod envelope_unjudged;
+mod hidden_rest_tangent_rib;
 mod model_excess;
 mod solid_rotary_unjudged;
 mod undercut_dovetail;

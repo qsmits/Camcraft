@@ -12,7 +12,7 @@
 //! angle between the two poses (the normalized blend of two unit
 //! vectors has the length `cos` of half the angle at its worst). The
 //! guard adds that bound to the clearance that it demands, so the
-//! proof covers the interpolated sweep too.
+//! proof covers the interpolated sweep too (a chord of a longer blend: `piece_drift`, #7343).
 //!
 //! The lateral shift (#6037) changes neither law. The centres are
 //! rebuilt from the emitted tip and pose (`tip + r·pose`), wherever
@@ -29,7 +29,9 @@ use crate::finishing3d::seg_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::rotary_flow_guard_sweep::{Demand, arc_dev, axis_drift, center, pose_at, refusal};
+use super::rotary_flow_guard_sweep::{
+    Demand, arc_dev, axis_drift, center, piece_drift, pose_at, refusal,
+};
 use super::rotary_flow_pass::TOUCH;
 
 /// The pose a move without one stands under (`retip::tip_of`'s own
@@ -98,20 +100,19 @@ pub(super) fn prove_path(
         // poses interpolated at its own two fractions [j/n, (j+1)/n],
         // and its demand the drift between them - the whole move's end
         // poses stamped on every sub-chord proved nothing about the
-        // chords in between.
+        // chords in between. A turning blend's chord: `piece_drift`.
         let segs = m.segments3(tol);
         let n = segs.len().max(1) as f64;
-        let dev = arc_dev(m, segs.len());
+        let turns = segs.len() > 1 && p0 != p1;
+        let dev = arc_dev(m, segs.len(), turns);
         for (j, (a, b)) in segs.iter().enumerate() {
-            let (pa, pb) = (
-                pose_at(p0, p1, j as f64 / n),
-                pose_at(p0, p1, (j as f64 + 1.0) / n),
-            );
+            let (t0, t1) = (j as f64 / n, (j as f64 + 1.0) / n);
+            let (pa, pb) = (pose_at(p0, p1, t0), pose_at(p0, p1, t1));
             // A half-turn blend pivots the ball center through the
             // tip: a whole radius of swing no chord bound covers.
             let pivot = pa.is_none() || pb.is_none();
             let (pa, pb) = (pa.unwrap_or(p1), pb.unwrap_or(p1));
-            let drift = axis_drift(pa, pb, r);
+            let drift = if turns && !pivot { piece_drift(p0, p1, t0, t1, r) } else { axis_drift(pa, pb, r) };
             let mut need = r - TOUCH + drift + dev;
             if pivot {
                 need += r;

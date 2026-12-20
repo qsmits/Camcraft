@@ -86,6 +86,7 @@ fn region_law(t: &Toolpath, region: &Region, tool: &ToolGeom, mode: Mode, top: f
             stock: None,
             model: None,
             stock_model: None,
+            finish_scope: None,
             tool,
             cutter: None,
             mode,

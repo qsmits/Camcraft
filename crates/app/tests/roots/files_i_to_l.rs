@@ -9,6 +9,8 @@
 mod f0_import;
 #[path = "../import_bytes.rs"]
 mod f0_import_bytes;
+#[path = "../import_dwg.rs"]
+mod f0_import_dwg;
 #[path = "../import_outward.rs"]
 mod f0_import_outward;
 #[path = "../import_solidcraft.rs"]

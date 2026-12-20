@@ -143,3 +143,87 @@ fn a_side_face_between_column_centres_stays_inside_the_holding_box() {
     // The lattice's own edge (the blank's face at Y' 40) and the heights stay.
     assert_eq!((hi.y, lo.z, hi.z), (bhi.y, blo.z, bhi.z));
 }
+
+/// A 30 x 20 outline contoured from a 50 x 30 block (Z -40..0) by a
+/// 10 mm flat end mill in levels at Z -5, -10, -15 and -20, round arc
+/// corners, then turned on its side (X' = X, Y' = -Z, Z' = Y): the
+/// contoured X walls stand at X' +-15, the part spans Z' -10..10, and each
+/// level's floor is a plane Y' = 5, 10, 15, 20 that side-on rays run in.
+fn side_turned_contour() -> Body {
+    let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(-25.0, -15.0, 25.0, 15.0, 0.0, 1.0).expect("block"), -40.0));
+    let line = |a: Point3, b: Point3| Move::new(MoveKind::Feed, a, b, Some(800.0));
+    let arc = |a: Point3, b: Point3, cx: f64, cy: f64| line(a, b).with_arc(Point2::new(cx, cy), true);
+    let mut moves = Vec::new();
+    for z in [-5.0, -10.0, -15.0, -20.0] {
+        moves.extend([
+            line(p(20.0, -10.0, z), p(20.0, 10.0, z)),
+            arc(p(20.0, 10.0, z), p(15.0, 15.0, z), 15.0, 10.0),
+            line(p(15.0, 15.0, z), p(-15.0, 15.0, z)),
+            arc(p(-15.0, 15.0, z), p(-20.0, 10.0, z), -15.0, 10.0),
+            line(p(-20.0, 10.0, z), p(-20.0, -10.0, z)),
+            arc(p(-20.0, -10.0, z), p(-15.0, -15.0, z), -15.0, -10.0),
+            line(p(-15.0, -15.0, z), p(15.0, -15.0, z)),
+            arc(p(15.0, -15.0, z), p(20.0, -10.0, z), 15.0, -10.0),
+        ]);
+    }
+    stock.simulate(&[SimOp { moves: &moves, radius: 5.0, ball: false, cone: None, corner: None }]).expect("contour");
+    let side = CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("side turn");
+    stock.carry_through(&side).expect("carry").into_body().expect("body")
+}
+
+#[test]
+fn a_side_on_ray_in_an_arc_floor_plane_reads_exactly() {
+    let body = side_turned_contour();
+    assert!(body.has_continuous_history());
+    // On a level's floor plane (Y' 5, 10), a hair above and under it, and
+    // between levels: outside the part nothing is left, inside it the
+    // part's whole height - never "exhausted its ray budget".
+    for y in [5.0, 5.0 - 5e-5, 5.0 + 5e-5, 5.0002, 7.5, 10.0] {
+        for x in [15.002, 17.0, 20.0] {
+            assert_eq!(body.continuous_spans_at(x, y), Ok(Vec::new()), "beside the part at ({x}, {y})");
+        }
+        for x in [14.99, 0.0] {
+            let got = body.continuous_spans_at(x, y).expect("an exact read");
+            assert!(got.len() == 1 && (got[0].0 + 10.0).abs() < 1e-6 && (got[0].1 - 10.0).abs() < 1e-6, "in the part at ({x}, {y}): {got:?}");
+        }
+    }
+}
+
+#[test]
+fn a_side_on_ray_reads_the_deepest_floor_as_material_and_the_corner_ring_exactly() {
+    let body = side_turned_contour();
+    // The deepest level's floor (Y' 20): no level cuts below it, so its
+    // tie is the uncut block; a hair above it the level clears the ray.
+    assert_eq!(body.continuous_spans_at(17.0, 20.0), Ok(vec![(-15.0, 15.0)]));
+    assert_eq!(body.continuous_spans_at(17.0, 20.0 - 1e-4), Ok(Vec::new()));
+    // Past the wall's reach (X' 24) the corner rings end at
+    // |Z' -+ 10| = sqrt(19): the blank corners the round contour leaves.
+    let got = body.continuous_spans_at(24.0, 7.5).expect("an exact read");
+    let c = 10.0 + 19f64.sqrt();
+    assert!(
+        got.len() == 2 && (got[0].0 + 15.0).abs() < 1e-9 && (got[0].1 + c).abs() < 1e-9 && (got[1].0 - c).abs() < 1e-9 && (got[1].1 - 15.0).abs() < 1e-9,
+        "the corners at X' 24: {got:?}"
+    );
+}
+
+#[test]
+fn a_side_on_ring_never_removes_the_hole_its_extreme_lines_miss() {
+    // A level half circle (radius 10 about the origin, Z -5, 3 mm flat end
+    // mill) turned on its side. Its ring is not convex: the region's two
+    // extreme lines (X' -+7.5) pass outside the 7 mm hole and share the
+    // chord Z' 0..10.6, but the middle line (X' 0) crosses the hole, where
+    // the material stays (Z' -20..7). Only the rectangle test stops the
+    // shared chord from counting as a removal across the whole region.
+    let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(-20.0, -20.0, 20.0, 20.0, 0.0, 1.0).expect("block"), -10.0));
+    let arc = [Move::new(MoveKind::Feed, p(10.0, 0.0, -5.0), p(-10.0, 0.0, -5.0), Some(800.0)).with_arc(Point2::new(0.0, 0.0), true)];
+    stock.simulate(&[SimOp { moves: &arc, radius: 3.0, ball: false, cone: None, corner: None }]).expect("arc cut");
+    let side = CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("side turn");
+    let body = stock.carry_through(&side).expect("carry").into_body().expect("body");
+    assert_eq!(body.continuous_spans_at(0.0, 2.0), Ok(vec![(-20.0, 7.0), (13.0, 20.0)]), "the hole keeps its material");
+    let mut budget = u64::MAX;
+    let got = body.classify_region((-7.5, 7.5), (1.0, 4.0), (1.0, 6.0), 0.01, 0.01, &mut budget);
+    assert!(
+        matches!(got, RegionStock::Mixed(reach, _) if reach >= 5.0 - 1e-9),
+        "the region over the hole holds material across Z' 1..6: {got:?}"
+    );
+}

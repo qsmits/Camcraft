@@ -103,6 +103,8 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
         "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
         "after": op.as_ref().map(|o| o.after),
+        // #6133: out of the program (set_operation_suppressed, the GUI's Suppress).
+        "suppressed": op.as_ref().is_some_and(|o| o.suppressed),
         "status": operation::status_word(status, &hold),
         "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,

@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use crate::braces::{self, Lex};
 use crate::scan::{self, TestFn, re};
 
+/// The suite file for `binary`: `tests/<binary>.rs`, else `tests/roots/<binary>.rs`, else
+/// `tests/<binary>/main.rs`. A flat file wins, so a member of a root keeps its own path.
 pub fn entry(root: &Path, dir: &str, binary: &str) -> PathBuf {
     let tests = root.join("crates").join(dir).join("tests");
     let flat = tests.join(format!("{binary}.rs"));
     if flat.is_file() {
         flat
     } else {
-        tests.join(binary).join("main.rs")
+        let rooted = tests.join("roots").join(format!("{binary}.rs"));
+        if rooted.is_file() { rooted } else { tests.join(binary).join("main.rs") }
     }
 }
 
@@ -38,6 +41,7 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
     let token = re(r"\bmod\b")?;
     let mut unsure = false;
     let path_attr = re(r#"^\s*#\[path\s*=\s*"([^"]+)"\s*\]"#)?;
+    let any_path_attr = re(r"#\s*!?\s*\[\s*path\b")?;
     let mut stack: Vec<(String, i64)> = Vec::new();
     let (mut depth, mut lex) = (0, Lex::default());
     let mut prefixes = Vec::new();
@@ -47,9 +51,14 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
         let parents: Vec<String> = stack.iter().map(|(n, _)| n.clone()).collect();
         prefixes.push(parents.join("::"));
         let mut read = false;
+        let mut matched_path = false;
         if lex == Lex::Code {
             if let Some(c) = path_attr.captures(line) {
+                if path.is_some() {
+                    unsure = true;
+                }
                 path = Some(c[1].to_string());
+                matched_path = true;
             } else if let Some(c) = declaration.captures(line) {
                 read = true;
                 let name = c[1].to_string();
@@ -61,17 +70,23 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
                     });
                 } else {
                     stack.push((name, depth + 1));
-                    path = None;
+                    if path.take().is_some() {
+                        unsure = true;
+                    }
                 }
             } else if !line.trim().is_empty()
                 && !line.trim_start().starts_with('#')
                 && !line.trim_start().starts_with("//")
                 && !line.trim_start().starts_with("/*")
+                && path.take().is_some()
             {
-                path = None;
+                unsure = true;
             }
         }
         let code = braces::code(line, &mut lex);
+        if !matched_path && any_path_attr.is_match(&code) {
+            unsure = true;
+        }
         if token.find_iter(&code).count() != usize::from(read) {
             unsure = true;
         }
@@ -81,6 +96,9 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
         while stack.last().is_some_and(|(_, level)| *level > depth) {
             stack.pop();
         }
+    }
+    if path.is_some() {
+        unsure = true;
     }
     Ok((prefixes, external, unsure))
 }

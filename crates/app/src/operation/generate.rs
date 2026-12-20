@@ -415,7 +415,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         excess: material.excess,
         file_tolerance: material.file_tolerance,
     });
-    let (region, path, relief_zones, turn_note, thread_round, mut broke, lk, open_centerline) = match (|| -> Result<_, GenError> {
+    let (region, path, relief_zones, turn_note, thread_round, mut broke, lk, finish_scope, open_centerline) = match (|| -> Result<_, GenError> {
     let stock_region = &stock_region_gen;
     let m_gen = material_local.as_ref().unwrap_or(&material);
     // #6125: a thread under a counterbore starts at its step floor - the
@@ -461,6 +461,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         None
     };
     let mut face_band: Option<(Vec<(&'static str, Region)>, f64)> = None;
+    let mut finish_scope: Option<Region> = None;
     // #3316: an Outside band's holes are the part (the pass start names them).
     let around_band = area.as_ref().and_then(|c| c.outside_clearing_stock()) == Some(true);
     if !contour_sel_arm && !contour_open && let Some(ctx) = area.take() {
@@ -2005,15 +2006,24 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // clipped to the tool-centre area the law resolved - the
             // precompute above put the controlled region in `region`
             // and its forbidden zones in the band slot Face reads.
-            let clip = match face_band.take() {
-                Some((forbidden, _)) => Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?),
-                None => None,
+            let (clip_area, forbidden) = match face_band.take() {
+                Some((forbidden, _)) => (Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?), forbidden),
+                None => (None, Vec::new()),
             };
             // #4734: picked faces limit the cut - the centre keeps within
             // a tool radius of their footprint, inside the area controls'
             // own area; a pick that cannot limit it is named in a note.
             let picked = super::finish_picks::limit(finish_picks.take(), &m_gen.facets, "3D Finish", false)?;
-            let clip = super::finish_clip::within_picks(clip, picked.footprint.as_ref(), d * 0.5)?;
+            finish_scope = super::finish_scope::compute_target_scope(
+                &region,
+                clip_area.as_ref(),
+                &forbidden,
+                picked.footprint.as_ref(),
+                avoid_spec.as_ref(),
+                d * 0.5,
+                (fp.bottom_z, fp.clearance_z),
+            )?;
+            let clip = super::finish_clip::within_picks(clip_area, picked.footprint.as_ref(), d * 0.5)?;
             let clip = super::avoid::finish_centre_area(clip, &region, avoid_spec.as_ref(), &fp)?;
             // The land model (#1196): the path is PLANNED on the model
             // plus lids over its closed openings narrower than the
@@ -2277,12 +2287,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         }
         // #1894: the Deburr's edges and size with the axis tilted onto
         // each break; the kernel poses, dodges the holder and refuses.
+        // #5823: other kept parts are judged below by the solid law
+        // (`contain_into` -> `verify::solid_hits_threaded`), which reads
+        // each move in its own pose and mid-pose intervals.
         OpParams::MultiAxisDeburr { .. } => {
-            // The posed cone guard reads only its source mesh. Other
-            // kept parts have no chamfer grant and must not pass unjudged.
-            if !keep_parts.is_empty() || !neighbour_parts.is_empty() {
-                return Err(GenError::Invalid("Multi-Axis Deburr cannot judge the posed cutter against other kept parts; use a document with only the source part".into()));
-            }
             super::multiaxis_deburr_op::refuse_unread_fixtures(&unread_steel)?;
             super::multiaxis_deburr_op::audit_stock(stock_facets.as_deref(), m_gen, frame.as_ref())?;
             let cone_d = super::multiaxis_deburr_op::cone_diameter(&tool, &tool_name)?;
@@ -4040,7 +4048,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
                 thread_round = super::thread_op::walls_round(&m_gen.facets, &plan);
-                if thread_round { super::thread_rims::major_rims(region, holes, plan.depth())? } else { region }
+                let insert = match &params {
+                    OpParams::Thread { insert, .. } => insert.map(|i| i.nominal_radius()),
+                    _ => None,
+                };
+                if thread_round { super::thread_rims::major_rims(region, holes, plan.depth(), insert)? } else { region }
             };
             let path = machining2d::thread_mill(&plan)?;
             // #1557: one pitch past an internal through hole unless stated.
@@ -4645,7 +4657,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             (region, path)
         }
     };
-    Ok((region, path, relief_zones, turn_note, thread_round, broke, lk, open_centerline))
+    Ok((region, path, relief_zones, turn_note, thread_round, broke, lk, finish_scope, open_centerline))
     })() {
         Ok(ok) => ok,
         Err(e) => return Err(match yaw_ctx { Some((yw, _)) => yw.exit_err(e), None => e }),
@@ -4659,7 +4671,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // draws. The seed is in the path's own (3+2 or yaw) frame.
     let mut path = path;
     path.seat_approach(Point3::new(0.0, 0.0, hl.clearance));
-    let (region, path, relief_zones) = if let Some((yw, saved)) = yaw_ctx {
+    let (region, path, relief_zones, finish_scope) = if let Some((yw, saved)) = yaw_ctx {
         material.facets = saved.material_facets;
         stock_facets = saved.stock_facets;
         params = saved.params;
@@ -4671,9 +4683,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             b.tip = yw.exit_point(b.tip);
         }
         let zones = relief_zones.into_iter().map(|z| yw.exit_zone(z)).collect();
-        (yw.exit_region(&region)?, yw.exit_path(&path, machining2d::ARC_FIT_TOL), zones)
+        let scope = finish_scope.map(|s| yw.exit_region(&s)).transpose()?;
+        (yw.exit_region(&region)?, yw.exit_path(&path, machining2d::ARC_FIT_TOL), zones, scope)
     } else {
-        (region, path, relief_zones)
+        (region, path, relief_zones, finish_scope)
     };
     let judged_stock = super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material);
     let stock_region = if was_yaw {
@@ -4897,6 +4910,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 .or((depth_law == DepthLaw::Section).then_some(&material.facets[..])),
                 // #5617: setup stock solid for milling hidden-rest (when its fidelity is known).
                 stock_model: judged_stock.filter(|_| stock_fidelity_known),
+                finish_scope: finish_scope.as_ref(),
                 tool: &geom,
                 // The op's real tip for the solid law (M13.7).
                 cutter: Some(cutter),
@@ -5344,6 +5358,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // the depth law reads the part in the same frame.
                 model: (depth_law == DepthLaw::Section).then_some(&m_gen.facets[..]),
                 stock_model: None,
+                finish_scope: None,
                 tool: &geom,
                 // The op's real tip for the solid law (M13.7).
                 cutter: Some(cutter),

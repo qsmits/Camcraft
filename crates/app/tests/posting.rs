@@ -1064,6 +1064,10 @@ mod hole_corner_lead;
 #[path = "posting/drill_oversize_gouge.rs"]
 mod drill_oversize_gouge;
 
+// #7148: a speed outside the chosen spindle belt range warns at verify.
+#[path = "posting/belt_range.rs"]
+mod belt_range;
+
 // #7769: the bundled 3D guide posts.
 #[path = "posting/guide_3d_posts.rs"]
 mod guide_3d_posts;

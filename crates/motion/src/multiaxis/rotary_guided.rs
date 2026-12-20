@@ -50,11 +50,13 @@ use super::rotary_flow_pass::{CHORD_CAP, boxes_of};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::{self, TAU};
 use super::rotary_guided_band::{Band, Tally};
+use super::rotary_guided_extent::{radius_within, span};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
 use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
+use super::rotary_ladder::{Air, AirSpec};
 use super::tilt::AxisControl;
 
 // #7407: the public entry lives in `rotary_avoid`, beside its keep-out twin.
@@ -142,36 +144,6 @@ impl RotaryGuidedParams<'_> {
     }
 }
 
-/// The station of `q` along the axis.
-fn along(ax: &Axis, q: Point3) -> f64 {
-    (q - ax.origin).dot(ax.dir)
-}
-
-/// The axial span of a mesh's vertices, when it has one.
-fn span(ax: &Axis, t: &[Triangle]) -> Option<(f64, f64)> {
-    let (lo, hi) = t
-        .iter()
-        .flat_map(|f| [f.a, f.b, f.c])
-        .map(|q| along(ax, q))
-        .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
-    (lo <= hi).then_some((lo, hi))
-}
-
-/// The largest vertex radius of the facets whose axial span meets
-/// `[a, b]`.
-fn radius_within(ax: &Axis, facets: &[Triangle], a: f64, b: f64) -> f64 {
-    let mut out = 0.0f64;
-    for f in facets {
-        let s = [along(ax, f.a), along(ax, f.b), along(ax, f.c)];
-        if s.iter().copied().fold(f64::INFINITY, f64::min) > b || s.iter().copied().fold(f64::NEG_INFINITY, f64::max) < a {
-            continue;
-        }
-        out = out.max(rotary_flow_unwrap::mesh_radius(ax, std::slice::from_ref(f)));
-    }
-    out
-}
-
 /// The refusals of this kind's own numbers and of a tilted pose.
 fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenError> {
     if c.lead_deg != 0.0 || c.lag_deg != 0.0 {
@@ -216,6 +188,19 @@ pub(super) fn guided(
     p: &RotaryGuidedParams<'_>,
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
 ) -> Result<Toolpath, GenError> {
+    let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
+    planned(guides, (facets, ax), p, (c, keep), None)?.ok_or_else(all_air)
+}
+
+/// [`guided`], each stretch held and cut on its stock spans as `air`
+/// says (a stepdown level, #7471); `None` once no span met stock.
+pub(super) fn planned(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
+    air: Option<AirSpec<'_>>,
+) -> Result<Option<Toolpath>, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
     validate_axis(ax)?;
@@ -312,6 +297,7 @@ pub(super) fn guided(
     let hop = p.retract.unwrap_or(p.clearance);
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND).keeping(keep);
     let mut tally = Tally::new();
+    let air = air.map(|a| Air::new(ax, &basis, a, c));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -322,13 +308,16 @@ pub(super) fn guided(
         tol,
         band: &band,
         keep,
+        air: air.as_ref(),
     };
     let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
-        keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
-        return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
-            "{KIND} found no solid station under its passes - the area holds only air"
-        ))));
+        // A keep-out or a band that left no pass is named; else no solid
+        // station, or (a stepdown level) no span that meets stock.
+        if air.is_none() {
+            keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
+        }
+        return band.refuse_none(&tally).map_or(Ok(None), Err);
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
@@ -387,5 +376,5 @@ pub(super) fn guided(
     notes.extend(link_notes);
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, tol * 0.25)?;
-    Ok(path)
+    Ok(Some(path))
 }

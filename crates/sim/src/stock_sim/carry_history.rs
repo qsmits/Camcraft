@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::carry_exact::{Frame, box_span};
 use super::carry_profile::Profile;
+use super::carry_spans::{intersect_with_span, joined, minus};
 use super::cut::SimOp;
 use super::cut_reach_index::ReachCache;
 use super::dexel::Dexel;
@@ -272,46 +273,4 @@ fn cylinder_span(frame: Frame, cx: f64, cy: f64, r: f64, x: f64, y: f64) -> Opti
     let half = rest.sqrt();
     let (u, v) = ((-half - axis_a) / axis_d, (half - axis_a) / axis_d);
     Some((u.min(v), u.max(v)))
-}
-
-fn intersect_with_span(spans: &[Span], bound: Span) -> Vec<Span> {
-    spans
-        .iter()
-        .filter_map(|&(a, b)| {
-            let (lo, hi) = (a.max(bound.0), b.min(bound.1));
-            (lo < hi).then_some((lo, hi))
-        })
-        .collect()
-}
-
-pub(super) fn joined(mut spans: Vec<Span>) -> Vec<Span> {
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut out: Vec<Span> = Vec::new();
-    for span in spans {
-        if let Some(last) = out.last_mut()
-            && span.0 <= last.1
-        {
-            last.1 = last.1.max(span.1);
-        } else {
-            out.push(span);
-        }
-    }
-    out
-}
-
-pub(super) fn minus(spans: Vec<Span>, remove: Span) -> Vec<Span> {
-    let mut out = Vec::new();
-    for (lo, hi) in spans {
-        if remove.1 <= lo || remove.0 >= hi {
-            out.push((lo, hi));
-            continue;
-        }
-        if remove.0 > lo {
-            out.push((lo, remove.0));
-        }
-        if remove.1 < hi {
-            out.push((remove.1, hi));
-        }
-    }
-    out
 }

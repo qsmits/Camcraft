@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use super::carry_exact::Frame;
-use super::carry_history::{RAY_SPENT, Span, minus};
+use super::carry_history::{RAY_SPENT, Span};
 use super::carry_profile::Profile;
+use super::carry_spans::minus;
 use super::field_sweep::Sweep;
 use crate::geometry::Point3;
 
@@ -113,6 +114,10 @@ impl Cut {
                 Some(removed) => out.extend(minus(vec![span], removed)),
                 None => out.push(span),
             }
+            return Ok(());
+        }
+        if let Some(kept) = self.level_flat_keep(span, p, direction) {
+            out.extend(kept);
             return Ok(());
         }
         let mut pending = vec![span];

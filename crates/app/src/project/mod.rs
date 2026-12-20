@@ -173,7 +173,8 @@ pub use break_dto::EdgeBreakDto;
 mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 pub use thread_dto::{
-    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto, ThreadSideDto, ThreadSpecDto,
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto, ThreadSideDto,
+    ThreadSpecDto,
 };
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;

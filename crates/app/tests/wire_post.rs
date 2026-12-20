@@ -32,6 +32,9 @@ mod awt_tip_disposal;
 // #3597: the example guide heights and AWT of a starter file, marked.
 #[path = "wire_post/example_values.rs"]
 mod example_values;
+// #3596: an EXAMPLE condition row posts with a notice in the post result.
+#[path = "wire_post/example_condition.rs"]
+mod example_condition;
 // #3332: the exit pick of a Wire Contour, over this suite's documents.
 #[path = "wire_post/exit_pick.rs"]
 mod exit_pick;

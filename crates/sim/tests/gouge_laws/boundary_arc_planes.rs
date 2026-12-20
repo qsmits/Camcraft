@@ -57,6 +57,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         stock: None,
         model,
         stock_model: None,
+        finish_scope: None,
         tool: &g,
         cutter: None,
         mode: Mode::Boundary,

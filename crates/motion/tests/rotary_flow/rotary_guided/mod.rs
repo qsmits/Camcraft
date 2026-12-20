@@ -35,3 +35,9 @@ mod spacing;
 
 // The radial stock to leave (#7409).
 mod leave;
+
+// The radial stepdown (#7471).
+mod stepdown;
+mod stepdown_avoid;
+mod stepdown_refusals;
+mod stepdown_shank;

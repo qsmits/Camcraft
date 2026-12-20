@@ -517,6 +517,20 @@ skill and this layer disagree, this layer is correct.
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
   takes over tells the author in one PR comment before its first push.
+  - An outside PR is a PR whose author has no write access. One rework
+    cycle is one change request (`needs-rework`) on a head of the PR. A
+    failed review audit is not a cycle. An outside PR that needs more
+    than 2 rework cycles is taken over by an agent that is attached to
+    `coor`; its third change request starts the takeover. The maintainer
+    session hands the PR to one named agent. The hand-off is one comment
+    of the maintainer session on the PR, and it names the agent. No agent
+    takes such a PR without that comment. The agent keeps the author's
+    commits and credit. The agent reviews and merges nothing of the PR;
+    every review, audit and merge rule stays. The agent tells the author
+    why the PR is taken over. If GitHub refuses the push to the author's
+    branch, the agent opens a new PR with those commits, links the old
+    PR, and closes the old PR with a short comment that names the new PR
+    (`takeover` skill).
 - **Refresh only at merge time.** A conflicting PR has the `conflicts` label
   and is not touched by maintenance or by reviewers. It takes `git merge
   origin/main` only in one of these cases:

@@ -58,6 +58,8 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#7262): digest as a document saved before Finish3D scope verification.
+    static SKIP_FINISH_SCOPE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -77,6 +79,16 @@ fn skip_hidden_rest_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_hidden_rest_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_finish_scope_salt() -> bool {
+    SKIP_FINISH_SCOPE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_finish_scope_salt() -> bool {
     false
 }
 
@@ -180,6 +192,11 @@ fn stamp_full(
         && !skip_hidden_rest_salt()
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
+    }
+    // #7262: Finish3D hidden-rest now scopes to the target finish surface; pre-fix
+    // saved Finish3D caches can hold a stale blocking warning until regenerated.
+    if matches!(params, OpParams::Finish3D { .. }) && !skip_finish_scope_salt() {
+        h.write(b"finish3d-hidden-rest-scope-7262");
     }
     // #7461: the thread-wall grant is the cutting edge's on a cutting arc
     // only. An internal thread cached before it may hold a shank, holder,
@@ -379,3 +396,6 @@ mod thin_stock_tests;
 #[cfg(test)]
 #[path = "stamp_5617_tests.rs"]
 mod hidden_rest_5617_tests;
+#[cfg(test)]
+#[path = "stamp_7262_tests.rs"]
+mod finish_scope_7262_tests;

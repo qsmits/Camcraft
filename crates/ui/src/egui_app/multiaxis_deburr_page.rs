@@ -15,10 +15,11 @@ use super::kind_editors::axis_editor;
 use camcraft_app::finishing3d::UnreachableEdges;
 use camcraft_app::multiaxis::DeburrAxisMode;
 
-/// The setup law, said before the user meets the refusal: the guards
-/// judge the posed tool only against the source model.
+/// The setup law, said before the user meets the refusal: the poses are
+/// chosen against the source model, and the solid law judges the path
+/// against the other kept parts (#5823).
 pub(super) const MA_DEBURR_SETUP_HINT: &str =
-    "Stock must be the source model itself, and the setup can hold no other part: the tilted tool is checked against this model only.";
+    "Stock must be the source model itself. Other parts in the setup are checked too: the tool does not steer around them, and a path that enters one is refused at the post.";
 /// The shank and holder guard is always on for this kind.
 pub(super) const MA_DEBURR_SHANK_HINT: &str =
     "the cone, shank and holder are always checked against the part on every pose; a pose that hits is tilted away or the edge is out of reach";

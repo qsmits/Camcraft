@@ -167,6 +167,19 @@ fn a_first_wire_contour_generates_and_posts_on_the_shipped_file() {
     );
 }
 
+/// #3596: the first post on the shipped file is not blocked, and its
+/// result tells the app that the operation uses an EXAMPLE condition row.
+#[test]
+fn the_shipped_example_row_posts_with_a_notice_in_the_result() {
+    let world = punch_world(text(), "C110", 0.0).expect("the shipped example condition admits the punch");
+    let cps = camcraft_app::posting::builtin_post_text(SODICK).expect("registered");
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let posted = posting::post_script(&world, &dir.path().join("notice.nc"), cps).expect("a notice does not block the post");
+    let notice = "operation Punch1: uses EXAMPLE condition C110 of the machine file";
+    assert_eq!(posted.warnings.iter().filter(|w| w.starts_with(notice)).count(), 1, "{:?}", posted.warnings);
+    assert!(!posted.program.contains("uses EXAMPLE condition"), "the notice is not a program line");
+}
+
 /// The guide's procedure: the user replaces the example table with the
 /// rows of their own control. Their condition posts; an example id that
 /// is gone from the table is refused by name.
@@ -186,6 +199,11 @@ fn a_punch_posts_through_the_sodick_post_on_it() {
     // and no example warning is written.
     assert!(has("(CONDITION C210 KERF GAP 0.040 MM - COMPARE WITH THE CONTROL ROW)"), "{text}");
     assert!(!text.contains("EXAMPLE"), "{text}");
+    // #3596: the user's own row gives no notice in the post result.
+    let cps = camcraft_app::posting::builtin_post_text(SODICK).expect("registered");
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let own = posting::post_script(&world, &dir.path().join("own.nc"), cps).expect("the punch posts");
+    assert!(own.warnings.iter().all(|w| !w.contains("EXAMPLE")), "{:?}", own.warnings);
     let e = punch_world(&raw.to_string(), "C110", 0.0).expect_err("the example row was replaced");
     assert!(e.contains("C110"), "{e}");
 }

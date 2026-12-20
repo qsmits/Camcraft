@@ -290,6 +290,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(records, &out);
         let mut warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
             .into_iter()
+            .chain(out.notices)
             .collect();
         warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
             world,

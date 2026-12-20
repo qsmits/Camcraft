@@ -119,6 +119,11 @@ pub struct VerifyContext<'a> {
     /// stock thickness standing in their recess. `None` keeps the
     /// stock-free envelope verdict byte-identical.
     pub stock_model: Option<&'a [crate::geometry::Triangle]>,
+    /// Target XY region for scoped 3D finishing (picked faces, area controls,
+    /// or avoid zones): hidden-rest checks only columns inside this region
+    /// while gouge verification still checks the full model. `None` checks the
+    /// whole model.
+    pub finish_scope: Option<&'a Region>,
     pub tool: &'a ToolGeom,
     /// The real tip of `tool` (M13.7): flat, ball, bull corner or point
     /// cone, read by the solid law (b2). `None` judges with the square
@@ -279,6 +284,7 @@ impl Default for VerifyContext<'_> {
             stock: None,
             model: None,
             stock_model: None,
+            finish_scope: None,
             tool: &NO_TOOL,
             cutter: None,
             mode: Mode::Area,

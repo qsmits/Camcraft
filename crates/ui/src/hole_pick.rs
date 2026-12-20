@@ -25,21 +25,25 @@ use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_HOLES: &str = "Pick holes";
 pub const STOP_PICKING: &str = "Stop picking holes";
+/// What a hole pick edits.
+const HOLE_LIST: &str = "hole list";
 
-/// One landed pick: the same edit, with the sentence the status line says
-/// once it is stored.
+/// One landed pick of a hole or a sheet tab (#5319): the same edit, with
+/// the sentence the status line says once it is stored.
 #[derive(Debug)]
 pub struct Picked {
     pub name: String,
     pub params: OpParams,
     pub said: String,
+    /// What the pick edits, as a refusal names it.
+    pub what: &'static str,
     /// #7642: new source model when a pick on a model switches off Stock.
     pub new_source: Option<camcraft_app::operation::SrcRef>,
 }
 
-/// Store one picked hole as one undoable edit (the `PickedHole` command).
+/// Store one landed pick as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked { name, params, said, new_source } = picked;
+    let Picked { name, params, said, what, new_source } = picked;
     let built = match new_source {
         Some(src) => EditOperationParams::with_source(&state.world, &name, params, src),
         None => EditOperationParams::new(&state.world, &name, params),
@@ -50,16 +54,16 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
             state.doc_version += 1;
             *state.status = said;
         }
-        Err(err) => state.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
+        Err(err) => state.refuse(ErrorScope::Operation, format!("{what} not updated: {err}")),
     }
 }
 
-/// A landed hole pick re-mirrors the same page; the pick stays armed there
-/// so the next click picks the next hole.
+/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
+/// picks stay armed there so the next click picks the next one.
 pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    let armed = state.op_ui.hole_pick && state.op_ui.name == name;
+    let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
     state.op_ui = OpUi::from_op(name, op);
-    state.op_ui.hole_pick = armed;
+    state.op_ui.picks = armed;
 }
 
 /// Does this draft keep a hole list that a pick can edit?
@@ -71,21 +75,21 @@ pub fn takes(params: &OpParams) -> bool {
 /// Arm the hole pick; every other viewport collector stands down.
 pub fn arm(state: &mut State) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::HolePick);
-    state.op_ui.hole_pick = true;
+    state.op_ui.picks.holes = true;
     *state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
 }
 
 /// Disarm the hole pick.
 pub fn disarm(state: &mut State) {
-    if state.op_ui.hole_pick {
-        state.op_ui.hole_pick = false;
+    if state.op_ui.picks.holes {
+        state.op_ui.picks.holes = false;
         state.clear_pick_highlight();
     }
 }
 
 /// The page's button: arm, or stop.
 pub fn toggle(state: &mut State) {
-    if state.op_ui.hole_pick {
+    if state.op_ui.picks.holes {
         disarm(state);
         *state.status = "Stopped picking holes".into();
     } else {
@@ -96,7 +100,7 @@ pub fn toggle(state: &mut State) {
 /// Whether viewport clicks route to the hole pick now.
 #[must_use]
 pub fn collecting(state: &State) -> bool {
-    state.op_ui.hole_pick
+    state.op_ui.picks.holes
         && takes(&state.op_ui.params)
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
@@ -109,7 +113,7 @@ pub fn collecting(state: &State) -> bool {
 /// operation's list (the page draft follows, and the edit lands as one
 /// command). A refusal names why and changes nothing.
 pub fn take(state: &mut State, found: &FeaturePick) {
-    if !state.op_ui.hole_pick {
+    if !state.op_ui.picks.holes {
         return;
     }
     let name = state.op_ui.name.clone();
@@ -163,6 +167,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         name,
         params: done.params,
         said,
+        what: HOLE_LIST,
         new_source: done.new_source,
     }));
 }
@@ -207,6 +212,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             name: name.to_owned(),
             params: next,
             said,
+            what: HOLE_LIST,
             new_source: None,
         }));
     } else {

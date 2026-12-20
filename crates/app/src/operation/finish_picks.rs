@@ -204,6 +204,7 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
     }
     // #5998: a negative Boundary offset shrinks the footprint itself; one
     // that leaves nothing is refused by name, never read as the silhouette.
+    let mut gone = 0;
     let footprint = match shrink {
         Some((d, corner)) => {
             let shrunk = super::boundary::grow(&footprint, -d, corner)?;
@@ -212,6 +213,7 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
                     "{kind}: the negative Boundary offset leaves nothing of the picked faces - make the offset smaller, or re-pick"
                 )));
             }
+            gone = parts(&footprint).saturating_sub(parts(&shrunk));
             shrunk
         }
         None => footprint,
@@ -220,12 +222,19 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
     let offset_note = unmoved.then(|| {
         format!("{kind}: the Boundary offset does not move the footprint of the picked faces beside the other Boundary settings; it moves only the Boundary area that the picks are cut to")
     });
-    let note = match (picks_note, offset_note) {
-        (Some(a), Some(b)) => Some(format!("{a}. {b}")),
-        (a, b) => a.or(b),
-    };
+    // #7657: a pick the shrink removes while others stay is not cut: say so.
+    let gone_note = (gone > 0).then(|| match gone {
+        1 => format!("{kind}: the negative Boundary offset leaves nothing of one picked face; it is not cut"),
+        n => format!("{kind}: the negative Boundary offset leaves nothing of {n} picked faces; they are not cut"),
+    });
+    let note = [picks_note, offset_note, gone_note].into_iter().flatten().reduce(|a, b| format!("{a}. {b}"));
     let open_floor = (open && floor.is_finite()).then_some(floor);
     Ok(Limit { footprint: Some(footprint), note, open_floor, grow })
+}
+
+/// The separate pieces of a region (its outer loops, holes not counted).
+fn parts(r: &Region) -> usize {
+    r.loops().iter().filter(|l| l.area() > 0.0).count()
 }
 
 /// The 3D Pocket's region kept to the picked faces (#5184): the model's

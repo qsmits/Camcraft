@@ -22,6 +22,7 @@
 
 mod emit;
 mod plan;
+mod tab_marks;
 mod seat;
 
 use crate::cl::Toolpath;
@@ -33,6 +34,7 @@ use crate::sheet::{nest, order, ContourFinish, Voice};
 /// The tabs of a jet cut and the most one operation lays: the shared
 /// sheet tabs (#4585), under the name this module always gave them.
 pub use crate::sheet::tabs::{AutoTabs, SheetTabs as JetTabs, TabOverride, MAX_TABS};
+pub use tab_marks::waterjet_tab_marks;
 /// The sheet lead plan (#4586), read by the jet as the torch reads it
 /// (#5107).
 pub use crate::sheet::lead::LeadStyle;

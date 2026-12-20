@@ -61,5 +61,40 @@ fn mach3_and_mach4_manual_tool_gets_load_and_unload_stops_and_no_m6() {
         let unmarked = engine::run(cps, &m, DRILL).expect("unmarked").program;
         assert_eq!(count(&unmarked, "T4 M6"), 1, "{name}:\n{unmarked}");
         assert_eq!(count(&unmarked, LOAD), 0, "{name}:\n{unmarked}");
+
+        // #7850: two different manual tools. The same-tool case above never
+        // runs unloadManual(true) and then a second LOAD in one change.
+        let next_manual = manual_drill()
+            .replace("TOOL 4 DRILL", "TOOL 7 ENDMILL")
+            .replace("SpindleSpeed 1500", "SpindleSpeed 2000");
+        let pair = format!("{}{}", manual_drill(), next_manual);
+        let pair_out = engine::run(cps, &m, &pair).unwrap_or_else(|e| panic!("{name} pair: {e}"));
+        assert!(
+            pair_out.warnings.is_empty(),
+            "{name} pair: {:?}",
+            pair_out.warnings
+        );
+        let pair_prog = pair_out.program;
+        let remove_t4 = "(REMOVE T4 DRILL BY HAND)";
+        let load_t7 = "(LOAD T7 ENDMILL BY HAND - NO TOOL CHANGE)";
+        let pair_lines: Vec<_> = pair_prog.lines().collect();
+        let remove_at = at(&pair_prog, remove_t4);
+        let load_t7_at = at(&pair_prog, load_t7);
+        assert!(
+            remove_at < load_t7_at,
+            "{name}: REMOVE T4 before LOAD T7:\n{pair_prog}"
+        );
+        assert_eq!(
+            pair_lines[remove_at + 1],
+            "M0",
+            "{name}: M0 after REMOVE T4:\n{pair_prog}"
+        );
+        assert_eq!(
+            pair_lines[load_t7_at + 1],
+            "M0",
+            "{name}: M0 after LOAD T7:\n{pair_prog}"
+        );
+        assert_eq!(count(&pair_prog, "T4 M6"), 0, "{name}:\n{pair_prog}");
+        assert_eq!(count(&pair_prog, "T7 M6"), 0, "{name}:\n{pair_prog}");
     }
 }

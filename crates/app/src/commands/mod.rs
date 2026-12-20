@@ -26,6 +26,8 @@ pub mod import_model;
 pub mod import_probe_results;
 // #1862: a DXF profile placed on a setup's stock, and its move on the stock face.
 pub mod import_dxf;
+// #3203: optional .dwg -> .dxf conversion via user-installed dwg2dxf.
+pub mod import_dwg;
 pub mod import_svg;
 pub mod move_sketch;
 // #4581: move chains of a profile to a layer, split a profile into parts.
@@ -152,6 +154,7 @@ pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetM
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
+pub use import_dwg::ImportDwg;
 pub use import_svg::ImportSvg;
 pub use import_model::ImportModel;
 pub use import_probe_results::ImportProbeResults;

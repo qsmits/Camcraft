@@ -741,8 +741,11 @@ the same break.
 
 **Picks:** none; like the Deburr it finds the exposed edges of the model,
 with the same edge filters and break size. The stock must be the source
-model itself, and the setup can hold no other part: the tilted tool is
-checked against this model only.
+model itself. The setup can hold other parts. Each move is checked against
+them at its own tilt, and also while the tilt changes. The tool does not
+steer around another part: a path that enters one is still made, but
+verify marks it and the post refuses it. The same check runs again at the
+post, so a part that you add or move later is also found.
 
 A closed edge loop that turns toward the tool, such as the mouth of a
 window or the rim of a pocket, is cut all the way round in one piece. At

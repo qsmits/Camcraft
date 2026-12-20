@@ -57,6 +57,8 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 // #5172: the per-operation spindle speed override.
 #[path = "posting_spindle_rpm.rs"]
 mod spindle_rpm;
+#[path = "posting_belt_range.rs"]
+pub mod belt_range;
 pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
@@ -694,7 +696,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
-    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
+    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().chain(out.notices).collect();
     warnings.extend(wcs_rotation_bake::bake_yaw_warnings_for_setups(
         world,
         &mount.setups,
@@ -1004,7 +1006,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .into_iter()
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
-    GateReport { problems, not_judged, warnings: plasma.warnings }
+    // #7148: a speed outside the belt range the post options choose - warned, not refused.
+    let mut warnings = plasma.warnings;
+    warnings.extend(belt_range::warnings(world));
+    GateReport { problems, not_judged, warnings }
 }
 
 /// The gate's fixture walk: one problem string per live collision,

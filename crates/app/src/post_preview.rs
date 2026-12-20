@@ -169,6 +169,7 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
             program: None,
         },
         Ok(mut out) => {
+            out.warnings.extend(out.notices); // #3596: shown, never blocking
             out.warnings.extend(posting::bake_yaw_warnings_for_setups(
                 world,
                 &setups,

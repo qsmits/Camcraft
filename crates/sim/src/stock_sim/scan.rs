@@ -7,7 +7,7 @@ use super::scan_hidden::{hidden_rest, HiddenRest, ScanBudget};
 use super::scan_turned::TurnedBand;
 
 use crate::cl::{Move, MoveKind};
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
 /// The centre path: segments, the XY arc piece each one stands for
@@ -85,32 +85,30 @@ pub struct EnvelopeReport {
 /// The envelope verdict for a ball-mill path: the moves carry TIP
 /// positions (the whole codebase's convention) and a ball's tip sits
 /// `r` under its center, so the centers are the tips lifted by `r`.
-pub fn envelope_scan(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None)
+pub fn envelope_scan(facets: &[Triangle], moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None)
 }
 
 /// `envelope_scan` with the setup stock solid (#5617): hidden tops under an
 /// overhang only count rest up to the stock thickness standing in their recess.
 pub fn envelope_scan_with_stock(facets: &[Triangle], stock: Option<&[Triangle]>, moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, None)
+}
+
+/// `envelope_scan_with_stock` scoped to a target XY region (`picks` / `area` /
+/// `do_not_touch`): gouge verification still checks the full model while
+/// hidden-rest checks only columns inside `scope`.
+pub fn envelope_scan_with_stock_scope(
+    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], r: f64, tol: f64,
+) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, scope)
 }
 
 /// `envelope_scan` under a stated hidden-rest budget (M13.1): the
 /// same verdict, with the budget a caller can name - and a test can
 /// shrink to watch the scan say "not judged".
-pub fn envelope_scan_within(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-    budget: ScanBudget,
-) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None)
+pub fn envelope_scan_within(facets: &[Triangle], moves: &[Move], r: f64, tol: f64, budget: ScanBudget) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None, None)
 }
 
 /// The same law for a path whose positions ARE the envelope centers
@@ -121,12 +119,7 @@ pub fn envelope_scan_within(
 /// depth OUT of every face tilting the other way (a blindness no
 /// passing test showed, because a vacuous clean passes). One
 /// convention per kind, chosen by the caller that knows the kind.
-pub fn envelope_scan_centers(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-) -> Result<EnvelopeReport, StockError> {
+pub fn envelope_scan_centers(facets: &[Triangle], moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
     envelope_scan_turned(facets, moves, r, tol, (None, 0.0))
 }
 
@@ -137,13 +130,9 @@ pub fn envelope_scan_centers(
 /// cannot touch, and lets `leave` stand. `(None, _)` is
 /// `envelope_scan_centers`, bit for bit.
 pub fn envelope_scan_turned(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-    (axis, leave): (Option<LatheAxis>, f64),
+    facets: &[Triangle], moves: &[Move], r: f64, tol: f64, (axis, leave): (Option<LatheAxis>, f64),
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None)
+    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -156,6 +145,7 @@ pub(super) fn envelope_scan_lift(
     budget: ScanBudget,
     (axis, leave, skin): (Option<LatheAxis>, f64, f64),
     stock: Option<&[Triangle]>,
+    scope: Option<&Region>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!(
@@ -273,7 +263,7 @@ pub(super) fn envelope_scan_lift(
     // #1408: a turning path's hidden tops read as the turning work
     // sees them (`scan_turned`); a mill's band is `None`.
     let band = axis.and_then(|a| TurnedBand::of(a, &segs, facets, (r, leave, tol)));
-    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, (floor, skin), budget, band.as_ref(), stock) {
+    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, (floor, skin), budget, band.as_ref(), stock, scope) {
         Ok((hidden, hidden_at)) => {
             if hidden > rep.rest_mm {
                 rep.rest_mm = hidden;

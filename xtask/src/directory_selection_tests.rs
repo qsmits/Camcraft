@@ -126,6 +126,19 @@ fn a_cfg_attr_path_keeps_the_heavy_step() {
     assert!(heavy_with(entry, &[("b.rs", CLEAN), ("other.rs", IGNORED)]));
 }
 
+#[test]
+fn resolved_path_modules_and_ignore_words_in_comments_get_no_heavy_step() {
+    // #7384: single-line `#[path = "..."] mod ...;` modules are resolved into `sources`, and
+    // comments/strings/names mentioning `ignore` are not `#[ignore]` attributes.
+    let entry = "const NOTE: &str = \"#[ignore]\";\n/// Use `#[ignore]`.\nfn ignores_zero() {}\n#[path = \"sub/a.rs\"]\nmod a;\n";
+    assert!(!heavy_with(entry, &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with(entry, &[("sub/a.rs", IGNORED)]));
+    // Unconsumed or multiline `#[path]` attributes still conservatively keep the heavy step.
+    assert!(heavy_with("#[path = \"sub\"]\nmod sub {\n    mod inner;\n}\n", &[("sub/inner.rs", CLEAN)]));
+    assert!(heavy_with("#[path =\n    \"sub/a.rs\"]\nmod a;\n", &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with("#[cfg_attr(unix, ignore)]\n#[test]\nfn t() {}\n", &[]));
+}
+
 /// A directory suite `many` with two private submodules, a shared helper module and a cfg-gated one.
 fn many() -> Fixture {
     let f = fixture();

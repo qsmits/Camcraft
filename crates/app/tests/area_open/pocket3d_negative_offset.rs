@@ -196,3 +196,40 @@ fn only_a_lone_negative_offset_shrinks_the_selection() {
     assert_eq!(AreaControls { offset: f64::NEG_INFINITY, ..Default::default() }.shrinks_selection(), None);
     assert_eq!(AreaControls { offset: -3.0, extension: 1.0, ..Default::default() }.shrinks_selection(), None);
 }
+
+/// The block with a narrow pocket (left, X -40..-20, Y -6..6) and a wide
+/// one (right, X 10..40, Y -20..20), both 5 mm deep.
+fn narrow_and_wide() -> World {
+    let xs = [-50.0, -40.0, -20.0, 10.0, 40.0, 50.0];
+    let ys = [-30.0, -20.0, -6.0, 6.0, 20.0, 30.0];
+    let mesh = voxel_mesh(&xs, &ys, &[0.0, FLOOR, TOP], |i, j, k| !(k == 1 && ((i == 1 && j == 2) || (i == 3 && (1..=3).contains(&j)))));
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", mesh));
+    let stock = StockShape::Box { dx: 100.0, dy: 60.0, dz: TOP };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    world
+}
+
+/// #7657: with two picked floors, an offset of -7 leaves nothing of the
+/// narrow one (half width 6) and 13 of the wide one (half width 20): the
+/// wide one is cut exactly as without the narrow pick, and the operation
+/// says that one face is not cut. An offset of -2 keeps both: no note.
+#[test]
+fn a_picked_floor_that_the_offset_removes_is_named() {
+    let world = narrow_and_wide();
+    let narrow = face_where(&world, |p| (p.z - FLOOR).abs() < 1e-9 && p.x < -19.0);
+    let wide = face_where(&world, |p| (p.z - FLOOR).abs() < 1e-9 && p.x > 9.0);
+    let area = |offset: f64| AreaControls { offset, ..Default::default() };
+    let make = |picks: Vec<GeoSel>, offset: f64| run(&world, &op(SrcRef::Selection(picks), pocket3d(), area(offset))).unwrap_or_else(|e| panic!("generates under {offset}: {e}")).0;
+    let said = |t: &Toolpath| t.notes.iter().any(|n| n.contains("the negative Boundary offset leaves nothing of one picked face; it is not cut"));
+    let both = make(vec![narrow.clone(), wide.clone()], -7.0);
+    assert!(said(&both), "the vanished face is named: {:?}", both.notes);
+    let alone = make(vec![wide.clone()], -7.0);
+    assert!(!said(&alone), "a lone pick has no such note: {:?}", alone.notes);
+    assert_eq!(feeds(&both), feeds(&alone), "the wide floor is cut as without the narrow pick");
+    let kept = make(vec![narrow, wide], -2.0);
+    assert!(!said(&kept), "both stay under -2: no note: {:?}", kept.notes);
+}

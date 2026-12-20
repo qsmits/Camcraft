@@ -147,7 +147,7 @@ pub(crate) fn feature_routed(state: &State) -> bool {
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
-        || crate::hole_pick::collecting(state)
+        || crate::op_picks::collecting(state)
         || state.text_pick_collecting()
 }
 

@@ -258,3 +258,22 @@ fn an_owed_heavy_result_is_allowed_for_p3_and_lower_only() {
         assert!(!merge.contains(retired), "the retired owed refusal must not return: {retired}");
     }
 }
+
+#[test]
+fn suites_with_no_ignored_tests_get_no_heavy_step_even_with_path_or_ignore_words() {
+    // #7384: `app:mcp_setup` uses `#[path = "setups/..."]` and `motion:holes` mentions "ignore" in
+    // comments/fn names; neither has an `#[ignore]` test, so neither gets a heavy step.
+    let all: Vec<String> = plan::heavy_steps(&root()).into_iter().map(|s| s.name).collect();
+    assert!(!all.contains(&"app heavy: mcp_setup".to_string()), "{all:?}");
+    assert!(!all.contains(&"motion heavy: holes".to_string()), "{all:?}");
+
+    let p = heavy_plan(&["crates/app/src/mcp/setup_tools.rs"]);
+    assert!(!names(&p).contains(&"app heavy: mcp_setup"), "{:?}", names(&p));
+    assert!(
+        p.notes
+            .iter()
+            .any(|l| l.contains("app heavy: mcp_setup -") && l.contains("[no #[ignore]d test: no step]")),
+        "{:#?}",
+        p.notes
+    );
+}

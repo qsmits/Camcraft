@@ -33,6 +33,7 @@ afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
+manualLoadTools = true;   // #7144: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -125,6 +126,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var loadedTool = null;     // only the tool this program emitted M6 for is known
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
@@ -589,10 +593,11 @@ function onSpindleSpeed() {
 // LinuxCNC's T word selects a tool-table entry; H on G43 must be a valid
 // tool number (the control errors on one it does not hold). A number
 // that is not a positive integer has no entry: refused by name.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number !== Math.floor(number)) {
     msg("tool number " + ni(number) + " is not a positive whole number - LinuxCNC has no tool-table entry for it");
   }
@@ -652,8 +657,26 @@ function startPreamble() {
   block(["G17", "G90", wcsWord, "G40", tlo ? "G49" : "", "G80"]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
+    // #7144: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7144: a tool loaded by hand never goes through the changer: one
+      // stop after retract to insert it, and no later stop for it.
+      if (manualIn !== tNo) {
+        liftZ();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
       liftZ();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -665,7 +688,9 @@ function startPreamble() {
     // right after the tool change (or before G43 when the tool stays).
     if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
-    if (tlo) block(["G43", "H" + ni(tNo)]);
+    // #7144: a hand-loaded tool gets no M6, so no remap applies its length:
+    // its G43 H is written whatever writeToolLength says.
+    if (tlo || toolManual) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
     // manual change, an ATC remap) may leave Z anywhere.
     liftZ();
@@ -730,6 +755,19 @@ function afterOp() {
   }
   block([ask === "stop" ? "M0" : "M1"]);
   loadedTool = null;         // the operator may remove the tool at either stop
+}
+
+// #7144: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30.
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
@@ -1680,6 +1718,7 @@ function endUnitsWord() {
 function onClose() {
   endPreamble();
   liftZ();
+  unloadManual(false);  // #7144: the hand-loaded tool comes out before the end
   probeSummaryTask(false); // #7108: the measure-only results, all passed
   var u = endUnitsWord();
   if (u) block([u]);

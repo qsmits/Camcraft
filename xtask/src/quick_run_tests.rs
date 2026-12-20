@@ -197,3 +197,22 @@ fn batch_and_release_do_not_use_the_quick_executor() {
     assert_eq!(rayon(env.clone()), env);
     assert_eq!(with_threads(env.clone(), Some(10)).last(), Some(&("RAYON_NUM_THREADS", "10".to_string())));
 }
+
+#[test]
+fn a_non_zero_exit_after_a_complete_result_line_makes_each_step_red() {
+    // A signal in teardown or an out-of-memory kill after the last libtest line: no FAILED line, a
+    // complete result line, exit code not 0. The serial path is red there (`ok = code == 0`).
+    let stems = vec!["alpha".to_string(), "beta".to_string()];
+    let text = "     Running tests/roots/files_x.rs\n\nrunning 2 tests\ntest f0_alpha::one ... ok\ntest f0_beta::two ... ok\n\n\
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s\n";
+    for code in [1, 3, 101, -1] {
+        let parts = split(text, code, false, "grouped: head", &stems);
+        assert!(parts.iter().all(|p| !p.ok && !p.stall && p.code != 0), "{code}: {parts:?}");
+        let want = format!("gate group: exit code {code} after a complete result line");
+        assert!(parts.iter().all(|p| p.text.contains(&want) && crate::select::log_failed(&p.text)), "{code}: {parts:?}");
+    }
+    // Exit code 0 with the same log stays green, each step with its own test line.
+    let parts = split(text, 0, false, "grouped: head", &stems);
+    assert!(parts.iter().all(|p| p.ok && p.code == 0), "{parts:?}");
+    assert!(parts[0].text.contains("f0_alpha::one") && !parts[0].text.contains("f0_beta"));
+}

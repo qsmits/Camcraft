@@ -196,8 +196,14 @@ pub fn walk(plan: &Plan, stock: &Region, r: f64) -> Option<Walk> {
         match s {
             Step::Entry(e) => {
                 let into_material = matches!(e.proof(), Proof::IntoMaterial { .. });
-                let travel = descent_travel(e.descent());
-                for (p, &travel) in e.descent().iter().zip(&travel) {
+                // #7853: the move from the last approach point into the
+                // first descent point is read too, so a plunge there gives
+                // that point no travel. The approach point's own value is
+                // dropped.
+                let path: Vec<PlanePoint> = e.approach().last().into_iter().chain(e.descent()).copied().collect();
+                let travel = descent_travel(&path);
+                let travel = travel.get(usize::from(!e.approach().is_empty())..).unwrap_or_default();
+                for (p, &travel) in e.descent().iter().zip(travel) {
                     let read = EntryRead { index: ne, at: p.at(), fill: g.fill(p.at(), r), into_material, kind: e.kind(), travel };
                     w.entries.push(read);
                 }

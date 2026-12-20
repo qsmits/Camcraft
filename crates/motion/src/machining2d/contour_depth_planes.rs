@@ -46,13 +46,37 @@ thread_local! {
 /// budget is charged once per plane, not once per ladder that asks for it.
 struct Store {
     part: u64,
+    /// The part itself, so that a hash collision can never hand these planes to another part (#7840).
+    facets: Vec<Triangle>,
+    bodies: Vec<Range<usize>>,
     shadow: ShadowIndex,
     cache: HashMap<u64, Result<Plane, String>>,
+}
+
+impl Store {
+    /// True only for the very same mesh and body split: the hash is a fast first test, the data decides.
+    fn is_part(&self, hash: u64, facets: &[Triangle], bodies: &[Range<usize>]) -> bool {
+        let bits = |t: &Triangle| [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+        self.part == hash
+            && self.bodies == bodies
+            && self.facets.len() == facets.len()
+            && self.facets.iter().zip(facets).all(|(x, y)| bits(x) == bits(y))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test hook: every fingerprint on this thread reads as this value (forces a hash collision).
+    pub(super) static FORCED_FINGERPRINT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 /// Exactly which mesh (and body split) a reading belongs to: a ladder over another part, or
 /// over a part rebuilt at the same address, never takes these planes.
 fn fingerprint(facets: &[Triangle], bodies: &[Range<usize>]) -> u64 {
+    #[cfg(test)]
+    if let Some(forced) = FORCED_FINGERPRINT.with(std::cell::Cell::get) {
+        return forced;
+    }
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     facets.len().hash(&mut h);
@@ -130,12 +154,12 @@ impl Drop for Sections<'_> {
         let cache = std::mem::take(&mut self.cache);
         let shadow = std::mem::replace(&mut self.shadow, ShadowIndex::new(&[]));
         SHARED_PLANES.with(|s| match &mut *s.borrow_mut() {
-            Some(store) if store.part == part => {
+            Some(store) if store.is_part(part, self.facets, self.bodies) => {
                 for (z, read) in cache {
                     store.cache.entry(z).or_insert(read);
                 }
             }
-            slot => *slot = Some(Store { part, shadow, cache }),
+            slot => *slot = Some(Store { part, facets: self.facets.to_vec(), bodies: self.bodies.to_vec(), shadow, cache }),
         });
     }
 }
@@ -150,7 +174,7 @@ impl<'a> Sections<'a> {
             let part = fingerprint(facets, bodies);
             let kept = SHARED_PLANES.with(|s| {
                 let mut slot = s.borrow_mut();
-                if slot.as_ref().is_some_and(|store| store.part == part) { slot.take() } else { None }
+                if slot.as_ref().is_some_and(|store| store.is_part(part, facets, bodies)) { slot.take() } else { None }
             });
             let (shadow, cache) = kept.map_or_else(|| (ShadowIndex::new(facets), HashMap::new()), |k| (k.shadow, k.cache));
             return Sections { facets, bodies, shadow, cache, work: 0, budget, part: Some(part) };

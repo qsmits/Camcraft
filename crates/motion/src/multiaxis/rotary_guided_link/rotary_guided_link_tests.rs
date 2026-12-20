@@ -151,6 +151,7 @@ fn link_to(facets: &[Triangle], to: f64) -> Result<PassOut, String> {
         tol: 0.01,
         band: &Band::NONE,
         keep: None,
+        air: None,
     };
     let end = |off: f64| field.ball(20.0, twist.phi(20.0) + off).expect("a station").expect("solid");
     end_ramp(&lp, (end(0.0), 0.0), (end(to), to), 2)

@@ -29,9 +29,9 @@ fn as_move(from: (f64, f64, f64), m: &MoveRec) -> Move {
 /// quarter points, cycle centres), as `{minX, maxX, minY, maxY}` in mm,
 /// or `null` when the stream cuts nothing. Rapids do not count: the box
 /// is where material is cut. A non-finite point is skipped, never
-/// published as a bound.
-#[must_use]
-pub fn bounds(records: &[Record]) -> Value {
+/// published as a bound. A stated `StartX`, `StartY` or `StartZ` that is
+/// not a finite number is refused by name.
+pub fn bounds(records: &[Record]) -> Result<Value, PostError> {
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
     let mut b: Option<[f64; 4]> = None;
     let mut grow = |x: f64, y: f64| {
@@ -44,9 +44,9 @@ pub fn bounds(records: &[Record]) -> Value {
     for r in records {
         match r {
             Record::Param { name, value } => match name.as_str() {
-                "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
-                "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
-                "StartZ" => pos.2 = value.as_f64().unwrap_or(0.0),
+                "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
+                "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
+                "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                 _ => {}
             },
             Record::Move(m) => {
@@ -67,7 +67,7 @@ pub fn bounds(records: &[Record]) -> Value {
             _ => {}
         }
     }
-    b.map_or(Value::Null, |[x0, x1, y0, y1]| json!({ "minX": x0, "maxX": x1, "minY": y0, "maxY": y1 }))
+    Ok(b.map_or(Value::Null, |[x0, x1, y0, y1]| json!({ "minX": x0, "maxX": x1, "minY": y0, "maxY": y1 })))
 }
 
 /// The chord tolerance (mm) when the script asks for linear arcs
@@ -161,4 +161,67 @@ pub fn arc_pieces(from: (f64, f64, f64), m: &MoveRec, tol: f64) -> Result<Vec<Mo
         }),
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cl::ArcPlane;
+
+    fn sample_feed() -> Record {
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed,
+            x: 10.0,
+            y: 5.0,
+            z: -1.0,
+            feed: Some(500.0),
+            center: None,
+            ccw: false,
+            plane: ArcPlane::Xy,
+            abc: None,
+        })
+    }
+
+    #[test]
+    fn bounds_refuses_non_finite_and_non_numeric_start_params() {
+        let bad_values = [
+            json!("abc"),
+            json!("NaN"),
+            json!("inf"),
+            json!("-inf"),
+            json!("1e999"),
+            Value::Null,
+            json!(true),
+            json!(false),
+        ];
+        for param in ["StartX", "StartY", "StartZ"] {
+            let want = format!("stream parameter {param} must be a finite number");
+            for value in &bad_values {
+                let recs = vec![
+                    Record::Param { name: param.into(), value: value.clone() },
+                    sample_feed(),
+                ];
+                let err = bounds(&recs).expect_err("malformed start param must be refused");
+                assert!(
+                    matches!(err, PostError::Refused(ref msg) if msg == &want),
+                    "{param}={value:?}: expected {want:?}, got {err:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bounds_allows_missing_and_valid_start_params() {
+        let missing = bounds(&[sample_feed()]).expect("missing start params default to nominal 0");
+        assert_eq!(missing, json!({ "minX": 0.0, "maxX": 10.0, "minY": 0.0, "maxY": 5.0 }));
+
+        let valid = bounds(&[
+            Record::Param { name: "StartX".into(), value: json!(2.0) },
+            Record::Param { name: "StartY".into(), value: json!(1.0) },
+            Record::Param { name: "StartZ".into(), value: json!(30.0) },
+            sample_feed(),
+        ])
+        .expect("finite start params succeed");
+        assert_eq!(valid, json!({ "minX": 2.0, "maxX": 10.0, "minY": 1.0, "maxY": 5.0 }));
+    }
 }

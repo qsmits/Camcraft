@@ -15,6 +15,8 @@ mod f0_tapping_mode;
 mod f0_thread_boss;
 #[path = "../thread_entry.rs"]
 mod f0_thread_entry;
+#[path = "../thread_insert.rs"]
+mod f0_thread_insert;
 #[path = "../thread_mill.rs"]
 mod f0_thread_mill;
 #[path = "../thread_mill_rim.rs"]

@@ -335,7 +335,7 @@ fn log_names_stamps_and_notes_match_the_old_script() {
     assert_eq!(exec::stamp(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_794_355_200)), "20261111-000000");
     let log = "     Running tests\\ops.rs (target)\ntest result: FAILED. 1 passed\n";
     assert_eq!(exec::read_log(log, 101).expect("note"), "failed: tests\\ops.rs");
-    assert_eq!(exec::read_log("error: could not compile `x`\n", 101).expect("note"), "compile error");
+    assert_eq!(exec::read_log("error: could not compile `x`\n", 101).expect("note"), "compile error (no rustc error line, exit 101)");
     assert_eq!(exec::read_log("", 0).expect("note"), "");
 }
 

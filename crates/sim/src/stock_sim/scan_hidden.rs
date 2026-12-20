@@ -30,11 +30,12 @@
 
 use super::dexel::fy0;
 use super::scan_arc::{seg_dist, ScanArc};
+use super::scan_hidden_scope::{BoundaryScope, CellScope, ScopeGrid};
 use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
 use super::scan_turned::TurnedBand;
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::solid_rest::Claim;
 
@@ -102,6 +103,8 @@ struct Frame<'a> {
     /// Setup stock solid for milling hidden-rest (#5617); `None` when
     /// absent or unjudged.
     stock: Option<StockGrid<'a>>,
+    /// Target XY region for scoped finishing; `None` checks every column.
+    scope: Option<ScopeGrid<'a>>,
 }
 
 impl Frame<'_> {
@@ -164,12 +167,8 @@ pub(super) fn hidden_rest(
     part: &[f64],
     (x0, y0, cell): (f64, f64, f64),
     nx: usize,
-    ny: usize,
-    r: f64,
-    (floor, skin): (f64, f64),
-    budget: ScanBudget,
-    band: Option<&TurnedBand<'_>>,
-    stock: Option<&[Triangle]>,
+    ny: usize, r: f64, (floor, skin): (f64, f64), budget: ScanBudget,
+    band: Option<&TurnedBand<'_>>, stock: Option<&[Triangle]>, scope: Option<&Region>,
 ) -> Result<(f64, Point2), HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
         return Ok((0.0, Point2::new(0.0, 0.0))); // nothing swept, or nothing to hide: judged
@@ -178,9 +177,13 @@ pub(super) fn hidden_rest(
     if part.len() < cells {
         return Err(HiddenRest::OverBudget { cells, claims: 0 }); // no ground to judge on
     }
+    let scope = match scope {
+        Some(s) => Some(ScopeGrid::new(s).ok_or(HiddenRest::OverBudget { cells, claims: 0 })?),
+        None => None,
+    };
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, scope };
     let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
     let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
         if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
@@ -201,12 +204,7 @@ pub(super) fn hidden_rest(
 
 /// The streamed scan (module law): count each row's claims, cut the
 /// rows into bands that fit both holding budgets, judge them in order.
-fn banded(
-    f: &Frame,
-    spans: &[Span],
-    budget: ScanBudget,
-    work: &mut usize,
-) -> Result<(f64, Point2), HiddenRest> {
+fn banded(f: &Frame, spans: &[Span], budget: ScanBudget, work: &mut usize) -> Result<(f64, Point2), HiddenRest> {
     let cells = f.nx.saturating_mul(f.ny);
     let over = |claims| HiddenRest::OverBudget { cells, claims };
     let rows_cap = budget.cells / f.nx.saturating_mul(if f.stock.is_some() { 3 } else { 1 });
@@ -323,13 +321,22 @@ fn judge_rows(
         .as_ref()
         .map(|sg| sg.bin_rows(stock_active, (f.x0, f.y0, f.cell), nx, (ja, jb), budget, &mut claims, work))
         .transpose()?;
+    let scope_bdy = f.scope.as_ref().map(|sg| sg.boundary_mask((f.x0, f.y0, f.cell), nx, (ja, jb)));
     let mut best = 0.0;
     let mut at = Point2::new(0.0, 0.0);
     let mut hint = None;
     for iy in ja..jb {
         for ix in 0..nx {
-            let bin = &bins[ix + (iy - ja) * nx];
+            let idx = ix + (iy - ja) * nx;
+            let bin = &bins[idx];
             if bin.is_empty() {
+                continue;
+            }
+            let (cx, cy) = f.center(ix, iy);
+            let cell_scope = f.scope.as_ref().map(|sg| {
+                sg.classify_cell((f.x0, f.y0, f.cell), (ix, iy), (cx, cy), scope_bdy.as_ref().is_some_and(|m| m[idx]))
+            });
+            if matches!(cell_scope, Some(CellScope::Outside)) {
                 continue;
             }
             let t = f.part[ix + iy * nx];
@@ -341,53 +348,47 @@ fn judge_rows(
             else {
                 continue; // open shell: unknown never reports material
             };
+            let bscope = match (&cell_scope, &f.scope) {
+                (Some(CellScope::Boundary { center_in, sub, bounds, witnesses }), Some(sg)) => Some(BoundaryScope {
+                    scope: sg.scope(), sub, sub_bounds: *bounds, center_in: *center_in, witnesses,
+                }),
+                _ => None,
+            };
             // Interval tops, high to low: the highest is the visible
             // surface; every lower one hides under a top above it.
             let chunks = z.as_chunks::<2>().0;
             for (k, c) in chunks.iter().enumerate() {
                 let hi = c[1];
-                // The part's next surface over this top: its recess's
-                // roof (none known: infinite, and never an excuse).
                 let roof = chunks.get(k + 1).map_or(f64::INFINITY, |n| n[0]);
                 if hi >= t - f.floor {
                     continue; // not occluded: the ridge law already owns this top
                 }
-                let (cx, cy) = f.center(ix, iy);
-                let p = Point3::new(cx, cy, hi);
-                // #1408, #2880: a top whose open recess the pass never
-                // entered is another op's floor (`scan_turned`); one
-                // the pass entered (or bridged) and stopped short of is
-                // its rest (PR #1429 review).
+                let stock_read = f.stock.as_ref().zip(stock_bins.as_ref()).and_then(|(sg, sb)| {
+                    sg.recess_thickness(sb, idx, (ix, iy), (hi, roof), f.facets, spans, active, stock_active, bscope.as_ref(), work)
+                });
+                if stock_read.is_some_and(|(cap, _)| cap <= best) {
+                    continue;
+                }
+                let (px, py) = stock_read.and_then(|(_, pt)| pt).or_else(|| {
+                    bscope.as_ref().filter(|b| !b.center_in).and_then(|b| b.witnesses.first().copied())
+                }).unwrap_or((cx, cy));
+                let p = Point3::new(px, py, hi);
                 if f.band.is_some_and(|b| b.excuses(p, roof)) {
                     continue;
                 }
-                let stock_cap = f.stock.as_ref().zip(stock_bins.as_ref()).and_then(|(sg, sb)| {
-                    sg.recess_thickness(sb, ix + (iy - ja) * nx, (ix, iy), (hi, roof), f.facets, spans, active, stock_active, work)
-                });
-                if stock_cap.is_some_and(|cap| cap <= best) {
-                    continue;
-                }
-                // The nearest ball center, exact (`scan_near`); a top
-                // that cannot raise the worst is let go at its first
-                // proof, which can never change the answer. A turning
-                // path reads the top on its orbit too (#1408).
                 let mut dmin = f.nearest(super::scan_leave::lift_top(p, bin, f.skin), best, &mut hint, work);
                 for q in f.band.map(|b| b.turned(p)).unwrap_or_default() {
                     dmin = dmin.min(f.nearest(q, best, &mut hint, work));
                 }
-                // A turning op's leave is its promise (#1408, `scan_turned`).
                 let leave = f.band.map_or(0.0, TurnedBand::leave);
                 let rest = (dmin - (f.r - f.skin) - f.floor - leave).max(0.0);
-                let rest = stock_cap.map_or(rest, |cap| rest.min(cap));
-                // #1408: a crease narrower than a turning nose is no
-                // pass's of this insert (`scan_turned`), asked only
-                // where it could raise the worst.
+                let rest = stock_read.map_or(rest, |(cap, _)| rest.min(cap));
                 if rest > best && f.band.is_some_and(|b| !b.touchable(p)) {
                     continue;
                 }
                 if rest > best {
                     best = rest;
-                    at = Point2::new(cx, cy);
+                    at = Point2::new(px, py);
                 }
             }
             if *work > budget.work {

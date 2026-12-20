@@ -366,7 +366,7 @@ fn post_each(
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
         let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
-            .into_iter()
+            .into_iter().chain(out.notices) // #3596: an EXAMPLE condition row, not blocking
             .collect();
         warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
             world,
