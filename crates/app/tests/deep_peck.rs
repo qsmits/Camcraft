@@ -8,19 +8,23 @@
 //!
 //! Gate map (#4095): covers camcraft_app::operation (generate, deep_start_note, types::deep_peck,
 //! types::sane, params::holes), camcraft_app::project (deep_peck_dto, deep_peck_version, entity,
-//! params_impl), camcraft_motion::drilling (deep_peck), camcraft_cl::cl (deep_peck, text).
+//! params_impl), camcraft_motion::drilling (deep_peck), camcraft_cl::cl (deep_peck, text),
+//! assets/posts/heidenhain-klartext.cps (cycle 205), camcraft_gcode::klartext (peck205) and readback.
 //!
 //! Provenance: our own fixtures (common::solid_part); the behaviour is the deep-hole peck of the
 //! published HEIDENHAIN manuals, read for behaviour only. No vendor material.
 
 mod common;
+#[path = "klartext_builtin/readback.rs"]
+mod readback;
 
 use common::solid_part::{circle, plate, rect};
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{CycleKind, DeepPeck, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    AddTool, CommandError, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine,
+    SetSetupMachine, SetSetupPost, SetStock,
 };
 use camcraft_app::machine::Machine;
 use camcraft_app::units::{self, Unit};
@@ -30,6 +34,7 @@ use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::project;
+use camcraft_app::schema::PostRef;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -313,4 +318,39 @@ fn a_lathe_axial_drill_with_the_group_is_refused_by_name() {
     assert!(why.contains("deep-hole pecking is for the mill's Z holes") && why.contains("lathe"), "{why}");
     // The group off is still a Drill on a lathe: the door lets it by.
     assert!(create(&world, "plain", drill(CycleChoice::Deep, 4.0, None)).is_ok());
+}
+
+/// `fresh` in a setup on the built-in Picomax 55 (iTNC 530, NC 340490-03) with the built-in Klartext post.
+fn picomax() -> (World, History) {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup1", "Fehlmann Picomax 55 (iTNC 530)").expect("machine"));
+    h.execute(&world, SetSetupPost::new(&world, "Setup1", Some(PostRef::Named("Heidenhain Klartext".into()))).expect("post"));
+    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(holed_plate())));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.5 }, Default::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "DR-0600", t).expect("tool"));
+    (world, h)
+}
+
+/// #4095 slice 2: on the Picomax 55 the Klartext post writes cycle 205 for a hole of the group, also with a
+/// deepened start; a hole with chip breaking keeps its chain there. Each program reads back whole and matches
+/// the plan of the operation (the reader makes the motion of the cycle from its Q values).
+#[test]
+fn the_picomax_posts_cycle_205_and_the_program_reads_back_and_matches_its_plan() {
+    let cases = [
+        ("plain", group(), true),
+        ("deepened start", DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() }, true),
+        ("decrement", DeepPeck { decrement: 1.0, min_peck: 1.5, ..group() }, true),
+        ("chip breaking", DeepPeck { chip_break_depth: 1.5, chip_break_retract: 0.5, ..group() }, false),
+    ];
+    for (name, deep, cycle) in cases {
+        let (world, mut h) = picomax();
+        made(&world, &mut h, "D", drill(CycleChoice::Deep, 3.0, Some(deep)));
+        let posted = camcraft_app::posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(posted.program.contains("CYCL DEF 205 UNIVERSAL PECKING"), cycle, "{name}:\n{}", posted.program);
+        let problems = readback::post_and_read(&world).expect("plans and reads").expect("posts");
+        assert!(problems.is_empty(), "{name}: {problems:#?}\n{}", posted.program);
+    }
 }

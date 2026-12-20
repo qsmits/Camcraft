@@ -79,7 +79,7 @@ impl Machine<'_> {
                 (check_feed(b.line, rpm * pitch)?, CycleKind::Tap)
             }
             HoleShape::FloatingTap => (d.feed, CycleKind::FloatingTap),
-            HoleShape::Drill => {
+            HoleShape::Drill | HoleShape::Peck(_) => {
                 return Err(b.invalid_cycle("a drilling cycle is not a tapping cycle"));
             }
         };

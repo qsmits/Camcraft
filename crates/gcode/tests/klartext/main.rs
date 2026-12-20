@@ -6,6 +6,7 @@ mod contours;
 mod cycles;
 mod degenerate;
 mod paths;
+mod peck205;
 mod polar;
 mod refusals;
 mod round_trip;

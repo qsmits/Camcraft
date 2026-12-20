@@ -17,6 +17,8 @@ use crate::types::{GcodeError, WorkOffset};
 pub enum HoleShape {
     /// 200 / 203 / 205: infeeds of `peck` from the surface, rapid out.
     Drill,
+    /// 205 with Q200 = 0 and Q258 = Q259: the pecks, chip breaks and deepened start of the control (`peck205`).
+    Peck(super::peck205::Peck205),
     /// 206: feed in at Q206, dwell Q211, feed out to the set-up clearance
     /// (floating tap holder).
     FloatingTap,
@@ -60,7 +62,7 @@ fn q_set(cycle: u32) -> (&'static [u32], &'static [u32]) {
         _ => (
             REQUIRED,
             &[
-                200, 201, 206, 202, 203, 204, 212, 205, 258, 259, 257, 256, 211, 379, 253, 208, 395,
+                200, 201, 206, 202, 203, 204, 212, 205, 258, 259, 257, 256, 211, 379, 253, 208, 395, 373,
             ],
         ),
     }
@@ -174,6 +176,9 @@ impl Machine<'_> {
                 "cycle call without a drilling or tapping cycle definition (CYCL DEF 200/203/205/206/207)",
             )
         })?;
+        if let HoleShape::Peck(p) = d.shape {
+            return self.peck205_call(b, &d, &p);
+        }
         if d.shape != HoleShape::Drill {
             return self.tap_call(b, &d);
         }
@@ -279,6 +284,8 @@ fn drill_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, G
     let (required, allowed) = q_set(cycle);
     check_q_list(b, cycle, params, required, allowed)?;
     let get = |q: u32| q_get(params, q);
+    // #4095: cycle 205 with Q200 = 0 and Q258 = Q259 is read with its decrement, chip breaks and deepened start.
+    let exact = if cycle == 205 { super::peck205::peck205(b, params)? } else { None };
     // Options that change the motion and that this reader does not model.
     for (q, what) in [
         (210, "dwell at the top"),
@@ -287,7 +294,11 @@ fn drill_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, G
         (257, "chip-break depth"),
         (379, "deepened start point"),
         (395, "depth reference"),
+        (373, "feed for the move back into the hole"),
     ] {
+        if exact.is_some() && [212, 257, 379].contains(&q) {
+            continue;
+        }
         if get(q).is_some_and(|v| v != 0.0) {
             return Err(b.unsupported(
                 &format!("CYCL DEF {cycle} Q{q}"),
@@ -301,9 +312,9 @@ fn drill_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, G
     if peck <= 0.0 {
         return Err(b.invalid_cycle(&format!("plunging depth Q202 ({peck}) must be positive")));
     }
-    Ok(DrillDef {
+    let def = DrillDef {
         cycle,
-        shape: HoleShape::Drill,
+        shape: exact.map_or(HoleShape::Drill, HoleShape::Peck),
         r_z,
         bottom_z,
         surface_z,
@@ -311,5 +322,10 @@ fn drill_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, G
         peck: check_len(b.line, "Q202", peck)?,
         feed: check_feed(b.line, feed)?,
         dwell: check_dwell(b.line, v(211))?,
-    })
+    };
+    if let HoleShape::Peck(p) = &def.shape {
+        // Validate early: a definition that gives no motion is refused here, not at its call.
+        super::peck205::steps(def.surface_z, def.bottom_z, def.peck, def.feed, p).map_err(|r| r.at(b))?;
+    }
+    Ok(def)
 }
