@@ -54,6 +54,7 @@ fn a_chain_move_that_is_not_the_next_move_of_the_cycle_is_refused_by_name() {
         ("a plunging move leaves the axis", "Plunge X 0 Y 0 Z -19000 F 30000\n", "Plunge X 1000 Y 0 Z -19000 F 30000\n", LEAVES),
         ("the tool moves sideways on the bottom", last, "Z -30000 F 30000\nFeed X 1000 Y 0 Z -30000 F 30000\nRapid X 1000 Y 0 Z 5000\n", NO_RETRACT),
         ("the section ends on the bottom", last, "Z -30000 F 30000\n", ENDS),
+        ("the last rapid stops below R and the tool then moves sideways", last, "Z -30000 F 30000\nRapid X 0 Y 0 Z -10000\nRapid X 1000 Y 0 Z 5000\n", NO_RETRACT),
     ];
     for (what, find, with, why) in edits {
         let wrong = text.replacen(find, with, 1);
@@ -198,5 +199,21 @@ fn an_inch_document_is_refused_by_name() {
             .map(|out| out.program)
             .expect_err("no inch program");
         assert!(said.to_string().contains("the document's unit is inch"), "{stem}: {said}");
+    }
+}
+
+/// After the retract the cycle is over: a feed back down the same axis is not part of it. The post writes it or
+/// refuses it, and never takes it as a move of the cycle.
+#[test]
+fn a_feed_back_down_the_axis_after_the_retract_is_not_taken_by_the_cycle() {
+    let text = stream(&[hole()]);
+    let last = "Z -30000 F 30000\nRapid X 0 Y 0 Z 5000\n";
+    let wrong = text.replacen(last, &format!("{last}Feed X 0 Y 0 Z 1000 F 30000\n"), 1);
+    assert_ne!(wrong, text, "the stream has no such lines:\n{text}");
+    for stem in POSTS {
+        match post(stem, &station(), &wrong) {
+            Ok(program) => assert!(z_words(&program).iter().any(|z| (z - 1.0).abs() < 1e-6), "{stem}: the feed is swallowed:\n{program}"),
+            Err(said) => assert!(said.contains(&named(stem, "")), "{stem}: refused with other words: {said}"),
+        }
     }
 }

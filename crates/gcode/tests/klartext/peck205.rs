@@ -90,7 +90,7 @@ fn klartext_cycle_205_without_its_options_goes_back_to_the_advance_stop() {
 #[test]
 fn klartext_cycle_205_values_that_are_not_read_are_refused_by_name() {
     let head = "CYCL DEF 205 X Q200=0 Q201=-20 Q206=30 Q203=0 Q204=0 Q211=0";
-    let cases: [(&str, &str); 7] = [
+    let cases: [(&str, &str); 8] = [
         ("Q202=10 Q258=1 Q259=1 Q257=5 Q256=1", "CYCL DEF 205 Q257"),      // a chip break on the plunging depth -10
         ("Q202=10 Q258=1 Q259=1 Q257=3 Q256=3", "CYCL DEF 205 Q256"),      // the retract is not less than the depth
         ("Q202=10 Q258=1 Q259=1 Q212=3 Q205=0", "CYCL DEF 205 Q205"),      // a decrement with no minimum
@@ -98,6 +98,7 @@ fn klartext_cycle_205_values_that_are_not_read_are_refused_by_name() {
         ("Q202=10 Q258=1 Q259=1 Q373=1", "CYCL DEF 205 Q373"),             // a feed for the move back into the hole
         ("Q202=10 Q258=1 Q259=2 Q379=3 Q253=100", "CYCL DEF 205 Q379"),    // Q258 is not Q259: read as before
         ("Q202=10 Q258=1 Q259=2 Q212=1", "CYCL DEF 205 Q212"),
+        ("Q202=10 Q258=1 Q259=1 Q395=1", "CYCL DEF 205 Q395"),               // the depth to the full diameter: the control drills deeper
     ];
     for (tail, code) in cases {
         let e = refusal(&pgm(&["L X+0 Y+0 Z+10 R0 FMAX", &format!("{head} {tail}")]));
@@ -109,4 +110,18 @@ fn klartext_cycle_205_values_that_are_not_read_are_refused_by_name() {
     }
     let low = refusal(&pgm(&["L X+0 Y+0 Z+10 R0 FMAX", &format!("{head} Q202=10 Q258=1 Q259=1 Q379=20 Q253=100")]));
     assert!(low.to_string().contains("deepened start Q379 is not above the hole bottom"), "{low}");
+}
+
+/// A set-up clearance Q200 above 0 is not this form: the plunging depths would count from Q203, and the retract goes
+/// to the surface. The definition is read as before, so its decrement is refused.
+#[test]
+fn klartext_cycle_205_with_a_set_up_clearance_is_not_read_as_the_peck_form() {
+    let e = refusal(&pgm(&[
+        "L X+0 Y+0 Z+10 R0 FMAX",
+        "CYCL DEF 205 X Q200=2 Q201=-20 Q206=30 Q203=0 Q204=0 Q211=0 Q202=10 Q258=1 Q259=1 Q212=3 Q205=1",
+    ]));
+    match &e {
+        GcodeError::UnsupportedCode { code, .. } => assert_eq!(code, "CYCL DEF 205 Q212"),
+        other => panic!("expected an unsupported-code refusal, got {other}"),
+    }
 }
