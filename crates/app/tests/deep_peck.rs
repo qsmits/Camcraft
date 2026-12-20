@@ -18,7 +18,7 @@ mod common;
 #[path = "klartext_builtin/readback.rs"]
 mod readback;
 
-use common::solid_part::{circle, plate, rect};
+use common::solid_part::{circle, plate, plate_cell, rect, walls};
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{CycleKind, DeepPeck, MoveKind, Toolpath};
@@ -320,37 +320,57 @@ fn a_lathe_axial_drill_with_the_group_is_refused_by_name() {
     assert!(create(&world, "plain", drill(CycleChoice::Deep, 4.0, None)).is_ok());
 }
 
-/// `fresh` in a setup on the built-in Picomax 55 (iTNC 530, NC 340490-03) with the built-in Klartext post.
-fn picomax() -> (World, History) {
+/// The plate with a through hole at each X of `xs` (ascending): cells side by side in one closed shell.
+fn plate_with_holes(xs: &[f64]) -> Vec<Triangle> {
+    let mut f = Vec::new();
+    walls(&rect(-20.0, -20.0, 20.0, 20.0), 0.0, 10.0, true, &mut f);
+    let mut x0 = -20.0;
+    for (i, x) in xs.iter().enumerate() {
+        let x1 = xs.get(i + 1).map_or(20.0, |next| (x + next) / 2.0);
+        plate_cell(&rect(x0, -20.0, x1, 20.0), Some((&circle((*x, 0.0), 4.0, 48), 0.0)), 0.0, 10.0, &mut f);
+        x0 = x1;
+    }
+    f
+}
+
+/// `fresh`, with a hole at each X of `xs`, in a setup on the built-in Picomax 55 (iTNC 530, NC 340490-03) with the built-in Klartext post.
+fn picomax(xs: &[f64]) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     h.execute(&world, SetSetupMachine::builtin(&world, "Setup1", "Fehlmann Picomax 55 (iTNC 530)").expect("machine"));
     h.execute(&world, SetSetupPost::new(&world, "Setup1", Some(PostRef::Named("Heidenhain Klartext".into()))).expect("post"));
-    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(holed_plate())));
+    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(plate_with_holes(xs))));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.5 }, Default::default()).expect("stock"));
     let t = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, "DR-0600", t).expect("tool"));
     (world, h)
 }
 
-/// #4095 slice 2: on the Picomax 55 the Klartext post writes cycle 205 for a hole of the group, also with a
-/// deepened start; a hole with chip breaking keeps its chain there. Each program reads back whole and matches
-/// the plan of the operation (the reader makes the motion of the cycle from its Q values).
+/// #4095 slice 2: on the Picomax 55 the Klartext post writes cycle 205 for the holes of the group (one definition,
+/// a call at each hole), also with a deepened start; a hole with chip breaking keeps its chain there. Each program
+/// reads back whole and matches the plan of the operation (the reader makes the motion of the cycle from its Q values).
 #[test]
 fn the_picomax_posts_cycle_205_and_the_program_reads_back_and_matches_its_plan() {
-    let cases = [
-        ("plain", 3.0, group(), true),
-        ("one plunging depth", 12.0, group(), true),
-        ("deepened start", 3.0, DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() }, true),
-        ("decrement", 3.0, DeepPeck { decrement: 1.0, min_peck: 1.5, ..group() }, true),
-        ("chip breaking", 3.0, DeepPeck { chip_break_depth: 1.5, chip_break_retract: 0.5, ..group() }, false),
+    let cases: [(&str, f64, &[f64], DeepPeck, bool); 6] = [
+        ("plain", 3.0, &[0.0], group(), true),
+        ("one plunging depth", 12.0, &[0.0], group(), true),
+        ("three holes", 3.0, &[-12.0, 0.0, 12.0], group(), true),
+        ("deepened start", 3.0, &[0.0], DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() }, true),
+        ("decrement", 3.0, &[0.0], DeepPeck { decrement: 1.0, min_peck: 1.5, ..group() }, true),
+        ("chip breaking", 3.0, &[0.0], DeepPeck { chip_break_depth: 1.5, chip_break_retract: 0.5, ..group() }, false),
     ];
-    for (name, peck, deep, cycle) in cases {
-        let (world, mut h) = picomax();
-        made(&world, &mut h, "D", drill(CycleChoice::Deep, peck, Some(deep)));
+    for (name, peck, xs, deep, cycle) in cases {
+        let (world, mut h) = picomax(xs);
+        let mut p = drill(CycleChoice::Deep, peck, Some(deep));
+        if let OpParams::Drill { holes, .. } = &mut p {
+            *holes = xs.iter().map(|x| Hole { xy: Point2::new(*x, 0.0), radius: 4.0, entry_z: 10.0, floor_z: 2.0, through: false, stepped: false }).collect();
+        }
+        made(&world, &mut h, "D", p);
         let posted = camcraft_app::posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(posted.program.contains("CYCL DEF 205 UNIVERSAL PECKING"), cycle, "{name}:\n{}", posted.program);
+        let defs = posted.program.matches("CYCL DEF 205 UNIVERSAL PECKING").count();
+        let calls = posted.program.lines().filter(|l| l.ends_with("CYCL CALL")).count();
+        assert_eq!((defs, calls), if cycle { (1, xs.len()) } else { (0, 0) }, "{name}:\n{}", posted.program);
         let problems = readback::post_and_read(&world).expect("plans and reads").expect("posts");
         assert!(problems.is_empty(), "{name}: {problems:#?}\n{}", posted.program);
     }

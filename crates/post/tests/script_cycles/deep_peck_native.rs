@@ -348,3 +348,19 @@ fn holes_of_one_section_share_a_definition_only_when_their_values_are_the_same()
         assert!(two.contains("Q201=-32") && two.contains("Q201=-22"), "{stem}:\n{two}");
     }
 }
+
+/// Three holes of one section on the station's control, two with the same values and one less deep: the cycle
+/// (two definitions, a call at each hole), and the chain of the same stream.
+#[test]
+fn three_holes_of_one_section_post_cycle_205_and_the_chain_goldens() {
+    let holes = [hole(), Hole { x: 10.0, ..hole() }, Hole { x: -10.0, bottom: -20.0, ..hole() }];
+    let text = stream(&holes);
+    for stem in POSTS {
+        let cycle = post(stem, &station(), &text).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        assert_eq!(counts(&cycle), (2, 3), "{stem}:\n{cycle}");
+        recorded::compare(&format!("{stem}.cps"), "deep_205_three_holes", "nc", &cycle);
+        let plain = post(stem, &station(), &without_numbers(&text)).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        assert_eq!(counts(&plain), (0, 0), "{stem}:\n{plain}");
+        recorded::compare(&format!("{stem}.cps"), "deep_chain_three_holes", "nc", &plain);
+    }
+}
