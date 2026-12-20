@@ -3,7 +3,9 @@
 //! run a different motion than the one that was verified. The audit runs one such hole
 //! through each shipped mill post and asserts, for each, that the program holds the chain's
 //! depths and no canned-cycle word, or that the post refuses by name (the list of those is
-//! pinned and empty).
+//! pinned and empty). The two Heidenhain posts are the one exception, and it is pinned too: on a
+//! control that makes this chain itself they write cycle 205 for the hole, after they compared
+//! each chain move with the cycle's own (`deep_peck_native`).
 //!
 //! Provenance: our own audit over the shipped posts; the cycle words are the public RS-274 /
 //! ISO 6983 canned cycles, Siemens CYCLE8x calls and the Klartext CYCL DEF / CYCL CALL words.
@@ -44,7 +46,10 @@ const LATHE_POSTS: [&str; 4] = ["centroid-lathe", "fanuc-lathe", "haas-lathe", "
 /// The mill posts that refuse the chain by name. None: every one writes it.
 const REFUSE_THE_CHAIN: [&str; 0] = [];
 
-fn read(rel: &str) -> String {
+/// The posts that write cycle 205 (DIN/ISO: G205) for the hole on the control of the Picomax 55 file.
+const WRITE_CYCLE_205: [&str; 2] = ["heidenhain", "heidenhain-klartext"];
+
+pub(super) fn read(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
         .unwrap_or_else(|e| panic!("{rel}: {e}"))
         .replace("\r\n", "\n")
@@ -133,7 +138,7 @@ fn posts() -> Vec<String> {
 }
 
 /// The numbers that follow a `Z` in the program text.
-fn z_words(text: &str) -> Vec<f64> {
+pub(super) fn z_words(text: &str) -> Vec<f64> {
     let b = text.as_bytes();
     let mut out = Vec::new();
     for (i, c) in b.iter().enumerate() {
@@ -187,8 +192,15 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
             refused.push(format!("{stem}: {:?}", out.warnings));
             continue;
         }
-        assert!(cycle_words(&out.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&out.program), out.program);
         let zs = z_words(&out.program);
+        if WRITE_CYCLE_205.contains(&stem.as_str()) {
+            // The iTNC 530 of the Picomax file makes this chain itself (start 3 at feed 40): one cycle, one call, no chain move.
+            let calls = out.program.lines().filter(|l| l.ends_with("CYCL CALL") || l.contains(" M99")).count();
+            assert!(out.program.contains("Q379=+3") && out.program.contains("Q253=+40") && calls == 1, "{stem}:\n{}", out.program);
+            assert!(!DEPTHS.iter().any(|want| zs.iter().any(|z| (z - want).abs() < 1e-3)), "{stem} writes the chain too: {zs:?}\n{}", out.program);
+            continue;
+        }
+        assert!(cycle_words(&out.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&out.program), out.program);
         for want in DEPTHS {
             assert!(
                 zs.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3),
@@ -201,11 +213,14 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
     assert_eq!(names, REFUSE_THE_CHAIN, "posts that refuse the chain, with their words: {refused:#?}");
 }
 
-/// The two Heidenhain dialects write the chain as their own linear blocks, from R to the bottom.
+/// The two Heidenhain dialects write the chain as their own linear blocks, from R to the bottom, on a control that does not
+/// make this chain itself (a TNC 640: its deepened start is not the chain's).
 #[test]
 fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
     for stem in ["heidenhain-klartext", "heidenhain"] {
-        let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &mill(stem), &stream()).expect("runs");
+        let tnc640 = super::deep_peck_native::machine("TNC 640", "340595-18");
+        let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &tnc640, &stream()).expect("runs");
+        assert!(out.warnings.is_empty() && cycle_words(&out.program).is_empty(), "{stem}: {:?}\n{}", out.warnings, out.program);
         let linear = |l: &&str| l.starts_with("L ") || l.split_whitespace().any(|w| w == "L" || w == "G01" || w == "G1");
         let blocks = out.program.lines().filter(linear).filter(|l| l.contains("Z-")).count();
         assert!(blocks >= DEPTHS.len(), "{stem}: {blocks} cutting blocks:\n{}", out.program);

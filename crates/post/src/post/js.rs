@@ -113,14 +113,14 @@ impl Script {
         )
         .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{}",
+            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{}\n{}",
             output_budget.max,
             serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP,
             super::arc_guard::ARC_GUARD_JS,
             super::arc_fit::ARC_FIT_JS,
             super::wire_offset::WIRE_OFFSET_JS,
-            super::explain::EXPLAIN_JS,
+            super::explain::EXPLAIN_JS, super::deep_chain::C205_JS, // #4095: cycle 205 for the Heidenhain posts
             tilt_chain = super::tilt_chain::TILT_CHAIN_JS,
             cut_resume = super::cut_resume::CUT_RESUME_JS,
         );

@@ -331,7 +331,7 @@ function onParameter(name, value) {
   if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1633
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
-  commentParam(name, value);
+  commentParam(name, value); if (name === "DeepPeck") c205Section(value);  // #4095: the numbers of the section's deep-hole pecking holes
   if (name === "OperationName") coolantOp = String(value || "");
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "StockZTop") { setupStockTop = has(value) ? Number(value) : null; return; }
@@ -623,7 +623,7 @@ function endPreamble() {
 }
 
 function onSection() { startPreamble(); }
-function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = null; }  // #1633: the next section states its own planes
+function onSectionEnd() { c205End(deepBad); endPreamble(); wcsFlip = ""; clearZ = null; hopZ = null; }  // #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // The manual's two-digit G00/G01/G02/G03 (p.752). Native cycles
@@ -680,7 +680,7 @@ function xyFirst(x, y, z, descend) {
 }
 function onRapid() {
   startPreamble();
-  if (!tiltOk(properties)) return;
+  if (!tiltOk(properties) || deepMove(true)) return;
   if (inCycle && sameHole(properties) && properties.Z <= cycleR + 1e-6) return;
   inCycle = false; // retain the generator's explicit safe lifts/traverses
   if (!xyFirst(properties.X, properties.Y, properties.Z, false)) return;  // #1633: refused - the move is not written
@@ -688,7 +688,7 @@ function onRapid() {
 }
 function onLinear() {
   startPreamble();
-  if (!tiltOk(properties)) return;
+  if (!tiltOk(properties) || deepMove(false)) return;
   if (inCycle) {
     if (!sameHole(properties) || properties.Z > cycleR + 1e-6) msg("native drilling cycle has an inconsistent expanded cutting chain");
     return;
@@ -860,21 +860,18 @@ function helixBlocks(p, c) {
 }
 
 // ------------------------------------------------------------ drilling
-// #51 provenance: TNC 640 Cycle Programming, ID 892905-25, 9/2016,
-// §§3.3/3.8/4.2/4.3/10.4 (pp.81-82,95-98,111-116,275).
-// G200/G206/G207 define; M99 calls ONCE, on a positioning
-// block (§2.1 p.60). No M89 modal calls and no G80 (working plane).
-// Native cycles return to R; the expanded chain's higher lifts and
-// XY traverses remain explicit. Only its drilling moves are replaced.
+// #51 provenance: TNC 640 Cycle Programming, ID 892905-25, 9/2016, §§3.3/3.8/4.2/4.3/10.4 (pp.81-82,95-98,111-116,275).
+// G200/G206/G207 define; M99 calls ONCE, on a positioning block (§2.1 p.60). No M89 modal calls and no G80 (working plane).
+// Native cycles return to R; the expanded chain's higher lifts and XY traverses remain explicit. Only its drilling moves are replaced.
+// #4095 provenance of G205 (deepMove below): iTNC 530 User's Manual, DIN/ISO programming, ID 533 188-22, pp. 306-308, and
+// the manuals that crates/post deep_chain/c205.rs names (behaviour only).
 var DWELL_TOL = 1e-6;
 function sameHole(p) {
   return Math.abs(p.X - cycleX) < DWELL_TOL && Math.abs(p.Y - cycleY) < DWELL_TOL;
 }
-// #4094: Q395 = 0, the depth is to the tool tip (the stream's own Z).
-var DEPTH_REFERENCE = 0;
+var DEPTH_REFERENCE = 0;  // #4094: Q395 = 0, the depth is to the tool tip (the stream's own Z).
 function qword(n, v) {
-  // Q values may need four decimals (not integer feed rounding, which
-  // would change a tap's feed/pitch relation). Numeric ranges checked below.
+  // Q values may need four decimals (not integer feed rounding, which would change a tap's feed/pitch relation). Numeric ranges checked below.
   var s = Number(v).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
   if (s === "-0" || !s) s = "0";
   return "Q" + n + "=" + (s.charAt(0) === "-" ? s : "+" + s);
@@ -882,16 +879,12 @@ function qword(n, v) {
 function cycleBad(why) {
   msg(coolantWho() + "Heidenhain drilling/tapping: " + why);
 }
-// #4094/#4095: the cycle 200 (DRILLING) parameter level of the stated
-// control, from the resolver's drillC200 (differences.md B2 "Cycle 200 Q
-// list", B3): "q395" writes Q211 and Q395 (iTNC 530 60642x-04, TNC 640
-// 34059x-04, TNC 620 81760x-01, TNC 320 77185x-01, TNC7); "q211" writes
-// Q211 without Q395 (iTNC 530 340 420 to 60642x-03, TNC 426/430 280 474
-// on, the TNC 640/620/320 releases before those); "base" has no Q211, which
-// this post writes, and is refused. A machine with no controller identity
-// keeps "q395", the level of the TNC 640 manual this post is specced from
-// (docs/decisions/4094-dinsio-cycle-parameter-level.md). #4224: the post
-// writes no cycle 205 (PECK and DEEP post the explicit chain).
+// #4094/#4095: the cycle 200 (DRILLING) parameter level of the stated control, from the resolver's drillC200 (differences.md
+// B2 "Cycle 200 Q list", B3): "q395" writes Q211 and Q395 (iTNC 530 60642x-04, TNC 640 34059x-04, TNC 620 81760x-01, TNC 320
+// 77185x-01, TNC7); "q211" writes Q211 without Q395 (iTNC 530 340 420 to 60642x-03, TNC 426/430 280 474 on, the TNC 640/620/320
+// releases before those); "base" has no Q211, which this post writes, and is refused. A machine with no controller identity
+// keeps "q395", the level of the TNC 640 manual this post is specced from (docs/decisions/4094-dinsio-cycle-parameter-level.md).
+// #4224: PECK and DEEP post the explicit chain. #4095: G205 is written only for a hole of the deep-hole pecking group (deepMove).
 var drillLevelWhy = "";
 function drillLevel() {
   if (!dialect) return "q395";
@@ -910,8 +903,7 @@ function onCycle() {
     msg(coolantWho() + "bore (G86) requires a spindle stop before rapid retract - expanded boring is not supported by this post; refused, not posted");
     return;
   }
-  // Back boring keeps its established explicit-chain contract.
-  // #1445: REAM (feed in, feed out, no dwell) rides the same chain.
+  // Back boring keeps its established explicit-chain contract. #1445: REAM (feed in, feed out, no dwell) rides the same chain.
   if (type === "BACKBORE" || type === "REAM") {
     if (has(p.P) && p.P > 0) pendingDwell = { z: Number(p.Z), s: Number(p.P) };
     cycleSig = "";
@@ -925,8 +917,7 @@ function onCycle() {
   var clearance = p.R - p.EntryZ, depth = p.Z - p.EntryZ;
   var surface = p.EntryZ - orgZ;
   var dwell = has(p.P) ? Number(p.P) : 0;
-  // #1357: the cycle's own feed, else its own hole chain's - never the
-  // last modal feed of some other move; with neither it is refused below.
+  // #1357: the cycle's own feed, else its own hole chain's - never the last modal feed of some other move; with neither it is refused below.
   var feed = has(p.FeedRate) ? Number(p.FeedRate) : (has(p.ChainFeedRate) ? Number(p.ChainFeedRate) : null);
   if (clearance < 0 || clearance > 99999.9999 || depth >= 0 || depth < -99999.9999 || Math.abs(surface) > 99999.9999) {
     cycleBad("needs a nonnegative R clearance and a negative surface-relative depth within the manual's range"); return;
@@ -955,8 +946,7 @@ function onCycle() {
       cycleBad("floating tapping feed cannot be represented at the control's feed resolution"); return;
     }
     if (floating && dwell > 0.5) { cycleBad("G206 floating tapping dwell must be at most 0.5 seconds to avoid tool wedging"); return; }
-    // The current tool model is right-hand only (positive pitch and M3).
-    // Do not infer a left-hand thread from a negative feed or rpm.
+    // The current tool model is right-hand only (positive pitch and M3). Do not infer a left-hand thread from a negative feed or rpm.
     if (!floating && typeof machine !== "undefined" && machine.rigidTapping === false) {
       cycleBad("rigid tapping is unavailable on this machine; select a floating holder explicitly if installed"); return;
     }
@@ -967,15 +957,11 @@ function onCycle() {
     if (type !== "SPOT" && type !== "DRILL" && type !== "PECK" && type !== "DEEP") {
       cycleBad("unsupported cycle kind " + type); return;
     }
-    // #4224: PECK and DEEP always post the expanded chain as plain moves.
-    // The native peck cycles do not do the chain's motion. Cycle 205
-    // makes a full retract after each plunging depth Q202, then moves at
-    // FMAX back to Q258 above the last depth; cycle 200 moves at FMAX to
-    // the set-up clearance Q200 above the last depth. The chain makes
-    // chip-break hops (PECK), or rapids to R and feeds down from R (DEEP).
-    // The simulation and the gouge check read the chain, so the program
-    // must do the chain: the explicit chain is the motion that was checked
-    // (docs/decisions/4224-heidenhain-peck-chain.md).
+    // #4224: PECK and DEEP always post the expanded chain as plain moves. The native peck cycles do not do the chain's motion.
+    // Cycle 205 makes a full retract after each plunging depth Q202, then moves at FMAX back to Q258 above the last depth; cycle
+    // 200 moves at FMAX to the set-up clearance Q200 above the last depth. The chain makes chip-break hops (PECK), or rapids to R
+    // and feeds down from R (DEEP). The simulation and the gouge check read the chain, so the program must do the chain: the
+    // explicit chain is the motion that was checked (docs/decisions/4224-heidenhain-peck-chain.md).
     if (type === "PECK" || type === "DEEP") {
       inCycle = false; cycleSig = "";
       if (dwell > 0) pendingDwell = { z: Number(p.Z), s: dwell };
@@ -991,22 +977,19 @@ function onCycle() {
     if (!level) { cycleBad(drillLevelWhy); return; }
     if (level === "q395") words.push(qword(395, DEPTH_REFERENCE));
     else if (DEPTH_REFERENCE !== 0) {
-      // #4094: the 340 49x level has no Q395. The old cycle drills to the
-      // tool tip (Q395=0). Any other ask is refused.
+      // #4094: the 340 49x level has no Q395. The old cycle drills to the tool tip (Q395=0). Any other ask is refused.
       cycleBad("G200 Q395=" + DEPTH_REFERENCE + " cannot be written for " +
         String(machine.controllerIdentity.model) + " NC " + String(machine.controllerIdentity.nc_software) +
         ": its cycle 200 has no Q395 - refused, not posted");
       return;
     }
   }
-  // #1359: checked last, so a tap's own named refusals (rpm, pitch)
-  // still speak; inCycle stays set, so the hole's chain is swallowed too.
+  // #1359: checked last, so a tap's own named refusals (rpm, pitch) still speak; inCycle stays set, so the hole's chain is swallowed too.
   if (spindleStopped("drilling cycle " + g)) return;
   var sig = words.join("|");
   if (sig !== cycleSig) {
-    // #4225: Q200 = 0 leaves a rigid tap no distance to accelerate. The R
-    // plane is the user's choice, so the program says it and posts: a
-    // message() would block the whole program.
+    // #4225: Q200 = 0 leaves a rigid tap no distance to accelerate. The R plane is the user's choice, so the program says it
+    // and posts: a message() would block the whole program.
     if (g === "G207" && qword(200, clearance) === qword(200, 0)) {
       note("WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO ACCELERATE BEFORE THE THREAD");
     }
@@ -1016,6 +999,23 @@ function onCycle() {
   // G40/G90 accompanies explicit hole positioning, never a cycle definition.
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   motion("G00", [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.R, orgZ), "M99"]);
+}
+// #4095: a hole of the deep-hole pecking group has no cycle record. Its first feed writes G205 where the control makes the
+// hole's chain itself. C205_JS (crates/post, deep_chain/c205.rs) has the levels, the Q values and the comparison of each
+// replaced move with the motion that the control makes from the Q values as written. True: the move is the cycle's own.
+function deepMove(rapid) {
+  return !inCycle && c205Take(properties, rapid, dialect ? dialect.drillC205 : "none", dialect ? machine.controllerIdentity.model : "", deepCycle, deepBad);
+}
+function deepBad(why) { cycleBad("G205: " + why); }
+function deepCycle(h) {  // false: refused, and the hole's chain is not written
+  var over = machine.feedRateMax > 0 && h.q.some(function (w) { return (w[0] === 206 || w[0] === 253) && w[1] > machine.feedRateMax; });
+  if (over) { deepBad("cutting feed over machine maximum"); return false; }
+  if (spindleStopped("drilling cycle G205")) return false;
+  var words = ["G205"].concat(h.q.map(function (w) { return qword(w[0], w[0] === 203 ? w[1] - orgZ : w[1]); }));
+  if (words.join("|") !== cycleSig) { block(words); cycleSig = words.join("|"); }
+  if (!xyFirst(h.x, h.y, h.r, false)) return false;  // #1633: refused - the move is not written
+  motion("G00", [wo("X", h.x, orgX), wo("Y", h.y, orgY), wo("Z", h.r, orgZ), "M99"]);
+  return true;
 }
 function dwellAtBottom(z) {
   if (pendingDwell === null || !has(z) || Math.abs(z - pendingDwell.z) > DWELL_TOL) return;

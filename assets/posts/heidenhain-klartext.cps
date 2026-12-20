@@ -210,7 +210,7 @@ function onParameter(name, value) {
       section[name] = value;
       return;
     case "SetupChange": refuse(ONE_SETUP + "; setup " + cleanText(value) + " follows, and this program cannot hold its re-clamp stop - " + SPLIT); // #7048: never drop the stop
-    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius": case "DeepPeckChain": // #4095: DeepPeckChain marks a section of deep-hole pecking chains
+    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius": case "DeepPeckChain": case "DeepPeck": // #4095: a section of deep-hole pecking chains, and the numbers of its holes
       if (section[name] !== undefined && section[name] !== value) {
         refuse("conflicting " + name + " declarations in one section");
       }
@@ -415,7 +415,7 @@ function onSection() {
   block("L " + startHeight + " R0 FMAX");
   lastPoint = [section.StartX, section.StartY, startZ];
   moved = false;
-  inSection = true;
+  inSection = true; c205Section(section.DeepPeck); // #4095: the numbers of the section's deep-hole pecking holes, if any
 }
 function motion() {
   if (!inSection) refuse("motion outside an operation section");
@@ -434,7 +434,7 @@ function motion() {
 }
 function onRapid() {
   if (!inSection) refuse("motion outside an operation section");
-  if (holeMove(true)) return;
+  if (deepMove(true) || holeMove(true)) return;
   var from = lastPoint;
   var p = motion();
   var text = xyz(p.X, p.Y, p.Z);
@@ -444,7 +444,7 @@ function onRapid() {
 }
 function onLinear() {
   if (!inSection) refuse("motion outside an operation section");
-  if (holeMove(false)) return;
+  if (deepMove(false) || holeMove(false)) return;
   axialOnly("feed");
   var p = motion();
   block("L " + xyz(p.X, p.Y, p.Z) + " R0 F" + rate(p.FeedRate, machine.feedRateMax, "feed"));
@@ -535,7 +535,7 @@ function helixBlocks(p, centreWords, c, s, e, tolerance, direction) {
 }
 function onSectionEnd() {
   if (!inSection || !moved) refuse("operation section is empty or has no start");
-  closeHole();
+  closeHole(); c205End(deepBad);
   owedDwell();
   cycleSig = "";
   if (lastPoint[2] < section.ClearancePlane ||
@@ -559,24 +559,18 @@ function onClose() {
 }
 
 // ------------------------------------------------------------ cycles
-// #4227: iTNC 530 Cycle Programming (NC 340 49x): cycles 9 DWELL TIME,
-// 200 DRILLING, 206 TAPPING NEW and 207 RIGID TAPPING NEW, at the
-// parameter set of the resolver's drillC200 level: "q211" (no Q395) or
-// "q395" (60642x-04, which writes Q395=+0).
-// A native cycle replaces only the hole chain that it does itself, and
-// each replaced move is compared with the cycle's own motion:
-// - DRILL / SPOT, cycle 200 with Q202 = the whole depth: one feed to the
-//   depth, the dwell Q211, FMAX back to Q200 (= R), then to Q204. Q204 is
-//   the hop plane when the chain lifts there (#6547), else Q200.
-// - PECK / DEEP with one plunge (the peck is at least the travel from R to
-//   the depth, #6547): the chain of DRILL, so cycle 200 as above. DEEP lifts
-//   to the hop plane at once; its rapid to R is optional.
-// - TAP, cycle 207 (rigid) or 206 (floating): feed to the depth at the
-//   pitch feed, the spindle reverses, feed back to Q200 (= R), then Q204.
-// PECK and DEEP with several plunges post the checked chain as L blocks: the
-// native peck re-approach is not provably the chain (#4224,
-// docs/decisions/4224-heidenhain-peck-chain.md). Their dwell, and only
-// theirs, is cycle 9 after the last feed to the depth.
+// #4227: iTNC 530 Cycle Programming (NC 340 49x): cycles 9 DWELL TIME, 200 DRILLING, 206 TAPPING NEW and 207 RIGID
+// TAPPING NEW, at the parameter set of the resolver's drillC200 level: "q211" (no Q395) or "q395" (60642x-04, Q395=+0).
+// A native cycle replaces only the hole chain that it does itself, and each replaced move is compared with the cycle's own motion:
+// - DRILL / SPOT, cycle 200 with Q202 = the whole depth: one feed to the depth, the dwell Q211, FMAX back to Q200 (= R), then to
+//   Q204. Q204 is the hop plane when the chain lifts there (#6547), else Q200.
+// - PECK / DEEP with one plunge (the peck is at least the travel from R to the depth, #6547): the chain of DRILL, so cycle 200 as
+//   above. DEEP lifts to the hop plane at once; its rapid to R is optional.
+// - TAP, cycle 207 (rigid) or 206 (floating): feed to the depth at the pitch feed, the spindle reverses, feed back to Q200 (= R), then Q204.
+// - A hole of the deep-hole pecking group (#4095), cycle 205 UNIVERSAL PECKING where the control makes the hole's chain itself
+//   (deepMove below, docs/decisions/4095-native-205.md); any other such hole posts its chain as L blocks.
+// PECK and DEEP with several plunges post the checked chain as L blocks: the native peck re-approach is not provably the chain
+// (#4224, docs/decisions/4224-heidenhain-peck-chain.md). Their dwell, and only theirs, is cycle 9 after the last feed to the depth.
 // docs/decisions/4227-klartext-cycles.md records the choices.
 var CYCLE_TOL = 1e-6;
 var hole = null;          // the open hole: {x, y, r, steps, native, name}
@@ -599,8 +593,7 @@ function cycleDef(text, words) {
 function sameHole(p) {
   return hole !== null && Math.abs(p.X - hole.x) < CYCLE_TOL && Math.abs(p.Y - hole.y) < CYCLE_TOL;
 }
-// A move of the open hole's chain. Native: compare it with the cycle's next
-// own move and write nothing (true). Explicit chain: false, the caller posts it.
+// A move of the open hole's chain. Native: compare it with the cycle's next own move and write nothing (true). Explicit chain: false, the caller posts it.
 function holeMove(rapid) {
   var p = properties;
   if (hole === null) return false;
@@ -612,8 +605,7 @@ function holeMove(rapid) {
     return false;
   }
   if (!hole.native) return false;
-  // The tool stands at R after the cycle: a rapid there (the hop when the
-  // hop plane is R) moves nothing.
+  // The tool stands at R after the cycle: a rapid there (the hop when the hop plane is R) moves nothing.
   if (!hole.steps.length && rapid && Math.abs(p.Z - hole.r) <= CYCLE_TOL) { motion(); return true; }
   var step = hole.steps.shift();
   var feed = rapid ? null : p.FeedRate;
@@ -624,11 +616,9 @@ function holeMove(rapid) {
   motion();
   return true;
 }
-// #6547: the cycle's second set-up clearance (Q204) is the lift to the hop
-// plane that the chain makes after the cycle's own retract: the control does
-// it, and the post writes no move for it. A cycle whose chain made no other
-// retract (one plunge of a deep drill) may skip the rapid to R: the control
-// passes R on its way up.
+// #6547: the cycle's second set-up clearance (Q204) is the lift to the hop plane that the chain makes after the cycle's own
+// retract: the control does it, and the post writes no move for it. A cycle whose chain made no other retract (one plunge of
+// a deep drill) may skip the rapid to R: the control passes R on its way up.
 function hopStep(p, rapid) {
   if (!hole.native || hole.hop === null || hole.hopDone || !rapid || !sameHole(p) ||
       Math.abs(p.Z - hole.hop) > CYCLE_TOL) return false;
@@ -643,12 +633,27 @@ function closeHole() {
   if (hole !== null) owedHop();
   hole = null;
 }
-// #6547: the Q204 retract of CYCL CALL is motion of the control: the chain must
-// make it (hopStep consumed it) before the hole closes.
+// #6547: the Q204 retract of CYCL CALL is motion of the control: the chain must make it (hopStep consumed it) before the hole closes.
 function owedHop() {
   if (hole.native && hole.hop !== null && !hole.hopDone) {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
+}
+// #4095: a hole of the deep-hole pecking group has no cycle record. Its first feed writes cycle 205 where the control makes the
+// hole's chain itself. C205_JS (crates/post, deep_chain/c205.rs) has the levels, the Q values and the comparison of each
+// replaced move with the motion that the control makes from the Q values as written. True: the move is the cycle's own.
+function deepMove(rapid) {
+  if (hole !== null || toolKindWord() === "tap" || !c205Take(properties, rapid, dialect.drillC205, machine.controllerIdentity.model, deepCycle, deepBad)) return false;
+  motion();
+  return true;
+}
+function deepBad(why) { refuse("cycle 205: " + why); }
+function deepCycle(h) {  // Q203 in the program's frame, the two feeds at the control's resolution
+  var words = h.q.map(function (w) { return qword(w[0], w[0] === 203 ? local(w[1], "Z") : (w[0] === 206 || w[0] === 253 ? rate(w[1], machine.feedRateMax, "cycle feed") : w[1])); });
+  var sig = "205|" + words.join("|");
+  if (sig !== cycleSig) { cycleDef("205 UNIVERSAL PECKING", words); cycleSig = sig; }
+  block("CYCL CALL");
+  return true;
 }
 // A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
@@ -660,9 +665,8 @@ function axialOnly(what) {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }
 }
-// #4095 step 3b: the flag cycle9 says that cycle 9 is documented, also on a
-// TNC 640 release whose newer dwell form is FUNCTION DWELL; this post
-// writes cycle 9 only.
+// #4095 step 3b: the flag cycle9 says that cycle 9 is documented, also on a TNC 640 release whose newer dwell form is
+// FUNCTION DWELL; this post writes cycle 9 only.
 function dwellWords(s) {
   if (dialect.cycle9 !== "yes") {
     refuse("controller profile " + dialect.profile + " does not confirm cycle 9 DWELL TIME, which this post writes");
@@ -689,10 +693,9 @@ function onCycle() {
   dwellTaken = 0;
   var p = properties, type = String(p.CycleType);
   var tap = type === "TAP", floating = tap && p.TappingMode === "floating";
-  // #6547: a peck that is at least the whole travel from R to the depth is one
-  // plunge: the chain of PECK and of DEEP is then the chain of DRILL, which
-  // cycle 200 does with Q202 = the whole depth (the auto peck of a hole up to
-  // four diameters deep is three diameters, so it is one plunge for most holes).
+  // #6547: a peck that is at least the whole travel from R to the depth is one plunge: the chain of PECK and of DEEP is then
+  // the chain of DRILL, which cycle 200 does with Q202 = the whole depth (the auto peck of a hole up to four diameters deep
+  // is three diameters, so it is one plunge for most holes).
   var travel = Number(p.R) - Number(p.Z);
   var onePlunge = (type === "PECK" || type === "DEEP") && finite(p.Q) && p.Q > 0 && finite(travel) &&
     p.Q >= travel - CYCLE_TOL && (dialect.drillC200 === "q211" || dialect.drillC200 === "q395");
@@ -754,13 +757,11 @@ function onCycle() {
     text = "200 DRILLING";
     words.push(qword(206, feed), qword(202, -depth), qword(210, 0));
   }
-  // #6547: Q204 is the Z where the chain leaves the hole (the hop plane), so
-  // the moves between holes stay at the second set-up clearance.
+  // #6547: Q204 is the Z where the chain leaves the hole (the hop plane), so the moves between holes stay at the second set-up clearance.
   var hop = finite(p.HopZ) && p.HopZ > r + CYCLE_TOL && p.HopZ - entry <= 99999.9999 ? p.HopZ : null;
   words.push(qword(203, local(entry, "Z")), qword(204, hop === null ? clearance : hop - entry));
   if (!tap) words.push(qword(211, dwell));
-  // Q395 = 0: Q201 is measured to the tool tip, as on the q211 level that
-  // has no Q395 (iTNC 530 Cycle Programming 670388-24, printed p74).
+  // Q395 = 0: Q201 is measured to the tool tip, as on the q211 level that has no Q395 (iTNC 530 Cycle Programming 670388-24, printed p74).
   if (!tap && dialect.drillC200 === "q395") words.push(qword(395, 0));
   dwellTaken = tap && !floating ? 0 : dwell;
   if (tap && !floating) rigidTapped = true;
@@ -774,9 +775,8 @@ function onCycle() {
     steps: [{ rapid: false, z: bottom, f: feedIn }, up]
   };
 }
-// #4095 step 3b: "<name> NEW" or the short "<name>" by the flag tapNames.
-// The TNC 640 34059x-09 and -10 manuals print both forms: tapNames is
-// unknown there, and a tapping cycle is refused by name.
+// #4095 step 3b: "<name> NEW" or the short "<name>" by the flag tapNames. The TNC 640 34059x-09 and -10 manuals print both
+// forms: tapNames is unknown there, and a tapping cycle is refused by name.
 function tapName(bad, cycle, name) {
   if (dialect.tapNames === "new") return name + " NEW";
   if (dialect.tapNames === "short") return name;
