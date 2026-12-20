@@ -305,7 +305,7 @@ fn chuck_dialog_offers_fit_to_the_stock() {
     for label in ["Grip", "Outside", "Inside (in a bore)", "Step height (0: plain jaws)", "Step depth (radial, under the work)"] {
         assert!(h.query_by_label(label).is_some(), "a jaw chuck shows {label}");
     }
-    assert_eq!(draft(h.state()).placement(), AccessoryPlacement::OnStock);
+    assert_eq!(draft(h.state()).placement().as_ref().ok(), Some(&AccessoryPlacement::OnStock));
     h.get_by_label("Place").click();
     h.run();
     h.run();
@@ -335,7 +335,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     let fit = h.get_by_label(FIT_STOCK_LABEL);
     assert_eq!(fit.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "square stock: by pose");
     assert!(h.query_by_label("Collet bore").is_some() && h.query_by_label("Origin X").is_some());
-    assert!(matches!(draft(h.state()).placement(), AccessoryPlacement::At(_)));
+    assert!(matches!(draft(h.state()).placement(), Ok(AccessoryPlacement::At(_))));
     fit.click();
     h.run();
     h.run();
@@ -355,7 +355,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     h.get_by_label("4-jaw chuck").click();
     h.run();
     h.run();
-    assert_eq!(draft(h.state()).placement(), AccessoryPlacement::OnStock);
+    assert_eq!(draft(h.state()).placement().as_ref().ok(), Some(&AccessoryPlacement::OnStock));
     h.get_by_label("Inside (in a bore)").click();
     h.run();
     h.run();
@@ -364,7 +364,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     assert_eq!(fit.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
     assert!(h.query_by_label_contains("An inside grip opens into the work's bore").is_some());
     assert!(h.query_by_label("Grip diameter").is_some() && h.query_by_label("Origin X").is_some(), "by pose, the grip typed");
-    assert!(matches!(draft(h.state()).placement(), AccessoryPlacement::At(_)));
+    assert!(matches!(draft(h.state()).placement(), Ok(AccessoryPlacement::At(_))));
     assert_eq!(draft(h.state()).params.grip(), Some(camcraft_app::accessory::chuck::Grip::Inside));
 }
 

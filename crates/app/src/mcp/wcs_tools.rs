@@ -14,8 +14,7 @@
 use super::pick::{parse_feature_id, req_model};
 use super::setup_tools::{cmd_err, loc_view, obj, point};
 use super::tools::{Tool, opt_str, req_str};
-use crate::commands::SetWcsOrigin;
-use crate::geometry::quat_from_euler;
+use crate::commands::{SetWcsOrigin, from_euler_degrees};
 use crate::model;
 use crate::operation::GeoSel;
 use crate::pick::{Alignment, Role, align_roles, check_pickable};
@@ -70,17 +69,16 @@ fn role_pick(env: &Env, v: &Value) -> Result<(GeoSel, Role), String> {
 }
 
 /// The WCS placement the GUI's `CommandKind::SetWcs` builds from an
-/// `Alignment`: its position, and its roll/pitch/yaw degrees turned into
-/// a quaternion by the same `quat_from_euler` call - so an agent's pick
-/// set lands on the frame a click on Apply would, to the last digit.
+/// `Alignment`: its position, and its roll/pitch/yaw degrees turned into a
+/// quaternion by the same `commands::from_euler_degrees` predicate the GUI
+/// asks - so an agent's pick set lands on the frame a click on Apply would,
+/// to the last digit, and a non-finite angle is the same named refusal
+/// (#6884).
 fn wcs_location(a: &Alignment) -> Result<Location, String> {
-    if ![a.roll_deg, a.pitch_deg, a.yaw_deg].iter().all(|v| v.is_finite()) {
-        return Err("WCS not set: rotation angles must be finite".into());
-    }
-    Ok(Location {
-        pos: point(a.pos),
-        rot: quat_from_euler(a.roll_deg.to_radians(), a.pitch_deg.to_radians(), a.yaw_deg.to_radians()),
-    })
+    // #6884: the finite-angle law is `commands::from_euler_degrees`, the one
+    // the GUI's WCS arms use - refused by that name, not a copy of it here.
+    let rot = from_euler_degrees([a.roll_deg, a.pitch_deg, a.yaw_deg]).map_err(|e| format!("WCS not set: {e}"))?;
+    Ok(Location { pos: point(a.pos), rot })
 }
 
 fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -154,3 +152,7 @@ fn s_set_wcs_from_features() -> Value {
         &["picks"],
     )
 }
+
+#[cfg(test)]
+#[path = "wcs_tools_tests.rs"]
+mod tests;

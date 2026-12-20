@@ -239,7 +239,7 @@ fn hostile_names_post_well_formed_comments_on_the_lathe() {
     // The lathe voices a warning through the PRELUDE's writeComment: the
     // (refused) program still parses, its parentheses gone.
     let mut warned = records.clone();
-    warned.insert(5, cnc::Record::Warn { text: "check (this); now".into() });
+    warned.insert(5, cnc::Record::warn("check (this); now"));
     let out = engine::run(&read("assets/posts/fanuc-lathe.cps"), &m, &cnc::serialize(&warned))
         .expect("runs");
     assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);

@@ -16,6 +16,9 @@ mod trunnion_mount;
 // #5455: a setup's WCS origin from its rotary pivot.
 #[path = "setups/wcs_from_pivot.rs"]
 mod wcs_from_pivot;
+// #6884: the finite and range laws live in the command constructors.
+#[path = "setups/finite_placement.rs"]
+mod finite_placement;
 
 use flecs_ecs::prelude::World;
 

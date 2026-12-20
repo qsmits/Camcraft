@@ -17,19 +17,15 @@ use super::locate_ui::with_warning;
 use super::{ErrorScope, State};
 
 impl State {
+    /// #6884: the finite law is the app's. A non-finite drag distance makes
+    /// a non-finite target, and `MoveModel` refuses that placement by name -
+    /// no page-side copy of the check.
     pub(super) fn move_model_by(&mut self, name: &str, delta: [f64; 3]) {
-        if !delta.iter().all(|v| v.is_finite()) {
-            self.refuse(ErrorScope::Setup, "part not moved: the drag distance must be finite".to_string());
-            return;
-        }
         let Some(entity) = model::find_by_name(&self.world, name) else {
             self.refuse(ErrorScope::Setup, format!("part not moved: no part named '{name}'"));
             return;
         };
-        let Some(location) = crate::move_drag::document_target(self, &entity, delta) else {
-            self.refuse(ErrorScope::Setup, format!("part not moved: '{name}' would leave finite space"));
-            return;
-        };
+        let location = crate::move_drag::document_target(self, &entity, delta);
         let shown = crate::move_drag::shown_delta(delta, self.units());
         self.place_part(name, location, format!("moved {name} {shown}"));
     }
@@ -41,17 +37,15 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("part not turned: axis {axis} is not X, Y or Z"));
             return;
         };
-        if !angle_rad.is_finite() {
-            self.refuse(ErrorScope::Setup, "part not turned: the drag angle must be finite".to_string());
-            return;
-        }
         let Some(entity) = model::find_by_name(&self.world, name) else {
             self.refuse(ErrorScope::Setup, format!("part not turned: no part named '{name}'"));
             return;
         };
-        let Some(location) = crate::turn_drag::document_target(self, &entity, axis, angle_rad) else {
-            self.refuse(ErrorScope::Setup, format!("part not turned: '{name}' would leave finite space"));
-            return;
+        // #6884: the finite-angle law is the app's (`commands::about_axis`),
+        // and a non-finite target pose is `MoveModel`'s to refuse.
+        let location = match crate::turn_drag::document_target(self, &entity, axis, angle_rad) {
+            Ok(location) => location,
+            Err(err) => return self.refuse(ErrorScope::Setup, format!("part not turned: {err}")),
         };
         let shown = crate::turn_drag::shown_angle(angle_rad);
         self.place_part(name, location, format!("turned {name} {shown} about {axis_name}"));

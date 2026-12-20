@@ -6,9 +6,9 @@
 //! Provenance: our own dialog state over our own accessory commands.
 
 use camcraft_app::accessory::{self, Accessory};
-use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory};
+use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory, from_euler_degrees};
 use camcraft_app::fixture;
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -69,19 +69,23 @@ impl AccessoryDraft {
         self.on_stock && accessory::chuck::is_chuck(&self.params) && self.params.grip() != Some(accessory::chuck::Grip::Inside)
     }
 
-    /// Where the Place button puts it.
-    #[must_use]
-    pub fn placement(&self) -> AccessoryPlacement {
-        match (&self.params, &self.in_vise) {
+    /// Where the Place button puts it, refused by name when the yaw is not a
+    /// finite angle. The yaw goes through the app's finite-angle law
+    /// (#6884): `quat_from_euler` substitutes identity for a non-finite
+    /// angle, so a NaN yaw used to place the accessory unrotated and say
+    /// nothing.
+    pub fn placement(&self) -> Result<AccessoryPlacement, String> {
+        Ok(match (&self.params, &self.in_vise) {
             (Accessory::Parallels { .. }, Some(vise)) => {
                 AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: self.above }
             }
             _ if self.fits_stock() => AccessoryPlacement::OnStock,
             _ => AccessoryPlacement::At(Location {
                 pos: Point3::new(self.pos[0], self.pos[1], self.pos[2]),
-                rot: quat_from_euler(0.0, 0.0, self.yaw_deg.to_radians()),
+                rot: from_euler_degrees([0.0, 0.0, self.yaw_deg])
+                    .map_err(|err| format!("accessory not placed: {err}"))?,
             }),
-        }
+        })
     }
 }
 

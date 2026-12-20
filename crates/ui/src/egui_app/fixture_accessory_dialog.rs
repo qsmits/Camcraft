@@ -17,14 +17,15 @@ use crate::state::{AccessoryDraft, CommandKind};
 use super::fields::{num_plain_row, num_row};
 use super::layout::{name_by_row, prop_row};
 
-/// The Place button's command for this draft.
-#[must_use]
-pub(crate) fn place_command(d: &AccessoryDraft) -> CommandKind {
-    CommandKind::InsertAccessory {
+/// The Place button's command for this draft, refused by name when the
+/// draft's yaw is not a finite angle (#6884) - the dialog shows the words
+/// and stays open rather than placing an unrotated accessory.
+pub(crate) fn place_command(d: &AccessoryDraft) -> Result<CommandKind, String> {
+    Ok(CommandKind::InsertAccessory {
         setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
         params: d.params.clone(),
-        placement: d.placement(),
-    }
+        placement: d.placement()?,
+    })
 }
 
 /// What the fit does to the vise, said before Place (#812): the stock

@@ -26,7 +26,7 @@ fn sample() -> Vec<Record> {
     vec![
         Record::Param { name: "SpindleSpeed".into(), value: json!(8000.0) },
         Record::Param { name: "OperationName".into(), value: json!("Face Mill 40") },
-        Record::Warn { text: "shank band grazes stock".into() },
+        Record::warn("shank band grazes stock"),
         Record::Tool { number: 3, name: "1/4 INCH 4FL".into() },
         Record::Section { begin: true },
         Record::Move(MoveRec {

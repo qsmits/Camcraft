@@ -5,6 +5,8 @@
 
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
+// #6884: the finite-angle law every degrees/radians entry asks first.
+pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
@@ -137,6 +139,7 @@ pub mod electrode;
 use flecs_ecs::prelude::World;
 
 pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
+pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
 pub use builtin_vise::{InsertVise, SetVise, VisePlacement};

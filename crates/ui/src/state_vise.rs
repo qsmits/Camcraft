@@ -7,7 +7,8 @@
 
 use camcraft_app::commands::{InsertVise, SetVise, VisePlacement};
 use camcraft_app::fixture;
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 use camcraft_app::vise::{self, ViseParams};
@@ -134,10 +135,16 @@ impl State {
         let placement = if fit_stock {
             VisePlacement::FitStockTurned(yaw_deg)
         } else {
-            VisePlacement::At(Location {
-                pos: Point3::new(pos[0], pos[1], pos[2]),
-                rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()),
-            })
+            // #6884: the yaw goes through the app's finite-angle law; the
+            // builder alone substitutes identity for a non-finite angle.
+            let rot = match from_euler_degrees([0.0, 0.0, yaw_deg]) {
+                Ok(rot) => rot,
+                Err(err) => {
+                    self.refuse(ErrorScope::Setup, format!("vise not placed: {err}"));
+                    return;
+                }
+            };
+            VisePlacement::At(Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot })
         };
         match InsertVise::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {

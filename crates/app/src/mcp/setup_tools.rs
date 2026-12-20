@@ -32,7 +32,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS, or for the document when no setup is declared: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's or document's post - an offset it cannot express is refused by name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
     Tool { name: "set_program", description: "State the document's program number (1 to 9999: the O-word O0001-O9999) and program comment (a header comment; the program name on the Heidenhain ISO and SINUMERIK posts, but not on Heidenhain Klartext, where BEGIN PGM and END PGM hold the number, or CAMCRAFT when no number is set). An omitted key keeps its value; null clears it (O0001 and the machine's name). One undo step.", schema: s_set_program, run: set_program },
     Tool { name: "set_raw_stock_only", description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.", schema: s_raw_stock_only, run: set_raw_stock_only },
-    Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.", schema: s_load_machine, run: load_machine },
+    Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's. The answer's switch_findings reports what the mount leaves unfit: the operations that the new machine does not run, and a post that does not serve it. These are the same findings that the ribbon's machine-mode prompt shows. The mount refuses nothing for them; the post refuses a misfit operation by name.", schema: s_load_machine, run: load_machine },
     Tool { name: "set_setup_post", description: "Give a declared setup its own post: a built-in post name or a .cps path; null clears it (the setup follows the document's post again). One undo step. This sets the field only - posting judges whether the post serves the setup's machine.", schema: s_setup_post, run: set_setup_post },
 ];
 
@@ -314,8 +314,15 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     // #2374: the mount never changes the post; it says which one the machine asks for.
     let offered = target.map(str::to_owned).or_else(|| crate::setup::active(&env.world));
     let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
+    // #6885: what the mount leaves unfit, from the one app function that the
+    // ribbon's mode prompt reads too. A cleared machine judges nothing.
+    let kind = crate::machine::kind_of_setup(&env.world, target);
+    let findings = m
+        .as_ref()
+        .map(|_| crate::machine_modes::switch_findings(&env.world, kind, target));
     Ok(json!({
         "setup": target,
+        "switch_findings": super::switch_findings_view::view(findings.as_ref()),
         "post_offer": post_offer, "post_source": crate::post_source::view(&env.world, offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
         "machine": m.as_ref().map(|m| m.model.clone()),
         "path": (!path.is_empty()).then_some(path),

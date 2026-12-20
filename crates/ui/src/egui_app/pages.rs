@@ -51,7 +51,8 @@
 
 use egui::{Id, ScrollArea, Ui};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;

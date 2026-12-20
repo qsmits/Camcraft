@@ -383,3 +383,8 @@ fn the_z_level_moves_an_origin_that_a_cell_placed() {
     let top = location(h.state(), "G54").pos;
     assert!(top.z > mid.z && top.x == mid.x && top.y == mid.y, "{mid:?} -> {top:?}");
 }
+
+// #6884 / NIT 1: the quarter-turn buttons' finite-angle punch, its own file
+// so this one stays under the 400-line law.
+#[path = "wcs_turn_refusal_tests.rs"]
+mod turn_refusal;

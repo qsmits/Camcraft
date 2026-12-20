@@ -14,13 +14,14 @@
 
 use egui::{Button, ComboBox, RichText, Ui, Vec2};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::machine::{Kind, kind_of};
 use camcraft_app::units::{self, Unit};
 use camcraft_app::{model, setup, setup_wcs_tilt};
 
 use crate::interact;
-use crate::state::{CommandKind, State, quat_yaw_deg};
+use crate::state::{CommandKind, ErrorScope, State, quat_yaw_deg};
 
 use super::fields::{num, num_plain};
 use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, name_by_row, prop_grid};
@@ -382,11 +383,13 @@ pub(super) fn apply_wcs_drafts(state: &mut State) {
 }
 
 pub(super) fn turn_wcs(state: &mut State, axis: usize, sign: f64) {
-    let q = quat_from_euler(
-        state.wcs_ui.roll_deg.to_radians(),
-        state.wcs_ui.pitch_deg.to_radians(),
-        state.wcs_ui.yaw_deg.to_radians(),
-    );
+    // #6884: the app's finite-angle law first. The builder alone turns a
+    // non-finite draft into the identity, so a turn would quietly rewrite
+    // the draft and queue a `SetWcs` the user never asked for.
+    let q = match from_euler_degrees([state.wcs_ui.roll_deg, state.wcs_ui.pitch_deg, state.wcs_ui.yaw_deg]) {
+        Ok(q) => q,
+        Err(err) => return state.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
+    };
     let turn = quat_from_axis_angle(axis, sign * 90.0f64.to_radians());
     // Right composition turns about the current setup axes.
     let (r, p, y) = quat_to_euler(quat_mul(q, turn));

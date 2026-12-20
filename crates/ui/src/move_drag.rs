@@ -384,19 +384,16 @@ pub(crate) fn shown_delta(delta: [f64; 3], u: camcraft_app::units::Unit) -> Stri
 
 /// The move the drain applies: the shown-frame `delta` brought back into
 /// the document frame (an aligned setup shows the part turned), added to
-/// the part's stored position; the rotation is kept bit for bit.
+/// the part's stored position; the rotation is kept bit for bit. A
+/// non-finite delta makes a non-finite placement, which `MoveModel` refuses
+/// by name - the check is not repeated here (#6884).
 #[must_use]
-pub(crate) fn document_target(
-    state: &State,
-    entity: &Entity,
-    delta: [f64; 3],
-) -> Option<camcraft_app::schema::Location> {
+pub(crate) fn document_target(state: &State, entity: &Entity, delta: [f64; 3]) -> Location {
     let prev = model::transform_of(&state.world, entity).unwrap_or_default();
     let shown = Point3::new(delta[0], delta[1], delta[2]);
     let d = match camcraft_app::setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
         Some(a) => camcraft_app::geometry::quat_rotate_point(camcraft_app::geometry::quat_conjugate(a.rot), shown),
         None => shown,
     };
-    let pos = Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z);
-    [pos.x, pos.y, pos.z].iter().all(|v| v.is_finite()).then_some(camcraft_app::schema::Location { pos, rot: prev.rot })
+    Location { pos: Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z), rot: prev.rot }
 }

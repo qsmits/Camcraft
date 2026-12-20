@@ -100,8 +100,16 @@ pub(crate) fn clear_live_draft(state: &mut State, move_mode: bool) {
     }
 }
 
-/// Parse a bar field, check finiteness, verify a single selected shown part
-/// exists, and reject zero values with a clear status line.
+/// Parse a bar field, verify a single selected shown part exists, and
+/// reject a zero value with a clear status line.
+///
+/// The field is text, so the parse is this page's own business; the
+/// finiteness of the number it yields is not. `MoveModel` refuses a
+/// non-finite placement and `commands::about_axis` a non-finite angle
+/// (#6884), so neither check is repeated here: a typed `NaN` or `inf`
+/// reaches the command and comes back with its own named refusal. The zero
+/// guard stays: it saves an empty undo step, and a zero move or turn is a
+/// legal command (a locate can land a part where it stands).
 fn checked_input(
     state: &mut State,
     raw: &str,
@@ -121,18 +129,7 @@ fn checked_input(
         );
         return None;
     };
-    if !parsed.is_finite() {
-        state.refuse(
-            ErrorScope::Setup,
-            format!("part not {verb}: '{raw}' is not a finite number"),
-        );
-        return None;
-    }
     let world = to_world(parsed);
-    if !world.is_finite() {
-        state.refuse(ErrorScope::Setup, format!("part not {verb}: the {noun} must be finite"));
-        return None;
-    }
     let Some((name, _)) = crate::move_drag::one_part(state) else {
         state.refuse(ErrorScope::Setup, format!("part not {verb}: select one shown part"));
         return None;

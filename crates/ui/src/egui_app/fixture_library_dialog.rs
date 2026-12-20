@@ -74,7 +74,15 @@ fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context
         (Action::Ok, FixtureLibDialog::Insert(d)) => insert_command(d).map(|c| Act::Insert(Box::new(c))),
         (Action::Ok, FixtureLibDialog::Plate(d)) => Some(Act::Insert(Box::new(super::fixture_plate_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Vise(d)) => Some(Act::Insert(Box::new(super::fixture_vise_dialog::place_command(d)))),
-        (Action::Ok, FixtureLibDialog::Accessory(d)) => Some(Act::Insert(Box::new(super::fixture_accessory_dialog::place_command(d)))),
+        (Action::Ok, FixtureLibDialog::Accessory(d)) => match super::fixture_accessory_dialog::place_command(d) {
+            Ok(c) => Some(Act::Insert(Box::new(c))),
+            // #6884: a non-finite yaw is refused by name in the dialog,
+            // which stays open; no unrotated accessory is placed.
+            Err(why) => {
+                d.error = Some(why);
+                None
+            }
+        },
         (Action::Ok, FixtureLibDialog::Profile(d)) => super::fixture_profile_dialog::settled_insert(ctx, u, d).map(|c| Act::Insert(Box::new(c))),
         (Action::Apply, FixtureLibDialog::Insert(d)) => d.selected.is_some().then_some(Act::AskDelete),
         (Action::Apply, FixtureLibDialog::Vise(d)) => Some(Act::OpenStock(d.setup.clone())),

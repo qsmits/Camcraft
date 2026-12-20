@@ -135,7 +135,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
     // are only verification evidence; the writer receives the nominal ring.
     for (op_name, records) in super::op_streams_by(world, false)? {
         for record in records {
-            if let cnc::Record::Warn { text } = record {
+            if let cnc::Record::Warn { text, .. } = record {
                 return Err(format!("Agie Wire EDM post blocked - {op_name}: {text}"));
             }
         }

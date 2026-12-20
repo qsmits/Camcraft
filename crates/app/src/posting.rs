@@ -675,12 +675,11 @@ fn post_script_body_with(
     // with the MCP document preview, so the two cannot disagree).
     let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
-    let stream = cnc::serialize(&records);
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
+    let out = engine::run_program_with(cps, &mch, &records, &opts, &id)
         .map_err(|e| format!("post engine: {e}"))?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)

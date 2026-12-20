@@ -140,7 +140,7 @@ pub(super) fn stream(
             .warnings
             .iter()
             .filter(|w| w.blocks_post())
-            .map(|w| format!("{name}: {w}"))
+            .map(|w| operation::post_warning(name, format!("{name}: {w}"), w))
             .collect(),
         ..Dump::default()
     };

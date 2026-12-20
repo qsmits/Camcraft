@@ -173,3 +173,32 @@ fn load_machine_refusal_names_cause_when_machine_folder_missing() {
         "child must run the test, not zero tests: {stdout}"
     );
 }
+
+/// #6885: `load_machine` reports what the mount leaves unfit - the
+/// operations the new machine does not run, and the post that does not serve
+/// it. These are the ribbon's mode-switch findings from one app function
+/// (`machine_modes::switch_findings`), so an agent and a user read the same
+/// answer. The post's own law then refuses exactly the operation that the
+/// findings name.
+#[test]
+fn load_machine_reports_the_operations_and_the_post_the_new_machine_leaves_unfit() {
+    let mut c = client_with_face();
+    let mounted = c.ok("load_machine", json!({ "builtin": "Lathe" }));
+    let findings = &mounted["switch_findings"];
+    assert_eq!(findings["unfit"], json!(["Face1"]), "a Face operation does not run on a lathe: {mounted}");
+    assert_eq!(findings["post"], json!("Fanuc"), "the default mill post does not serve a lathe: {mounted}");
+    assert_eq!(findings["fits"], json!(false), "{mounted}");
+    assert_eq!(
+        findings["lines"][0],
+        json!("1 operation does not fit this machine: Face1"),
+        "the prompt's line, word for word: {mounted}"
+    );
+
+    // The post refuses the same operation by name: no unsafe program follows.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let refused = c.refused("post", json!({ "output": dir.path().join("lathe.nc") }));
+    assert!(
+        refused.contains("Face1") && refused.contains("turning machine"),
+        "the post must refuse the operation the findings named: {refused}"
+    );
+}

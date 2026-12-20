@@ -5,13 +5,19 @@
 //! Clean-Room Protocol); this Rust is ours, and so is the intermediate
 //! it reads. The control dialect lives in the script, never here.
 
-use super::cnc::{self, Record};
+use super::cnc::Record;
 use super::js::{is_false, is_true, ProgramId, Script};
 use super::machine;
 use super::PostError;
 use crate::cl::MoveKind;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+
+// #5859: the output type, and each warning's data next to its text.
+mod output;
+pub use output::PostOutput;
+pub mod warn_info;
+pub use warn_info::{PostWarning, Stream, WarnInfo};
 
 /// One program line, and which stream record wrote it (None for lines
 /// outside any record - the header block a post emits in `onOpen`).
@@ -32,33 +38,6 @@ pub struct TraceBlock {
     pub label: String,
     pub first: usize,
     pub last: usize,
-}
-
-/// The finished program plus the evidence a reviewer needs.
-#[derive(Clone, Debug)]
-pub struct PostOutput {
-    /// The G-code, one line per entry, each ended by the script's
-    /// `lineEnding` (`\n`, or `\r\n` for `"crlf"`, #1882).
-    pub program: String,
-    /// Program line -> stream record, the viewer's sync map (the
-    /// record's index doubles as the move index for motion records).
-    pub line_map: Vec<LineInfo>,
-    /// Block-by-block trace: every record that wrote lines (and every
-    /// motion record `onCommand` swallowed, which writes none - loss
-    /// stays visible, never silent). Records that legitimately emit
-    /// nothing (a `PARAM` a post only stores) are absent, so the
-    /// trace reads as program, not as the stream echoed back.
-    pub blocks: Vec<TraceBlock>,
-    /// `WARN` records plus every `message()` the script logged - the
-    /// validation gate's counted warnings, in file order.
-    pub warnings: Vec<String>,
-    /// Diagnostics that do not block the post (#3596): the app shows
-    /// them with the program. Never counted with `warnings`.
-    pub notices: Vec<String>,
-    /// Records the script swallowed by returning false from
-    /// `onCommand` (a post filtering coolant-only records is legal;
-    /// silent loss is not - so it is counted).
-    pub swallowed: usize,
 }
 
 /// Post a stream text with one script. The machine value is the raw
@@ -105,17 +84,17 @@ pub fn run_numbered_with(
 /// The whole seam with the document's program identity (#258): the
 /// number, whether it was stated, and the program comment - what the
 /// script reads as its `program` global.
-pub fn run_program_with(
+pub fn run_program_with<'a>(
     cps: &str,
     mch: &Value,
-    stream: &str,
+    stream: impl Into<Stream<'a>>,
     options: &Value,
     id: &ProgramId,
 ) -> Result<PostOutput, PostError> {
     // The transforms and callbacks must see the same checked machine as the CLI.
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
-    let records = super::normalize_program_order(cnc::parse(stream)?);
+    let records = super::normalize_program_order(stream.into().records()?);
     let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
@@ -200,6 +179,7 @@ pub fn run_program_with(
     let head = s.out_len()?;
 
     let mut warnings = Vec::new();
+    let mut found = warn_info::Found::default();
     let mut base: BTreeMap<String, Value> = BTreeMap::new();
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
     // #4680: `pos` falls back to nominal points; this tracks what is known.
@@ -355,8 +335,8 @@ pub fn run_program_with(
                     s.call("onSpindleSpeed", "")?;
                 }
             }
-            Record::Warn { text } => {
-                warnings.push(text.clone());
+            Record::Warn { text, info } => {
+                found.push(&mut warnings, text, info.as_ref());
                 // The comment contract (M3.3 A): a warning is also
                 // commentary the script may want to voice. The
                 // PRELUDE's `onComment` default echoes it verbatim -
@@ -731,6 +711,7 @@ pub fn run_program_with(
         program,
         line_map,
         blocks,
+        findings: found.findings(&warnings),
         warnings,
         notices,
         swallowed,

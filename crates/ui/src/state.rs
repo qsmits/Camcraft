@@ -22,11 +22,11 @@ use camcraft_app::commands::{
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
-    SetWorkMaterial, TagFixture, UntagFixture, theme_of,
+    SetWorkMaterial, TagFixture, UntagFixture, from_euler_degrees, theme_of,
 };
 use camcraft_app::cut_recipe::CutRecipe;
 use camcraft_app::geometry::{
-    Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
+    Point3, feature, quat_to_euler, transform_point,
 };
 use camcraft_app::operation::{
     self, AreaControls, FeatureSel, GeoSel, OpParams, SrcRef,
@@ -3839,11 +3839,7 @@ impl State {
                 Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
             },
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
-            CommandKind::SetStock {
-                shape,
-                pos,
-                yaw_deg,
-            } => self.dispatch_set_stock(shape, pos, quat_from_yaw(yaw_deg.to_radians())),
+            CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
@@ -4452,23 +4448,19 @@ impl State {
                 pitch_deg,
                 yaw_deg,
             } => {
-                // The `SetWcs` guard: the axis-angle builders quietly
-                // substitute identity for non-finite angles, so refuse
-                // here rather than silently drop a NaN rotation.
-                if !roll_deg.is_finite() || !pitch_deg.is_finite() || !yaw_deg.is_finite() {
-                    self.refuse(
-                        ErrorScope::Setup,
-                        "part not moved: rotation angles must be finite".to_string(),
-                    );
-                    return;
-                }
+                // #6884: the finite-angle law is the app's. The axis-angle
+                // builders quietly substitute identity for a non-finite
+                // angle, so `from_euler_degrees` refuses it by name first.
+                let rot = match from_euler_degrees([roll_deg, pitch_deg, yaw_deg]) {
+                    Ok(rot) => rot,
+                    Err(err) => {
+                        self.refuse(ErrorScope::Setup, format!("part not moved: {err}"));
+                        return;
+                    }
+                };
                 let location = Location {
                     pos: Point3::new(pos[0], pos[1], pos[2]),
-                    rot: quat_from_euler(
-                        roll_deg.to_radians(),
-                        pitch_deg.to_radians(),
-                        yaw_deg.to_radians(),
-                    ),
+                    rot,
                 };
                 match MoveModel::new(&self.world, &name, location) {
                     Ok(command) => {

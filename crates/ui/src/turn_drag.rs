@@ -287,9 +287,8 @@ pub(crate) fn cancel(state: &mut State) -> bool {
     had
 }
 
-/// The shown-frame rigid turn by `angle` about `axis` through `center`.
-fn turn_about(center: [f64; 3], axis: usize, angle: f64) -> Location {
-    let rot = quat_from_axis_angle(axis, angle);
+/// The shown-frame rigid turn by `rot` through `center`.
+fn turn_about(center: [f64; 3], rot: [f64; 4]) -> Location {
     let c = Point3::new(center[0], center[1], center[2]);
     let rc = quat_rotate_point(rot, c);
     Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot }
@@ -299,7 +298,11 @@ fn turn_about(center: [f64; 3], axis: usize, angle: f64) -> Location {
 /// apply it after the part's shown pose.
 #[must_use]
 pub(crate) fn preview_turn(state: &State, name: &str) -> Option<Location> {
-    state.body_turn.as_ref().filter(|d| d.name == name).map(|d| turn_about(d.center, d.axis, d.angle))
+    state
+        .body_turn
+        .as_ref()
+        .filter(|d| d.name == name)
+        .map(|d| turn_about(d.center, quat_from_axis_angle(d.axis, d.angle)))
 }
 
 /// The bar's readout while turning: "Turn about Z: +30.0°".
@@ -318,17 +321,24 @@ pub(crate) fn shown_angle(rad: f64) -> String {
 /// The placement the drain applies: the part's shown pose turned by
 /// `angle` about shown `axis` through its bounding-box centre, brought back
 /// into the document frame (an aligned setup shows the part turned).
-#[must_use]
-pub(crate) fn document_target(state: &State, entity: &Entity, axis: usize, angle: f64) -> Option<Location> {
-    if axis > 2 || !angle.is_finite() {
-        return None;
-    }
-    let center = shown_center(state, entity)?;
-    let shown = setup_align::view_pose(&state.world, entity)?;
-    let next = setup_align::compose(turn_about(center, axis, angle), shown);
-    let doc = match setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
+///
+/// The angle law is `commands::about_axis` (#6884): the axis-angle builder
+/// substitutes the identity for a NaN angle, which would turn the part onto
+/// its shown pose - refused here by name instead, and `MoveModel` refuses a
+/// non-finite target pose.
+pub(crate) fn document_target(
+    state: &State,
+    entity: &Entity,
+    axis: usize,
+    angle: f64,
+) -> Result<Location, camcraft_app::commands::CommandError> {
+    let rot = camcraft_app::commands::about_axis(axis, angle)?;
+    let centre_why = || camcraft_app::commands::CommandError::Needs("select one shown part to turn".into());
+    let center = shown_center(state, entity).ok_or_else(centre_why)?;
+    let shown = setup_align::view_pose(&state.world, entity).ok_or_else(centre_why)?;
+    let next = setup_align::compose(turn_about(center, rot), shown);
+    Ok(match setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
         Some(a) if setup_align::is_part(&state.world, entity) => setup_align::compose(setup_align::inverse(a), next),
         _ => next,
-    };
-    [doc.pos.x, doc.pos.y, doc.pos.z].iter().chain(doc.rot.iter()).all(|v| v.is_finite()).then_some(doc)
+    })
 }

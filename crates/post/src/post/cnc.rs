@@ -22,8 +22,8 @@ pub enum Record {
     Param { name: String, value: Value },
     /// A verification warning attached to the path - the post gate's
     /// evidence, carried in the stream so CLI and in-app paths share
-    /// one source of truth.
-    Warn { text: String },
+    /// one source of truth. `info` (#5859) is its data, in memory only.
+    Warn { text: String, info: Option<super::engine::WarnInfo> },
     /// The tool block (`TOOL n name`).
     Tool { number: u32, name: String },
     /// A `SECTION`/`ENDSECTION` (legacy `START` ends no section; the
@@ -267,7 +267,7 @@ impl Record {
         let pos = |x: f64, y: f64, z: f64| format!("({x:.3}, {y:.3}, {z:.3})");
         match self {
             Record::Param { name, .. } => format!("param {name}"),
-            Record::Warn { text } => format!("warning: {text}"),
+            Record::Warn { text, .. } => format!("warning: {text}"),
             Record::Tool { number, name } => format!("tool {number} · {name}"),
             Record::Section { begin: true } => "section".into(),
             Record::Section { begin: false } => "end section".into(),
@@ -398,7 +398,7 @@ pub fn serialize(records: &[Record]) -> String {
                 pos.param(name, value.as_f64().or_else(|| num(v.trim()).ok()));
                 s.push_str(&format!("PARAM {name} {v}\n"));
             }
-            Record::Warn { text } => s.push_str(&format!("WARN {text}\n")),
+            Record::Warn { text, .. } => s.push_str(&format!("WARN {text}\n")),
             Record::Tool { number, name } => s.push_str(&format!("TOOL {number} {name}\n")),
             Record::Section { begin } => {
                 s.push_str(if *begin { "SECTION\n" } else { "ENDSECTION\n" });
@@ -798,7 +798,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 if text.is_empty() {
                     return Err(fail("WARN needs text".into()));
                 }
-                out.push(Record::Warn { text: text.into() });
+                out.push(Record::warn(text));
             }
             "TOOL" => {
                 let Some(n) = it.next() else {

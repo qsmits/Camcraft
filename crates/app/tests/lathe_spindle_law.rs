@@ -131,7 +131,7 @@ fn post(world: &World) -> (String, Vec<String>) {
     let notes: Vec<&String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text),
+            cnc::Record::Warn { text, .. } => Some(text),
             _ => None,
         })
         .collect();
