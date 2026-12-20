@@ -188,6 +188,15 @@ pub(super) fn machine(model: &str, nc: &str) -> Value {
     camcraft_post::post::machine::mirror(&parsed)
 }
 
+/// The plain 3-axis mill file (no preset table), with a control stated or with none.
+fn vmc(control: Option<(&str, &str)>) -> Value {
+    let mut m: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    if let Some((model, nc)) = control {
+        m["controller"]["identity"] = json!({ "model": model, "nc_software": nc });
+    }
+    m
+}
+
 /// The programming station of the proof: iTNC 530, NC 606425-04.
 fn station() -> Value {
     machine("iTNC 530", "606425-04")
@@ -319,7 +328,8 @@ fn the_dump_states_the_numbers_of_a_section_whose_holes_share_one_group() {
 #[test]
 fn each_control_gets_cycle_205_with_its_own_q_list_or_the_chain() {
     for (model, nc, level, native) in CONTROLS {
-        let m = machine(model, nc);
+        // A "q257" control has no preset table row to select, which the Picomax file asks for: the plain 3-axis file.
+        let m = if level == "q257" { vmc(Some((model, nc))) } else { machine(model, nc) };
         for stem in POSTS {
             if stem == KLARTEXT && level == "q257" {
                 continue; // the Klartext post serves the iTNC 530 from NC 340 422 and the TNC 640 only
@@ -340,8 +350,7 @@ fn each_control_gets_cycle_205_with_its_own_q_list_or_the_chain() {
 /// The DIN/ISO post with no stated control knows no Q list: the chain.
 #[test]
 fn a_machine_with_no_stated_control_keeps_the_chain() {
-    let m: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
-    let program = post(ISO, &m, &stream(&[hole()])).expect("posts");
+    let program = post(ISO, &vmc(None), &stream(&[hole()])).expect("posts");
     assert_chain(&program, &hole(), "no control");
 }
 
