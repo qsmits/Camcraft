@@ -80,6 +80,29 @@ pub(super) fn write_stock_source(world: &World, entity: &Entity, h: &mut impl Ha
     Some(())
 }
 
+/// The `SrcRef::Stock` stamp term: digests the setup's own stock entity when
+/// present, or the carried origin setup's stock entity and setup transform when
+/// the setup uses `StockSource::FromPrevious` without an own stock entity.
+pub(super) fn write_stock_or_carried_source(
+    world: &World,
+    setup: Option<&str>,
+    h: &mut impl Hasher,
+) -> Option<()> {
+    let stock_name = crate::setup::stock_entity_name(world, setup);
+    if let Some(entity) = model::find_by_name(world, &stock_name) {
+        return write_stock_source(world, &entity, h);
+    }
+    let (origin, _, t) = crate::setup_stock::carried_origin_stock(world, setup)?;
+    let origin_stock = crate::setup::stock_entity_name(world, Some(&origin));
+    let entity = model::find_by_name(world, &origin_stock)?;
+    h.write(b"carried-stock");
+    write_stock_source(world, &entity, h)?;
+    for v in [t.pos.x, t.pos.y, t.pos.z, t.rot[0], t.rot[1], t.rot[2], t.rot[3]] {
+        w(h, v);
+    }
+    Some(())
+}
+
 /// The setup's stock as an op READS it beside its source (#77, #91,
 /// generalised to every kind by #156): absent or present; placement;
 /// the mesh signature, which the command layer mirrors from the shape

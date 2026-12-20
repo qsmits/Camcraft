@@ -82,8 +82,15 @@ impl State {
             .map_err(|e| e.to_string())
             .and_then(|text| tool_table::parse_import_for(&self.world, &text, path, None, None))
             .and_then(|(_, lib)| {
-                ImportTools::with_options(&self.world, lib, self.tool_import_mode, self.import_tool_holders)
-                    .map_err(|e| e.to_string())
+                ImportTools::with_number_options(
+                    &self.world,
+                    lib,
+                    self.tool_import_mode,
+                    self.import_tool_holders,
+                    self.keep_tool_numbers,
+                    false,
+                )
+                .map_err(|e| e.to_string())
             });
         match planned {
             Ok(command) => {

@@ -147,8 +147,20 @@ impl AreaControls {
     /// area ignores `outer_offset`.
     #[must_use]
     pub fn grows_selection(&self) -> Option<(f64, CornerStyle)> {
-        let alone = self.containment.is_none() && self.extension == 0.0 && self.extra.is_empty() && self.open.is_none();
-        (alone && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
+        (self.offset_alone() && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
+    }
+
+    /// #5998: the distance (mm, positive) and corner style by which a
+    /// negative Boundary offset shrinks a selection's own area, under the
+    /// same rule as `grows_selection`; None otherwise.
+    #[must_use]
+    pub fn shrinks_selection(&self) -> Option<(f64, CornerStyle)> {
+        (self.offset_alone() && self.offset.is_finite() && self.offset < 0.0).then_some((-self.offset, self.corner))
+    }
+
+    /// No region control but the offset (and its corner style) is set.
+    fn offset_alone(&self) -> bool {
+        self.containment.is_none() && self.extension == 0.0 && self.extra.is_empty() && self.open.is_none()
     }
 
     /// The identity - nothing stamped, nothing saved, nothing changed.

@@ -187,6 +187,7 @@ pub(super) fn read(
             }
         };
         m.spindle_orientation = super::judge::stated_orientation(sp)?; // #1445
+        m.fine_bore_shift = super::judge::stated_fine_bore_shift(sp)?; // #2886
         m.spindle_direction_output = super::judge::stated_direction_output(sp)?; // #4292
         let ts = head.get("tool_station");
         m.max_tool_length = scale(rate(ts.and_then(|t| t.get("max_tool_length"))), f);

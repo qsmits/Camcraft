@@ -178,6 +178,12 @@ pub struct ContourParams {
     /// through air even if the tool is not centre-cutting. When `None`
     /// or empty, every plunge treats the space as solid.
     pub stock_footprint: Option<crate::geo2d::Region>,
+    /// The setup's stock solid (#2658), read by the whole-model contour
+    /// only: the ring of a new outline starts at the first level where
+    /// stock stands in its reach. `None` - every file and caller before
+    /// #2658, an unproven mesh error, carried stock - takes the material
+    /// outside the part to stand up to Top Z (#2597).
+    pub stock_solid: Option<super::contour_stock_start::StockSolid>,
 }
 
 impl ContourParams {

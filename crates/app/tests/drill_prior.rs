@@ -27,6 +27,9 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #7436: a drill on a stock-only setup reads the stock through an earlier Face.
+#[path = "drill_prior/r_plane_stock_source.rs"]
+mod r_plane_stock_source;
 #[path = "drill_prior/piloted_counterbore.rs"] mod piloted_counterbore;
 // #7454: the pilot-bore answer must not loosen as the stock grows.
 #[path = "drill_prior/pilot_stock_margin.rs"]

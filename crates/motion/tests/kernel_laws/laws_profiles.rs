@@ -82,6 +82,7 @@ fn contour_2d_readings_of_the_old_planner() {
             links: Links::PLANAR,
             picks: Default::default(),
             stock_footprint: None,
+            stock_solid: None,
         };
         let path = contour(&part, &p).unwrap_or_else(|e| panic!("contour {pname}: {e}"));
         // The wall stock: the part grown by the finish stock.

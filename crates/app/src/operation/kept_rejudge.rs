@@ -58,7 +58,9 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     if !may_keep(op) {
         return None;
     }
-    let job = match super::collect_job(world, op, name) {
+    // #7754: the collect no longer refuses v2; this judge keeps the refusal.
+    let collected = super::planner_choice::check_world(world, op.params.kind()).and_then(|()| super::collect_job(world, op, name));
+    let job = match collected {
         Ok(job) => job,
         Err(e) => return Some(format!("{name}: the parts beside its source cannot be read again ({e}); regenerate it")),
     };

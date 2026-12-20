@@ -226,6 +226,17 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// #5811: the op's source is open drawn centre-line chains, so the
+    /// path runs the drawing's own centre-lines. Two runs may cross each
+    /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
+    /// branch - and that crossing is the drawing's substance, not a path
+    /// defect, so the crossing law (a) stands down for it: the same
+    /// reading the Envelope, Revolve, Radial and Carve stand-downs carry.
+    /// The gouge and solid laws still judge the cut, and the stock check
+    /// still reads it against the part, so nothing unsafe passes unseen.
+    /// `false` - every other op - keeps law (a) in force and every stored
+    /// verdict byte-identical, the same discipline as `plunge_stepdown`.
+    pub open_centerline: bool,
     /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
     /// law (f) measures that path's rest (`shaped_rest`) instead of
     /// reporting it unmeasured. `None` - every other path - keeps every
@@ -288,6 +299,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            open_centerline: false,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],

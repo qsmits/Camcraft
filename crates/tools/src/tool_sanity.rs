@@ -128,6 +128,11 @@ impl Tool {
         if let Some(z) = self.flutes.filter(|z| !(1..=32).contains(z)) {
             return Some(format!("flute count {z} is outside 1..32"));
         }
+        // #6137: a stated maximum chip load is a finite number over zero;
+        // an unusable one is refused at save, never read as "no limit".
+        if let Some(fz) = self.max_chip_load.filter(|fz| !(fz.is_finite() && *fz > 0.0)) {
+            return Some(format!("maximum chip load {fz} mm per tooth must be a finite number over 0"));
+        }
         if let Some(q) = self.orientation.filter(|q| !crate::orientation::is_valid(*q)) {
             return Some(format!("lathe orientation code {q} is outside 1..9"));
         }

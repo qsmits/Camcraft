@@ -360,3 +360,6 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
     assert!(l["reason"].as_str().is_some_and(|r| r.starts_with("threads not checked")), "{l}");
     assert_eq!(l["threads"], json!([]), "{l}");
 }
+
+#[path = "detect_threads.rs"]
+mod detect_threads; // #6374 S4: detect_threads and the not-checked word

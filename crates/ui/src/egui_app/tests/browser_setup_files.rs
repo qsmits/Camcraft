@@ -158,6 +158,18 @@ fn setup_combos_label_session_entries_and_their_selections() {
         crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), page));
         st.run(picked(purpose, name, Ok(asset(rel))));
         h.run_steps(3);
+        // #6570: the machine page names its machine on a summary line; the
+        // pick itself is in the Library page (pinned there).
+        if page == SetupPage::Machine {
+            h.state_mut().state.machines_pane.list = None;
+            h.run_steps(2);
+            let src = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().find(|e| e.source.mount_path() == name)).map(|e| e.source.clone());
+            h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(src.expect("the session machine is listed")));
+            h.run_steps(3);
+            assert!(h.query_by_label(label).is_some(), "the machine line says {label}");
+            super::machines_window::close_window(&mut h);
+            continue;
+        }
         let node = h.get_by(move |node| {
             node.role() == egui::accesskit::Role::ComboBox && node.label().as_deref() == Some(combo)
         });
@@ -166,10 +178,6 @@ fn setup_combos_label_session_entries_and_their_selections() {
         h.run_steps(3);
         h.query_by_label(label).unwrap_or_else(|| panic!("the opened {combo} list should show {label}")).click();
         h.run_steps(3);
-        // #6570: the Machine page is in its window; close it so the Post page's list is not under it.
-        if page == SetupPage::Machine {
-            super::machines_window::close_window(&mut h);
-        }
     }
     assert_eq!(machine_path(&h), "label-3531.mch");
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::File("label-3531.cps".into()));

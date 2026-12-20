@@ -88,6 +88,7 @@ fn params(tab_height: f64) -> ContourParams {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

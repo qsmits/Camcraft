@@ -168,9 +168,8 @@ fn waterjet_recipe_apply_refuses_invalid_and_accepts_valid_recipe() {
 fn waterjet_window_apply_preserves_recipe_refusal_across_a_browser_pick() {
     let _g = snapshot_guard();
     let mut h = editor();
-    super::super::browser_pane::click(
-        &mut h.state_mut().state, panes::Leaf::Tool(NOZZLE.into()),
-    );
+    // #7697: the Browser lists no tool rows; the context panes follow it.
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(NOZZLE.into()));
     h.run_steps(3);
     assert!(h.state().state.tool_shape_editor.is_none());
     assert!(

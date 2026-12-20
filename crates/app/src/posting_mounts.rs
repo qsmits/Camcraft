@@ -350,10 +350,8 @@ fn post_each(
         let mount_setup = mount.setups.first().map(String::as_str);
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
-        let mut mount_id = super::document_program_id(world, super::program::mount_program_index(mount_post, k + 1))?;
-        mount_id
-            .notes
-            .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
+        let index = super::program::mount_program_index(mount_post, k + 1);
+        let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
         let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
         if !out.warnings.is_empty() {

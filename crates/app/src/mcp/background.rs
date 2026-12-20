@@ -245,7 +245,10 @@ impl Server {
         let Some(entity) = model::find_by_name(&self.env.world, &name) else {
             return Err(answer(&run.id, tool_err(&format!("generate: {name} - the operation no longer exists"))));
         };
-        run.done.push(api::op_view(&self.env, &name, &entity, false));
+        // #6374 S4: the notes are made with the row, from the same read of the world.
+        let mut row = api::op_view(&self.env, &name, &entity, false);
+        super::op_thread_notes::annotate_row(&self.env, &mut row);
+        run.done.push(row);
         Ok(())
     }
 }

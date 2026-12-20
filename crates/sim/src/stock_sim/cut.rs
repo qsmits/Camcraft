@@ -174,7 +174,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
             // judged every later op against the uncut block. The history keeps its cuts, unread.
             Err(e) if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT => h.active = false,
             Err(e) => {
-                h.cuts.truncate(n);
+                h.truncate_cuts(n);
                 dex.history = history;
                 return Err(StockError::Invalid(e));
             }

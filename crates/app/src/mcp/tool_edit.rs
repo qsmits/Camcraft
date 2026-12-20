@@ -75,6 +75,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     {
         form.remove("pilot_len");
     }
+    // #6137: a maximum chip load of null (none stated) is written as absent.
+    if checked.get("max_chip_load") == Some(&Value::Null) {
+        checked.remove("max_chip_load");
+    }
     // #4031: a right-hand cutter is written as absent.
     if checked.get("cutter_hand").and_then(Value::as_str) == Some("right") {
         checked.remove("cutter_hand");

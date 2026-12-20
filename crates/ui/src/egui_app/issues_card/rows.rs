@@ -70,9 +70,8 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
-    /// #6300 slice A: remove the row of a failed action (its area); the
-    /// failure stays in the log.
-    Dismiss(String),
+    /// Remove one reason's row from Issues.
+    Dismiss(crate::status_reasons::ReasonId),
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.
     Reselect(String),
@@ -154,7 +153,7 @@ impl IssueRow {
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
-            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
@@ -162,12 +161,13 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The label, the subject, the level and a hash of the whole cause keep
-        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
-        // keys, so the key is the same on each frame for the same issue.
+        // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.cause.hash(&mut h);
+        if let Fix::Dismiss(id) = &self.fix {
+            id.hash(&mut h);
+        }
         format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }

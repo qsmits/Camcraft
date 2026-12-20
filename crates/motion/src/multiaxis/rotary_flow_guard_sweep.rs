@@ -4,7 +4,10 @@
 //! center while the controller blends one pose into the next, the
 //! sagitta an arc move's chords can carry, the blended pose at a
 //! fraction of a move, and the refusal's word for a move kind. Moved
-//! verbatim - the proof reads them exactly as before.
+//! verbatim - the proof reads them exactly as before. The refusal text
+//! (#7169) lives here too: it states the clearance the proof demands
+//! and each part of it, so a read between the ball radius and the
+//! demand does not read as a contradiction.
 //!
 //! Provenance: the interpolated-axis bound is elementary vector
 //! geometry; the sagitta law is the codebase's own (`Move::segments3`).
@@ -86,10 +89,51 @@ pub(super) fn pose_at(p0: [f64; 3], p1: [f64; 3], t: f64) -> Option<[f64; 3]> {
 }
 
 /// What a move does, in the refusal's words.
-pub(super) fn what(k: MoveKind) -> &'static str {
+fn what(k: MoveKind) -> &'static str {
     match k {
         MoveKind::Rapid => "rapid",
         MoveKind::Plunge => "plunge",
         _ => "feed move",
     }
+}
+
+/// The parts of the clearance that the proof demands of one chord:
+/// the ball radius `r`, the interpolated-axis drift, the arc's chord
+/// deviation, and a half-turn pivot's whole radius.
+#[derive(Clone, Copy)]
+pub(super) struct Demand {
+    pub r: f64,
+    pub drift: f64,
+    pub dev: f64,
+    pub pivot: bool,
+}
+
+/// The refusal of move `n` (1-based) whose sweep stands `got` off the
+/// part, under the demand `need` (#7169). It states the demand and
+/// each part that is present, so a read past the ball radius but
+/// under the demand reads as the refusal it is. A part that cannot be
+/// read (non-finite) is named as such.
+pub(super) fn refusal(kind: &str, n: usize, k: MoveKind, got: f64, need: f64, d: Demand) -> String {
+    let mut parts = format!("ball {:.3}", d.r);
+    if d.drift > 0.0 || !d.drift.is_finite() {
+        parts += &format!(", axis turn +{:.4}", d.drift);
+    }
+    if d.dev > 0.0 || !d.dev.is_finite() {
+        parts += &format!(", arc chord +{:.4}", d.dev);
+    }
+    if d.pivot {
+        parts += &format!(", half-turn pivot +{:.3}", d.r);
+    }
+    let demand = if need.is_finite() {
+        format!("the proof demands {need:.4} mm")
+    } else {
+        "the proof cannot read the clearance it demands".to_string()
+    };
+    format!(
+        "{kind}: move {n} (a {}) sweeps the ball {:.4} mm off the part; {demand} ({parts}) - no \
+         clear path is proved to this station; pick guides on exposed ground, raise the \
+         clearance, or use a smaller ball",
+        what(k),
+        got.max(0.0),
+    )
 }

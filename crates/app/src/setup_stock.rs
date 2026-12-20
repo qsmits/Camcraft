@@ -142,6 +142,73 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
+/// The origin setup's stock box carried into `setup` when `setup` takes what
+/// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
+/// into `setup`'s frame via `setup_relative::transform_between`. Returns the
+/// origin setup name, the transformed uncut AABB, and the transform between
+/// them. `None` when `setup` uses its own stock or no origin stock exists.
+#[must_use]
+pub fn carried_origin_stock(
+    world: &World,
+    setup: Option<&str>,
+) -> Option<(String, crate::geometry::Aabb, crate::schema::Location)> {
+    let target = setup::effective(world, setup)?;
+    if effective(world, &target) != Some(StockSource::FromPrevious) {
+        return None;
+    }
+    let limit = setup::names(world).len();
+    let mut cur = target.clone();
+    for _ in 0..limit {
+        let prev = previous(world, &cur)?;
+        match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
+            Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
+            _ => return None,
+        }
+        cur = prev;
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+            break;
+        }
+    }
+    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
+        return None;
+    }
+    let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;
+    let t = setup_relative::transform_between(world, &cur, &target).ok()?;
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for i in 0..8usize {
+        let c = crate::geometry::Point3::new(
+            [b.min.x, b.max.x][(i >> 2) & 1],
+            [b.min.y, b.max.y][(i >> 1) & 1],
+            [b.min.z, b.max.z][i & 1],
+        );
+        let p = crate::geometry::transform_point(c, t.pos, t.rot);
+        if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+            return None;
+        }
+        min[0] = min[0].min(p.x);
+        min[1] = min[1].min(p.y);
+        min[2] = min[2].min(p.z);
+        max[0] = max[0].max(p.x);
+        max[1] = max[1].max(p.y);
+        max[2] = max[2].max(p.z);
+    }
+    let aabb = crate::geometry::Aabb {
+        min: crate::geometry::Point3::new(min[0], min[1], min[2]),
+        max: crate::geometry::Point3::new(max[0], max[1], max[2]),
+    };
+    Some((cur, aabb, t))
+}
+
+/// The stock box a setup's height references, stock-sourced ops, and reports
+/// stand on: the setup's own stock when present, else the carried origin stock
+/// box when the setup uses `StockSource::FromPrevious`.
+#[must_use]
+pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
+    crate::model::stock_world_aabb_for(world, setup)
+        .or_else(|| carried_origin_stock(world, setup).map(|(_, b, _)| b))
+}
+
 /// What a setup starts from, measured: the box that holds the incoming
 /// body (`Body::holding_bounds`: never inside a face, #7396)
 /// (min, max) and its volume (mm³).

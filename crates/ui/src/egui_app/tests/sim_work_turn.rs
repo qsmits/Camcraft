@@ -13,6 +13,8 @@
 // which holds a `source_size` budget at its limit (the review of
 // #5250: add no line to a budgeted file at its limit).
 mod sim_rotary_words;
+// #6865: the indexed (3+2) op's work turn on the real timeline.
+mod sim_indexed_turn;
 
 use std::sync::Arc;
 

@@ -4,6 +4,7 @@
 //   * Section 3.3 (p. 19/33, p. 20/34), Section 14.1 (p. 377-386): Machining Condition Selecting Function
 //     G5.1 Q1 Rx (R1 to R10), G5.1 Q0 (cancel). Requires Fanuc AICC I (A02B-0340-S603) or AICC II (A02B-0340-S605).
 //   * Section 3.3.2 (p. 22/36): Canned cycle cancel (G80) required, G5.1 Q0 required before drilling cycles (G73-G89).
+//   * Rigid tapping (#4350, option rigidTapM29): M29 S before G84 selects rigid mode; G80 ends it.
 //   * G-code dialect and Fanuc command structure from public ISO 6983 / RS-274.
 // - Renishaw MP700 Probe System Installation and User's Guide (H-2000-5142-02-A):
 //   * Chapter 4 (p. 4-2 to 4-17): Optical machine start / turn on sequence G65 P9832 (probe on) and G65 P9833 (probe off).
@@ -99,6 +100,8 @@ declaredOptions = {
     default: "G28",
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  // #4350 (as #2603 for fanuc.cps): off by default - a control with the rigid-tap parameter set taps rigid on G84 alone.
+  rigidTapM29: { type: "boolean", title: "Rigid tap M29 before G84", group: "Cycles & arcs", description: "Write M29 S<rpm> before each G84 cycle group - for a control that taps rigid only after M29", default: false },
   rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Command default rotary clamp/unclamp M-codes around indexing moves", default: false },
   rotaryClamp: { type: "string", title: "Rotary clamp M-code", group: "Rotary & 4th axis", description: "Custom M-code to clamp rotary axis (empty uses machine default)", default: "" },
   rotaryUnclamp: { type: "string", title: "Rotary unclamp M-code", group: "Rotary & 4th axis", description: "Custom M-code to unclamp rotary axis (empty uses machine default)", default: "" },
@@ -285,6 +288,7 @@ function block(words) {  // join the non-empty words onto one line
         seqNextForce = false;
       }
     }
+    if (!commentOnly) spendG43(a);  // #7647
     var line = prefix + body;
     // Omit an explanation that does not fit; never cut executable words.
     if (c && line.length + 1 + c.length <= explainBlockMax) line += " " + c;
@@ -636,6 +640,7 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
   if (!tcpmOn) {
     block(["G43.4", "H" + pad2(tNo)]);
     tcpmOn = true;
+    g43Z = null;               // #7647: a new frame - the traverse states its height in it
     lastA = p.A; lastB = p.B; lastC = p.C;
     return [angleWord("A", p.A), angleWord("B", p.B), angleWord("C", p.C)];
   }
@@ -1012,6 +1017,7 @@ function startPreamble() {
   sectionOpen = true;
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   var touchProbe = spindleWait && !(sRpm > 0);   // a stated speed of 0 (#523)
+  var stopped = false;       // #7647: the probe's M5 is written
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -1025,7 +1031,9 @@ function startPreamble() {
     toolNote();
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["T" + pad2(tNo), "M6"]);
-    block(["G43", "H" + pad2(tNo)]);
+    // #7647: the G43 block rapids Z, so a probe's stop comes first.
+    if (touchProbe) { block(["M5"]); spindleOn = false; stopped = true; }
+    lengthOffsetOn();          // #7647: G43 H with its Z word
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
   }
@@ -1039,7 +1047,7 @@ function startPreamble() {
   // spindleWait set) states its spindle stopped before its first move,
   // whatever the tool change did - a same-tool continuation keeps it
   // turning.
-  if (spindleWait && !(sRpm > 0)) { block(["M5"]); spindleOn = false; }
+  if (spindleWait && !(sRpm > 0) && !stopped) { block(["M5"]); spindleOn = false; }
   probeSection = touchProbe && kindProbe;
 
   // Chip conveyor start if requested
@@ -1139,7 +1147,7 @@ function endPreamble() {
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028, #1633: the next section states its own planes
+function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; g43Z = null; }  // #1028, #1633: the next section states its own planes; #7647: and its own G43 height
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain is the
@@ -1199,6 +1207,35 @@ function probeSeat() {
 var clearZ = null;            // #1633: the section's ClearancePlane, null when unstated
 var xyUnknown = true;         // #1633: at the program's start and after each tool change
 var traverseRefused = false;  // #1633: once per program
+// #7647: G43 adds the H value to the end point of its own block. With no
+// axis word in that block, a FANUC 0i-MF / 31i-B with parameter 5006 bit 6
+// (TOS) = 0 moves Z by the offset itself (B-63614EN 14.1.1; B-64604EN-2,
+// 6.1 and 6.2), a move the program never states. So the offset comes on
+// in a rapid to the section's clearance height (else its retract plane)
+// in the same block, as fanuc.cps does (#6320). g43Z is that height, which
+// the first traverse then does not state a second time; any later motion
+// block (spendG43), a G43.4 arm and the section's end drop it. A tool
+// change with neither plane is refused by name: no program carries a G43
+// block without its Z word.
+var g43Z = null;
+function lengthOffsetOn() {
+  var c = traverseZ(null);
+  if (c === null) {
+    msg(coolantWho() + "tool change with no clearance height stated (no ClearancePlane or RetractPlane) - the post will not turn the length offset on (G43 H" + pad2(tNo) + ") without a Z word");
+    return;
+  }
+  block(["G00", "G43", "H" + pad2(tNo), wo("Z", c, orgZ)]);
+  g43Z = c;                  // after the block: spendG43 must not see its own Z
+}
+var MOVE_CODES = { G00: 1, G01: 1, G02: 1, G03: 1, G0: 1, G1: 1, G2: 1, G3: 1, G28: 1, G30: 1, G31: 1, G53: 1, G91: 1,
+  G73: 1, G74: 1, G76: 1, G81: 1, G82: 1, G83: 1, G84: 1, G85: 1, G86: 1, G87: 1, G88: 1, G89: 1, G65: 1 };
+function spendG43(words) {
+  if (g43Z === null) return;
+  for (var i = 0; i < words.length; i++) {
+    var w = String(words[i]);
+    if (MOVE_CODES[w] || /^Z/.test(w)) { g43Z = null; return; }
+  }
+}
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -1212,6 +1249,8 @@ function traverseZ(z) {
 // for any later one while X/Y stay unknown (the rest of the section) -
 // so no combined X/Y/Z rapid from an unknown height reaches the text.
 function xyFirst(x, y, z, descend) {
+  var stated = g43Z;          // #7647: good for the first motion only
+  g43Z = null;
   if (!xyUnknown || !has(x) || !has(y)) return true;
   var tz = traverseZ(z);
   if (tz === null) {
@@ -1221,7 +1260,8 @@ function xyFirst(x, y, z, descend) {
     }
     return false;
   }
-  block(["G00", wo("Z", tz, orgZ)]);
+  // #7647: the G43 block already went to this height, in this frame.
+  if (stated === null || Math.abs(tz - stated) > 1e-9) block(["G00", wo("Z", tz, orgZ)]);
   // A rapid already at the clearance is the traverse itself.
   if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G00", wo("X", x, orgX), wo("Y", y, orgY)]);
   if (descend && has(z) && Number(z) < tz - 1e-9) block(["G00", wo("Z", z, orgZ)]);
@@ -1498,6 +1538,10 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
+  if (g === "G84" && optBool("rigidTapM29", false) && !(sRpm > 0)) {
+    msg("rigid tap M29 needs the section's spindle speed - G84 is refused, not posted without M29 S");
+    return;
+  }
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
@@ -1510,6 +1554,9 @@ function onCycle() {
   } else {
     if (inCycle) block(["G80"]);
     block(["G99"]);            // #994: each hole returns to R
+    // #4350: rigid mode (M29 S, B-64604EN-2/01 rigid tapping) ends at G80, so
+    // each G84 group states it again, with no axis move before the G84.
+    if (g === "G84" && optBool("rigidTapM29", false)) block(["M29", "S" + ni(sRpm)]);
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));

@@ -191,6 +191,7 @@ fn direct_params(stepdown: f64, leave: f64) -> ContourParams {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

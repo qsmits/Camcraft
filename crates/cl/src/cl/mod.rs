@@ -44,6 +44,7 @@ pub mod transform;
 mod thread;
 mod mark;
 mod torch;
+mod torch_dwell;
 mod torch_signal;
 mod touch;
 
@@ -60,6 +61,7 @@ pub use moves::{arc_chords, lattice, ArcMove, Move, MoveKind, MAX_ARC_CHORDS};
 pub use path::{PathBuilder, Toolpath};
 pub use plane::ArcPlane;
 pub use thread::{ThreadCycle, ThreadHand};
+pub use torch_dwell::{dwells_sane, parse as parse_torch_dwell, word as torch_dwell_word, TorchDwell};
 pub use torch_signal::{canonical as canonical_signals, Signal, SignalSpan, SIGNAL_NAME_MAX};
 pub use torch::{parse_header as parse_plasma_header, parse_off as parse_torch_off, parse_on as parse_torch_on, ContourRole, PlasmaCut, TorchSpan};
 pub use touch::ProbeTouch;

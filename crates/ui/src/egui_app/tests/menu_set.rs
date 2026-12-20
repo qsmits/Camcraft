@@ -68,8 +68,8 @@ fn view_menu_has_panels_and_theme_submenus() {
     h.run();
     door(&mut h, "View", "Panels").click();
     // #5959: a click opens the kit flyout; it measures for a frame first.
-    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Machines").is_some()), "Panels shows");
-    for row in ["Browser", "Properties", "Machines"] {
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Properties").is_some()), "Panels shows");
+    for row in ["Browser", "Properties", "AI Chat"] {
         assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "View > Panels row {row:?}");
     }
     for row in ["Panel setups\u{2026}", "Reset layout"] {
@@ -77,9 +77,11 @@ fn view_menu_has_panels_and_theme_submenus() {
     }
     let viewport = h.get_by_role_and_label(Role::CheckBox, "Viewport");
     assert!(viewport.accesskit_node().is_disabled(), "the viewport row is inert");
-    h.get_by_role_and_label(Role::CheckBox, "Machines").click();
+    // #6570: the Machines tab is a window; the View door has no row for it.
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Machines").is_none(), "no Machines row");
+    h.get_by_role_and_label(Role::CheckBox, "AI Chat").click();
     h.run_steps(3);
-    assert!(h.state().state.panels_open.get(crate::state::Panel::Machines), "View > Panels > Machines opens the pane");
+    assert!(h.state().state.panels_open.get(crate::state::Panel::AiChat), "View > Panels > AI Chat opens the pane");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     door(&mut h, "View", "Theme").click();

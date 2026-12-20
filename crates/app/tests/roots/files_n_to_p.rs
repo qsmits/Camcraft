@@ -108,6 +108,8 @@ mod f0_posting;
 mod f0_posting_rotaries_first;
 #[path = "../predrilled_entry.rs"]
 mod f0_predrilled_entry;
+#[path = "../probe_import.rs"]
+mod f0_probe_import;
 #[path = "../probe_no_coolant.rs"]
 mod f0_probe_no_coolant;
 #[path = "../probe_only_sim.rs"]

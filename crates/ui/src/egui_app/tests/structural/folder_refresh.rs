@@ -7,7 +7,6 @@
 //! Provenance: our own structural assertion of the folder lists (#2380).
 
 use super::*;
-use crate::egui_app::machine_page::REFRESH_MACHINES;
 use crate::egui_app::pages::REFRESH_POSTS;
 use crate::state::SetupPage;
 use egui::accesskit::Role;
@@ -38,10 +37,12 @@ fn assert_refresh(h: &mut Harness<'static, ShellUi>, name: &str) {
 }
 
 #[test]
-fn the_machine_page_refresh_button_rereads_the_folder() {
+fn the_machine_library_refresh_button_rereads_the_folder() {
     let _guard = snapshot_guard();
     let mut h = setup_page(SetupPage::Machine);
-    assert_refresh(&mut h, REFRESH_MACHINES);
+    h.get_by_label("Change...").click();
+    h.run_steps(3);
+    assert_refresh(&mut h, "Refresh");
 }
 
 #[test]

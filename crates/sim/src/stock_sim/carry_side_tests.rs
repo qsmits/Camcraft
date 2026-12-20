@@ -233,7 +233,7 @@ fn the_broad_phase_reads_what_every_cut_reads() {
                     x < b[0] || x > b[1] || y < b[2] || y > b[3]
                 })
                 .count();
-            let all = h.spans(x, y).expect("every cut");
+            let all = h.spans_among(x, y, None).expect("every cut");
             let k = ix + iy * d.nx;
             match (all.first(), all.last()) {
                 (Some(f), Some(t)) => {

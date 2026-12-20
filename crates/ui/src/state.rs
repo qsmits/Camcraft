@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -1469,6 +1469,9 @@ pub struct ToolUi {
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
     /// #7127: carried through the editor so that an edit keeps it.
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth; `None` = not
+    /// stated. The Recipes tab edits it; the held edits are judged by it.
+    pub max_chip_load: Option<f64>,
 }
 
 impl Default for ToolUi {
@@ -1551,6 +1554,7 @@ impl ToolUi {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
         }
     }
 
@@ -1644,6 +1648,7 @@ impl ToolUi {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1796,9 +1801,6 @@ pub struct PostView {
 pub enum Panel {
     Browser,
     Properties,
-    /// The Machines pane (#287): closed by default, opened from the View
-    /// door beside the properties pane.
-    Machines,
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
@@ -1844,7 +1846,6 @@ pub enum PanelSetupAsk {
 pub struct PanelsOpen {
     pub browser: bool,
     pub properties: bool,
-    pub machines: bool,
     pub ai_chat: bool,
     /// #7534: the Operation graph panel.
     pub operation_graph: bool,
@@ -1856,7 +1857,6 @@ impl PanelsOpen {
         match p {
             Panel::Browser => self.browser,
             Panel::Properties => self.properties,
-            Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
             Panel::OperationGraph => self.operation_graph,
         }
@@ -1882,8 +1882,6 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A tool row, anchored on the clicked occurrence.
-    Tool { name: String, row: usize },
     /// A setup's Fixtures node (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
@@ -2193,6 +2191,10 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
+    /// #7045: keep a library file's tool numbers when they are free in
+    /// the document (renumbering collisions cleanly for `.camtools`).
+    /// On by default.
+    pub keep_tool_numbers: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
@@ -2764,6 +2766,7 @@ impl State {
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
+            keep_tool_numbers: true,
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
@@ -2774,7 +2777,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,
@@ -4267,17 +4270,7 @@ impl State {
             }
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
-                match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
-                    Ok(command) => {
-                        let made = command.name().to_owned();
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("setup {made} created and active");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
-                    }
-                }
+                self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {

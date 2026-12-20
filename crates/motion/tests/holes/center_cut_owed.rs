@@ -252,6 +252,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

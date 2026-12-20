@@ -2,8 +2,9 @@
 //! the way back to the list while an editor is open, the title (the tool,
 //! holder or component name in an editor), the Cutting tools | Holders tabs
 //! and the close button - and one footer that all pages share: a hint on
-//! the left; Close on a list page; Duplicate, Cancel and Apply on the tool
-//! editor. The pages draw between the two and do not change here.
+//! the left; Close on a list page; Duplicate, Cancel, Apply and (#7697)
+//! Delete on the tool editor. The pages draw between the two and do not
+//! change here.
 //! #4338 (U12): a user holder in the holder form has Duplicate, Cancel and
 //! Apply too, and the hint says how many tools Apply updates.
 //! Provenance: our own dialog frame after the #3663 mock-ups and the egui
@@ -29,6 +30,12 @@ pub(crate) const CLOSE_WINDOW: &str = crate::egui_app::layout::KIT_CLOSE;
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
+/// #7697: the tool editor's Delete - the one word the app uses for
+/// `CommandKind::DeleteTool`, in Properties and in the Browser's old menu.
+pub(crate) const DELETE: &str = "Delete";
+/// #7697: its hover, and why it is dark when the document has no such tool.
+const DELETE_HOVER: &str = "delete this tool from the document; it asks first, and the delete is one undo step";
+const DELETE_NOT_OWNED: &str = "the document has no tool of this name";
 /// The footer hints.
 pub(crate) const HINT_TOOLS: &str = "Click a row to edit the tool.";
 pub(crate) const HINT_CATALOG: &str = "Add puts a catalog tool into the document.";
@@ -89,6 +96,9 @@ pub(crate) enum Ask {
     /// #4338: copy the open user holder as a new user holder; #4340: copy
     /// the open tool as a new tool.
     Duplicate,
+    /// #7697: the open tool's Delete. It queues nothing itself: the question
+    /// names the tool (`delete_prompt`), and only its confirm deletes.
+    Delete,
 }
 
 /// The face of the open window, or `None` when it is closed.
@@ -201,7 +211,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                     ask = Some(Ask::Close);
                 }
             }
-            Face::Tool { .. } => {
+            Face::Tool { name, .. } => {
                 let refusal = tool_refusal(state);
                 if primary(ui, APPLY, refusal.is_none())
                     .on_hover_text("write this draft to the tool (one undo step)")
@@ -221,6 +231,16 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                     .clicked()
                 {
                     ask = Some(Ask::Duplicate);
+                }
+                // #7697: the delete of a DOCUMENT tool, offered only while
+                // the document owns the name the editor shows.
+                if ui
+                    .add_enabled(super::owns_tool(state, name), Button::new(DELETE))
+                    .on_hover_text(DELETE_HOVER)
+                    .on_disabled_hover_text(DELETE_NOT_OWNED)
+                    .clicked()
+                {
+                    ask = Some(Ask::Delete);
                 }
             }
             Face::Component(_) => {

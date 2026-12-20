@@ -65,7 +65,7 @@ use super::rotary_flow_sense::{SenseCtx, orient_band, orient_spiral};
 use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
-use super::rotary_flow_spiral::{band_is_full, spiral_band, spiral_range};
+use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_band, spiral_range};
 use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
 use super::rotary_ladder::{Air, AirSpec};
 use super::rotary_lead::RotaryLead;
@@ -369,7 +369,7 @@ pub(super) fn flow_core(
             let wind = |mirror| {
                 spiral_band(
                     ax, &basis, facets, &boxes, a, &b, &drop, m0, m1, count - 1, cell, r,
-                    tol_chord, mirror,
+                    tol_chord, mirror, EdgeRings::of(lap, k),
                 )
             };
             let out = orient_spiral(&sense, p.climb, k + 1, |o| &o.centers, wind)?;
@@ -412,9 +412,8 @@ pub(super) fn flow_core(
             };
             notes.push(format!(
                 "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; one \
-                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}",
-                k + 1,
-                m1 - m0,
+                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}{}",
+                k + 1, m1 - m0, EdgeRings::of(lap, k).words(),
             ));
             continuous = true;
         }

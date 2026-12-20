@@ -38,6 +38,8 @@ pub mod component_library;
 pub mod step_source;
 // #6374: the modeled threads that a STEP import found.
 pub mod modeled_threads;
+pub mod thread_holes;
+pub mod detect_threads_cmd;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -150,6 +152,7 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).

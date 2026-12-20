@@ -10,6 +10,7 @@ capabilities = 1;
 axisInversion = true; // verified on the engine's mirrored stream for a flipped WCS X/Y and an inverted machine X/Y (#2475): trace equivalence test + golden
 programUnits = "mm inch";
 explains = "paren";
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 coolantModes = true;
 afterModes = true;
 workOffsetIndex = true;
@@ -51,6 +52,7 @@ var setupName = "", setupSaid = "", opName = "", opKind = "";
 var coolantAsk = "flood", coolantOp = "", coolant = "", afterAsk = "", setupNext = "";
 
 var toolWait = false, spindleWait = false, spindleOn = false, isFirstTool = true;
+var toolManual = false, manualIn = null, manualName = "";
 var sectionOpen = false, kindProbe = false, probeSection = false;
 var wcsFlip = "";  // #1649: the flipped WCS axes ("X", "Y", "XY") - the engine mirrored the section
 var clearZ = null, hopZ = null, xyUnknown = true, traverseRefused = false, retractRefused = false;
@@ -502,10 +504,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (compOn) msg(who() + "tool change before cutter compensation cancel (G40)");
 }
 
@@ -558,21 +561,39 @@ function startPreamble() {
   if (toolWait) {
     if (spindleOn) { block(["M5"]); spindleOn = false; }
     if (coolant) { block(["M9"]); coolant = ""; }
-    if (!isFirstTool) safeRetractBlock();
-    isFirstTool = false;
-    var desc = [];
-    if (toolKind) desc.push(toolKind);
-    if (toolDia > 0) desc.push("D" + fn(toolDia));
-    if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
-    if (toolCr > 0) desc.push("R" + fn(toolCr));
-    if (toolForm) desc.push("FORM " + toolForm);
-    note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
-    toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
-    block(["T" + ni(tNo), "M6"]);
-    block(["G43", "H" + ni(tNo)]);
-    xyUnknown = true;
-    toolWait = false;
-    if (sRpm > 0) spindleWait = true;
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
+    if (!isFirstTool && !toolManual) safeRetractBlock();
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        if (!isFirstTool) safeRetractBlock();
+        block(["M5"]);
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      isFirstTool = false;
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      block(["G43", "H" + ni(tNo)]);
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    } else {
+      isFirstTool = false;
+      var desc = [];
+      if (toolKind) desc.push(toolKind);
+      if (toolDia > 0) desc.push("D" + fn(toolDia));
+      if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
+      if (toolCr > 0) desc.push("R" + fn(toolCr));
+      if (toolForm) desc.push("FORM " + toolForm);
+      note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      block(["T" + ni(tNo), "M6"]);
+      block(["G43", "H" + ni(tNo)]);
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    }
   }
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
@@ -1057,11 +1078,22 @@ function onProbeResult() {
   }
 }
 
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) safeRetractBlock();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+}
+
 function onClose() {
   onSectionEnd();
   if (coolant) { block(["M9"]); coolant = ""; }
   if (spindleOn) { block(["M5"]); spindleOn = false; }
   if (linesWritten() !== homedAt) safeRetractBlock();
+  unloadManual(false);
   block(["M30"]);
   writeln("%");
 }

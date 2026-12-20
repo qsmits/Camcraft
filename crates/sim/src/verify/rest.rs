@@ -221,7 +221,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             self.sliced.set(self.sliced.get().saturating_add(1));
             let s = crate::geometry::slice::material_above_of(facets, self.bodies, z)
                 .ok()
-                .and_then(|r| IndexedSlice::new(r).map(Rc::new))?;
+                .map(|r| Rc::new(IndexedSlice::new(r)))?;
             if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
             Some(s)
         });
@@ -254,7 +254,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         self.sliced.set(self.sliced.get().saturating_add(1));
         let exact = crate::geometry::slice::material_above_of(facets, self.bodies, z)
             .ok()
-            .and_then(|r| IndexedSlice::new(r).map(Rc::new));
+            .map(|r| Rc::new(IndexedSlice::new(r)));
         if exact.is_none() { self.note_failed(at, z); }
         exact
     }

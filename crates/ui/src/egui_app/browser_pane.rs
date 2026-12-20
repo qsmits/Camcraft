@@ -103,7 +103,7 @@ fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
         // Wrap inside the card width, not the scroll area's virtual width.
         ui.scope(|ui| {
             ui.set_max_width(pane.width());
-            super::first_steps::guide(ui);
+            super::first_steps::guide(ui, state);
         });
     }
 }
@@ -302,7 +302,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        // Target-only, like the Tool rows: browsing setups never arms Del.
+        // Target-only: browsing setups never arms Del.
         Leaf::Setups => actions::target(state, UiTarget::Setups),
         Leaf::Setup(name) => actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings)),
         Leaf::Stock(s) => {
@@ -341,8 +341,6 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             actions::target(state, UiTarget::Stock);
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
-        // Target only: no Select, so browsing tools never arms Del.
-        Leaf::Tool(n) => actions::target(state, UiTarget::Tool(n)),
         Leaf::Op(n) => {
             actions::target(state, UiTarget::Operation(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));

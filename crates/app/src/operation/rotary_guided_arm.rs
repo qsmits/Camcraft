@@ -31,6 +31,8 @@ pub(super) struct Ctx<'a> {
     pub wcs_origin: [f64; 3],
     pub clearance: f64,
     pub retract: Option<f64>,
+    /// The "Do not touch" items (#7407), in the generation frame.
+    pub avoid: Option<&'a crate::verify::AvoidSpec>,
     pub work: &'a super::rotary_traverse::Work<'a>,
 }
 
@@ -146,8 +148,8 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.
     let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
-    // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-    let mut path = crate::multiaxis::rotary_guided_leave(&chains, cx.facets, &ax, &gp, &axis, *stock_to_leave)?;
+    // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
+    let mut path = crate::multiaxis::rotary_guided_leave_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave)?;
     path.notes.push(guides_note(chains.len()));
     super::plunge_solid::audit_posed(KIND, tool.center_cutting, cx.stock, cx.material, cx.frame, &path, tool.diameter * 0.5)?;
     // Issue #33 / #2828: on the spindle's C the path states its angle,

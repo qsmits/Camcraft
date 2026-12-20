@@ -44,7 +44,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::prefs_library::LibraryDisk;
 use crate::schema::{ColorVision, ThemeRef};
+
+pub use crate::prefs_library::LibraryPrefs;
 
 /// The preferences file's name inside the config folder.
 pub const FILE_NAME: &str = "prefs.json";
@@ -58,6 +61,9 @@ pub const FORMAT: &str = "camcraft-prefs/1";
 pub struct SessionPrefs {
     pub theme: ThemeRef,
     pub color_vision: ColorVision,
+    /// #6570: the favourites and defaults of the libraries (kept in the
+    /// file, never in a document).
+    pub library: LibraryPrefs,
 }
 
 /// What the user chose for the screen.
@@ -102,6 +108,8 @@ pub struct ViewPrefs {
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
+    /// #6570: the favourites and defaults of the machine and post libraries.
+    pub library: LibraryPrefs,
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
@@ -128,6 +136,7 @@ impl Default for ViewPrefs {
             viewport_toolbar: None,
             mouse_mapping: None,
             regenerate_linked: false,
+            library: LibraryPrefs::default(),
             debug_v2_paths: false,
             debug_op_graph: false,
         }
@@ -188,6 +197,9 @@ struct OnDisk {
     /// #6721: written only when true (regenerate after a linked change).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     regenerate_linked_models: Option<bool>,
+    /// #6570: the libraries' marks; each key is written only when it holds one.
+    #[serde(flatten)]
+    library: LibraryDisk,
     /// #7382: written only when true (the v2 path planner).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     debug_v2_paths: Option<bool>,
@@ -241,6 +253,7 @@ impl ViewPrefs {
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
+            library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
             debug_op_graph: self.debug_op_graph.then_some(true),
         };
@@ -324,6 +337,7 @@ impl ViewPrefs {
                 viewport_toolbar: disk.viewport_toolbar,
                 mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
+                library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
                 debug_op_graph: disk.debug_op_graph == Some(true),
             },

@@ -45,6 +45,7 @@ fn params(side: Side, lead: Lead, climb: bool, comp: Compensation) -> ContourPar
         links: Links { approach: Approach { compensation: comp, ..Approach::DEFAULT }, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

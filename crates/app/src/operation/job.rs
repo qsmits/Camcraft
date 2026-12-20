@@ -201,6 +201,9 @@ pub struct GenJob {
     pub(super) unit: crate::units::Unit,
     /// #760: active Z-rotated WCS on an upright milling operation (`None` when square).
     pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
+    /// #7754: the planner choice (#7382), read at this generate (no
+    /// restart). `run_job` dispatches on it and reads no switch itself.
+    pub(super) planner: super::planner_choice::Planner,
 }
 
 /// The tripwire phrase for a stored precompute whose arm never collected
@@ -224,8 +227,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
-    // #7382: the Settings choice of v2, read at each generate (no restart).
-    super::planner_choice::check_world(world, op.params.kind())?;
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;
@@ -599,7 +600,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
-        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
+        params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
         tool,
         body,
         neck,
@@ -666,6 +667,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         sinker_wear,
         unit: crate::units::of(world),
         wcs_yaw,
+        planner: super::planner_choice::Planner::of(world),
     })
 }
 

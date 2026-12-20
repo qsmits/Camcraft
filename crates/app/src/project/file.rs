@@ -415,7 +415,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::deep_peck_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))))
+    super::deep_peck_version::newest_with(super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(
+        super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)),
+    )))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -797,6 +799,10 @@ pub struct ToolDto {
     /// never posts a changer call for the tool.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth. Written only
+    /// when stated; such a file steps to `MAX_CHIP_LOAD_PROJECT_VERSION`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chip_load: Option<f64>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -969,6 +975,7 @@ impl ToolDto {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
             assembly: None,
         }
     }
@@ -1062,6 +1069,7 @@ impl ToolDto {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         }
     }
 }

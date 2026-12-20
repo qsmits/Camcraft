@@ -62,6 +62,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
         show(ctx, state, &face, (cards, left, top, page_h));
     }
     super::delete_prompt::show(ctx, state);
+    super::delete_prompt::show_tool(ctx, state);
     super::super::guided_tool::window(ctx, state);
     super::indexable_mill::window(ctx, state);
 }

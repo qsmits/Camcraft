@@ -113,6 +113,10 @@ pub enum Record {
     /// motion record or closed after the previous one, inside a lit
     /// torch span. A script without its hooks is refused by name.
     Signal(super::cnc_signal::SignalRec),
+    /// A torch dwell (#5053), seconds: the lit torch stands still at the
+    /// point the previous motion record ends at. A script without
+    /// `onTorchDwell` is refused by name.
+    TorchDwell(f64),
     /// The waterjet header of a section (#1882): abrasive on or off and
     /// the stated dwells (`cnc_jet`). It precedes the section's
     /// `SECTION`, and its properties hold until `ENDSECTION`.
@@ -327,6 +331,7 @@ impl Record {
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
             Record::Signal(g) => g.label(),
+            Record::TorchDwell(secs) => format!("torch dwell {secs:.3} s"),
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
             Record::Found(f) => match f.set_wcs {
@@ -518,6 +523,10 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Torch(t) => s.push_str(&t.line()),
             Record::Mark => s.push_str("MARK\n"),
             Record::Signal(g) => s.push_str(&g.line()),
+            Record::TorchDwell(secs) => {
+                s.push_str(&crate::cl::torch_dwell_word(*secs));
+                s.push('\n');
+            }
             Record::Waterjet(w) => s.push_str(&w.line()),
             Record::Jet(j) => s.push_str(&j.line()),
         }
@@ -746,6 +755,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
             }
             if let Some(g) = super::cnc_signal::SignalRec::parse(t).map_err(fail)? {
                 out.push(Record::Signal(g));
+                continue;
+            }
+            if let Some(secs) = crate::cl::parse_torch_dwell(t).map_err(fail)? {
+                out.push(Record::TorchDwell(secs));
                 continue;
             }
             // #1882: the waterjet records, read in both spellings.
@@ -1114,6 +1127,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 }
                 out.push(Record::Mark);
             }
+            "DWELL" => match crate::cl::parse_torch_dwell(line).map_err(fail)? {
+                Some(secs) => out.push(Record::TorchDwell(secs)),
+                None => return Err(fail("DWELL is not a dwell record".into())),
+            },
             "THC" | "SIGNAL" => match super::cnc_signal::SignalRec::parse(line).map_err(fail)? {
                 Some(g) => out.push(Record::Signal(g)),
                 None => return Err(fail(format!("{head} is not a signal record"))),

@@ -413,6 +413,14 @@ pub fn run_program_with(
                     s.call("onMark", "")?;
                 }
             }
+            Record::TorchDwell(secs) => {
+                // #5053: the lit torch stands still where the last move ended.
+                if torch.dwell(*secs, &s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    s.call("onTorchDwell", &json!(secs).to_string())?;
+                }
+            }
             Record::Signal(g) => {
                 // #4583: a THC lock or a named signal inside a lit span.
                 if torch.signal(g, &s, &base, &mut warnings) {

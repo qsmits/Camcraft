@@ -11,7 +11,8 @@ use crate::sheet::corner::Detour;
 use crate::machining2d::GenError;
 use crate::sheet::lead::Piece;
 use crate::sheet::nest::Contour;
-use crate::sheet::rules_apply::{piece_len, rule_intervals, split, Interval, Marked, Stretch};
+use crate::sheet::rules_apply::{piece_len, rule_intervals, split_dwelling, Interval, Marked, Stretch};
+use crate::sheet::rules_dwell::corner_dwells;
 use crate::sheet::Voice;
 
 use super::{PlasmaParams, PICK_REACH_KERFS};
@@ -45,7 +46,7 @@ fn pieces_len(start: Point2, pieces: &[Piece]) -> Vec<f64> {
 }
 
 fn plain(lit: &[Piece]) -> Vec<Marked> {
-    lit.iter().map(|q| Marked { piece: *q, feed: 1.0, thc: false, signals: Vec::new() }).collect()
+    lit.iter().map(|q| Marked { piece: *q, feed: 1.0, thc: false, signals: Vec::new(), dwell: None }).collect()
 }
 
 /// Split and mark every planned contour's lit pieces. With no rule the
@@ -107,11 +108,33 @@ pub(super) fn lay(plans: &[Planned], p: &PlasmaParams, notes: &mut Vec<String>) 
         notes.push(format!("plasma: action point A{n} lies on contour C{} ({d:.3} mm from the picked point)", plans[k].id));
         ivs[k].push(Interval { from: s, to: (s + a.length).min(total), feed: a.feed, thc: a.thc_lock, signal: a.signal.clone() });
     }
-    let out: Vec<Vec<Marked>> = stretches.iter().zip(&ivs).map(|(st, v)| split(st, v)).collect();
+    // #5053: the corner rule's dwell, at each ruled corner.
+    let mut out: Vec<Vec<Marked>> = Vec::with_capacity(plans.len());
+    let mut asked = 0usize;
+    for ((st, v), q) in stretches.iter().zip(&ivs).zip(plans) {
+        let dwells = corner_dwells(r, st).map_err(|at| {
+            Voice::PLASMA.invalid(format!(
+                "path rules: contour C{} has a corner loop at ({:.3}, {:.3}), where the corner dwell has no point to stand at - clear the dwell or the corner loops",
+                q.id, at.x, at.y
+            ))
+        })?;
+        asked += dwells.len();
+        out.push(split_dwelling(st, v, &dwells));
+    }
     let slowed = out.iter().flatten().filter(|m| m.feed < 1.0).count();
     let locked = out.iter().flatten().filter(|m| m.thc).count();
     notes.push(format!(
         "plasma: path rules - {corners} corner(s) found, {slowed} piece(s) slowed, the THC locked over {locked} piece(s)"
     ));
+    let dwelt = out.iter().flatten().filter(|m| m.dwell.is_some()).count();
+    if asked > 0 {
+        notes.push(format!("plasma: path rules - the torch dwells at {dwelt} corner(s)"));
+    }
+    if dwelt < asked {
+        notes.push(format!(
+            "plasma: path rules - {} corner dwell(s) fall on a pierce point, where no lit move ends - no dwell there",
+            asked - dwelt
+        ));
+    }
     Ok(out)
 }

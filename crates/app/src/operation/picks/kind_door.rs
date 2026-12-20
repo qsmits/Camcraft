@@ -3,8 +3,10 @@
 //! `SetOperationGeometry` runs for the viewport and for MCP alike. The
 //! refusals that the generation walks would make later are said here,
 //! before anything lands in the History; Generate stays the backstop.
-//! One arm for each family of kinds, so a new rule is one more arm (the
-//! other kinds: #7644).
+//! One arm for each family of kinds (#7644): the type is refused here
+//! when that kind's generator, or the older MCP door, already refuses it
+//! by name. A kind whose generator still cuts the model and only notes
+//! an unused pick keeps the pick.
 //!
 //! Provenance: our own rule over this crate's selection model (which
 //! feature a kind reads); no vendor material.
@@ -17,109 +19,139 @@ use super::super::{FeatureSel, GeoSel, OpParams};
 /// cannot use, or `None` when each pick is of a usable type.
 #[must_use]
 pub fn feature_kind_refusal(world: &World, params: &OpParams, items: &[GeoSel]) -> Option<String> {
-    let label = params.kind().info().label;
-    let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
-    let name = |g: &GeoSel| crate::pick::geo_label(world, g);
+    let bad = items.iter().find(|g| !type_ok(params, &g.feature, items))?;
+    let name = crate::pick::geo_label(world, bad);
+    Some(type_why(params, &name, &bad.feature))
+}
+
+/// Whether `feature` is a type this kind's generator reads.
+fn type_ok(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
     match params {
-        // The hole kinds machine the holes of their list, found on a
-        // round wall or a round edge (Detect holes, or a hole pick). A
-        // flat face or a point is never a hole, so the kind could never
-        // use it: Generate would say "no holes" later.
+        // Hole list: a round wall or a round edge. A flat face or a
+        // point is not a hole. It is a height source when a height
+        // reads From: Selection and the list already holds a hole
+        // (#7650 audit 7848662004): clearance, retract, top and bottom
+        // measure that face. A DXF sketch never feeds either use.
+        OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. } => {
+            matches!(feature, FeatureSel::Patch(_) | FeatureSel::Chain(_))
+                || face_or_point_for_height(params, feature)
+        }
+        // The picks ARE the path (`drive_chains`). Deburr is not in
+        // this arm: a face, patch or vertex names the model the ride
+        // reads, and only `exclude_edges` must be a chain.
+        OpParams::MultiAxisContour { .. }
+        | OpParams::RotaryFlow { .. }
+        | OpParams::RotaryGuided { .. }
+        | OpParams::Trace { edge: Some(_), .. } => matches!(feature, FeatureSel::Chain(_)),
+        // Two edges, one floor face, or a DXF slot outline (`slot_pick`,
+        // `slot_sketch`).
+        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } => matches!(
+            feature,
+            FeatureSel::Face(_) | FeatureSel::Chain(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+        ),
+        // The cut keeps to picked faces (`rotary_picks`, `sinker_faces`).
+        // A patch is the welded wall of those faces.
+        OpParams::RotaryParallel { .. } | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => {
+            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_))
+        }
+        // `finish_picks` keeps the faces and notes an edge or a point.
+        // That note is a height source when a height reads From:
+        // Selection. A 3D Pocket with no face is refused by name, so
+        // the list must hold one. A chain that is not a height source
+        // stays refused: it must not look like part of the cut.
+        OpParams::Pocket3D { .. } | OpParams::Finish3D { .. } => {
+            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_)) || height_edge_or_point(params, feature, items)
+        }
+        // `rotary_picks`: these two refuse every selection by name.
+        OpParams::RotaryContour { .. } | OpParams::RotaryOffset { .. } => false,
+        // `probe_seed` reads a face, an edge, a wall or a corner.
+        OpParams::Probe { .. } => !matches!(feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)),
+        // A point bounds no region (the MCP door's older rule). A
+        // mesh-driven kind that does not read the selection still stores
+        // it; this door does not invent a refusal for that kind.
+        _ => !super::super::selection_drives_region(params) || !matches!(feature, FeatureSel::Vertex(_)),
+    }
+}
+
+/// A flat face or a point measures a From: Selection height. It does
+/// not become a hole, so the list must already hold one.
+fn face_or_point_for_height(params: &OpParams, feature: &FeatureSel) -> bool {
+    if !matches!(feature, FeatureSel::Face(_) | FeatureSel::Vertex(_)) {
+        return false;
+    }
+    let held = match params {
+        OpParams::Drill { holes, cross, .. } => !holes.is_empty() || !cross.is_empty(),
+        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => !holes.is_empty(),
+        _ => false,
+    };
+    if !held {
+        return false;
+    }
+    let mut uses = false;
+    params.for_each_height(|h| uses |= h.reference.is_selection());
+    uses
+}
+
+/// An edge or a point measures a From: Selection height. It is not a
+/// face of the cut. A 3D Pocket still needs a face in the same list:
+/// without one the generator refuses the selection by name. A 3D
+/// Finish notes the extra pick and still cuts.
+fn height_edge_or_point(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
+    if !matches!(feature, FeatureSel::Chain(_) | FeatureSel::Vertex(_)) {
+        return false;
+    }
+    let mut uses = false;
+    params.for_each_height(|h| uses |= h.reference.is_selection());
+    if !uses {
+        return false;
+    }
+    if matches!(params, OpParams::Pocket3D { .. }) {
+        return items.iter().any(|g| matches!(g.feature, FeatureSel::Face(_) | FeatureSel::Patch(_)));
+    }
+    true
+}
+
+fn type_why(params: &OpParams, name: &str, feature: &FeatureSel) -> String {
+    let label = params.kind().info().label;
+    match params {
         OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. } => {
             let what = match params {
                 OpParams::Thread { external: true, .. } => "bosses",
                 _ => "holes",
             };
-            first(|f| matches!(f, FeatureSel::Face(_) | FeatureSel::Vertex(_))).map(|g| {
-                let shape = if matches!(g.feature, FeatureSel::Vertex(_)) { "a point" } else { "a flat face" };
-                format!(
-                    "{} is {shape} - a {label} operation machines {what}: pick a round wall or a round edge, or use Detect holes",
-                    name(g)
-                )
-            })
+            let shape = match feature {
+                FeatureSel::Vertex(_) => "a point",
+                FeatureSel::Face(_) => "a flat face",
+                _ => "not a round wall or a round edge",
+            };
+            format!(
+                "{name} is {shape} - a {label} operation machines {what}: pick a round wall or a round edge, or use Detect holes"
+            )
         }
-        _ => None,
+        OpParams::MultiAxisContour { .. }
+        | OpParams::RotaryFlow { .. }
+        | OpParams::RotaryGuided { .. }
+        | OpParams::Trace { edge: Some(_), .. } => {
+            format!("{name} is not an edge chain - a {label} operation machines picked edge chains")
+        }
+        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } => format!(
+            "{name} is not an edge or a face - a {label} is picked by two opposite straight edges or one floor face"
+        ),
+        OpParams::Pocket3D { .. }
+        | OpParams::Finish3D { .. }
+        | OpParams::RotaryParallel { .. }
+        | OpParams::SinkerBurn(_)
+        | OpParams::SinkerSideBurn(_) => {
+            format!("{name} is not a face - a {label} keeps to picked faces")
+        }
+        OpParams::RotaryContour { .. } | OpParams::RotaryOffset { .. } => format!(
+            "{name} is not used - a {label} cannot yet keep to picked faces; set the geometry to the whole model, or finish the picked faces with Rotary Parallel"
+        ),
+        OpParams::Probe { .. } => format!("{name} is a DXF sketch pick, which carries no 3D surface to probe"),
+        _ => format!("{name} is a point - a {label} operation's area needs faces or edge chains"),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use flecs_ecs::prelude::World;
-
-    use super::feature_kind_refusal;
-    use crate::commands::{AddTool, CreateOperation, History, ImportModel, SetOperationGeometry};
-    use crate::geometry::{Mesh, Point3};
-    use crate::operation::{Carried, FeatureSel, GeoSel, Height, KindInfo, OpParams, OpType, SrcRef};
-
-    fn seeded(ty: OpType) -> OpParams {
-        let c = Carried {
-            feed: 500.0,
-            plunge: 100.0,
-            climb: true,
-            clearance: Height::fixed(30.0),
-            stepover: 1.0,
-            stepdown: 2.0,
-            top: Height::fixed(20.0),
-            bottom: Height::fixed(10.0),
-            retract: Height::fixed(25.0),
-            tilt: None,
-        };
-        let row = KindInfo::ALL.iter().find(|r| r.ty == ty).expect("a catalog row");
-        (row.seed)(&c)
-    }
-
-    /// A 40 x 30 x 20 block, a drill, an end mill, and a Drill and a Bore
-    /// on the block - the viewport's own door is `SetOperationGeometry`.
-    fn hole_job() -> World {
-        let world = crate::world::new_world();
-        let mut h = History::default();
-        let block = crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
-        h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(block)));
-        for name in ["DR-0500", "EM-0200-2FL"] {
-            let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
-            h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
-        }
-        let src = || SrcRef::Entity("block".into());
-        h.execute(&world, CreateOperation::new(&world, "D1", "DR-0500", src(), seeded(OpType::Drill)).expect("drill op"));
-        h.execute(&world, CreateOperation::new(&world, "B1", "EM-0200-2FL", src(), seeded(OpType::Bore)).expect("bore op"));
-        world
-    }
-
-    #[test]
-    fn a_flat_face_on_drill_or_bore_is_refused_at_the_pick() {
-        let world = hole_job();
-        let e = crate::model::find_by_name(&world, "block").expect("the block");
-        let features = crate::model::features_of(&world, &e).expect("features");
-        let face = features.faces.first().expect("a face").id;
-        let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
-        for (op, label) in [("D1", "Drill"), ("B1", "Bore")] {
-            let Err(err) = SetOperationGeometry::new(&world, op, pick.clone()) else {
-                panic!("{op}: a flat face was taken as a {label} pick");
-            };
-            let msg = err.to_string();
-            assert!(msg.contains("is a flat face") && msg.contains(&format!("a {label} operation machines holes")), "{op}: {msg}");
-            assert!(msg.contains("of 'block'"), "the pick is named: {msg}");
-        }
-    }
-
-    #[test]
-    fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
-        let world = crate::world::new_world();
-        let sel = |feature| vec![GeoSel { entity: "block".into(), feature }];
-        let face = sel(FeatureSel::Face(Default::default()));
-        let point = sel(FeatureSel::Vertex(Default::default()));
-        let wall = sel(FeatureSel::Patch(Default::default()));
-        let edge = sel(FeatureSel::Chain(Default::default()));
-        for ty in [OpType::Drill, OpType::Bore, OpType::Thread] {
-            let p = seeded(ty);
-            let flat = feature_kind_refusal(&world, &p, &face).expect("a flat face is refused");
-            assert!(flat.contains("is a flat face"), "{flat}");
-            let dot = feature_kind_refusal(&world, &p, &point).expect("a point is refused");
-            assert!(dot.contains("is a point"), "{dot}");
-            assert_eq!(feature_kind_refusal(&world, &p, &wall), None, "{ty:?}: a round wall can be a hole");
-            assert_eq!(feature_kind_refusal(&world, &p, &edge), None, "{ty:?}: a round edge can be a hole");
-        }
-        // A kind with no rule for faces keeps taking them.
-        assert_eq!(feature_kind_refusal(&world, &seeded(OpType::Pocket), &face), None);
-    }
-}
+#[path = "kind_door_tests.rs"]
+mod tests;

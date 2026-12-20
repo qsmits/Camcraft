@@ -19,12 +19,20 @@
 //!   that fallback to the notes.
 //! - A cut whose curve holds an exact circle becomes arcs (G2/G3); each other
 //!   cut, lead and descent is the plan's chords, as feeds.
+//! - An entry with exact arcs (`Entry::arcs()`, #4895 a1) is one G2/G3 move
+//!   for each arc (#7438): a helical arc at the ramp feed, a flat arc at the
+//!   cut feed, each within 0.005 of its arc and of the proved chords
+//!   (`entry_arcs`). A ramp or a helix written as chords runs at the ramp
+//!   feed; each other descent at the plunge feed.
 //!
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! (K6, the converter in motion) and `docs/decisions/4269-kernel-plan-converter.md`;
 //! the G0/G1/G2/G3 vocabulary of RS-274 / ISO 6983. No vendor material consulted.
 
 mod arcs;
+mod entry_arcs;
+#[cfg(test)]
+mod entry_tests;
 mod pen;
 #[cfg(test)]
 mod tests;
@@ -40,7 +48,7 @@ use pen::Pen;
 /// Refusal reason: heights that are not finite, or a clearance under the stock top.
 pub const BAD_HEIGHTS: &str = "the converter needs a finite stock top and a finite clearance height at or above it";
 /// Refusal reason: a feed rate that is not a positive finite number.
-pub const BAD_FEEDS: &str = "the converter needs a positive finite cut feed and plunge feed";
+pub const BAD_FEEDS: &str = "the converter needs a positive finite cut feed, plunge feed and ramp feed";
 /// Refusal reason: a work plane other than the setup's XY plane.
 pub const NOT_SETUP_XY: &str =
     "the converter emits only plans in the setup's XY plane with the tool along +Z (a tilted or lathe plane is not supported yet)";
@@ -72,6 +80,13 @@ pub const EXIT_UNDER_CLEARANCE: &str = "the retract of an exit must be at or abo
 pub const CUT_DROPPED: &str = "a cut gave no move: the converter never drops a cut";
 /// Refusal reason: a point that is not a finite number after the mapping to XYZ.
 pub const NOT_FINITE: &str = "a point of the plan is not a finite number in XYZ";
+/// Refusal reason: an exact arc of an entry that cannot be written as one
+/// G2/G3 move within the fit tolerance of the arc and of the proved chords
+/// it replaces (#7438, design 4.6).
+pub const ENTRY_ARC_FIT: &str = "an exact arc of the entry cannot be written as one G2/G3 move within 0.005 mm of the arc and of the proved moves it replaces";
+/// Refusal reason: an exact arc of an entry that the path would hold as a
+/// straight move (an arc under the arc floor): never a silent chord (#7438).
+pub const ENTRY_ARC_CHORD: &str = "an exact arc of the entry would be written as a straight move: the converter keeps each entry arc as G2/G3";
 
 /// The heights that the converter reads, in setup Z: the clearance height
 /// (the plane of each lateral rapid and of each lift) and the stock top.
@@ -98,21 +113,28 @@ impl EmitHeights {
     }
 }
 
-/// The feed rates (mm/min): the cut feed of the cuts, the links and the
-/// leads, and the plunge feed of each move down below the clearance height.
+/// The feed rates (mm/min): the cut feed of the cuts, the links, the leads
+/// and the flat arcs of an entry; the ramp feed of a helix and a ramp
+/// (#7438; design 4.3, `ramp_feed` of the old planners); and the plunge feed
+/// of each other move down below the clearance height.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EmitFeeds {
     cut: f64,
     plunge: f64,
+    ramp: f64,
 }
 
 impl EmitFeeds {
-    pub fn new(cut: f64, plunge: f64) -> Result<Self, EmitRefusal> {
+    pub fn new(cut: f64, plunge: f64, ramp: f64) -> Result<Self, EmitRefusal> {
         let ok = |v: f64| v.is_finite() && v > 0.0;
-        if !(ok(cut) && ok(plunge)) {
+        if !(ok(cut) && ok(plunge) && ok(ramp)) {
             return Err(EmitRefusal::new(BAD_FEEDS));
         }
-        Ok(Self { cut, plunge })
+        Ok(Self { cut, plunge, ramp })
+    }
+    #[must_use]
+    pub fn ramp(&self) -> f64 {
+        self.ramp
     }
     #[must_use]
     pub fn cut(&self) -> f64 {

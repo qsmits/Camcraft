@@ -53,6 +53,7 @@ fn ball(d: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

@@ -25,6 +25,7 @@ afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 explains = "paren";       // #3530: Explain G-code uses parenthesized comments
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 
 declaredOptions = {
   showSequenceNumbers: {
@@ -60,6 +61,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // cycle words of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
@@ -443,10 +447,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
 }
 
 // #616: per-operation smoothing. Mach3's G64 (constant velocity) takes
@@ -483,18 +488,37 @@ function startPreamble() {
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
   if (toolWait) {
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    retract();
-    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
-    xyUnknown = true;        // a manual change may have jogged X and Y
-    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-    block(["T" + ni(tNo), "M6"]);
-    // #574 / #6552: a probe states its spindle stopped right after the
-    // change - a user-written M6 macro may leave it turning - before G43
-    // and any move.
-    if (touchProbe) block(["M5"]);
-    block(["G43", "H" + ni(tNo)]);
-    toolWait = false;
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        retract();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        xyUnknown = true;
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      xyUnknown = true;
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    } else {
+      retract();
+      if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+      xyUnknown = true;        // a manual change may have jogged X and Y
+      if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+      block(["T" + ni(tNo), "M6"]);
+      // #574 / #6552: a probe states its spindle stopped right after the
+      // change - a user-written M6 macro may leave it turning - before G43
+      // and any move.
+      if (touchProbe) block(["M5"]);
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    }
   }
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
@@ -865,9 +889,19 @@ function endUnitsWord() {
   if (want === "mm" && inch) return "G21";
   return "";
 }
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) retract();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+}
 function onClose() {
   endPreamble();
   retract();
+  unloadManual(false);
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);

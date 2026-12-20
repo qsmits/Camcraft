@@ -9,11 +9,14 @@ MCP door (`mcp::pick::kind_door`) calls the same function first, so the
 tool error has no "invalid parameters:" prefix.
 
 - Drill, Bore and Thread refuse a flat face (`FeatureSel::Face`) and a
-  point (`FeatureSel::Vertex`). The refusal names the pick and says what
-  to pick instead ("pick a round wall or a round edge, or use Detect
-  holes"). Their hole list comes from Detect holes or a hole pick. The
-  picks of the selection never feed it (`material_of` reads only the
-  entity), so a flat face or a point could never be machined.
+  point (`FeatureSel::Vertex`) when the pick is not a height source.
+  The refusal names the pick and says what to pick instead ("pick a
+  round wall or a round edge, or use Detect holes"). Their hole list
+  comes from Detect holes or a hole pick (`material_of` reads only the
+  entity), so a flat face or a point is never a hole. #7644 corrects
+  the rest: clearance, retract, top and bottom can be From: Selection,
+  and then the face or the point is allowed while the hole list is
+  not empty.
 
 **Scope.** The issue asks for each operation kind. A table of the usable
 feature types for each of the about 50 kinds is a design task of its own,

@@ -387,6 +387,25 @@ function onThc(key) {
 function onThcOff() { onThc("thcOffCode"); }
 function onThcOn() { onThc("thcOnCode"); }
 
+// ---------------------------------------------------------- torch dwell
+// #5053: the corner rule's dwell - the lit torch stands still at a sharp
+// corner. G4 P<seconds> (LinuxCNC G-code reference, "G4 Dwell": P is
+// seconds; PathPilot runs the LinuxCNC interpreter, and this post already
+// writes G4 P seconds for the marking head). Behaviour only, our own code.
+// The engine fires it only inside a lit span; a dwell in a skipped cut
+// (#4589) writes nothing, as the cut does not. Rules under G41/G42 are
+// refused at generation (#4583), so a dwell never lands on a pending
+// compensation word; one that did is refused.
+function onTorchDwell(seconds) {
+  startPreamble();
+  if (!plasmaOk() || skipping) return;
+  if (!lit) { refuse("dwelldark" + opName, who() + "a torch dwell with the torch off - refused"); return; }
+  if (compWord || compOn) { refuse("dwellcomp" + opName, who() + "a torch dwell under G41/G42 - refused"); return; }
+  var d = Number(seconds);
+  if (!(d >= 0.001 && d <= 60)) { refuse("dwell" + opName, who() + "a torch dwell needs 0.001 s to 60 s - refused"); return; }
+  block(["G4", "P" + trim(d.toFixed(3))]);
+}
+
 // --------------------------------------------------- cutter compensation
 // The guidelines: G41/G42 (D optional) and G41.1/G42.1 are plasma words.
 // G41.1/G42.1 D<diameter> states the kerf from the CL itself (LinuxCNC's

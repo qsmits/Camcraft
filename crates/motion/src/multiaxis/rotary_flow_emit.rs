@@ -41,6 +41,7 @@ use super::tilt::{AxisControl, command_axis};
 
 mod exit;
 mod finish;
+mod keep;
 mod lead;
 
 pub(super) use lead::{LeadRead, Rise};
@@ -68,6 +69,7 @@ pub(super) struct Emitter<'a> {
     /// The planning kind its refusals name (#6461): Rotary Flow unless
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
+    keep: Option<&'a super::rotary_keepout::Keepout>,
 }
 
 impl<'a> Emitter<'a> {
@@ -93,6 +95,7 @@ impl<'a> Emitter<'a> {
             builder: None,
             held: None,
             kind: "Rotary Flow",
+            keep: None,
         }
     }
 
@@ -191,6 +194,7 @@ impl<'a> Emitter<'a> {
     fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
+        self.kept(above, into)?;
         let pose = self.cut_pose(into, into - above)?;
         let tip = tip_of(into, Some(pose), self.r);
         let feed = self.plunge_feed;
@@ -332,6 +336,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn retract(&mut self, last: Point3, cyl: f64) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, last);
         let top = station(self.ax, self.basis, th, v, cyl);
+        self.kept(last, top)?;
         let pose = self.cut_pose(top, top - last)?;
         let tip = tip_of(top, Some(pose), self.r);
         let feed = self.feed;
@@ -378,6 +383,7 @@ impl<'a> Emitter<'a> {
                 station(self.ax, self.basis, ph, x, cyl)
             };
             if to != at {
+                self.kept(at, to)?;
                 let pose = self.air_pose(to);
                 let tip = tip_of(to, pose, self.r);
                 {

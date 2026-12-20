@@ -43,6 +43,10 @@
 //! `EditDocumentComponent` that derives each of those tools again.
 //! #4339: "Convert to components…" opens a preview in place of the tool
 //! list (`convert`); its ticked rows convert in one undo step.
+//! #7697: the tool editor's Delete asks first and queues the same
+//! `CommandKind::DeleteTool` that Properties' page queues, so the window
+//! is one door to a document tool - open, edit and delete - and the
+//! Browser no longer lists the tools.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -198,8 +202,31 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Duplicate, Face::Tool { name, .. }) => state.pending.push_back(crate::state::CommandKind::DuplicateTool(name.clone())),
         (Ask::Duplicate, _) => {}
         (Ask::Apply, Face::Tool { .. }) => apply_tool(state),
-        (Ask::Apply, _) => {}
+        (Ask::Delete, Face::Tool { name, .. }) => ask_tool_delete(state, name),
+        (Ask::Apply | Ask::Delete, _) => {}
     }
+}
+
+/// #7697: ask before deleting the tool the editor shows. The question names
+/// it (`delete_prompt::show_tool`), and it is only asked while the document
+/// owns the name - never for a catalog entry or a tool another door removed.
+fn ask_tool_delete(state: &mut State, name: &str) {
+    if !owns_tool(state, name) {
+        return;
+    }
+    if let Some(v) = state.tool_library.as_mut() {
+        v.tool_delete_ask = Some(name.to_owned());
+    }
+}
+
+/// #7697: true when the document owns a tool of that name - the same test
+/// the library list's Document rows make (`State::tool_names`) and the
+/// Browser's menus made, so a catalog name, a library component or a name
+/// that is gone is never offered a delete.
+#[must_use]
+pub(super) fn owns_tool(state: &State, name: &str) -> bool {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn

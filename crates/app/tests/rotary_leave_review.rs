@@ -257,6 +257,11 @@ fn the_next_rotary_finish_is_judged_against_the_declared_blank() {
 /// moves stripped so this build plans them again), and the programs
 /// main posted from them. Opened here, each regenerates at 0 and posts
 /// the same NC, byte for byte.
+///
+/// The flow program is re-recorded since #7372 (#7397): a picked closed
+/// ring is cut with its closing edge, so the old project posts 360
+/// degrees on that guide, not 355
+/// (docs/decisions/7372-pre-7409-flow-pin.md).
 const PRE: [(&str, &str, &str); 3] = [
     ("parallel", include_str!("fixtures/rotary_parallel_pre_7409.camproj"), include_str!("fixtures/rotary_parallel_pre_7409.nc")),
     ("flow", include_str!("fixtures/rotary_flow_pre_7409.camproj"), include_str!("fixtures/rotary_flow_pre_7409.nc")),

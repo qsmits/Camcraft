@@ -186,19 +186,22 @@ A worked recipe for a bar whose twist changes hand:
 1. Mount the bar on the A axis as for Rotary Parallel, with a round stock
    over it.
 2. Add **Rotary Guided** with a ball tool (for example a 6 mm ball).
-3. On the Geometry tab, pick the edge chains of one flute. The chips read
-   **Guide 1**. Pick a second chain for **Guide 2** where the first does
-   not reach along the axis; guides that overlap along the axis must
-   twist alike, or the operation refuses them by name.
+3. On the Geometry tab, pick the edge chains of one flute: edges that run
+   along the bar in the direction of the passes, not the end loops
+   (Rotary Flow takes those). Ctrl+click adds each piece of the flute
+   edge, and the chips read **Guide 1**. Pick a second chain for
+   **Guide 2** where the first does not reach along the axis; guides
+   that overlap along the axis must twist alike, or the operation
+   refuses them by name.
 4. Set **Cusp height** (or a stated **Stepover**) and, to machine part of
    the length, the **Axial window**.
 5. Generate. The notes say where the twist changes hand; the A axis
    reverses there. Post with the Tormach PathPilot post: it is the post
    this kind's golden program and the catalog case pin.
 
-A guide that turns back along the axis, two guides that disagree at one
-station, a flat tool and a stated lead or lag are refused by name. The
-settings and the full list are in the
+An end loop or another guide that turns back along the axis, two guides
+that disagree at one station, a flat tool and a stated lead or lag are
+refused by name. The settings and the full list are in the
 [Rotary Guided reference](@/guide/multi-axis/operations-multiaxis.md#rotary-guided).
 
 ## Not implemented

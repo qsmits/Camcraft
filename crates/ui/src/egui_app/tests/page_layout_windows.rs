@@ -255,22 +255,6 @@ fn layout_window_fixture_accessory() {
 }
 
 #[test]
-fn layout_window_machines() {
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    h.state_mut().state.machines_pane.user_dir = Some(None);
-    h.state_mut().dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines),
-    );
-    h.run_steps(3);
-    let screen = h.ctx.content_rect();
-    let Some(leaf) = super::layout::leaf_rect(&h.state().dock, &Tab::Machines) else {
-        panic!("Machines pane: the Machines leaf is not laid out");
-    };
-    assert!(screen.contains_rect(leaf), "Machines pane: {leaf:?} leaves the screen {screen:?}");
-    assert_stack_in(&h, leaf, "Machines pane", &["Search machines", "Refresh", "Mill", "Select a machine to see its properties.", "Duplicate", "Use for this setup"]);
-}
-
-#[test]
 fn layout_window_gcode() {
     let _g = snapshot_guard();
     let mut h = shell_harness();

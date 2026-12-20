@@ -183,7 +183,7 @@ pub struct CycleDto {
     pub peck: f64,
     pub dwell: f64,
     pub first_move: u64,
-    /// #4095 (v103): the deep-hole pecking numbers that made this chain; absent for every other cycle.
+    /// #4095 (v104): the deep-hole pecking numbers that made this chain; absent for every other cycle.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 
@@ -492,6 +492,11 @@ pub struct OperationDto {
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
+    /// #7729: the probe measurement results imported from a controller
+    /// log; absent - no import, so no version bump (the `area` and
+    /// `failure` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_results: Option<super::ProbeResultsDto>,
 }
 
 impl MoveDto {

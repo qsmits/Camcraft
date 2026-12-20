@@ -8,6 +8,9 @@
 //! checks nothing, and a `None` limit checks nothing) and the feed
 //! ceiling reading (`Machine::feed_ceiling`) are this repo's own rules
 //! over its machine data; no external source.
+//! #6137: the maximum chip load is the tool's own stated limit, not the
+//! machine's: [`Limits::with_tool_chip_load`] adds it to the machine's
+//! limits, one mapping for every reader.
 
 use flecs_ecs::prelude::World;
 
@@ -34,8 +37,9 @@ pub struct Limits {
     /// The stated feed ceiling of the driven axes, mm/min: the slowest
     /// of the axes a move drives.
     pub max_feed: Option<f64>,
-    /// A stated maximum chip load, mm. No machine file states one yet;
-    /// the field is here because a chip-load check reads it.
+    /// The tool's stated maximum chip load, mm per tooth (#6137): no
+    /// machine file states one; [`Limits::with_tool_chip_load`] reads it
+    /// from the tool.
     pub max_chip_load: Option<f64>,
 }
 
@@ -61,6 +65,18 @@ impl Limits {
     #[must_use]
     pub fn judged(world: &World, setup: Option<&str>) -> Limits {
         Limits::of(judged_machine(world, setup).0.as_ref())
+    }
+
+    /// These limits with the tool's stated maximum chip load, mm per
+    /// tooth (#6137, `Tool::max_chip_load`). `None` states none and checks
+    /// nothing. A stated limit that is not a finite number over zero is
+    /// refused when the tool is saved (`Tool::why_not_sane`); should one
+    /// still reach here, it reads as zero, so every chip load over zero
+    /// is refused: it fails closed, never open.
+    #[must_use]
+    pub fn with_tool_chip_load(self, stated: Option<f64>) -> Limits {
+        let max_chip_load = stated.map(|v| if v.is_finite() && v > 0.0 { v } else { 0.0 });
+        Limits { max_chip_load, ..self }
     }
 }
 
@@ -103,5 +119,23 @@ mod tests {
         // A machine that states nothing gives no limits to check.
         let bare = Machine::default();
         assert_eq!(Limits::of(Some(&bare)), Limits::default());
+    }
+
+    #[test]
+    fn the_tools_stated_chip_load_is_the_limit_and_an_absent_one_checks_nothing() {
+        let m = machine();
+        let lim = Limits::of(Some(&m)).with_tool_chip_load(Some(0.05));
+        assert_eq!(lim.max_chip_load, Some(0.05));
+        // The machine's own limits stay as they were.
+        assert_eq!((lim.max_rpm, lim.max_feed), (Some(12_000.0), Some(5_000.0)));
+        assert_eq!(Limits::of(Some(&m)).with_tool_chip_load(None), Limits::of(Some(&m)));
+        assert_eq!(Limits::of(None).with_tool_chip_load(None), Limits::default());
+    }
+
+    #[test]
+    fn an_unusable_stated_chip_load_fails_closed() {
+        for bad in [f64::NAN, f64::INFINITY, 0.0, -0.05] {
+            assert_eq!(Limits::default().with_tool_chip_load(Some(bad)).max_chip_load, Some(0.0), "{bad}");
+        }
     }
 }

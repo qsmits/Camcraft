@@ -95,7 +95,7 @@ fn the_machine_page_is_laid_out_in_groups_like_the_wcs_page() {
     // Which machine: the own / document choice sits under its title.
     let own = rect(&h, "This setup has its own machine");
     assert!(own.top() > top(&h, GROUPS[0]) && own.top() < top(&h, GROUPS[1]), "ownership under 'Which machine'");
-    assert!(h.query_by_label_contains("Use the document's machine (").is_some());
+    assert!(h.query_by_label_contains("Use the document's machine").is_some());
     assert!(h.query_by_label_contains("Setups with different machines post one at a time").is_some());
     // Machine file: helper line, then the Library row, then the overview.
     assert_stacked(&h, &[GROUPS[1], FILE_HELP, "Library"]);
@@ -154,7 +154,7 @@ fn the_machine_page_keeps_its_message_and_load_button_with_no_machine() {
     open_machine(&mut h, None);
     assert!(rows_of(&h).is_empty(), "no machine is loaded");
     assert_stacked(&h, &[GROUPS[0], GROUPS[1], FILE_HELP, "Library", NO_MACHINE, GROUPS[2], "Load machine (.mch)"]);
-    assert!(h.query_by_label_contains("Use the document's machine (").is_some());
+    assert!(h.query_by_label_contains("Use the document's machine").is_some());
     assert!(has_left(&h, "This setup has its own machine"));
     for gone in ["Kind", "Spindle", "Axes", "Source", "Load other", "Edit", "Clear"] {
         assert!(!has_left(&h, gone), "{gone} is drawn only with a machine");

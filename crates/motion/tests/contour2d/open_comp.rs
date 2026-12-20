@@ -55,6 +55,7 @@ fn base_params(diam: f64, lead: Lead, ext: f64, climb: bool, comp: Compensation)
         },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

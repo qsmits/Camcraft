@@ -67,6 +67,7 @@ fn cut(part: &Region, lead: Lead) -> Toolpath {
         links: Links::PLANAR,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     contour(part, &p).unwrap()
 }

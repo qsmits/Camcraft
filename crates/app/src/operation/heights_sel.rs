@@ -53,7 +53,7 @@ pub fn selection_z_range(
         return sketch_span;
     }
     let span = match src {
-        SrcRef::Stock => model::stock_world_aabb_for(world, setup)
+        SrcRef::Stock => crate::setup_stock::effective_stock_aabb(world, setup)
             .map(|b| (b.min.z, b.max.z))
             .ok_or("no stock yet - set it up in Setup > Stock")?,
         SrcRef::Entity(name) => {

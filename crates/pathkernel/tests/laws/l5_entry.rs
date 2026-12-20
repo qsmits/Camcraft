@@ -16,7 +16,7 @@
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, EntryPlanner, Exit, Proof};
 use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::region::KernelRegion;
-use camcraft_pathkernel::{PlanePoint, Positive, Refusal, Region, Stage, Verdict};
+use camcraft_pathkernel::{PlanePoint, Point2, Positive, Refusal, Region, Stage, Verdict};
 
 use super::grid::{CELL, walk};
 use super::kit::{Case, Law, LawVerdict, Measure, Planners, Run, assert_broken, assert_held, assert_refused, judge, planar, refused, run};
@@ -114,6 +114,25 @@ impl EntryPlanner for HiddenPlunge {
     }
 }
 
+/// Breaks L5 (#4558): a helix-named descent that moves in the plane above
+/// the stock and then drops straight down into material at the cut start.
+struct PlungeAfterTravel;
+
+impl EntryPlanner for PlungeAfterTravel {
+    fn entry(&self, first: &Cut, r: &KernelRegion, _cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+        let at = start_of(first);
+        let tool = planar(r)?.tool();
+        let area = Area::new(square_area(at, 2.0)?)?;
+        let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, 1.0)? };
+        let side = Point2::new(at.x + 0.5, at.y);
+        let descent = vec![PlanePoint::new(side, 5.0)?, PlanePoint::new(at, 5.0)?, PlanePoint::flat(at)?];
+        Entry::new(EntryKind::Helix, vec![PlanePoint::new(side, 5.0)?], descent, proof, e, tool).map(Verdict::done)
+    }
+    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
+        ProvedEntry.exit(last, r, cleared)
+    }
+}
+
 fn l5(p: &Planners) -> LawVerdict {
     let c = square_case().unwrap();
     check_l5(&run(p, &c, Default::default()), &c)
@@ -153,4 +172,13 @@ fn l5_breaks_for_an_air_proof_on_material() {
 fn l5_breaks_for_a_cleared_column_proof_on_material() {
     let v = l5(&Planners { entry: Box::new(ClaimsFree { column: true }), ..good() });
     assert_broken(&v, Law::L5, "entry 0");
+}
+
+#[test]
+fn l5_breaks_for_a_plunge_at_the_end_of_a_descent_that_travels() {
+    // #4558: before, each descent point had the travel of the whole
+    // descent, so the plunge at its foot read as a moving helix and held.
+    let v = l5(&Planners { entry: Box::new(PlungeAfterTravel), ..good() });
+    assert_broken(&v, Law::L5, "Helix descent travels 0.000");
+    assert!(v.worst.value > 0.9, "a full disc of material at the foot: {v}");
 }

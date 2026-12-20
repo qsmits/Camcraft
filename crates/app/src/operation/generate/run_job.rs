@@ -48,14 +48,10 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    // #4055: the one planner switch - the old planners unless
-    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
-    let (mut path, warns) = crate::operation::check_engine(kind, crate::operation::planner_engine())
-        .and_then(|()| pocket_reach(&job))
-        .and_then(|judge| {
-            let (path, warns) = run_job_arms(job)?;
-            Ok((match judge { Some(j) => j.judge(path)?, None => path }, warns))
-        })
+    // #4055 / #7754: the one planner dispatch - the old planners unless
+    // the job's effective engine is v2 and the kind is a phase-1 kind.
+    // It also runs the 3D Pocket reach check (#5628).
+    let (mut path, warns) = v2::dispatch(job)
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))
@@ -200,7 +196,7 @@ const REACH_INSET: f64 = 0.02;
 /// the path exists: the shank and holder of a plain tool record against
 /// the part, so lateral clearance is credited (a deep floor beside tall
 /// material the holder never reaches). The stock stays verify's.
-struct ReachJudge {
+pub(super) struct ReachJudge {
     facets: Vec<Triangle>,
     r: f64,
     shank: crate::multiaxis::Shank,
@@ -211,7 +207,7 @@ struct ReachJudge {
 }
 
 impl ReachJudge {
-    fn judge(self, mut path: Toolpath) -> Result<Toolpath, GenError> {
+    pub(super) fn judge(self, mut path: Toolpath) -> Result<Toolpath, GenError> {
         let touch = crate::multiaxis::upright_touch(&path, &self.facets, self.r, &self.shank, REACH_INSET)
             .map_err(|why| GenError::Invalid(format!("3D Pocket: tool '{}': {why}", self.tool)))?;
         if let Some((mv, band)) = touch {
@@ -242,7 +238,7 @@ impl ReachJudge {
 /// neck) is judged along its path against the part ([`ReachJudge`],
 /// #5628). That judge reads the part only, so stock above the part that
 /// is not proved away keeps the refusal, for each tool.
-fn pocket_reach(job: &GenJob) -> Result<Option<ReachJudge>, GenError> {
+pub(super) fn pocket_reach(job: &GenJob) -> Result<Option<ReachJudge>, GenError> {
     if !matches!(job.params, OpParams::Pocket3D { .. }) || job.frame.is_some() {
         // Tilted whole-model pockets already refuse in open_footprint;
         // their existing diagnostic keeps precedence.

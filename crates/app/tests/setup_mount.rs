@@ -16,6 +16,9 @@
 //! app::project (SetupDto v55).
 //! Lane shape (M4.4): all tests here run in seconds.
 
+#[path = "setup_mount/default_machine.rs"]
+mod default_machine;
+
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 

@@ -71,8 +71,8 @@ pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcR
     match src {
         SrcRef::Stock => {
             let stock_name = crate::setup::stock_entity_name(world, setup);
-            model::find_by_name(world, &stock_name)
-                .is_none()
+            (model::find_by_name(world, &stock_name).is_none()
+                && crate::setup_stock::carried_origin_stock(world, setup).is_none())
                 .then(|| "the stock no longer exists - set it up again".into())
         }
         SrcRef::Entity(name) => model::find_by_name(world, name)

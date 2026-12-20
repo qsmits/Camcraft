@@ -132,6 +132,12 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             s.push_str(&format!(" {SPINDLE_C_WORD}{}", (c * 1000.0).round() as i64));
         }
         s.push('\n');
+        // #5053: a dwell stands at the end of its lit move, inside the
+        // spans that close there.
+        for d in plasma.iter().flat_map(|p| p.dwells.iter()).filter(|d| d.at == i) {
+            s.push_str(&d.line());
+            s.push('\n');
+        }
         for sig in plasma.iter().flat_map(|p| p.signals.iter().rev()).filter(|sg| sg.last == i) {
             s.push_str(&sig.signal.end_line());
             s.push('\n');
@@ -247,6 +253,9 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                     return Err(fail("TORCH ON before the PLASMA header or inside a lit span".into()));
                 }
                 lit = Some(super::torch::parse_on(w, moves.len()).map_err(fail)?);
+            } else if let Some(secs) = super::torch_dwell::parse(rest).map_err(fail)? {
+                let on = lit.as_ref().map(|span| span.on);
+                super::torch_dwell::take(secs, moves.len(), on, plasma.as_mut()).map_err(fail)?;
             } else if let Some((sig, start)) = Signal::parse(rest).map_err(fail)? {
                 signal_record(sig, start, moves.len(), lit.is_some(), &mut open, plasma.as_mut()).map_err(fail)?;
             } else if let Some(w) = rest.strip_prefix("TORCH OFF") {

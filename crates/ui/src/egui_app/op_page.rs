@@ -61,13 +61,13 @@ const BAND: &str = "op_page";
 /// The empty state of the properties pane when nothing is targeted and
 /// nothing is selected (M9.1): the kind comes from the button you
 /// pressed, so this page points at the doors that press it.
-pub(super) fn no_operation_page(ui: &mut Ui) {
+pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
     ui.add_space(8.0);
     ui.heading("No operation selected");
     ui.add_space(4.0);
     list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
     ui.add_space(10.0);
-    super::first_steps::guide(ui);
+    super::first_steps::guide(ui, state);
     ui.add_space(4.0);
     list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
     list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");

@@ -7,11 +7,13 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, plan, recipe}.
+//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, distance, distance::branches, distance::fronts, distance::walls, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
 
+#[path = "laws/arc_fit.rs"]
+mod arc_fit;
 #[path = "laws/boundary_field.rs"]
 mod boundary_field;
 #[path = "laws/air_approach.rs"]
@@ -20,6 +22,12 @@ mod air_approach;
 mod common;
 #[path = "laws/construction.rs"]
 mod construction;
+#[path = "laws/distance_field.rs"]
+mod distance_field;
+#[path = "laws/distance_grid.rs"]
+mod distance_grid;
+#[path = "laws/distance_refusals.rs"]
+mod distance_refusals;
 #[path = "laws/entry.rs"]
 mod entry;
 #[path = "laws/entry_stage.rs"]
@@ -32,6 +40,8 @@ mod finish_lap;
 mod finish_gouge;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
+#[path = "laws/fit_refusals.rs"]
+mod fit_refusals;
 #[path = "laws/fixture_clearance.rs"]
 mod fixture_clearance;
 #[path = "laws/grid.rs"]
@@ -112,5 +122,7 @@ mod registry;
 mod seed_pick;
 #[path = "laws/spiral_guide.rs"]
 mod spiral_guide;
+#[path = "laws/spiral_recipe.rs"]
+mod spiral_recipe;
 #[path = "laws/standins.rs"]
 mod standins;

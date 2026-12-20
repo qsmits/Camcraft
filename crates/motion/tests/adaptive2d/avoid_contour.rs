@@ -80,6 +80,7 @@ fn base_contour(side: Side, entry: Entry3D, lead: Lead, links: Links) -> Contour
         links,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

@@ -187,6 +187,7 @@ fn hurco_export_roundtrips_and_escapes_xml_without_control_state() {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     };
     tool.catalog.vendor = Some("A & B <Carbide>".into());
     let text = export_controller_table(

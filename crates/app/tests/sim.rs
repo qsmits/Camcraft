@@ -63,6 +63,7 @@ fn contour_of(r: &Region) -> Toolpath {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     contour(r, &p).expect("contour")
 }

@@ -59,11 +59,9 @@ fn count(ranges: &[std::ops::Range<usize>]) -> usize {
     ranges.iter().map(|r| r.end.saturating_sub(r.start)).sum()
 }
 
-fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
+fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>) -> Value {
     let f = &t.found;
-    let stale = (!ranges_valid).then_some("model changed since detection");
-    let cause = f.not_replaceable.clone().or(stale.map(str::to_owned)).unwrap_or_else(|| t.cause.clone());
-    let state = if f.not_replaceable.is_some() || stale.is_some() { "not_replaceable" } else { t.state() };
+    let (state, cause) = t.state_cause(ranges_valid, incomplete);
     json!({
         "id": t.id,
         "solid": f.solid,
@@ -86,7 +84,7 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
         "state": state,
         "cause": cause,
         "unverified": f.unverified,
-        "replaceable": f.not_replaceable.is_none() && ranges_valid,
+        "replaceable": f.not_replaceable.is_none() && ranges_valid && incomplete.is_none(),
         "thread_facets": count(&f.thread_facets),
         "end_facets": count(&f.end_facets),
     })
@@ -98,7 +96,12 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if !model::is_model(&env.world, &entity) {
         return Err(format!("list_threads: {name:?} is not a model"));
     }
-    Ok(match crate::modeled_threads::read(&env.world, &entity) {
+    Ok(readout(name, &crate::modeled_threads::read(&env.world, &entity)))
+}
+
+/// The readout of one model's threads (shared with `detect_threads`).
+pub(super) fn readout(name: &str, read: &Read) -> Value {
+    match read {
         Read::NotStep => json!({
             "model": name, "checked": "not_applicable", "threads": [],
             "reason": "the model has no STEP text: only a STEP import is scanned for modeled threads",
@@ -108,7 +111,8 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "reason": "threads not checked: the model has STEP text and no scan record (a project saved before the scan existed, or an update that did not scan)",
         }),
         Read::Record { record, ranges_valid } => {
-            let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid)).collect();
+            let (record, ranges_valid) = (record, *ranges_valid);
+            let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked())).collect();
             let mut out = json!({
                 "model": name,
                 "checked": if record.not_checked().is_some() { "not_checked" } else { "complete" },
@@ -121,5 +125,5 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             }
             out
         }
-    })
+    }
 }

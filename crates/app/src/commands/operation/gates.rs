@@ -59,6 +59,7 @@ fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), Co
                 Some(_) => {
                     Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
                 }
+                None if crate::setup_stock::carried_origin_stock(world, setup).is_some() => Ok(()),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }

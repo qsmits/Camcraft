@@ -16,8 +16,8 @@ use crate::suites;
 
 #[path = "quick_describe.rs"]
 mod describe;
-#[path = "quick_subs.rs"]
-mod subs;
+#[path = "quick_subs.rs"] mod subs;
+#[path = "quick_run.rs"] pub(crate) mod run; // #7764: the quick executor
 
 use describe::{by_fn, describe};
 

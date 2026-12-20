@@ -68,8 +68,12 @@ A fix for one red step then costs one step, not a full run.
   the build ready. A step has its own log, its own time and its own pass or fail line.
 - Run one binary again: `cargo xtask gate batch --only "app suites: cmds"`. `--only "app suites"` selects
   each app step. `--failed gate-logs/<run>` runs only the red steps.
-- Quick runs the steps one after the other. If a build step (`debug build (--no-run)` or
-  `<crate> build (--no-run)`) fails, quick stops there (#3601). The summary lists each later step as
+- Quick (#7764) runs its build steps first, alone. Then the whole-file steps of one test root run as one
+  process (one `f0_<stem>::` filter for each step; the line `quick grouping: ...` gives the counts), in
+  at most four lanes that share the job budget, and then the alone steps (`lanes::alone`) one at a time.
+  Each step keeps its own row and log; a grouped step's log has its own tests and names the group log.
+  `CAMCRAFT_GATE_QUICK_SERIAL=1` runs the steps one after the other, as before. If a build step
+  (`debug build (--no-run)` or `<crate> build (--no-run)`) fails, the steps after it in the plan do not run (#3601). The summary lists each later step as
   `SKIP ... not run (build failed: <step>)`, and the gate exits red. Each such step gets a log with that one
   line, so `cargo xtask gate quick --failed gate-logs/<run>` runs the build step and each step that it
   stopped. If the build log of a `--no-run` step has a rustc metadata

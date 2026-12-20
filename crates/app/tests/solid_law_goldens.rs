@@ -107,6 +107,7 @@ fn contour_params(d: f64, lead: Lead, side: Side) -> ContourParams {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -240,6 +241,7 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     };
     let hole = |x: f64, y: f64, r: f64, floor: f64, through: bool| Hole { xy: Point2::new(x, y), radius: r, entry_z: 0.0, floor_z: floor, through, stepped: false };
     let cycle = |holes: &[Hole], tool: &Tool, clear: f64| {

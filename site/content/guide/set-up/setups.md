@@ -5,12 +5,12 @@ weight = 1
 aliases = ["guide/setups/"]
 +++
 
-A setup is one way the part is held on one machine: its stock, its work
-offset, its machine and post, its fixtures and the tools it uses. A new
-document has no setups yet: its one stock and one work offset act as the
-first setup. Click **Create first setup** (Setup > Setups) to make it
-explicit, and **New setup** to add more, for example to flip the part and
-machine the other side.
+A setup holds the stock, work offset, machine, post, fixtures and tools
+for one clamping. **Create first setup** (Setup > Setups) makes the document's
+stock and work offset an explicit setup. **New setup** adds another. An empty
+setup with no inherited machine uses the Machines Library's **Set as default** machine.
+Failed and suppressed operations count. **Issues** explains skipped or refused
+defaults while the setup is in the open project and has no machine.
 
 ## The setup in the browser
 
@@ -406,7 +406,7 @@ run. Mill-turning is a lathe with live tooling, not
 turning on a mill: see [Mill-turn](@/guide/check-and-post/machines.md#mill-turn). CamCraft also ships machine files for several
 Tormach mills. The **Machines** window, which opens from the Machine node of a setup in the Browser, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
 
-The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **Mine** and **In project**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
+The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **My machines**, **In project** and **Favourites**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. **My machines** lists the machine files that you added. A machine file that you add (new, copy, import) gets a star, and you can take it off. **Favourites** lists the starred machines; the page opens on it when a machine has a star, else on **All**. The machine that the setup uses stays in the list under each button. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
 
 Single-click selects a machine to inspect, and does not change the setup. The **Use for** list at the top of the page names the active setup, and the button in the footer reads **Use for <setup>** with that name. Click the button, or double-click a valid, unmounted row in the table, to assign the selected machine to the active setup in one undo step (Ctrl+Z or Cmd+Z restores the previous machine). The window can show a setup that is not the active one. Then the Library page says `<setup> is not the active setup`, and the button and the double click still write the active setup's machine. If the selected machine is already mounted, the button is off and `Cannot assign:` says so. A machine that fails validation shows `Cannot assign - fails validation`; its refusals are Issues rows.
 

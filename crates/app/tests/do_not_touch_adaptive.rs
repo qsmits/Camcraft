@@ -112,6 +112,10 @@ fn adaptive2d_with_no_room_clear_of_the_protection_is_refused_with_the_item_name
         }));
         let refused = c.refused("generate", json!({ "name": op }));
         assert!(refused.contains("tower") && refused.contains("Do not touch"), "{method}: {refused}");
+        // #3346 / #3705: the post stays blocked and writes no NC output.
+        let nc = dir.join(format!("no_room_{method}.nc"));
+        let blocked = c.refused("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        assert!(!nc.exists(), "{method}: a blocked post must never write NC output: {blocked}");
         c.ok("delete_operation", json!({ "name": op }));
     }
     let _ = std::fs::remove_dir_all(&dir);

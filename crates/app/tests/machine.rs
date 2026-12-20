@@ -72,6 +72,9 @@ mod tool_change_clearance;
 // #7127: a tool loaded by hand takes no pocket and posts no M6.
 #[path = "machine/manual_load_tool.rs"]
 mod manual_load_tool;
+// #6137: a tool's stated maximum chip load: the command, undo, MCP and the file.
+#[path = "machine/max_chip_load_tool.rs"]
+mod max_chip_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;

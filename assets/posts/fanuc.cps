@@ -6,7 +6,7 @@
 // helpers below are local - the script needs only writeln/write and
 // the properties object from any host (our engine publishes more,
 // the reference base less; this text runs on either unchanged).
-description = "Fanuc (3-axis mill, G73/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
+description = "Fanuc (3-axis mill, G73/G76/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
 vendor = "CamCraft (independent, unaffiliated)";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -21,6 +21,7 @@ probeAxisInversion = true; // probing blocks verified on the mirrored stream (#3
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; G54.1 P extended offsets are an option not verified here (#931)
 millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill; the engine refuses a reverse mill spindle for a post without it
+fineBoring = true;         // #2886: writes G76 with Q only along the machine's stated spindle.fine_bore_shift (the direction parameter No. 5101 sets); any other shift is refused
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
 uprightReturn = true;      // #3477: uprightAfterTilt() retracts (G28 Z or G53 Z) and writes the rotaries to zero at each section after a tilted section (#3466); pinned by upright_after_tilt.rs
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
@@ -1064,8 +1065,16 @@ function onSectionEnd() { endPreamble(); hopZ = null; clearZ = null; }  // #1028
 // the program moves between holes at the hop the path was verified at,
 // never at R. A cut leaving the hole is no chain a cycle replaces:
 // refused by name.
+// #2886: a fine bore (G76) shifts off the wall at the bottom, rapids out
+// at the shifted XY and shifts back at R. The control makes those three
+// rapids itself, so the chain's copies are the cycle's own: at the hole's
+// XY or at the shifted XY, at or below R.
+var fineOpen = false, fineX = 0, fineY = 0;  // the open G76 group's shifted XY (world)
+var fineQLeft = false;  // a G76 Q is the modal Q (no G73/G83 Q written since)
 function onHole(p) {
-  return Math.abs(p.X - cycX) < 1e-6 && Math.abs(p.Y - cycY) < 1e-6 && p.Z <= cycR + 1e-6;
+  if (!(p.Z <= cycR + 1e-6)) return false;
+  if (Math.abs(p.X - cycX) < 1e-6 && Math.abs(p.Y - cycY) < 1e-6) return true;
+  return fineOpen && Math.abs(p.X - fineX) < 1e-6 && Math.abs(p.Y - fineY) < 1e-6;
 }
 function chainRapid() {  // true: the open group's own retract, swallowed
   seatKnown = true;
@@ -1386,6 +1395,53 @@ function cycleSeat(p) {
   }
   if (lo || hi) block(["G00", wo("Z", p.R, orgZ)]);
 }
+// #2886: the Q of a Fanuc G76 fine bore, or null after a refusal by
+// name. At the bottom the control stops the spindle at its orientation
+// position and moves the tip by Q in the direction its parameter No. 5101
+// (#4 RD1, #5 RD2; FANUC B-64604EN-2/01 5.1 and parameter manual B-64610EN)
+// sets; the bar must be clamped with its tip pointing away from that
+// direction at the orientation position. A program cannot state that
+// direction, so the machine file states it (spindle.fine_bore_shift, as
+// machine.fineBoreShift: "+X", "-X", "+Y" or "-Y") and the operation's
+// shift must lie along it: any other shift would move the tip toward
+// the wall, or into it. Under G68 the post has no verified reading of the
+// direction, so a rotated fine bore is refused too.
+function fineBoreQ(p) {
+  if (!(has(p.ShiftX) && has(p.ShiftY) && (Math.abs(p.ShiftX) > 1e-9 || Math.abs(p.ShiftY) > 1e-9))) {
+    msg("canned cycle G76 (fine bore) has no shift - refused: the stopped tip would drag up the finished wall; state the shift X and Y");
+    return null;
+  }
+  if (wcsRotControl()) {
+    msg("canned cycle G76 (fine bore) under G68 control rotation - refused: the direction of the control's shift under G68 is not verified for this post; choose Bake into XY");
+    return null;
+  }
+  // G76 stops the spindle at its orientation position (B-64604EN-2/01,
+  // 5.1, fine boring cycle G76): only a machine file that states the
+  // oriented stop is believed, as on Centroid.
+  if (!(typeof machine !== "undefined" && machine && machine.spindleOrientation === true)) {
+    msg("canned cycle G76 (fine bore): the machine file does not state spindle.orientation: true - refused: G76 stops the spindle at its orientation position before the shift");
+    return null;
+  }
+  var dir = (typeof machine !== "undefined" && machine) ? machine.fineBoreShift : null;
+  if (dir !== "+X" && dir !== "-X" && dir !== "+Y" && dir !== "-Y") {
+    msg("canned cycle G76 (fine bore): the machine file does not state spindle.fine_bore_shift (+X, -X, +Y or -Y, the direction the control's parameter No. 5101 shifts G76) - refused: a program cannot state the direction of Q");
+    return null;
+  }
+  var sign = dir.charAt(0) === "-" ? -1 : 1;
+  var along = dir.charAt(1) === "X" ? p.ShiftX : p.ShiftY;
+  var across = dir.charAt(1) === "X" ? p.ShiftY : p.ShiftX;
+  if (Math.abs(across) > 1e-6 || !(sign * along > 1e-6)) {
+    msg("canned cycle G76 (fine bore) shifts X" + fn(p.ShiftX) + " Y" + fn(p.ShiftY) + " but this control shifts G76 along " + dir +
+      " (spindle.fine_bore_shift) - refused: a Q in another direction moves the tip toward the wall; set the operation's shift along " + dir);
+    return null;
+  }
+  var q = Math.abs(along);
+  if (Number(fn(q)) === 0) {
+    msg("canned cycle G76 (fine bore) shift rounds to zero in the output unit - refused: the stopped tip would drag up the finished wall");
+    return null;
+  }
+  return q;
+}
 function onCycle() {
   startPreamble();
   restorePlane();            // M11.2 A: a cycle drills along G17's Z
@@ -1401,12 +1457,16 @@ function onCycle() {
   // with no P word would leave the dwell to the control's modal P.
   else if (p.CycleType === "BACKBORE") g = ms > 0 ? "G89" : "G85";
   else if (p.CycleType === "REAM") g = "G85";   // #1445: feed in, feed out at F, no dwell
+  else if (p.CycleType === "FINEBORE") g = "G76"; // #2886: feed in, dwell, oriented stop, shift Q, rapid out
   else {
     // #1445: a cycle kind this post does not know is refused by name,
     // never posted as the G81 default (a rapid out it never asked for).
     msg("canned cycle " + p.CycleType + " is not known to this post - refused, not posted as another cycle");
     return;
   }
+  var fine = g === "G76";
+  var fineQ = fine ? fineBoreQ(p) : null;
+  if (fine && fineQ === null) return;
   // #1357: a canned cycle feeds at its own F word. Without one the
   // control drills at whatever feed was last modal (or alarms on a zero
   // feed), so a cycle the stream gives no positive feed is refused by name.
@@ -1435,6 +1495,14 @@ function onCycle() {
     msg("canned cycle " + g + " dwell is not supported by this post - a " + p.P + " s dwell is refused, not dropped; set the dwell to 0");
     return;
   }
+  // #2886: Q is one modal word for G73, G76 and G83 (B-64604EN-2/01, 5.1:
+  // Q is retained as modal data of the canned cycles). After a
+  // G76 the shift length stays in force, so a peck with no Q of its own
+  // would peck at it: refused by name, never posted.
+  if ((g === "G73" || g === "G83") && fineQLeft && !(has(p.Q) && p.Q > 0)) {
+    msg("canned cycle " + g + " has no peck depth Q after a G76 fine bore - refused: the control would peck at the fine bore's shift Q");
+    return;
+  }
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && optBool("rigidTapM29", false) && !(sRpm > 0)) {
     msg("rigid tap M29 needs the section's spindle speed - G84 is refused, not posted without M29 S");
@@ -1447,7 +1515,8 @@ function onCycle() {
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
   // #2360 (as #2350 for Haas): P is modal in the dwell cycles, so a
   // changed dwell reopens the cycle and each hole posts its own P.
-  if (g === "G82" || g === "G89") sig += "|" + ms;
+  if (g === "G82" || g === "G89" || fine) sig += "|" + ms;
+  if (fine) sig += "|" + fineQ;  // #2886: a changed shift reopens the group
   if (inCycle && sig === cycleSig) {
     block([wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
   } else {
@@ -1461,12 +1530,22 @@ function onCycle() {
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));
     }
-    if (ms > 0 && g !== "G73" && g !== "G84") words.push("P" + ms);
+    // #2886: Q is the length of the shift (an increment, positive); the
+    // control takes its direction from its parameter, never from here.
+    if (fine) words.push(w("Q", fineQ));
+    if (fine) fineQLeft = true;
+    else if (g === "G73" || g === "G83") fineQLeft = false;
+    // #2886: P is modal in the canned cycles, so G76 always states its
+    // dwell; P0 clears one an earlier G82 or G89 left.
+    if (fine) words.push("P" + ms);
+    else if (ms > 0 && g !== "G73" && g !== "G84") words.push("P" + ms);
     words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
     block(words);
     cycleSig = sig;
   }
   cycX = p.X; cycY = p.Y; cycR = p.R;
+  fineOpen = fine;
+  if (fine) { fineX = p.X + p.ShiftX; fineY = p.Y + p.ShiftY; }
   seatKnown = true;
   inCycle = true;
 }

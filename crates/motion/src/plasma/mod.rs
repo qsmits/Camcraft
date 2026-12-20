@@ -305,6 +305,7 @@ pub fn header(p: &PlasmaParams) -> PlasmaCut {
         torches: Vec::new(),
         marks: None,
         signals: Vec::new(),
+        dwells: Vec::new(),
     }
 }
 

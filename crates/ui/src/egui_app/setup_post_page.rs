@@ -21,8 +21,12 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
     let owns = setup_post_options::own(&state.world, Some(name)).is_some()
         || setup_post_options::script_own(&state.world, Some(name)).is_some();
     let mut pick = owns;
-    ui.radio_value(&mut pick, false, "Use the document's post options");
-    ui.radio_value(&mut pick, true, "This setup has its own post options");
+    super::setup_pages::own_choice(
+        ui,
+        (name, "post options"),
+        &mut pick,
+        ["Use the document's post options".to_owned(), "This setup has its own post options".to_owned()],
+    );
     if pick != owns {
         state.pending.push_back(CommandKind::SetupOwnPostOptions { setup: name.to_owned(), own: pick });
     }

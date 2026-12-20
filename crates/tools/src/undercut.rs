@@ -292,6 +292,7 @@ pub fn cutter(kind: ToolKind, d: f64, head_h: f64, neck_d: f64, neck_len: f64, a
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

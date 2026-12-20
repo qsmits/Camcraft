@@ -43,7 +43,6 @@ pub enum Kind {
     Fixture,
     Stock,
     Wcs,
-    Tool,
     Op,
     /// A setup node (#343): its radio, filled when it is the active setup.
     Setup(bool),

@@ -208,6 +208,7 @@ mod cut_index;
 mod engine;
 mod entry_advice;
 mod excess;
+mod facet_grid;
 mod fine_bore;
 mod finish;
 pub use finish::rotary_ball_leave;
@@ -275,17 +276,20 @@ mod slab;
 mod slab_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
 mod slice_index;
+#[cfg(test)]
+mod slice_refusal_tests;
 mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
 mod rotary_geom;
-mod seat;
+pub(crate) mod seat;
 mod shaped_rest;
 mod section;
 mod solid;
 mod solid_index;
 mod stack_span;
 mod stock_top;
+mod plunge_stock_top;
 mod stock_top_shell;
 mod sweep;
 // #5625: law (c3) over one plane's samples, merged after every plane.
@@ -303,6 +307,10 @@ mod turn_cells;
 mod turn_hidden;
 mod types;
 mod warning;
+pub(crate) mod wall_sliver;
+mod wall_sliver_run;
+#[cfg(test)]
+mod wall_sliver_tests;
 mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
@@ -346,6 +354,7 @@ pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse}
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;
+pub use plunge_stock_top::acquit_plunge_by_stock_top;
 pub use kerf_stock_top::acquit_kerf_by_stock_top;
 pub use laws::{
     bands_vs_fixtures, bands_vs_fixtures_held, rapids_vs_fixtures, rapids_vs_fixtures_held,

@@ -79,14 +79,12 @@ fn assert_same(got: &Workspace, want: &Snap) {
     }
 }
 
-/// An arrangement unlike the default: a second tab behind Properties,
-/// Machines in the bottom row (#5229: the engine's bottom row stands in for
-/// the old free split under the whole area), and Debug info floating at a
+/// An arrangement unlike the default: a second tab behind Properties and
+/// Debug info floating at a
 /// rect of its own (#3892: the old Tool library tab is dropped on load).
 fn arrange(dock: &mut Workspace) {
     dock.add_tab_beside(&Tab::Properties, Tab::AiChat);
     dock.activate(&Tab::Properties);
-    dock.place_bottom(Tab::Machines);
     if !dock.is_open(&Tab::DebugInfo) {
         let at = egui::Rect::from_min_size(egui::pos2(700.0, 120.0), egui::vec2(260.0, 220.0));
         dock.float(Tab::DebugInfo, Some(at));
@@ -335,6 +333,26 @@ fn a_saved_setup_with_the_old_tool_library_tab_still_loads() {
     assert!(!state.status.contains("panel setup"), "no refusal: {}", state.status);
 }
 
+/// #6570: the Machines tab is a window now. A setup of this build's form
+/// that still holds the tab loads without it, and the rest stays.
+#[test]
+fn a_saved_setup_with_the_retired_machines_tab_loads_without_it() {
+    let mut state = State::new();
+    state.load_panel_setups_from(store("retired-machines"));
+    let mut dock = Workspace::default_layout();
+    dock.add_tab_beside(&Tab::Properties, Tab::Machines);
+    assert!(dock.is_open(&Tab::Machines), "the tab is in the layout to save");
+    state.panel_setup_ask = Some(PanelSetupAsk::Save(String::from("Mach")));
+    dock.settle(&mut state);
+    assert_eq!(state.status, "panel setup 'Mach' saved");
+    let mut back = Workspace::default_layout();
+    state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Mach")));
+    back.settle(&mut state);
+    assert_eq!(state.status, "panel setup 'Mach' loaded");
+    assert!(!back.is_open(&Tab::Machines), "the retired tab is dropped on load");
+    assert!(back.is_open(&Tab::Properties) && back.is_open(&Tab::Browser), "the rest stays");
+}
+
 /// #5229: an older build's setup loads through the converter, and the
 /// saved file is never rewritten by the load: it stays as the older build
 /// wrote it (a read-only fallback for that build).
@@ -351,7 +369,9 @@ fn an_old_setup_loads_and_its_file_stays_as_it_was() {
     let mut state = State::new();
     state.load_panel_setups_from(path.clone());
     let started = Workspace::start(&mut state);
-    assert!(started.same_pane(&Tab::Properties, &Tab::Machines), "the old tab group: {}", state.status);
+    // #6570: the retired Machines tab is dropped; its old neighbours stay.
+    assert!(!started.is_open(&Tab::Machines), "the retired tab is dropped: {}", state.status);
+    assert!(started.same_pane(&Tab::Properties, &Tab::AiChat), "the old tab group: {}", state.status);
     let mut dock = Workspace::default_layout();
     state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Old")));
     dock.settle(&mut state);

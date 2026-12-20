@@ -96,6 +96,7 @@ mod contour_whole_fence;
 mod contour_whole_finish;
 mod contour_whole_gap;
 mod contour_whole_reach;
+mod contour_stock_start;
 mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
@@ -148,6 +149,7 @@ mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
+mod pocket_hsm_thin;
 mod pocket_strategy;
 mod pocket_troch;
 mod predrilled;
@@ -222,6 +224,7 @@ mod thread_starts_tests;
 mod thread_lead_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
+pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
 pub use bore::{bore, bore_started, BoreHole, BoreParams};
 pub use bore_helix::{
@@ -240,6 +243,7 @@ pub use circular::{circular, CircularParams};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
+pub use contour_stock_start::StockSolid;
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
@@ -359,6 +363,6 @@ pub(crate) use arc_cross::{crossing_free, moves_cross_prior, seg_crosses_prior};
 pub(crate) use arc_proof::{ProofTally, fit_proved};
 pub(crate) use arcs::push_segs;
 pub(crate) use microlift::link_at as microlift_link;
-pub(crate) use pocket_hsm::{adaptive_passes, choose_entry, in_air};
+pub(crate) use pocket_hsm::{adaptive_passes_with_feeds, choose_entry, in_air};
 pub use pocket_hsm::{RINGS_FALLBACK, rings_fallbacks};
 pub(crate) use waterscan::chord_crosses_path;

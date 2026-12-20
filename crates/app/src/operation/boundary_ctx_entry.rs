@@ -37,3 +37,8 @@ pub(in crate::operation) fn area_ctx_of(world: &World, op: &Operation) -> Option
     let part_solid = part_solid_of(world, setup, &op.src, &material);
     area_ctx(world, op, tool.diameter * 0.5, &material, part_solid)
 }
+
+// #5998: the salt in `op_stamp_salted` of the parent `boundary_ctx`.
+#[cfg(test)]
+#[path = "stamp_5998_tests.rs"]
+mod picked_shrink_5998_tests;

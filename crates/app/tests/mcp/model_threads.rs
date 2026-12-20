@@ -113,3 +113,6 @@ fn list_threads_is_read_only_and_an_unknown_model_is_refused_by_name() {
     let why = c.refused("list_threads", json!({ "model": camcraft_app::schema::STOCK_NAME }));
     assert!(why.contains("is not a model"), "{why}");
 }
+
+#[path = "hole_threads.rs"]
+mod hole_threads; // #6374 S4: detect_holes names the threads

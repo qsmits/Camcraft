@@ -170,3 +170,33 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# The eight calculation crates are built at opt-level 1 in dev and test
+# builds (#7764): their tests run about twice as fast. debug-assertions and
+# overflow-checks are NOT set here: they stay at the dev default (on), so an
+# integer overflow still panics. camcraft-app and camcraft-ui at opt-level 1
+# gave no gain and stay at opt-level 0. Cost: a rebuild after an edit in one
+# of these crates is about one minute longer.
+[profile.dev.package.camcraft-geometry]
+opt-level = 1
+
+[profile.dev.package.camcraft-motion]
+opt-level = 1
+
+[profile.dev.package.camcraft-sim]
+opt-level = 1
+
+[profile.dev.package.camcraft-pathkernel]
+opt-level = 1
+
+[profile.dev.package.camcraft-kernel]
+opt-level = 1
+
+[profile.dev.package.camcraft-tools]
+opt-level = 1
+
+[profile.dev.package.camcraft-gcode]
+opt-level = 1
+
+[profile.dev.package.camcraft-post]
+opt-level = 1

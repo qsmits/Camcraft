@@ -10,6 +10,7 @@ mod corner_relief;
 mod crossing_buckets;
 mod crossing_descent_depth;
 mod crossing_joint;
+mod crossing_open_centerline;
 mod crossing_retrace;
 mod crossing_tangent_rings;
 mod crossing_touch;

@@ -90,8 +90,11 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #7127: a tool loaded by hand steps above every other step (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
-    // #4095: the deep-hole pecking group steps above every other step (v103).
-    super::deep_peck_version::written(manual, super::deep_peck_version::holds(entities))
+    // #6137: a tool that states a maximum chip load steps above it (v103).
+    let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
+    let chip_load = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #4095: the deep-hole pecking group steps above every other step (v104).
+    super::deep_peck_version::written(chip_load, super::deep_peck_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

@@ -348,6 +348,9 @@ pub struct DeleteOperation {
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
+    /// #7729: undo brings the imported probe measurements back with the
+    /// operation (the `failure` precedent: the data leaves with it).
+    probe_results: Option<crate::operation::ProbeResults>,
 }
 
 impl DeleteOperation {
@@ -366,6 +369,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity),
         })
     }
 }
@@ -400,6 +404,9 @@ impl Command for DeleteOperation {
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());
+        }
+        if let Some(r) = &self.probe_results {
+            entity.entity_view(world).set(r.clone());
         }
     }
 }

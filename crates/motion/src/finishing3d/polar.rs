@@ -9,7 +9,8 @@ use super::params::{Finish3DParams, chord_budget, refinement_floor, scallop_step
 use super::support::{build_sups, plunge_support, plunge_support_grad};
 use super::march::{emit_runs, march_curve, march_curve_blind};
 use super::grid::SupSet;
-use super::raster::{placement_guard, rings_and_tail};
+use super::raster::rings_and_tail;
+use super::raster_guard::placement_guard;
 /// Radial finishing (M2.2d): `N = ceil(PI·R/s)` CHORDS through the
 /// shallow terrain's footprint center, each rotated `PI/N` from the
 /// last - so arc spacing at the rim meets the cos-law stepover, and

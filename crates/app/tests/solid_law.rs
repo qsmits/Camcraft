@@ -269,6 +269,7 @@ fn the_solid_law_on_the_users_part_is_silent_and_cheap() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour_on_part(&region, &m.facets, &p).expect("contour");
     let g = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 22.0, shank_radius: 5.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };

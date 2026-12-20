@@ -66,6 +66,18 @@ pub(super) fn crossings(path: &Toolpath, cx: &VerifyContext, chord_tol: f64) -> 
     if matches!(cx.mode, Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Rotary | Mode::Carve | Mode::Undercut) {
         return Vec::new();
     }
+    // #5811: an op whose source is open drawn centre-line chains runs the
+    // drawing's own centre-lines. Two runs may cross each other - a
+    // plus-shaped slot, a grid of oil grooves, a slot with a branch - and
+    // that crossing is the drawing's substance, not a path defect: the
+    // same reading the stand-downs above carry. The gouge and solid laws
+    // still judge the cut against the region and the mesh, and the stock
+    // check still reads the result against the part, so nothing unsafe
+    // passes unseen. The app sets this only where every source chain is
+    // an open drawn run; a closed profile keeps law (a) in force.
+    if cx.open_centerline {
+        return Vec::new();
+    }
     verify_crossed_pairs(path, chord_tol)
         .into_iter()
         .map(|moves| Warning::Crossing { moves })

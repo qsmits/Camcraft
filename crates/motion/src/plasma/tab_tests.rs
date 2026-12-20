@@ -150,7 +150,7 @@ fn a_manual_tab_and_a_hole_override_hold_their_contours() {
 
 #[test]
 fn the_path_rules_find_each_corner_once_on_a_tabbed_outline() {
-    let corner = CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true };
+    let corner = CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true, dwell: None };
     let rules = PathRules { corner: Some(corner), ..PathRules::default() };
     let plain = PlasmaParams { tabs: None, rules: rules.clone(), ..params(auto(4)) };
     let tabbed = PlasmaParams { rules, ..params(auto(4)) };

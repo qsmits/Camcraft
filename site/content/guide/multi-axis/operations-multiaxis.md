@@ -215,11 +215,13 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **884 shank-hit warnings**
-(the shank or holder intersects material), **9 rapid-in-stock warnings**
-(rapid moves enter remaining material), and **2 sweep-hit warnings**
-(the tool assembly intersects material during a pose change). The red paths
-show this unsafe state; this is not a verified swarf recipe.
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+(the shank or holder intersects material), **19 sweep-hit warnings**
+(the tool assembly intersects material during a pose change),
+**9 rapid-in-stock warnings** (rapid moves enter remaining material), and
+**6 rapid-in-part warnings** (the tool meets the part on a rapid move). The
+red paths show this unsafe state; this is not a verified swarf recipe. Post
+refuses the project and names these collisions. That refusal is correct.
 Before using this setup, rough away interfering stock and select a tool
 assembly with enough reach to clear the part. Correct the lead/lag or split
 and reorient the passes where the assembly cannot clear the flank. Set
@@ -327,6 +329,10 @@ allowance on the part, as on Rotary Flow (see
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
 work's ... mm radius - raise it".
+
+**Do not touch** on **Geometry > Boundary** protects model faces or edge
+chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
+passes stop at them).
 
 ## Rotary Offset
 
@@ -598,9 +604,21 @@ the twist of the picked guides, so the tool cuts along the flutes, not
 across them. Choose it when Rotary Parallel's straight passes cross the
 twist at a bad angle, or when the twist changes hand along the part.
 
-**Picks:** one or more edge chains on the Geometry tab: the guides.
+**Picks:** one or more edge chains on the Geometry tab: the guides. A
+guide is an edge that runs along the part, one way along the axis, in
+the direction that the passes go: a flute edge, a crease or a seam
+along the bar. Do not pick an end loop or a rim that goes round the
+part. Rotary Flow takes those as the sides of its band, but a guide
+cannot be one: it turns back along the axis, and Rotary Guided refuses
+it by name. The first line of the Geometry tab's Selection group says
+this, and its hover tip gives the full rule.
+
 Chains that share an end join into one guide, and the Geometry tab names
-them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
+them **Guide 1**, **Guide 2**, and so on: Ctrl+click (Cmd+click on
+macOS) adds the next piece of a seam. A face or a point is refused. A
+tangent seam of a STEP model (where a fillet meets a wall) can be
+picked only when the model has its B-rep face table. If the seam does
+not light up, import the model again.
 
 **The guides steer; they do not bound.** Unlike Rotary Flow, the guides
 do not mark the edges of the area. The passes cover the whole part all
@@ -614,12 +632,31 @@ part of the length, state an **Axial window**.
   side.
 - Where the twist changes hand, the passes follow it and the A axis
   reverses there; the notes say at which station.
-- A guide that turns back along the axis is refused by name: a pass
-  cannot follow it end to end.
+- A guide that turns back along the axis (an end loop, for example) is
+  refused by name: a pass cannot follow it end to end. A guide shorter
+  than one ball diameter along the axis (a square end rim spans nothing
+  along it) is refused too. Both refusals say what to pick instead.
 
 **Rotation axis.** As for Rotary Flow: the operation's own stated axis,
 else the machine's rotary axis through the work offset, else the axis
 fitted to the model. A **Lateral shift** needs a stated axis.
+
+**Do not touch.** On the Geometry tab, under **Boundary**, choose **Pick
+protected**, pick the faces or edge chains the tool must stay away from
+(a finished face, a datum face, the held end), choose **Done**, set
+**Clearance** and **Apply**. A pass that would bring the ball, the flutes
+or the shank nearer to a protected item than the clearance stops before
+it, lifts to the retract radius, and starts again after it. The notes
+name each protected item and how many stretches stopped at it. The link
+over the item is checked too: if the retract radius is so low that the
+lift, the move across or the plunge comes nearer than the clearance, the
+operation is refused with "raise the retract"; raise **Retract** (and
+**Clearance**) or lower the clearance. Every move is then checked against the protected items with the whole tool, holder
+included; a move that is still too near is refused by name and cannot
+post. The rotation axis and the guides still read the whole model. With a
+**Stock to leave**, the tool stays the clearance plus the stock to leave
+away from a protected item, as on the other kinds. Rotary Parallel works
+the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -641,8 +678,12 @@ to 0.
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
 them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
 ..."; "Rotary Guided:
-guide chain N turns back along the axis at point ... - pick a guide that
-advances one way along the axis"; "Rotary Guided: guide chains N and M
+guide chain N turns back along the axis at point ... - a pass cannot
+follow it end to end; pick an edge that runs along the part in the pass
+direction, not an end loop or rim"; "Rotary Guided: guide chain N spans
+... mm along the axis, less than one ball diameter ... - pick a longer
+guide: an edge that runs along the part in the pass direction, not an
+end loop or rim"; "Rotary Guided: guide chains N and M
 disagree at axial station ... - pick guides that follow one flute, or
 guides at different stations"; "Rotary Guided: the ball would cross the
 rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:

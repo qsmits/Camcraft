@@ -254,7 +254,7 @@ pub fn rotary_parallel_over(
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, picked, ax, p, c, RadialHeights::NONE)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (RadialHeights::NONE, None))
 }
 
 /// [`rotary_parallel_in`] with #2774's radial heights. In the laid-down
@@ -270,7 +270,7 @@ pub fn rotary_parallel_radial(
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, None, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, None, ax, p, c, (radial, None))
 }
 
 /// [`rotary_parallel_over`] about an axis the caller STATES and has
@@ -289,19 +289,19 @@ pub fn rotary_parallel_over_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    rotary_parallel_about(facets, stock, picked, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (radial, None))
 }
 
 /// The raster ladder about `ax`, the plain entry's own body.
 #[allow(clippy::too_many_arguments)]
-fn rotary_parallel_about(
+pub(super) fn rotary_parallel_about(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     picked: Option<&[Triangle]>,
     ax: Axis,
     p: &Finish3DParams,
     c: &AxisControl,
-    radial: RadialHeights,
+    (radial, avoid): (RadialHeights, Option<&crate::verify::AvoidSpec>),
 ) -> Result<Toolpath, GenError> {
     let flat = 1.0 - ax.dir.dot(UP) * ax.dir.dot(UP);
     if flat < LEAN_MIN * LEAN_MIN {
@@ -443,8 +443,8 @@ fn rotary_parallel_about(
     // guard's retry) each infeed ramps along the pass where the ramp is
     // proved clear of the part; off, every infeed stays a radial plunge.
     let ramp = p.entry_ramp.then_some(rotary_links::Ramp { deg: p.ramp_angle, facets: &local, tol: p.tolerance, span });
-    let base = rotary_links::radial_relink(&base, r, clear, hop, rho, p.feed, p.plunge_feed, ramp)
-        .map_err(|e| to_world(e, &f, &ax, c, r))?;
+    let relink = |b: &Toolpath| rotary_links::radial_relink(b, r, clear, hop, rho, p.feed, p.plunge_feed, ramp);
+    let base = super::rotary_avoid::laid(avoid, (r, &f), base, relink).map_err(|e| to_world(e, &f, &ax, c, r))?;
     let mut out = posed(&f, &base, &ax, c, r)?;
     // #2970: the raster's and the rings' notes (samples refused, rest
     // reported not cut) reach the path - never only the ramp's.

@@ -89,7 +89,7 @@ Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/
 
 ## For developers
 
-To build from source, you need Rust 1.90 or newer (edition 2024).
+To build from source, you need Rust 1.95 or newer (edition 2024).
 
 ```sh
 cargo build --release -p camcraft-ui        # the desktop app

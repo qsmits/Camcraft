@@ -195,6 +195,8 @@ mod f0_generation_progress;
 mod f0_golden_cl;
 #[path = "../grblhal_post.rs"]
 mod f0_grblhal_post;
+#[path = "../guide_multiaxis_refusal.rs"]
+mod f0_guide_multiaxis_refusal;
 #[path = "../haas_machines.rs"]
 mod f0_haas_machines;
 #[path = "../heights.rs"]

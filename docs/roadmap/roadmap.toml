@@ -34,7 +34,7 @@ issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745
 id = "pathkernel-2d-m2"
 name = "2D safety defects"
 goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
-issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853]
+issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853, 7840]
 
 [[area.milestone]]
 id = "pathkernel-2d-m3"
@@ -46,13 +46,13 @@ issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869]
 id = "pathkernel-2d-m4"
 name = "2D operations on the path kernel"
 goal = "First #5332 (side branch sync to main), then the K0 revision 3 design PR (boundary field, distance field, hairpin turns), then #4895 milestone a (helix, flat circle, morphing spiral, finish: controls 1 and 2), milestone b (edge-walking fronts, #7378: control 3) and milestone c (offset rings and zigzag rows), each in its own PR; then each 2D operation planned on the kernel behind the setting. The old-planner defects #7374 to #7376 close as fixed by the core; #7377 stays P1; #7382 is the v1/v2 planner switch."
-issues = [5332, 4895, 7378, 7382, 7377, 7374, 7375, 7376, 4023, 4880, 4743, 4883, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 3750, 3752, 3754, 3756, 4884, 4885, 4886, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898, 4946, 4947, 4948, 4949, 4950]
+issues = [5332, 4895, 7378, 7382, 7377, 7374, 7375, 7376, 4023, 4880, 4743, 4883, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 3750, 3752, 3754, 3756, 4884, 4885, 4886, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898, 4946, 4947, 4948, 4949, 4950, 7613]
 
 [[area.milestone]]
 id = "pathkernel-2d-m5"
 name = "2D quality and owed polish"
 goal = "Wrong-direction and wasteful paths fixed, owed review notes and tests closed."
-issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386]
+issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386, 7853, 7860, 7863]
 
 [[area.parked]]
 issues = [5, 47, 220, 1587, 2849, 3932, 3373, 3375, 3198, 4284]
@@ -90,13 +90,13 @@ exit_criteria = [
 id = "post-core-m1"
 name = "In review: post guards and Haas fixes"
 goal = "Merge the post and machine-limit fixes that wait on side branches."
-issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841]
+issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841, 7820]
 
 [[area.milestone]]
 id = "post-core-m2"
 name = "Post safety and read-back"
 goal = "Posted programs are checked against the toolpath and no shipped post writes an unsafe word."
-issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852]
+issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852, 7821]
 
 [[area.milestone]]
 id = "post-core-m3"
@@ -108,7 +108,7 @@ issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855]
 id = "post-core-m4"
 name = "Post quality and cleanup"
 goal = "Clean, stable output and the internal post cleanups."
-issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385]
+issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385, 7850, 7851, 7855, 7856]
 
 [[area.parked]]
 issues = [2070, 2071, 2072, 2073, 3372]
@@ -167,7 +167,7 @@ issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919
 id = "sim-verify-m4"
 name = "Clearer verdicts and speed"
 goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716]
+issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861]
 
 [[area.milestone]]
 id = "sim-verify-m5"
@@ -211,13 +211,13 @@ exit_criteria = [
 id = "workflow-ui-m1"
 name = "In review: workspace and guide pieces"
 goal = "Merge the revD pieces, measure tool, i18n parts and guide pages that wait on side branches."
-issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511]
+issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511, 7822]
 
 [[area.milestone]]
 id = "workflow-ui-m2"
 name = "Dead ends and unsafe UI"
 goal = "No UI path loses the post, the file or the command a user needs."
-issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002]
+issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002, 7859, 7862, 7864]
 
 [[area.milestone]]
 id = "workflow-ui-m3"
@@ -229,7 +229,7 @@ issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147
 id = "workflow-ui-m4"
 name = "revD workspace and theme"
 goal = "The redesigned workspace and theme tokens replace the old layout."
-issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209, 4485, 2039, 2067, 4479, 5574, 4566, 3025, 2500, 2501, 2507, 1998, 1323, 5548, 5860, 5861, 5862, 5867, 5933, 5889, 6387, 6365, 6367, 6369, 6370, 6371, 6372]
+issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209, 4485, 2039, 2067, 4479, 5574, 4566, 3025, 2500, 2501, 2507, 1998, 1323, 5548, 5860, 5861, 5862, 5867, 5933, 5889, 6387, 6365, 6367, 6369, 6370, 6371, 6372, 7814, 7815, 7817, 7841]
 
 [[area.milestone]]
 id = "workflow-ui-m5"
@@ -290,7 +290,7 @@ issues = [5617, 5678, 5442, 1950, 3902, 1892]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854]
 
 [[area.milestone]]
 id = "3d-milling-m5"
@@ -396,7 +396,7 @@ issues = [4578, 2160, 2163, 2161, 2166, 2398, 4579, 4725, 4987]
 id = "sheet-edm-m5"
 name = "Sheet quality and kernel recipes"
 goal = "Lead rules, job reports, wire healing and the sheet recipes on the kernel."
-issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914, 5858, 6384]
+issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914, 5858, 6384, 7811]
 
 [[area.parked]]
 issues = [2164, 2399, 2402, 2404, 2405, 2406, 2408, 2409, 2613, 2614, 2615, 2616, 2617, 4580, 4592, 4593, 4594, 5101, 5103, 2702, 3941]
@@ -431,19 +431,19 @@ issues = [5643, 5584, 1973, 5330, 5313]
 id = "multiaxis-m2"
 name = "Multi-axis safety"
 goal = "Kinematics, travel and read-back checks hold for rotary and 5-axis output."
-issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653]
+issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653, 7372]
 
 [[area.milestone]]
 id = "multiaxis-m3"
 name = "Multi-axis jobs a user cannot finish"
 goal = "Deburr, rotary and 3+2 jobs that are refused today generate and post."
-issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522]
+issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522, 7839]
 
 [[area.milestone]]
 id = "multiaxis-m4"
 name = "Multi-axis quality"
 goal = "Fewer air cuts, clearer notes, pinned tests."
-issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618]
+issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618, 6919, 7852, 7857]
 
 [[area.milestone]]
 id = "multiaxis-m5"
@@ -533,7 +533,7 @@ issues = [5409, 5772]
 id = "mcp-agents-m2"
 name = "MCP parity with shipped commands"
 goal = "Agents can do what the UI does."
-issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898]
+issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7842]
 
 [[area.milestone]]
 id = "mcp-agents-m3"
@@ -587,13 +587,13 @@ issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
 id = "release-process-m2"
 name = "Red gates and broken releases"
 goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084]
+issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765, 7749, 7812, 7813, 7823, 7824, 7825, 7866]
 
 [[area.milestone]]
 id = "release-process-m3"
 name = "Build and test speed"
 goal = "Shorter quick, batch and release gates."
-issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190, 925, 929, 5868]
+issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190, 925, 929, 5868, 7764]
 
 [[area.milestone]]
 id = "release-process-m4"

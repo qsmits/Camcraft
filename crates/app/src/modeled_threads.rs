@@ -79,6 +79,20 @@ impl ModeledThread {
             }
         }
     }
+    /// The state and the cause that every readout gives for this find. No
+    /// thread is replaceable when the facet ranges are void (other facets
+    /// landed since the scan), nor when the scan did not run to its end
+    /// (`incomplete` holds why): the state is then "not_replaceable".
+    /// `list_threads`, `detect_threads` and the hole tags of `detect_holes`
+    /// all call this, so they agree.
+    #[must_use]
+    pub fn state_cause(&self, ranges_valid: bool, incomplete: Option<&str>) -> (&'static str, String) {
+        let unscanned = incomplete.map(|why| format!("threads not checked: {why}"));
+        let stale = (!ranges_valid).then(|| "model changed since detection".to_owned());
+        let cause = self.found.not_replaceable.clone().or_else(|| unscanned.clone()).or_else(|| stale.clone()).unwrap_or_else(|| self.cause.clone());
+        let held = self.found.not_replaceable.is_some() || unscanned.is_some() || stale.is_some();
+        (if held { "not_replaceable" } else { self.state() }, cause)
+    }
 }
 
 fn label_of(fit: &Fit, f: &FoundThread) -> String {

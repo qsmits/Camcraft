@@ -20,6 +20,10 @@ use crate::egui_app::machines_window::{Page, card, library};
 mod hosts;
 #[path = "library_pins.rs"]
 mod pins;
+#[path = "marks.rs"]
+mod marks;
+#[path = "second_action.rs"]
+mod second_action;
 #[path = "library_start.rs"]
 mod start;
 
@@ -95,8 +99,8 @@ fn layout_window_machines_library() {
         };
         let pages = row(&[(Role::Tab, "This setup"), (Role::Tab, "Library")]);
         let head = row(&[
-            (Role::TextInput, library::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "Mine"),
-            (Role::Button, "In project"), (Role::ComboBox, library::USE_FOR), (Role::Button, "Refresh"),
+            (Role::TextInput, library::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "My machines"),
+            (Role::Button, "In project"), (Role::Button, "Favourites"), (Role::ComboBox, library::USE_FOR), (Role::Button, "Refresh"),
         ]);
         let heads = row(&["Name", "Axes", "Units", "Post", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
@@ -249,7 +253,7 @@ fn a_sorted_and_searched_list_acts_on_the_row_that_was_clicked() {
 fn a_hidden_selection_is_dropped_and_its_actions_shut() {
     let hide: [fn(&mut H); 3] = [
         |h| type_into(h, library::SEARCH, "lathe"),
-        |h| h.get_by_role_and_label(Role::Button, "Mine").click(),
+        |h| h.get_by_role_and_label(Role::Button, "My machines").click(),
         |h| {
             let at = h.get_by_role_and_label(Role::DisclosureTriangle, "Mill").rect().center();
             click_steps(h, at);

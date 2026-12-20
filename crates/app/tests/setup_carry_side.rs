@@ -213,3 +213,62 @@ fn a_contoured_part_carried_side_on_reads_an_incoming_box_that_holds_it() {
         );
     }
 }
+
+#[test]
+fn a_non_multiple_blank_carried_side_on_never_overhangs_its_declared_bounds() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-12.0, -8.0, 0.0), Point3::new(12.0, 8.0, 27.15))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.60, dy: 29.50, dz: 28.15 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    // Contour with EM-0400-2FL (dia 10.16 mm) leaves ~2.14 mm outer perimeter slivers along +-X (48.60)
+    // and full height -1.0..27.15 (28.15) while clearing a deep channel around the part.
+    let wall = OpParams::Contour {
+        floor_stock: 0.0,
+        tilt: None,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(40.0),
+        retract_z: Height::fixed(30.0),
+        top_z: Height::fixed(27.15),
+        bottom_z: Height::fixed(0.0),
+        stepdown: 10.0,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        side: Side::Auto,
+        lead: Lead::None,
+        tolerance: 0.01,
+        tab_count: 0,
+        tab_width: 0.0,
+        tab_height: 0.0,
+        entry: camcraft_app::machining3d::Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false, blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Wall", TOOL, SrcRef::Entity("part".into()), wall).expect("contour"));
+    h.execute(&world, GenerateOperation::new(&world, "Wall").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, side_on(&world));
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    let inc = setup_stock::incoming(&world, "Setup2").expect("carried body");
+    let sx = inc.max[0] - inc.min[0];
+    let sy = inc.max[1] - inc.min[1];
+    let sz = inc.max[2] - inc.min[2];
+    assert!((sx - 48.60).abs() <= 1e-6, "X span {sx} overhung 48.60: {inc:?}");
+    assert!((sy - 28.15).abs() <= 1e-6, "Y span {sy} overhung 28.15: {inc:?}");
+    assert!((sz - 29.50).abs() < 1e-6, "Z span {sz} expected 29.50: {inc:?}");
+    let max_vol = 48.60 * 29.50 * 28.15;
+    assert!(
+        inc.volume < max_vol * 0.90,
+        "contour channel must leave reduced slivers, got volume {} vs {max_vol}",
+        inc.volume
+    );
+}

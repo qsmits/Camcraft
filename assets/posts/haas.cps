@@ -93,6 +93,10 @@ declaredOptions = {
     ],
     default: "refuse",
   },
+  // A machinist's rules for a trunnion mill: a tool change is made cold, with Z at the top, the table parked and A and B
+  // left where they are; every operation can be started on its own, from its N.
+  coldStart: { type: "boolean", title: "Every operation a cold start", group: "Behavior", description: "Each operation starts at its own N block and states all it needs, so the program can be started at any operation: the safe start, M5 and M9, its tool called again (T.. M6; a Haas skips a change to the tool already in the spindle when Setting 49 is on), G43 H, on an A B trunnion the table turned at the top of Z (brakes released and clamped with rotaryBrake), then the spindle and the coolant, then the approach", default: false },
+  toolChangeXY: { type: "string", title: "Tool change X Y (machine)", group: "Behavior", description: "The machine X and Y (G53, program units) the table goes to for a tool change, after Z goes to the top: written before every T.. M6, and A and B do not move. Empty: X and Y stay where the last operation left them", default: "" },
   // A touch probe's control: the skip Z it reports, the codes that arm it and
   // the macro variables free for its trips. Each is the machine's own; the
   // defaults are the behaviour this post always had.
@@ -294,7 +298,7 @@ function block(words) {  // join the non-empty words onto one line
     var prefix = "";
     if (!commentOnly) {
       var mode = optStr("showSequenceNumbers", "off");
-      if (mode === "every-block" || ((mode === "tool-change" || mode === "op-start") && seqNextForce)) {
+      if (mode === "every-block" || ((mode === "tool-change" || mode === "op-start" || optBool("coldStart", false)) && seqNextForce)) {
         prefix = nextSeq() + " ";
         seqNextForce = false;
       }
@@ -1468,6 +1472,7 @@ function offsetWord(value) {
 
 function onParameter(name, value) {
   if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1028
+  if (name === "SectionMode") secMode = String(value || "");
   if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1633
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
@@ -1535,10 +1540,52 @@ function smoothOff() {
   smoothMode = "";
 }
 
+// The toolChangeXY option: before a T.. M6, Z to the machine's safe Z, then the table to the stated machine X Y (G53).
+// A and B stay where they are; the next section turns the table after the change, at the top.
+// toolChangeAt: the stated X Y, in program units as the option's description says, or null when the option is empty.
+function toolChangeAt() {
+  var at = optStr("toolChangeXY", "").trim();
+  if (at === "") return null;
+  var xy = tNums(at, 2);
+  if (!xy) throw new Error("toolChangeXY \"" + at + "\" must be the machine X and Y of a tool change: two numbers");
+  if (typeof machine === "undefined" || !has(machine.safeRetractZ)) throw new Error("toolChangeXY - " + mName() + " states no safe Z retract; the tool goes to the top of Z before the table moves for a tool change; state the Z axis's safe_retract in the machine file");
+  return xy;
+}
+// A length word for a number stated in program units: written as stated, never through fu(), which reads millimetres.
+function fpu(v) { return pt(trimNum(Number(v).toFixed(inch ? 4 : 3))); }
+function toolChangePlace() {
+  var xy = toolChangeAt();
+  if (!xy) return;
+  block(["G53", "G0", w("Z", machine.safeRetractZ)]);
+  block(["G53", "G0", "X" + fpu(xy[0]), "Y" + fpu(xy[1])]);
+}
+// #4372 (the #4341 law): the safe-start block cancels the length offset (G49) and T M6 follows. A Fanuc-family control
+// can move Z on a G49 block with no axis word, so a later section first lifts Z by the safeRetract method, unless a Go
+// home or a setup change already did. That lift serves a tool change that parks the table (toolChangeXY) too.
+// coldStart lifts at every operation, the first too, to the machine's safe Z, and also when Z is already up: a run
+// started at this operation's N has not made the lift of the Go home or the setup change before it. The lift takes the N.
+// G90 is on the block: G53 is a word of absolute mode, and a run started at this N has not read the safe start yet.
+function liftBeforeG49(cold) {
+  if (!cold && secStarted > 0 && !zUp) retractHome(false);
+  zUp = false;
+  if (!cold) return;
+  if (typeof machine === "undefined" || !has(machine.safeRetractZ)) throw new Error("coldStart - " + mName() + " states no safe Z retract; every operation lifts Z to it before its safe start cancels the tool length offset; state the Z axis's safe_retract in the machine file");
+  block(["G90", "G53", "G0", w("Z", machine.safeRetractZ)]);
+}
+// coldStart on an A B trunnion: the index the section's first motion would write (G53 Z to the safe Z, the brakes, A B),
+// written before the spindle and the coolant start; that motion then finds it done. A solved simultaneous section turns at
+// its own first block, and a 4th axis at its first motion, which states its A.
+var secMode = "";         // the section's PARAM SectionMode
+function coldTurn() {
+  if (!trunnion() || secMode === "simultaneous 5-axis") return;
+  trunFor({}, "the operation's start");
+}
+
 function startPreamble() {
   if (sectionOpen || feedRefused) return;
   sectionOpen = true;
-  if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
+  var cold = optBool("coldStart", false);
+  if (!cold && optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;  // cold: after the probe off, below
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
@@ -1555,22 +1602,20 @@ function startPreamble() {
   // A probe left on at the last section's end (probeArmedMoves, probeLinkSections) stays on into a touch-probe
   // operation that changes no tool - under probeLinkSections alone only while the run goes on (linkJudge) - and
   // goes off before anything else, a tool change above all.
-  var cont = probeStop && kindProbe && (!toolWait || optInt("toolInSpindle", 0) > 0);
+  // coldStart: a run may start at this operation's N after a reset, with the probe off, so no probe stays on into it.
+  var cont = !cold && probeStop && kindProbe && (!toolWait || optInt("toolInSpindle", 0) > 0);
   var op = probeStop && kindProbe ? tNo + " " + wcsWord + " " + wcsFlip + " " + (wcsRotControl() ? wcsYaw : "") : "";
   linkFrom = planEnd;
   linkWait = cont && linkOn() && planEnd !== null && op === planOp;
   linkSkip = false;
   planOp = op;
   if (!cont || (armedForm() === "off" && !linkWait)) probeDisarm();
+  // coldStart: the operation's N goes on its first block after the last operation's tail (the probe off above).
+  if (cold) seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
-  // #4372 (the #4341 law): the safe-start block below cancels the length
-  // offset (G49) and T M6 follows. A Fanuc-family control can move Z on a
-  // G49 block with no axis word, so a later section first lifts Z by the
-  // safeRetract method, unless a Go home or a setup change already did.
-  if (secStarted > 0 && !zUp) retractHome(false);
-  zUp = false;
+  liftBeforeG49(cold);       // #4372, coldStart: Z is up before the safe start's G49
   // #1977: G94 (feed per minute) joins the safe-start block: a G93 or
   // G95 that an earlier program left modal never reads this program's F
   // words (Haas Mill NGC Operator's Manual 2025, G94 p. 386).
@@ -1578,6 +1623,16 @@ function startPreamble() {
   block(["G17", "G90", "G94"].concat(wcsIndex > 6 ? [] : [wcsWord], ["G40", "G49", "G80"]));
   if (wcsIndex > 6) block([wcsWord]);
   planeG = 17;              // the preamble states the plane
+  if (cold) {
+    // coldStart: the run may start here, after a reset, with anything in the spindle and the table anywhere.
+    if (air) throw new Error("coldStart calls every operation's tool, and an air test runs with nothing in the spindle - use one or the other");
+    if (optInt("toolInSpindle", 0) > 0) throw new Error("coldStart calls every operation's tool, and toolInSpindle runs the one tool put in by hand - use one or the other");
+    if (linkOn()) throw new Error("coldStart starts every operation from the top of Z, and probeLinkSections runs probe operations on with no lift - use one or the other");
+    block(["M5"]);
+    block(["M9"]);
+    if (tNo > 0) toolWait = true;          // called again: Setting 49 skips the change when that tool is in the spindle
+    if (sRpm > 0) spindleWait = true;      // and its speed stated again
+  }
   if (toolWait) {
     if (secStarted > 0 && optBool("optionalStop", false)) block(["M1"]);
     toolNote();
@@ -1588,11 +1643,15 @@ function startPreamble() {
       // program checks it is there instead of calling it.
       if (tNo !== loaded) throw new Error("toolInSpindle: T" + loaded + " is in the spindle by hand, the stream calls T" + tNo + " - a program run that way uses that one tool");
       block(["IF[#3026NE" + ni(tNo) + "]THEN#3000=101(T" + ni(tNo) + " NOT IN THE SPINDLE)"]);
-    } else block(["T" + ni(tNo), "M6"]);
+    } else {
+      toolChangePlace();
+      block(["T" + ni(tNo), "M6"]);
+    }
     block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
   }
+  if (cold) coldTurn();      // the table turns before the spindle and the coolant start
   secStarted += 1;
   // #995: a touch probe section starts no coolant, whatever its ask -
   // fluid on the stylus and the measured faces spoils the reading.
@@ -1681,7 +1740,7 @@ function endPreamble() {
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { if (armedForm() === "off" && !linkOn()) probeDisarm(); endPreamble(); hopZ = null; clearZ = null; tTurn = null; tShift = null; }  // #1028, #1633: the next section states its own planes
+function onSectionEnd() { if (armedForm() === "off" && !linkOn()) probeDisarm(); endPreamble(); hopZ = null; clearZ = null; tTurn = null; tShift = null; secMode = ""; }  // #1028, #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain is the

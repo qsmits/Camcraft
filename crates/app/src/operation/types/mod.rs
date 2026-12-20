@@ -61,7 +61,7 @@ pub use crate::machining2d::{
 };
 pub use avoid::{
     DoNotTouch, describe_sel, do_not_touch_applies, do_not_touch_overlap_issue,
-    do_not_touch_unsupported,
+    do_not_touch_unsupported, judged_after_kernel, posed_links,
 };
 /// The coolant choice is the stream's own type (#112): one enum from the
 /// op field to the post's `PARAM Coolant`, no mapping to drift.

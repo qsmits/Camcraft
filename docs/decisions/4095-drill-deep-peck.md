@@ -28,7 +28,7 @@ rapids down to the advance stop above the depth already cut.
   persisted warning kind would touch every consumer of the warning list for one advisory.
   The rapid back into the hole needs no new verify rule: the existing law already clears a rapid that ends above
   the depth the earlier plunge cut at that XY, and convicts one that ends below it.
-- File: version step 103, written only when a Drill operation turns the group on (or a plain cache holds a
+- File: version step 104, written only when a Drill operation turns the group on (or a plain cache holds a
   cycle that carries it). An older build refuses such a file as newer. The number moves at merge time if it is
   taken.
 - The group edits through the usual operation command, so it is undoable and works through MCP `edit_operation`

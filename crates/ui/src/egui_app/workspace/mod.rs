@@ -203,7 +203,6 @@ impl Workspace {
         PanelsOpen {
             browser: self.is_open(&Tab::Browser),
             properties: self.is_open(&Tab::Properties),
-            machines: self.is_open(&Tab::Machines),
             ai_chat: self.is_open(&Tab::AiChat),
             operation_graph: self.is_open(&Tab::OperationGraph),
         }

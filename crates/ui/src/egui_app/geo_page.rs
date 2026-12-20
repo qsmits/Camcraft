@@ -55,6 +55,9 @@ pub(super) fn pick_block(ui: &mut Ui, state: &mut State, target: &str, live_setu
 }
 
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {
+    // #7308: a kind whose picks are not what they look like says first
+    // what to pick (Rotary Guided: edges along the part, not end loops).
+    super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());

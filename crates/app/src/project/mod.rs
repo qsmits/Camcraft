@@ -121,7 +121,9 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
-// #4095: the deep-hole pecking group and its step (v103).
+mod max_chip_load_version;
+pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+// #4095: the deep-hole pecking group and its step (v104).
 mod deep_peck_dto;
 pub use deep_peck_dto::DeepPeckDto;
 mod deep_peck_version;
@@ -254,6 +256,7 @@ pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
+mod refuse_before_land;
 mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
@@ -297,6 +300,8 @@ mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
 pub use failure_dto::FailureDto;
+mod probe_results_dto;
+pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;
 pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;

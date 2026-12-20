@@ -38,7 +38,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_stock", description: "Set the active setup's stock: a box, a cylinder, or a copy of a model, through the undoable SetStock. Optional axis (z, x or y) or angles_deg {yaw, pitch, roll} turns it; the simulation refuses a stock tilted off the axes, by name. A box or cylinder stays where the setup's stock already sits (for example after fit_stock; the origin when there is none or it is a copy of a model) unless origin [x, y, z] places it; fit_stock already sizes and places the stock, so it needs no set_stock after it.", schema: s_stock, run: super::stock_tools::set_stock },
     Tool { name: "add_operation", description: "Add an operation of a kind (see list_operation_types) with a tool, on the stock, a model or a placed DXF profile (2D milling, plasma, waterjet, laser and wire EDM kinds only; a kind that needs a solid model refuses a profile by name), seeded with the kind's defaults and an optional params patch. Not generated until generate runs.", schema: s_add_op, run: edit::add_operation },
     Tool { name: "edit_operation", description: "Patch an operation's parameters: the given fields replace the current ones (JSON merge patch over the kind's fields; null clears an optional field). One undo step.", schema: s_edit_op, run: edit::edit_operation },
-    Tool { name: "detect_holes", description: "With name: fill a Drill, Bore or Thread operation's hole list from its source model's holes (optional min_diameter, max_diameter, hole_type filter); a Thread operation whose params say external: true gets the model's upright round bosses instead. A Bore operation leaves out holes wider than its tool's ring clears without a core (3 x tool diameter + 2 x stock to leave) and names each in `skipped`. A Bore operation takes a counterbore ring that opens at a hole's mouth as its own blind hole and names each in `counterbores`; a stepped hole whose ring does not open at its mouth is left out and named in `skipped`. A Drill operation on a mill stores no radial hole (a mill has no turret) and names each in `skipped`. A Drill operation keeps a hole wider than its Drill-kind drill (a pilot is valid) and names each in `undersize`; its toolpath then carries a `drill_undersize` warning per such hole that does not hold the post. With model: group axial holes by diameter and hole type (through, blind, counterbored, tapped), and with create add one Drill, Tap or Thread operation per group. One undo step.", schema: super::hole_groups::s_detect_holes, run: super::hole_groups::detect_holes },
+    Tool { name: "detect_holes", description: "With name: fill a Drill, Bore or Thread operation's hole list from its source model's holes (optional min_diameter, max_diameter, hole_type filter); a Thread operation whose params say external: true gets the model's upright round bosses instead. A Bore operation leaves out holes wider than its tool's ring clears without a core (3 x tool diameter + 2 x stock to leave) and names each in `skipped`. A Bore operation takes a counterbore ring that opens at a hole's mouth as its own blind hole and names each in `counterbores`; a stepped hole whose ring does not open at its mouth is left out and named in `skipped`. A Drill operation on a mill stores no radial hole (a mill has no turret) and names each in `skipped`. A Drill operation keeps a hole wider than its Drill-kind drill (a pilot is valid) and names each in `undersize`; its toolpath then carries a `drill_undersize` warning per such hole that does not hold the post. With model: group axial holes by diameter and hole type (through, blind, counterbored, tapped), and with create add one Drill, Tap or Thread operation per group. One undo step. With model, the answer also names the modeled threads that the STEP import found. A hole on a thread axis has `modeled_thread` (with more than one thread, `modeled_threads`): label, state and cause. `threads` lists every thread with the holes that hold it. It only names: no hole leaves its group and nothing is replaced. `threads_checked` is complete, not_checked or not_applicable, and `threads_reason` says why when it is not complete. A model that is not checked is never no threads. When other facets landed since the scan, the zones may be wrong: `threads_checked` is then not_checked, with the reason, and no hole is named.", schema: super::hole_groups::s_detect_holes, run: super::hole_groups::detect_holes },
     Tool { name: "detect_pockets", description: "A model's recognised pockets and slots (closed or open pockets, straight slots with open, round or square ends): boundary, floor and top Z, depth, tightest inside corner, slot width and open sides. With create, adds the operation that machines one of them (a Pocket over its floor, or a Slot along its centreline). One undo step.", schema: pockets::s_detect_pockets, run: pockets::detect_pockets },
     Tool { name: "delete_operation", description: "Delete an operation and its cached toolpath.", schema: s_name, run: edit::delete_operation },
     Tool { name: "set_tool", description: "Assign a document tool to an operation (the tool must suit the operation's kind).", schema: s_set_tool, run: edit::set_tool },
@@ -47,11 +47,11 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_geometry", description: "Set picks by list_features ids, with per-chain overrides; open Left/Right looks from drawn_start to drawn_end, flipped by Reverse. Undo restores the previous source.", schema: pick::s_set_geometry, run: pick::set_operation_geometry },
     Tool { name: "set_operation_area", description: "Replace an operation's area controls (containment, offset, outer_offset, corner, extension, extra include/exclude boundaries, open boundary). One undo step.", schema: area::s_set_area, run: area::set_operation_area },
     Tool { name: "get_operation_do_not_touch", description: "Read an operation's 'Do not touch' protected faces/edges and standoff clearance (mm).", schema: pick::s_op, run: do_not_touch::get_operation_do_not_touch },
-    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot and 2D Chamfer paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
+    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
-    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated.", schema: s_opt_name, run: generate },
-    Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation of the program fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\"; their status is \"unsafe\" or \"needs_review\", never \"ok\"). A suppressed operation is not in the program: its status and warnings hold nothing, its row says \"suppressed\": true and it is listed under \"not_in_program\"; verify of a suppressed operation by name answers \"ok\": false.", schema: s_opt_name, run: job::verify },
+    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated. A row whose operation drills, bores or threads a hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: s_opt_name, run: generate },
+    Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation of the program fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\"; their status is \"unsafe\" or \"needs_review\", never \"ok\"). A suppressed operation is not in the program: its status and warnings hold nothing, its row says \"suppressed\": true and it is listed under \"not_in_program\"; verify of a suppressed operation by name answers \"ok\": false. A row whose operation drills, bores or threads a hole that holds a modeled thread has `modeled_thread_notes`: the hole, the thread and a note. It changes no status, finding or blocking flag. A model with threads not checked says so in the same field. Only the axial holes of an operation are matched: a radial hole of a Drill operation gets no note, and no note there does not mean that it holds no thread.", schema: s_opt_name, run: job::verify },
     Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons and one clause on the target: nothing was written, and a file already at the path is unchanged. between_setups chooses what the program does at a setup change (pause by default). The answer carries program_time, as get_job gives it.", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume, the bounds of the stock and the rest, and `off_part`: the material where the model has no surface (outside the footprint or in a through opening), above the model's lowest point, with its volume and place; `clean` is false while it stands (`surface_clean` is the model-surface verdict alone). Generate first.", schema: render::schema, run: render::render_stock },
 ];
@@ -59,7 +59,8 @@ const TOOLS: &[Tool] = &[
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
 pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
-    TOOLS
+    // Three groups: one flat chain is deeper than the compiler's query limit (#7866).
+    let first = TOOLS
         .iter()
         .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::document_tools::TOOLS)
@@ -73,14 +74,16 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::coolant_tools::TOOLS)
         .chain(super::wcs_tools::TOOLS).chain(super::wcs_flip_tools::TOOLS)
         .chain(super::thread_tools::TOOLS)
+        .chain(super::detect_threads::TOOLS)
         .chain(super::model_tools::TOOLS)
         .chain(super::model_group_tools::all())
         .chain(super::model_align_tools::TOOLS)
         .chain(super::tilt_face_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
-        .chain(super::vise_tools::TOOLS)
-        .chain(super::accessory_tools::TOOLS)
+        .chain(super::vise_tools::TOOLS);
+    let second = super::accessory_tools::TOOLS
+        .iter()
         .chain(super::cutter_tools::TOOLS)
         .chain(super::indexable_mill_tools::TOOLS)
         .chain(super::cutting_tools::TOOLS)
@@ -105,13 +108,15 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
-        .chain(super::hole_pick_tools::TOOLS)
-        .chain(super::sinker_tools::TOOLS)
+        .chain(super::hole_pick_tools::TOOLS);
+    let third = super::sinker_tools::TOOLS
+        .iter()
         .chain(super::machine_tools::TOOLS)
         .chain(super::tool_number_tools::TOOLS)
         .chain(super::tool_duplicate::TOOLS)
         .chain(super::tool_rename::TOOLS)
         .chain(super::agie_inspection::TOOLS)
+        .chain(super::probe_import_tools::TOOLS)
         .chain(super::post_tools::all())
         .chain(super::sketch_tools::TOOLS)
         .chain(super::sketch_recipe_tools::TOOLS)
@@ -120,7 +125,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS)
+        .chain(super::tips::TOOLS);
+    first.chain(second).chain(third)
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
@@ -214,7 +220,9 @@ fn import_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
 
 fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let args = opt_str(a, "name")?.map(|n| vec![json!(n)]).unwrap_or_default();
-    let ops = api::v_generate(env, args)?;
+    let mut ops = api::v_generate(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    super::op_thread_notes::annotate(env, &mut ops);
     Ok(json!({ "generated": ops }))
 }
 
@@ -267,7 +275,7 @@ fn s_add_tool() -> Value {
         json!({
             "name": { "type": "string", "description": "Tool name in the document; defaults to the catalog name." },
             "catalog": { "type": "string", "description": "A list_tool_catalog name to copy." },
-            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it." },
+            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it. Optional max_chip_load (mm per tooth, finite and over 0, else the add refuses by name): the tool maker's stated maximum chip load; the tool library's held feed edits refuse a chip load over it." },
             "holder": { "type": "string", "description": "A built-in library holder for it (\"BT30 ER20\", or a taper's Weldon or shrink-fit pick \"BT40 Weldon\", \"BT40 Shrink\": the bore for the tool's shank), or \"none\" for no holder body. Omitted: the active setup's machine's default holder (tooling.default_holder), when it states one and the holder takes the tool. The reply names the holder it landed with (holder, holder_from) or why the default was left off (note). A speed outside the mounted machine's spindle range comes back as warning: the machine check will hold the post until edit_tool or apply_cutting_data sets a speed in range." }
         }),
         &[],
@@ -282,7 +290,7 @@ fn s_edit_tool() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "The document tool's name (get_job's tools[].name)." },
-            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, ...). Number, body and cutter are not editable here." }
+            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, max_chip_load (null clears it), ...). Number, body and cutter are not editable here." }
         }),
         &["name", "patch"],
     )

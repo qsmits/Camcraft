@@ -169,6 +169,7 @@ pub(crate) fn base_tool(kind: ToolKind, diameter_mm: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

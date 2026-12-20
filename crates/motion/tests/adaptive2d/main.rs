@@ -25,6 +25,7 @@ mod fallback_feed;
 mod helix_entry_lap;
 mod optimal_load;
 mod radial_step;
+mod shape_mask_inclined;
 mod shape_masks;
 mod slot_round_ends;
 mod slot_start_exit;

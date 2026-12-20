@@ -59,7 +59,7 @@ use crate::machining2d::GenError;
 
 use super::crease::{add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale, Seg};
 use super::params::{above_ceiling, below_floor, scallop_stepover, validate, Finish3DParams};
-use super::raster::placement_guard;
+use super::raster_guard::placement_guard;
 use super::rings::leg_clears;
 use super::grid::SupSet;
 use super::link::LinkLaw;

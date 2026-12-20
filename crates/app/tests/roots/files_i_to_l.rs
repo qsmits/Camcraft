@@ -117,5 +117,7 @@ mod f0_lead_approach;
 mod f0_level_links;
 #[path = "../linuxcnc_post.rs"]
 mod f0_linuxcnc_post;
+#[path = "../load_keeps_world.rs"]
+mod f0_load_keeps_world;
 #[path = "../logging.rs"]
 mod f0_logging;

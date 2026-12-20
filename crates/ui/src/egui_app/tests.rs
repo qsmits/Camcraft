@@ -201,6 +201,8 @@ mod setup_row_names;
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
 mod tool_library_editor;
+// #7697: the tool editor's Delete of a document tool, after a named confirm.
+mod tool_library_delete_tool;
 // #4334: the frame (header and footer) of the tool library window.
 mod tool_library_frame;
 // #4370: the tool editor's Name field and RenameTool.
@@ -384,6 +386,9 @@ mod browser_delete;
 mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
+// #7697: a fifteen-tool project builds no Browser row per tool; the tool
+// library window is the tools' one door (open, edit, delete).
+mod browser_tool_rows;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -1714,6 +1719,28 @@ fn click_viewport(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
     button_at(h, egui::PointerButton::Primary, p, true);
     button_at(h, egui::PointerButton::Primary, p, false);
     h.run_steps(2);
+}
+
+/// A click the command law refuses (#7644): the refusal's feedback line
+/// keeps repainting past the harness's settle cap, so the gesture settles
+/// on fixed frames instead of `run`'s settle. The command lands refused;
+/// the status names it.
+fn click_refused(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
+    set_pos(h, p);
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(8);
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(8);
 }
 
 /// Press a bar button as a user does: a click on the pill's button, or, for
@@ -5175,10 +5202,13 @@ fn rename_button_edits_the_browser_label_through_the_command() {
 }
 
 /// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex), and a click queues the face/
-/// edge pick's own SetOperationGeometry with that corner for the open op.
+/// lights it (the hover carries the vertex). #7644: a click on the
+/// region kind's page no longer stores the corner: a point bounds no
+/// region, so the command refuses it by name and the source stands.
+/// Stage 2 runs the chip's Set origin on a Deburr - the kind #7644 keeps
+/// a vertex for - which stores the corner and places the WCS there.
 #[test]
-fn vertex_mode_hover_and_click_pick_a_corner() {
+fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     let mut harness = shell_harness();
     harness.run();
     harness.get_by_label("Vertices").click();
@@ -5217,16 +5247,25 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
         panic!("Vertex mode hovers a vertex, got {:?}", hovered.feature);
     };
 
-    click_viewport(&mut harness, p);
-    let st = &harness.state().state;
-    assert_eq!(st.status, "geometry selection updated for Contour1");
-    let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
-    let items = match model::operation_of(&st.world, &op).map(|o| o.src) {
-        Some(SrcRef::Selection(items)) => items,
-        other => panic!("Contour1's source became {other:?}"),
+    let src_before = {
+        let st = &harness.state().state;
+        let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
+        model::operation_of(&st.world, &op).map(|o| o.src)
     };
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].feature, FeatureSel::Vertex(hid), "the click picks what the hover lit");
+    click_refused(&mut harness, p);
+    let st = &harness.state().state;
+    // #7644: Contour1 is a region kind and a point bounds no region:
+    // the command refuses the corner by name, and the source stands.
+    assert!(
+        st.status.starts_with("geometry selection not updated") && st.status.contains("is a point"),
+        "the region kind refuses the corner: {}",
+        st.status
+    );
+    let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
+    let src = model::operation_of(&st.world, &op).map(|o| o.src);
+    assert_eq!(src, src_before, "the refused click leaves Contour1's source");
+    // The hover still carries the corner: the vertex it lit resolves to
+    // the aimed corner of the block.
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
     let f = model::features_of(&st.world, &block).expect("features");
     let vi = camcraft_app::geometry::feature::resolve_vertex(&f, hid).expect("resolves");
@@ -5235,10 +5274,40 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
     let at = [v[0] + loc.pos.x, v[1] + loc.pos.y, v[2] + loc.pos.z];
     assert!(
         (at[0] - corner[0]).abs() + (at[1] - corner[1]).abs() + (at[2] - corner[2]).abs() < 1e-6,
-        "picked {at:?}, aimed at {corner:?}"
+        "hover lit {at:?}, aimed at {corner:?}"
     );
 
-    // Stage 2 hook: the chip's Origin button places the WCS there.
+    // Stage 2 hook: the chip's Origin button places the WCS there, on an
+    // operation that takes a point: #7644 keeps a vertex for Deburr, so
+    // the accepted click stores the corner and its chip offers the origin.
+    rack(&mut harness.state_mut().state, &["CM-0600-90"]);
+    harness.state_mut().state.pending.push_back(CommandKind::CreateOperation {
+        name: "Deburr1".into(),
+        tool: "CM-0600-90".into(),
+        src: SrcRef::Stock,
+        params: OpParams::Deburr {
+            width: 1.0 * std::f64::consts::SQRT_2, // #1890: the chord of a 1.0 mm setback
+            clearance_z: Height::fixed(35.0),
+            top_z: Height::fixed(29.5),
+            bottom_z: Height::fixed(28.5),
+            feed: 500.0,
+            plunge_feed: 100.0,
+            exclude_edges: Vec::new(),
+            min_edge_angle_deg: 0.0,
+            exclude_holes: false,
+            hole_min_diameter: 0.0,
+            hole_max_diameter: 0.0,
+            unreachable: camcraft_app::finishing3d::UnreachableEdges::SkipWithNote,
+            sizing: camcraft_app::finishing3d::DeburrBreak::default(),
+            picks: Default::default(),
+        },
+    });
+    harness.run_steps(2);
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Deburr1".into()));
+    harness.run_steps(2);
+    click_viewport(&mut harness, p);
+    let st = &harness.state().state;
+    assert_eq!(st.status, "geometry selection updated for Deburr1");
     harness.get_by_label("Set origin").click();
     harness.run_steps(2);
     let st = &harness.state().state;

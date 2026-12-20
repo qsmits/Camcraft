@@ -29,7 +29,7 @@ use crate::finishing3d::seg_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::rotary_flow_guard_sweep::{arc_dev, axis_drift, center, pose_at, what};
+use super::rotary_flow_guard_sweep::{Demand, arc_dev, axis_drift, center, pose_at, refusal};
 use super::rotary_flow_pass::TOUCH;
 
 /// The pose a move without one stands under (`retip::tip_of`'s own
@@ -76,6 +76,8 @@ pub(super) fn seg_clearance(
 /// pass but the bulge meets is read, never skipped). The first move
 /// that cannot be proved refuses the program by name, at its own spot
 /// - never posted. `kind` names the planning kind in the refusal.
+///
+/// The refusal states the demanded clearance and its parts (#7169).
 pub(super) fn prove_path(
     kind: &str,
     path: &Toolpath,
@@ -109,24 +111,17 @@ pub(super) fn prove_path(
             // tip: a whole radius of swing no chord bound covers.
             let pivot = pa.is_none() || pb.is_none();
             let (pa, pb) = (pa.unwrap_or(p1), pb.unwrap_or(p1));
-            let mut need = r - TOUCH + axis_drift(pa, pb, r) + dev;
+            let drift = axis_drift(pa, pb, r);
+            let mut need = r - TOUCH + drift + dev;
             if pivot {
                 need += r;
             }
             let (c0, c1) = (center(*a, pa, r), center(*b, pb, r));
             let got = seg_clearance(c0, c1, facets, boxes, need + 1e-6);
             if got.is_nan() || need.is_nan() || got < need {
-                return Err(GenError::invalid_at(
-                    format!(
-                        "{kind}: move {} (a {}) sweeps the ball {:.4} mm off the part, inside \
-                         its {r:.3} mm radius - no clear path is proved to this station; pick \
-                         guides on exposed ground, raise the clearance, or use a smaller ball",
-                        i + 1,
-                        what(m.kind),
-                        got.max(0.0),
-                    ),
-                    c1,
-                ));
+                let parts = Demand { r, drift, dev, pivot };
+                let msg = refusal(kind, i + 1, m.kind, got, need, parts);
+                return Err(GenError::invalid_at(msg, c1));
             }
         }
         prev = Some(p1);

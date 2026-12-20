@@ -221,8 +221,8 @@ fn a_chooser_outside_a_click_says_what_to_do_instead_of_failing_silently() {
     assert!(project.contains("File > Open"), "{project}");
 }
 
-// #1613: both ways a project reaches the shell must keep the old document
-// even if the loader gets past parsing and starts applying the new file.
+// #1613, #7822: both ways a project reaches the shell must keep the old
+// document, and a refused load must not write the target world.
 fn refused_project_keeps_document(from_disk: bool) {
     use camcraft_app::commands::SetUnits;
     use camcraft_app::units::{self, Unit};
@@ -235,13 +235,14 @@ fn refused_project_keeps_document(from_disk: bool) {
         "setup": {"stock": "Stock", "wcs": "WCS", "workholding_max_rpm": -1.0}
     }]);
     let late_failure = serde_json::to_vec(&incoming).expect("incoming bytes");
-    // This is a semantic failure after document singleton writes, rather
-    // than a second spelling of a JSON parse error.
+    // This is a semantic failure, not a second spelling of a JSON parse error.
+    // The probe is a stand-in for a caller that does not stage the load.
     let probe = State::new();
+    let before_units = units::of(&probe.world);
     let error = project::open_noted(&probe.world, std::str::from_utf8(&late_failure).expect("text"))
         .expect_err("invalid workholding rpm");
     assert!(error.to_string().contains("BrokenSetup"), "{error}");
-    assert_eq!(units::of(&probe.world), Unit::Inches, "the loader reached world writes");
+    assert_eq!(units::of(&probe.world), before_units, "a refused load leaves the target world");
 
     for (case, bytes) in [("json", b"{ not json".to_vec()), ("semantic", late_failure)] {
         let mut state = State::new();

@@ -177,11 +177,11 @@ impl Run {
         let vars: Vec<(String, String)> = std::env::vars().collect();
         self.unit_notes = crate::unit_env::plan_notes(&vars, &self.root, plan);
         self.unit_notes.iter().for_each(|l| println!("{l}"));
-        println!("{}", crate::budget::header(self.budget, lanes));
+        println!("{}", crate::quick::run::header(&self.label, self.budget, lanes));
         println!("{}", crate::watchdog::from_env().1);
         if lanes {
             self.run_lanes(plan)?;
-        } else {
+        } else if !self.run_quick(plan)? {
             for (i, s) in plan.steps.iter().enumerate() {
                 if self.check(&format!("before {}", s.name)) {
                     break;
@@ -243,7 +243,7 @@ impl Run {
         let log = log_dir.join(log_name(n, &s.name));
         let dir = if s.in_ui { root.join("crates").join("ui") } else { root.to_path_buf() };
         let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-        let direct = crate::direct::chosen(s, &args, built, &cargo());
+        let direct = crate::direct::chosen(s, &args, built, &cargo()).map(crate::quick::run::rayon_direct); // #7764: lane threads
         println!("[{n:02}] {}", s.name);
         match &direct {
             Some(d) => println!("     (cwd {}) {}", leaf(&d.cwd), crate::direct::describe(d, root)),
@@ -252,7 +252,7 @@ impl Run {
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });
         }
-        let cache = if direct.is_some() { Vec::new() } else { gate_cache_env() };
+        let cache = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
         if cache.iter().any(|(k, v)| *k == "RUSTC_WRAPPER" && !v.is_empty()) {
             println!("     (compile cache: sccache on)");
             if std::env::var_os("CARGO_TARGET_DIR").is_some() {

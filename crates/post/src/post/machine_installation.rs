@@ -86,6 +86,28 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_orientation {
         out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
     }
+    // #2886: the stated fine-bore shift direction; absent when unstated.
+    if let Some(d) = &m.fine_bore_shift {
+        out.entry("spindle").or_insert_with(|| json!({}))["fine_bore_shift"] = json!(d);
+    }
+}
+
+/// The stated fine-bore shift direction (#2886): the mirror's key, the
+/// static head spindle, or - through the raw door - the file form's head
+/// spindle, read by the app's own parser. The word is passed as stated:
+/// the post names a word that is not a direction.
+fn fine_bore_shift(m: &Value) -> Option<Value> {
+    if let Some(v) = m
+        .pointer("/spindle/fine_bore_shift")
+        .or_else(|| m.pointer("/kinematics/static/head/spindle/fine_bore_shift"))
+        .filter(|v| !v.is_null())
+    {
+        return Some(v.clone());
+    }
+    if m.pointer("/kinematics/default/parts").is_some() {
+        return machine::parse_mch(&m.to_string()).ok()?.fine_bore_shift.map(Value::from);
+    }
+    None
 }
 
 /// The stated spindle orientation capability (#6316): the mirror's key,
@@ -175,6 +197,8 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     props["spindleDirectionOutput"] = json!(spindle_direction_output(m) == Some(true));
     // #6316: true only when the file STATES spindle orientation (M19 / G76).
     props["spindleOrientation"] = json!(spindle_orientation(m) == Some(true));
+    // #2886: the direction the control shifts its G76 (`+X` ...), or null.
+    props["fineBoreShift"] = fine_bore_shift(m).unwrap_or(Value::Null);
     // #6316: the machine's stated extended WCS limit, when stated.
     if let Some(n) = m
         .pointer("/controller/work_offset_max")

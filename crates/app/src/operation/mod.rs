@@ -99,7 +99,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7498;
+mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -149,6 +149,12 @@ pub use footprint::machined_footprint;
 mod probe;
 // #108: the Probe operation's generation and protected-move law.
 pub mod probe_op;
+// #7729: the measurement results a probe operation carries after its
+// controller log was imported. The component lives here, not in
+// `schema.rs`: that file is past the 400-line law, and `failure` is the
+// precedent for a component whose reader sits beside its computation.
+pub mod probe_results;
+pub use probe_results::{join_probe_results, ProbeEntry, ProbeResults, probe_results_of};
 // #670: the Plasma Profile's seed and generation glue.
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
@@ -360,7 +366,7 @@ mod air_stock;
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
-mod clearance_stock;
+mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #6594 S3a
 // #6260: the dive, plunge and undercut re-reads on the sure prior grid.
 mod prior_reread;
 mod first_traverse;

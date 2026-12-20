@@ -92,13 +92,13 @@ fn view_panels_rows_open_panel_setups_and_reset_the_layout() {
     pick(&mut h, "View", Some("Panels"), "Panel setups\u{2026}");
     assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "View > Panels > Panel setups… opens the window");
     h.state_mut().state.panel_setups_open = false;
-    // Reset layout files the View door's reset request: the Machines pane,
+    // Reset layout files the View door's reset request: the AI Chat pane,
     // closed by default, stays closed after a reset.
-    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines));
-    assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::Machines)), "the Machines pane opens");
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
+    assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::AiChat)), "the AI Chat pane opens");
     pick(&mut h, "View", Some("Panels"), "Reset layout");
     assert!(
-        run_until(&mut h, |h| !h.state().state.panels_open.get(crate::state::Panel::Machines)),
+        run_until(&mut h, |h| !h.state().state.panels_open.get(crate::state::Panel::AiChat)),
         "View > Panels > Reset layout restores the default panes"
     );
 }

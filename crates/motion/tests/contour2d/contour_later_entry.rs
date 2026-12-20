@@ -52,6 +52,7 @@ fn params(entry: Entry3D, lead: Lead, links: Links) -> ContourParams {
         links,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

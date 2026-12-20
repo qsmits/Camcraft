@@ -258,18 +258,18 @@ impl Body {
     /// The material volume standing in the body.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        let a = self.dex.cell * self.dex.cell;
+        let xy = self.history_xy_bounds();
         (0..self.dex.nx * self.dex.ny)
             .filter(|&k| !self.empty_at(k))
             .map(|k| self.material_spans_at(k).map_or(self.dex.top_at(k) - self.floor_at(k),
-                |spans| spans.iter().map(|(lo, hi)| hi - lo).sum()) * a)
+                |spans| spans.iter().map(|(lo, hi)| hi - lo).sum()) * self.cell_area(k, xy))
             .sum()
     }
 
     /// The bounds of the material standing, `None` if there is none.
     #[must_use]
     pub fn bounds(&self) -> Option<(Point3, Point3)> {
-        let h = self.dex.cell * 0.5;
+        let xy = self.history_xy_bounds();
         let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
         let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for iy in 0..self.dex.ny {
@@ -278,9 +278,11 @@ impl Body {
                 if self.empty_at(k) {
                     continue;
                 }
-                let c = self.dex.center(ix, iy);
-                lo = Point3::new(lo.x.min(c.x - h), lo.y.min(c.y - h), lo.z.min(self.floor_at(k)));
-                hi = Point3::new(hi.x.max(c.x + h), hi.y.max(c.y + h), hi.z.max(self.dex.top_at(k)));
+                let Some((x0, x1, y0, y1)) = self.clipped_cell_xy(ix, iy, xy) else {
+                    continue;
+                };
+                lo = Point3::new(lo.x.min(x0), lo.y.min(y0), lo.z.min(self.floor_at(k)));
+                hi = Point3::new(hi.x.max(x1), hi.y.max(y1), hi.z.max(self.dex.top_at(k)));
             }
         }
         (lo.is_finite() && hi.is_finite()).then_some((lo, hi))

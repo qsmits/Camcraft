@@ -46,7 +46,68 @@ impl Body {
                 }
             }
         }
+        if let Some((bx0, bx1, by0, by1)) = self.history_xy_bounds() {
+            lo.x = lo.x.max(bx0);
+            hi.x = hi.x.min(bx1);
+            lo.y = lo.y.max(by0);
+            hi.y = hi.y.min(by1);
+        }
         Some((lo, hi))
+    }
+
+    /// Finite XY bounds of this body's `History` blank, if finite and ordered.
+    pub(super) fn history_xy_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        let h = self.dex.history.as_ref()?;
+        // `Frame::apply` multiplies by zero, turning non-finite coordinates into NaN.
+        if !(h.lo.is_finite() && h.hi.is_finite()) {
+            return None;
+        }
+        let (lo, hi) = h.bounds();
+        (lo.is_finite() && hi.is_finite() && lo.x <= hi.x && lo.y <= hi.y)
+            .then_some((lo.x, hi.x, lo.y, hi.y))
+    }
+
+    /// The `(x0, x1, y0, y1)` XY footprint of column `(ix, iy)`, clipped to
+    /// `xy` when finite `History` bounds exist. `None` when wholly outside.
+    pub(super) fn clipped_cell_xy(
+        &self,
+        ix: usize,
+        iy: usize,
+        xy: Option<(f64, f64, f64, f64)>,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let h = self.dex.cell * 0.5;
+        let c = self.dex.center(ix, iy);
+        let (mut x0, mut x1, mut y0, mut y1) = (c.x - h, c.x + h, c.y - h, c.y + h);
+        if let Some((bx0, bx1, by0, by1)) = xy {
+            x0 = x0.max(bx0);
+            x1 = x1.min(bx1);
+            y0 = y0.max(by0);
+            y1 = y1.min(by1);
+            if x1 <= x0 || y1 <= y0 {
+                return None;
+            }
+        }
+        Some((x0, x1, y0, y1))
+    }
+
+    /// Clipped XY area of column `k` (`cell * cell` for interior or unbounded columns).
+    pub(super) fn cell_area(&self, k: usize, xy: Option<(f64, f64, f64, f64)>) -> f64 {
+        let cell = self.dex.cell;
+        let Some((bx0, bx1, by0, by1)) = xy else {
+            return cell * cell;
+        };
+        let h = cell * 0.5;
+        let (ix, iy) = (k % self.dex.nx, k / self.dex.nx);
+        let c = self.dex.center(ix, iy);
+        let (x_in, y_in) = (c.x - h >= bx0 && c.x + h <= bx1, c.y - h >= by0 && c.y + h <= by1);
+        if x_in && y_in {
+            return cell * cell;
+        }
+        self.clipped_cell_xy(ix, iy, xy).map_or(0.0, |(x0, x1, y0, y1)| {
+            let wx = if x_in { cell } else { x1 - x0 };
+            let wy = if y_in { cell } else { y1 - y0 };
+            wx * wy
+        })
     }
 
     /// Where the material on lattice line `line` (a row for `along_x`,
@@ -90,5 +151,53 @@ impl Body {
             if has(mid) { inside = mid } else { out = mid }
         }
         Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::stock_sim::carry_history::History;
+    use crate::stock_sim::{Body, Dexel};
+
+    #[test]
+    fn non_finite_history_with_finite_columns_is_skipped_not_nan() {
+        let dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 5.0, 0.396875).expect("block");
+        let n = dex.nx * dex.ny;
+        let body = Body::from_parts(dex, vec![0.0; n], false).expect("finite columns");
+        assert_eq!(body.history_xy_bounds(), None);
+        let (lo, hi) = body.bounds().expect("finite lattice bounds");
+        assert!(lo.is_finite() && hi.is_finite() && lo.x < hi.x && lo.y < hi.y);
+        assert!(body.volume() > 0.0 && body.volume().is_finite());
+    }
+
+    #[test]
+    fn holding_bounds_clamps_bisected_edge_to_history_xy_bounds() {
+        let mut hist = History::block(0.8, 0.0, 3.2, 2.0, 2.0, 1.0);
+        hist.lo.z = 0.0;
+        let mut dex = Dexel::from_grid(
+            0.0,
+            0.0,
+            1.0,
+            4,
+            2,
+            2.0,
+            vec![
+                f64::NEG_INFINITY,
+                2.0,
+                2.0,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+                2.0,
+                2.0,
+                f64::NEG_INFINITY,
+            ],
+        );
+        dex.history = Some(std::sync::Arc::new(hist));
+        let body = Body::from_parts(dex, vec![0.0; 8], false).expect("body");
+        let (blo, bhi) = body.bounds().expect("bounds");
+        assert_eq!((blo.x, bhi.x), (1.0, 3.0));
+        let (hlo, hhi) = body.holding_bounds().expect("holding bounds");
+        assert!(hlo.x >= 0.8 && hhi.x <= 3.2, "bisected edge must clamp to blank [0.8, 3.2]: {hlo:?}..{hhi:?}");
+        assert!((hlo.x - 0.8).abs() < 1e-12 && (hhi.x - 3.2).abs() < 1e-12);
     }
 }
