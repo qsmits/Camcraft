@@ -161,6 +161,22 @@ fn a_hole_that_the_cycle_does_not_surely_make_stays_the_chain() {
     }
 }
 
+/// The numbers of one section do not reach the next: a second operation whose holes share no one
+/// group (it states no numbers) posts its chains, also for a hole that is the first section's own.
+#[test]
+fn the_numbers_of_a_section_end_with_the_section() {
+    let first = stream(&[hole()]);
+    let second = stream(&[hole(), Hole { x: 10.0, ..breaks(hole()) }]);
+    assert_eq!(numbers(&second), None, "{second}");
+    let both = format!("{first}{}", second.split_once('\n').expect("the header line").1);
+    for stem in POSTS {
+        let program = post(stem, &station(), &both).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        assert_eq!(counts(&program), (1, 1), "{stem}: one cycle, for the first section only:\n{program}");
+        let first_depths = z_words(&program).iter().filter(|z| (**z + 8.0).abs() < 1e-6).count();
+        assert_eq!(first_depths, 2, "{stem}: each hole of the second section writes the first plunging depth of its chain:\n{program}");
+    }
+}
+
 #[test]
 fn a_cycle_that_the_machine_cannot_run_is_refused_by_name() {
     let text = stream(&[hole()]);
