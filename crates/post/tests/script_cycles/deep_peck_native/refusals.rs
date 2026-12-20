@@ -202,13 +202,13 @@ fn an_inch_document_is_refused_by_name() {
     }
 }
 
-/// After the retract the cycle is over: a feed back down the same axis is not part of it. The post writes it
+/// After the retract the cycle is over: a feed back down the same axis from R is not part of it. The post writes it
 /// and never takes it as a move of the cycle.
 #[test]
 fn a_feed_back_down_the_axis_after_the_retract_is_not_taken_by_the_cycle() {
     let text = stream(&[hole()]);
     let last = "Z -30000 F 30000\nRapid X 0 Y 0 Z 5000\n";
-    let wrong = text.replacen(last, &format!("{last}Feed X 0 Y 0 Z 1000 F 30000\nRapid X 0 Y 0 Z 5000\n"), 1);
+    let wrong = text.replacen(last, "Z -30000 F 30000\nRapid X 0 Y 0 Z 2000\nFeed X 0 Y 0 Z 1000 F 30000\nRapid X 0 Y 0 Z 5000\n", 1);
     assert_ne!(wrong, text, "the stream has no such lines:\n{text}");
     for stem in POSTS {
         let program = post(stem, &station(), &wrong).unwrap_or_else(|e| panic!("{stem}: {e}"));
