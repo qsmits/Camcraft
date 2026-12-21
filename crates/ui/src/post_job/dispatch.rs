@@ -1,7 +1,7 @@
 //! Route a Post press and keep its place while an earlier check stops.
 //! Provenance: CamCraft’s post-job review and its existing job state.
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::posting;
@@ -101,12 +101,14 @@ impl State {
         let (tx, rx) = mpsc::channel();
         let (request, before) = (asked.request.clone(), self.post_jobs.before.take());
         let inputs = asked.inputs.clone();
+        let watch = Arc::new(job::Watch::default());
+        let shown = Arc::clone(&watch);
         // A send with no listener (Cancel) is dropped, by design.
-        let work = move || drop(tx.send(job::check_with_inputs(staged, request, before, inputs)));
+        let work = move || drop(tx.send(job::check_with_inputs(staged, request, before, inputs, shown)));
         match std::thread::Builder::new().name("post".into()).spawn(work) {
             Ok(worker) => {
                 *self.status = CHECKING.to_owned();
-                self.post_jobs.running = Some(Running { asked, rx, ready: None, worker });
+                self.post_jobs.running = Some(Running { asked, rx, ready: None, worker, watch });
             }
             Err(e) => {
                 self.fallback_post(asked, Some(&format!("no worker could start: {e}")));

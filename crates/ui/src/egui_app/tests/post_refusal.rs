@@ -17,6 +17,8 @@ use crate::egui_app::view_notices::{DETAILS, STATUS_SECONDS};
 mod post_hold_job;
 #[path = "post_refusal/post_job.rs"]
 mod post_job;
+#[path = "post_refusal/post_job_progress.rs"]
+mod post_job_progress;
 #[path = "post_refusal/post_job_shots.rs"]
 mod post_job_shots;
 
