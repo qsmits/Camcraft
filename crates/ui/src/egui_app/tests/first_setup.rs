@@ -1,29 +1,32 @@
-//! #322's frame test: a fresh document reaches the Setups page from the
-//! browser and from the ribbon, and its "Create first setup" button makes
-//! the setup through the command history, so undo takes it away again.
+//! #322's frame test: a new document has its first setup (flow slice 5),
+//! reaches the Setups page from the browser and from the ribbon, and
+//! "New setup" makes a second one that undo takes away again.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use super::*;
 
 mod default_machine;
 
-/// The blank window (no seed): the shape a new document opens in.
-fn blank_harness() -> Harness<'static, ShellUi> {
+/// The window on a new document.
+fn fresh_harness() -> Harness<'static, ShellUi> {
     Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(frame, ShellUi::blank())
+        .build_ui_state(frame, ShellUi::fresh())
+}
+
+/// A window on a document that names no setup.
+fn unnamed_harness() -> Harness<'static, ShellUi> {
+    Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank())
 }
 
 #[test]
-fn a_fresh_document_reaches_setups_and_creates_the_first_one_undoably() {
-    let mut harness = blank_harness();
+fn a_fresh_document_has_a_setup_and_reaches_the_setups_page() {
+    let mut harness = fresh_harness();
     harness.run();
-    assert!(
-        camcraft_app::setup::names(&harness.state().state.world).is_empty(),
-        "a new document starts with no setups"
-    );
+    let names = |h: &Harness<'static, ShellUi>| camcraft_app::setup::names(&h.state().state.world);
+    assert_eq!(names(&harness), ["Setup1"], "a new document starts with a setup");
+    assert!(!harness.state().state.history.can_undo(), "and with nothing to undo");
 
-    // The browser: the Setups row stands in a document with no setups.
     let (rows, leaves) = panes::browser_rows(&harness.state().state);
     let row = leaves
         .iter()
@@ -39,23 +42,13 @@ fn a_fresh_document_reaches_setups_and_creates_the_first_one_undoably() {
         "the ribbon's Setups cell opens the Setups page (target {:?})",
         harness.state().state.ui_target
     );
+    assert!(harness.query_by_label("Create first setup").is_none());
 
-    // The page's button creates the first setup through the queue.
-    harness.get_by_label("Create first setup").click();
+    // The page's button makes one more setup through the queue.
+    harness.get_by_label("New setup").click();
     harness.run_steps(2);
-    let names = camcraft_app::setup::names(&harness.state().state.world);
-    assert_eq!(names.len(), 1, "Create first setup made one setup: {names:?}");
-    assert!(harness.state().state.history.can_undo(), "the creation is on the history");
-
-    // Undo walks it back: the history is the source of truth.
+    assert_eq!(names(&harness), ["Setup1", "Setup2"]);
     crate::actions::undo(&mut harness.state_mut().state);
     harness.run_steps(2);
-    assert!(
-        camcraft_app::setup::names(&harness.state().state.world).is_empty(),
-        "undo removes the first setup"
-    );
-    assert!(
-        harness.query_by_label("Create first setup").is_some(),
-        "the page is back on its no-setup state"
-    );
+    assert_eq!(names(&harness), ["Setup1"], "undo takes the second setup and keeps the first");
 }

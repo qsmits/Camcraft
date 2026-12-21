@@ -64,7 +64,7 @@ impl State {
         }
         self.doc_version = self.doc_version.saturating_add(1);
         self.home_page = None;
-        *self.status = String::from("new document");
+        self.start_new_document();
     }
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
