@@ -73,7 +73,7 @@ fn guided_setup_keeps_fields_on_back_and_cancel_preserves_history() {
     }
     let before = document(&h);
     let history = h.state().state.history.done_entry_ids();
-    open(&mut h, "Create first setup");
+    open(&mut h, "New setup");
     assert!(disabled(&h, "Back"));
     click(&mut h, "Next");
     assert!(h.get_by_label("Step 2 of 4: Stock").is_focused());
@@ -178,7 +178,7 @@ fn guided_first_setup_warns_before_edits_to_legacy_operations() {
     let pose = model::transform_of(&state.world, &wcs).expect("legacy pose");
     let before = document(&h);
     let depth = state.history.done_len();
-    open(&mut h, "Create first setup");
+    open(&mut h, "New setup");
     click(&mut h, "Next");
     check(&mut h, "Replace stock with a block");
     assert_eq!(
@@ -267,7 +267,7 @@ fn guided_first_setup_warns_before_edits_to_legacy_operations() {
 #[test]
 fn layout_window_guided_setup() {
     let mut h = blank();
-    open(&mut h, "Create first setup");
+    open(&mut h, "New setup");
     let layouts = [
         ("Step 1 of 4: Machine", Role::ComboBox, "Machine", "Next"),
         (
@@ -339,7 +339,7 @@ pub(super) fn filled_under<S>(h: &Harness<'_, S>, r: egui::Rect, fill: egui::Col
 #[test]
 fn the_not_yet_reason_is_a_hint_and_next_is_the_primary_action() {
     let mut h = blank();
-    open(&mut h, "Create first setup");
+    open(&mut h, "New setup");
     assert!(!disabled(&h, "Next"), "Next is the action of a complete step");
     click(&mut h, "Next");
     check(&mut h, "Replace stock with a block");
@@ -361,7 +361,7 @@ fn the_not_yet_reason_is_a_hint_and_next_is_the_primary_action() {
 #[test]
 fn layout_window_guided_setup_hint() {
     let mut h = blank();
-    open(&mut h, "Create first setup");
+    open(&mut h, "New setup");
     let t = crate::egui_app::theme::current();
     let next = h.get_by_role_and_label(Role::Button, "Next").rect();
     assert!(filled_under(&h, next, t.accent), "Next wears the accent fill");

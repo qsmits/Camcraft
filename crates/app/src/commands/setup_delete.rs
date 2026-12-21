@@ -99,6 +99,48 @@ impl DeleteSetup {
     }
 }
 
+/// What a document would lose with its only setup `name`. A document without a
+/// named setup has one all the same: the shared stock, the shared work zero
+/// and the document's machine and post. Empty when the setup is just that, so
+/// it can go and the document posts as before, but for the setup's name.
+#[must_use]
+pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
+    let Some(def) = setup::def_of(world, name) else { return Vec::new() };
+    let shared = SetupDef {
+        stock: STOCK_NAME.to_owned(),
+        wcs: LEGACY_WCS_NAMES[0].to_owned(),
+        datum_from: String::new(),
+        work_offset: setup::document_work_offset(world),
+        part_alignment: None,
+        machine: None,
+        post: None,
+        post_source: Default::default(),
+        relative_to: None,
+        stock_source: None,
+        post_options: None,
+        post_properties: None,
+        nose_to_axis: None,
+        workholding_max_rpm: None,
+        sheet_job: None,
+        part_in_spindle: None,
+        trunnion_pivot: None,
+        work_datum: None,
+        wcs_from_pivot: None,
+        order: def.order,
+    };
+    let parts = [
+        ("its machine", def.machine != shared.machine),
+        ("its post", def.post != shared.post || def.post_source != shared.post_source || def.post_options != shared.post_options || def.post_properties != shared.post_properties),
+        ("its stock", def.stock != shared.stock),
+        ("its work zero", def.wcs != shared.wcs || def.work_offset != shared.work_offset),
+    ];
+    let mut out: Vec<&'static str> = parts.into_iter().filter(|(_, own)| *own).map(|(what, _)| what).collect();
+    if out.is_empty() && def != (SetupDef { datum_from: def.datum_from.clone(), ..shared }) {
+        out.push("its settings");
+    }
+    out
+}
+
 impl Command for DeleteSetup {
     fn apply(&self, world: &World) {
         if let Some(s) = &self.stock
