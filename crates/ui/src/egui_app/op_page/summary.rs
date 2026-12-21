@@ -4,7 +4,7 @@
 //!
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::machining2d::{FaceHoles, Lead, Side};
+use camcraft_app::machining2d::{FaceHoles, Lead, PocketStrategy, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, Tilt};
 use camcraft_app::units;
@@ -166,4 +166,48 @@ pub(super) fn contour_accuracy(state: &State) -> String {
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     format!("tol {}{DOT}{}", len(*tolerance), super::super::approach_page::compensation_name(links.approach.compensation))
+}
+
+/// The Pocket's tool, feed and coolant.
+pub(super) fn pocket_tool(state: &State) -> String {
+    let OpParams::Pocket { feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, *feed)
+}
+
+/// What the Pocket clears, and its direction.
+pub(super) fn pocket_geometry(state: &State) -> String {
+    let OpParams::Pocket { climb, .. } = &state.op_ui.params else { return String::new() };
+    let dir = if *climb { "Climb" } else { "Conventional" };
+    format!("{}{DOT}{dir}", source_text(state, "whole stock (default)"))
+}
+
+/// The Pocket's heights as program Z.
+pub(super) fn pocket_heights(state: &State) -> String {
+    let OpParams::Pocket { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+    program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
+}
+
+/// The Pocket's radial step, its strategy, the depth per pass and the
+/// stock it leaves.
+pub(super) fn pocket_passes(state: &State) -> String {
+    let OpParams::Pocket { stepover, optimal_load, strategy, stepdown, stock_to_leave, rest, .. } = &state.op_ui.params else {
+        return String::new();
+    };
+    let u = state.units();
+    let len = |v: f64| units::len(v, u, 3);
+    let step = if strategy.steps_by_load() { format!("load {:.0} %", optimal_load * 100.0) } else { format!("stepover {}", len(*stepover)) };
+    let name = match strategy {
+        PocketStrategy::Zigzag => "Zigzag",
+        PocketStrategy::Waterline => "Waterline",
+        PocketStrategy::Auto | PocketStrategy::Adaptive => "Auto",
+        PocketStrategy::OffsetRings => "Offset rings",
+    };
+    let rest = if rest.is_some() { format!("{DOT}rest") } else { String::new() };
+    format!("{name}{DOT}{step}{DOT}depth {}{DOT}leave {}{rest}", len(*stepdown), len(*stock_to_leave))
+}
+
+/// The Pocket's entry; the planner places the start.
+pub(super) fn pocket_leads(state: &State) -> String {
+    let OpParams::Pocket { entry, .. } = &state.op_ui.params else { return String::new() };
+    format!("{} entry{DOT}start automatic", super::super::lead_page::entry_name(*entry))
 }
