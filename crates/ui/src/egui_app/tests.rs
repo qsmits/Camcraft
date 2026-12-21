@@ -191,6 +191,7 @@ mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
 mod contour_page;
+mod op_page_edits;
 mod page_layout_contour;
 // #7195: the Engrave page with its text form open.
 mod page_layout_engrave;

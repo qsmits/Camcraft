@@ -114,10 +114,15 @@ pub struct Action<'a> {
 /// the secondaries plain, the destructive ones pushed to the far right
 /// in the danger ink. Returns the index of the clicked action.
 pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
-    // The bar keeps to the visible pane, so the destructive verb at the far
-    // right stays on screen when a wider row widened the page (#5962).
+    // The destructive verb at the far right stays on screen.
+    pane_row(ui, |ui| bar(ui, actions))
+}
+
+/// Draw `add` in the visible width of the pane, also when a wider row of the
+/// page widened its content (#5962).
+pub fn pane_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let room = super::pane_cut(ui);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| bar(ui, actions)).inner
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), add).inner
 }
 
 fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {

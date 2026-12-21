@@ -173,7 +173,7 @@ pub use locate::{Locate, LocateFixture, LocatePart};
 pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
-    ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
+    ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,

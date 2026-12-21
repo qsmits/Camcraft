@@ -197,7 +197,9 @@ pub(super) fn rename(state: &mut State, name: &str) {
 
 /// Open the simulation at the start of `name`, playing. View state.
 fn simulate_from(state: &mut State, name: &str) {
-    if !state.apply_open_page("simulation not started") {
+    // An edit of the page waits for its new path, and the simulation then
+    // starts at the beginning.
+    if !state.page_before_mode(crate::op_draft::Mode::Simulate) {
         return;
     }
     let label = model::find_by_name(&state.world, name).map(|e| model::operation_label(&state.world, name, &e));

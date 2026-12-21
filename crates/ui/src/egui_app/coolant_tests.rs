@@ -61,13 +61,18 @@ fn picking_mist_in_the_coolant_dropdown_queues_the_edit_command() {
     harness.run();
     harness.get_by_label("Mist").click();
     harness.run();
+    // Flow slice 19: the coolant is an edit of the page, applied with the rest.
+    assert_eq!(harness.state().op_ui.coolant, CoolantMode::Mist, "the pick is in the draft");
+    assert_eq!(coolant(harness.state()), CoolantMode::Flood, "and not in the document yet");
+    harness.get_by_label("Apply").click();
+    harness.run();
     let state = harness.state_mut();
     assert!(
         state.pending.iter().any(|c| matches!(
             c,
-            CommandKind::EditOperationCoolant { name, coolant: CoolantMode::Mist } if name == "Op"
+            CommandKind::EditOperationPage { name, edit, .. } if name == "Op" && edit.coolant == Some(CoolantMode::Mist)
         )),
-        "the pick queues its command"
+        "Apply queues its command"
     );
     state.drain_actions();
     assert_eq!(coolant(state), CoolantMode::Mist, "and commits through the history");

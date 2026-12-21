@@ -69,7 +69,7 @@ UI_STRINGS = {
     "Multi-axis": "crates/app/src/operation/kinds/section.rs",
     "Tool": UI + "op_page/header.rs",
     "Source": UI + "op_page/header.rs",
-    "Rename": UI + "op_page.rs",
+    "Rename": UI + "op_page/menu.rs",
     "Apply name": UI + "op_page.rs",
     "Generate": UI + "op_page.rs",
     "Heights": UI + "op_tabs.rs",

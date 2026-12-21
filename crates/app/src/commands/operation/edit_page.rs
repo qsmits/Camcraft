@@ -1,0 +1,140 @@
+//! The edits of an operation page as one command (flow slice 19): the tool,
+//! the source, the parameters, the boundary, the coolant and the speed that
+//! the user changed on the page land together, in one undo step, or not at
+//! all.
+//!
+//! Each part goes through the door that it has on its own (`EditOperationLinks`,
+//! `EditOperationParams`), so the page and an agent get the same refusals.
+//! Provenance: our own command pattern; no vendor material.
+
+use flecs_ecs::prelude::World;
+
+use crate::commands::{Command, CommandError};
+use crate::model;
+use crate::operation::{AreaControls, CoolantMode, OpParams, SrcRef};
+use crate::schema::Operation;
+
+use super::edit::EditOperationParams;
+use super::edit_links::EditOperationLinks;
+
+/// What a page changes of its operation; `None` leaves a field alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageEdit {
+    pub tool: Option<String>,
+    pub src: Option<SrcRef>,
+    pub params: Option<OpParams>,
+    pub area: Option<AreaControls>,
+    pub coolant: Option<CoolantMode>,
+    /// `Some(None)` takes the operation's own speed away.
+    pub spindle_rpm: Option<Option<f64>>,
+}
+
+impl PageEdit {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The link part: a door of its own, which seeds feeds for a new tool.
+    fn links(&self) -> bool {
+        self.tool.is_some() || self.src.is_some()
+    }
+
+    fn cut(&self) -> bool {
+        self.params.is_some() || self.area.is_some()
+    }
+}
+
+pub struct EditOperationPage {
+    name: String,
+    prev: Operation,
+    next: Operation,
+}
+
+/// One door of the edit.
+#[derive(Clone, Copy)]
+enum Part {
+    Links,
+    Cut,
+    Rest,
+}
+
+impl EditOperationPage {
+    /// Validates the whole edit against the world now. The parts are tried one
+    /// after the other on the operation, which is put back before this returns.
+    pub fn new(world: &World, name: &str, edit: &PageEdit) -> Result<Self, CommandError> {
+        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = model::operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        let put_back = || {
+            entity.entity_view(world).set(prev.clone());
+        };
+        let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
+        put_back();
+        let next = match first {
+            // A new tool can need the new numbers first (a narrower slot, then
+            // its cutter), and they land once more over the tool's own feeds.
+            Err(why) if edit.links() && edit.cut() => {
+                let second = Self::run(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
+                put_back();
+                second.map_err(|_| why)?
+            }
+            other => other?,
+        };
+        Ok(Self { name: name.to_owned(), prev, next })
+    }
+
+    fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
+        for part in order {
+            Self::part(world, name, edit, *part)?;
+        }
+        model::find_by_name(world, name)
+            .and_then(|e| model::operation_of(world, &e))
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))
+    }
+
+    fn part(world: &World, name: &str, edit: &PageEdit, part: Part) -> Result<(), CommandError> {
+        match part {
+            Part::Links if edit.links() => EditOperationLinks::new(world, name, edit.tool.as_deref(), edit.src.clone())?.apply(world),
+            Part::Cut if edit.cut() => {
+                let now = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e));
+                let params = edit.params.clone().or(now.map(|op| op.params)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+                EditOperationParams::edit(world, name, params, edit.area.clone(), edit.spindle_rpm, false)?.apply(world);
+            }
+            Part::Rest => {
+                if let Some(rpm) = edit.spindle_rpm.filter(|_| !edit.cut()) {
+                    EditOperationParams::with_spindle_rpm(world, name, rpm)?.apply(world);
+                }
+                if let Some(coolant) = edit.coolant {
+                    EditOperationParams::with_coolant(world, name, coolant)?.apply(world);
+                }
+            }
+            Part::Links | Part::Cut => {}
+        }
+        Ok(())
+    }
+}
+
+impl Command for EditOperationPage {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        if self.next.params.face_floor_stock_refusal().is_none() {
+            return self.prev.params.face_floor_stock_refusal();
+        }
+        None
+    }
+
+    fn apply(&self, world: &World) {
+        if let Some(entity) = model::find_by_name(world, &self.name) {
+            entity.entity_view(world).set(self.next.clone());
+        }
+    }
+
+    fn invert(&self, world: &World) {
+        if let Some(entity) = model::find_by_name(world, &self.name) {
+            entity.entity_view(world).set(self.prev.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "edit_page_tests.rs"]
+mod tests;
