@@ -60,9 +60,9 @@ fn block(wcs_z: Option<f64>) -> State {
     state
 }
 
-/// The leading number of a shown value ("-2.00 mm" -> -2.0).
+/// The number of a shown value ("Z -2.000 mm" -> -2.0).
 fn number(text: &str) -> f64 {
-    let head = text.split_whitespace().next().unwrap_or_default();
+    let head = text.trim_start_matches("Z ").split_whitespace().next().unwrap_or_default();
     head.parse().unwrap_or_else(|_| panic!("a number at the start of {text:?}"))
 }
 
@@ -174,4 +174,61 @@ fn a_tilted_operation_names_no_frame_in_the_title() {
     assert_eq!(title(&state), "HEIGHTS \u{b7} C1");
     let rows = super::rows(&state);
     assert!(!rows.is_empty() && rows.iter().all(|r| r.value.ends_with("along tool axis")), "{rows:?}");
+}
+
+/// Every Z word of a posted program, in order.
+fn posted_z(text: &str) -> Vec<f64> {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('('))
+        .filter_map(|line| line.split_once('Z').map(|(_, tail)| tail))
+        .filter_map(|tail| {
+            let end = tail.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(tail.len());
+            tail.get(..end).and_then(|n| n.parse().ok())
+        })
+        .collect()
+}
+
+/// The program Z is display only. With the work zero at Z 22 the operation
+/// keeps its typed world heights and its path keeps world Z; the posted
+/// program has the very Z that the key, the row and the echo show.
+#[test]
+fn the_shown_z_is_the_posted_z_and_the_stored_heights_stay() {
+    let mut state = block(Some(22.0));
+    let mut params = contour();
+    if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
+        *top_z = Height::fixed(22.0);
+        *bottom_z = Height::fixed(17.0);
+    }
+    run(&mut state, CommandKind::EditOperationParams { name: "C1".into(), params: params.clone() });
+    let generate = camcraft_app::commands::GenerateOperation::new(&state.world, "C1").expect("generate");
+    state.history.execute(&state.world, generate);
+    state.op_ui.params = params.clone();
+    let stored = |state: &State| {
+        let e = camcraft_app::model::find_by_name(&state.world, "C1").expect("operation");
+        let op = camcraft_app::model::operation_of(&state.world, &e).expect("parameters");
+        let path = camcraft_app::model::toolpath_of(&state.world, &e).expect("path").path;
+        (format!("{:?}", op.params), path)
+    };
+    let post = |state: &State| camcraft_app::posting::post_setup_unwritten(&state.world).expect("the program posts").program;
+    let (before, text) = (stored(&state), post(&state));
+
+    let rows = super::rows(&state);
+    let shown = |name: &str| rows.iter().find(|r| r.name == name).map(|r| r.value.clone()).expect("a key row");
+    assert_eq!((shown("Clearance").as_str(), shown("Top").as_str(), shown("Bottom").as_str()), ("Z +25.000 mm", "Z +0.000 mm", "Z -5.000 mm"));
+    let setup = crate::interact::shown_setup(&state);
+    let bottom = Height::fixed(17.0);
+    let line = crate::egui_app::heights_row::result(&state.world, setup.as_deref(), None, None, &bottom).text;
+    assert!(line.starts_with("= Z -5.000 in "), "{line}");
+    assert_eq!(crate::operations::height_echo(&state.world, setup.as_deref(), None, None, &bottom), format!("({line})"));
+
+    let zs = posted_z(&text);
+    let low = zs.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!((low + 5.0).abs() < 1e-9, "the program cuts to the shown Bottom: {zs:?}");
+    assert!(zs.iter().any(|z| (z - 25.0).abs() < 1e-9), "and travels at the shown Clearance: {zs:?}");
+    let after = stored(&state);
+    assert_eq!(after.0, format!("{params:?}"), "the stored heights are the typed world heights");
+    assert_eq!(before, after, "the path keeps world Z");
+    let world_low = after.1.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!((world_low - 17.0).abs() < 1e-9, "world Z in the path: {world_low}");
+    assert_eq!(post(&state), text, "reading the heights changes no posted byte");
 }
