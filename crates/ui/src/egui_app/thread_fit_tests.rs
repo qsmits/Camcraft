@@ -207,7 +207,8 @@ fn picking_another_insert_moves_the_word() {
     h.run();
     h.get_by_label("TD-0866-60").click();
     h.run();
-    // A pick on an existing operation commits the tool at once (EditOperationLinks).
+    // The pick is an edit of the page (flow slice 19); Apply commits it.
+    apply(&mut h);
     h.state_mut().drain_actions();
     h.run();
     assert!(h.query_by_label(WORD).is_none(), "the narrow insert fits: the word follows the picked tool");

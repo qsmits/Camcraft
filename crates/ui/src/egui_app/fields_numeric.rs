@@ -79,8 +79,12 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     let (pending_key, typed_key) = (edit_key.with("pending"), edit_key.with("typed"));
     let pass = ui.ctx().cumulative_pass_nr();
     let base = value.to_f64().to_bits();
-    // A pending edit ends when the field is gone or the draft changed under it.
-    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| p.base == base && pass <= p.pass + 2);
+    // A pending edit ends when the field is gone, or when the draft changed
+    // under it while the field did not have the keys. Text under the caret
+    // stays when an agent or an undo writes the field (flow v2 10.1).
+    let typing = ui.data(|d| d.get_temp::<Id>(edit_key)).is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+        && ui.data(|d| d.get_temp::<String>(typed_key).is_some());
+    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| (p.base == base || typing) && pass <= p.pass + 2);
     let mut draft = pending.map_or(*value, |p| T::from_f64(p.value));
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
     let step = ui.input(|i| i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::ArrowDown));

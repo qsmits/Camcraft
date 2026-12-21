@@ -1,0 +1,42 @@
+## Flow slice 19 - the edits of an operation page
+
+**Decided.** The operation page shows a draft of its operation, and no way out
+of the page drops an edit without a word (flow design v1 2.6, v2 10.1, D9, D34).
+
+- The draft holds every control of the page: the parameters, the boundary, the
+  tool, the source, the coolant and the operation's own spindle speed. A new
+  tool brings its own feeds into the draft, as `EditOperationLinks` seeds them.
+- Apply, Generate (page, ribbon, row menu, Ctrl+G, Issues), Simulate, Post,
+  Regenerate, Save, Copy, New, Open, Quit, another document tab, Close and a
+  click on another row apply the edits first, as one undo step
+  (`EditOperationPage`), and one status line says "Rough: 2 edits applied".
+- The rule stands at the two places that every caller passes: `State::run`
+  (each command that reads the document or leaves it) and the draft's reload
+  (`sync_ops_ui`, a page that the user left). So a keyboard shortcut, an Issues
+  button, the Post window and an agent over MCP meet it too.
+- When the document changes under the draft (an agent, an undo, another
+  operation's toolpath), the edits stay and every other field takes the new
+  value: a three-way merge by the names of the project file. A value with parts
+  that belong together (a height, a lead) is one field.
+- An edit that the document refuses keeps the user on the page: the run does not
+  start, the field is marked, the queue of the click that left is dropped.
+- A number that is still typed in its field is not in the draft. A command that
+  reads the document waits one frame while the field gives its number to the
+  draft; an agent's call waits the same way. Ctrl+S, Ctrl+P, Ctrl+G, New, Open
+  and Quit fire while a number is typed on the page, and end the field first.
+- Esc (D34): a field that is typed takes it back; then Esc drops the edits and
+  stays; then Esc closes the page. The footer line says what the next Esc does:
+  "3 edits not applied - Esc discards them", "Esc closes". Undo takes a discard
+  back while nothing came after it. "Discard edits" is in the page's menu.
+- The footer is Close, Apply, Generate on every page (D4); Rename, Clear
+  toolpath, Discard edits and Delete are in the page's menu.
+
+**Considered and dropped.**
+- A merge field by field of the domain structs: it needs a line for each new
+  field. The project file's names give it for free.
+- Picks in the view as edits of the draft: a pick is a click in the view, it
+  stays its own undo step, and the draft takes it in as any change of the
+  document.
+- A dialog that asks on leave: the design takes D9 (apply).
+
+**Cost to change.** `op_draft*.rs`, `EditOperationPage`.

@@ -3,7 +3,7 @@
 //! row with the more-menu, the status band (one state word, one sub line)
 //! and the notes that never fold. Scroll: the band's detail list, then the
 //! fold groups of the kind (`table`) in program order, each with a one-line summary while
-//! folded. Fixed bottom: Generate, Apply, Close. Folding is view state; no
+//! folded. Fixed bottom: Close, Apply, Generate. Folding is view state; no
 //! command rides it. Every edit still rides `state.pending` and the
 //! command methods.
 //!
@@ -23,7 +23,7 @@ use super::super::colorvision::text_inks;
 use super::super::layout::{banner_details, banner_key, list_row};
 use super::super::op_tabs::{SEC_GEO, SEC_HEIGHTS, has_section};
 use super::super::theme::Tokens;
-use super::actions::{Verbs, actions};
+use super::actions::actions;
 use super::table::{self, GroupId, Rows};
 use super::{BAND, BAR_RESERVE, band, groups, menu, needs_review_banner, status_text};
 
@@ -168,7 +168,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // F. The action band.
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
     let top = ui.cursor().min.y;
-    crate::frame_cost::time("ui/properties.op.actions", || actions(ui, state, target, live, exists, Verbs::PlanB));
+    crate::frame_cost::time("ui/properties.op.actions", || actions(ui, state, target, live));
     super::super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
 }
 

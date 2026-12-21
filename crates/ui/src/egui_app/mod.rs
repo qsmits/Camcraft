@@ -97,7 +97,7 @@ mod app_icon;
 mod icons;
 mod op_icons;
 mod tool_icons;
-mod layout;
+pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
