@@ -334,7 +334,7 @@ fn setup_page_alignment_rows_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::Wcs);
     }
     h.run_steps(3);
     // #771: the two dropdowns head the section, the plane one on
@@ -361,11 +361,7 @@ fn setup_page_alignment_rows_structure() {
     // (#326/#606) are not drawn while Axes is selected.
     assert!(h.query_by_label_contains("Lay on a plane - pick a face").is_none(), "the face row waits behind the dropdown");
     assert!(h.query_by_label_contains("Lay on a plane - pick three points").is_none(), "the points row waits behind the dropdown");
-    assert!(
-        h.query_all_by_label_contains("Turn")
-            .all(|n| n.accesskit_node().role() == egui::accesskit::Role::Tab),
-        "the manual picker waits behind the dropdown"
-    );
+    assert!(h.query_by_label("    Part alignment").is_none(), "the manual picker waits behind the dropdown");
     // The origin side shows the model box reading: the box point combo
     // and Place origin, with the box readout beside it.
     assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
@@ -391,11 +387,6 @@ fn setup_page_alignment_rows_structure() {
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");
-    // #1648: the work-offset combo moved to the WCS page (one_wcs.rs pins
-    // it, worded "Work offset n (NAME)", #931); the Setup page has none.
-    let wcs = |v: &str| h.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(v)).count();
-    assert_eq!(wcs("Work offset 1 (G54)"), 0, "the Settings page has no work-offset combo (#1648)");
-    assert_eq!(wcs("G54"), 0, "no bare word in the combo");
 }
 
 /// #535: the machine editor of a wire EDM stands the wire section in
@@ -440,7 +431,7 @@ fn setup_page_workholding_rpm_row_structure() {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
+        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
     }
     h.run_steps(3);
     let row = crate::egui_app::setup_workholding_row::ROW_LABEL.trim();

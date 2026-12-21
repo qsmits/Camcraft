@@ -48,7 +48,7 @@ fn page_harness(state: State) -> Harness<'static, State> {
                 return;
             }
             st.drain_actions();
-            egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
+            egui::ScrollArea::vertical().show(ui, |ui| super::fixtures_page::fixtures_section(ui, st, None));
         },
         state,
     )

@@ -21,6 +21,13 @@ pub(super) const CONFIRM: &str = "I understand these changes affect unassigned o
 
 pub(super) fn entry(ui: &mut Ui, state: &mut State) {
     if layout::button(ui, ENTRY).clicked() {
+        open(state);
+    }
+}
+
+/// Open the guide on its first page.
+pub(super) fn open(state: &mut State) {
+    {
         super::machines_pane::refresh(state);
         let machines = state
             .machines_pane

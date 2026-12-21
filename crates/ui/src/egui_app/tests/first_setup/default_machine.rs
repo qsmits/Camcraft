@@ -46,6 +46,8 @@ fn a_new_document_shows_the_default_on_its_settings_page() {
 
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     h.run_steps(3);
+    h.get_by_label("Machine group").click();
+    h.run_steps(3);
     h.get_by_label("Change Machine");
     h.get_by_label(MACHINE);
 }

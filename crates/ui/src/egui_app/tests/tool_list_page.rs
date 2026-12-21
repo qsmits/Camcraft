@@ -17,7 +17,7 @@ fn the_tool_list_page_is_laid_out_in_groups_like_the_wcs_page() {
     let mut harness = shell_harness();
     open_tools(&mut harness);
     let rect = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect();
-    let groups = ["Tools in this setup", "Time and travel", "Export"];
+    let groups = ["Tools group", "Time and travel", "Export"];
     let tops: Vec<f32> = groups.iter().map(|g| rect(&harness, g).top()).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "groups stack top to bottom: {tops:?}");
     // The tools table (its Size column) sits in the first group, the
@@ -60,7 +60,7 @@ fn the_tool_list_page_keeps_its_empty_messages_with_no_tools() {
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
     let none_t = top(&harness, "No operation in this setup uses a tool yet.");
     let none_r = top(&harness, "Tool list: no generated operation in this setup yet.");
-    assert!(top(&harness, "Tools in this setup") < none_t, "tools message under its group");
+    assert!(top(&harness, "Tools group") < none_t, "tools message under its group");
     assert!(none_t < top(&harness, "Time and travel") && top(&harness, "Time and travel") < none_r);
     assert!(none_r < top(&harness, "Export tool list…"), "exports last");
     assert!(harness.query_by_label("Est (min)").is_none(), "no table header with no rows");
