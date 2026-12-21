@@ -84,13 +84,15 @@ pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<
 /// Rebuild the timeline from the live world (`cached_script` is the
 /// per-frame door): the same
 /// tree-order walk the post takes (hidden paths included - hidden is
-/// display, not suppression; the law stands on `State::has_toolpaths`),
+/// display, not suppression; a suppressed operation is out, as it is out of
+/// the program and of the stock simulation; the law stands on `State::has_toolpaths`),
 /// so the transport clock and the posted program count the same moves.
 pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
     use camcraft_app::{model, posting, setup, sim};
     let tr = sim::Traverse::from_machine(&posting::machine_value(&state.world));
     let paths: Vec<(String, camcraft_app::cl::Toolpath)> = setup::operation_order(&state.world)
         .into_iter()
+        .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, e))
         .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
         .collect();
     let mut sc = sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr);
