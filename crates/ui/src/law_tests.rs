@@ -1804,7 +1804,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        for (name, value) in [("Clearance", "22.00 mm"), ("Bottom", "-1.00 mm"), ("Top", "7.00 mm")] {
+        for (name, value) in [("Clearance", "Z +22.000 mm"), ("Bottom", "Z -1.000 mm"), ("Top", "Z +7.000 mm")] {
             assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
         }
         // Slide G54 up: the stock-referenced Clearance reads 3 mm lower in G54.
@@ -1816,7 +1816,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "19.00 mm"), "{rows:?}");
+        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "Z +19.000 mm"), "{rows:?}");
     }
 
     #[test]

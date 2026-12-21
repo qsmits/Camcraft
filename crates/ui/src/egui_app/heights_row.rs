@@ -55,7 +55,7 @@ pub(super) const NO_CLAIM: &str = "no work offset claim: the WCS is turned, flip
 /// is not judged as a mill's. With no WCS placed, the post writes the
 /// origin as 0, and so does this.
 #[must_use]
-pub(super) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Option<f64> {
+pub(crate) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Option<f64> {
     let upright = setup::wcs_entity(world, setup)
         .and_then(|e| model::transform_of(world, &e))
         .is_none_or(|t| setup_align::is_identity_rot(t.rot));
@@ -64,6 +64,68 @@ pub(super) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Opt
     let mill = part_in_spindle::work_kind(world, setup) == Kind::Mill;
     let z = z_world - posting::wcs_context(world, setup).1[2];
     (upright && !flipped && !in_spindle && mill && z.is_finite()).then_some(z)
+}
+
+/// The world Z `z_world` as the pages print it: "Z +25.000", the program Z
+/// in the setup's work offset, or "world Z +25.000" where no work offset may
+/// be claimed ([`program_z`]). The sign always shows, as on the control.
+#[must_use]
+pub(crate) fn z_text(world: &World, setup: Option<&str>, z_world: f64) -> String {
+    let u = units::of(world);
+    // A Z that no machine has (a typed 1e300) is short, not 300 digits.
+    // And a Z that rounds to nothing is +0.000, never -0.000.
+    let text = |z: f64| {
+        if z.abs() >= 1e7 {
+            return format!("{z:+.3e} mm");
+        }
+        let s = units::len_signed(z, u, 3);
+        if s.bytes().any(|b| (b'1'..=b'9').contains(&b)) { s } else { s.replace('-', "+") }
+    };
+    match program_z(world, setup, z_world) {
+        Some(z) => format!("Z {}", text(z)),
+        None => format!("world Z {}", text(z_world)),
+    }
+}
+
+/// [`z_text`] with the work zero named: "Z +25.000 in G54".
+#[must_use]
+pub(crate) fn named_z(world: &World, setup: Option<&str>, z_world: f64) -> String {
+    let text = z_text(world, setup, z_world);
+    if program_z(world, setup, z_world).is_none() { text } else { format!("{text} in {}", zero_name(world, setup)) }
+}
+
+/// The work zero by the name of its offset, and by its setup too when another
+/// setup posts the same offset: "G54 of Setup2". Two setups can put one offset
+/// at two places, and then the offset alone names no zero.
+#[must_use]
+pub(crate) fn zero_name(world: &World, declared: Option<&str>) -> String {
+    let offset = setup::wcs_name(world, declared);
+    let (Some(here), slot) = (setup::effective(world, declared), setup::wcs_slot(world, declared)) else { return offset };
+    let shared = setup::names(world).iter().any(|n| *n != here && setup::wcs_slot(world, Some(n)) == slot);
+    if shared { format!("{offset} of {here}") } else { offset }
+}
+
+/// The resolved world Z `z` as a note prints it: the program Z
+/// ([`z_text`]), or the distance along the tool axis of a tilted
+/// operation, as its height rows say.
+pub(crate) fn note_z(world: &World, setup: Option<&str>, tilt: Option<Tilt>, z: f64) -> Result<String, &'static str> {
+    let frame = operation::OpFrame::new(setup.map(str::to_owned), tilt)
+        .checked_frame()
+        .map_err(|_| "the 3+2 index commands no direction - its angles are not finite")?;
+    Ok(match frame.filter(|f| !f.is_upright()) {
+        Some(f) => format!("{} along tool axis", units::len(z - f.origin.z, units::of(world), 3)),
+        None => z_text(world, setup, z),
+    })
+}
+
+/// The echo of a height that is a RADIUS about the rotation axis (the
+/// clearance and retract cylinders of the rotary flow kinds): the number is
+/// no Z, so no work offset moves it.
+pub(crate) fn radius_echo(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> String {
+    match crate::height_memo::height(world, setup, src, tilt, *h) {
+        Ok(r) => format!("(= R {})", units::len(r, units::of(world), 3)),
+        Err(reason) => format!("(unresolved: {reason})"),
+    }
 }
 
 /// The result line of the height `h` (pure; the tests read it). The same
@@ -80,13 +142,11 @@ pub(super) fn result(world: &World, setup: Option<&str>, src: Option<&SrcRef>, t
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(z) => match frame.filter(|f| !f.is_upright()) {
             Some(f) => HeightResult { text: format!("= {} along tool axis", units::len(z - f.origin.z, u, 3)), reading: Reading::Axis },
-            None => match program_z(world, setup, z) {
-                Some(p) => HeightResult {
-                    text: format!("= Z {} in {}", units::len(p, u, 3), setup::wcs_name(world, setup)),
-                    reading: Reading::Claim,
-                },
-                None => HeightResult { text: format!("world Z {} ({NO_CLAIM})", units::len(z, u, 3)), reading: Reading::World },
+            None if program_z(world, setup, z).is_some() => HeightResult {
+                text: format!("= {}", named_z(world, setup, z)),
+                reading: Reading::Claim,
             },
+            None => HeightResult { text: format!("{} ({NO_CLAIM})", z_text(world, setup, z)), reading: Reading::World },
         },
         Err(reason) => unresolved(reason.to_owned()),
     }
