@@ -109,6 +109,8 @@ impl State {
             documents.quit_approved.clear();
             self.documents = documents;
             outgoing.ai_chat.shutdown();
+            // The blank document behind the Home page starts as each new one.
+            self.start_with_setup();
             self.home_page = Some(self.doc_version);
             *self.status = String::from("closed document");
             drop(outgoing);

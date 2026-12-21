@@ -10,7 +10,7 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 use crate::egui_app::setup_pages::{ACTIVE_SETUP_LABEL, WORKHOLDING_POINTER};
-use crate::egui_app::setup_settings_page::{FIRST_GROUP, GROUPS, HOLDING_GROUP, NO_SETUPS, ORIENT_HELP};
+use crate::egui_app::setup_settings_page::{GROUPS, HOLDING_GROUP, NO_SETUPS, ORIENT_HELP};
 use crate::egui_app::setup_workholding_row::ROW_LABEL;
 use crate::state::SetupPage;
 
@@ -113,7 +113,7 @@ fn the_setup_page_is_laid_out_in_groups_like_the_wcs_page() {
     let tops: Vec<f32> = GROUPS.iter().map(|g| top(&h, g)).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "groups stack top to bottom: {tops:?}");
     gone(&h, HOLDING_GROUP);
-    gone(&h, FIRST_GROUP);
+    assert!(h.query_by_label(NO_SETUPS).is_none());
     assert_group(&h, GROUPS[0], GROUPS[1], &[ACTIVE_SETUP_LABEL]);
     assert_group(&h, GROUPS[1], GROUPS[2], &["Its own stock (the Stock node)", "What Setup1 leaves behind"]);
     // #771: the two dropdowns head the group; Axes (the default) shows its rows.
@@ -203,21 +203,21 @@ fn an_inactive_setups_page_draws_its_groups_and_the_radio_activates_it() {
     assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Setup1"));
 }
 
-/// With no setups the page is the one "First setup" group, and the button
-/// creates the first setup (undoably).
+/// An older project that names no setup: the page says so, and "New setup"
+/// gives a second one beside it, one undo step.
 #[test]
-fn the_page_with_no_setups_offers_only_the_first_setup() {
+fn the_page_of_the_unnamed_setup_offers_a_new_setup() {
     let mut h = tall();
     open(&mut h, "");
-    assert_group(&h, FIRST_GROUP, "Create first setup", &[NO_SETUPS, WORKHOLDING_POINTER]);
-    assert!(top(&h, "Create first setup") > top(&h, WORKHOLDING_POINTER));
+    assert!(top(&h, "New setup") > top(&h, WORKHOLDING_POINTER));
+    top(&h, NO_SETUPS);
     for g in GROUPS.iter().chain([&HOLDING_GROUP]) {
         gone(&h, g);
     }
     assert!(camcraft_app::setup::names(&h.state().state.world).is_empty());
-    h.get_by_label("Create first setup").click();
+    h.get_by_label("New setup").click();
     h.run_steps(3);
-    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1"]);
+    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1", "Setup2"]);
     let st = &mut h.state_mut().state;
     assert!(st.history.undo(&st.world), "one undo step");
     assert!(camcraft_app::setup::names(&st.world).is_empty());

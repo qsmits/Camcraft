@@ -2,8 +2,7 @@
 //! #739): titled groups - which setup is active, where its stock comes
 //! from, how the part sits, the workholding limit (a
 //! turning setup only) and the setup's two actions as equal buttons filling
-//! the pane's width - then one readout line at the foot. With no setups the
-//! page is the one "First setup" group. The groups only frame the pickers
+//! the pane's width - then one readout line at the foot. The groups only frame the pickers
 //! the page always had (`setup_stock_pick`, `setup_align_pick`, ...); every
 //! change is the same undoable command (`ActivateSetup`,
 //! `SetSetupStockSource`, `AlignPart`, `DeleteSetup`, ...) and no command or
@@ -29,10 +28,9 @@ const BUTTON_H: f32 = 24.0;
 pub(super) const GROUPS: [&str; 4] = ["Active setup", "Stock source", "Part orientation", "This setup"];
 /// The workholding group, drawn for a turning setup (or one that states a limit).
 pub(super) const HOLDING_GROUP: &str = "Workholding";
-/// The group of the page with no setups.
-pub(super) const FIRST_GROUP: &str = "First setup";
-/// What the page says with no setups.
-pub(super) const NO_SETUPS: &str = "No setups in this document: the one stock and the one WCS act as the first setup.";
+/// What the page says for a document that names no setup: an older project,
+/// or one that a script made. A new document has one (flow slice 5).
+pub(super) const NO_SETUPS: &str = "This document names no setup: its one stock and its one WCS are the setup.";
 /// The one line under "Part orientation" saying what the group does.
 pub(super) const ORIENT_HELP: &str = "How the part sits in this setup; each way has its own Apply.";
 
@@ -61,13 +59,11 @@ pub(super) fn settings_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 
 fn groups(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let Some(name) = ctx else {
-        group(ui, FIRST_GROUP, None, |ui| {
-            ui.label(NO_SETUPS);
-            ui.label(RichText::new(WORKHOLDING_POINTER).weak());
-            if even_row(ui, &["Create first setup"], Vec2::new(cell_w(ui, pane_w(ui), 1), BUTTON_H)).is_some() {
-                state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-            }
-        });
+        ui.label(NO_SETUPS);
+        ui.label(RichText::new(WORKHOLDING_POINTER).weak());
+        if even_row(ui, &["New setup"], Vec2::new(cell_w(ui, pane_w(ui), 1), BUTTON_H)).is_some() {
+            state.pending.push_back(CommandKind::AddSetup { carry: false });
+        }
         return;
     };
     group(ui, GROUPS[0], None, |ui| {
