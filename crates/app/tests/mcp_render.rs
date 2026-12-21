@@ -113,7 +113,8 @@ fn faced_job(dir: &Path) -> Server {
     ok(&mut s, "import_model", json!({ "path": stl.display().to_string() }));
     ok(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     ok(&mut s, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    // The baseline pass at the stock top, stated: a new Face would cut to the model top.
+    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "params": { "cut_z": { "reference": "top_of_stock", "offset": 0.0 } } }));
     ok(&mut s, "generate", json!({}));
     s
 }

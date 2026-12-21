@@ -1,9 +1,10 @@
 //! The Face raster's order under the user's start and exit picks (#3326,
 //! design #1448): which edge row is cut first, which way the first row
 //! runs, and so where the last row ends. The rows themselves are the
-//! facer's own band and never change - a pick only orders them. An exit
-//! that the row count cannot reach from the start corner is refused by
-//! name; a pick is never moved without a note. A pick is judged again on
+//! facer's own band - a pick only orders them. An exit that the row count
+//! cannot reach from the start corner is met by one more row, evenly spaced
+//! at a lower stepover (`face`, #7910); only a single centre row, which
+//! cannot grow, is refused by name. A pick is never moved without a note. A pick is judged again on
 //! the rows that are cut (`held`): a hole or a keep-out that takes its
 //! row is refused by name, never answered at a different corner.
 //!
@@ -17,6 +18,17 @@ use crate::path_picks::{PathPicks, PickRole};
 
 use super::blend::Turn;
 use super::gen_error::GenError;
+
+/// Does a raster of `rows` rows from the start pick's corner end on the
+/// exit pick's X side (#7910)? True unless both picks are given, as
+/// [`plan`] reads them.
+pub(super) fn reaches(picks: &PathPicks, (lo, hi): (Point2, Point2), rows: usize) -> bool {
+    let (Some(s), Some(e)) = (picks.first(PickRole::Start), picks.first(PickRole::Exit)) else {
+        return true;
+    };
+    let low_x = |p: Point2| (p.x - lo.x).abs() <= (p.x - hi.x).abs();
+    low_x(e.xy) == (low_x(s.xy) != (rows % 2 == 1))
+}
 
 /// The order of the rows: the facer's automatic raster is `up` with the
 /// first row running the climb direction.
@@ -70,11 +82,12 @@ pub(super) fn plan(
     if let (Some(_), Some(e)) = (start, exit) {
         let ends_low_x = first_forward != odd;
         if low_x(e) != ends_low_x {
-            let count = if rows == 1 { "1 row".to_owned() } else { format!("{rows} rows") };
-            let side = if odd { "the side across from the start corner" } else { "the start corner's own side" };
+            // `face` adds a row wherever the band can hold one, so only
+            // the one centre row (or a raster it could not refit) is here.
+            let count = if rows == 1 { "one row covers the area".to_owned() } else { format!("{rows} rows cover the area") };
             return Err(GenError::invalid_at(
                 format!(
-                    "Face: the exit point is nearest the other side - a raster of {count} from the start corner ends at {side}; clear the exit point, start at the other corner of the first row, or change the stepover (the row count)"
+                    "Face: the exit point cannot be reached - {count} and the raster from the start corner ends at the other end; put the exit point at that end, start at the exit's end of the first row, or clear the exit point"
                 ),
                 Point3::new(e.x, e.y, cut_z),
             ));

@@ -97,7 +97,7 @@ impl ParamsDto {
                 top_z: (*top_z).map(Into::into),
                 stepdown: *stepdown, equal_steps: picks.equal_steps,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
-                holes: (*holes).into(),
+                holes: (*holes).into(), rows: picks.face_rows.into(),
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -1602,7 +1602,7 @@ impl ParamsDto {
                 plunge_feed,
                 climb,
                 blend_turns, blend_radius,
-                holes,
+                holes, rows,
                 tilt,
                 picks,
             } => OpParams::Face {
@@ -1618,7 +1618,7 @@ impl ParamsDto {
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
-                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps, face_rows: (*rows).into() },
             },
             ParamsDto::Contour {
                 floor_stock,
@@ -1902,7 +1902,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps, ..Default::default() },
             },
             // #1443: the V-carve arm.
             ParamsDto::VCarve {
@@ -2954,7 +2954,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps, ..Default::default() },
                 edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {

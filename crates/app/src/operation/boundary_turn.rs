@@ -12,6 +12,11 @@ use super::*;
 
 pub(super) use camcraft_geometry::boundary_chains::snap_turn;
 
+// #7910: the turn that lays a Face's rows along X or Y (its own file).
+#[path = "face_turn.rs"]
+mod face_turn;
+pub(super) use face_turn::rows_turn;
+
 pub(super) fn material_inside(side: ChainSide) -> Result<bool, GenError> {
     match side {
         ChainSide::Inside => Ok(true),

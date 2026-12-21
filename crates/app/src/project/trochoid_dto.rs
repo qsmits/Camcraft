@@ -130,7 +130,7 @@ impl TrochoidDto {
             return_feed: self.return_feed,
             plunge_feed: self.plunge_feed,
             climb: self.climb,
-            picks: crate::operation::types::LadderPicks { path: self.picks.to_picks(), equal_steps: self.equal_steps },
+            picks: crate::operation::types::LadderPicks { path: self.picks.to_picks(), equal_steps: self.equal_steps, ..Default::default() },
         }
     }
 }

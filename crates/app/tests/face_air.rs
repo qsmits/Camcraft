@@ -147,11 +147,14 @@ fn mcp_generate_and_verify_name_the_all_air_face() {
     mcp_ok(&mut s, 1, "import_model", json!({ "path": path.to_string_lossy() }));
     mcp_ok(&mut s, 2, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": STOCK_TOP } }));
     mcp_ok(&mut s, 3, "add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    mcp_ok(&mut s, 4, "add_operation", json!({ "kind": "face", "tool": "EM-0600-4FL", "name": "Face1" }));
+    mcp_ok(&mut s, 4, "add_operation", json!({ "kind": "face", "tool": "EM-0600-4FL", "name": "Face1", "params": { "cut_z": { "reference": "top_of_stock", "offset": 0.0 } } }));
     let generated = mcp_ok(&mut s, 5, "generate", json!({ "name": "Face1" }));
     let verified = mcp_ok(&mut s, 6, "verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     let noted = |row: &serde_json::Value| row["notes"].as_array().into_iter().flatten().any(|n| n.as_str().is_some_and(|n| n.starts_with(NOTE)));
     assert!(generated["generated"].as_array().into_iter().flatten().any(noted), "generate: {generated}");
+    // #7910 (C5): the all-air Face reads needs_review, never ok.
+    let face = generated["generated"].as_array().into_iter().flatten().find(|r| r["key"] == "Face1").cloned().unwrap_or_default();
+    assert_eq!(face["status"], json!("needs_review"), "generate: {generated}");
     assert!(verified["operations"].as_array().into_iter().flatten().any(noted), "verify: {verified}");
 }
