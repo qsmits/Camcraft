@@ -138,7 +138,9 @@ fn exclude(id: &str) -> Value {
 /// The op's cached toolpath, read back through a saved project.
 fn path_of(f: &mut Fixture, op: &str) -> Toolpath {
     let g = f.c.ok("generate", json!({ "name": op }));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+    // #7910: a Face that cuts no material is current but reads needs_review.
+    let air = g["generated"][0]["notes"].as_array().is_some_and(|n| n.iter().any(|n| n.as_str().is_some_and(|n| n.starts_with("Face cuts no material"))));
+    assert_eq!(g["generated"][0]["status"], json!(if air { "needs_review" } else { "ok" }), "{g}");
     let file = f.dir.join(format!("{op}.camproj"));
     f.c.ok("save_project", json!({ "path": file.display().to_string() }));
     let w = new_world();

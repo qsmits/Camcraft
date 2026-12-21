@@ -775,11 +775,11 @@ fn seed_face(c: &Carried) -> OpParams {
         // Turning-point blends are opt-in (M11.1 A): a fresh face is
         // the sharp serpentine every golden and every saved file knows.
         blend_turns: false, blend_radius: None,
-        // M13.11: a fresh face lifts over its holes - a bore or a boss
-        // is bridged in the air; cutting across is the user's choice.
-        holes: Default::default(),
+        // #7910 (F6, F4): a fresh face cuts across a hole and lifts only
+        // over material above its plane; its rows run the automatic way.
+        holes: crate::machining2d::FaceHoles::CutAir,
         tilt: c.tilt,
-        picks: Default::default(),
+        picks: super::LadderPicks::auto_rows(),
     }
 }
 

@@ -1,6 +1,7 @@
 //! The `picks` value of Face, Trace, Engrave and Trochoidal Slot (#2832):
 //! the start and exit picks every cutting kind has, plus the depth
-//! ladder's mode, which these four kinds have no `links` object to hold.
+//! ladder's mode, which these four kinds have no `links` object to hold,
+//! and Face's row direction (#7910), which only Face reads.
 //!
 //! Why here and not a field of its own: each literal of the four variants
 //! already fills `picks` with `Default::default()`, so a new literal on
@@ -23,11 +24,24 @@ pub struct LadderPicks {
     /// The equal-steps depth ladder (#2012, #2832): `false` (the default)
     /// is the remainder ladder every earlier file holds.
     pub equal_steps: bool,
+    /// Which way a Face's rows run (#7910, F4): `AlongX` (the default) is
+    /// every earlier file; a new Face states `Auto`. Every other kind
+    /// ignores it.
+    pub face_rows: crate::machining2d::FaceRows,
+}
+
+impl LadderPicks {
+    /// No pick, the remainder ladder, and rows in the automatic direction:
+    /// what a new Face starts from (#7910).
+    #[must_use]
+    pub fn auto_rows() -> Self {
+        Self { face_rows: crate::machining2d::FaceRows::Auto, ..Self::default() }
+    }
 }
 
 impl From<PathPicks> for LadderPicks {
     fn from(path: PathPicks) -> Self {
-        Self { path, equal_steps: false }
+        Self { path, ..Self::default() }
     }
 }
 
