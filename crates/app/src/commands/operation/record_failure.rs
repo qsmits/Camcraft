@@ -128,6 +128,14 @@ pub enum GenRead {
 /// (those new inputs are not tried). The caller still shows the refusal.
 /// Returns true when a record was written.
 pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &CommandError, read: GenRead) -> bool {
+    // A proposed stock is a question to the user about the setup, not a
+    // verdict on the operation: nothing is recorded on it.
+    let proposed = model::find_by_name(world, name)
+        .and_then(|e| model::operation_of(world, &e))
+        .is_some_and(|op| crate::stock_proposal::of_setup(world, op.setup.as_deref()));
+    if proposed {
+        return false;
+    }
     let record = match read {
         GenRead::Now => RecordGenerationFailure::new(world, name, err),
         GenRead::At(stamp) => RecordGenerationFailure::for_inputs(world, name, err, stamp),

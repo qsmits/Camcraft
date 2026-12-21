@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// What the user edited on the stock fields and no command carries yet
+/// (`egui_app::setup_commit`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StockEdit {
+    /// The size, the place, the turn or the source: the draft as it stands.
+    Pose,
+    /// The room around the model: the size and the place come from the parts.
+    Fit,
+    /// Nothing: the user takes the proposed stock as it is.
+    Confirm,
+}
+
 /// Editable fields of the Setup pane's stock group. Transient UI state,
 /// never authoritative: the world's `StockDef` is, refetched by
 /// [`State::sync_setup_ui`] whenever the document moves under the pane.
@@ -29,6 +41,12 @@ pub struct StockUi {
     pub fit_per_side: bool,
     /// #198: `[-X, +X, -Y, +Y, bottom, top]`, mm.
     pub fit_sides: [f64; 6],
+    /// The size is typed ("Fixed size"); off, it is the room around the
+    /// model. A choice of the page: the document stores the block only.
+    pub fixed: bool,
+    pub(crate) edit: Option<StockEdit>,
+    /// The stock that `fixed` and `fit_sides` were read from.
+    pub(crate) fit_read: Option<(u64, String)>,
 }
 
 impl Default for StockUi {
@@ -51,6 +69,9 @@ impl Default for StockUi {
             fit_margin: 2.0,
             fit_per_side: false,
             fit_sides: [2.0; 6],
+            fixed: false,
+            edit: None,
+            fit_read: None,
         }
     }
 }
@@ -91,6 +112,8 @@ pub struct WcsUi {
     /// `sync_setup_ui` zero the readout when an origin is undone without
     /// wiping typing into a never-placed slot.
     pub(crate) placed: bool,
+    /// The origin fields hold an edit that no command carries yet.
+    pub(crate) edited: bool,
     /// Display-only refusal, shared by the flip status and the WCS page.
     pub(crate) flip_note: wcs_ui::FlipNote,
     /// #7665: the compass cell that placed the origin last, so a change of

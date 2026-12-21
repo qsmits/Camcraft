@@ -33,6 +33,9 @@ use camcraft_app::stock_sim::{CARRY_TURN_REFUSAL, DEV_TOL, ProgramSim, incoming_
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "setup_stock_source/stock_proposal.rs"]
+mod stock_proposal;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(cut_z: f64) -> OpParams {

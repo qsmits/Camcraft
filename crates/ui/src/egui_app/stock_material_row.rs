@@ -20,7 +20,7 @@ pub(super) const DOCUMENT: &str = "As the document";
 pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
     if camcraft_app::setup::stock_entity(&state.world, active.as_deref()).is_none() {
-        ui.label("Apply a stock to state its workpiece material.");
+        ui.label("Set a stock to state its workpiece material.");
         return;
     }
     let now = camcraft_app::stock_material::of_setup(&state.world, active.as_deref());

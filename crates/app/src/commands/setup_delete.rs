@@ -74,6 +74,7 @@ impl DeleteSetup {
                     coarse_cause: crate::model_fidelity::cause_of(world, &e),
                     hole: crate::mesh_open::hole_of(world, &e),
                     material: crate::stock_material::of_entity(world, &e),
+                    proposed: crate::stock_proposal::is_proposed(world, &e),
                 })
             })
         } else {
@@ -174,6 +175,7 @@ impl Command for DeleteSetup {
                 shape: s.shape.clone(),
             });
             crate::stock_material::land_entity(world, &e, s.material);
+            crate::stock_proposal::land_entity(world, &e, s.proposed);
         }
         if let Some((wname, loc, flip)) = &self.wcs {
             let e = model::spawn(world, wname);

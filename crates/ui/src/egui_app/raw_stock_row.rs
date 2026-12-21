@@ -15,7 +15,7 @@ use crate::state::{CommandKind, State};
 pub(super) fn raw_stock_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
     let Some(marked) = raw_stock_only_of(&state.world, active.as_deref()) else {
-        ui.label("Apply a stock from a model to say whether its source is raw stock only.");
+        ui.label("Make the stock from a model to say whether its source is raw stock only.");
         return;
     };
     let mut on = marked;
