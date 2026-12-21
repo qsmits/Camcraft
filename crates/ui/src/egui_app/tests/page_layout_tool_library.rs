@@ -387,3 +387,25 @@ fn layout_window_my_library() {
     assert!(add.top() < doc.top(), "the document's table follows the library rows");
     super::fit_rule::assert_reachable(&mut h, "My library", win, &[components::ADD]);
 }
+
+/// Owner, 21 Dec: the window has a Close button at the right end of its
+/// footer, as the Machines window has, and it closes the window.
+#[test]
+fn the_footer_close_closes_the_tool_library() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    h.run_steps(3);
+    let win = library_window(&h);
+    let close = h
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE)
+        .map(|n| n.rect())
+        .filter(|r| win.contains_rect(*r))
+        .max_by(|a, b| a.bottom().total_cmp(&b.bottom()))
+        .expect("Close in the window's footer");
+    assert!(win.right() - close.right() < 40.0 && win.bottom() - close.bottom() < 40.0, "{close:?} at the right end of the footer of {win:?}");
+    h.query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE).find(|n| n.rect() == close).expect("the footer's Close").click();
+    h.run_steps(3);
+    let open = h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n.accesskit_node().label().as_deref() == Some("Tool library"));
+    assert!(!open, "closed");
+}
