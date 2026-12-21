@@ -13,7 +13,7 @@ use crate::interact::Mods;
 use camcraft_app::operation::GeoSel;
 
 const OFF: &str = "Picking off - selection locked";
-const ON: &str = "Picking on - clicks edit the selection";
+const ON: &str = crate::egui_app::geo_page::PICKING_ON;
 
 fn picks(h: &Harness<'static, ShellUi>) -> Vec<GeoSel> {
     let st = &h.state().state;

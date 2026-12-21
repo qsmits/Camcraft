@@ -24,21 +24,22 @@ use crate::state::{CommandKind, State};
 use super::colorvision::text_inks;
 mod actions;
 mod band;
+mod bodies;
 pub(super) mod groups;
 mod header;
 mod menu;
 mod plan_b;
 mod summary;
+pub(crate) mod table;
 #[cfg(test)]
 pub(crate) use band::{Band, band as band_of};
 #[cfg(test)]
-pub(crate) use groups::GROUPS;
 #[cfg(test)]
 pub(crate) use menu::MENU_NAME;
 #[cfg(test)]
 pub(crate) use plan_b::{GONE, feeds_warn};
 #[cfg(test)]
-pub(crate) use summary::summary as group_summary;
+pub(crate) use table::{names_of, summary_of as group_summary};
 use super::layout::{button, group, list_row, small_button, status_banner_located};
 use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 use super::theme::Tokens;

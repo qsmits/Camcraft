@@ -144,7 +144,7 @@ fn every_picker_item_paints_its_kind_glyph() {
     let names: Vec<&str> = tools::catalog().iter().map(|(n, _)| *n).collect();
     rack(&mut h.state_mut().state, &names);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
-    // #5502: the Tool row is in the Contour's "Tool and cutting data" group.
+    // #5502: the Tool row is in the Contour's Tool group.
     h.state_mut().state.op_groups.set_open(camcraft_app::operation::OpType::Contour, super::super::op_tabs::SEC_FEEDS, true);
     h.run();
     h.run();

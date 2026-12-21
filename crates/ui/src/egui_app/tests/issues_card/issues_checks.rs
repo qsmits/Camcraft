@@ -201,6 +201,19 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert!(row.cause.contains(attribution), "{row:?}");
     assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Second"));
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour2".into()));
+    // Its path is current, so its own word says nothing of it: the band has
+    // the link and the row has the mark (flow v2, 10.2).
+    let band = |name: &str| {
+        let os = crate::operation_state::OperationState::of(&st.world, &model::find_by_name(&st.world, name).expect("operation"));
+        let (_, tone, details) = crate::egui_app::op_page::status_text(st, name);
+        crate::egui_app::op_page::band_of(st, name, &os, tone, details)
+    };
+    assert_eq!((band("Contour1").word, band("Contour1").see_issues), ("Up to date", true));
+    assert_eq!((band("Contour2").word, band("Contour2").see_issues), ("Up to date", false));
+    let tree = crate::egui_app::browser_tree::browser_rows(st).0;
+    let tone = |name: &str| tree.iter().find(|r| r.label == name).and_then(|r| r.state.as_ref()).map(|s| s.tone);
+    assert_eq!(tone("Contour1"), Some(crate::egui_app::tree_state::Tone::Warn));
+    assert_eq!(tone("Contour2"), Some(crate::egui_app::tree_state::Tone::Quiet));
 
     open_card(&mut h);
     h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, row.title())
