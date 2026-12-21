@@ -181,6 +181,9 @@ impl State {
             self.download_program();
             return;
         }
+        // #7054: no key sees the text of a post file on the disk, so a
+        // dialog that opens never shows an earlier dialog's answer.
+        self.post_jobs.hold.forget();
         self.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(self));
     }
 }
