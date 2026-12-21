@@ -76,8 +76,8 @@ operations, and each operation carries its own index. See
    [index swing check](@/guide/multi-axis/checks.md) uses that number.
 2. **Pick the post.** In the same group, click `Change...` beside the post and pick
    `Tormach PathPilot` in the list.
-3. **Set the unit.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. In the **Units** row,
-   choose **Inches**. The document unit is also the unit of the posted
+3. **Set the unit.** In the same group, in the **Program units** row, choose
+   **Inches**. The document unit is also the unit of the posted
    program, so this program starts with `G20`.
 
 ## Model, stock and work offset

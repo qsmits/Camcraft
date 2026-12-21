@@ -29,7 +29,6 @@ IN = 25.4
 UI_STRINGS = {
     "Open": UI + "panes/table.rs",
     "Model": UI + "panes/table.rs",
-    "Stock": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
@@ -39,7 +38,7 @@ UI_STRINGS = {
     "Machine": UI + "setup_home.rs",
     "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
-    "Units": UI + "stock_page.rs",
+    "Program units": UI + "pages_post.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
     "Around the model": UI + "stock_page.rs",
