@@ -168,6 +168,32 @@ impl State {
         });
     }
 
+    /// Before a run that reads the document (Simulate, Post, Regenerate): queue
+    /// the edits of the open operation page, so the run never works with a depth
+    /// that the page no longer shows (flow design 10.1). False when the document
+    /// would refuse them: the run then does not start, and the status says why.
+    /// An edit makes the path stale, and the post holds a stale path.
+    pub(crate) fn apply_open_page(&mut self, what: &str) -> bool {
+        let UiTarget::Operation(name) = self.pane_target() else { return true };
+        if name != self.op_ui.name {
+            return true;
+        }
+        let Some(op) = model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) else { return true };
+        let area_dirty = op.area != self.op_ui.area;
+        if op.params == self.op_ui.params && !area_dirty {
+            return true;
+        }
+        let refused = crate::feedback::apply_refusal(Some(&op.params), &self.op_ui.params).or_else(|| {
+            area_dirty.then(|| operation::area_pick_issue(&self.world, op.setup.as_deref(), &self.op_ui.area, &self.op_ui.params)).flatten()
+        });
+        if let Some(why) = refused {
+            self.refuse(ErrorScope::Operation, format!("{what}: the edits of {name} are not applied - {why}"));
+            return false;
+        }
+        self.push_param_edit(&name, area_dirty);
+        true
+    }
+
     /// Arm the Generate click (the pane's button and the menu's item for
     /// the selected operation both route here): a draft that differs from
     /// the operation's committed parameters is applied first - one click,
