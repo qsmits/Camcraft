@@ -345,3 +345,12 @@ fn with_key(text: &str, c: Cmd) -> String {
         None => text.to_owned(),
     }
 }
+
+impl Cmd {
+    /// Whether the key of this command also fires while a number is typed on
+    /// the operation page: what is saved, posted or generated is what the page
+    /// shows, so the field ends first (`op_draft`).
+    pub(in crate::egui_app) const fn ends_typing(self) -> bool {
+        matches!(self, Cmd::New | Cmd::Project | Cmd::Save | Cmd::SaveAs | Cmd::Post | Cmd::Run | Cmd::Quit)
+    }
+}

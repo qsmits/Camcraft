@@ -437,7 +437,7 @@ fn a_run_applies_the_edits_of_the_open_page_first() {
         assert_eq!(state.pane_target(), UiTarget::Operation("Contour1".into()));
         state.pending.clear();
         run(state);
-        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::EditOperationParams { .. })), "{what}: no edit, no command");
+        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { .. })), "{what}: no edit, no command");
         state.pending.clear();
         state.sim = None;
         let depth = |st: &mut State, v: f64| {
@@ -446,7 +446,7 @@ fn a_run_applies_the_edits_of_the_open_page_first() {
         };
         depth(state, 29.5);
         run(state);
-        assert!(matches!(state.pending.front(), Some(CommandKind::EditOperationParams { name, .. }) if name == "Contour1"), "{what}: {:?}", state.pending.front());
+        assert!(matches!(state.pending.front(), Some(CommandKind::EditOperationPage { name, .. }) if name == "Contour1"), "{what}: {:?}", state.pending.front());
         // Edits that the document refuses: the run does not start.
         state.pending.clear();
         state.sim = None;

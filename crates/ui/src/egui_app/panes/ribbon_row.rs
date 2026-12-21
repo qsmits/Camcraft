@@ -83,6 +83,13 @@ impl RowDrawn {
 }
 
 /// The fixed group whose menu is open (view state; one at a time).
+/// Whether a fixed group's menu is open: Esc is its key then.
+const FIXED_OPEN: egui::Id = egui::Id::NULL;
+
+pub(in crate::egui_app) fn any_fixed_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(FIXED_OPEN.with("camcraft-ribbon-fixed-open"))).unwrap_or(false)
+}
+
 pub(in crate::egui_app) fn open_fixed(ui: &Ui, base: egui::Id) -> Option<&'static str> {
     ui.data(|d| d.get_temp::<&'static str>(base.with("fixed-menu")))
 }
@@ -143,6 +150,7 @@ pub(in crate::egui_app) fn row(
 ) -> RowDrawn {
     let kt = solidcraft_theme::Tokens::get();
     let open_fixed_title = open_fixed(ui, base);
+    ui.data_mut(|d| d.insert_temp(FIXED_OPEN.with("camcraft-ribbon-fixed-open"), open_fixed_title.is_some()));
     // Fixed commands borrow the table's strings. Only registry commands
     // need dynamic ids and captions. The accessible name can borrow either.
     use std::borrow::Cow;
