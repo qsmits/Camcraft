@@ -47,6 +47,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         Word::UpToDate => format!("{moves} moves"),
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
+        Word::Suppressed => "Left out of the program".to_owned(),
         // #6185 (owner, #6176): the Stale band is the word alone; the facts
         // and the reason are in the Issues card, once.
         Word::Stale => String::new(),
@@ -64,7 +65,6 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let word = match (busy.is_some(), os.word) {
         (true, Word::Failed) => "last run failed",
         (true, Word::UpToDate) => "was up to date",
-        _ if stale => "Stale",
         _ => os.headline(),
     };
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));

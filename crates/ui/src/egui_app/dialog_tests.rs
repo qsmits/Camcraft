@@ -345,7 +345,7 @@ fn a_setting_the_kind_ignores_is_said_not_swallowed() {
 fn the_status_banner_is_one_line() {
     let state = opened(pocket(Entry3D::Plunge));
     let (line, _, details) = super::op_page::status_text(&state, "Op");
-    assert_eq!(line, "Status: never generated");
+    assert_eq!(line, "Never generated");
     assert!(details.is_empty());
 }
 

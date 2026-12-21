@@ -101,7 +101,9 @@ fn a_suppressed_incomplete_path_still_fails_live_collision() {
     state.history.execute(w, suppress);
 
     let (collision, _, word) = verdicts(&state);
-    assert_eq!(word, Word::Incomplete, "the suppressed path remains current");
+    assert_eq!(word, Word::Suppressed, "the row says it is out of the program");
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    assert_eq!(OperationState::of(&state.world, &e).path, Word::Incomplete, "the suppressed path remains current");
     assert_eq!(collision, Verdict::Failed, "the live collision remains visible");
 }
 

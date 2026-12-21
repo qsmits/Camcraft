@@ -111,7 +111,7 @@ fn paths(state: &State) -> Paths {
         } else {
             p.ops += 1;
         }
-        let word = OperationState::read(state, &e).word;
+        let word = OperationState::read(state, &e).path;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::Incomplete) {
             continue;
         }

@@ -127,7 +127,7 @@ fn clear_toolpath_sits_beside_generate_and_keeps_the_operation() {
     let state = harness.state();
     assert!(!has_path(state), "the generated path is gone");
     assert!(model::find_by_name(&state.world, "P1").is_some(), "the operation is kept");
-    assert!(labels_containing(&harness, "never generated") > 0, "the page says so");
+    assert!(labels_containing(&harness, "Never generated") > 0, "the page says so");
 }
 
 #[test]

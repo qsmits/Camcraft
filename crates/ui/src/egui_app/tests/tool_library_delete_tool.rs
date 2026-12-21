@@ -2,7 +2,7 @@
 //! door now that the Browser lists no tools. The button asks first through
 //! the kit decision prompt (`kit_prompt`); its confirm names the tool and
 //! queues the very `CommandKind::DeleteTool` that Properties' page queues -
-//! one undo step, and an operation that uses the tool says "blocked" until
+//! one undo step, and an operation that uses the tool says "Refused" until
 //! the delete is undone. A question about a name the document does not own
 //! drops without a delete.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::egui_app::kit_prompt,
@@ -143,7 +143,7 @@ fn a_question_about_a_tool_the_document_does_not_own_deletes_nothing() {
 }
 
 /// The delete reaches the rest of the document as Properties' delete does:
-/// every operation that used the tool says "blocked" by name until undo.
+/// every operation that used the tool says "Refused" by name until undo.
 #[test]
 fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
     let mut h = clicked();
@@ -153,7 +153,13 @@ fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
     let (rows, _) = panes::browser_rows(&h.state().state);
     let row = rows.iter().find(|row| row.label == "Contour1").expect("the operation row remains");
     let st = row.state.as_ref().expect("a state word");
-    assert_eq!(st.word, "blocked");
+    assert_eq!(st.word, "Refused");
+    let state = |h: &H| {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("the operation");
+        crate::operation_state::OperationState::of(w, &e).word
+    };
+    assert_eq!(state(&h), crate::operation_state::Word::Blocked);
     // #5952: the reason is told in the Issues card only, not on the row.
     assert!(!st.hover.contains(TOOL), "{}", st.hover);
 
@@ -162,5 +168,6 @@ fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
     assert!(exists(&h, TOOL));
     let (rows, _) = panes::browser_rows(&h.state().state);
     let row = rows.iter().find(|row| row.label == "Contour1").expect("the operation row remains");
-    assert_ne!(row.state.as_ref().map(|st| st.word), Some("blocked"));
+    assert!(row.state.is_some(), "the row keeps its state word");
+    assert_ne!(state(&h), crate::operation_state::Word::Blocked);
 }

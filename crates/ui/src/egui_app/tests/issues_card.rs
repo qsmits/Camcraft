@@ -179,10 +179,10 @@ fn the_counts_match_the_browser_pill() {
     let check = |h: &mut H, refused: usize| {
         let counts = Counts::of(&h.state().state);
         let browser = browser_pill(h);
-        assert_eq!(counts.stale, pill_number(&browser, "stale"), "stale: Issues {counts:?}, Browser {browser:?}");
+        assert_eq!(counts.stale, pill_number(&browser, "to regenerate"), "stale: Issues {counts:?}, Browser {browser:?}");
         assert_eq!(
             counts.failed,
-            pill_number(&browser, "blocked") + pill_number(&browser, "post refused"),
+            pill_number(&browser, "refused"),
             "failed operations: Issues {counts:?}, Browser {browser:?}"
         );
         assert_eq!(counts.refused, refused, "the standing refusal window is its own item: {counts:?}");

@@ -142,9 +142,9 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     // The seed: post refused.
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
-    assert_eq!(b.word, "Post refused");
+    assert_eq!(b.word, "Refused");
     assert!(b.sub.is_empty());
-    assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
+    assert!(h.query_by_label("Refused").is_some(), "the word is on the card");
     assert!(h.query_by_label("See Issues").is_some(), "the link is on the card");
     for node in h.get_all_by_role(Role::Label) {
         let l = node.accesskit_node().value().map(|s| s.to_string()).unwrap_or_default();
@@ -153,10 +153,9 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     // Stale.
     make_stale(&mut h);
     let b = band(&h);
-    assert_eq!(b.word, "Stale", "the band is the word alone (#6185)");
+    assert_eq!(b.word, "Needs regenerate", "the band is the word alone (#6185)");
     assert!(b.sub.is_empty() && b.details.is_empty(), "no facts line, no details: {:?}", b.sub);
-    assert!(h.query_by_label("Stale").is_some());
-    assert!(h.query_by_label("Needs regenerate").is_none());
+    assert!(h.query_by_label("Needs regenerate").is_some());
     // Never.
     h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
     h.run_steps(3);
@@ -235,9 +234,9 @@ fn a_running_generation_keeps_the_cached_state_word() {
     let b = band(&h);
     let busy = b.busy.clone().unwrap_or_default();
     assert!(busy.starts_with("Generating"), "the busy word: {busy}");
-    assert_eq!(b.word, "Stale", "the cached word stays");
+    assert_eq!(b.word, "Needs regenerate", "the cached word stays");
     assert!(h.query_by_label(&busy).is_some());
-    assert!(h.query_by_label("Stale").is_some());
+    assert!(h.query_by_label("Needs regenerate").is_some());
 }
 
 /// #5962: while a generation runs, the cached word is said as the past of

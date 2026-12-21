@@ -64,7 +64,7 @@ fn the_last_group_is_reachable_at_1024_by_640_and_the_band_stays_in_view() {
     assert!(card.contains_rect(last), "the last header scrolls into the card: {last:?} in {card:?}");
     assert!(last.bottom() <= generate.top() + 0.5, "above the action band: {last:?} / {generate:?}");
     // The status band is outside the scroll: the state word stays in view.
-    let word = rect_of(&h, "Post refused");
+    let word = rect_of(&h, "Refused");
     assert!(card.contains_rect(word), "the state word stays on the card: {word:?} in {card:?}");
 }
 
