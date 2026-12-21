@@ -30,6 +30,13 @@ pub(crate) struct Refusal {
     taking: bool,
 }
 
+impl Refusal {
+    /// The refusal stops the setup `name`, which takes the carried stock.
+    pub(crate) fn stops(&self, name: &str) -> bool {
+        self.taking && self.setup == name
+    }
+}
+
 /// What a setup's carry reads of its record: pick, alignment, relative-to.
 type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
 

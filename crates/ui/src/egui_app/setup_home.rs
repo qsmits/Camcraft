@@ -5,6 +5,10 @@
 //! control queues the same undoable command as before; the page itself has no
 //! command, only its open groups (`setup_groups`, view state).
 //!
+//! The headers are the checklist of the setup (flow slice 8): a tick, a ring for
+//! what is not set yet, "!" where an Issues row points, a dash for an optional
+//! group that is empty, and one line of facts while the group is folded.
+//!
 //! What a group holds comes from a table by machine kind (`groups_for`), so
 //! turning, wire EDM and sheet work can put their own bodies in the same five
 //! places later (flow v2, 3.3).
@@ -20,14 +24,15 @@ use egui::{ScrollArea, Ui};
 use camcraft_app::machine::Kind;
 use camcraft_app::{part_in_spindle, setup};
 
-use crate::setup_groups::HomeGroup;
+use crate::setup_groups::{HomeGroup, SetupGroups};
 use crate::state::{State, UiTarget};
 
 use super::layout;
-use super::op_page::groups::{self, Marks};
+use super::op_page::groups::{self, Check, Marks};
 use super::theme::Tokens;
 
 mod bodies;
+pub(super) mod checklist;
 mod menu;
 #[cfg(test)]
 pub(super) use menu::MENU_NAME;
@@ -35,11 +40,15 @@ pub(super) use menu::MENU_NAME;
 /// The body of a group for the setup `ctx` (`None`: the unnamed one).
 type Body = fn(&mut Ui, &mut State, Option<&str>);
 
-/// One group: its place, its title, what a daily job needs, and what a job
+/// The mark and the summary of a group.
+type Fact = fn(&State, Option<&str>) -> (Check, String);
+
+/// One group: its place, its title, its line of the checklist, what a daily job needs, and what a job
 /// needs now and then, behind "Advanced".
 pub(super) struct Group {
     pub id: HomeGroup,
     pub title: &'static str,
+    pub fact: Fact,
     body: Body,
     more: Option<Body>,
 }
@@ -47,11 +56,11 @@ pub(super) struct Group {
 /// The groups of a machine that cuts chips. The other kinds use them until
 /// they have their own (flow v2, 3.3).
 static CUTTING: [Group; 5] = [
-    Group { id: HomeGroup::Machine, title: "Machine", body: bodies::machine, more: Some(bodies::machine_more) },
-    Group { id: HomeGroup::Stock, title: "Stock", body: bodies::stock, more: Some(bodies::stock_more) },
-    Group { id: HomeGroup::WorkZero, title: "Work zero", body: bodies::work_zero, more: Some(bodies::work_zero_more) },
-    Group { id: HomeGroup::Tools, title: "Tools", body: bodies::tools, more: Some(bodies::tools_more) },
-    Group { id: HomeGroup::Workholding, title: "Workholding", body: bodies::workholding, more: None },
+    Group { id: HomeGroup::Machine, title: "Machine", fact: checklist::machine, body: bodies::machine, more: Some(bodies::machine_more) },
+    Group { id: HomeGroup::Stock, title: "Stock", fact: checklist::stock, body: bodies::stock, more: Some(bodies::stock_more) },
+    Group { id: HomeGroup::WorkZero, title: "Work zero", fact: checklist::work_zero, body: bodies::work_zero, more: Some(bodies::work_zero_more) },
+    Group { id: HomeGroup::Tools, title: "Tools", fact: checklist::tools, body: bodies::tools, more: Some(bodies::tools_more) },
+    Group { id: HomeGroup::Workholding, title: "Workholding", fact: checklist::workholding, body: bodies::workholding, more: None },
 ];
 
 /// The five groups for a machine kind. A match without a rest arm: a new kind
@@ -85,6 +94,11 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     let name = setup_of(state, target);
     let ctx = name.as_deref();
     let to = state.setup_groups.follow(target);
+    // A setup without a machine starts with that question, unless the user
+    // came for one group.
+    if SetupGroups::is_whole(target) && checklist::machine(state, ctx).0 == Check::Open {
+        state.setup_groups.ask_machine(ctx.unwrap_or_default());
+    }
     menu::header(ui, state, ctx, pal);
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         // #3390: keep the gap that the scroll bar needs on the right.
@@ -98,7 +112,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
         let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         for group in groups_for(part_in_spindle::work_kind(&state.world, ctx)) {
             let open = state.setup_groups.is_open(group.id);
-            let r = groups::header(ui, pal, warn, group.title, "", &Marks { warn: None, field: false }, open);
+            let (check, summary) = (group.fact)(state, ctx);
+            let r = groups::header(ui, pal, warn, group.title, &summary, &Marks { warn: None, field: false, check: Some(check) }, open);
             // The ribbon and the Browser have a "Stock" and a "Tools" too.
             let name = group_name(group.title);
             r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));

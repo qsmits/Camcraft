@@ -128,7 +128,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
                 _ => None,
             };
             let text = summary::summary(state, sec);
-            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec) }, open);
+            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None }, open);
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in
                 // view does not move (the group above it stays reachable).

@@ -24,7 +24,6 @@ use super::op_icons::op_icon;
 use super::tree_rows;
 pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
-pub(crate) use super::tree_state::setup_hint_shown;
 
 /// The tree's collapsible top-level sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,0 +1,101 @@
+//! The checklist of a setup (flow slice 8): for each group of the Setup home
+//! its mark and one line of facts. A mark only reads the document. It lets
+//! nothing through: the generators and the post keep their own gates, and a
+//! tick says that a fact is set, not that a check passed.
+//! Provenance: our own page design; no vendor material.
+
+use camcraft_app::stock::StockShape;
+use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_origin, setup_stock, stock_fit, stock_proposal, tool_numbers, units};
+
+use crate::state::State;
+
+use super::super::browser_tree::count;
+use super::super::issues_card::{rows::Fix, setup_refusals, stock_reasons};
+use super::super::op_page::groups::Check;
+use super::super::tool_list_page;
+
+/// The mounted machine is the user's default one, which the window mounted
+/// without a question.
+pub(in crate::egui_app) fn default_machine(state: &State, ctx: Option<&str>) -> bool {
+    let mounted = setup_mount::machine_of(&state.world, ctx).0;
+    state.session_prefs.library.default_machine.as_deref() == Some(mounted.as_str())
+}
+
+/// The machine; "default" while it is the user's default machine, which the
+/// window mounted without a question. The word stands first: the line is cut
+/// at its end, and it must not read as a choice.
+pub(in crate::egui_app) fn machine(state: &State, ctx: Option<&str>) -> (Check, String) {
+    let w = &state.world;
+    let mount = setup_mount::machine_of(w, ctx);
+    if mount.1.is_none() && mount.0.is_empty() {
+        return (Check::Open, "Choose a machine".to_owned());
+    }
+    let misfit = posting::post_mismatch_warning(&mount.1, Some(&setup_mount::post_of(w, ctx)), "").is_some();
+    let name = setup_mount::machine_label(&mount);
+    let summary = if default_machine(state, ctx) { format!("default \u{b7} {name}") } else { name };
+    (if misfit { Check::Issue } else { Check::Set }, summary)
+}
+
+/// The size of the stock and what it stands on.
+pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, String) {
+    let (w, u) = (&state.world, state.units());
+    let taken = ctx.and_then(|n| setup_stock::previous(w, n)).filter(|_| {
+        ctx.is_some_and(|n| setup_stock::effective(w, n) == Some(setup_stock::StockSource::FromPrevious))
+    });
+    if let Some(prev) = taken {
+        let refused = stock_reasons::refusals(state).iter().any(|r| r.stops(ctx.unwrap_or_default()));
+        return (if refused { Check::Issue } else { Check::Set }, format!("As {prev} leaves it"));
+    }
+    let Some(shape) = setup::stock_entity(w, ctx).and_then(|e| model::stock_def_of(w, &e)) else {
+        return (Check::Open, "Not set".to_owned());
+    };
+    // Up to two decimals: the line is short, the result line has them all.
+    let len = |v: f64| {
+        let s = units::len(v, u, 2);
+        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
+    };
+    let size = match &shape {
+        StockShape::Box { dx, dy, dz } => format!("{} x {} x {}", len(*dx), len(*dy), len(*dz)),
+        StockShape::Cylinder { diameter, height } => format!("\u{d8} {} x {}", len(*diameter), len(*height)),
+        StockShape::FromModel { source } => return (Check::Set, format!("The shape of {source}")),
+    };
+    if stock_proposal::of_setup(w, ctx) {
+        return (Check::Issue, format!("proposed \u{b7} {size}"));
+    }
+    let around = stock_fit::sides(w, ctx).is_some();
+    (Check::Set, if around { format!("{size} \u{b7} around the model") } else { size })
+}
+
+/// The work offset by its name, and the point that the zero sits on.
+pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check, String) {
+    let (w, u) = (&state.world, state.units());
+    let offset = crate::gizmo_label::offset_words(w, ctx);
+    let mut rows = Vec::new();
+    setup_refusals::collect(state, &mut rows);
+    if setup::wcs_entity(w, ctx).is_none() {
+        let asked = rows.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
+        return (if asked { Check::Issue } else { Check::Open }, offset);
+    }
+    let shared = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) if n == ctx.unwrap_or_default()));
+    let point = setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2));
+    (if shared { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
+}
+
+/// How many tools the operations use. No tool is no hole in the setup: an
+/// operation page can add one.
+pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, String) {
+    let used: Vec<String> = tool_list_page::tools_of(state, ctx).into_iter().map(|(tool, _)| tool).filter(|t| !t.is_empty()).collect();
+    if used.is_empty() {
+        return (Check::Open, "None yet".to_owned());
+    }
+    let clash = tool_numbers::clash(&state.world, &used).is_some();
+    (if clash { Check::Issue } else { Check::Set }, count(used.len(), "tool"))
+}
+
+/// The bodies that hold the part, for the collision checks.
+pub(in crate::egui_app) fn workholding(state: &State, ctx: Option<&str>) -> (Check, String) {
+    match fixture::tagged(&state.world, ctx).len() {
+        0 => (Check::None, "None".to_owned()),
+        n => (Check::Set, count(n, "fixture")),
+    }
+}
