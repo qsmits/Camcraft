@@ -202,6 +202,9 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, PROFILE).click();
     h.run_steps(3);
+    // The source is an edit of the page (flow slice 19): Apply takes it.
+    h.state_mut().state.apply_operation_params(&name);
+    h.run_steps(3);
     {
         let st = &mut h.state_mut().state;
         let op = model::find_by_name(&st.world, &name)

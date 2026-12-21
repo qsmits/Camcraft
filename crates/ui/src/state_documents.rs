@@ -143,6 +143,10 @@ impl State {
         if self.refuse_document_post() {
             return false;
         }
+        // The edits of the open page belong to this document.
+        if !self.flush_open_page("this document stays open") {
+            return false;
+        }
         // A live MCP request was made against the document that is active now.
         // Answer it before changing which World the global listeners address.
         if pump_mcp {

@@ -32,7 +32,7 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         return false;
     }
     match c {
-        Cmd::Undo => state.history.can_undo(),
+        Cmd::Undo => state.history.can_undo() || state.can_undo_discard(),
         Cmd::Redo => state.history.can_redo(),
         Cmd::Run => state.selected_operation().is_some(),
         Cmd::RegenerateStale => state.gen_jobs.counts.stale != 0,

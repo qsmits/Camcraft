@@ -113,11 +113,10 @@ impl State {
         }
     }
 
-    /// Refetch the Properties pane's draft after any document or selection
-    /// change. Since M9.1 the operation page's target is always a real
-    /// operation - the "new operation" draft form died with its Type
-    /// dropdown and Add footer, creation goes through the ribbon's doors
-    /// or the tree - so this only ever mirrors the world into the pane.
+    /// Bring the open operation page's draft up to the document, after any
+    /// document or selection change. The edits of the page stay, and each
+    /// field without one takes the new value (`op_draft`); when another page
+    /// opens, the edits of the page that was left go to the command queue.
     pub fn sync_ops_ui(&mut self) {
         let ident = match self.pane_target() {
             UiTarget::Operation(name) => name,
@@ -126,106 +125,50 @@ impl State {
         if self.op_synced == (ident.clone(), self.doc_version) {
             return;
         }
+        self.park_left_page();
         self.op_synced = (ident, self.doc_version);
         let name = self.op_synced.0.clone();
         if name.is_empty() {
             return;
         }
-        if let Some(entity) = model::find_by_name(&self.world, &name)
-            && let Some(op) = model::operation_of(&self.world, &entity)
-        {
-            crate::hole_pick::remirror(self, &name, &op);
-        }
-    }
-
-    /// Arm the Operations page's Apply click: a draft that differs from
-    /// the operation queues the edit for the next drain (validated,
-    /// undoable, as always); a draft that does not differ changes nothing,
-    /// so nothing goes into the history - but the click still answers
-    /// through the status strip. Silence on a click reads as a dead
-    /// button; this is the same ephemeral-ack pattern the feature picks
-    /// use, not a command.
-    pub fn apply_operation_params(&mut self, name: &str) {
-        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
-        let unchanged = live
-            .as_ref()
-            .is_some_and(|op| op.params == self.op_ui.params && op.area == self.op_ui.area);
-        if unchanged {
-            *self.status = String::from("parameters already applied - nothing changed");
-        } else {
-            self.push_param_edit(name, live.is_some_and(|op| op.area != self.op_ui.area));
-        }
-    }
-
-    /// Queue the page draft as one edit: the plain parameter edit, or -
-    /// when the Boundary group moved too - the edit that carries both.
-    fn push_param_edit(&mut self, name: &str, area_dirty: bool) {
-        let (name, params) = (name.to_string(), self.op_ui.params.clone());
-        self.pending.push_back(if area_dirty {
-            CommandKind::EditOperationBoundary { name, params, area: self.op_ui.area.clone() }
-        } else {
-            CommandKind::EditOperationParams { name, params }
-        });
-    }
-
-    /// Before a run that reads the document (Simulate, Post, Regenerate): queue
-    /// the edits of the open operation page, so the run never works with a depth
-    /// that the page no longer shows (flow design 10.1). False when the document
-    /// would refuse them: the run then does not start, and the status says why.
-    /// An edit makes the path stale, and the post holds a stale path.
-    pub(crate) fn apply_open_page(&mut self, what: &str) -> bool {
-        let UiTarget::Operation(name) = self.pane_target() else { return true };
-        if name != self.op_ui.name {
-            return true;
-        }
-        let Some(op) = model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) else { return true };
-        let area_dirty = op.area != self.op_ui.area;
-        if op.params == self.op_ui.params && !area_dirty {
-            return true;
-        }
-        let refused = crate::feedback::apply_refusal(Some(&op.params), &self.op_ui.params).or_else(|| {
-            area_dirty.then(|| operation::area_pick_issue(&self.world, op.setup.as_deref(), &self.op_ui.area, &self.op_ui.params)).flatten()
-        });
-        if let Some(why) = refused {
-            self.refuse(ErrorScope::Operation, format!("{what}: the edits of {name} are not applied - {why}"));
-            return false;
-        }
-        self.push_param_edit(&name, area_dirty);
-        true
-    }
-
-    /// Arm the Generate click (the pane's button and the menu's item for
-    /// the selected operation both route here): a draft that differs from
-    /// the operation's committed parameters is applied first - one click,
-    /// two honest commands - so the path is never generated from stale
-    /// numbers while the panel shows edited ones. A draft that mirrors a
-    /// different page (another op's mirror, the new-op form) never flushes
-    /// into this operation; it generates the committed parameters alone.
-    pub fn generate_operation(&mut self, name: &str) {
-        let dirty = name == self.op_ui.name
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.params != self.op_ui.params || op.area != self.op_ui.area);
-        let area_dirty = dirty
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.area != self.op_ui.area);
-        // A Boundary draft the Apply door would refuse (an open chain in an
-        // include / exclude, M11.5 UX) stops here, named, before anything
-        // generates from the committed boundary behind the user's back.
-        if area_dirty {
-            let setup = model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .and_then(|op| op.setup);
-            if let Some(why) =
-                operation::area_pick_issue(&self.world, setup.as_deref(), &self.op_ui.area, &self.op_ui.params)
-            {
-                self.refuse(ErrorScope::Operation, format!("not generated: {why}"));
-                return;
+        match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {
+            Some(op) => {
+                // An operation made again under the same name (an undo of a
+                // delete) is another one: no edit of the old one comes back.
+                let found = model::find_by_name(&self.world, &name);
+                if self.op_ui.name == name && self.op_ui.entity.is_some_and(|e| Some(e) != found) {
+                    self.op_ui.base = None;
+                }
+                self.mirror_operation(&name, &op);
+                self.op_ui.entity = found;
             }
+            // The operation is gone: its edits go with it, and an undo brings
+            // it back as it was.
+            None if self.op_ui.name == name => self.op_ui.base = None,
+            None => {}
         }
-        if dirty {
-            self.push_param_edit(name, area_dirty);
+    }
+
+    /// The page's Apply: the edits go to the queue as one undo step. A page
+    /// without edits changes nothing, so nothing goes into the history - but
+    /// the click still answers through the status strip. Silence on a click
+    /// reads as a dead button.
+    pub fn apply_operation_params(&mut self, name: &str) {
+        if self.op_ui.name == name && self.has_page_edits() {
+            self.apply_open_page("");
+        } else {
+            *self.status = String::from("parameters already applied - nothing changed");
+        }
+    }
+
+    /// Arm the Generate click, from every place that has one: the edits of the
+    /// operation's open page are applied first - one click, two honest
+    /// commands - so the path is never generated from stale numbers while the
+    /// page shows edited ones. The page of another operation keeps its edits:
+    /// this one is generated from what the document has.
+    pub fn generate_operation(&mut self, name: &str) {
+        if self.op_ui.name == name && !self.apply_open_page("not generated") {
+            return;
         }
         self.pending
             .push_back(CommandKind::GenerateOperation(name.to_string()));
@@ -260,11 +203,12 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        let src = if draft { self.op_ui.src() } else { op.src.clone() };
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
-                    self.op_ui.params = params.clone();
+                    self.op_ui.queued_params(params.clone());
                 }
                 self.pending.push_back(CommandKind::DetectedHoles {
                     name: name.to_string(),

@@ -271,7 +271,7 @@ fn rest_group_refuses_non_larger_previous_tool_by_name_on_apply() {
     let err = h.state().error_for(ErrorScope::Operation).expect("refusal message on Operation scope");
     assert!(err.contains("larger") && err.contains("4 mm"), "refusal names tool comparison: {err}");
     assert!(
-        h.query_by_label_contains("parameters not updated").is_some()
+        h.query_by_label_contains("the edits of P1 are not applied").is_some()
             && h.query_by_label_contains("larger").is_some(),
         "refusal line renders in the page action area: {err}"
     );
@@ -336,7 +336,7 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "predrilled + rest refuses on Apply");
     let msg = h.state().error_for(ErrorScope::Operation).expect("predrilled refusal");
-    assert_eq!(msg, format!("parameters not updated: invalid parameters: {REST_PREDRILLED}"));
+    assert_eq!(msg, format!("the edits of P1 are not applied - {REST_PREDRILLED}"));
 }
 
 #[test]
