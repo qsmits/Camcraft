@@ -217,6 +217,10 @@ icon_table! {
     BadgeOk => "badge-ok", "icon-badge-ok";
     BadgeStale => "badge-stale", "icon-badge-stale";
     BadgeWarning => "badge-warning", "icon-badge-warning";
+    /// Refused (barred circle), failed (crossed circle), suppressed (minus).
+    BadgeRefused => "badge-refused", "icon-badge-refused";
+    BadgeFailed => "badge-failed", "icon-badge-failed";
+    BadgeSuppressed => "badge-suppressed", "icon-badge-suppressed";
     // Tool kinds (#661 section 4), one per `ToolKind`, drawn from the
     // cutter's silhouette: mill tools hang from a solid holder block,
     // lathe tools run left from a solid tool-post block at the right.

@@ -231,7 +231,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }
         Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
-        Word::Never | Word::UpToDate => return None,
+        // Out of the program: its path holds no post, so it is no failure of
+        // the document. A refused run is still told, once, as a note.
+        Word::Suppressed if st.path == Word::Failed => {
+            let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref());
+            op_row(Level::Note, name.clone(), format!("{name} is suppressed, and its last generation failed: {why}"), fix)
+        }
+        Word::Never | Word::UpToDate | Word::Suppressed => return None,
     })
 }
 
