@@ -17,7 +17,7 @@ use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSourc
 use camcraft_app::units;
 use camcraft_app::world::World;
 
-use super::heights_row::radius_echo;
+use super::heights_row::{field_shift, radius_echo, shifted_field};
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num, num_rect};
@@ -102,14 +102,18 @@ fn height_editor_as(
 ) {
     ui.push_id(tag, |ui| {
         reveal(ui, title, tag);
-        let echo: Echo = if radius { radius_echo } else { height_echo };
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, echo));
+        let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows));
     });
 }
 
 /// What a height row prints for its resolved value ([`height_echo`] or
 /// [`radius_echo`]).
 type Echo = fn(&World, Option<&str>, Option<&SrcRef>, Option<camcraft_app::operation::Tilt>, &Height) -> String;
+
+/// What the field of a height row subtracts from the stored number
+/// ([`field_shift`]; a radius has no work zero).
+type Shift = fn(&World, Option<&str>, Option<camcraft_app::operation::Tilt>, &Height) -> f64;
 
 /// The retract-vs-clearance note under the Heights rows, resolved through
 /// the edited op's own source (the same frame-temp the echo reads), so a
@@ -253,7 +257,7 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, echo_of: Echo) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift)) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
@@ -276,7 +280,8 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     let tilt = op_tilt(ui);
     let echo = echo_of(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
-        let field = num_rect(ui, u, &mut h.offset);
+        let shift = shift_of(world, setup, tilt, h);
+        let field = shifted_field(&mut h.offset, shift, |v| num_rect(ui, u, v));
         if let Some(key) = height_field(tag) {
             field_mark::paint(ui, key, field);
         }
