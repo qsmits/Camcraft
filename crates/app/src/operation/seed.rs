@@ -43,8 +43,8 @@ pub fn seed_params(kind: usize) -> OpParams {
 
 /// The one seed chain of a NEW operation made for its tool (#6882): the
 /// helix radius (M11.3), the slot width (#3475), the 3D Finish pattern
-/// (#1531) and the cutting feed (#890), each from the tool, in this
-/// order. Every seed is a no-op for a kind it does not speak to, so the
+/// (#1531), the tool's own numbers (flow slice 12d, `tool_seed`) and the
+/// cutting feed (#890), each from the tool, in this order. Every seed is a no-op for a kind it does not speak to, so the
 /// full chain gives every site the same params for the same tool; the
 /// sites that chained a subset before land on the numbers they had.
 /// A retype is not a creation: it keeps its own rule
@@ -53,6 +53,10 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_helix_for_tool(params, tool.diameter);
     seed_slot_for_tool(params, tool.diameter);
     seed_finish3d_for_tool(params, tool.kind);
+    // Flow slice 12d: the feeds, steps, lead, helix and peck from the
+    // tool, before the cutting-data rows (a row's step still wins).
+    let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
+    super::tool_seed::seed_from_tool(params, tool, material);
     seed_feed_for_tool(world, params, tool);
 }
 
