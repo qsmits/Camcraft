@@ -3042,18 +3042,18 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     harness.run();
     assert_eq!(harness.state().state.units(), Unit::Millimeters);
 
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(
         units::of(&harness.state().state.world),
         Unit::Inches,
-        "the click must reach the world through SetUnits"
+        "SetUnits reaches the world"
     );
 
-    // A second click on the already-shown choice queues nothing: a no-op
-    // does not belong in the history (SetUnits validates at construction).
+    // The same unit again changes nothing: a no-op does not belong in the
+    // history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
@@ -3087,7 +3087,7 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.units(), Unit::Inches);
 

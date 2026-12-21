@@ -40,6 +40,10 @@ impl State {
             return;
         }
         self.create_setup(None, None);
+        // D38: a new project counts in the unit of the preferences.
+        if self.session_prefs.library.new_project_inch {
+            self.run(super::CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+        }
         self.history.clear();
     }
 
