@@ -1561,9 +1561,11 @@ fn every_field_lives_on_exactly_one_section() {
 fn tab_click_navigates_and_queues_nothing() {
     let mut harness = shell_harness();
     harness.run();
-    // #5502: the Contour draws fold groups; the tab bar is a Pocket's.
+    // #5502: the kinds of the page table draw fold groups; the tab bar is a
+    // 2D Adaptive's (flow slices 13 to 15 moved Face, Pocket and Drill).
+    let at = |label: &str| camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == label).unwrap_or_default();
     let cur = harness.state().state.op_ui.params.clone();
-    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 2);
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("2D Adaptive"));
     harness.run();
     assert!(harness.query_by_label("Click selects:").is_some(), "Geometry opens by default");
     assert!(harness.query_by_label("Clearance Z").is_none(), "Heights waits behind its tab");
@@ -1583,16 +1585,16 @@ fn tab_click_navigates_and_queues_nothing() {
     assert_eq!(harness.state().state.op_tab, 1, "a resync must not reset the open tab");
     assert!(harness.query_by_label("Clearance Z").is_some());
 
-    // Lead in / Lead out is the level-ladder kinds': open it on the Pocket, then show
-    // a Face (no ladder to link) - the tab falls back to Geometry; Heights stays.
+    // Lead in / Lead out is the level-ladder kinds': open it on the Adaptive, then show
+    // an Engrave (no ladder to link) - the tab falls back to Geometry; Heights stays.
     harness.get_by_label("Lead in / Lead out").click();
     harness.run();
     assert_eq!(harness.state().state.op_tab, 3);
     let cur = harness.state().state.op_ui.params.clone();
-    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 0);
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("Engrave"));
     harness.run();
     assert_eq!(harness.state().state.op_tab, 0, "a missing section falls back to the first tab");
-    assert!(harness.query_by_label("Lead in / Lead out").is_none(), "Face has no Lead tab");
+    assert!(harness.query_by_label("Lead in / Lead out").is_none(), "Engrave has no Lead tab");
     harness.get_by_label("Heights").click();
     harness.run();
     let cur = harness.state().state.op_ui.params.clone();
