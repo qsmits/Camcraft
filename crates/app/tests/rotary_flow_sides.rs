@@ -233,11 +233,11 @@ fn assert_band_and_full_wrap(world: &World) {
     assert!((33.0..=37.0).contains(&width), "the band width {width} is not the loops' own offset");
     let e = model::find_by_name(world, "OP").expect("op");
     let ms = model::toolpath_of(world, &e).expect("a cached path").path.moves;
-    let mut azs: Vec<f64> = ms
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| azimuth(m.to.y, m.to.z))
-        .collect();
+    // Along each cutting feed (within 20 mm of the axis), not at its ends: one chord crosses a flat (#7344).
+    let near = |p: Point3| p.y.hypot(p.z) < 20.0;
+    let cuts = ms.windows(2).filter(|w| w[1].kind == MoveKind::Feed && near(w[0].to) && near(w[1].to));
+    let at = |a: Point3, b: Point3, t: f64| azimuth(a.y + t * (b.y - a.y), a.z + t * (b.z - a.z));
+    let mut azs: Vec<f64> = cuts.flat_map(|w| (0..=16).map(move |k| at(w[0].to, w[1].to, k as f64 / 16.0))).collect();
     assert!(azs.len() > 50, "a wrap of cut moves, got {}", azs.len());
     azs.sort_by(|a, b| a.total_cmp(b));
     let mut worst = TAU + azs[0] - azs[azs.len() - 1];

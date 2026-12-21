@@ -440,6 +440,7 @@ pub fn run_program_with<'a>(
                         swallowed += 1;
                         swallow = true;
                         written.clear();
+                        warnings.push(super::swallow::move_warning(cmd.as_str().unwrap_or("motion")));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -459,8 +460,7 @@ pub fn run_program_with<'a>(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                pos = (m.x, m.y, m.z);
-                known.reach([m.x, m.y, m.z]);
+                if !swallow { pos = (m.x, m.y, m.z); known.reach([m.x, m.y, m.z]); }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -492,6 +492,7 @@ pub fn run_program_with<'a>(
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
                     swallowed += 1;
                     swallow = true;
+                    warnings.push(super::swallow::cycle_warning());
                 } else {
                     s.call("onCycle", "")?;
                     s.call("onCyclePoint", "")?;
@@ -500,8 +501,7 @@ pub fn run_program_with<'a>(
                     }
                     s.call("onCycleEnd", "")?;
                 }
-                // The canned cycle retracts to its R plane; the chain
-                // continues from there.
+                // Expanded moves start at (X, Y, R) even if the cycle was swallowed (#7820).
                 pos = (c.x, c.y, c.r_z);
                 known.reach([c.x, c.y, c.r_z]);
             }

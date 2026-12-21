@@ -560,9 +560,12 @@ function onToolChange(number, name) {
 // (the stream then carries PARAM Smoothing / SmoothingMode). Siemens CYCLE832 high-speed settings: tolerance plus _ROUGH/_FINISH.
 // Written after the preamble, undone at the section's end so no
 // tolerance leaks into the next operation.
-// #7076: suppress CYCLE832 when controller.sinumerik_cycle832 is false, or in
+// #7076, #7915: suppress CYCLE832 when controller.sinumerik_cycle832 is false, or in
 // siemens mode when unstated and controller.identity states 840D powerline
 // nc_software below 6.5.
+// Siemens MM.mm.pp software-level strings (e.g. "06.03.18", "06.05.28", "6.12";
+// docs/decisions/7076-sinumerik-native-cycles.md) carry an integer minor version,
+// not a decimal fraction, so compare Number(m[2]) < 5 for any digit count.
 function powerlineBelowCycle832(id) {
   if (!id || typeof id.model !== "string" || typeof id.nc_software !== "string") return false;
   var model = id.model.toLowerCase();
@@ -574,8 +577,7 @@ function powerlineBelowCycle832(id) {
   if (maj < 6) return true;
   if (maj > 6) return false;
   if (m[2] === undefined) return true;
-  if (m[2].length === 1) return Number(m[2]) < 5;
-  return m[2].charAt(0) === "0" ? Number(m[2]) < 5 : Number("0." + m[2]) < 0.5;
+  return Number(m[2]) < 5;
 }
 function cycle832Allowed() {
   var m = typeof machine !== "undefined" ? machine : null;
@@ -947,14 +949,17 @@ function siemensEnsureHoleSeated(p, label) {
   }
   return atHoleXY(p) && has(secZ) && Math.abs(secZ - p.R) < 1e-6;
 }
-// #7076: native SINUMERIK cycles for controls without the ISO dialect M option.
+// #7076, #7915: native SINUMERIK cycles for controls without the ISO dialect M option.
 // Parameter lists from Siemens, "SINUMERIK 840D / 810D Cycles Programming Manual"
-// (03/2004, 6FC5298-6AB40-0BP2, sections 2.1-2.6) and "SINUMERIK 828D / 840D sl
-// NC Programming" (07/2024 part 2, pp. 945-956):
+// (03/2004, 6FC5298-6AB40-0BP2, sections 2.1-2.6; 04/2006, section 2.3 pp. 2-11..2-13)
+// and "SINUMERIK 828D / 840D sl NC Programming" (07/2024 part 2, pp. 945-956):
 // - CYCLE81(RTP, RFP, SDIS, DP, DPR)
 // - CYCLE82(RTP, RFP, SDIS, DP, DPR, DTB)            [DTB positive = seconds]
-// - CYCLE83(RTP, RFP, SDIS, DP, DPR, FDEP, FDPR, DAM, DTB, DTS, FRF, VARI)
-//   [VARI=0 chip-breaking, VARI=1 swarf removal / deep hole]
+// - CYCLE83(RTP, RFP, SDIS, DP, DPR, FDEP, FDPR, DAM, DTB, DTS, FRF, VARI,
+//           _AXN, _MDEP, _VRT, _DTD)
+//   [FDEP abs first depth empty; FDPR unsigned first depth relative to RFP = Q;
+//    DAM=0 no degression so every stroke uses Q; DTB dwells at each stroke,
+//    _DTD (pos 16) dwells at final depth only; VARI=0 chip-break, VARI=1 deep]
 // - CYCLE84(RTP, RFP, SDIS, DP, DPR, DTB, SDAC, MPIT, PIT, POSS, SST, SST1)
 //   [SDAC=3 restores M3; PIT in unit/rev]
 // - CYCLE85(RTP, RFP, SDIS, DP, DPR, DTB, FFR, RFF)  [reaming feed/retract]
@@ -1040,7 +1045,12 @@ function siemensCycle(p) {
     call = "CYCLE82(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + ")";
   } else if (label === "CYCLE83") {
     var vari = kind === "PECK" ? "0" : "1";
-    call = "CYCLE83(" + rtp + "," + rfp + ",0," + dp + ",,," + fu(p.Q) + ",0," + dtb + ",0,1," + vari + ")";
+    // Per Siemens 840D/810D Cycles Manual (04/2006, sec. 2.3 pp. 2-11..2-13):
+    // leave FDEP (pos 6, absolute first depth) empty and pass incremental Q in
+    // FDPR (pos 7, relative to RFP) with DAM=0 (pos 8) for constant peck Q.
+    // DTB (pos 9) dwells at each stroke; write DTB=0 and bottom dwell in _DTD
+    // (pos 16) when dwell > 0, keeping the 12-arg form when dwell is 0.
+    call = "CYCLE83(" + rtp + "," + rfp + ",0," + dp + ",,," + fu(p.Q) + ",0,0,0,1," + vari + (hasDwell ? ",,,," + dtb : "") + ")";
   } else if (label === "CYCLE84") {
     var pitchMm = feed / sRpm;
     var pitStr = fu(pitchMm);

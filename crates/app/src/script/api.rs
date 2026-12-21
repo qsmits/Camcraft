@@ -12,9 +12,8 @@ pub(crate) use super::generate::{outcome_text, v_generate};
 pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
 
 use crate::commands::{History, ImportMode, ImportModel, ImportTools};
-use crate::model;
-use crate::operation::OpStatus;
-use crate::posting;
+use crate::{model, operation::OpStatus, posting};
+#[path = "gate_ops.rs"] mod gate_ops; // #4812: the gate's problem_ops
 
 use flecs_ecs::prelude::Entity;
 use serde_json::{json, Value};
@@ -343,7 +342,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
         let r = posting::verification_report(&env.world);
-        let mut g = json!({ "ok": r.problems.is_empty(), "problems": r.problems });
+        let mut g = gate_ops::gate_json(env, &r); // #4812: and problem_ops
         if let Some(line) = r.not_judged {
             g["not_judged"] = json!(line);
         }

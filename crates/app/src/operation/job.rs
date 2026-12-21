@@ -94,6 +94,8 @@ pub struct GenJob {
     /// tilted or turned op (whose verify runs in another frame or the
     /// meridian), or an unreadable stock - all the raw-stock reading.
     pub(super) verify_prior: Option<crate::rest::PriorPlan>,
+    /// #6555 (S2): why the program ahead is not staged, when one cuts.
+    pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
     /// The Drill ops ahead, for the turned family's rapid law (#103)
     /// and the pilot and tap bore check (#7454).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
@@ -487,22 +489,11 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         }
         _ => None,
     };
-    // Verify's prior reading (#96 review): collected here, cut on the
-    // job thread only when a dive was convicted. An unreadable stock
-    // grid is logged and read as the raw stock - convictions stand.
-    // The turned family reads it too (#103): its axial rapids are judged
-    // against the stock the program ahead faced.
-    let verify_prior = if frame.is_none() && !carried.distrust_prior && wire.is_none() {
-        match crate::rest::prior_plan(world, op_name, setup, tool.diameter * 0.5) {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!(op = %op_name, "the program ahead is unreadable for the rapid law, raw stock stands: {e}");
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Verify's prior reading (#96 review), cut on the job thread only
+    // when a law asks; the turned family reads it too (#103). #6555 (S2):
+    // with the reason the level read names when it cannot be staged.
+    let upright = frame.is_none() && !carried.distrust_prior;
+    let (verify_prior, stock_doubt) = super::drill_prior::stage(world, op_name, setup, tool.diameter * 0.5, wire.is_some(), (upright, frame.is_none()));
     // The axial pilots ahead (#103): a bore pass's approach runs down
     // the hole the drill made, which the facing-only prior cannot read.
     // A Drill op reads them too (#7454): its pilot and tap check compares
@@ -632,6 +623,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         prior: None,
         prior_staged,
         verify_prior,
+        stock_doubt,
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),

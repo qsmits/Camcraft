@@ -281,6 +281,9 @@ fn post_per_op_with(
         )?;
         let out = engine::run_program_with(&cps, &mch, records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {e}"))?;
+        if out.swallowed > 0 {
+            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings));
+        }
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {name}: {}",

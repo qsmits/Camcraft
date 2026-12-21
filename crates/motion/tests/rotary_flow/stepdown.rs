@@ -96,7 +96,7 @@ pub(crate) fn tool() -> camcraft_motion::tools::Tool {
     ball(2.0 * BALL_R)
 }
 
-fn quiet() -> AxisControl {
+pub(crate) fn quiet() -> AxisControl {
     AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) }
 }
 

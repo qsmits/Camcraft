@@ -18,6 +18,13 @@
 //!   winding - the resolver does not make a ring of a run whose ends
 //!   merely share an azimuth.
 //!
+//! The coverage probe reads the tip ALONG each straight cutting move,
+//! not only at its end (#7344): the flat-face law crosses a flat as
+//! one chord under one frozen pose, so a whole flat has cut points at
+//! its two edges only, and an end-point probe reads a machined flat as
+//! a gap. A sample counts where it rides the part's skin, and none may
+//! dip under it - a chord that cut through the bar would not pass.
+//!
 //! Provenance: our own fixtures over our own commands; the stadium is
 //! a plain arc-and-tangent-straight section, the screw bar the Rotary
 //! Guided suite's own (#6462). Nothing of vendor binaries.
@@ -30,7 +37,7 @@ mod common;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::cl::MoveKind;
+use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{feature, Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::model;
@@ -103,6 +110,42 @@ fn flow(stepover: f64) -> OpParams {
     }
 }
 
+/// How far the tip `q` stands off the stadium's skin (negative: in
+/// the bar): the section is the segment `|y| <= A` grown by `R`.
+fn skin(q: Point3) -> f64 {
+    (q.y.abs() - A).max(0.0).hypot(q.z) - R
+}
+
+/// Probe points on each straight cutting move, its end excluded.
+const SAMPLES: usize = 32;
+/// A sample this near the skin is a cut (the op's tolerance is 0.1);
+/// a feed in the air above the part is not.
+const ON_SKIN: f64 = 0.25;
+
+/// The cut's reach and its deepest dip under the skin. Each cutting
+/// move's end counts, as it always has; a straight one also counts
+/// where its tip rides the skin on the way (#7344: one chord a flat).
+fn reach(moves: &[Move]) -> (Vec<Point3>, f64) {
+    let (mut cuts, mut deepest) = (Vec::new(), f64::INFINITY);
+    for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        cuts.push(m.to);
+        if m.arc.is_some() {
+            continue;
+        }
+        for k in 1..SAMPLES {
+            let t = k as f64 / SAMPLES as f64;
+            let at = |a: f64, b: f64| a + t * (b - a);
+            let q = Point3::new(at(m.from.x, m.to.x), at(m.from.y, m.to.y), at(m.from.z, m.to.z));
+            let off = skin(q);
+            deepest = deepest.min(off);
+            if off <= ON_SKIN {
+                cuts.push(q);
+            }
+        }
+    }
+    (cuts, deepest)
+}
+
 fn azimuth(q: Point3) -> f64 {
     q.z.atan2(q.y).rem_euclid(TAU)
 }
@@ -122,14 +165,13 @@ fn end_loop(world: &World, x: f64) -> (GeoSel, Vec<[f64; 3]>) {
     found.remove(0)
 }
 
-fn run(world: &World, name: &str, picks: Vec<GeoSel>, params: OpParams) -> (Vec<String>, Vec<Point3>) {
+fn run(world: &World, name: &str, picks: Vec<GeoSel>, params: OpParams) -> (Vec<String>, Vec<Move>) {
     let mut h = History::default();
     h.execute(world, CreateOperation::new(world, name, "BN-0600", SrcRef::Selection(picks), params).expect("create"));
     h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).expect("a cached path").path;
-    let cuts = tp.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to).collect();
-    (tp.notes, cuts)
+    (tp.notes, tp.moves)
 }
 
 #[test]
@@ -147,11 +189,13 @@ fn closed_end_loops_without_a_repeated_vertex_cover_the_whole_wrap() {
     // The report's precondition: the closed chain's point list does
     // not repeat its first vertex, so its closing edge is unwalked.
     assert_ne!(a_pts.first(), a_pts.last(), "the fixture must not repeat the closing vertex");
-    let (notes, cuts) = run(&world, "OP", vec![a, b], flow(1.0));
+    let (notes, moves) = run(&world, "OP", vec![a, b], flow(1.0));
     assert!(
         !notes.iter().any(|n| n.contains("does not close")),
         "a closed end loop was read as an open arc: {notes:?}"
     );
+    let (cuts, deepest) = reach(&moves);
+    assert!(deepest >= -0.1, "a cutting move dips {deepest} mm under the bar's skin (tolerance 0.1)");
     // Every 2 mm station along the bar: no 10-degree azimuth bin
     // without a cut point. Before the fix the stations missed a
     // strip of 1-9 bins, twisting along the bar, where the dropped

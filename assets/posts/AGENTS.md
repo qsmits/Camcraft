@@ -130,7 +130,7 @@ argument semantics in `docs/CNC-INTERMEDIATE.md`):
 | `onParameter(name, value)` | per `PARAM`; `onSpindleSpeed` follows the `SpindleSpeed` one |
 | `onToolChange(number, name)` | per `TOOL` |
 | `onSection` / `onSectionEnd` | per operation span (preamble bookends) |
-| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — legal filtering, counted, never silent |
+| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — counted, never silent; a swallowed move leaves the engine position at the last written point, a swallowed cycle still starts the next chain at the hole (X, Y, R), and the app and the `post` CLI refuse the incomplete program (the CLI writes it only with `--allow-swallowed`), #7820 |
 | `onRapid` / `onLinear` / `onCircular` / `onPlunge` | the motion kinds (`onPlunge` only if defined, else `onLinear`) |
 | `onCycle` → `onCyclePoint` → `onDwell(s)` → `onCycleEnd` | per canned cycle |
 | `onComment(text)` | per `WARN` (the PRELUDE default echoes it verbatim) |

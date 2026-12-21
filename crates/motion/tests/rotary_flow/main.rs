@@ -24,6 +24,9 @@
 mod bands;
 mod cut_sense;
 mod fixture;
+mod flat_chord;
+mod flat_shapes;
+mod flat_stepdown;
 mod guides;
 mod lead;
 mod lean;
@@ -45,5 +48,9 @@ mod leave;
 // The radial stepdown (#7470).
 mod stepdown;
 mod stepdown_groove;
+
+// The stepdown plans its pattern once (#7573).
+mod stepdown_once;
+
 // A lean on the stepdown levels (#7342 on #7470).
 mod stepdown_lean;

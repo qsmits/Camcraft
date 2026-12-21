@@ -6,6 +6,9 @@
 //!
 //! The last level is planned first: its ball centres give the lowest
 //! part radius the ladder must reach, and so the number of levels.
+//! The flow pattern itself is planned once for the whole ladder and
+//! handed to every level (#7573, `rotary_flow_plan`): only the hold, the
+//! air split, the links and each level's proof run per level.
 //!
 //! Provenance: radial stepdown roughing of 4-axis rotary work from
 //! general machining practice; our own composition over the kernel's
@@ -23,6 +26,7 @@ use super::rotary_flow::{flow_core, RotaryFlowParams};
 use super::rotary_flow_checks::validate_numbers_as;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
+use super::rotary_flow_plan::PatternMemo;
 use super::rotary_flow_unwrap;
 use super::rotary_ladder::{check_ladder, AirSpec, Ladder};
 pub use super::rotary_ladder_run::Levels;
@@ -80,14 +84,19 @@ pub fn rotary_flow_levels(
     let stock = stock_of(KIND, stock)?;
     let stock_r = stock_radius(KIND, ax, stock)?;
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
+    let memo = PatternMemo::default();
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
     let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the band" };
-    run_levels(&rungs, &mut |spec| level(chains, facets, stock, ax, p, c, s, hop, spec))
+    let mut lv = run_levels(&rungs, &mut |spec| level(chains, facets, stock, ax, p, c, s, hop, spec, Some(&memo)))?;
+    lv.plans = memo.plans();
+    Ok(lv)
 }
 
 /// One level: the finishing plan at the stock to leave `s` (#7409's
 /// grown ball), its passes held outside the floor `spec` states and cut
 /// on their stock spans, its tips laid down. `None`: no span met stock.
+/// Every level of one ladder plans the same params, so one `memo` holds
+/// the pattern for all of them (#7573).
 #[allow(clippy::too_many_arguments)]
 fn level(
     chains: &[Vec<Point3>],
@@ -99,6 +108,7 @@ fn level(
     s: f64,
     hop: f64,
     spec: AirSpec<'_>,
+    memo: Option<&PatternMemo>,
 ) -> Result<Option<Toolpath>, GenError> {
     let r = spec.r;
     let tool = grown(p.tool, s);
@@ -109,7 +119,7 @@ fn level(
         retract: Some(hop),
         ..*p
     };
-    let planned = flow_core(chains, facets, Some(stock), ax, &q, c, Some(spec)).map_err(|e| named(KIND, s, e))?;
+    let planned = flow_core(chains, facets, Some(stock), ax, &q, c, Some(spec), memo).map_err(|e| named(KIND, s, e))?;
     let Some(mut path) = planned else { return Ok(None) };
     if s > 0.0 {
         lay_down(KIND, &mut path, s)?;
@@ -139,6 +149,6 @@ pub fn rotary_flow_held_level(
     let skipped = Cell::new(0usize);
     // A stock radius no chord clears: no move is air.
     let spec = AirSpec { stock_r: f64::INFINITY, r, floor, above: None, skipped: &skipped };
-    level(chains, facets, stock, ax, p, c, s, hop, spec)?
+    level(chains, facets, stock, ax, p, c, s, hop, spec, None)?
         .ok_or_else(|| GenError::Empty("Rotary Flow: the held level planned no moves".into()))
 }

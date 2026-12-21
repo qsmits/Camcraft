@@ -123,6 +123,8 @@ fn siemens_mode_suppresses_cycle832_when_disabled_or_below_software_level() {
         (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D powerline", "nc_software": "6.3" } }), false),
         (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D", "nc_software": "06.03.18" } }), false),
         (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D", "nc_software": "06.05.28" } }), true),
+        (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D", "nc_software": "6.12" } }), true),
+        (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D", "nc_software": "06.12.01" } }), true),
         (json!({ "sinumerik_language": "siemens", "identity": { "model": "SINUMERIK 840D sl", "nc_software": "4.5" } }), true),
         (json!({ "sinumerik_language": "siemens", "sinumerik_cycle832": true, "identity": { "model": "SINUMERIK 840D", "nc_software": "6.3" } }), true),
     ];

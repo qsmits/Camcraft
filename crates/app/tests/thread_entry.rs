@@ -311,10 +311,10 @@ fn a_shank_down_the_thread_orbit_past_the_minor_wall_is_refused() {
 }
 
 /// The stamps of "Thread1" (M8 x 1.25, multi-form) and of the "Drill1"
-/// ahead of it in [`world_with`], recorded on the code before #7461
-/// (main 1eec9d19c).
-const THREAD_STAMP_BEFORE_7461: u64 = 14_666_372_456_614_650_350;
-const DRILL_STAMP_BEFORE_7461: u64 = 9_513_849_125_565_132_470;
+/// ahead of it in [`world_with`], recorded on the code without the #7461
+/// salt (main 1eec9d19c), again at generator-output version 8 (#6555).
+const THREAD_STAMP_BEFORE_7461: u64 = 14_481_602_696_589_735_998;
+const DRILL_STAMP_BEFORE_7461: u64 = 15_664_685_752_266_132_411;
 
 /// #7461: a thread cached under the old thread-wall grant reads Stale
 /// once (its verdict may have excused a shank in the wall); the drill

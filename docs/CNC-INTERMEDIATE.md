@@ -326,7 +326,17 @@ normalized stream.
 `message()` — a `WARN` also voices through `onComment`), and the
 `swallowed` count. Warnings block the in-app post (the validation
 gate, M1.7b); the CLI prints them and still succeeds — it is a
-developer tool.
+developer tool. A record `onCommand` returns false for is counted
+and left out of the program (#7820). A swallowed move does not move
+the engine position. A swallowed cycle still starts the next chain at
+the hole (X, Y, R): the stream sends that hole's expanded moves after
+the cycle, and a section can open on the cycle. The app and the CLI
+then refuse the run and write no file; the refusal keeps each other
+warning (the post's `message()` reasons), and the CLI still writes its
+`--log` and `--trace` files. `post --allow-swallowed` is the CLI's
+explicit partial mode: a swallowed move still stays at the last written
+point, a swallowed cycle still starts at the hole, and the file is
+written.
 
 ## The block trace (stage D)
 

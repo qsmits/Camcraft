@@ -97,6 +97,7 @@ mod rotary_flow_closure;
 mod rotary_flow_cross;
 mod rotary_flow_emit;
 mod rotary_flow_family;
+mod rotary_flow_flat;
 mod rotary_flow_frame;
 mod rotary_flow_guard;
 #[cfg(test)]
@@ -112,6 +113,7 @@ mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
 mod rotary_flow_pass_tests;
+mod rotary_flow_plan;
 mod rotary_flow_probe;
 mod rotary_flow_ramp;
 mod rotary_flow_sense;

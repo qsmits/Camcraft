@@ -351,9 +351,9 @@ fn post_each(
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
         let index = super::program::mount_program_index(mount_post, k + 1);
+        // #6594: setup notes in program id; #7820: refuse swallowed records.
         let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
-        let out = engine::run_program_with(&cps, &mch, &records, &options, &mount_id)
-            .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
+        let out = crate::post_refusal_groups::run_refusing_swallowed(&mount.label(), &cps, &mch, &records, &options, &mount_id)?;
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {}: {}",

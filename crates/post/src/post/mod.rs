@@ -1,5 +1,4 @@
 //! Post processing: the engine core of our CPS architecture.
-//!
 //! Provenance: three file roles and a lifecycle-hook architecture
 //! specced from Autodesk's published post-processor documentation
 //! (behavior only, never text, per the Clean-Room Protocol) - the
@@ -40,6 +39,7 @@ pub mod end_units;
 pub mod engine;
 mod example_condition;
 pub mod explain;
+pub mod swallow;
 mod fine_bore;
 pub mod g93;
 pub mod heidenhain_dialect;

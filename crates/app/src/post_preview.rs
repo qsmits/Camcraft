@@ -156,8 +156,19 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
         Err(why) => return Ok(ScriptPreview::failed(why)),
     };
     Ok(match engine::run_program_with(req.cps, &mch, &stream, &opts, &id) {
-        // The post writes no program with engine warnings; neither does a
-        // document preview. A sample keeps its program for the author.
+        // The post writes no program with engine warnings, or with a
+        // record onCommand swallowed (#7820); neither does a document
+        // preview. A sample keeps its program for the author.
+        Ok(out) if document && out.swallowed > 0 => ScriptPreview {
+            errors: vec![ScriptError {
+                message: crate::post_refusal_groups::block_swallowed("", out.swallowed, &out.warnings),
+                line: None,
+                column: None,
+            }],
+            warnings: out.warnings,
+            swallowed: out.swallowed,
+            program: None,
+        },
         Ok(out) if document && !out.warnings.is_empty() => ScriptPreview {
             errors: vec![ScriptError {
                 message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&out.warnings)),

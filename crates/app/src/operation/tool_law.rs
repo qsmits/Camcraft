@@ -89,6 +89,18 @@ pub const ROUGH_MILLS: &[ToolKind] = &[ToolKind::EndMill, ToolKind::BallNose, To
 /// refuses a non-ball at its door - the table says the same, earlier.
 pub const BALL: &[ToolKind] = &[ToolKind::BallNose];
 
+/// Swarf and Advanced Swarf (#7520): the side of the tool cuts the wall,
+/// so a flat end mill and a bull nose are the normal tools, beside the
+/// ball. The ball locus is the flank contact for them too: the cylinder
+/// stands tangent along the ruling where the sphere does, and the
+/// pivot law stands its end face at the ball's foot. What a sphere does
+/// not see (the rim and corner of a tilted flat tool) the verifier
+/// reads on the real shape (`verify::finish`, law (f)); a pose it
+/// cannot judge holds the post by name. The other multi-axis kinds
+/// stay on [`BALL`] until their generators are shown right for a flat
+/// tool (#7520 follow-up).
+pub const SWARF: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
 /// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
 /// bull-nose in the Waterline pattern only (`finish3d_tool` says which
 /// pattern, by name). The ball stays first: it is the kind a refusal

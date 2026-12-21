@@ -160,3 +160,76 @@ fn a_still_level_skips_what_the_level_above_already_swept() {
         assert!(!Air::new(&ax, &bs, spec, &leaning).is_air(hi, Point3::new(1.0, 0.0, 11.0)), "lead {lead}, lag {lag}");
     }
 }
+
+/// A stadium bar about Z (half-cylinders of radius 19 on centres
+/// +-12.2 on X, flats y = +-19, z 0 to 30) and its frame for a ball of
+/// r 3.175 at tolerance 0.01: with the flat-face law (#7344), or bare.
+fn stadium_frame(law: bool) -> (Axis, Basis) {
+    use crate::geometry::Triangle;
+    let pi = std::f64::consts::PI;
+    let arc = |cx: f64, t0: f64, k: usize| (cx + 19.0 * (t0 + pi * k as f64 / 48.0).cos(), 19.0 * (t0 + pi * k as f64 / 48.0).sin());
+    let mut s: Vec<(f64, f64)> = (0..=48).map(|k| arc(12.2, -0.5 * pi, k)).collect();
+    s.extend((0..=48).map(|k| arc(-12.2, 0.5 * pi, k)));
+    let p = |q: (f64, f64), z: f64| Point3::new(q.0, q.1, z);
+    let mut t = Vec::new();
+    for k in 0..s.len() {
+        let (a, b) = (s[k], s[(k + 1) % s.len()]);
+        t.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 30.0)));
+        t.push(Triangle::new(p(a, 0.0), p(b, 30.0), p(a, 30.0)));
+    }
+    let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(0.0, 0.0, 1.0) };
+    let mut b = basis(&ax).expect("basis");
+    if law {
+        b.flats = crate::multiaxis::rotary_flow_flat::FlatLaw::of(&t, &ax, &b, 3.175, 0.01, &AxisControl::default());
+        assert!(b.flats.is_some(), "the stadium has flats");
+    }
+    (ax, b)
+}
+
+#[test]
+fn the_stock_test_reads_the_pose_the_flat_law_states() {
+    // #7380. The ball centre line over the top flat is y = 22.185.
+    let (ax, b) = stadium_frame(true);
+    let n = Cell::new(0);
+    let c = AxisControl::default();
+    let air = |stock_r: f64| Air::new(&ax, &b, AirSpec { stock_r, r: 3.175, floor: None, above: None, skipped: &n }, &c);
+    // One chord over the flat: the law holds one pose, so the ball
+    // never leaves the chord and stands 19.01 off the axis at its
+    // middle - clear of a 18.9 mm stock. The station radials turn 48
+    // degrees there: read as the pose, they charge 0.28 mm of drift
+    // and call this air move a cut.
+    let (p0, p1) = (Point3::new(-10.0, 22.185, 15.0), Point3::new(10.0, 22.185, 15.0));
+    assert_eq!(tool_axis(&ax, &b, p0), tool_axis(&ax, &b, p1), "one held pose");
+    assert!(air(18.9).outside(p0, p1), "a held pose drifts nothing");
+    assert!(!air(19.02).outside(p0, p1), "the chord's middle is in the stock");
+    // Beside the flat the law turns the pose twice as fast as the
+    // radial: 15 degrees of azimuth at radius 30 turn it 30. The ball
+    // leaves the chord by 0.108 mm, not the radial's 0.027: at its
+    // lowest it stands 26.46 off the axis, inside a 26.5 mm stock.
+    let at = |deg: f64| Point3::new(30.0 * deg.to_radians().cos(), 30.0 * deg.to_radians().sin(), 15.0);
+    let (q0, q1) = (at(125.0), at(140.0));
+    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let turn = dot(tool_axis(&ax, &b, q0).expect("pose"), tool_axis(&ax, &b, q1).expect("pose")).acos();
+    assert!((turn - 30f64.to_radians()).abs() < 1e-6, "the blend turns the pose {turn} rad");
+    assert!(!air(26.5).outside(q0, q1), "the blend's drift reaches the stock");
+    assert!(air(26.4).outside(q0, q1));
+    // The bare frame (the radial law) reads the same two centres as air.
+    let (_, bare) = stadium_frame(false);
+    assert!(Air::new(&ax, &bare, AirSpec { stock_r: 26.5, r: 3.175, floor: None, above: None, skipped: &n }, &c).outside(q0, q1));
+}
+
+#[test]
+fn a_level_under_the_flat_law_retraces_nothing() {
+    // #7380. One chord over the flat, its ends 24.3 off the axis, its
+    // middle 22.185: the level above (floor 20, so centres from 23.175)
+    // held the flat's middle up, and cut none of this chord's middle.
+    let (p0, p1) = (Point3::new(-10.0, 22.185, 15.0), Point3::new(10.0, 22.185, 15.0));
+    let n = Cell::new(0);
+    let c = AxisControl::default();
+    let spec = AirSpec { stock_r: 56.0, r: 3.175, floor: None, above: Some(20.0), skipped: &n };
+    let (ax, b) = stadium_frame(true);
+    assert!(!Air::new(&ax, &b, spec, &c).is_air(p0, p1), "a joined chord is no move of the level above");
+    // Under the radial law the stations are the level above's own.
+    let (_, bare) = stadium_frame(false);
+    assert!(Air::new(&ax, &bare, spec, &c).is_air(p0, p1));
+}
