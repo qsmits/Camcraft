@@ -80,7 +80,12 @@ pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -
 }
 
 pub(crate) fn num(ui: &mut Ui, u: Unit, v: &mut f64) {
-    num_prec(ui, u, v, 4, u.suffix());
+    num_rect(ui, u, v);
+}
+
+/// Like `num`, with the rectangle of the field.
+pub(super) fn num_rect(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Rect {
+    num_prec(ui, u, v, 4, u.suffix()).rect
 }
 
 /// Like `num`, with the field's text validity for explicit submit buttons.

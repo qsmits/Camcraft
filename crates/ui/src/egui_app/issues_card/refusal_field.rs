@@ -10,16 +10,17 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
+use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
 use camcraft_app::world::{Entity, EntityViewGet, World};
 use egui::{Context, Id};
 
-use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
+use super::causes::TOOL_FIELD;
 
 use crate::actions;
-use crate::egui_app::layout::field_find;
+use crate::egui_app::layout::{field_find, field_mark};
 use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, has_section};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
@@ -34,21 +35,32 @@ const FRESH_FRAMES: u64 = 10;
 
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
-fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
+pub(crate) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
     let on = |key: &'static str, section: usize| has_section(kind, section).then_some((key, section));
     match key {
         // Each kind that mounts a tool has its Tool row in Feeds, and each
         // kind has a Heights section.
         TOOL_FIELD => kind.info().mounts_tool().then(|| on(TOOL_FIELD, SEC_FEEDS)).flatten(),
-        CLEARANCE_FIELD => on(CLEARANCE_FIELD, SEC_HEIGHTS),
-        STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        // A wire cut has guides, no clearance plane.
+        GenError::CLEARANCE_FIELD => (kind != OpType::WireContour).then_some((GenError::CLEARANCE_FIELD, SEC_HEIGHTS)),
+        GenError::RETRACT_FIELD => RETRACT_KINDS.contains(&kind).then_some((GenError::RETRACT_FIELD, SEC_HEIGHTS)),
+        GenError::BOTTOM_FIELD => BOTTOM_KINDS.contains(&kind).then_some((GenError::BOTTOM_FIELD, SEC_HEIGHTS)),
+        GenError::STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((GenError::STEPDOWN_FIELD, SEC_HEIGHTS)),
         _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
     }
 }
 
+/// The kinds whose Heights section draws a retract plane.
+const RETRACT_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Chamfer2D, OpType::Circular, OpType::Bore];
+
+/// The kinds with a Bottom height whose generators can name it.
+const BOTTOM_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Circular];
+
 /// The kinds whose Heights section draws a "Stepdown" row.
 const STEPDOWN_KINDS: &[OpType] =
-    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Circular, OpType::Bore, OpType::Pocket3D];
+    &[OpType::Face, OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Circular, OpType::Bore, OpType::Pocket3D];
 
 /// The key of the field `key` when the page of `e` has it.
 pub(crate) fn field_of(w: &World, e: &Entity, key: &str) -> Option<&'static str> {
@@ -113,9 +125,11 @@ pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str)
 
 /// Called by the operation page of `page_op` before it draws its groups:
 /// a waiting click for that operation, with the draft of that operation
-/// loaded, opens the group of the field and asks for its row. A click for
+/// loaded, opens the group of the field, asks for its row and marks it
+/// (`layout::field_mark`). A click for
 /// another operation waits; a stale one is dropped. No want: no work.
 pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
+    field_mark::on_page(ctx, page_op, state.doc_version);
     let Some(want) = ctx.data_mut(|d| d.get_temp::<Want>(key())) else { return };
     if ctx.cumulative_frame_nr().saturating_sub(want.frame) > FRESH_FRAMES {
         ctx.data_mut(|d| d.remove::<Want>(key()));
@@ -131,6 +145,7 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
     let kind = state.op_ui.params.kind();
     state.op_groups.show_only(kind, want.section);
     field_find::request_row(ctx, want.label, page_op);
+    field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
 }
 
 /// The number of waiting clicks (0 or 1); for the leak pin.

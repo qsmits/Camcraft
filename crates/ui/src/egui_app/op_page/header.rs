@@ -4,7 +4,8 @@ use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
 use super::super::fields::combo_owned;
-use super::super::layout::{list_row, named_by, prop_grid};
+use super::super::issues_card::causes::TOOL_FIELD;
+use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid};
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
@@ -39,7 +40,12 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         let mut t_idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
         let before = t_idx;
         // #1119: the combo is named by the row's label.
-        named_by(ui, l.id, |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }));
+        let control = named_by(ui, l.id, |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
+        // An issue whose cause is the tool lands here (flow design 2.7).
+        if field_find::take(ui.ctx(), TOOL_FIELD) {
+            ui.scroll_to_rect(control, Some(egui::Align::Center));
+        }
+        field_mark::paint(ui, TOOL_FIELD, control);
         if t_idx != before
             && let Some(t) = tools.get(t_idx)
         {
