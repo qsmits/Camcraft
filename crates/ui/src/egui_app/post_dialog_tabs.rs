@@ -14,7 +14,7 @@ use post_verdict::Verdict;
 use crate::operation_state::OperationState;
 use crate::state::State;
 
-pub(super) mod post_verdict;
+pub(crate) mod post_verdict;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).
