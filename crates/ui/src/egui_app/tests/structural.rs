@@ -128,7 +128,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(h.query_by_label("View").is_some(), "browser View door");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
         assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");

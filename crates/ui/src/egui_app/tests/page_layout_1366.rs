@@ -132,7 +132,7 @@ fn layout_page_feeds_suggestion_at_1366() {
     let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     // A wrapped read-out grows its row on the next frame.
     h.run_steps(4);
     let all = texts(&h);

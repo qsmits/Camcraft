@@ -172,7 +172,24 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     // every one of them, so a 15-tool project cannot eat the Browser, and
     // the Tools cell and the View menu's "Tool library…" stay its doors.
     super::browser_live::mark_live(state, &mut rows, &leaves);
+    mark_held(state, &mut rows, &leaves);
     (rows, leaves)
+}
+
+/// The warning mark on an operation whose cut the stock simulation refuses:
+/// its path is current, so its own state word is a quiet one.
+fn mark_held(state: &State, rows: &mut [tree_rows::Row], leaves: &[Leaf]) {
+    let Some(held) = super::issues_card::sim_rows::held_operation(state) else { return };
+    for (row, leaf) in rows.iter_mut().zip(leaves) {
+        if matches!(leaf, Leaf::Op(name) if *name == held)
+            && let Some(st) = &mut row.state
+            && st.tone == Tone::Quiet
+        {
+            st.tone = Tone::Warn;
+            st.glyph = None; // the kit's warning mark says it
+            row.suffix = format!("{}  see Issues", row.suffix).trim_start().to_owned();
+        }
+    }
 }
 
 /// One setup's node and its operations (`name` `""` - the implicit setup).

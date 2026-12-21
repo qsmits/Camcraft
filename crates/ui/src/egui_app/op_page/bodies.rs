@@ -1,0 +1,57 @@
+//! The rows of the groups that the table of the operation page names. A body
+//! draws and queues; it holds no state of its own.
+//!
+//! Provenance: our own code; no vendor material.
+
+use egui::Ui;
+
+use crate::state::State;
+
+use super::super::layout::{consequence_wide, prop_grid};
+use super::super::params_page::params_fields;
+use super::super::{boundary, engrave_text, feeds_page, geo_page, offset_pick_rows, sinker_pick_rows, start_exit_rows, turning_start_exit_rows};
+use super::header;
+use super::table::{GroupId, Rows};
+
+pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    prop_grid(ui, "op_header_tool", |ui| header::tool_rows(ui, state, rows.target, rows.live, rows.live.is_some()));
+    params_fields(ui, state, GroupId::Tool.section());
+    // M13.2: material, edge, flutes and the suggestion.
+    feeds_page::cutting_group(ui, state, rows.target);
+}
+
+pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, rows.target, rows.live, rows.live.is_some()));
+    engrave_text::text_group(ui, state, rows.target, rows.live);
+    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_block(ui, state, rows.target, rows.setup, rows.pal));
+    if let Some(note) = rows.live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op)) {
+        consequence_wide(ui, &note);
+    }
+    params_fields(ui, state, GroupId::Geometry.section());
+    // The Boundary group (M11.5): how far the area reaches.
+    crate::frame_cost::time("ui/properties.op.boundary", || boundary::boundary_group(ui, state));
+}
+
+pub(super) fn heights(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Heights.section());
+}
+
+pub(super) fn passes(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Passes.section());
+}
+
+pub(super) fn leads(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Leads.section());
+    let kind = state.op_ui.params.kind();
+    let u = state.units();
+    sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
+    start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
+    start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+    offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
+    start_exit_rows::not_taken_groups(ui, kind);
+    turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
+}
+
+pub(super) fn accuracy(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Accuracy.section());
+}

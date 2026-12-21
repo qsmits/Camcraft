@@ -219,7 +219,7 @@ passes remove on top of **Stock to leave** `S`), **Finishing passes** (`N`)
   `0.10` mm larger (`0.40, 0.25, 0.10, 0.10`) and `0.10` mm of stock to
   leave remains; the finishing allowance `A` is the material between the
   rough band and `S`, not the final stock.
-- **Finish feed:** **Override finish feed** (Tool and cutting data group)
+- **Finish feed:** **Override finish feed** (Tool group)
   copies the current **Feed** into **Finish feed** when enabled, and then
   holds it independent of later **Feed** edits; clearing it makes the
   finishing and spring passes inherit **Feed** again. The override stays
