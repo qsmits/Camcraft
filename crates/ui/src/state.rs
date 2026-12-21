@@ -1063,6 +1063,8 @@ pub use tool_ui::ToolUi;
 mod new_state;
 #[path = "state_sync.rs"]
 mod pane_sync;
+#[path = "state_follow.rs"]
+mod follow;
 #[path = "state_visibility.rs"]
 mod visibility;
 #[path = "state_ai.rs"]
@@ -1702,6 +1704,7 @@ pub struct State {
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
+    pub(crate) follow: follow::Follow,
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -1927,6 +1930,7 @@ impl State {
         // #2428: non-blocking check for the one-shot startup update result.
         self.poll_update_check(); self.sync_model_group_view();
         drop(s);
+        crate::frame_cost::time("commands/follow", || self.follow_the_document());
         // A refusal that no longer describes the page retires, with its
         // status-strip mirror (crate::feedback).
         crate::frame_cost::time("commands/retire_feedback", || self.retire_stale_feedback());

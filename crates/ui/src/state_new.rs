@@ -239,6 +239,7 @@ impl State {
             theme_key: ThemeRef::Dark,
             ui_synced_doc: 0,
             op_synced: (String::new(), 0),
+            follow: Default::default(),
             tool_synced: (String::new(), 0),
             ui_target: UiTarget::None,
             feedback: None,
