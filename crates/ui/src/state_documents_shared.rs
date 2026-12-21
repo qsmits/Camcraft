@@ -74,6 +74,8 @@ impl State {
             theme_paths,
             theme_key,
         );
+        // An agent waits for the answer of the window, not of one document.
+        std::mem::swap(&mut self.op_page.held_calls, &mut other.op_page.held_calls);
         std::mem::swap(&mut self.ribbon_view.folded, &mut other.ribbon_view.folded);
         self.ai_chat.swap_application(&mut other.ai_chat);
         std::mem::swap(&mut self.layer_play.cutter, &mut other.layer_play.cutter);
@@ -88,6 +90,8 @@ impl State {
     }
 
     pub(super) fn clear_switch_ephemera(&mut self) {
+        self.op_page.typing = false;
+        self.op_page.end_typing = false;
         self.drag = None;
         self.touch_navigation = false;
         self.trackpad_navigation = false;

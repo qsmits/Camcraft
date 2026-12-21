@@ -23,5 +23,7 @@ impl State {
     pub(crate) fn follow_the_document(&mut self) {
         self.follow_with_proposed_stock();
         self.note_moved_zero();
+        self.say_applied_edits();
+        self.start_waiting_mode();
     }
 }

@@ -214,6 +214,14 @@ pub struct OpUi {
     /// The Boundary group's draft (M11.5): rides the same Apply as the
     /// parameters, one undo unit.
     pub area: AreaControls,
+    /// The coolant and the operation's own spindle speed ride the same Apply.
+    pub coolant: operation::CoolantMode,
+    pub spindle_rpm: Option<f64>,
+    /// The operation as the draft last read it: what differs from it is an
+    /// edit of the user (`op_draft`).
+    pub base: Option<Box<crate::op_draft::Fields>>,
+    /// The entity that the draft was read from.
+    pub entity: Option<camcraft_app::world::Entity>,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
@@ -229,6 +237,10 @@ impl Default for OpUi {
             src_name: String::new(),
             geo: Vec::new(),
             area: AreaControls::default(),
+            coolant: Default::default(),
+            spindle_rpm: None,
+            base: None,
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
@@ -265,9 +277,38 @@ impl OpUi {
             geo,
             params: op.params.clone(),
             area: op.area.clone(),
+            coolant: op.coolant,
+            spindle_rpm: op.spindle_rpm,
+            base: Some(Box::new(crate::op_draft::Fields::of(op))),
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
         }
+    }
+
+    /// The parameters of a command that the page queued itself: they are the
+    /// document's next ones, not an edit to apply on top of it.
+    pub(crate) fn queued_params(&mut self, params: OpParams) {
+        if let Some(base) = self.base.as_deref_mut() {
+            base.params = params.clone();
+        }
+        self.params = params;
+    }
+
+    /// Take the edited fields; `base` stays the operation as it stands.
+    pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
+        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm } = fields;
+        self.tool = tool;
+        self.set_src(&src);
+        (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
+    }
+
+    fn set_src(&mut self, src: &SrcRef) {
+        (self.src_kind, self.src_name, self.geo) = match src {
+            SrcRef::Stock => (0, String::new(), Vec::new()),
+            SrcRef::Entity(n) => (1, n.clone(), Vec::new()),
+            SrcRef::Selection(items) => (2, String::new(), items.clone()),
+        };
     }
 
     /// The source the drafts describe, for the queue.
