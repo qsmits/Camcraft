@@ -167,14 +167,22 @@ pub(super) fn height_row(
     let u = units::of(world);
     let src = op_src(ui);
     let tilt = op_tilt(ui);
+    let key = super::heights_page::height_field(tag);
     ui.push_id(tag, |ui| {
+        // #6442: an issue that names this height scrolls to its row.
+        if key.is_some_and(|key| super::layout::field_find::take(ui.ctx(), key)) {
+            ui.scroll_to_cursor(Some(egui::Align::Center));
+        }
         let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len().saturating_sub(1));
         let before = idx;
         prop_row_wide(ui, label, CTRL_W, |ui| {
             // Left to right (#5962): the reference, then its offset.
             combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
                 .on_hover_text(format!("{} - {SETUP_OFFSET_HINT}", setup_offset_text(world, setup)));
-            num_narrow(ui, u, &mut h.offset);
+            let field = num_narrow(ui, u, &mut h.offset).rect;
+            if let Some(key) = key {
+                super::layout::field_mark::paint(ui, key, field);
+            }
         });
         if let Some(text) = hover {
             super::layout::hint(ui, text);

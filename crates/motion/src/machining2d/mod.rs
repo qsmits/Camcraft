@@ -215,6 +215,8 @@ use {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod height_field_tests;
+#[cfg(test)]
 mod bore_core_tests;
 #[cfg(test)]
 mod thread_tests;

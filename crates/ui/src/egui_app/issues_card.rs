@@ -140,6 +140,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
         // #6442: the field request is view state too, so the card runs it.
         Some(Fix::Field(name, key)) => refusal_field::open(state, ui.ctx(), &name, key),
+        // The same button on a blocked row lands on the same field.
+        Some(Fix::ChooseTool(name)) => refusal_field::open(state, ui.ctx(), &name, causes::TOOL_FIELD),
         Some(fix) => apply(state, fix),
         None => {}
     }

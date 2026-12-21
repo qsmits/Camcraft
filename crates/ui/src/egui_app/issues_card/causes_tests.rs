@@ -138,7 +138,7 @@ fn the_ways_out_follow_the_cause() {
     };
     let step = Named { stepdown: Some(34.0), ..em() };
     let wide = Named { wide: true, ..em() };
-    assert_eq!(out(&step, 34.0), ("take steps of at most 15 mm, or use longer flutes".into(), Some(STEPDOWN_FIELD)));
+    assert_eq!(out(&step, 34.0), ("take steps of at most 15 mm, or use longer flutes".into(), Some(GenError::STEPDOWN_FIELD)));
     assert_eq!(out(&wide, 34.0), ("give the tool a neck, or clear the stock wider first".into(), Some(TOOL_FIELD)));
     let both = Named { wide: true, ..step.clone() };
     assert!(out(&both, 34.0).0.starts_with("take steps of at most 15 mm") && out(&both, 34.0).0.contains("then give the tool a neck"));
@@ -147,5 +147,5 @@ fn the_ways_out_follow_the_cause() {
     let part = group(&[Warning::ShankHit { at: 4, part: true, point: None, short_mm: 0.0 }], &wide, Unit::Millimeters);
     assert_eq!(part[0].remedy, "give the tool a neck, or use longer flutes");
     // A large stepdown in a shallow cut is one pass inside the flutes.
-    assert_ne!(group(&[shank(4)], &step, Unit::Millimeters)[0].field, Some(STEPDOWN_FIELD));
+    assert_ne!(group(&[shank(4)], &step, Unit::Millimeters)[0].field, Some(GenError::STEPDOWN_FIELD));
 }
