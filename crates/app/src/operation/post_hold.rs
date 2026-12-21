@@ -25,6 +25,9 @@ use flecs_ecs::prelude::{Entity, World};
 pub struct PostHold {
     pub warnings: usize,
     pub blocking: usize,
+    /// Of [`Self::warnings`], the notes that the cut is deeper than the flutes.
+    /// They hold nothing, and alone they ask for nothing.
+    pub flute_notes: usize,
     pub review: usize,
     pub suppressed: bool,
 }
@@ -44,6 +47,7 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     PostHold {
         warnings: warns.len(),
         blocking: warns.iter().filter(|w| w.blocks_post()).count(),
+        flute_notes: warns.iter().filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. })).count(),
         // #7774: a V2 path holds the post like a review note.
         review: model::operation_meta_of(world, entity).needs_review.len()
             + usize::from(crate::posting::is_experimental(world, entity)),

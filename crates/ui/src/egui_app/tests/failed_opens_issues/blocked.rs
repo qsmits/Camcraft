@@ -72,7 +72,7 @@ fn a_deleted_tool_page_paints_no_reason() {
     assert!(texts.iter().any(|t| t.contains("See Issues")), "the link: {texts:?}");
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains(GONE_WHY)).collect();
     assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
-    assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+    assert!(carrying[0].starts_with("Contour1: "), "it is the Issues row: {carrying:?}");
 }
 
 #[test]

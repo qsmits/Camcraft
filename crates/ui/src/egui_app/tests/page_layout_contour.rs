@@ -29,8 +29,11 @@ fn leaf(h: &H) -> egui::Rect {
     leaf_rect(&h.state().dock, &Tab::Properties).expect("Properties is laid out")
 }
 
+/// The rectangle of the text `label` on the Properties card (the open Issues
+/// card says the same state word on its rows).
 fn rect_of(h: &H, label: &str) -> egui::Rect {
-    h.get_by_label(label).rect()
+    let card = leaf(h);
+    h.query_all_by_label(label).map(|n| n.rect()).find(|r| card.contains_rect(*r)).unwrap_or_else(|| panic!("no {label:?} on the Properties card"))
 }
 
 #[test]

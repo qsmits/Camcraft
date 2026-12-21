@@ -112,6 +112,8 @@ pub(crate) struct ChecksCache {
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
+    /// The causes of the refused and reviewed operations, once per change.
+    pub(crate) causes: super::causes::Causes,
     /// #6123: each operation's post hold, once per change (`OperationState::read`).
     pub(crate) holds: crate::operation_state::PostHoldCache,
 }

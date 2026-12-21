@@ -219,7 +219,7 @@ fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_group
     // #5887: the whole reason is in the Issues card; the band does not repeat it.
     assert!(b.sub.ends_with("moves from an earlier run, not current"), "{}", b.sub);
     assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
-    assert!(h.query_by_label("Failed").is_some());
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("Failed").is_some());
     assert!(h.query_by_label("See Issues").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);
 }
@@ -255,7 +255,7 @@ fn a_generation_after_a_failed_run_says_last_run_failed() {
     h.run_steps(1);
     let b = band(&h);
     assert_eq!((b.word, b.busy.as_deref()), ("last run failed", Some("Generating")));
-    assert!(h.query_by_label("last run failed").is_some() && h.query_by_label("Failed").is_none());
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("last run failed").is_some() && h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label("Failed").is_none());
 }
 
 #[test]

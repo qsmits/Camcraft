@@ -80,9 +80,12 @@ pub struct OperationState {
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
     pub failure_field: Option<std::sync::Arc<str>>,
+    /// The failure was about the operations ahead, which were not ready
+    /// (`GenFailure::ahead`): the same inputs can pass later.
+    pub failure_ahead: bool,
     /// Moves of the cached toolpath.
     pub moves: usize,
-    /// All live warnings (the cached ones plus the first-traverse recheck,
+    /// All live warnings but a lone flute note (the cached ones plus the first-traverse recheck,
     /// as verify, MCP and the post read them): the one count of every surface.
     pub warnings: usize,
     /// How many of them stop the post.
@@ -124,12 +127,17 @@ impl OperationState {
         })
         .unwrap_or_default();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
-        let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
+        // A cut deeper than the flutes is a normal way to work (owner, 21 Dec):
+        // the note asks for no review. Beside a finding that stops the post it
+        // stays in the count, which is the post's own.
+        let quiet = if hold.blocking == 0 { hold.flute_notes } else { 0 };
+        let (warnings, refusing, review) = (hold.warnings.saturating_sub(quiet), hold.blocking, hold.review);
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
         let mut failure_field = None;
+        let mut failure_ahead = false;
         let path = if blocked.is_some() {
             Word::Blocked
         } else {
@@ -140,6 +148,7 @@ impl OperationState {
                     if let Some(f) = operation::failure_of(w, e) {
                         failure = Some(f.message);
                         failure_field = f.field;
+                        failure_ahead = f.ahead;
                     }
                     Word::Failed
                 }
@@ -150,7 +159,7 @@ impl OperationState {
             }
         };
         let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
-        Self { word, path, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
+        Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.

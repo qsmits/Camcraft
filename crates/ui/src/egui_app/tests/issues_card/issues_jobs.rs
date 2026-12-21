@@ -97,7 +97,7 @@ fn the_header_and_the_folded_pill_show_the_running_job() {
     let texts = chip_texts(&h, &Tab::Issues);
     assert!(texts.iter().any(|t| t.contains("Generating Contour1 50 %")), "the pill shows the job: {texts:?}");
     let line = texts.iter().find(|t| t.contains("Generating")).cloned().unwrap_or_default();
-    let (failed, job) = (line.find("1 failed"), line.find("Generating"));
+    let (failed, job) = (line.find("1 stops the post"), line.find("Generating"));
     assert!(failed.is_some() && failed < job, "the counts come first, so a cut never hides a failure: {line}");
     open_card(&mut h);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
@@ -183,7 +183,7 @@ fn a_narrow_pill_drops_the_job_and_keeps_the_failed_count() {
     h.run_steps(4);
     let pill = super::pill::issues_pill(&h).expect("the Issues pill");
     let counts = crate::egui_app::issues_card::rows::Counts::of(&h.state().state).text();
-    assert!(counts.starts_with("1 failed"), "the seed's count: {counts}");
+    assert!(counts.starts_with("1 stops the post"), "the seed's count: {counts}");
     let texts = chip_texts(&h, &Tab::Issues).join(" ");
     assert!(texts.contains(&counts), "the counts stay whole in the pill: {texts}");
     assert!(!texts.contains("Generating"), "the job's words are dropped, not cut: {texts}");

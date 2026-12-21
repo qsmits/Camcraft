@@ -75,7 +75,7 @@ fn a_pitch_the_insert_is_wider_than_shows_the_word_then_the_reason_on_the_card()
     assert_eq!(found[0].level, Level::Review);
     assert_eq!(found[0].fix, Fix::ChooseTool("Op".into()), "the link is the tool choice");
     assert!(found[0].cause.contains("Generate refuses"), "{}", found[0].cause);
-    assert!(found[0].key().starts_with("Choose tool:Op:review:"), "the shared key shape: {}", found[0].key());
+    assert!(found[0].key().starts_with("Choose tool:Op:Review:"), "the shared key shape: {}", found[0].key());
     assert!(h.query_by_label(WORD).is_some(), "the word stays after Apply");
     // Fix the pitch: the word and the row both go, and the cache drops the row.
     edit_number(&mut h, "Pitch", "2.0");
