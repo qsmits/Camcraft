@@ -12,15 +12,16 @@
 //! `crate::operations`' law); no vendor material consulted.
 
 use egui::{RichText, Ui};
-use flecs_ecs::prelude::World;
 
 use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSource, SrcRef};
 use camcraft_app::units;
+use camcraft_app::world::World;
 
+use super::heights_row::radius_echo;
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
+use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -76,9 +77,14 @@ fn height_editor_as(
     radius: bool,
 ) {
     ui.push_id(tag, |ui| {
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), radius));
+        let echo: Echo = if radius { radius_echo } else { height_echo };
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), echo));
     });
 }
+
+/// What a height row prints for its resolved value ([`height_echo`] or
+/// [`radius_echo`]).
+type Echo = fn(&World, Option<&str>, Option<&SrcRef>, Option<camcraft_app::operation::Tilt>, &Height) -> String;
 
 /// The retract-vs-clearance note under the Heights rows, resolved through
 /// the edited op's own source (the same frame-temp the echo reads), so a
@@ -222,7 +228,7 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, radius: bool) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, echo_of: Echo) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
@@ -239,25 +245,17 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
         });
     }
     // Both strings are operations.rs's law (the retired imgui height row
-    // said the same words); the page only lays them out - the resolved Z
-    // in the row (left to right since #5962: the echo, then the box that
-    // fills the rest of the column).
+    // said the same words); the page only lays them out: the box in the row,
+    // and the resolved Z under it, whole. Beside the box it had room for
+    // "(= Z +2..." only.
     let tilt = op_tilt(ui);
-    let echo = radius_letter(height_echo(world, setup, src.as_ref(), tilt, h), radius);
-    prop_row(ui, offset_label(h.reference), |ui| {
-        readout_before_field(ui, RichText::new(echo).weak());
-        num(ui, u, &mut h.offset);
-    });
+    let echo = echo_of(world, setup, src.as_ref(), tilt, h);
+    prop_row(ui, offset_label(h.reference), |ui| num(ui, u, &mut h.offset));
+    row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
 }
 
-/// #8034: the echo of a height that is a radius says `R`, where the plane's
-/// echo says `Z` (the number is the same; only the letter changes).
-pub(super) fn radius_letter(echo: String, radius: bool) -> String {
-    match echo.strip_prefix("(= Z ") {
-        Some(rest) if radius => format!("(= R {rest}"),
-        _ => echo,
-    }
-}
+/// The width of the line under a height's field: "(= Z +25.000 in G54)".
+const ECHO_W: f32 = 150.0;
 
 /// The Z rows and the Levels group of Rotary Contour's and Rotary Parallel's
 /// Heights tab (#8034). Beside a Clearance radius, Clearance Z keeps its row
