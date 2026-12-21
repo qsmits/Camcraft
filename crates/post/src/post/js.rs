@@ -83,7 +83,7 @@ pub struct Script {
     /// path with no condition, threading or wire words.
     wire_edm: bool,
     /// Latches once any output-limit check trips so caught exceptions cannot pass truncated output.
-    output_budget: super::js_host::OutputBudget,
+    pub(crate) output_budget: super::js_host::OutputBudget,
     /// The `wcsRotation = true` manifest flag (#760): the script writes
     /// controller coordinate rotation (`G68 X0. Y0. R` / `G69` or
     /// `ROT RPL=` / `ROT`) when requested in `Control` mode.
@@ -224,9 +224,7 @@ impl Script {
     }
 
     fn eval(&mut self, src: &str) -> Result<JsValue, PostError> {
-        self.ctx
-            .eval(Source::from_bytes(src.as_bytes()))
-            .map_err(|e| PostError::Script(format!("{e}")))
+        crate::watch::eval(&mut self.ctx, src, self.output_budget.watch.as_deref())
     }
 
     /// Publish the flattened machine object once.

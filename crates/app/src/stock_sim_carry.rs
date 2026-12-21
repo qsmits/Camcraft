@@ -251,7 +251,11 @@ pub(crate) fn walk(
     let mut left = None;
     let mut bore_credits = Vec::new();
     let mut spanned = false;
+    let of = steps.len();
     for (index, eff) in steps.into_iter().enumerate() {
+        if until.is_none() { // #7054: the program's own walk, a stop between two operations
+            camcraft_post::watch::enter(camcraft_post::watch::Stage::Stock { at: index + 1, of })?;
+        }
         // The ops already cut on the current block when this step is reached.
         let end = index.min(planned.len());
         if eff != frame {
