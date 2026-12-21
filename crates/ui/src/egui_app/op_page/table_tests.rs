@@ -182,3 +182,37 @@ fn each_field_of_a_pocket_has_a_control() {
     assert!(page.group(super::SEC_ACCURACY).is_none(), "the Pocket has no accuracy rows");
     assert_eq!(GroupId::Leads.title(), "Entry and exit", "O8: the fifth group's name");
 }
+
+/// Flow slice 15: the fields of a Drill, with no rest pattern.
+#[test]
+fn each_field_of_a_drill_has_a_control() {
+    let OpParams::Drill {
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        cycle: _,
+        peck: _,
+        dwell: _,
+        feed: _,
+        plunge_feed: _,
+        holes: _,
+        cross: _,
+        break_through: _,
+        break_through_from: _,
+        picks: _,
+    } = seed_params(OpType::Drill.ordinal())
+    else {
+        panic!("the seed of a Drill is a Drill");
+    };
+    let names = [
+        "clearance_z", "retract_z", "top_z", "bottom_z", "cycle", "peck", "dwell", "feed", "plunge_feed", "holes", "cross", "break_through",
+        "break_through_from", "picks",
+    ];
+    each_field_has_a_control(OpType::Drill, "drill", &names);
+    let page = page_of(OpType::Drill).expect("the Drill page");
+    let at = |path| page.control(ChangedField::Param(path)).map(|(g, c)| (g.id, c.label));
+    assert_eq!(at("picks.start"), Some((GroupId::Geometry, "Start")), "the first hole sits on Geometry");
+    assert_eq!(at("cycle"), Some((GroupId::Passes, "Cycle")));
+    assert!(page.group(super::SEC_LEADS).is_none() && page.group(super::SEC_ACCURACY).is_none());
+}

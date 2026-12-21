@@ -125,3 +125,51 @@ pub(super) static POCKET: &[Group] = &[
         rows: bodies::leads,
     },
 ];
+
+/// The Drill (flow slice 15): no Entry and exit group, so its first and
+/// last hole sit on Geometry; Passes holds the cycle.
+pub(super) static DRILL: &[Group] = &[
+    Group {
+        id: GroupId::Tool,
+        controls: &[
+            on(Field::Tool, "Tool"),
+            on(Field::Coolant, "Coolant"),
+            on(Field::Spindle, "Operation spindle speed"),
+            param("feed", "Feed"),
+            param("plunge_feed", "Plunge feed"),
+        ],
+        summary: summary::drill_tool,
+        rows: bodies::tool,
+    },
+    Group {
+        id: GroupId::Geometry,
+        controls: &[
+            on(Field::Source, "Source"),
+            param("holes", "Holes"),
+            param("cross", "Holes"),
+            param("picks", "Start"),
+            on(Field::Area, "Boundaries"),
+        ],
+        summary: summary::drill_geometry,
+        rows: bodies::geometry,
+    },
+    Group {
+        id: GroupId::Heights,
+        controls: &[
+            param("clearance_z", "Clearance Z"),
+            param("top_z", "R plane (feed starts here)"),
+            param("retract_z", "Hop below clearance"),
+            param("bottom_z", "Override the hole floors"),
+            param("break_through", "Break-through"),
+            param("break_through_from", "Break-through from"),
+        ],
+        summary: summary::drill_heights,
+        rows: bodies::heights,
+    },
+    Group {
+        id: GroupId::Passes,
+        controls: &[param("cycle", "Cycle"), param("peck", "Peck depth"), param("dwell", "Dwell at bottom")],
+        summary: summary::drill_passes,
+        rows: bodies::passes,
+    },
+];
