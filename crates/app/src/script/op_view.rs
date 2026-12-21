@@ -63,6 +63,17 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     row
 }
 
+/// #7910 (C5): a generated row of a Face that removes nothing reads
+/// "needs_review", never "ok" (its `notes` carry the air note). Verify's
+/// own verdict is the post's and keeps its word: the note holds no post.
+pub(crate) fn air_reviewed_row(mut row: Value) -> Value {
+    let air = row["notes"].as_array().is_some_and(|ns| ns.iter().any(|n| n.as_str() == Some(crate::operation::FACE_AIR_NOTE)));
+    if air && row["status"] == "ok" {
+        row["status"] = json!("needs_review");
+    }
+    row
+}
+
 /// #4480: why a failed operation failed (`message`, and the spot `at` or
 /// null), for every operation row of MCP and the scripts; `None` unless
 /// the status is Failed, so the key is absent otherwise.

@@ -1,8 +1,8 @@
 //! #3326: the Face raster reads the start and exit picks - the start pick's
 //! nearest corner sets the first row and the step direction, the exit pick
-//! names the side where the last row ends (refused by name when the row
-//! count cannot reach it), the rows themselves never change, and no pick
-//! is `face_over_kept` to the byte.
+//! names the side where the last row ends (#7910: one more row at an even,
+//! lower stepover when the row count cannot reach it; refused by name only
+//! for a single centre row), and no pick is `face_over_kept` to the byte.
 //!
 //! Gate map (#3326): covers camcraft_motion::machining2d (face, face_raster).
 
@@ -172,15 +172,71 @@ fn an_exit_on_the_side_the_last_row_reaches_is_taken() {
     assert_eq!(leave(&five), (23.0, 7.0));
 }
 
-#[test]
-fn an_exit_the_row_count_cannot_reach_is_refused_by_name() {
-    let start = Some((-19.0, -9.5));
-    for (stepover, exit, rows) in [(3.0, (19.0, 9.5), "6 rows"), (3.5, (-19.0, 9.5), "5 rows")] {
-        let why = refusal(run(&plate(), &p(stepover), &picks(start, Some(exit))));
-        assert!(why.contains("exit point"), "names the pick: {why}");
-        assert!(why.contains(rows), "names the row count: {why}");
-        assert!(why.contains("start"), "names the start corner as the cause: {why}");
+/// The row centres of a path, in cut order, each once.
+fn row_ys(t: &Toolpath) -> Vec<f64> {
+    let mut ys: Vec<f64> = Vec::new();
+    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.y == m.to.y && m.from.z == m.to.z) {
+        if ys.last() != Some(&m.to.y) {
+            ys.push(m.to.y);
+        }
     }
+    ys
+}
+
+#[test]
+fn an_exit_the_row_count_cannot_reach_gets_one_more_row_at_a_lower_even_stepover() {
+    // #7910 (O13): six rows at 3.0 end on the start's side, so an exit
+    // across takes seven, 14 / 6 apart; five at 3.5 end across, so an exit
+    // on the start's side takes six, 14 / 5 apart.
+    let start = Some((-19.0, -9.5));
+    for (stepover, exit, out, rows, note) in [
+        (3.0, (19.0, 9.5), (23.0, 7.0), 7, "stepover 3.000 -> 2.333 mm: the last row ends at the exit"),
+        (3.5, (-19.0, 9.5), (-23.0, 7.0), 6, "stepover 3.500 -> 2.800 mm: the last row ends at the exit"),
+    ] {
+        let t = run(&plate(), &p(stepover), &picks(start, Some(exit))).expect("the exit is met");
+        assert_eq!(leave(&t), out, "stepover {stepover}: the last row ends at the exit");
+        let ys = row_ys(&t);
+        assert_eq!(ys.len(), rows, "{ys:?}");
+        assert_eq!((ys[0], ys[rows - 1]), (-7.0, 7.0), "the band's own edge rows");
+        let gap = 14.0 / (rows - 1) as f64;
+        assert!(ys.windows(2).all(|w| ((w[1] - w[0]) - gap).abs() < 1e-9), "evenly spaced: {ys:?}");
+        assert!(t.notes.iter().any(|n| n == note), "{:?}", t.notes);
+    }
+}
+
+#[test]
+fn an_exit_that_fits_keeps_the_set_stepover_and_says_nothing() {
+    let start = Some((-19.0, -9.5));
+    for (stepover, exit) in [(3.0, (-19.0, 9.5)), (3.5, (19.0, 9.5))] {
+        let t = run(&plate(), &p(stepover), &picks(start, Some(exit))).expect("reached");
+        assert_eq!(t.moves, run(&plate(), &p(stepover), &picks(start, None)).expect("start only").moves);
+        assert!(t.notes.iter().all(|n| !n.starts_with("stepover")), "{:?}", t.notes);
+    }
+}
+
+#[test]
+fn the_stepover_is_never_above_the_set_value() {
+    for stepover in [1.7, 2.9, 3.0, 3.5, 4.4, 5.9] {
+        for start in [(-19.0, -9.5), (19.0, 9.5)] {
+            for exit in [(-19.0, 9.5), (19.0, 9.5), (19.0, -9.5), (-19.0, -9.5)] {
+                let t = run(&plate(), &p(stepover), &picks(Some(start), Some(exit))).expect("met");
+                let ys = row_ys(&t);
+                assert!(ys.windows(2).all(|w| (w[1] - w[0]).abs() <= stepover + 1e-9), "stepover {stepover}: {ys:?}");
+                let ends_low = leave(&t).0 < 0.0;
+                assert_eq!(ends_low, exit.0 < 0.0, "stepover {stepover}, {start:?} -> {exit:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_single_centre_row_that_ends_away_from_the_exit_is_refused_by_name() {
+    // A 40 x 4 strip under a 6 mm tool: one centre row, which cannot grow.
+    let strip = Region::new(vec![rect((0.0, 0.0), 20.0, 2.0)]).unwrap();
+    let why = refusal(run(&strip, &p(3.0), &picks(Some((-19.0, 0.0)), Some((-19.0, 1.0)))));
+    assert!(why.contains("exit point") && why.contains("one row"), "{why}");
+    assert!(why.contains("put the exit point at that end"), "names what works: {why}");
+    run(&strip, &p(3.0), &picks(Some((-19.0, 0.0)), Some((19.0, 1.0)))).expect("the far end is reached");
 }
 
 #[test]
@@ -307,4 +363,21 @@ fn a_keep_out_that_takes_a_terminal_row_refuses_the_blocked_pick_by_name() {
     assert_eq!((entry(&t), leave(&t)), ((-23.0, -7.0), (-23.0, 7.0)));
     let in_keep = |m: &camcraft_motion::cl::Move| m.to.z == CUT_Z && m.to.y == -1.0 && m.to.x.abs() < 4.0;
     assert!(!t.moves.iter().any(in_keep), "the keep-out stays clear");
+}
+
+#[test]
+fn auto_rows_run_along_the_side_that_needs_fewer_rows() {
+    use camcraft_motion::machining2d::FaceRows;
+    // #7910 (F4): the report's plate, 48 x 183 under a 50 mm cutter at
+    // 37.5: one centre row along Y, not five along X.
+    assert!(FaceRows::Auto.along_y((48.0, 183.0), 50.0, 37.5));
+    assert!(!FaceRows::Auto.along_y((183.0, 48.0), 50.0, 37.5));
+    // A tie in rows runs along the longer side; a square stays along X.
+    assert!(FaceRows::Auto.along_y((10.0, 20.0), 30.0, 20.0));
+    assert!(!FaceRows::Auto.along_y((40.0, 40.0), 10.0, 7.5));
+    // The stated choices, and every file saved before the choice (X).
+    assert!(FaceRows::AlongY.along_y((183.0, 48.0), 50.0, 37.5));
+    assert!(!FaceRows::AlongX.along_y((48.0, 183.0), 50.0, 37.5));
+    assert_eq!(FaceRows::default(), FaceRows::AlongX);
+    assert!(!FaceRows::Auto.along_y((48.0, f64::NAN), 50.0, 37.5), "an unusable size keeps X");
 }

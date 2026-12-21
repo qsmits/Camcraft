@@ -155,5 +155,8 @@ fn mcp_generate_and_verify_name_the_all_air_face() {
     let _ = std::fs::remove_dir_all(&dir);
     let noted = |row: &serde_json::Value| row["notes"].as_array().into_iter().flatten().any(|n| n.as_str().is_some_and(|n| n.starts_with(NOTE)));
     assert!(generated["generated"].as_array().into_iter().flatten().any(noted), "generate: {generated}");
+    // #7910 (C5): the all-air Face reads needs_review, never ok.
+    let face = generated["generated"].as_array().into_iter().flatten().find(|r| r["key"] == "Face1").cloned().unwrap_or_default();
+    assert_eq!(face["status"], json!("needs_review"), "generate: {generated}");
     assert!(verified["operations"].as_array().into_iter().flatten().any(noted), "verify: {verified}");
 }

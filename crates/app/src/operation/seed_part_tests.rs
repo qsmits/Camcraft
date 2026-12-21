@@ -1,5 +1,6 @@
 //! What a new operation starts from: a Face goes from the stock top to the
-//! model top in steps, a Contour waits for its picks.
+//! model top in equal steps no deeper than its tool cuts (#7910), a Contour
+//! waits for its picks.
 //! Provenance: our own tests; no vendor material.
 
 use super::*;
@@ -48,10 +49,42 @@ fn levels(world: &World, history: &mut History, params: OpParams) -> Vec<f64> {
 }
 
 #[test]
-fn a_new_face_cuts_down_to_the_model_in_steps() {
+fn a_new_face_cuts_down_to_the_model_in_equal_steps() {
+    // No tool read: at most 5 mm a pass, so 12 mm is three equal steps.
     let (world, mut history) = world_with(true, Some(22.0));
     let zs = levels(&world, &mut history, face(&world));
-    assert_eq!(zs, [17.0, 12.0, 10.0], "12 mm of stock is three levels, and the last one is the model top");
+    assert_eq!(zs, [18.0, 14.0, 10.0], "12 mm of stock is three equal levels, the last one the model top");
+}
+
+/// #7910 (F3, F5): a Face seeded from its tool steps over 75 % of it and
+/// takes the skin in one pass when the flutes reach, else in equal steps
+/// no deeper than the flutes; never a level at or above the stock top.
+#[test]
+fn a_face_seeded_from_its_tool_takes_the_skin_in_as_few_equal_passes_as_its_flutes_allow() {
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    for (top, flutes) in [(11.0, None), (22.0, None), (22.0, Some(5.0)), (22.0, Some(12.0))] {
+        let (world, mut history) = world_with(true, Some(top));
+        let mut t = tool.clone();
+        if let Some(f) = flutes {
+            t.flute_len = f;
+        }
+        let mut params = seed_params(OpType::Face.ordinal());
+        crate::operation::seed_for_tool(&world, &mut params, &t);
+        seed_for_part(&world, None, &mut params);
+        let OpParams::Face { stepover, stepdown, .. } = &params else { panic!("a Face") };
+        assert!((stepover - 0.75 * t.diameter).abs() < 1e-12, "stepover {stepover}");
+        assert_eq!(*stepdown, Some(t.flute_len), "the most per pass is the cutting length");
+        let zs = levels(&world, &mut history, params);
+        let skin = top - 10.0;
+        let passes = (skin / t.flute_len - 1e-9).ceil().max(1.0);
+        assert_eq!(zs.len(), passes as usize, "top {top}, flutes {}: {zs:?}", t.flute_len);
+        assert_eq!(zs.last(), Some(&10.0), "the last level is the model top: {zs:?}");
+        let mut prev = top;
+        for z in &zs {
+            assert!((prev - z - skin / passes).abs() < 1e-9, "equal steps from the stock top: {zs:?}");
+            prev = *z;
+        }
+    }
 }
 
 #[test]
@@ -79,8 +112,8 @@ fn only_a_face_is_seeded_and_what_it_states_stays() {
         assert_eq!(params, seed_params(kind.ordinal()), "{kind:?}");
     }
     let mut stated = seed_params(OpType::Face.ordinal());
-    if let OpParams::Face { stepdown, .. } = &mut stated {
-        *stepdown = Some(0.5);
+    if let OpParams::Face { top_z, .. } = &mut stated {
+        *top_z = Some(Height::of(HeightReference::TopOfStock, -1.0));
     }
     let before = stated.clone();
     seed_for_part(&world, None, &mut stated);
@@ -102,4 +135,47 @@ fn a_new_contour_waits_for_its_picks() {
     // Every other kind still needs a feature in a selection.
     let pocket = CreateOperation::new(&world, "Pocket1", TOOL, src, seed_params(OpType::Pocket.ordinal()));
     assert!(pocket.is_err_and(|e| e.to_string().contains("at least one feature")));
+}
+
+/// #7910 (F1, F4, F6): the report's plate - 48 x 183 stock, top Z 17, a
+/// part top at Z 15 - under a 50 mm cutter. A new Face, seeded as the
+/// ribbon seeds it, faces the whole stock top in one centre row along Y at
+/// the part top, and cuts across holes (its hole law is "cut across air").
+#[test]
+fn a_new_face_on_a_long_plate_runs_one_row_along_its_long_side() {
+    let world = new_world();
+    let mut history = History::default();
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    tool.diameter = 50.0;
+    history.execute(&world, AddTool::new(&world, TOOL, tool.clone()).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(2.0, 2.0, 0.0), Point3::new(46.0, 181.0, 15.0))));
+    let at = Location { pos: Point3::new(24.0, 91.5, 0.0), ..Location::default() };
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, at).expect("stock"));
+    let mut params = seed_params(OpType::Face.ordinal());
+    crate::operation::seed_for_tool(&world, &mut params, &tool);
+    seed_for_part(&world, None, &mut params);
+    let OpParams::Face { holes, picks, stepover, .. } = &params else { panic!("a Face") };
+    assert_eq!(*holes, crate::machining2d::FaceHoles::CutAir);
+    assert_eq!(picks.face_rows, crate::machining2d::FaceRows::Auto);
+    assert!(picks.fitted, "a new Face is fitted (#7910 walk)");
+    assert!((stepover - 37.5).abs() < 1e-12);
+    history.execute(&world, CreateOperation::new(&world, "Face1", TOOL, unpicked_source(OpType::Face), params).expect("the Face"));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").unwrap_or_else(|e| panic!("generate: {e}")));
+    let e = model::find_by_name(&world, "Face1").expect("Face1");
+    let path = model::toolpath_of(&world, &e).expect("a path").path;
+    let rows: Vec<_> = path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9).collect();
+    assert!(!rows.is_empty());
+    for m in &rows {
+        assert!((m.to.z - 15.0).abs() < 1e-9, "one level, at the part top: {m:?}");
+        assert!((m.from.x - 24.0).abs() < 1e-6 && (m.to.x - 24.0).abs() < 1e-6, "one centre row along Y: {m:?}");
+    }
+    let (lo, hi) = rows.iter().flat_map(|m| [m.from.y, m.to.y]).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(y), b.max(y)));
+    assert!(lo <= 0.0 && hi >= 183.0, "the row runs the whole stock top: {lo} .. {hi}");
+    // #7910 walk: the entry rapids down to 2 mm over the stock top (Z17)
+    // and feeds only from there to the cut, never 25 mm of air at feed.
+    let plunge = path.moves.iter().position(|m| m.kind == crate::cl::MoveKind::Plunge).expect("a plunge");
+    let before = &path.moves[plunge - 1];
+    assert_eq!(before.kind, crate::cl::MoveKind::Rapid, "{before:?}");
+    assert!((before.to.z - 19.0).abs() < 1e-6, "rapid to the feed height: {before:?}");
+    assert!(path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Rapid).all(|m| m.to.z >= 17.0), "no rapid into the stock");
 }

@@ -15,6 +15,29 @@ pub(super) fn write_equal_steps(h: &mut std::hash::DefaultHasher, on: bool) {
     }
 }
 
+/// A Face's picks value (#7910): the equal-steps byte, then the row
+/// direction, written only away from `AlongX` - every earlier Face keeps
+/// the digest it was cached under. The one earlier Face whose path #7910
+/// changes is one with both a start and an exit pick (an exit the rows
+/// could not reach was refused; it now gets one more row at a lower
+/// stepover): its own byte makes that cache read Stale once, so no path
+/// planned under the old raster law posts as current.
+pub(super) fn write_face_picks(h: &mut std::hash::DefaultHasher, picks: &crate::operation::LadderPicks) {
+    write_equal_steps(h, picks.equal_steps);
+    if !picks.start.is_empty() && !picks.exit.is_empty() {
+        h.write_u8(0xD9);
+    }
+    match picks.face_rows {
+        crate::machining2d::FaceRows::AlongX => {}
+        crate::machining2d::FaceRows::AlongY => h.write_u8(0xD8),
+        crate::machining2d::FaceRows::Auto => h.write_u8(0xD7),
+    }
+    // #7910 walk: even rows and the rapid entry change the path.
+    if picks.fitted {
+        h.write_u8(0xD6);
+    }
+}
+
 impl OpParams {
     /// The digest bytes of the 2D milling rides past the pocket family
     /// (offset, slots, trace, engrave, chamfer, circular); `stamp_with`

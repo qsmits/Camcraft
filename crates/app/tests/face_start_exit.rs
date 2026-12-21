@@ -2,8 +2,9 @@
 //! the registry says the Face takes them, `EditOperationParams` sets them
 //! (undo and redo put the previous path back), the generated raster enters
 //! at the picked corner and leaves on the picked side, an exit that the row
-//! count cannot reach is refused by name, a tilted face refuses a pick at
-//! the door, and the MCP `edit_operation` patch reaches the picks.
+//! count cannot reach gets one more row at a lower stepover (#7910), a
+//! tilted face refuses a pick at the door, and the MCP `edit_operation`
+//! patch reaches the picks.
 //!
 //! Gate map (#3326): covers app::operation (pick_kinds, generate Face arm,
 //! boundary_turn), app::commands (EditOperationParams, GenerateOperation),
@@ -117,25 +118,29 @@ fn the_picked_corner_over_the_stock_matches_golden() {
 }
 
 #[test]
-fn an_exit_the_rows_cannot_reach_is_refused_by_name_and_a_reachable_one_is_cut() {
+fn an_exit_the_rows_cannot_reach_gets_one_more_row_and_a_reachable_one_keeps_the_stepover() {
     // Five rows from the low corner end across from it; six on its own side.
-    for (stepover, reached, refused, rows) in [(7.5, (29.0, 19.0), (-29.0, 19.0), "5 rows"), (6.0, (-29.0, 19.0), (29.0, 19.0), "6 rows")] {
+    // #7910: the other exit takes one more row, evenly spaced, at a lower
+    // stepover, and the path says so; it is never refused.
+    for (stepover, reached, other, lowered) in [(7.5, (29.0, 19.0), (-29.0, 19.0), "stepover 7.500 -> 6.000 mm"), (6.0, (-29.0, 19.0), (29.0, 19.0), "stepover 6.000 -> 5.000 mm")] {
         let (world, mut h) = job();
         let start = Some((-29.0, -19.0));
         h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, face_op(stepover, start, Some(reached))).expect("create"));
         let t = generate(&world, &mut h);
         assert_eq!(leave(&t).0, if reached.0 > 0.0 { 35.0 } else { -35.0 }, "the last row ends on the exit's side");
-        h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(stepover, start, Some(refused))).expect("edit"));
-        let why = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
-        assert!(why.contains("exit point") && why.contains(rows), "{why}");
+        assert!(t.notes.iter().all(|n| !n.starts_with("stepover")), "the set stepover: {:?}", t.notes);
+        h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(stepover, start, Some(other))).expect("edit"));
+        let t = generate(&world, &mut h);
+        assert_eq!(leave(&t).0, if other.0 > 0.0 { 35.0 } else { -35.0 }, "the last row ends at the exit");
+        assert!(t.notes.iter().any(|n| n.starts_with(lowered)), "{:?}", t.notes);
     }
 }
 
 /// #3326 review: a pick is stated in the setup's frame. Under a work
 /// offset turned 90 degrees about (5, 7) the rows run along the setup's Y:
 /// ten rows from the picked corner, which end on the start corner's own
-/// side. The entry is beside the picked corner, the exit pick is read in
-/// the same frame, and the refusal names the exit.
+/// side. The entry is beside the picked corner, and the exit pick is read
+/// in the same frame.
 #[test]
 fn a_rotated_work_offset_reads_the_picks_in_the_setup_frame() {
     use camcraft_app::commands::SetWcsOrigin;
@@ -151,9 +156,10 @@ fn a_rotated_work_offset_reads_the_picks_in_the_setup_frame() {
     let t = generate(&world, &mut h);
     assert!(near(entry(&t), (25.0, 25.0)), "the entry is beside the picked corner (30, 20): {:?}", entry(&t));
     assert!(near(leave(&t), (-25.0, 25.0)), "ten rows end on the exit's side, high Y: {:?}", leave(&t));
+    // #7910: the exit across takes eleven rows at a lower stepover.
     h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(6.0, start, Some((-29.0, -19.0)))).expect("edit"));
-    let why = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
-    assert!(why.contains("exit point") && why.contains("10 rows"), "{why}");
+    let t = generate(&world, &mut h);
+    assert!(t.notes.iter().any(|n| n.starts_with("stepover 6.000 -> ")), "{:?}", t.notes);
 }
 
 #[test]

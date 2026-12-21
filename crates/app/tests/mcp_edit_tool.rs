@@ -81,7 +81,8 @@ fn edit_tool_geometry_marks_operations_stale() {
     let mut c = setup();
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "F1" }));
     let g = c.ok("generate", json!({}));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+    // #7910: no model, so the Face cuts no material: current, but never "ok".
+    assert_eq!(g["generated"][0]["status"], json!("needs_review"), "{g}");
     c.ok("edit_tool", json!({ "name": "EM-0400-2FL", "patch": { "diameter": 5.0, "flute_len": 12.0 } }));
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["status"], json!("stale"), "{job}");

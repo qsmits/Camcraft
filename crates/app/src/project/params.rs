@@ -1,6 +1,9 @@
 use super::*;
 
-use crate::machining2d::FaceHoles;
+// #7910: Face's hole law and row direction records (the 400-line law).
+#[path = "face_dto.rs"]
+mod face_dto;
+pub use face_dto::{FaceHolesDto, FaceRowsDto};
 
 // #6509 review: the tilt record lives in its own file (the 400-line law).
 #[path = "tilt_dto.rs"]
@@ -90,6 +93,14 @@ pub enum ParamsDto {
         /// over its holes, the safe reading; no version step.
         #[serde(default, skip_serializing_if = "FaceHolesDto::is_default")]
         holes: FaceHolesDto,
+        /// #7910 row direction: absent (and written only when not the
+        /// default) is `along_x`, the rows of every earlier file.
+        #[serde(default, skip_serializing_if = "FaceRowsDto::is_default")]
+        rows: FaceRowsDto,
+        /// #7910 walk: a new Face's even rows and rapid entry; absent
+        /// (false) on every earlier file - no version step.
+        #[serde(default, skip_serializing_if = "is_false")]
+        fitted: bool,
         /// Declared at v22-era M5.1 B: absent is no index - the
         /// prismatic op every earlier file held.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1795,44 +1806,6 @@ fn default_true() -> bool {
 /// (#1731 slot end extensions): a zero is absent from the file.
 fn is_zero_f64(v: &f64) -> bool {
     *v == 0.0
-}
-
-/// The facing hole law (M13.11): `lift` is the default and absent from
-/// the file, so a legacy save stays byte-identical and reads as the
-/// safe law; `cut_air` and `through` are the user's own choices.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum FaceHolesDto {
-    #[default]
-    Lift,
-    CutAir,
-    Through,
-}
-
-impl FaceHolesDto {
-    fn is_default(&self) -> bool {
-        *self == FaceHolesDto::Lift
-    }
-}
-
-impl From<FaceHoles> for FaceHolesDto {
-    fn from(h: FaceHoles) -> Self {
-        match h {
-            FaceHoles::Lift => FaceHolesDto::Lift,
-            FaceHoles::CutAir => FaceHolesDto::CutAir,
-            FaceHoles::Through => FaceHolesDto::Through,
-        }
-    }
-}
-
-impl From<FaceHolesDto> for FaceHoles {
-    fn from(h: FaceHolesDto) -> Self {
-        match h {
-            FaceHolesDto::Lift => FaceHoles::Lift,
-            FaceHolesDto::CutAir => FaceHoles::CutAir,
-            FaceHolesDto::Through => FaceHoles::Through,
-        }
-    }
 }
 
 /// The pre-M11.2 contour level-link word, still read and written (`links.rs`

@@ -9,7 +9,7 @@ use super::{arg_opt, arg_str, inventory, only_keys, Env};
 // #6127: the verb lives in its own module; callers keep `api::v_generate`, and
 // the MCP background lane shares its refusal text.
 pub(crate) use super::generate::{outcome_text, v_generate};
-pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
+pub(crate) use super::op_view::{air_reviewed_row, failure_view, mark_incomplete, op_view, ops_view};
 
 use crate::commands::{ImportMode, ImportModel, ImportTools};
 use crate::{model, operation::OpStatus, posting};

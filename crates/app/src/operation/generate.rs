@@ -484,8 +484,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 frame.as_ref(),
             )?;
             let (turn, band) = match face_band.take() {
-                Some((forbidden, turn)) => (turn, Some(forbidden)),
-                None => (0.0, None),
+                Some((forbidden, turn)) => (boundary_turn::rows_turn(&region, picks.face_rows, turn, d, *stepover), Some(forbidden)),
+                None => (boundary_turn::rows_turn(&region, picks.face_rows, 0.0, d, *stepover), None),
             };
             let laid = boundary_turn::turn_region(&region, turn)?;
             if let Some(forbidden) = &band {
@@ -540,7 +540,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 keep_at: &keep_at,
             })?;
             let fparams = FaceParams { edge_over, ..fparams };
-            let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
+            // #7910 walk: a new Face spaces its rows evenly and rapids down
+            // to just over the stock that stands before it feeds.
+            let law = machining2d::FaceLaw {
+                even_rows: picks.fitted,
+                feed_z: lk.approach.stock_top.filter(|_| picks.fitted).map(|t| t.max(fparams.top_z.unwrap_or(cut_z)) + super::seed::FACE_FEED_GAP),
+            };
+            let path = boundary_turn::face_law_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks, law)?;
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the
@@ -552,7 +558,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     path,
                     (stock_facets.as_deref(), m_gen, frame.as_ref()),
                     band.as_deref().unwrap_or(&[]),
-                    |lead| boundary_turn::face_over_back(&laid, &fparams, lead, solid.as_ref(), turn, keep.as_ref(), picks),
+                    |lead| boundary_turn::face_law_back(&laid, &fparams, lead, solid.as_ref(), turn, keep.as_ref(), picks, law),
                     d * 0.5,
                 )?
             };
