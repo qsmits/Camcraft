@@ -73,6 +73,22 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_PASSES {
                 prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
+                // #7910 F4: which way the rows run; Auto takes fewer rows.
+                use camcraft_app::machining2d::FaceRows;
+                let mut r_idx = match picks.face_rows {
+                    FaceRows::Auto => 0,
+                    FaceRows::AlongX => 1,
+                    FaceRows::AlongY => 2,
+                };
+                let r_before = r_idx;
+                prop_row(ui, "Rows", |ui| combo(ui, "f_rows", &mut r_idx, &["Automatic", "Along X", "Along Y"]));
+                if r_idx != r_before {
+                    picks.face_rows = match r_idx {
+                        0 => FaceRows::Auto,
+                        2 => FaceRows::AlongY,
+                        _ => FaceRows::AlongX,
+                    };
+                }
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.
@@ -228,3 +244,18 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 
 #[path = "mill2d_pocket_page.rs"]
 mod pocket_page;
+
+/// A Face floor allowance needs a Top Z (`face_floor_stock_refusal`): the
+/// refusal stands under the field with its one-click fix, which stages the
+/// Face from the stock top in equal steps (review of 22 Dec, F4).
+pub(super) fn face_floor_stock_fix(ui: &mut Ui, params: &mut OpParams) {
+    let Some(why) = params.face_floor_stock_refusal() else { return };
+    super::layout::consequence(ui, why);
+    if super::layout::small_button(ui, "Cut in steps from the stock top").clicked()
+        && let OpParams::Face { top_z, stepdown, picks, .. } = params
+    {
+        *top_z = Some(Height::of(camcraft_app::operation::HeightReference::TopOfStock, 0.0));
+        stepdown.get_or_insert(1.0);
+        picks.equal_steps = true;
+    }
+}

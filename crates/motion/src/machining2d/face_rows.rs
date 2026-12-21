@@ -1,8 +1,10 @@
 //! The stepping ladder of the facing rows and its pass budget (#691),
-//! split from `face` (400-line law).
+//! split from `face` (400-line law); the evenly spaced ladder that meets an
+//! exit pick (#7910, O13), and the row direction (F4).
 //!
-//! Provenance: our own; a plain arithmetic ladder. No vendor material
-//! consulted.
+//! Provenance: our own; a plain arithmetic ladder, and the shop rule that a
+//! face mill runs along the long side in as few rows as it can. No vendor
+//! material consulted.
 
 use super::gen_error::GenError;
 
@@ -29,6 +31,70 @@ pub(super) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenErr
         ys.push(last);
     }
     Ok(ys)
+}
+
+/// `rows` row centres spaced evenly over [a + r, b - r], both ends exactly
+/// as [`band`] lays them (#7910, O13: the ladder that meets an exit pick
+/// with a stepover at or under the one set). Fewer than two rows, or a band
+/// thinner than the tool, is the single centre row.
+pub(super) fn even(a: f64, b: f64, r: f64, rows: usize) -> Vec<f64> {
+    let (first, last) = (a + r, b - r);
+    if rows < 2 || last <= first {
+        return vec![(a + b) * 0.5];
+    }
+    let gaps = (rows - 1) as f64;
+    (0..rows).map(|i| if i + 1 == rows { last } else { first + (last - first) * i as f64 / gaps }).collect()
+}
+
+/// Which way a Face's rows run (#7910, F4). `AlongX` is every file saved
+/// before the choice: the rows run along X and step in Y.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FaceRows {
+    #[default]
+    AlongX,
+    AlongY,
+    /// Along the side that needs fewer rows, and on a tie along the longer
+    /// side: a cutter wider than the area makes one centre row along it.
+    Auto,
+}
+
+/// What a Face created since the first-five-minutes walk asks of the facer
+/// on top of [`super::FaceParams`] (#7910): rows spaced evenly over the
+/// band (the stepover only goes down, the row count stays the
+/// ladder's), and an entry that rapids down to `feed_z` - just over the
+/// stock that stands - and feeds only from there. `default()` is every
+/// earlier Face, to the byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FaceLaw {
+    /// Space the rows evenly at the ladder's own row count.
+    pub even_rows: bool,
+    /// The height the entry rapids down to before it feeds; read only
+    /// where it lies between the cut level and the clearance plane.
+    pub feed_z: Option<f64>,
+}
+
+impl FaceRows {
+    /// Do the rows run along Y over a footprint of `size` (its X and its Y
+    /// extent) with a `d` mm cutter at `stepover`? A size or a step that
+    /// is not usable keeps the rows along X (the generator refuses it).
+    #[must_use]
+    pub fn along_y(self, size: (f64, f64), d: f64, stepover: f64) -> bool {
+        match self {
+            FaceRows::AlongX => false,
+            FaceRows::AlongY => true,
+            FaceRows::Auto => {
+                let usable = [size.0, size.1, d, stepover].iter().all(|v| v.is_finite()) && stepover > 0.0;
+                if !usable {
+                    return false;
+                }
+                // The rows a band of `span` takes: one centre row when the
+                // tool covers it, else the ladder of [`band`].
+                let rows = |span: f64| if span <= d { 1.0 } else { ((span - d) / stepover).ceil() + 1.0 };
+                let (along_x, along_y) = (rows(size.1), rows(size.0));
+                along_y < along_x || (along_y == along_x && size.1 > size.0)
+            }
+        }
+    }
 }
 
 /// Most passes (rows or levels) one stepping ladder may lay (#691). A

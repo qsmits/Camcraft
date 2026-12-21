@@ -176,7 +176,8 @@ fn a_sc_update_counts_changes_and_leaves_operations_stale() {
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "F1" }));
     let g = c.ok("generate", json!({}));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+    // #7910: the stock is the model, so the Face cuts no material: never "ok".
+    assert_eq!(g["generated"][0]["status"], json!("needs_review"), "{g}");
 
     let newer = sc_fixture("hole_on_pocket_wall.sc");
     let out = c.ok("import_model", json!({ "path": newer, "name": "part" }));

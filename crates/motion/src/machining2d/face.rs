@@ -17,7 +17,7 @@ use super::levels::cut_levels_under;
 pub use super::gen_error::GenError;
 // The row ladder lives in `face_rows`; its callers keep their paths.
 pub use super::face_rows::MAX_PASSES;
-pub(super) use super::face_rows::{band, pass_budget};
+pub(super) use super::face_rows::{band, pass_budget, FaceLaw};
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
@@ -193,8 +193,9 @@ pub fn face_over_kept(
 }
 
 /// [`face_over_kept`] under the user's start and exit picks (#3326), in
-/// the region's frame: `face_raster` orders the same rows from the start
-/// corner and refuses an exit the row count cannot reach. No pick: unchanged.
+/// the region's frame: `face_raster` orders the rows from the start
+/// corner; an exit the row count cannot reach gets one more row at an even,
+/// lower stepover (#7910). No pick: unchanged.
 pub fn face_picked(
     region: &Region,
     p: &FaceParams,
@@ -202,6 +203,20 @@ pub fn face_picked(
     solid: Option<&Region>,
     keep: Option<&FaceKeep<'_>>,
     picks: &PathPicks,
+) -> Result<Toolpath, GenError> {
+    face_lawful(region, p, lead, solid, keep, picks, FaceLaw::default())
+}
+
+/// [`face_picked`] under a new Face's [`FaceLaw`] (#7910 walk): even rows
+/// and a rapid entry down to just over the stock.
+pub fn face_lawful(
+    region: &Region,
+    p: &FaceParams,
+    lead: f64,
+    solid: Option<&Region>,
+    keep: Option<&FaceKeep<'_>>,
+    picks: &PathPicks,
+    law: FaceLaw,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     if !(lead.is_finite() && lead >= 0.0) {
@@ -214,6 +229,17 @@ pub fn face_picked(
     // One centred pass that covers the widened band is the plain centre row.
     let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
     let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
+    if law.even_rows {
+        ys = super::face_rows::even(lo.y - o0, hi.y + o1, r, ys.len());
+    }
+    // #7910 (O13): an exit the row count cannot reach gets one more row,
+    // evenly spaced - the stepover goes down, never up, and the path says so.
+    let mut refit = None;
+    if ys.len() > 1 && !face_raster::reaches(picks, (lo, hi), ys.len()) {
+        ys = super::face_rows::even(lo.y - o0, hi.y + o1, r, ys.len() + 1);
+        let step = ys.get(1).zip(ys.first()).map_or(p.stepover, |(b, a)| b - a);
+        refit = Some(format!("stepover {:.3} -> {step:.3} mm: the last row ends at the exit", p.stepover));
+    }
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
@@ -257,7 +283,7 @@ pub fn face_picked(
     // call is a G00 there - never a feed from wherever the tool change
     // left the spindle. Facing starts the cursor where the others do.
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    for n in blend_notes.into_iter().chain(raster.note.clone()) {
+    for n in refit.into_iter().chain(blend_notes).chain(raster.note.clone()) {
         b.note(n);
     }
     if let Some(n) = hole_note {
@@ -286,6 +312,10 @@ pub fn face_picked(
             b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
+        // #7910 walk: through the air at rapid, only the last bit at feed.
+        if let Some(f) = law.feed_z.filter(|&f| f.is_finite() && f > z && f < p.clearance_z) {
+            b.push(MoveKind::Rapid, Point3::new(ex, ey, f), None);
+        }
         b.push(MoveKind::Plunge, Point3::new(ex, ey, z), Some(p.plunge_feed));
         let (whole, pieces) = (&pieces, lv.pieces.as_ref());
         for (i, y) in ys.iter().enumerate() {
