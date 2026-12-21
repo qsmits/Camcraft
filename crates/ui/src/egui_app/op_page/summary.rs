@@ -4,9 +4,9 @@
 //!
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::machining2d::{Lead, Side};
+use camcraft_app::machining2d::{FaceHoles, Lead, Side};
 use camcraft_app::model;
-use camcraft_app::operation::OpParams;
+use camcraft_app::operation::{Height, OpParams, Tilt};
 use camcraft_app::units;
 
 use crate::state::State;
@@ -18,32 +18,41 @@ const DOT: &str = " \u{b7} ";
 /// The tool, the feed and the coolant.
 pub(super) fn contour_tool(state: &State) -> String {
     let OpParams::Contour { feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, *feed)
+}
+
+/// The tool, `feed` and the coolant of the draft.
+fn tool_line(state: &State, feed: f64) -> String {
     let u = state.units();
     let tool = if state.op_ui.tool.is_empty() { "no tool" } else { state.op_ui.tool.as_str() };
-    let mut s = format!("{tool}{DOT}F {}", units::feed(*feed, u));
+    let mut s = format!("{tool}{DOT}F {}", units::feed(feed, u));
     // The coolant is a field of the draft (slice 19): the page's, not the document's.
     s.push_str(DOT);
     s.push_str(state.op_ui.coolant.label());
     s
 }
 
-/// The picks, the side and the direction.
-pub(super) fn contour_geometry(state: &State) -> String {
-    let OpParams::Contour { side, climb, .. } = &state.op_ui.params else { return String::new() };
-    // #7528: the source reads as the Geometry body does
-    // (geo_page.rs), so a default source is not "no picks".
+/// What the draft cuts, as the Geometry body reads it (#7528: geo_page.rs),
+/// so a default source is not "no picks".
+fn source_text(state: &State, default: &str) -> String {
     let ui = &state.op_ui;
-    let picks = if ui.src_kind == 1 && !ui.src_name.is_empty() {
+    if ui.src_kind == 1 && !ui.src_name.is_empty() {
         format!("whole of '{}'", ui.src_name)
     } else if ui.src_kind != 2 {
-        "whole stock contour (default)".to_owned()
+        default.to_owned()
     } else {
         match ui.geo.len() {
             0 => "no picks".to_owned(),
             1 => "1 pick".to_owned(),
             n => format!("{n} picks"),
         }
-    };
+    }
+}
+
+/// The picks, the side and the direction.
+pub(super) fn contour_geometry(state: &State) -> String {
+    let OpParams::Contour { side, climb, .. } = &state.op_ui.params else { return String::new() };
+    let picks = source_text(state, "whole stock contour (default)");
     let side = match side {
         Side::Auto => "Auto",
         Side::Inside => "Inside",
@@ -53,27 +62,73 @@ pub(super) fn contour_geometry(state: &State) -> String {
     format!("{picks}{DOT}{side}{DOT}{dir}")
 }
 
-/// The heights, as a program Z.
-pub(super) fn contour_heights(state: &State) -> String {
-    let OpParams::Contour { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+/// `heights` as program Z, each after its word, and the reading's tail.
+fn program_z(state: &State, tilt: Option<Tilt>, heights: &[(&str, &Height)]) -> String {
     let setup = model::find_by_name(&state.world, &state.op_ui.name)
         .and_then(|e| model::operation_of(&state.world, &e))
         .and_then(|o| o.setup);
     let src = state.op_ui.src();
     let (mut world_z, mut axis) = (false, false);
-    let mut z = |h| {
-        let (t, reading) = super::super::heights_row::summary_z(&state.world, setup.as_deref(), Some(&src), *tilt, h);
+    let mut parts = Vec::with_capacity(heights.len());
+    for (word, h) in heights {
+        let (t, reading) = super::super::heights_row::summary_z(&state.world, setup.as_deref(), Some(&src), tilt, h);
         world_z |= reading == Reading::World;
         axis |= reading == Reading::Axis;
-        t
-    };
-    let (c, t, b) = (z(clearance_z), z(top_z), z(bottom_z));
+        parts.push(format!("{word} {t}"));
+    }
     let tail = match (world_z, axis) {
         (true, _) => " (world Z)",
         (false, true) => " (tool axis)",
         (false, false) => "",
     };
-    format!("Clearance {c}{DOT}Top {t}{DOT}Bottom {b}{tail}")
+    format!("{}{tail}", parts.join(DOT))
+}
+
+/// The heights, as a program Z.
+pub(super) fn contour_heights(state: &State) -> String {
+    let OpParams::Contour { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+    program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
+}
+
+/// The Face's tool, feed and coolant.
+pub(super) fn face_tool(state: &State) -> String {
+    let OpParams::Face { feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, *feed)
+}
+
+/// What the Face cuts, and its start and exit (automatic or picked).
+pub(super) fn face_geometry(state: &State) -> String {
+    let OpParams::Face { picks, .. } = &state.op_ui.params else { return String::new() };
+    let word = |set: bool| if set { "picked" } else { "automatic" };
+    let area = source_text(state, "whole stock top (default)");
+    format!("{area}{DOT}start {}{DOT}exit {}", word(!picks.start.is_empty()), word(!picks.exit.is_empty()))
+}
+
+/// The Face's heights as program Z: the cut level, the first level when it
+/// stages down, and the clearance.
+pub(super) fn face_heights(state: &State) -> String {
+    let OpParams::Face { clearance_z, cut_z, top_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+    match top_z {
+        Some(top) => program_z(state, *tilt, &[("Clearance", clearance_z), ("From", top), ("Cut", cut_z)]),
+        None => program_z(state, *tilt, &[("Clearance", clearance_z), ("Cut", cut_z)]),
+    }
+}
+
+/// The Face's stepover, its levels and the holes rule.
+pub(super) fn face_passes(state: &State) -> String {
+    let OpParams::Face { stepover, stepdown, top_z, holes, .. } = &state.op_ui.params else { return String::new() };
+    let u = state.units();
+    let len = |v: f64| units::len(v, u, 3);
+    let levels = match (top_z, stepdown) {
+        (Some(_), Some(d)) => format!("levels of {}", len(*d)),
+        _ => "one level".to_owned(),
+    };
+    let holes = match holes {
+        FaceHoles::Lift => "lift over holes",
+        FaceHoles::CutAir => "cut across air",
+        FaceHoles::Through => "cut through holes",
+    };
+    format!("stepover {}{DOT}{levels}{DOT}{holes}", len(*stepover))
 }
 
 /// The stock that stays, the tabs and the finish.
