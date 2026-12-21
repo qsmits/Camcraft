@@ -6,10 +6,12 @@
 //! HSMWorks material.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 
+use camcraft_post::watch::Scope;
 use flecs_ecs::prelude::World;
 
-use super::{hold, STOPPED};
+use super::{hold, Stage, Watch, CANCELLED, STOPPED};
 use crate::document_copy::{NotCopyable, Staged};
 use crate::jobs::BeforeRun;
 
@@ -30,17 +32,23 @@ pub fn hold_in_window(world: &World) -> Option<String> {
 }
 
 /// Run the hold on the staged copy. Call it on the worker. A panic is a
-/// refusal by name (never a pass). `before` runs first (tests hold a job).
+/// refusal by name (never a pass), and so is a stop of `watch`. `before`
+/// runs first (tests hold a job).
 #[must_use]
-pub fn check_hold(staged: Staged, per_op: bool, before: Option<BeforeRun>) -> HoldChecked {
-    catch_unwind(AssertUnwindSafe(|| {
+pub fn check_hold(staged: Staged, per_op: bool, before: Option<BeforeRun>, watch: Arc<Watch>) -> HoldChecked {
+    let _scope = Scope::install(Arc::clone(&watch));
+    let held = catch_unwind(AssertUnwindSafe(|| {
         if let Some(before) = before {
             before();
+        }
+        if let Err(why) = watch.enter(Stage::Copying) {
+            return HoldChecked::Held(Err(why));
         }
         match staged.into_world() {
             Ok(copy) => HoldChecked::Held(copy.run(|world| hold::post_hold(world, per_op))),
             Err(why) => HoldChecked::NotCopied(why),
         }
     }))
-    .unwrap_or_else(|_| HoldChecked::Held(Err(STOPPED.into())))
+    .unwrap_or_else(|_| HoldChecked::Held(Err(STOPPED.into())));
+    if watch.stopped() { HoldChecked::Held(Err(CANCELLED.to_owned())) } else { held }
 }

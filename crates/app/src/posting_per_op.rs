@@ -259,6 +259,7 @@ fn post_per_op_with(
     let mut files = Vec::with_capacity(streams.len());
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
+        camcraft_post::watch::enter(camcraft_post::watch::Stage::File { at: index, of: streams.len() })?; // #7054
         let setups = [setup.clone().unwrap_or_default()];
         let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;

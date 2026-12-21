@@ -157,7 +157,7 @@ fn a_cancelled_post_writes_nothing_and_keeps_the_old_file() {
     let gate = held(&mut h, &dir);
     h.run_steps(2);
     let words: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(words.iter().any(|t| t == "Posting part.nc") && words.iter().any(|t| t.starts_with("checking \u{b7} 0:")), "{words:?}");
+    assert!(words.iter().any(|t| t == "Posting part.nc") && words.iter().any(|t| t == "copying the document") && words.iter().any(|t| t.starts_with("0:")), "{words:?}");
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
     let at = h.get_by_label(CANCEL_POST).rect().center();
     assert!(at.x > x0 && at.x < x1 && at.y > (y0 + y1) / 2.0 && at.y < y1, "low in the view: {at:?}");

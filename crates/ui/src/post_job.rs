@@ -2,21 +2,23 @@
 //! window does not freeze while the program is checked. The worker writes
 //! nothing: the checked program comes back here, and this thread writes it,
 //! only if the document is still the one of the press. Cancel, a new
-//! document and a newer press drop the job, so nothing is written and the
+//! document and a newer press stop the job (#7054 S5: at its next stop
+//! point, also inside the script run), so nothing is written and the
 //! previous file stays. What the job cannot take posts in the window, as
 //! before (`posting::job::in_window`, `document_copy::NotCopyable`).
 //! Ephemeral UI state: never a command, never in the project file.
 //! Provenance: our own code over std's mpsc and threads, the pattern of
 //! `gen_worker`; no HSMWorks material.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::jobs::BeforeRun;
-use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published};
+use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published, Reading, Watch};
 
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
@@ -56,6 +58,8 @@ struct Running {
     rx: Receiver<Checked>,
     ready: Option<Checked>,
     worker: JoinHandle<()>,
+    /// The stage of the check, and the stop that ends it.
+    watch: Arc<Watch>,
 }
 
 struct Queued {
@@ -69,8 +73,10 @@ enum Route {
 }
 
 struct Stopping {
-    target: PathBuf,
+    request: PostRequest,
+    since: Instant,
     worker: JoinHandle<()>,
+    watch: Arc<Watch>,
 }
 
 /// How a post of the job ended, for the Jobs tab.
@@ -90,7 +96,7 @@ pub struct PostJobs {
     pub background: bool,
     running: Option<Running>,
     queued: Option<Queued>,
-    /// A dropped check: it has no listener, and runs to its end.
+    /// A dropped check: it has no listener, and ends at its next stop point.
     stopping: Option<Stopping>,
     ended: Option<(PostEnd, Instant)>,
     /// For tests: runs on the next worker before its check.
@@ -106,7 +112,11 @@ pub struct PostProgress {
     pub name: String,
     /// It waits for the cancelled check to stop.
     pub waiting: bool,
+    /// It was cancelled, and its worker has not ended yet.
+    pub stopping: bool,
     pub secs: f64,
+    /// Where the check is.
+    pub reading: Reading,
 }
 
 impl PostJobs {
@@ -125,7 +135,7 @@ impl PostJobs {
     /// that still owns its worker.
     pub(crate) fn active_target(&self) -> Option<&Path> {
         self.running.as_ref().map(|run| run.asked.request.target())
-            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.target.as_path()))
+            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.request.target()))
             .or_else(|| self.queued.as_ref().map(|queued| queued.asked.request.target()))
     }
 
@@ -137,7 +147,8 @@ impl PostJobs {
         self.queued = None;
         self.ended = None;
         if let Some(run) = self.running.take() {
-            self.stopping = Some(Stopping { target: run.asked.request.target().to_path_buf(), worker: run.worker });
+            run.watch.stop();
+            self.stopping = Some(Stopping { request: run.asked.request, since: run.asked.since, worker: run.worker, watch: run.watch });
         }
         was
     }
@@ -181,6 +192,11 @@ impl PostJobs {
         }
     }
 
+    /// The watch of the running check.
+    pub(crate) fn watch(&self) -> Option<Arc<Watch>> {
+        self.running.as_ref().map(|run| Arc::clone(&run.watch))
+    }
+
     /// Wait until the running check has sent its answer, and keep it there.
     pub(crate) fn wait_checked(&self) {
         while self.running.as_ref().is_some_and(|r| !r.worker.is_finished()) {
@@ -201,16 +217,26 @@ impl PostJobs {
 }
 
 impl State {
-    /// The post in work, `None` while there is none.
+    /// The post in work, `None` while there is none. A cancelled post is
+    /// in work until its worker ends.
     #[must_use]
     pub fn post_progress(&self) -> Option<PostProgress> {
         let jobs = &self.post_jobs;
-        let asked = jobs.running.as_ref().map(|r| &r.asked).or(jobs.queued.as_ref().map(|q| &q.asked))?;
-        let what = match &asked.request {
+        let live = jobs.running.as_ref().map(|r| (&r.asked.request, r.asked.since, r.watch.reading()));
+        let queued = jobs.queued.as_ref().map(|q| (&q.asked.request, q.asked.since, Reading::default()));
+        let stopping = jobs.stopping.as_ref().filter(|s| !s.worker.is_finished()).map(|s| (&s.request, s.since, s.watch.reading()));
+        let (request, since, reading) = live.or(queued).or(stopping)?;
+        let what = match request {
             PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
         };
-        Some(PostProgress { name: format!("Posting {what}"), waiting: jobs.running.is_none(), secs: asked.since.elapsed().as_secs_f64() })
+        Some(PostProgress {
+            name: format!("Posting {what}"),
+            waiting: jobs.running.is_none() && jobs.queued.is_some(),
+            stopping: !jobs.busy(),
+            secs: since.elapsed().as_secs_f64(),
+            reading,
+        })
     }
 
     pub(crate) fn post_stamp(&self) -> Stamp {
@@ -280,6 +306,7 @@ impl State {
         if !self.pending.is_empty() {
             return false;
         }
+        let dropped = self.post_jobs.stopping.is_some();
         if let Some(run) = &mut self.post_jobs.running {
             let newly_ready = run.ready.is_none();
             if newly_ready {
@@ -307,7 +334,8 @@ impl State {
                 self.refuse_stale(queued.asked);
             }
         } else {
-            return false;
+            // The end of a cancelled worker takes its card away.
+            return dropped && self.post_jobs.stopping.is_none();
         }
         true
     }
