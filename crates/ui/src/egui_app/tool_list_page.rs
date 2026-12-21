@@ -226,7 +226,7 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 }
 
 /// (tool, operation count) for the setup's operations, in program order.
-fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+pub(super) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for (_, e) in setup::operation_order(&state.world) {
         let Some(op) = model::operation_of(&state.world, &e) else {

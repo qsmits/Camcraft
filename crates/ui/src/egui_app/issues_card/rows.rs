@@ -90,9 +90,17 @@ pub(crate) enum Fix {
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
+    /// Open the setup's Work zero group, whose zero nobody placed (`""`: the
+    /// unnamed setup).
+    SetWorkZero(String),
+    /// Keep the model origin as the setup's work zero: place it there.
+    KeepModelOrigin(String),
     /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
     CheckStock(String),
 }
+
+/// The button that confirms the model origin, in the row and on the page.
+pub(crate) const MODEL_ORIGIN_RIGHT: &str = "Model origin is right";
 
 impl Fix {
     /// The button's words.
@@ -118,6 +126,16 @@ impl Fix {
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::CheckStock(_) => "Check stock",
+            Fix::SetWorkZero(_) => "Set work zero",
+            Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
+        }
+    }
+
+    /// The second answer of a row that asks a question, beside its fix.
+    pub(crate) fn or_else(&self) -> Option<Fix> {
+        match self {
+            Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            _ => None,
         }
     }
 }
@@ -213,6 +231,8 @@ impl IssueRow {
             | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_)
             | Fix::CheckStock(_)
+            | Fix::SetWorkZero(_)
+            | Fix::KeepModelOrigin(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -222,7 +242,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),

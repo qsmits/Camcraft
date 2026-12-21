@@ -138,14 +138,12 @@ fn a_missing_machine_shows_not_set_with_a_warning() {
     );
 }
 
+/// Flow slice 8: the first steps are the checklist of the Setup home, not a
+/// guide under the tree.
 #[test]
-fn the_setup_hint_shows_while_the_program_has_no_operation() {
+fn the_browser_has_no_guide_under_the_tree() {
     let h = blank();
-    assert!(browser_tree::setup_hint_shown(&h.state().state));
-    assert!(h.query_all_by_label(crate::egui_app::first_steps::HEADING).count() >= 1, "the hint is drawn");
-    let s = seeded();
-    assert!(!browser_tree::setup_hint_shown(&s.state().state));
-    assert!(s.query_all_by_label(crate::egui_app::first_steps::HEADING).count() < h.query_all_by_label(crate::egui_app::first_steps::HEADING).count(), "the Browser footer is gone with an operation");
+    assert!(h.query_by_label_contains("Set up first").is_none());
 }
 
 /// #5952, the interim of the kit's missing state slot: a refused row wears

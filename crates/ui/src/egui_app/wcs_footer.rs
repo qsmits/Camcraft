@@ -17,6 +17,9 @@ pub(super) fn origin_line(ui: &mut Ui, state: &State) {
 pub(super) fn origin_text(state: &State) -> String {
     let active = setup::active(&state.world);
     let label = setup::wcs_label(&state.world, active.as_deref());
+    if setup::wcs_entity(&state.world, active.as_deref()).is_none() {
+        return format!("{} - the program's zero point", crate::gizmo_label::offset_words(&state.world, active.as_deref()));
+    }
     let u = state.units();
     let words = camcraft_app::setup_origin::origin_words(&state.world, active.as_deref(), &|v| units::len(v, u, 2));
     format!("{label} origin: {words} - the program's zero point")
