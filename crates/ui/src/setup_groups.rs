@@ -41,6 +41,8 @@ pub struct SetupGroups {
     /// The groups whose "Advanced" part is open.
     more: Vec<HomeGroup>,
     seen: UiTarget,
+    /// The setup whose missing machine opened the Machine group.
+    asked_machine: Option<String>,
     /// Tests of a body: draw each group / each "Advanced" part.
     #[cfg(test)]
     pub(crate) all: bool,
@@ -52,9 +54,10 @@ impl Default for SetupGroups {
     /// After an import the stock and the work zero are the next facts to check.
     fn default() -> Self {
         Self {
-            open: vec![HomeGroup::Stock, HomeGroup::WorkZero],
+            open: vec![HomeGroup::WorkZero, HomeGroup::Stock],
             more: Vec::new(),
             seen: UiTarget::None,
+            asked_machine: None,
             #[cfg(test)]
             all: false,
             #[cfg(test)]
@@ -64,6 +67,23 @@ impl Default for SetupGroups {
 }
 
 impl SetupGroups {
+    /// Another document: its page starts as a new one.
+    pub fn restart(&mut self) {
+        *self = Self {
+            #[cfg(test)]
+            all: self.all,
+            #[cfg(test)]
+            all_more: self.all_more,
+            ..Self::default()
+        };
+    }
+
+    /// Whether `target` is about the setup as a whole, not about one group.
+    #[must_use]
+    pub fn is_whole(target: &UiTarget) -> bool {
+        asked(target).is_none()
+    }
+
     #[must_use]
     pub fn is_open(&self, group: HomeGroup) -> bool {
         #[cfg(test)]
@@ -99,6 +119,15 @@ impl SetupGroups {
         }
     }
 
+    /// Open the Machine group for a setup that has no machine, once: a fold by
+    /// the user stands.
+    pub fn ask_machine(&mut self, setup: &str) {
+        if self.asked_machine.as_deref() != Some(setup) {
+            self.asked_machine = Some(setup.to_owned());
+            self.set_open(HomeGroup::Machine, true);
+        }
+    }
+
     /// Follow the target: a new one that asks for a group opens that group and
     /// folds the others, and gives it back so the page scrolls to it.
     pub fn follow(&mut self, target: &UiTarget) -> Option<HomeGroup> {
@@ -121,10 +150,26 @@ mod tests {
         let mut g = SetupGroups::default();
         assert!(g.is_open(HomeGroup::Stock) && g.is_open(HomeGroup::WorkZero));
         g.set_open(HomeGroup::Tools, true);
-        assert!(!g.is_open(HomeGroup::Stock), "the first one that was opened folds");
-        assert!(g.is_open(HomeGroup::WorkZero) && g.is_open(HomeGroup::Tools));
+        assert!(!g.is_open(HomeGroup::WorkZero), "the first one that was opened folds");
+        assert!(g.is_open(HomeGroup::Stock) && g.is_open(HomeGroup::Tools));
         g.set_open(HomeGroup::Tools, false);
-        assert!(!g.is_open(HomeGroup::Tools) && g.is_open(HomeGroup::WorkZero));
+        assert!(!g.is_open(HomeGroup::Tools) && g.is_open(HomeGroup::Stock));
+    }
+
+    #[test]
+    fn a_missing_machine_opens_its_group_once() {
+        let mut g = SetupGroups::default();
+        g.ask_machine("Setup1");
+        assert!(g.is_open(HomeGroup::Machine) && g.is_open(HomeGroup::Stock));
+        g.set_open(HomeGroup::Machine, false);
+        g.ask_machine("Setup1");
+        assert!(!g.is_open(HomeGroup::Machine));
+        g.ask_machine("Setup2");
+        assert!(g.is_open(HomeGroup::Machine), "another setup asks again");
+        g.set_open(HomeGroup::Machine, false);
+        g.restart();
+        g.ask_machine("Setup2");
+        assert!(g.is_open(HomeGroup::Machine), "and so does another document");
     }
 
     #[test]

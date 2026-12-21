@@ -23,9 +23,10 @@ fn layout_page_setups() {
 fn layout_page_setup_settings() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    // The Setup home (flow slice 7): five groups, Stock and Work zero open.
-    assert_page_layout(&h, "Setup home", &["Machine group", "Stock group", "Add sides", "Advanced: Stock", "Work zero group"]);
-    assert_page_reachable(&mut h, "Setup home", &["Advanced: Work zero", "Workholding group"]);
+    // The Setup home (flow slices 7 and 8): five groups. The seed has no
+    // machine, so Machine is open beside Stock.
+    assert_page_layout(&h, "Setup home", &["Machine group", "Choose machine\u{2026}", "Change Machine", "Stock group"]);
+    assert_page_reachable(&mut h, "Setup home", &["Add sides", "Advanced: Stock", "Work zero group", "Workholding group"]);
 }
 
 // #6570: the setup's machine page is in the Machines window; its layout
@@ -67,9 +68,8 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
 
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    // Behind "Advanced" of the Machine group, folded.
-    h.get_by_label("Machine group").click();
-    h.run_steps(3);
+    // Behind "Advanced" of the Machine group, folded. The group is open: the
+    // seed has no machine.
     h.get_by_label("Part in spindle").click();
     h.run_steps(3);
     assert!(h.query_by_label("Length offset register (H)").is_some());
