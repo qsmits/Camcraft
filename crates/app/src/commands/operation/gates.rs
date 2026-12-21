@@ -12,7 +12,11 @@ use crate::operation::{self, OpParams, SrcRef};
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
 pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
-    src_exists(world, setup, src)?;
+    // A kind that waits for its picks can have none; generation refuses it.
+    let waits = matches!(src, SrcRef::Selection(items) if items.is_empty()) && operation::unpicked_source(params.kind()) == *src;
+    if !waits {
+        src_exists(world, setup, src)?;
+    }
     sketch_gate(world, setup, src, params)
 }
 
