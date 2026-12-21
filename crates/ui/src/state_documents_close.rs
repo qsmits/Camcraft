@@ -25,6 +25,9 @@ impl State {
             *self.status = String::from("document close refused: finish or cancel the running work first");
             return;
         }
+        if !self.discard_confirmed && !self.flush_open_page("the document stays open") {
+            return;
+        }
         if self.history.is_dirty() && !self.discard_confirmed {
             if self.unsaved_prompt.is_none() {
                 self.unsaved_prompt = Some(CommandKind::CloseDocument(id));

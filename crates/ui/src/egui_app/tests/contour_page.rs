@@ -97,7 +97,7 @@ fn the_six_groups_have_titles_and_summaries() {
 #[test]
 fn the_controls_of_the_table_are_rows_of_their_group() {
     // Rows that another choice shows, and one that is a list of its own.
-    const HIDDEN: [&str; 4] = ["Helix radius", "Max ramp angle", "Per-chain overrides", "Compensation"];
+    const HIDDEN: [&str; 5] = ["Helix radius", "Max ramp angle", "Per-chain overrides", "Compensation", "Boundaries"];
     let mut h = contour();
     let page = op_page::table::page_of(KIND).expect("the Contour page");
     for group in page.groups {
