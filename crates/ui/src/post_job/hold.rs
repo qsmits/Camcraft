@@ -8,18 +8,18 @@
 //! with no answer: the text of the user's post file is in no key. What the job cannot take
 //! (background off, an Agie job, a document that does not copy) holds in
 //! the window, as before. A press of Post, a new document and Quit drop
-//! the hold (`PostJobs::stop`); its worker runs to its end unheard.
+//! the hold (`PostJobs::stop`); its worker ends at its next stop point.
 //! Provenance: our own code over std's threads and mpsc, the pattern of
 //! `post_job`; no HSMWorks material.
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, mpsc::{self, Receiver, TryRecvError}};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::Staged;
 use camcraft_app::jobs::BeforeRun;
-use camcraft_app::posting::{self, job::{self, HoldChecked}};
+use camcraft_app::posting::{self, job::{self, HoldChecked, Watch}};
 
 use super::Stamp;
 use crate::egui_app::issues_card::checks_cache::Key;
@@ -35,7 +35,7 @@ pub(crate) struct Hold {
     reading: Option<Reading>,
     waiting: Option<Waiting>,
     running: Option<Running>,
-    /// A dropped hold: it has no listener and runs to its end.
+    /// A dropped hold: it has no listener and ends at its next stop point.
     stopping: Option<JoinHandle<()>>,
     pub(crate) debounce: Duration,
     /// For tests: runs on the next worker before its hold.
@@ -62,6 +62,7 @@ struct Running {
     per_op: bool,
     rx: Receiver<HoldChecked>,
     worker: JoinHandle<()>,
+    watch: Arc<Watch>,
 }
 
 impl Default for Hold {
@@ -99,6 +100,11 @@ impl Hold {
     }
 
     #[cfg(test)]
+    pub(crate) fn watch(&self) -> Option<Arc<Watch>> {
+        self.running.as_ref().map(|run| Arc::clone(&run.watch))
+    }
+
+    #[cfg(test)]
     pub(crate) fn waiting(&self) -> bool {
         self.waiting.is_some()
     }
@@ -107,6 +113,7 @@ impl Hold {
     pub(super) fn cancel(&mut self) {
         self.waiting = None;
         if let Some(run) = self.running.take() {
+            run.watch.stop();
             self.stopping = Some(run.worker);
         }
     }
@@ -239,15 +246,17 @@ impl State {
             }
         };
         let per_op = wait.per_op;
+        let watch = Arc::new(Watch::default());
+        let shown = Arc::clone(&watch);
         // A send with no listener (a dropped hold) is dropped, by design.
-        let work = move || drop(tx.send(job::check_hold(staged, per_op, before)));
+        let work = move || drop(tx.send(job::check_hold(staged, per_op, before, shown)));
         match std::thread::Builder::new().name("post-hold".into()).spawn(work) {
             Ok(worker) => {
                 #[cfg(test)]
                 {
                     self.post_jobs.hold.starts += 1;
                 }
-                self.post_jobs.hold.running = Some(Running { key, stamp, inputs: wait.inputs, per_op, rx, worker });
+                self.post_jobs.hold.running = Some(Running { key, stamp, inputs: wait.inputs, per_op, rx, worker, watch });
             }
             Err(e) => {
                 diag_warn!("the post hold ran in the window: no worker could start: {e}");

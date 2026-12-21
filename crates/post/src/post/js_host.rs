@@ -213,6 +213,8 @@ pub(crate) struct OutputBudget {
     pub max: usize,
     pub operation: String,
     reached: Option<usize>,
+    /// #7054: the post that this script writes for, when it can be stopped.
+    pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
 }
 
 impl OutputBudget {
@@ -221,10 +223,11 @@ impl OutputBudget {
         // u32::MAX keeps the JS counter exact on all supported host widths.
         let max = records.saturating_mul(16).saturating_add(1024)
             .max(super::js::MAX_OUTPUT_LINES).min(u32::MAX as usize);
-        Self { max, operation: operation.to_owned(), reached: None }
+        Self { max, operation: operation.to_owned(), reached: None, watch: None }
     }
 
     pub fn check(&mut self, ctx: &mut boa_engine::Context) -> Result<(), super::PostError> {
+        crate::watch::look(self.watch.as_deref())?;
         if self.reached.is_none() {
             let count = ctx.eval(boa_engine::Source::from_bytes(b"_outputLimitReached"))
                 .map_err(|e| super::PostError::Script(format!("{e}")))?
