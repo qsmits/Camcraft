@@ -60,7 +60,6 @@ use camcraft_app::schema::PostRef;
 use camcraft_app::stock::StockShape;
 use camcraft_app::units;
 
-use crate::actions;
 use crate::state::{CommandKind, ErrorScope, ModelUi, State, UiTarget};
 
 use super::layout::hint;
@@ -147,13 +146,6 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 super::model_group_page::page(ui, state, key, pal);
                 setup_error(ui, state);
             }
-            UiTarget::Setups => {
-                state.sync_setup_ui();
-                ui.heading("Setups");
-                ui.separator();
-                pages_setups::setups_page(ui, state);
-                setup_error(ui, state);
-            }
             }
         });
     if has_close {
@@ -182,9 +174,6 @@ pub(super) use pages_post::post_section;
 // The structural refresh test names the post picker's Refresh button.
 #[cfg(test)]
 pub(super) use pages_post::REFRESH_POSTS;
-#[path = "pages_setups.rs"]
-mod pages_setups;
-pub(super) use pages_setups::sheet_footer;
 #[path = "pages_model.rs"]
 mod pages_model;
 
@@ -246,6 +235,7 @@ mod turn_tests {
     //! with `turn_wcs` to `wcs_page_tests` (#739).
 
     use camcraft_app::tools;
+    use crate::actions;
     use super::*;
 
     /// #2397: opening the shape editor is pure view state - the named path

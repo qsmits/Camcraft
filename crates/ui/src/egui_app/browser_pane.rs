@@ -1,12 +1,10 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup` (undoable); its row opens the setup's page. The row and
-//! every node UNDER a setup open that setup's page - and when the setup is not
-//! the active one it is activated first (the same undoable command), so
-//! the Stock, WCS, Machine, Post and Fixtures editors - which edit the
-//! active setup's furniture and mount - never edit a setup the clicked
-//! node does not belong to.
+//! `ActivateSetup` (undoable); its row opens the setup's page, and activates
+//! the setup first (the same undoable command) when it is not the active one:
+//! the bodies of the page edit the active setup's stock, zero and mount, so
+//! they never edit a setup that the clicked node does not belong to.
 //! Provenance: our own port of the imgui browser (our code) and the
 //! maintainer's per-node behaviour (#343); no HSMWorks material consulted.
 
@@ -56,13 +54,13 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                 ui.spacing_mut().button_padding.x = 3.0;
                 let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Open the Setup, Models and Tools sections")
+                    .on_hover_text("Open each setup and the models")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
                 if solidcraft_ui_kit::button(ui, "Collapse all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Close the Setup, Models and Tools sections")
+                    .on_hover_text("Fold each setup and the models")
                     .clicked()
                 {
                     state.set_browser_open(false);
@@ -136,10 +134,12 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         }
         Act::Fold(ix, open) => match leaf(ix) {
             Some(Leaf::Parent(section)) => state.set_section_open(section, open),
+            Some(Leaf::Setup(name)) => state.set_setup_open(&name, open),
             Some(Leaf::ModelGroup(key)) => state.set_model_group_expanded(&key, open),
             _ => {}
         },
-        Act::Menu(ix) => menu(state, leaves, ix),
+        // The kit draws the menu (`browser_menu`): note its target.
+        Act::Menu(ix) => state.tree_menu = super::browser_menu::target_of(leaves, ix),
         Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
         Act::Move { source, target, after } => {
             if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {
@@ -166,18 +166,6 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
             }
         }
     }
-}
-
-/// A secondary click opened row `ix`'s menu (the kit draws it,
-/// `browser_menu`): note its target, and activate the setup of a setup's
-/// Operations or Fixtures row first, so the menu works on the row that was
-/// clicked (Paste, the entry adds). Model rows offer Use / Stop using as
-/// fixture, a setup's Fixtures node Import fixture… (#339 slice 4).
-fn menu(state: &mut State, leaves: &[Leaf], ix: usize) {
-    if let Some(Leaf::SetupOps(setup) | Leaf::Page(setup, SetupPage::Fixtures)) = leaves.get(ix) {
-        focus(state, setup);
-    }
-    state.tree_menu = super::browser_menu::target_of(leaves, ix);
 }
 
 /// Make `setup` the active setup (one undoable `ActivateSetup`) unless it
@@ -267,25 +255,23 @@ fn close_view_door(ui: &mut Ui) {
     ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
 }
 
-fn ctx(name: &str) -> Option<&str> {
-    (!name.is_empty()).then_some(name)
-}
-
 pub(super) fn eye(state: &mut State, leaf: &Leaf) {
     match leaf {
         Leaf::Model(n) | Leaf::Sketch(_, n) => State::toggle_visibility(&mut state.hidden_models, n),
         Leaf::ModelGroup(key) => state.toggle_model_group_visibility(key),
-        Leaf::Stock(s) => {
-            let name = setup::stock_entity_name(&state.world, ctx(s));
-            State::toggle_visibility(&mut state.hidden_stocks, &name);
-        }
-        Leaf::Wcs(s) => {
-            let name = setup::wcs_entity_name(&state.world, ctx(s));
-            State::toggle_visibility(&mut state.hidden_offsets, &name);
-        }
         Leaf::Op(n) => State::toggle_visibility(&mut state.hidden_paths, n),
         Leaf::Setup(n) => state.toggle_setup_display(n),
         _ => {}
+    }
+}
+
+/// Open the Stock group of `setup`'s page with its block selected.
+pub(super) fn open_stock(state: &mut State, setup: &str) {
+    focus(state, setup);
+    actions::target(state, UiTarget::Stock);
+    let name = setup::stock_entity_name(&state.world, Some(setup).filter(|n| !n.is_empty()));
+    if model::find_by_name(&state.world, &name).is_some() {
+        state.pending.push_back(CommandKind::Select(Some(name)));
     }
 }
 
@@ -293,33 +279,10 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        // Target-only: browsing setups never arms Del.
-        Leaf::Setups => actions::target(state, UiTarget::Setups),
         Leaf::Setup(name) => {
             focus(state, &name);
             actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings));
         }
-        Leaf::Stock(s) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::Stock);
-            let name = setup::stock_entity_name(&state.world, ctx(&s));
-            if model::find_by_name(&state.world, &name).is_some() {
-                state.pending.push_back(CommandKind::Select(Some(name)));
-            }
-        }
-        Leaf::Wcs(s) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::Wcs);
-            let name = setup::wcs_entity_name(&state.world, ctx(&s));
-            if model::find_by_name(&state.world, &name).is_some() {
-                state.pending.push_back(CommandKind::Select(Some(name)));
-            }
-        }
-        Leaf::Page(s, page) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::SetupNode(s, page));
-        }
-        Leaf::SetupOps(s) => focus(state, &s),
         Leaf::Model(n) => {
             actions::target(state, UiTarget::Model(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));

@@ -1,5 +1,5 @@
-//! #1953: the named layout checks of the setup pages (Setups, Settings,
-//! Machine, Post, Fixtures, Tool list), split out of `page_layout.rs` (the
+//! #1953: the named layout checks of the setup pages (the home and its
+//! menu, Machine, Post, Fixtures, Tool list), split out of `page_layout.rs` (the
 //! 400-line limit). Same page law: `assert_page_layout`, and the #6191
 //! fit rule: `assert_page_reachable`.
 //! Gate map: covers ui::egui_app::pages (setup pages).
@@ -12,11 +12,18 @@ use super::*;
 use crate::state::SetupPage;
 
 #[test]
-fn layout_page_setups() {
+fn layout_page_setup_menu() {
     let _g = snapshot_guard();
-    let mut h = page(UiTarget::Setups);
-    assert_page_layout(&h, "Setups", &["Setup1", "Carry stock and WCS over", "Guided setup…", "Export setup sheets…"]);
-    assert_page_reachable(&mut h, "Setups", &["Guided setup…", "Export setup sheets…"]);
+    let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.get_by_label(crate::egui_app::setup_home::MENU_NAME).click();
+    h.run_steps(3);
+    let screen = h.ctx.content_rect();
+    let mut last = f32::MIN;
+    for item in ["New setup", "New setup with this stock and work zero", "Guided setup…", "Regenerate stale", "Post…", "Export setup sheets…", "Machine…", "Add to the program", "Workholding", "Stock and work zero", "Delete setup"] {
+        let r = h.query_all_by_label(item).map(|n| n.rect()).filter(|r| r.top() > last).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{item} under the one before it"));
+        assert!(screen.contains_rect(r), "{item} is on screen: {r:?}");
+        last = r.top();
+    }
 }
 
 #[test]

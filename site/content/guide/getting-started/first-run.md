@@ -91,8 +91,8 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   - **Fold** folds the ribbon to its tab row so that the view gains the
     command row; **Open** brings it back. CamCraft keeps the choice for the
     next start.
-- **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
-  {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
+- **The browser** lists the document: {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-op-group" /> }} operations, then the {{ <icon name="tree-part" /> }} models and {{ <icon name="tree-fixture" /> }} fixtures.
+  The {{ <icon name="tree-stock" /> }} stock, {{ <icon name="tree-wcs" /> }} work zero, {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post and {{ <icon name="tools" /> }} tools of a setup are on its page.
   - Each operation row has a state word: **current**, **never** (not
     generated yet), **stale**, **review**, **refused** (the post refuses
     it) or **blocked**. A quiet or warned row shows its word at the end of
@@ -109,16 +109,16 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     puts it before that row, and a drop on the rest puts it after.
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
     Right fold and unfold, Enter opens a row as a click does, and F2
-    renames a model group.
+    renames an operation or a model group.
+  - A right-click on an operation, or the "..." button of the row under the
+    pointer, opens its menu: edit, generate, simulate from here, duplicate,
+    suppress, rename, change kind, move and delete.
   - The document's tools are the **Tool library** window's - the ribbon's
     Tools cell, or this Browser's View menu: it lists every tool and opens,
-    edits and deletes one. Under a setup, **Tools in this setup** lists the
-    tools that the setup's operations use, with their tool numbers.
-  - The Machine row reads **not set** with a warning mark when the setup has
-    no machine; a click opens the machine page.
-  - While the program has no operation, a hint at the foot of the browser
-    reads "Setup first: machine, stock and work zero, then the operations in
-    program order."
+    edits and deletes one. The **Tools** group of a setup lists the tools that
+    its operations use, with their tool numbers.
+  - A setup without a machine has a warning mark; its page opens at **Choose
+    machine…**.
   - The same state, warning count and post-refusal count show in the
     Properties band, the pills, the browser row and the status line. An
     operation that the post refuses never reads "OK" or "up to date".
