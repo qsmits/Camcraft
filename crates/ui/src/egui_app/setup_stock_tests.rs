@@ -163,7 +163,7 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     // #866: the row says which turn and what to do about it.
     assert!(row.cause.contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it"), "{}", row.cause);
     assert!(row.cause.contains("To go on, choose \"Its own stock\" for this setup"), "what to do");
-    h.get_by_label("Its own stock (the Stock node)").click();
+    h.get_by_label("Its own stock").click();
     h.run();
     assert_eq!(setup_stock::stored(&h.state().world, "Setup2"), Some(StockSource::Own), "a new block can still be picked");
     assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some());
@@ -176,18 +176,22 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     assert!(note.cause.contains(CARRY_TURN_REFUSAL), "{}", note.cause);
 }
 
-/// #866: the setup's Settings page speaks the user's words - the
-/// active-setup radio no longer says "furniture" (our in-code word for a
-/// setup's stock, WCS and fixtures).
+/// #866: the setup's page speaks the user's words - it never says "furniture"
+/// (our in-code word for a setup's stock, WCS and fixtures).
 #[test]
 fn the_settings_page_has_no_in_code_jargon() {
     let mut h = Harness::builder().with_size(Vec2::new(900.0, 1200.0)).build_ui_state(
-        |ui, st: &mut State| super::setup_pages::page(ui, st, "Setup2", crate::state::SetupPage::Settings),
-        two_setups(),
+        |ui, st: &mut State| {
+            let pal = crate::egui_app::theme::current();
+            super::setup_home::page(ui, st, &UiTarget::SetupNode("Setup2".into(), SetupPage::Settings), &pal);
+        },
+        {
+            let mut state = two_setups();
+            (state.setup_groups.all, state.setup_groups.all_more) = (true, true);
+            state
+        },
     );
     h.run();
-    let radio = h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(super::setup_pages::ACTIVE_SETUP_LABEL));
-    assert!(!radio.accesskit_node().is_disabled(), "the active-setup radio is live");
     assert!(h.query_by_label_contains("furniture").is_none(), "no in-code jargon on the page");
 }
 

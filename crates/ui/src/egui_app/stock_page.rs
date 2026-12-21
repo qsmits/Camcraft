@@ -1,4 +1,4 @@
-//! The Stock page (the active setup's stock), split out of `pages.rs` and
+//! The Stock group of the Setup home (the active setup's stock), split out of `pages.rs` and
 //! laid out like the WCS page (#1440, after #739): the size first (shape,
 //! size, material), the rest in named groups under it. Flow slice 6: the
 //! size is the room around the model ("Around the model": Add sides, Add
@@ -19,7 +19,7 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
-use super::fields::{combo, combo_owned, num};
+use super::fields::{combo_owned, num};
 use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
 
 /// The two ways to size a box or a cylinder, in the order of the choice.
@@ -30,11 +30,6 @@ pub(super) const PROPOSED: &str = "Proposed around the model. Operations generat
 pub(super) const USE_STOCK: &str = "Use this stock";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
-
-pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
-    stock_body(ui, state);
-    stock_more(ui, state);
-}
 
 /// The stock in one screen: the shape, the size and the material.
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
@@ -132,7 +127,10 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     let mut mode = usize::from(state.stock_ui.fixed || !around);
     prop_grid(ui, "stock_size_grid", |ui| {
         if around {
-            grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
+            grid_row(ui, "Size", |ui| {
+                let size = super::layout::kit_dropdown(ui, "stock_size_mode", &mut mode, &SIZES, 150.0);
+                super::layout::name_by_row(ui, size)
+            });
         }
         let s = &mut state.stock_ui;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {

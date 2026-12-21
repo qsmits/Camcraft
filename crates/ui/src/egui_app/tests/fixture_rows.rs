@@ -68,7 +68,7 @@ fn assert_inside(h: &Harness<'static, ShellUi>, pane: egui::Rect, label: &str) {
 fn fixture_rows_fit_the_default_pane_and_label_the_place_fields() {
     let mut h = fixtures_page();
     let pane = pane(&h);
-    assert!(h.query_by_label("Fixtures - Setup1").is_some(), "the page is open");
+    assert!(h.query_by_label("Add workholding").is_some(), "the page is open");
     // The place fields are one click away on every row, not hidden
     // behind clicking the name.
     h.get_by_label("Place…").click();

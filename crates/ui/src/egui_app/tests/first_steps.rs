@@ -1,8 +1,6 @@
-//! #7017: the Browser footer and the Properties pane give the same first
-//! setup steps, in the same order, from one source list; Properties adds
-//! no machine button (#6570).
-//! Gate map: covers ui::egui_app::first_steps, browser_pane (the footer)
-//! and op_page::no_operation_page.
+//! #7017: the Browser footer gives the first setup steps. Properties has the
+//! Setup home in their place (flow slice 7).
+//! Gate map: covers ui::egui_app::first_steps, browser_pane (the footer).
 //! Provenance: our own tests; no HSMWorks material involved.
 
 use super::pane_fold::harness as blank;
@@ -19,19 +17,19 @@ fn the_steps_are_the_four_setup_controls_in_order() {
 }
 
 #[test]
-fn browser_and_properties_each_draw_every_step_and_the_heading() {
+fn the_browser_draws_every_step_and_the_heading() {
     let h = blank();
     for line in first_steps::lines() {
-        assert_eq!(h.query_all_by_label(line.as_str()).count(), 2, "Browser and Properties both draw {line}");
+        assert_eq!(h.query_all_by_label(line.as_str()).count(), 1, "the Browser draws {line}");
     }
-    assert_eq!(h.query_all_by_label(HEADING).count(), 2, "both panes draw the heading");
+    assert_eq!(h.query_all_by_label(HEADING).count(), 1, "and the heading");
 }
 
 #[test]
-fn the_machine_step_has_a_button_that_opens_the_machines_window_in_both_panes() {
+fn the_machine_step_has_a_button_that_opens_the_machines_window() {
     use crate::egui_app::first_steps::CHOOSE_MACHINE;
     let mut h = blank();
-    assert_eq!(h.query_all_by_label(CHOOSE_MACHINE).count(), 2, "Browser and Properties both have the button");
+    assert_eq!(h.query_all_by_label(CHOOSE_MACHINE).count(), 1);
     assert!(h.state().state.machines_pane.window.is_none());
     h.query_all_by_label(CHOOSE_MACHINE).next().expect("a button").click();
     h.run_steps(3);

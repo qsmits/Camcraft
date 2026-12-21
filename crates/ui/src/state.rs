@@ -1644,6 +1644,7 @@ pub struct State {
     pub op_tab: usize,
     /// The open fold groups of a plan-B operation page (#5502); view state.
     pub op_groups: crate::op_groups::OpGroups,
+    pub setup_groups: crate::setup_groups::SetupGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,

@@ -50,8 +50,6 @@ const AROUND: Vec2 = vec2(48.0, 84.0);
 /// The width of the "This setup" column: kit rows have a label column, and
 /// wider than this a value runs far from its label, and at 1280 px it would reach the Properties leaf.
 pub(crate) const SETUP_W: f32 = 600.0;
-/// The one line that Properties keeps where the machine page was.
-pub(crate) const IN_WINDOW: &str = "The machine of a setup is chosen in the Machines window.";
 
 impl State {
     /// Open the Machines window for setup `name` (`""` - the implicit

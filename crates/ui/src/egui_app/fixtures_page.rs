@@ -39,7 +39,8 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     state.retire_mod_vise_drafts();
     state.retire_accessory_size_drafts();
     state.retire_profile_edit_drafts();
-    group(ui, "Workholding", None, |ui| holding(ui, state, fixtures, table));
+    // The header of the page's group is the title.
+    holding(ui, state, fixtures, table);
     group(ui, "Add workholding", None, |ui| adds(ui, state, ctx));
 }
 
