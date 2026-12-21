@@ -12,7 +12,10 @@ fn heights(ty: OpType) -> Harness<'static, ShellUi> {
     crate::actions::add_operation(&mut h.state_mut().state, ty.ordinal());
     h.run_steps(2);
     assert_eq!(h.state().state.op_ui.params.kind(), ty);
-    h.get_by_label("Heights").click();
+    // Flow slice 15: the hole kinds are on the group page; Heights alone.
+    let st = &mut h.state_mut().state;
+    st.op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
+    st.op_groups.show_only(ty, st.op_tab);
     h.run_steps(2);
     h
 }

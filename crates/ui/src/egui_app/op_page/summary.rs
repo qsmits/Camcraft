@@ -211,3 +211,50 @@ pub(super) fn pocket_leads(state: &State) -> String {
     let OpParams::Pocket { entry, .. } = &state.op_ui.params else { return String::new() };
     format!("{} entry{DOT}start automatic", super::super::lead_page::entry_name(*entry))
 }
+
+/// The Drill's tool, feed and coolant.
+pub(super) fn drill_tool(state: &State) -> String {
+    let OpParams::Drill { feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, *feed)
+}
+
+/// How many holes the Drill cuts, and its order.
+pub(super) fn drill_geometry(state: &State) -> String {
+    let OpParams::Drill { holes, cross, picks, .. } = &state.op_ui.params else { return String::new() };
+    let n = holes.len() + cross.len();
+    let holes = match n {
+        0 => "no holes".to_owned(),
+        1 => "1 hole".to_owned(),
+        n => format!("{n} holes"),
+    };
+    let order = if picks.start.is_empty() && picks.exit.is_empty() { "list order" } else { "order picked" };
+    format!("{holes}{DOT}{order}")
+}
+
+/// The Drill's heights as program Z; with no override each hole stops at
+/// its own floor.
+pub(super) fn drill_heights(state: &State) -> String {
+    let OpParams::Drill { clearance_z, top_z, bottom_z, .. } = &state.op_ui.params else { return String::new() };
+    match bottom_z {
+        Some(b) => program_z(state, None, &[("Clearance", clearance_z), ("Feed height", top_z), ("Bottom", b)]),
+        None => format!("{}{DOT}to each hole's floor", program_z(state, None, &[("Clearance", clearance_z), ("Feed height", top_z)])),
+    }
+}
+
+/// The Drill's cycle by name; Auto says what it picks for the tool and the
+/// first hole, as generation does (`drilling::auto_kind`).
+pub(super) fn drill_passes(state: &State) -> String {
+    let OpParams::Drill { cycle, holes, cross, .. } = &state.op_ui.params else { return String::new() };
+    let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
+    if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
+        return format!("Cycle {name}");
+    }
+    let tool = model::find_by_name(&state.world, &state.op_ui.tool).as_ref().and_then(|t| model::tool_of(&state.world, t));
+    match (tool, holes.first().filter(|_| cross.is_empty())) {
+        (Some(t), Some(h)) => {
+            let pick = camcraft_app::drilling::auto_kind(t.kind, h.entry_z - h.floor_z, t.diameter);
+            format!("Cycle Auto: {}", crate::operations::cycle_kind_name(pick))
+        }
+        _ => "Cycle Auto: from the tool and each hole's depth".to_owned(),
+    }
+}
