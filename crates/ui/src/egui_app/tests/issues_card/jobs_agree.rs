@@ -33,7 +33,7 @@ fn refuse_contour(h: &mut H) {
 /// The operation that a fix of an Issues row names.
 fn op_of(fix: &Fix) -> Option<String> {
     match fix {
-        Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.clone()),
+        Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) => Some(n.clone()),
         Fix::ChooseMachine(_)
         | Fix::ChoosePost(_)
         | Fix::ChooseOffset(_)

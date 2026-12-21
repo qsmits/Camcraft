@@ -203,12 +203,12 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour2".into()));
 
     open_card(&mut h);
-    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &row.cause)
+    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, row.title())
         .expect("the Issues row carries the full attribution")
         .click();
     h.run_steps(3);
     assert!(painted(&h).iter().any(|(text, _)| text.contains(attribution)), "the Issues details show the earlier setup");
-    h.get_by_label("Show warnings").click();
+    h.get_by_label("Open operation").click();
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour1".into()));

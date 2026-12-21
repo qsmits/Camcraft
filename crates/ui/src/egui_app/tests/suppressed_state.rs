@@ -32,10 +32,11 @@ fn a_suppressed_operation_says_suppressed_on_every_surface() {
     let row = browser_row_suffix(&h);
     assert_eq!(row.matches("uppressed").count() + row.matches("SUPPRESSED").count(), 1, "one word, one time: {row}");
     let rows = collect(&h.state().state);
-    // The one operation is out, so there is no program: the post refuses the
-    // document, and the folded Browser is not "all well".
+    // The one operation is out, so there is no program: one row says why the
+    // post is off, and the folded Browser is not "all well".
     assert!(camcraft_app::posting::post_setup_unwritten(&h.state().state.world).is_err(), "the post refuses the document");
-    assert!(!rows.iter().any(|r| r.operation() == Some("Contour1")), "no row for the operation itself: {rows:?}");
+    let stops: Vec<_> = rows.iter().filter(|r| r.say.stops).map(|r| r.title().to_owned()).collect();
+    assert_eq!(stops, ["Every operation is suppressed: there is no program to post."], "{rows:?}");
     fold_both(&mut h);
     let texts = chip_texts(&h, &Tab::Browser);
     assert!(texts.iter().any(|t| t.ends_with("Suppressed \u{b7} no program") && !t.contains('\u{2714}')), "{texts:?}");
@@ -60,7 +61,8 @@ fn a_failed_run_of_a_suppressed_operation_is_a_note() {
     h.run_steps(2);
     let os = contour_state(&h);
     assert_eq!((os.word, os.path), (Word::Suppressed, Word::Failed), "{os:?}");
-    let rows: Vec<_> = collect(&h.state().state).into_iter().filter(|r| r.operation() == Some("Contour1")).collect();
+    // The document has a row of its own beside it: nothing is left to post.
+    let rows: Vec<_> = collect(&h.state().state).into_iter().filter(|r| r.op.as_deref() == Some("Contour1")).collect();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].level, Level::Note);
     assert!(rows[0].cause.contains("the test refuses it"), "{rows:?}");
