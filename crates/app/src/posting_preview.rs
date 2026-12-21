@@ -76,6 +76,7 @@ pub(super) fn gate(
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
+    camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: 1, of: 1 })?; // #7054
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
 }
 
