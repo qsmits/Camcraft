@@ -201,12 +201,14 @@ impl PathLineCache {
     }
 }
 
-/// Does the viewport draw this operation's path now? Not when its browser
-/// eye hides it; the selected path always, the others under "Show all
+/// Does the viewport draw this operation's path now? Not while the operation
+/// is suppressed: the path is out of the program, and a drawn one looks like a
+/// cut that will be made. Not when its browser eye hides it; the selected path always, the others under "Show all
 /// toolpaths". One predicate for the lines and for the move-type key
 /// (#5505), so the key never lists a kind that is not drawn.
 pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
-    !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
+    !camcraft_app::active_program::is_suppressed(&state.world, entity)
+        && !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
         && (state.show_all_paths || state.selection.is_selected(&state.world, entity))
 }
 
