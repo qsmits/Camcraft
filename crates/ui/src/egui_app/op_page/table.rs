@@ -42,7 +42,9 @@ impl GroupId {
             GroupId::Geometry => "Geometry",
             GroupId::Heights => "Heights",
             GroupId::Passes => "Passes",
-            GroupId::Leads => "Lead in / Lead out",
+            // O8 (provisional): the group holds the entry, the leads, the start
+            // and the exit; fallback "Lead in / Lead out".
+            GroupId::Leads => "Entry and exit",
             GroupId::Accuracy => "Accuracy and output",
         }
     }
@@ -134,7 +136,14 @@ pub(crate) struct Page {
 
 /// The kinds that are on the new page. A kind that is not here keeps its tab
 /// page until its slice (13 to 18).
-pub(crate) static PAGES: &[Page] = &[Page { kind: OpType::Contour, set: MILLING, groups: CONTOUR }];
+pub(crate) static PAGES: &[Page] = &[
+    Page { kind: OpType::Contour, set: MILLING, groups: CONTOUR },
+    Page { kind: OpType::Face, set: MILLING, groups: kinds::FACE },
+];
+
+// The groups of the kinds after the Contour (the 400-line law).
+#[path = "table_kinds.rs"]
+mod kinds;
 
 static CONTOUR: &[Group] = &[
     Group {
