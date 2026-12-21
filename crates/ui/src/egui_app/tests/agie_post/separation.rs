@@ -264,8 +264,8 @@ fn wire_side(h: &H) -> WireSide {
 
 #[test]
 fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
-    let named = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None };
-    let implicit = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None };
+    let named = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None, say: Default::default() };
+    let implicit = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None, say: Default::default() };
     assert_eq!(named.subject(), Some("Setup2"));
     assert_eq!(implicit.subject(), None);
     assert_eq!(named.operation(), None);

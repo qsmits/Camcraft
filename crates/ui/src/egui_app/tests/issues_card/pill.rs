@@ -61,7 +61,7 @@ fn copy_details_copies_the_whole_cause_by_the_keyboard() {
     refuse(&mut h, &long);
     open_card(&mut h);
     let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("row");
-    h.get_by_role_and_label(Role::DisclosureTriangle, &row.cause).focus();
+    h.get_by_role_and_label(Role::DisclosureTriangle, row.title()).focus();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);

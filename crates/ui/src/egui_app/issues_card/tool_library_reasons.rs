@@ -26,6 +26,7 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
         cause: format!("Tool library: {text}"),
         fix: Fix::ToolLibrary(site.to_owned()),
         op: None,
+        say: Default::default(),
     }
 }
 

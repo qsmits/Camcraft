@@ -1,7 +1,8 @@
 //! #6442: a refusal that names its field gives its Issues row one primary
 //! action. The click shows Properties, selects the operation, opens the
 //! group, and the field's row takes the find request; it writes no value
-//! and adds no undo step. A refusal without a usable field keeps Regenerate.
+//! and adds no undo step. A refusal without a usable field opens the operation:
+//! the same inputs fail again, so "Regenerate" is no fix.
 //! Gate map: covers ui::egui_app::issues_card (rows, refusal_field),
 //! ui::operation_state and ui::egui_app::layout (field_find).
 //! Provenance: our own tests over our own UI; no HSMWorks material.
@@ -37,20 +38,20 @@ fn draft(h: &H) -> String {
 }
 
 #[test]
-fn a_refusal_that_names_its_field_gives_a_show_field_row_not_regenerate() {
+fn a_refusal_that_names_its_field_gives_its_field_button_not_regenerate() {
     let h = refused(field_error());
     let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "one failed row: {failed:?}");
-    assert_eq!(failed[0].fix, Fix::Correct("Contour1".into()));
-    assert_eq!(failed[0].fix.label(), "Show field");
+    assert_eq!(failed[0].fix, Fix::Field("Contour1".into(), "Side"));
+    assert_eq!(failed[0].fix.label(), "Open Side");
 }
 
 #[test]
-fn a_refusal_without_a_field_keeps_regenerate() {
+fn a_refusal_without_a_field_opens_the_operation() {
     let h = refused(CommandError::Machining("Contour1: the test refuses it".into()));
     let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "{failed:?}");
-    assert_eq!(failed[0].fix, Fix::Regenerate("Contour1".into()));
+    assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
 
 /// Clear the selection and point the pane elsewhere, so the click must
@@ -63,10 +64,10 @@ fn elsewhere(h: &mut H) {
     assert!(h.state().state.selected_names().is_empty(), "the start selects nothing");
 }
 
-/// Click Show field; return how many requests a row took.
+/// Click Open Side; return how many requests a row took.
 fn click_show_field(h: &mut H) -> u64 {
     let before = field_find::hits();
-    h.get_by_label("Show field").click();
+    h.get_by_label("Open Side").click();
     h.run_steps(6);
     field_find::hits() - before
 }
@@ -122,22 +123,22 @@ fn show_field_opens_a_folded_geometry_group() {
     assert!(h.state().state.op_groups.is_open(OpType::Contour, SEC_GEO), "the group opened");
 }
 
-/// A loaded key that the page of this kind does not draw keeps Regenerate:
+/// A loaded key that the page of this kind does not draw opens the operation:
 /// the row and the click use one lookup.
 #[test]
-fn a_key_without_a_row_on_this_kind_keeps_regenerate() {
+fn a_key_without_a_row_on_this_kind_opens_the_operation() {
     let mut h = refused(field_error());
     {
         let st = &mut h.state_mut().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("op");
         let mut f = camcraft_app::operation::failure_of(&st.world, &e).expect("record");
-        f.field = Some("Stepdown".into());
+        f.field = Some("No such row".into());
         e.entity_view(&st.world).set(f);
     }
     h.run_steps(2);
     let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "{failed:?}");
-    assert_eq!(failed[0].fix, Fix::Regenerate("Contour1".into()));
+    assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
 
 /// A still frame reads the field without an allocation: the state of a
@@ -183,7 +184,7 @@ fn show_field_frames_the_stored_spot() {
         st.cam.target = [0.0, 0.0, 0.0];
     }
     open_card(&mut h);
-    h.get_by_label("Show field").click();
+    h.get_by_label("Open Side").click();
     h.run_steps(4);
     assert_eq!(h.state().state.cam.target, [12.0, 34.0, -5.0]);
 }
@@ -194,7 +195,7 @@ fn show_field_without_a_spot_leaves_the_camera() {
     let mut h = refused(field_error());
     h.state_mut().state.cam.target = [7.0, 8.0, 9.0];
     open_card(&mut h);
-    h.get_by_label("Show field").click();
+    h.get_by_label("Open Side").click();
     h.run_steps(4);
     assert_eq!(h.state().state.cam.target, [7.0, 8.0, 9.0]);
 }

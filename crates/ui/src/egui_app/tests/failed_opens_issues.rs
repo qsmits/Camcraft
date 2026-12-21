@@ -111,7 +111,7 @@ fn no_painted_text_but_the_issues_card_carries_the_reason() {
     // The Issues card's row is the one place; the Properties page and the bar say none.
     // The kit's card paints it in its summary and, opened, in its details.
     assert!(!carrying.is_empty(), "the Issues card shows the reason: {texts:?}");
-    assert!(carrying.iter().all(|t| t.starts_with("Contour1 failed")), "only the Issues row: {carrying:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1: ")), "only the Issues row: {carrying:?}");
     assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
 }
 

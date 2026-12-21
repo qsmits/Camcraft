@@ -126,10 +126,10 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
                  To go on, choose \"Its own stock\" for this setup. \
                  You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works."
             );
-            out.push(IssueRow { level: Level::Failed, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: Default::default() });
         } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
-            out.push(IssueRow { level: Level::Note, cause, fix, op: None });
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out
