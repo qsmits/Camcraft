@@ -110,6 +110,9 @@ pub struct PathDto {
     /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped: u32,
+    /// The lost-coverage notes (#7072, `crate::cl::Toolpath::lost`): the same additive law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -582,17 +585,13 @@ impl PathDto {
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
+            lost: t.path.lost.clone(),
         }
     }
 
     pub(super) fn to_cache(&self) -> ToolpathCache {
         let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self
-            .cycles
-            .iter()
-            .copied()
-            .map(CycleDto::to_cycle)
-            .collect();
+        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
         path.notes = self.notes.clone();
         // A span that does not chain onto the loaded moves is not
         // trusted (the dump refuses it by name too): the file's bytes
@@ -608,6 +607,7 @@ impl PathDto {
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         path.skipped = self.skipped;
+        path.lost = self.lost.clone();
         ToolpathCache::new(path, self.warnings.clone())
     }
 }

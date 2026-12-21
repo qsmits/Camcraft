@@ -17,7 +17,7 @@ use crate::state::State;
 
 const FACE: &str = "Face1";
 const TOOL: &str = "EM-0400-2FL";
-const DEPTH: f64 = 9.0;
+const DEPTH: f64 = 8.0; // #7910: the part top, 1 mm under the stock top: the Face cuts
 
 fn top_of(st: &State, body: &str) -> GeoSel {
     let ent = model::find_by_name(&st.world, body).expect("body");
@@ -73,7 +73,7 @@ fn a_re_pick_reads_regenerate_and_names_the_kept_depth() {
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Regenerate(FACE.into()), "{row:?}");
     assert!(row.cause.contains("Generate it again"), "{}", row.cause);
-    assert!(row.cause.contains("Typed heights stay as set: Z 30 mm, Z 9 mm"), "{}", row.cause);
+    assert!(row.cause.contains("Typed heights stay as set: Z 30 mm, Z 8 mm"), "{}", row.cause);
     assert!(!row.cause.contains("Choose it again"), "{}", row.cause);
 }
 

@@ -306,6 +306,10 @@ fn a_tap_running_out_into_a_carried_clevis_gap_is_accepted_and_solid_stock_is_re
     assert!(hits_far.contains("not drilled yet"), "tap entering far lug must be refused: {hits_far}");
 }
 
+// #3482: the chip-break tap under the tap laws (a sibling file: the 400-line law).
+#[path = "tap_entry_chip_break.rs"]
+mod tap_entry_chip_break;
+
 /// #7218: a box stock Z 0..20, a 5.1054 mm drill through the hole at the
 /// origin (`drill`: its hole, break-through and where it is measured
 /// from), then a 1/4-20 rigid tap (minor 4.975 mm) whose lead runs

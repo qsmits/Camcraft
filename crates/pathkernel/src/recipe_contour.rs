@@ -1,0 +1,137 @@
+//! Implements the recipe of 2D Contour on the path kernel (#4895 step a9, design `docs/design/path-kernel-k0-rev3.md` 1.2, 4.5 "2D Contour uses this stage alone (one lap for each level)" and 7.2 row a9): region at leave 0, the finish stage (7) and the fit (8) of each lead in, lap and lead out, chained with each stage verdict carried (the contour-parallel finish pass of Held, On the Computational Geometry of Pocket Machining, 1991; our own design record).
+//!
+//! The recipe has no geometry of its own and no clearing stage: it validates
+//! its inputs, calls the finish stage and the fit, and carries each verdict.
+//! The finish stage judges each lap against the passes that cleared the
+//! stock before it (`docs/decisions/4895-a6-leave-finish.md`: "a9 must give
+//! the region that its own passes or the air clear"): those passes are an
+//! input, and a lap that cannot be judged is refused by name. A refusal of
+//! any stage refuses the recipe, with the stage named. It runs only on the
+//! new planner ([`PlannerEngine::New`]); the old planner is the default, and
+//! no caller outside the kernel laws runs it
+//! (`docs/decisions/4895-a9-contour-recipe.md`). The level ladder stays
+//! outside the kernel: one call is one level.
+
+mod carry;
+
+pub use carry::ContourRefusal;
+
+use carry::Carry;
+
+use crate::boundary::CornerPlace;
+use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
+use crate::fit::{FitArc, fit_round};
+use crate::verdict::{Refusal, Stage, Verdict};
+use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
+
+/// Refusal reason: the recipe was asked on the old planner.
+pub const RECIPE_CONTOUR_OLD: &str = "the kernel recipe of 2D Contour runs only on the new planner; the old planner is the default";
+/// Refusal reason: the contour is not of the inside of the walls.
+pub const RECIPE_CONTOUR_OUTSIDE: &str = "the kernel recipe of 2D Contour cuts the inside of the walls only; an outside contour is not planned yet";
+
+/// The leads of the contour lap that the operation gives (no default:
+/// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
+/// the recipe's ([`crate::finish::LEAD_OUT_SWEEP`], as in step a8). A
+/// straight lead in ([`crate::finish::LeadKind::Line`], #7779) has a
+/// straight lead out of `out_radius` (its length).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ContourLeads {
+    /// The lead in: its kind, radius and sweep.
+    pub lead_in: LeadIn,
+    /// The radius of the lead out (mm).
+    pub out_radius: f64,
+    /// The lift of the lead out above the floor (mm).
+    pub lift: f64,
+    /// How far the lap runs on past its start (mm).
+    pub overlap: f64,
+}
+
+/// What cleared the stock before the lap, as the finish stage reads it: the
+/// tool-centre cuts of the passes (at depth, in cut order), the region that
+/// their tool centre swept, and the convex corner places of the clearing.
+#[derive(Clone, Copy, Debug)]
+pub struct ContourCleared<'a> {
+    pub cuts: &'a [Vec<Point2>],
+    pub swept: &'a Region,
+    pub places: &'a [CornerPlace],
+}
+
+/// The inputs of the recipe: the operation's choices, each one required.
+pub struct ContourRecipe<'a> {
+    /// The planner switch: the recipe runs only on [`PlannerEngine::New`].
+    pub engine: PlannerEngine,
+    /// The walls (and islands) of the level to cut along.
+    pub selection: &'a Selection,
+    pub bounds: &'a Bounds,
+    pub plane: WorkPlane,
+    pub tool: ToolShape,
+    /// Which side of the walls the tool cuts: only [`MaterialSide::Inside`] is planned.
+    pub side: MaterialSide,
+    /// The stock that the clearing left on the walls (mm).
+    pub leave: f64,
+    /// The tolerance of the finish (mm).
+    pub tol: f64,
+    pub cleared: ContourCleared<'a>,
+    pub leads: ContourLeads,
+}
+
+/// The arcs of one contour lap: its lead in, the lap and its lead out.
+/// With straight leads (#7779) the leads have no arcs (each is one line,
+/// read from the finish lap), and `lap` is the fit from the second point
+/// of the lap to its last but one: the half edges at the seam stay lines,
+/// so that compensation starts and cancels square to a straight cut.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContourArcs {
+    pub lead_in: Vec<FitArc>,
+    pub lap: Vec<FitArc>,
+    pub lead_out: Vec<FitArc>,
+}
+
+/// The plan of the recipe: the finish of the level and the arcs of each lap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContourPlan {
+    pub finish: Finish,
+    /// The arcs of each lap, in the order of the laps.
+    pub arcs: Vec<ContourArcs>,
+}
+
+/// The recipe of 2D Contour: pure in its inputs. Each input is checked
+/// before any stage runs; then region (1) at leave 0, finish (7), and the
+/// fit (8) of each lead and lap, each verdict carried.
+pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, ContourRefusal> {
+    if rc.engine != PlannerEngine::New {
+        return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
+    }
+    if rc.side != MaterialSide::Inside {
+        return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
+    }
+    let l = rc.leads;
+    let line = l.lead_in.kind() == LeadKind::Line;
+    let out = if line { LeadOut::line(l.out_radius, l.lift)? } else { LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)? };
+    let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
+    let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
+    let mut c = Carry::default();
+    let c_in = rc.cleared;
+    let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
+    let flat = |pts: &[Point2]| pts.iter().map(|q| (*q, 0.0)).collect::<Vec<_>>();
+    let mut arcs = Vec::with_capacity(fin.laps.len());
+    for (k, lap) in fin.laps.iter().enumerate() {
+        let mut fit = |run: &[(Point2, f64)], what: &str| {
+            fit_round(run)
+                .map_err(ContourRefusal::from)
+                .and_then(|v| c.take(Stage::Fit, v))
+                .map_err(|e| e.of(&format!("the fit of {what} of contour lap {}", k + 1)))
+        };
+        if line {
+            let pts = lap.lap();
+            let mid = pts.get(1..pts.len().saturating_sub(1)).unwrap_or_default();
+            arcs.push(ContourArcs { lead_in: Vec::new(), lap: fit(&flat(mid), "the lap")?, lead_out: Vec::new() });
+            continue;
+        }
+        let lead_in = fit(&flat(lap.lead_in()), "the lead in")?;
+        let round = fit(&flat(lap.lap()), "the lap")?;
+        let lead_out = fit(lap.lead_out(), "the lead out")?;
+        arcs.push(ContourArcs { lead_in, lap: round, lead_out });
+    }
+    c.close(ContourPlan { finish: fin, arcs })
+}

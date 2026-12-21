@@ -51,7 +51,7 @@ fn kernel_baseline_contour() {
         (
             "outside_picked",
             ContourParams {
-                picks: PathPicks { start: vec![PathPick::xy(Point2::new(20.0, -3.0))], exit: Vec::new() },
+                picks: PathPicks { start: vec![PathPick::xy(Point2::new(20.0, -3.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..out()
             },
         ),

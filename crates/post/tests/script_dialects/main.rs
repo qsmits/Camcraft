@@ -53,8 +53,10 @@ mod mazak_feed_mode;
 mod mazak_guards;
 mod mazak_spindle_words;
 mod plasma_resume;
+mod program_start_end_lines; // #7217: PathPilot recordVideo and start/end lines
 mod sinumerik_810m_coolant; // #7648: coolant Off needs no machine code
 mod sinumerik_810m_post;
+mod sinumerik_language; // #7076: siemens native cycle mode and CYCLE832 control
 mod sinumerik_tool_change; // #7077: a stated builder call replaces M6
 mod tinyg_realtime_comments;
 mod tip_comments; // #3372: the tool comment of a tip-formed tool says its tip

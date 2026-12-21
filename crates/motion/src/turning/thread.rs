@@ -58,6 +58,7 @@ use super::revolve;
 use super::stock::StockEnv;
 use super::thread_cycle;
 use super::thread_dips;
+use super::thread_taper;
 
 /// The lean an XY-circle helix can live with: the circles must stand
 /// in planes square to the axis, or the pass stops being one turn
@@ -243,10 +244,14 @@ pub fn thread_planned_in(
     // verdict's to convict, not a reason the phase cannot be read;
     // a bar with no dip at all has no phase to state, and that
     // refusal is this door's namesake.
+    // #5565: a tapered model's grooves are read below its taper line, so
+    // the cone's own fall is no groove (straight: `r` itself, bit for bit).
+    let line = thread_taper::Line::new(plan.taper, &sg, s_lo, s_hi, ref_top);
+    let level = |s: f64, r: f64| r - (line.at(ref_top, s) - ref_top);
     let model_lo = pts
         .iter()
         .filter(|(s, _)| *s >= s_lo && *s <= s_hi)
-        .map(|&(_, r)| r)
+        .map(|&(s, r)| level(s, r))
         .fold(ref_top, f64::min);
     let mut valley: Option<(f64, f64)> = None;
     if model_lo <= ref_top - p.tolerance {
@@ -254,7 +259,7 @@ pub fn thread_planned_in(
             if s < s_lo || s > s_hi {
                 continue;
             }
-            if r <= model_lo + p.tolerance {
+            if level(s, r) <= model_lo + p.tolerance {
                 match valley {
                     None => valley = Some((s, s)),
                     Some(v) => valley = Some((v.0, s)),
@@ -318,6 +323,19 @@ pub fn thread_planned_in(
     // point and falls half a pitch per half-turn to the bottom one;
     // the hand alone picks the turn's sense.
     let ccw = p.hand.ccw_for(true);
+    // #5565: a tapered thread rides the taper line (straight: the tip,
+    // bit for bit). Every tip stays off the axis and under the rapids.
+    let tip_at = |t: f64, s: f64| -> Result<f64, GenError> {
+        let r = line.at(t, s);
+        if plan.taper == 0.0 || (r > 0.0 && r < rho_clear) {
+            return Ok(r);
+        }
+        Err(GenError::Invalid(format!(
+            "a thread taper of {} puts a pass at radius {r:.3} at station {s:.3} - past the axis or \
+             above the clearance radius {rho_clear:.3}; shorten the window or state a smaller taper",
+            plan.taper
+        )))
+    };
     let mut b = PathBuilder::new(f.point(rho_clear, s_out));
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for j in 0..plan.starts.max(1) {
@@ -342,13 +360,13 @@ pub fn thread_planned_in(
             let (t, off) = (pass.tip, -pass.shift);
             let s0 = c_last + off;
             b.push(MoveKind::Rapid, f.point(rho_clear, s0), None);
-            b.push(MoveKind::Feed, f.point(t, s0), Some(p.plunge_feed));
+            b.push(MoveKind::Feed, f.point(tip_at(t, s0)?, s0), Some(p.plunge_feed));
             let row = radii.get(k);
             for i in 1..=halves {
                 let s = s0 - (i as f64) * (lead * 0.5);
                 // Half-turn `i` counts along the travel (-Z, #629), so a
                 // dip's place in the row is measured from the entry end.
-                let t = row.and_then(|r| r.get(i)).copied().unwrap_or(t);
+                let t = tip_at(row.and_then(|r| r.get(i)).copied().unwrap_or(t), s)?;
                 let to = if i % 2 == 0 {
                     f.point(t, s)
                 } else {
@@ -366,5 +384,12 @@ pub fn thread_planned_in(
         thread_cycle::attach_cycle(&mut path, first, last, ref_top, root, p, plan, &passes, &f, &sg, stock);
     }
     thread_dips::require_record(&plan.dips, &path)?;
+    if plan.taper != 0.0 && path.threads.is_empty() {
+        return Err(GenError::Invalid(
+            "a tapered thread needs the thread cycle record that states its taper, and the passes \
+             did not lay as planned - cut it straight, or check the window"
+                .into(),
+        ));
+    }
     Ok(path)
 }

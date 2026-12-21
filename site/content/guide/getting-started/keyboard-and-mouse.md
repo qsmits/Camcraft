@@ -140,15 +140,18 @@ Vertex modes. A plain click replaces the picks.
 |---|---|---|
 | Replace the picks with this one | Click | Click |
 | Add a face, vertex or edge to the picks | Ctrl+click or Shift+click | Cmd+click or Shift+click |
-| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click | Cmd+click |
-| Pick the whole face loop the edge lies on (Edge mode) | Shift+click | Shift+click |
+| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click or Shift+click | Cmd+click or Shift+click |
+| Pick the whole face loop the edge lies on (Edge mode) | Double-click the edge | Double-click the edge |
 | Pick one mesh segment instead of the whole chain (Edge mode, boundaries) | Alt+click | Option+click |
-| Remove an edge from the picks | Ctrl+click on the picked edge | Cmd+click on the picked edge |
+| Remove an edge from the picks | Ctrl+click or Shift+click on the picked edge | Cmd+click or Shift+click on the picked edge |
 
-In a boundary, Ctrl (Cmd on macOS) toggles a pick, Shift closes the picks around their
-face loop, and Alt takes one segment, the same keys as above. Ctrl- or Cmd-clicking
-a face or vertex that is already picked is refused with a status note;
-only edges toggle out.
+These are the selection gestures of SolidCraft.
+
+In a boundary, Ctrl or Shift (Cmd or Shift on macOS) toggles a pick, a double-click
+on an edge closes the picks around their face loop, and Alt takes one segment, the
+same keys as above. A double-click on a face takes the tangent faces. Ctrl-, Cmd- or
+Shift-clicking a face or vertex that is already picked takes it back out, as for an
+edge.
 
 On macOS the picking modifier is Cmd (the platform command key), so Control
 stays free for its secondary-click meaning.
@@ -157,9 +160,12 @@ stays free for its secondary-click meaning.
 
 Open an operation and choose Face or Edge selection mode. Hold Ctrl or Shift
 (Cmd or Shift on macOS) and drag with the left button to add features to its
-geometry. This gesture is unavailable while another geometry picker is
+geometry. In a mouse mapping shared with SolidCraft (each one but CamCraft's own
+and OpenSCAD), a plain left drag on empty space draws the box too, and the left
+button moves no camera, as in SolidCraft. In CamCraft's own mapping a plain left
+drag orbits. This gesture is unavailable while another geometry picker is
 active: while a Start/Exit point pick or any other picker is collecting, a
-Ctrl or Shift drag does not draw a box and never replaces the operation's
+drag does not draw a box and never replaces the operation's
 machining geometry.
 
 Drag to the right to select features wholly inside the box. Drag to the left

@@ -249,6 +249,9 @@ impl ContourParams {
         if let Some(why) = tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z) {
             return Err(GenError::Invalid(why));
         }
+        if let Some(why) = super::contour_tab_at::door(self.tab_count, &self.picks) {
+            return Err(GenError::Invalid(why));
+        }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         if let Some(why) = self.picks.refusal() {
             return Err(GenError::Invalid(why));

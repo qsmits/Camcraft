@@ -111,6 +111,8 @@ mod f0_contour_plate_whole_model;
 mod f0_contour_start_point;
 #[path = "../contour_stock_run.rs"]
 mod f0_contour_stock_run;
+#[path = "../contour_tab_positions.rs"]
+mod f0_contour_tab_positions;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]

@@ -242,7 +242,7 @@ pub(super) fn clip_with(base: &Toolpath, spans_of: &mut dyn FnMut(Point3, Point3
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 

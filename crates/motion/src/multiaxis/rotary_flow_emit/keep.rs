@@ -18,11 +18,7 @@ impl<'a> Emitter<'a> {
         self
     }
 
-    /// The link chord `a..b` of ball centres read against the keep-out;
-    /// always clear when none is set. The keep-out reads the tool on the
-    /// radial, so a lead or lag (#7342: links posed off the radial) is
-    /// refused by name, never read as if radial.
-    pub(super) fn kept(&self, a: Point3, b: Point3) -> Result<(), GenError> {
+    fn keep_with(&self, at: Point3, check: impl FnOnce(&Keepout) -> Result<(), GenError>) -> Result<(), GenError> {
         let Some(k) = self.keep else { return Ok(()) };
         if self.tilted() {
             return Err(GenError::invalid_at(
@@ -31,10 +27,25 @@ impl<'a> Emitter<'a> {
                      leans it off the radial - set the tool lead and lag to 0",
                     self.kind
                 ),
-                a,
+                at,
             ));
         }
-        k.link(self.ax, self.kind, &[a, b])
+        check(k)
+    }
+
+    /// The link chord `a..b` of ball centres read against the keep-out;
+    /// always clear when none is set. The keep-out reads the tool on the
+    /// radial, so a lead or lag (#7342: links posed off the radial) is
+    /// refused by name, never read as if radial.
+    pub(super) fn kept(&self, a: Point3, b: Point3) -> Result<(), GenError> {
+        self.keep_with(a, |k| k.link(self.ax, self.kind, &[a, b]))
+    }
+
+    /// A chain of centres read against the keep-out under one held tool
+    /// axis pose (tangential leads, #6762).
+    pub(super) fn kept_posed(&self, cs: &[Point3], pose: [f64; 3]) -> Result<(), GenError> {
+        let Some(&at) = cs.first() else { return Ok(()) };
+        self.keep_with(at, |k| k.link_posed(self.ax, self.kind, cs, pose))
     }
 }
 
@@ -78,5 +89,9 @@ mod tests {
         let why = plan(&lead, Some(&keep)).expect_err("a lean with a keep-out").to_string();
         assert!(why.contains("Rotary Guided: 'Do not touch' reads the links with the tool on the radial"), "{why}");
         assert!(why.contains("set the tool lead and lag to 0"), "the refusal says the remedy: {why}");
+        let e = Emitter::new(&ax, &b, &lead, 3.0, 20.0, 500.0, 200.0).named("Rotary Guided").keeping(Some(&keep));
+        let lr = super::super::LeadRead { radius: 1.5, hop: 16.0, model: (&[], &[]), tol: 0.01, column: None };
+        let l_why = e.plan_in(lr, &pass, 16.0).err().expect("a lean with a keep-out lead-in");
+        assert!(l_why.contains("set the tool lead and lag to 0"), "{l_why}");
     }
 }

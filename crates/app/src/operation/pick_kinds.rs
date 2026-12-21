@@ -289,8 +289,8 @@ impl OpParams {
     /// keeps its own refusal. `None` when every pick is taken.
     pub(super) fn pick_refusal(&self) -> Option<String> {
         let picks = self.path_picks();
-        if let Some(why) = picks.refusal() {
-            return Some(why);
+        if let Some(why) = picks.refusal().or_else(|| super::pick_tabs::refusal(self, &picks)) {
+            return Some(why); // #7882: the contour's tab positions too
         }
         if picks.is_empty() {
             return None;

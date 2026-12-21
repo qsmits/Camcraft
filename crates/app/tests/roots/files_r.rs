@@ -61,6 +61,8 @@ mod f0_rotary_flow_lap;
 mod f0_rotary_flow_sides;
 #[path = "../rotary_flow_stepdown.rs"]
 mod f0_rotary_flow_stepdown;
+#[path = "../rotary_guided_stepdown.rs"]
+mod f0_rotary_guided_stepdown;
 #[path = "../rotary_leave.rs"]
 mod f0_rotary_leave;
 #[path = "../rotary_leave_review.rs"]

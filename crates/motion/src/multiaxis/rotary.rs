@@ -448,7 +448,7 @@ pub(super) fn rotary_parallel_about(
     let mut out = posed(&f, &base, &ax, c, r)?;
     // #2970: the raster's and the rings' notes (samples refused, rest
     // reported not cut) reach the path - never only the ramp's.
-    out.notes.extend(base.notes.iter().cloned());
+    base.extend_notes_to(&mut out);
     for e in window.iter().flat_map(|w| &w.ends) {
         let at = f.to_world(Point3::new(e.station, 0.0, 0.0));
         out.notes.push(format!(

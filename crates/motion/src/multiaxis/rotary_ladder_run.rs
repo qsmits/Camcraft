@@ -7,8 +7,9 @@
 //! ([`run_levels`]'s `plan`); nothing here reads a kind's params but
 //! the shared Rotary Flow shape the emitter reads.
 //!
-//! Moved out of `rotary_flow_ladder` without a change of behaviour: the
-//! kind's name is a parameter, and Rotary Flow passes its own.
+//! Moved out of `rotary_flow_ladder`: the kind's name is a parameter,
+//! and Rotary Flow passes its own. The move itself changed no
+//! behaviour; `low_radius` below carries the chord-mid read of #7380.
 //!
 //! Provenance: radial stepdown roughing of 4-axis rotary work from
 //! general machining practice; our own composition over the kernel's
@@ -27,7 +28,9 @@ use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_unwrap;
 use super::rotary_keepout::Keepout;
-use super::rotary_ladder::{allowances, ladder_note, level_floors, AirSpec, Ladder};
+use super::rotary_ladder::{allowances, chord_to_axis, ladder_note, level_floors, AirSpec, Ladder};
+use super::rotary_ladder_field::StockRead;
+use super::rotary_ladder_trace::{matched, motions, Motion, Trace};
 use super::rotary_leave::leave_note;
 use super::tilt::AxisControl;
 
@@ -42,6 +45,9 @@ pub struct Levels {
     pub notes: Vec<String>,
     /// The ball-centre radius every level links and joins on.
     pub hop: f64,
+    /// How many band patterns the ladder planned (#7573): one per band
+    /// and planning frame, however many levels hold it.
+    pub plans: usize,
 }
 
 /// The setup's stock, refused by name when it is missing or empty: the
@@ -92,6 +98,13 @@ pub(super) struct Rungs<'a> {
     pub user: (f64, Option<f64>),
     /// What the stock must reach, in the refusal's words ("the band").
     pub reach: &'static str,
+    /// #7574: the stock read station by station with the whole tool
+    /// (`None`: the enclosing cylinder alone, as #7470 read it).
+    pub read: Option<&'a StockRead>,
+    /// #7574: a lead or a lag leans the kind's poses, and the kind writes
+    /// its cut chords to the trace: each level skips the moves a level
+    /// above cut, read move for move ([`super::rotary_ladder_trace`]).
+    pub leaned: bool,
 }
 
 /// The levels of one ladder: `plan` cuts one level, the kind's own
@@ -104,7 +117,7 @@ pub(super) fn run_levels(
 ) -> Result<Levels, GenError> {
     let (kind, stock_r, r, s, hop) = (g.kind, g.stock_r, g.r, g.s, g.hop);
     let skipped = Cell::new(0usize);
-    let spec = |floor: Option<f64>, above: Option<f64>| AirSpec { stock_r, r, floor, above, skipped: &skipped };
+    let spec = |floor: Option<f64>, above: Option<f64>| AirSpec { read: g.read, ..AirSpec::cylinder(stock_r, r, floor, above, &skipped) };
     let first = plan(spec(None, None))?.ok_or_else(|| {
         GenError::Invalid(format!(
             "{kind}: the stock never reaches {} - every pass at the {s:.3} mm stock to leave lies \
@@ -123,14 +136,18 @@ pub(super) fn run_levels(
         ));
     }
     let mut cut: Vec<(Option<f64>, Toolpath)> = Vec::with_capacity(n);
+    let mut swept = HashSet::new();
     for (k, &floor) in floors.iter().enumerate() {
-        skipped.set(0);
         let above = k.checked_sub(1).and_then(|j| floors[j]);
         let name = match floor {
             Some(f) => format!("level {} of {n} (outside {f:.3} mm)", k + 1),
             None => format!("level {n} of {n} (the part at {s:.3} mm)"),
         };
-        match plan(spec(floor, above))? {
+        let planned = if g.leaned { retraced(plan, spec(floor, above), &skipped, &mut swept)? } else {
+            skipped.set(0);
+            plan(spec(floor, above))?
+        };
+        match planned {
             None => notes.push(format!("{kind}: {name} meets no stock - dropped")),
             Some(mut path) => {
                 if floor.is_some() {
@@ -149,7 +166,33 @@ pub(super) fn run_levels(
         // passes are that level's own (a stepdown deeper than the part).
         notes.push(format!("{kind}: the last level is wholly the level above's - nothing left to cut"));
     }
-    Ok(Levels { cut, notes, hop })
+    // The caller that holds the pattern memo sets the plan count (#7573).
+    Ok(Levels { cut, notes, hop, plans: 0 })
+}
+
+/// One level under a lead or a lag (#7574): planned with its cut chords
+/// traced, then, where some of them are moves a level above emitted
+/// bit for bit, planned again with those skipped. What the level emits
+/// joins `swept`.
+fn retraced(
+    plan: &mut dyn FnMut(AirSpec<'_>) -> Result<Option<Toolpath>, GenError>,
+    spec: AirSpec<'_>,
+    skipped: &Cell<usize>,
+    swept: &mut HashSet<Motion>,
+) -> Result<Option<Toolpath>, GenError> {
+    let trace = Trace::default();
+    skipped.set(0);
+    let first = plan(AirSpec { trace: Some(&trace), ..spec })?;
+    let again = first.as_ref().map(|p| matched(&trace, p, swept)).filter(|m| !m.is_empty());
+    let path = match again {
+        None => first,
+        Some(m) => {
+            skipped.set(0);
+            plan(AirSpec { retraced: Some(&m), ..spec })?
+        }
+    };
+    swept.extend(path.iter().flat_map(|p| motions(p).into_iter().flatten()));
+    Ok(path)
 }
 
 /// The levels' programs and the ladder's notes: every level plans the
@@ -175,22 +218,23 @@ pub(super) fn said_once(lv: Levels) -> (Vec<Toolpath>, Vec<String>) {
     (cut, notes)
 }
 
-/// The lowest part radius under the last level: each cut move's ball
-/// centre (the tip lifted `r` along its pose) less `reach`, the ball
-/// plus the allowance - a lower bound of the radius it touches.
+/// The lowest part radius under the last level: the nearest approach
+/// to the axis of each cut move's ball-centre chord (each tip lifted
+/// `r` along its own pose, a pose held until the next one is stated),
+/// less `reach`, the ball plus the allowance. A move's ends alone miss
+/// the middle of a long chord: the flat-face law (#7344) crosses a flat
+/// in one chord whose middle stands far nearer the axis than its ends,
+/// and a ladder read from the ends plans too few levels (#7380).
 fn low_radius(ax: &Axis, path: &Toolpath, reach: f64, r: f64) -> f64 {
-    path.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| axis_dist(ax, along(m.to, m.axis.unwrap_or(UP), r)) - reach)
-        .fold(f64::INFINITY, f64::min)
-}
-
-fn axis_dist(ax: &Axis, q: Point3) -> f64 {
-    let d = q - ax.origin;
-    let v = d.dot(ax.dir);
-    let w = d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v);
-    w.dot(w).sqrt()
+    let (mut low, mut pose) = (f64::INFINITY, UP);
+    for m in &path.moves {
+        let from = along(m.from, pose, r);
+        pose = m.axis.unwrap_or(pose);
+        if m.kind != MoveKind::Rapid {
+            low = low.min(chord_to_axis(ax, from, along(m.to, pose, r)) - reach);
+        }
+    }
+    low
 }
 
 /// The levels in order, each joined to the next by the kernel's own
@@ -209,6 +253,7 @@ pub(super) fn join(
 ) -> Result<Toolpath, GenError> {
     let mut basis = rotary_flow_unwrap::basis(ax)?;
     basis.shift = p.lateral_shift;
+    let lost: Vec<String> = levels.iter().flat_map(|l| l.lost.iter().cloned()).collect();
     let mut out: Option<Toolpath> = None;
     for mut next in levels {
         let Some(path) = out.as_mut() else {
@@ -238,5 +283,6 @@ pub(super) fn join(
     }
     let mut path = out.ok_or_else(|| GenError::Empty(format!("{kind}: the stepdown cut no level")))?;
     path.notes = notes;
+    path.take_lost(lost); // #7072: the mark of each level, not only the first
     Ok(path)
 }

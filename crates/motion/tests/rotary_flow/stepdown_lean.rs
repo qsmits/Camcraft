@@ -127,11 +127,13 @@ fn a_leaned_level_holds_its_floor_and_takes_the_lean_in_the_air() {
     // (`stepdown::every_level_holds_one_stepdown_inside_the_one_above`).
     let want = [Some(9.5), Some(8.5), Some(7.5), Some(6.5), None];
     for (tag, c, about) in [("lead 10", lead(10.0), false), ("one rotary, lead 20", lead(20.0), true)] {
-        for rd in levels_hold(tag, &blank(), BLANK_R, &c, about, &want) {
-            // The blank is round and a lean never retraces: each of the
-            // band's 5 passes is whole, entered once.
-            assert_eq!(rd.plunges, 5, "{tag}");
-        }
+        let reads = levels_hold(tag, &blank(), BLANK_R, &c, about, &want);
+        // The blank is round: the top level's 5 passes are whole, each
+        // entered once. #7574: a deeper level skips the moves a level
+        // above cut (move for move), so its passes break into spans -
+        // each entered leaned, as `levels_hold` pins.
+        assert_eq!(reads[0].plunges, 5, "{tag}");
+        assert!(reads[1..].iter().all(|rd| rd.plunges > 5), "{tag}: {:?}", reads.iter().map(|r| r.plunges).collect::<Vec<_>>());
     }
 }
 

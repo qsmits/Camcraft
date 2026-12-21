@@ -68,7 +68,7 @@ impl From<FinishRefusal> for RecipeRefusal {
 
 /// The notes, fallbacks and gaps of the stages that ran so far.
 #[derive(Debug, Default)]
-pub(super) struct Carry {
+pub(crate) struct Carry {
     notes: Vec<Note>,
     fallbacks: Vec<Fallback>,
     gaps: Vec<Gap>,
@@ -78,7 +78,7 @@ pub(super) struct Carry {
 impl Carry {
     /// The output of one stage verdict; its notes, fallbacks and gaps are
     /// kept. A refused verdict refuses the recipe.
-    pub(super) fn take<T>(&mut self, stage: Stage, v: Verdict<T>) -> Result<T, RecipeRefusal> {
+    pub(crate) fn take<T>(&mut self, stage: Stage, v: Verdict<T>) -> Result<T, RecipeRefusal> {
         match v {
             Verdict::Done { out, fallbacks, notes } => {
                 self.fallbacks.extend(fallbacks);
@@ -95,10 +95,15 @@ impl Carry {
         }
     }
 
+    /// One note of the recipe itself.
+    pub(crate) fn note(&mut self, n: Note) {
+        self.notes.push(n);
+    }
+
     /// The verdict of the recipe: done with each note and fallback, or
     /// incomplete with each gap (named at the first stage that left one);
     /// the fallbacks of an incomplete plan become notes, so none is lost.
-    pub(super) fn close<T>(self, out: T) -> Result<Verdict<T>, RecipeRefusal> {
+    pub(crate) fn close<T>(self, out: T) -> Result<Verdict<T>, RecipeRefusal> {
         let Some(stage) = self.gap_stage else {
             return Ok(Verdict::Done { out, fallbacks: self.fallbacks, notes: self.notes });
         };

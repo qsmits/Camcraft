@@ -40,3 +40,15 @@ never counts as air.
 **Cost to change later.** One `if` in the Selection arm of
 `crates/app/src/operation/generate.rs`; the pins are in
 `crates/app/tests/operations/contour_picked_air_level.rs`.
+
+**Changed by #6555 (slice S2a).** The picked-ring arm uses the original
+band alongside a box read of the planned sweep. The band can prove a
+round ring clear even when a corner of the box still contains stock.
+For a plunge entry, both plans must prove the whole sweep, including
+straight or XY arc leads outside the band. Other entries can emit
+vertical arcs, which use the box proof. Control and wear compensation
+also use the box because the control shifts the programmed path. A linear lead can pass outside
+the cleared band and keep the Top level. Sketch contours and open
+boundaries use the box read too. An air pass that takes the lead-in is
+reported when the grid can prove the pass is clear and the tool
+descends from it without retracting. See `6555-s2-level-arms.md`.

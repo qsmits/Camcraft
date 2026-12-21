@@ -90,7 +90,7 @@ pub enum TapPair {
 /// Whether `params` with `tool` taps (a Tap-kind tool in a tapping cycle).
 fn taps(tool: &Tool, params: &OpParams) -> bool {
     tool.kind == ToolKind::Tap
-        && matches!(params, OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Auto, .. } if cross.is_empty())
+        && matches!(params, OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Auto, .. } if cross.is_empty())
 }
 
 /// The internal threads `params` with `tool` cuts. Empty for anything

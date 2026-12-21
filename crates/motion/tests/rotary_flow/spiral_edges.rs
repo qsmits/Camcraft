@@ -151,7 +151,12 @@ fn a_full_band_spiral_reaches_both_guides() {
 #[test]
 fn the_lap_link_and_open_bands_are_the_programs_before_the_rings() {
     // The Lap link on the same full band never reaches the spiral.
-    let lap = digest(&run(&[rim(0.0), rim(Z1)], RotaryLinkStyle::SpiralLap));
+    let lap = run(&[rim(0.0), rim(Z1)], RotaryLinkStyle::SpiralLap);
+    // Its program is the flat-face law's since #7344 (one chord a flat
+    // of the stadium), so the gouge reads stand beside the digest.
+    no_gouge(&lap, &wall(), 3.0);
+    no_swept_gouge(&lap, &wall(), 3.0);
+    let lap = digest(&lap);
     // An open band - half rings on a round wall - takes the pass family
     // under the Spiral link.
     let half = |z: f64| ring(180, 10.0, z)[..=90].to_vec();
@@ -160,5 +165,9 @@ fn the_lap_link_and_open_bands_are_the_programs_before_the_rings() {
     let open = digest(&open);
     // Read off the kernel without the rings (main 7a30cf27a; the Lap value
     // moved with #7278's pose-turn chord split, the open one did not).
-    assert_eq!((lap, open), (0xc5065c8dd012cced, 0xda6dab59cdc16899), "a program moved: {lap:#x} {open:#x}");
+    // The Lap value moved again with #7344's flat-face law, and with
+    // nothing else: with the law off (`Basis::flats` none) this tree
+    // still reads 0xc5065c8dd012cced, the value of main 83aab041c. The
+    // open band is a round wall - no flat, the same program.
+    assert_eq!((lap, open), (0xf02ca7f3fc906eb7, 0xda6dab59cdc16899), "a program moved: {lap:#x} {open:#x}");
 }

@@ -141,7 +141,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     assert_eq!(got.len(), BEFORE.len());
     for ((name, debug), (want_name, want)) in got.iter().zip(BEFORE) {
         assert_eq!(*name, want_name);
-        assert_eq!(stamp(debug), want, "the {name} cut changed under the default plan: {debug}");
+        assert_eq!(stamp(&debug.replacen(", lost: []", "", 1)), want, "the {name} cut changed under the default plan: {debug}");
     }
     // The fixtures reach the rules they name.
     let has = |name: &str, words: &str| got.iter().any(|(n, d)| *n == name && d.contains(words));
@@ -152,7 +152,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     // recorded on the same code.
     let laser = laser_cut(&beam(LeadPlan::default()));
     assert!(laser.contains("requested power 80.0 %"), "{laser}");
-    assert_eq!(stamp(&laser), 0x53e3_ac23_6137_25d2, "the laser cut changed under the default plan: {laser}");
+    assert_eq!(stamp(&laser.replacen(", lost: []", "", 1)), 0x53e3_ac23_6137_25d2, "the laser cut changed under the default plan: {laser}");
 }
 
 #[test]

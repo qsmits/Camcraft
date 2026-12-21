@@ -224,7 +224,7 @@ fn the_file_steps_only_when_the_group_is_on_and_reads_back_byte_for_byte() {
     assert!(matches!(op.params, OpParams::Drill { deep_peck: Some(d), .. } if d == g));
 
     // A reader without the key sees a version above its newest and refuses the file.
-    const { assert!(project::DEEP_PECK_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
+    const { assert!(project::DEEP_PECK_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
     let mut doc: serde_json::Value = serde_json::from_str(&on).expect("json");
     doc["version"] = (project::NEWEST_PROJECT_VERSION + 1).into();
     assert!(matches!(project::open(&camcraft_app::world::new_world(), &doc.to_string()), Err(project::ProjectError::UnsupportedVersion(_))));

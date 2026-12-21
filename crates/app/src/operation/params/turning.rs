@@ -220,6 +220,13 @@ impl OpParams {
                         h.write_u8(0xDA);
                         h.write_u8(infeed_plan.starts);
                     }
+                    // #5565: the taper moves every pass - bytes only for
+                    // a tapered thread, so every earlier plan's digest is
+                    // unchanged.
+                    if infeed_plan.taper != 0.0 {
+                        h.write_u8(0xDC);
+                        w(h, infeed_plan.taper);
+                    }
                     for v in [infeed_plan.flank_angle, infeed_plan.min_depth, infeed_plan.finish_allowance] {
                         w(h, v);
                     }

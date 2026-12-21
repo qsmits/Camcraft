@@ -199,6 +199,14 @@ A worked recipe for a bar whose twist changes hand:
    reverses there. Post with the Tormach PathPilot post: it is the post
    this kind's golden program and the catalog case pin.
 
+To rough the bar with the same passes before the finish, set a
+**Stepdown (radial)** on the Passes tab of a first Rotary Guided, with a
+**Stock to leave** for the finish. It cuts the passes in levels, each held
+one stepdown inside the level above, from the stock's outer radius down,
+and skips the air. It needs the setup's stock and a centre-cutting ball.
+Then finish with a second Rotary Guided without a stepdown. See
+[Stepdown on Rotary Guided](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-guided).
+
 An end loop or another guide that turns back along the axis, two guides
 that disagree at one station, a flat tool and a stated lead or lag are
 refused by name. The settings and the full list are in the

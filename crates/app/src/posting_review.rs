@@ -27,10 +27,41 @@ pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Op
     ))
 }
 
+/// #7774, **Path kernel on main**: a V2 path is shown and simulated, and
+/// never posted until the switch PR of its kind. The post gate
+/// ([`review_problems`]) and the post's record stream
+/// (`posting::op_streams_through`) read this; the walk that the simulation
+/// and the playback share (`posting::gated_ops`) does not (#7785).
+pub(crate) fn experimental_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    is_experimental(world, entity).then(|| {
+        format!(
+            "{key}: the path is experimental (DEBUGGING V2 PATHS) and cannot be posted - turn DEBUGGING V2 PATHS off and generate again"
+        )
+    })
+}
+
+/// True when the path on record was planned by the V2 path planner.
+pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
+    model::with_toolpath(world, entity, |tp| {
+        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::planner_choice::V2_EXPERIMENTAL))
+    })
+    .unwrap_or(false)
+}
+
 /// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
 pub(super) fn review_problems(world: &World) -> Vec<String> {
     crate::active_program::active(world)
         .into_iter()
-        .filter_map(|(name, e)| review_problem_of(world, &name, &e))
+        .filter_map(|(name, e)| review_problem_of(world, &name, &e).or_else(|| experimental_problem(world, &name, &e)))
         .collect()
+}
+
+/// `ops`, or the hold line of the first one whose path is experimental
+/// (#7785): a V2 path walks the program for the simulation and the
+/// playback, and its records are never written.
+pub(super) fn unheld(world: &World, ops: Vec<(String, Entity)>) -> Result<Vec<(String, Entity)>, String> {
+    match ops.iter().find_map(|(name, e)| experimental_problem(world, name, e)) {
+        Some(why) => Err(why),
+        None => Ok(ops),
+    }
 }

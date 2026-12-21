@@ -303,6 +303,21 @@ world around; domed ground is 5-Axis Contour or Parallel work"; "the
 work's axis lies flat on the table - a laid bar is finished with passes
 along it: Rotary Parallel".
 
+**A part that is not a shape of revolution.** On a stated rotary line (the
+operation's own axis or the machine's), Rotary Contour finishes an oval,
+lobed or flatted part with rings. At each axial station the ball runs once
+round the part, dropped onto it along the radial, and the swept-ball check
+proves every move. A ring stops where the radial ball cannot finish: a face
+at the ball's equator, ground thinner than the ball, or the stated shank or
+holder within 0.5 mm of the part. A note names each kind of stop with its
+axial stations and the stock left there. The verify does not report a
+missing pass, so finish that stock with another operation. On such a part,
+lead, lag, a radial band, picked faces and Do not touch items are refused by
+name. Every closed ring turns A one whole turn the same way, so A winds on,
+ring after ring, and the next operation unwinds it. This costs cycle time: at
+an A rate of 360 degrees a minute, each ring takes at least one minute. The
+program's note states the turns.
+
 ## Rotary Parallel
 
 <!-- catalog:examples:start -->
@@ -357,7 +372,39 @@ before Rotary Contour or Rotary Parallel.
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Tolerance | 0.05 (the verify budget) |
-| Lead in / Lead out | Entry | Plunge, down the radial |
+| Lead in / Lead out | Entry | Plunge, down the radial (also Ramp, Helix, Arc) |
+| Lead in / Lead out | Level end | Straight lift (also Arc) |
+
+**Entry and level end.** With **Entry** set to **Plunge**, each level starts
+with a dive down the radial into the stock. **Ramp** and **Helix** go down
+into each level along the cut or around a bore. The ramp angle and the
+helix angle are true angles at the tool tip, at the radius of each level,
+not on the unwrapped sheet, so no part of an entry is steeper than the
+angle you set (the ball centre, farther out, is shallower). A helix set
+by its pitch keeps that drop per turn. A Ramp with no angle of its own
+zig-zags at the level-to-level ramp angle. With **Entry** set to
+**Plunge**, nothing is mapped: a Keep down level link that ramps along a
+ring keeps its level-to-level ramp angle as measured on the unwrapped
+sheet.
+With **Level end** set to **Arc**, each level ends with a quarter arc that
+rises along its last cut, instead of a straight lift. Its radius is the arc
+radius, or the tool diameter when no arc radius is set.
+
+Each entry and each lead-out must fit in the area that the level has
+cleared, below the clearance radius, and clear of the part in the posed
+program. Where one does not fit, that level keeps the plunge or the
+straight lift. The status line names the level by its radius and gives
+the reason, for example "level R 12.000: lead-out: the arc's lead room is
+blocked - a straight lift instead". If an entry or lead-out comes too
+close to the part in the posed program (the ball, or the tool above it
+along its pose, leaning with any lead or lag: its flutes, its shank and
+its holder at their own diameters, or the tool's drawn neck and modelled
+holder body where it has them), every level uses the plunge and the
+straight lift, and the status line says why. That program is checked the
+same way; if it fails too, the operation is refused with both reasons. **Level end: Arc** is
+available on Rotary Offset only. Over MCP it is the operation parameter
+`links.approach.level_exit_arc` (`true` for the arc). The project file
+writes this key only when the arc is on.
 
 With **Strategy** set to **Zigzag**, each level finishes its walls with a closing
 ring. This removes the cusps between row ends on flats and other walls
@@ -528,15 +575,31 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
   same law as Stock to leave. Verify removes the stock move by move, so the
   shank and holder of each level are checked against the stock that the
   levels before it left.
-- **Air is skipped.** A move whose whole ball stays outside the stock is
-  not fed. With no lead and no lag, a move that the level above already
-  cut is not fed again either. The pass is cut in spans that do cut.
-  Between two spans the tool retracts to the link cylinder, indexes and
-  plunges, as between two passes. A level that cuts nothing is dropped.
-  - This version reads the stock as the cylinder around the setup's stock.
-    It does not read the stock that earlier operations removed.
-  - With a lead or a lag, only the stock cylinder decides: the deeper
-    levels feed again, in air, where an earlier level already finished.
+- **Air is skipped.** A move whose whole tool stays outside the stock is
+  not fed. A move that a level above already cut is not fed again either.
+  The pass is cut in spans that do cut. Between two spans the tool
+  retracts to the link cylinder, indexes and plunges, as between two
+  passes. A level that cuts nothing is dropped.
+  - The stock is read around the axis, position by position: a stepped
+    bar, or a bar that an earlier rough left a slot or a flat in, is read
+    as itself, not as the cylinder around it. Each facet of the stock mesh
+    counts at its outermost corner, because a round bar's mesh is a chord
+    polygon and the real bar stands at the corners. So the flats of a box
+    or hex blank count at their corners across their own width.
+  - The test reads the whole tool along the move: the ball, the flutes,
+    the shank and the holder (as the tool library states them; nothing
+    above the holder). With a lead or a lag, the tool leans off the
+    radial, and a move over a low step can still put the flutes or the
+    shank into a high step beside it. Such a move is cut.
+  - With no lead and no lag, a move is the level above's own when both its
+    ball centres stand outside that level's cylinder. With a lead or a
+    lag, the pose depends on the travel, so a move counts as the level
+    above's own only when a level above made the very same move: the same
+    tips and the same tool poses.
+  - The stock mesh must be closed. If it is not, the stepdown reads the
+    cylinder around it, and the Notes say so.
+  - The stepdown reads the setup's stock as you defined it. It does not
+    yet read what the earlier operations of the same setup removed.
 - The link and clearance cylinders are raised, where needed, so that the
   ball clears the stock. The Notes say when they are.
 - **Max passes** caps the number of levels. A stock that needs more levels
@@ -668,15 +731,86 @@ the same way.
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
 | Passes | Stock to leave | 0: the ball rides the part (as on [Rotary Flow](#stock-to-leave-on-the-rotary-ball-kinds)) |
+| Passes | Stepdown (radial) | One pass: the whole depth in one level (see [Stepdown on Rotary Guided](#stepdown-on-rotary-guided)) |
+| Passes | Max passes | No cap; shown once a stepdown is set |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
+| Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 The tool stands on the radial from the axis. Lead and lag are not
 available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
 to 0.
+
+**Tangential lead.** With the lead on, the tool no longer plunges
+straight down onto the start of each pass, or lifts straight off its end,
+where those marks would stay on the finished surface. It enters along a
+half circle of the stated radius that meets the pass moving along it, and
+leaves along the mirrored half circle. The circle lies in the plane of the
+pass and the radial from the axis, so it rises off the part like the
+plunge does, and the tool holds its pose through it: the rotary does not
+turn during a lead. A lead is used wherever the tool lifts: onto the first
+pass, between passes, where an air gap splits a pass, and off the last
+pass.
+Each lead is checked before it is written: it must stay under the retract
+radius (or the clearance radius), and neither the ball nor the tool above
+it - the shank at its own diameter, and the holder where it reaches - may
+touch the part. The leads are checked against the model, not the stock: a
+lead into a gap that is still stock feeds through it, as the plunge would. A lead that fails is left out: that pass keeps its
+plunge or lift, and the notes name the pass and the reason. The last note
+counts the leads written. A radius that is not above 0 is refused by name.
+
+### Stepdown on Rotary Guided
+
+**Stepdown (radial)** on the Passes tab (mm, empty by default) roughs the
+part in levels with the same guided passes that finish it. The levels
+follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
+
+- The first level holds the passes outside a cylinder one stepdown inside
+  the outer radius of the setup's stock; each level after it holds them
+  one stepdown further in. The last level is the finishing pass itself, at
+  the operation's own **Stock to leave** (or on the part when that is 0).
+  So no level cuts more than one stepdown below the level above it,
+  measured radially.
+- **Air is skipped.** A stretch of a pass outside the stock, or that the
+  level above already cut, is not fed. Each pass is cut in the spans that
+  cut stock. Between two spans the tool retracts along the radial to the
+  link cylinder, indexes and plunges along the next radial, as between
+  two passes. A level that cuts nothing is dropped, and the notes say so.
+  This version reads the stock as the cylinder around the setup's stock,
+  not the stock that earlier operations removed.
+- Each level is checked against the part grown by the stock to leave, and
+  the whole program again with the real ball against the part. Verify
+  removes the stock move by move, so the shank and holder of each level
+  are checked against the stock that the levels before it left.
+- **Do not touch** works on every level as it does on the finishing pass:
+  each level stops short of a protected item and goes on after it, and
+  every link and every join between levels is checked against the items.
+  A level that the protected items leave with nothing to cut is dropped,
+  and the notes say so.
+- The link and clearance cylinders are raised, where needed, so that the
+  ball clears the stock. The Notes say when they are.
+- **Max passes** caps the number of levels. A stock that needs more levels
+  is refused, never cut in fewer. It can only be set with a stepdown:
+  turning the stepdown back to one pass clears it.
+- The Notes give the stepdown, the levels and their cylinders, and any
+  dropped level.
+- Empty gives the same program as before, and the project file does not
+  write the keys. Through MCP, set `stepdown` and `max_passes` in the
+  `params` of `add_operation` or `edit_operation`.
+- A stepdown needs the setup's stock and a centre-cutting ball: each span
+  is entered by a plunge along the radius, into the stock that the level
+  above left. A **Lateral shift** works with a stepdown; lead and lag stay
+  refused on this kind, with or without one.
+- A stepdown with the **Tangential lead** on is refused by name. A lead is
+  checked against the part, not against the stock that the levels above
+  left, and its arc runs past the span start: past the part's end, that is
+  stock that no level has cut. Turn the lead off for the roughing levels;
+  the finishing pass without a stepdown can keep it. A stepdown that is not above
+  0, a Max passes below 1, or a Max passes with no stepdown is refused when
+  you apply it or open the file.
 
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
 them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
@@ -690,7 +824,14 @@ end loop or rim"; "Rotary Guided: guide chains N and M
 disagree at axial station ... - pick guides that follow one flute, or
 guides at different stations"; "Rotary Guided: the ball would cross the
 rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
-a lateral shift needs a stated rotation axis ...". On a machine with a
+a lateral shift needs a stated rotation axis ..."; "Rotary Guided: a
+stepdown needs the setup's stock ..."; "Rotary Guided: a stepdown enters
+each span with a plunge along the radius ... this ball is not centre
+cutting ..."; "Rotary Guided: a stepdown proves each level against the stock the
+levels above left only along the plunge's radial ... turn the tangential
+lead off, or leave the stepdown empty"; "Rotary Guided: ... needs N levels, but max passes is M -
+raise max passes or the stepdown"; "max_passes caps the stepdown's levels
+- set stepdown, or clear max_passes". On a machine with a
 limited rotary travel, a pass that turns past the travel is refused, and
 the post is blocked by name.
 

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use super::component_library_tools::{full_library, library_prop};
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{Tool, req_str};
-use crate::commands::{ImportHolders, export_holders as holder_text};
+use crate::commands::ImportHolders;
 use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[
@@ -44,9 +44,8 @@ fn s_import() -> Value {
 
 fn export_holders(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let path = req_str(a, "path")?.trim();
-    let text = holder_text(&env.world)?;
-    std::fs::write(path, text).map_err(|e| format!("holders not exported to {path}: {e}"))?;
-    let n = crate::commands::holder_file::user_holders(&env.world).len();
+    let n = crate::export_files::export_holders_to(&env.world, std::path::Path::new(path))
+        .map_err(|e| format!("holders not exported: {e}"))?;
     Ok(json!({ "path": path, "holders": n }))
 }
 

@@ -1486,20 +1486,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoice::Auto => CycleChoiceDto::Auto,
-                    CycleChoice::Spot => CycleChoiceDto::Spot,
-                    CycleChoice::Drill => CycleChoiceDto::Drill,
-                    CycleChoice::Peck => CycleChoiceDto::Peck,
-                    CycleChoice::Deep => CycleChoiceDto::Deep,
-                    CycleChoice::Tap => CycleChoiceDto::Tap,
-                    CycleChoice::FloatingTap => CycleChoiceDto::FloatingTap,
-                    CycleChoice::Bore => CycleChoiceDto::Bore,
-                    CycleChoice::BackBore => CycleChoiceDto::BackBore,
-                    CycleChoice::Ream => CycleChoiceDto::Ream,
-                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore { shift_x: f64::from(*shift_x_um) / 1000.0, shift_y: f64::from(*shift_y_um) / 1000.0 },
-                    CycleChoice::SpotTo { mouth_um } => CycleChoiceDto::SpotTo { mouth: f64::from(*mouth_um) / 1000.0 },
-                },
+                cycle: CycleChoiceDto::from_cycle(cycle),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,
@@ -2995,29 +2982,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoiceDto::Auto => CycleChoice::Auto,
-                    CycleChoiceDto::Spot => CycleChoice::Spot,
-                    CycleChoiceDto::Drill => CycleChoice::Drill,
-                    CycleChoiceDto::Peck => CycleChoice::Peck,
-                    CycleChoiceDto::Deep => CycleChoice::Deep,
-                    CycleChoiceDto::Tap => CycleChoice::Tap,
-                    CycleChoiceDto::FloatingTap => CycleChoice::FloatingTap,
-                    CycleChoiceDto::Bore => CycleChoice::Bore,
-                    CycleChoiceDto::BackBore => CycleChoice::BackBore,
-                    CycleChoiceDto::Ream => CycleChoice::Ream,
-                    // #1445: whole micrometres, as the command stored them.
-                    // A number that is not a usable shift (a hand-edited
-                    // file) keeps its nearest value and is refused by name
-                    // at the command and at generation; a float cast
-                    // saturates and reads NaN as 0, which is refused too.
-                    CycleChoiceDto::FineBore { shift_x, shift_y } => CycleChoice::FineBore {
-                        shift_x_um: (shift_x * 1000.0).round() as i32,
-                        shift_y_um: (shift_y * 1000.0).round() as i32,
-                    },
-                    // #897: whole micrometres; no usable mouth reads as 0 and is refused at generation.
-                    CycleChoiceDto::SpotTo { mouth } => CycleChoice::SpotTo { mouth_um: (mouth * 1000.0).round() as u32 },
-                },
+                cycle: cycle.to_cycle(),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,

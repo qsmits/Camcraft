@@ -49,6 +49,10 @@ pub(super) struct Staged {
 /// carried it to world) keeps it, so the UI can show where.
 fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     let msg = format!("{name}: {e}");
+    // #6442: a refusal that names its field keeps it.
+    if let Some(field) = e.field() {
+        return CommandError::MachiningField { msg, field };
+    }
     // #261 part 3: the moves built before the refusal ride it, display-only.
     if let Some(ghost) = e.ghost() {
         return CommandError::MachiningGhost { msg, at: e.location(), ghost: ghost.clone() };
@@ -56,6 +60,17 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     match e.location() {
         Some(at) => CommandError::MachiningAt { msg, at },
         None => CommandError::Machining(msg),
+    }
+}
+
+impl CommandError {
+    /// The label of the page field that a refused generation names (#6442), if any.
+    #[must_use]
+    pub fn field(&self) -> Option<&'static str> {
+        match self {
+            CommandError::MachiningField { field, .. } => Some(field),
+            _ => None,
+        }
     }
 }
 
@@ -284,6 +299,23 @@ impl Command for GenerateOperation {
                     .remove(Toolpath::entity_id(world));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+    use crate::machining2d::GenError;
+
+    /// #6442: a refusal that names its field keeps it in the command's
+    /// error, and still reads as every other generation refusal.
+    #[test]
+    fn a_field_refusal_keeps_its_field_in_the_command_error() {
+        let e = machining("Chamfer1", &GenError::invalid_field("the side is undecided", "Side"));
+        assert_eq!(e.field(), Some("Side"));
+        assert_eq!(e.to_string(), "could not generate the toolpath: Chamfer1: invalid machining parameters: the side is undecided");
+        let plain = machining("Chamfer1", &GenError::Invalid("x".into()));
+        assert_eq!(plain.field(), None);
     }
 }
 

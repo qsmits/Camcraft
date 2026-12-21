@@ -150,14 +150,9 @@ fn get_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
 
 fn export_fixture_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
-    let prof = fixture::def_of(&env.world, &e)
-        .ok_or_else(|| format!("'{name}' is not a fixture"))?
-        .profile
-        .ok_or_else(|| format!("fixture '{name}' has no editable profile to export"))?;
-    let dxf = prof.to_dxf()?;
+    let (prof, dxf) = crate::export_files::fixture_dxf(&env.world, name)?;
     if let Some(p) = opt_str(a, "path")? {
-        std::fs::write(p, dxf.as_bytes()).map_err(|err| format!("cannot write '{p}': {err}"))?;
+        crate::export_files::write_to(Path::new(p), &dxf)?;
     }
     Ok(json!({ "fixture": name, "kind": prof.kind_label(), "dxf": dxf }))
 }

@@ -53,6 +53,8 @@ declaredOptions = {
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   // #4292: off by default - some senders set the work zero with G92, and G92.1 removes it.
   clearG92: { type: "boolean", title: "Clear G92 offsets (G92.1)", group: "Behavior", description: "Write G92.1 in the header to clear a G92 offset left on the control. Keep it off when the sender sets the work zero with G92", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -436,6 +438,7 @@ function onOpen() {
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80", optBool("clearG92", false) ? "G92.1" : ""]);  // #4292
   if (indexMachine) block(["G61"]); // finish the retract, index and XY traverse at their endpoints
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -982,5 +985,6 @@ function onClose() {
   retract();
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block(["M30"]);
 }

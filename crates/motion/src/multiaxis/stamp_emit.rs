@@ -146,7 +146,7 @@ pub(super) fn emit(
     // (each a fallback the status line must say) stay its notes, first
     // and in order - a stamp never makes a fallback silent.
     let own = std::mem::take(&mut stamped.notes);
-    stamped.notes = path.notes.iter().cloned().chain(own).collect();
+    path.copy_notes_to(&mut stamped).extend(own);
     Ok(stamped)
 }
 

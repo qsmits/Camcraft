@@ -24,3 +24,4 @@ mod turning_thread_guards;
 mod turning_thread_helical;
 mod turning_thread_infeed;
 mod turning_thread_starts;
+mod turning_thread_taper;

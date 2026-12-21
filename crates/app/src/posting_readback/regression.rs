@@ -314,7 +314,7 @@ fn read_back_refuses_a_mismatched_operation_count() {
         line_pos: Vec::new(),
         blocks: Vec::new(),
         not_judged: None,
-        warnings: Vec::new(),
+        warnings: Vec::new(), warning_kinds: Vec::new(),
     };
     let result = readback_of(&world, &posted);
     assert_eq!(result.verdict, Verdict::NotChecked, "{result:?}");

@@ -37,8 +37,8 @@ mod axis_chain;
 #[path = "machine/axis_rows.rs"]
 mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
-#[path = "machine/hobby_routers.rs"]
-mod hobby_routers;
+// #3124: the coolant a machine file states for new operations.
+#[path = "machine/hobby_routers.rs"] mod hobby_routers; #[path = "machine/default_coolant.rs"] mod default_coolant;
 // The SainSmart Genmitsu 3030-PROVer Ultra on the Grbl 1.1 post.
 #[path = "machine/genmitsu_3030_ultra.rs"]
 mod genmitsu_3030_ultra;

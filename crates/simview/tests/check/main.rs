@@ -3,6 +3,7 @@
 //! Provenance: our own test layout (AGENTS.md "New tests join a directory
 //! suite"); each module keeps its own provenance and Gate map.
 
+mod bundle_cmd;
 mod catalog;
 mod cl_cmd;
 mod exits;

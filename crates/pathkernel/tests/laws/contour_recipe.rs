@@ -1,0 +1,241 @@
+//! #4895 step a9, the Contour laws: the recipe of 2D Contour
+//! (`docs/design/path-kernel-k0-rev3.md` 1.2, 4.5 "2D Contour uses this stage alone (one lap for
+//! each level)" and 7.2 row a9, `docs/decisions/4895-a9-contour-recipe.md`). The design names no
+//! Contour control; the laws are the finish laws of 4.5 and the fit laws of 4.6 on the recipe:
+//! one lap for each wall loop (the outer wall CCW, an island CW, 720 of 720 samples, the leads
+//! tangent, the lead out R5 with the lift), each round run as arcs within 0.005 and no line move on
+//! a round wall, no clearing stage in the plan, and a refusal of a stage carried by name (also a
+//! lap that cannot be judged). The recipe runs only on the new planner.
+//!
+//! The setup: tool D8 (R 4), the stock left 0.2, the passes that cleared it are the loops of the
+//! clearing region (leave 0.2), as in `finish_lap::loop_clearing`.
+
+use super::arc_fit::{check, flat};
+use super::boundary_field::{TOL, circle, control2, p, poly};
+use super::common::{square_region, tool};
+use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, center, check_laps, lap_region, loops_of, spiral_clearing, t_pocket};
+use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, FINISH_NO_LEAD, FINISH_UNCLEARED, LEAD_OUT_SWEEP, LeadIn, LeadKind};
+use camcraft_pathkernel::fit::FIT_NOT_REACHED;
+use camcraft_pathkernel::recipe_contour::{
+    ContourCleared, ContourLeads, ContourPlan, ContourRecipe, ContourRefusal, RECIPE_CONTOUR_OLD, RECIPE_CONTOUR_OUTSIDE, contour_recipe,
+};
+use camcraft_pathkernel::{
+    Bounds, KernelRegion, MaterialSide, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane, engine_from_switch, region,
+};
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+/// The walls of one level and the passes that cleared the stock to the leave before the lap.
+struct Setup {
+    outer: Vec<Point2>,
+    holes: Vec<Vec<Point2>>,
+    sel: Selection,
+    bounds: Bounds,
+    clearing: Clearing,
+    leave: f64,
+}
+
+fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> Setup {
+    setup_at(outer, holes, LEAVE)
+}
+
+/// As [`setup`], the stock left `leave`: the passes cut the loops of the region at that leave.
+fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
+    let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
+    let sel = Selection::face(outer.clone(), holes.clone()).unwrap();
+    let plane = WorkPlane::setup_xy(-4.0).unwrap();
+    let rough: KernelRegion = region(&sel, MaterialSide::Inside, &bounds, plane, tool(4.0, false), leave).unwrap();
+    let clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+    Setup { outer, holes, sel, bounds, clearing, leave }
+}
+
+fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
+    ContourLeads { lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(), out_radius: OUT_R, lift: LIFT, overlap }
+}
+
+fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> ContourRecipe<'a> {
+    ContourRecipe {
+        engine: PlannerEngine::New,
+        selection: &s.sel,
+        bounds: &s.bounds,
+        plane: WorkPlane::setup_xy(-4.0).unwrap(),
+        tool: tool(4.0, false),
+        side: MaterialSide::Inside,
+        leave: s.leave,
+        tol: TOL,
+        cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
+        leads: l,
+    }
+}
+
+fn refused(rc: &ContourRecipe<'_>) -> ContourRefusal {
+    let Err(e) = contour_recipe(rc) else { panic!("the recipe refuses") };
+    let t = e.text();
+    assert!(!t.contains("inf") && !t.contains("NaN"), "only finite numbers: {t}");
+    e
+}
+
+fn done(rc: &ContourRecipe<'_>) -> ContourPlan {
+    match contour_recipe(rc) {
+        Ok(Verdict::Done { out, fallbacks, notes }) => {
+            assert!(fallbacks.is_empty() && notes.is_empty(), "no fallback, no note: {fallbacks:?} {notes:?}");
+            out
+        }
+        Ok(Verdict::Incomplete { gaps, .. }) => panic!("incomplete: {gaps:?}"),
+        Ok(Verdict::Refused(r)) => panic!("refused verdict: {r}"),
+        Err(e) => panic!("refused: {}", e.text()),
+    }
+}
+
+/// Each law of one plan: the finish laws on the laps (leave 0), the fit laws on each run.
+fn check_plan(plan: &ContourPlan, s: &Setup, overlap: f64) {
+    let lap = lap_region(s.outer.clone(), s.holes.clone());
+    check_laps(&lap, &s.clearing, &plan.finish, overlap, LIFT);
+    assert_eq!(plan.arcs.len(), plan.finish.laps.len(), "one fit for each lap");
+    for (l, a) in plan.finish.laps.iter().zip(&plan.arcs) {
+        check(&flat(l.lead_in()), &a.lead_in);
+        check(&flat(l.lap()), &a.lap);
+        check(l.lead_out(), &a.lead_out);
+        // Round walls: arcs only, the same turning way as the lap, the lap closes (a full turn).
+        let ccw = !l.island();
+        assert!(a.lap.iter().all(|x| x.ccw() == ccw), "the lap turns one way");
+        assert!(a.lap.iter().map(|x| x.sweep().abs()).sum::<f64>() >= TAU - 1e-6, "the arcs go round the wall");
+        let o = a.lead_out[0];
+        assert!(a.lead_out.len() == 1 && o.ccw() && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
+    }
+}
+
+const OUTER_R: f64 = 25.0;
+const SQUARE: [(f64, f64); 4] = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
+const ISLAND: (f64, f64, f64) = (0.0, 5.0, 10.0);
+
+#[test]
+fn contour_recipe_a_round_wall_gets_one_ccw_lap_as_arcs_for_each_probe() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    for kind in [LeadKind::Arc, LeadKind::S] {
+        for sweep in SWEEPS {
+            for overlap in OVERLAPS {
+                let plan = done(&recipe(&s, &s.clearing, leads(kind, sweep, overlap)));
+                assert_eq!(plan.finish.laps.len(), 1);
+                check_plan(&plan, &s, overlap);
+                let r = plan.finish.reading;
+                assert!((r.kept - LEAVE).abs() <= 0.001 && r.rest <= LEAVE + 0.005, "{r:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn contour_recipe_an_island_gets_its_own_cw_lap_after_the_outer_lap() {
+    let (x, y, r) = ISLAND;
+    let s = setup(circle(p(0.0, 0.0), 50.0), vec![circle(p(x, y), r)]);
+    for sweep in SWEEPS {
+        let plan = done(&recipe(&s, &s.clearing, leads(LeadKind::Arc, sweep, 0.0)));
+        let islands: Vec<bool> = plan.finish.laps.iter().map(|l| l.island()).collect();
+        assert_eq!(islands, [false, true], "the outer lap first, then the island");
+        check_plan(&plan, &s, 0.0);
+    }
+}
+
+#[test]
+fn contour_recipe_has_no_clearing_stage_in_its_plan() {
+    // The plan holds the finish and its arcs, and no spiral, entry or load reading: the recipe only
+    // reads the passes that cleared the stock. Its finish reads those passes, not its own.
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let plan = done(&recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    let plunge = plan.finish.laps[0].plunge().expect("the lead in starts in the swept region: a plunge point");
+    assert!(s.clearing.swept.contains(plunge), "the plunge point is in cleared material");
+    let moved = Clearing { cuts: s.clearing.cuts.clone(), swept: s.clearing.swept.clone(), places: vec![] };
+    assert_eq!(done(&recipe(&s, &moved, leads(LeadKind::Arc, SWEEPS[1], 0.0))), plan, "pure in its inputs");
+}
+
+#[test]
+fn contour_recipe_a_lap_that_cannot_be_judged_is_refused_by_name() {
+    // No pass cleared the stock: the finish has no cut to read the rest against.
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let bare = Clearing { cuts: vec![], swept: Region::empty(), places: vec![] };
+    let e = refused(&recipe(&s, &bare, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_UNCLEARED), "{}", e.text());
+    // A pass that left more than the leave on the wall: refused with the reading.
+    let far = setup(circle(p(0.0, 0.0), OUTER_R - 1.0), vec![]);
+    let e = refused(&recipe(&s, &far.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_UNCLEARED), "{}", e.text());
+    assert!(e.text().contains("reading"), "{}", e.text());
+}
+
+#[test]
+fn contour_recipe_a_lead_that_fits_nowhere_is_refused_by_name() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let mut l = leads(LeadKind::Arc, SWEEPS[1], 0.0);
+    l.lead_in = LeadIn::new(LeadKind::Arc, 1000.0, SWEEPS[1]).unwrap();
+    let e = refused(&recipe(&s, &s.clearing, l));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_NO_LEAD), "{}", e.text());
+}
+
+#[test]
+fn contour_recipe_carries_the_fit_refusal_of_a_straight_wall_by_name() {
+    // The T has straight walls: the fit refuses its lap by name (the open question of
+    // `docs/decisions/4895-a7-fit-round-runs.md`), and the recipe names the run.
+    let s = Setup { clearing: spiral_clearing(&control2(), p(0.0, 28.0), 2.0, FRAC_PI_2), ..setup(t_pocket(), vec![]) };
+    let e = refused(&recipe(&s, &s.clearing, leads(LeadKind::S, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
+    assert!(e.text().starts_with("the fit of the lap of contour lap 1: "), "{}", e.text());
+    // A pass on the wall itself (the stock left 0) is not refused at the finish since the a6 blocker fix
+    // (the clearing IS the finished contour); the straight wall is refused by the fit, by name
+    // (`docs/decisions/4895-a9-contour-recipe.md`, question 1).
+    let sq = setup_at(poly(&SQUARE), vec![], 0.0);
+    let e = refused(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
+    // The same square left 0.2 by loops of the clearing region: its lap corners are 0.2 * sqrt 2 from
+    // the clearing corners, above the leave bound; with no convex corner place the finish refuses.
+    let sq = setup(poly(&SQUARE), vec![]);
+    let e = refused(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_UNCLEARED), "{}", e.text());
+    assert!(e.text().contains("reading 0.28"), "{}", e.text());
+}
+
+#[test]
+fn contour_recipe_runs_only_on_the_new_planner_and_the_old_planner_is_the_default() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let (unset, _) = engine_from_switch(None);
+    assert_eq!(unset, PlannerEngine::Old, "the switch is off by default");
+    for engine in [unset, PlannerEngine::default(), PlannerEngine::Old] {
+        let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+        rc.engine = engine;
+        let e = refused(&rc);
+        assert_eq!((e.stage(), e.reason()), (Stage::Recipe, RECIPE_CONTOUR_OLD));
+    }
+}
+
+#[test]
+fn contour_recipe_an_outside_contour_is_refused_by_name() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+    rc.side = MaterialSide::Outside;
+    let e = refused(&rc);
+    assert_eq!((e.stage(), e.reason()), (Stage::Recipe, RECIPE_CONTOUR_OUTSIDE), "{}", e.text());
+}
+
+type Edit = fn(&mut ContourRecipe<'_>);
+
+#[test]
+fn contour_recipe_huge_or_not_finite_input_is_refused_by_name() {
+    let s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+    let cases: [(&str, Edit); 5] = [
+        ("leave NaN", |r| r.leave = f64::NAN),
+        ("tol 0", |r| r.tol = 0.0),
+        ("lift inf", |r| r.leads.lift = f64::INFINITY),
+        ("out radius 1e13", |r| r.leads.out_radius = 1e13),
+        ("overlap 1e13", |r| r.leads.overlap = 1e13),
+    ];
+    for (what, edit) in cases {
+        let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+        edit(&mut rc);
+        let e = refused(&rc);
+        assert_eq!((e.stage(), e.reason()), (Stage::Recipe, BAD_FINISH_INPUT), "{what}: {}", e.text());
+    }
+    // A clearing cut that is not finite is refused by the finish, never read.
+    let mut bad = Clearing { cuts: s.clearing.cuts.clone(), swept: s.clearing.swept.clone(), places: vec![] };
+    bad.cuts[0][3] = p(f64::NAN, 0.0);
+    let e = refused(&recipe(&s, &bad, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!(e.stage(), Stage::Finish, "{}", e.text());
+}

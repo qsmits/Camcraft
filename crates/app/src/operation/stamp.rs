@@ -20,20 +20,20 @@ use super::*;
 /// 2 (#2443): Auto chose a drill cycle from the depth below the R plane,
 /// not the depth in material, so a shallow hole under a tall R plane got
 /// a peck cycle; a cache with the old cycle reads Stale.
-/// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
-/// a radial through hole stopped without the drill point; a cache with the
-/// old pecks or the old depth reads Stale.
-/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
-/// entry point at the turned place; a cache with the old plunge reads Stale.
-/// 5 (#5640): a pocket-family include that adds no area refuses by name
-/// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
-/// the 4 law (#5781 only) reads Stale and the post refuses it.
-/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused
-/// by name; a cache with the old zero-word moves reads Stale.
-/// 7 (#6138): a lower level's entry rapid of a 2D Contour, Bore, Circular,
-/// Pocket or Adaptive stops at the plunge height over the floor above; a
-/// cache with the old low entry rapid reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 7;
+/// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and a radial through hole
+/// stopped without the drill point; a cache with the old pecks or the old depth reads Stale.
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled entry point at the
+/// turned place; a cache with the old plunge reads Stale.
+/// 5 (#5640): a pocket-family include that adds no area refuses by name (`INCLUDE_ADDS_NOTHING`)
+/// instead of cutting the whole area; a cache from the 4 law (#5781 only) reads Stale and the post
+/// refuses it.
+/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused by name; a cache with the
+/// old zero-word moves reads Stale.
+/// 7 (#6138): a lower level's entry rapid of a 2D Contour, Bore, Circular, Pocket or Adaptive stops
+/// at the plunge height over the floor above; a cache with the old low entry rapid reads Stale.
+/// 8 (#6555): the 2D Offset, Adaptive, Circular and Contour levels read the stock the program ahead
+/// left (or a note says why not); a cache with the old level at Top reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 8;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -236,7 +236,7 @@ fn stamp_full(
     super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
     super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
-    super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
+    super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.

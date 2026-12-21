@@ -177,7 +177,8 @@ fn the_findings_of_the_thread_mill_are_still_there() {
     let kinds: Vec<String> = verified["findings"].as_array().expect("findings").iter().filter(|f| f["op"] == json!("Mill")).filter_map(|f| f["kind"].as_str().map(str::to_owned)).collect();
     assert!(kinds.iter().any(|k| k == "gouge"), "{kinds:?}");
     assert!(kinds.iter().any(|k| k == "shank_hit"), "{kinds:?}");
-    assert!(kinds.iter().all(|k| k == "gouge" || k == "shank_hit"), "no other kind: {kinds:?}");
+    // #4812: the program gate's gouge names its one op, so its post_gate finding is Mill's too.
+    assert!(kinds.iter().all(|k| k == "gouge" || k == "shank_hit" || k == "post_gate"), "no other kind: {kinds:?}");
     let text = verified["findings"].as_array().expect("findings").iter().filter_map(|f| f["message"].as_str()).any(|m| m.contains("cuts past the finish surface"));
     assert!(text, "the gouge text of the body: {verified}");
 }

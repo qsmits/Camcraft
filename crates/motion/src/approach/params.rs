@@ -40,6 +40,7 @@ impl Approach {
         ext_out: 0.0,
         lead_height: 0.0,
         overlap: 0.0,
+        level_exit_arc: false,
         axis_start: false,
         axis_tol: DEFAULT_AXIS_TOL,
         compensation: Compensation::Computer,

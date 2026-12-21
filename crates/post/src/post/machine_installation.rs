@@ -13,6 +13,9 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     installation::g_code_system(m)?;
     // #7321: the same for the Grbl sender (`controller.grbl_control`).
     installation::grbl_control(m)?;
+    // #7076: the same for Sinumerik language mode and CYCLE832 switch.
+    installation::sinumerik_language(m)?;
+    installation::sinumerik_cycle832(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -68,6 +71,12 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     }
     if let Some(control) = m.grbl_control {
         out.entry("controller").or_insert_with(|| json!({}))["grbl_control"] = json!(control);
+    }
+    if let Some(lang) = m.sinumerik_language {
+        out.entry("controller").or_insert_with(|| json!({}))["sinumerik_language"] = json!(lang);
+    }
+    if let Some(c832) = m.sinumerik_cycle832 {
+        out.entry("controller").or_insert_with(|| json!({}))["sinumerik_cycle832"] = json!(c832);
     }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
@@ -170,6 +179,12 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     }
     if let Some(control) = m.pointer("/controller/grbl_control").filter(|v| !v.is_null()) {
         props["grblControl"] = control.clone();
+    }
+    if let Some(lang) = m.pointer("/controller/sinumerik_language").filter(|v| !v.is_null()) {
+        props["sinumerikLanguage"] = lang.clone();
+    }
+    if let Some(c832) = m.pointer("/controller/sinumerik_cycle832").filter(|v| !v.is_null()) {
+        props["sinumerikCycle832"] = c832.clone();
     }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);

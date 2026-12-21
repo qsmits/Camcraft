@@ -1,5 +1,4 @@
 //! Post processing: the engine core of our CPS architecture.
-//!
 //! Provenance: three file roles and a lifecycle-hook architecture
 //! specced from Autodesk's published post-processor documentation
 //! (behavior only, never text, per the Clean-Room Protocol) - the
@@ -41,6 +40,7 @@ pub mod end_units;
 pub mod engine;
 mod example_condition;
 pub mod explain;
+pub mod swallow;
 mod fine_bore;
 pub mod g93;
 pub mod heidenhain_dialect;
@@ -63,6 +63,7 @@ pub mod probe_log;
 pub mod probe_rec;
 mod probe_size;
 mod program_bounds;
+mod program_lines;
 mod program;
 mod tool_change;
 mod tool_number;
@@ -80,6 +81,7 @@ pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
+pub mod tap_chip_break;
 pub mod tap_hand;
 pub mod tilt_chain;
 mod upright_after_tilt;
@@ -93,6 +95,7 @@ pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
 pub use engine::{LineInfo, PostOutput, PostWarning, TraceBlock, WarnInfo};
 pub use js::ProgramId;
+pub use tap_hand::ask_reverse_spindle;
 pub use section_mode::{read_section_mode, set_section_mode, SectionMode, SectionModeError};
 
 use crate::cl::{MoveKind, Toolpath};
@@ -308,21 +311,6 @@ impl<'a> Default for Dump<'a> {
     }
 }
 
-/// Ask for a reverse (M04) spindle on one operation's records (#988: a
-/// left-hand-cut thread mill): the `MillSpindle reverse` PARAM goes in
-/// before the section opens, once. A post script that does not declare
-/// `millSpindleReverse` then refuses the section by name instead of
-/// turning the cutter backwards under M03. (The lathe's
-/// `SpindleDirection` states a turned thread's hand and is not this.)
-pub fn ask_reverse_spindle(records: &mut Vec<Record>) {
-    let said = records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "MillSpindle"));
-    if said {
-        return;
-    }
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    records.insert(at, Record::Param { name: "MillSpindle".into(), value: json!("reverse") });
-}
-
 /// The generator side: a toolpath plus its resolved context, as
 /// records in driver order. Cycles are interleaved before their
 /// group's first move, so the stream reads in program order whether
@@ -405,12 +393,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if t.threads.iter().any(|c| c.is_sane(&t.moves) && c.reverse_spindle()) {
         out.push(Record::Param { name: "SpindleDirection".into(), value: json!("reverse") });
     }
-    // Chip-break dips (issue #419) are posted only by a script that
-    // declares `continuousThreading`: the section says so, and the
-    // engine refuses it by name everywhere else.
-    if t.threads.iter().any(|r| r.chip_break_dips) {
-        out.push(Record::Param { name: "ChipBreakDips".into(), value: json!(1.0) });
-    }
+    // Chip-break dips (#419) and a taper (#5565): each posted only by a
+    // script that declares it, refused by name everywhere else.
+    out.extend(cnc_thread::section_params(&t.threads));
     // #891: the CSS ask, only a finite positive one (a script never sees
     // a speed it would have to guess about).
     if let Some(c) = d.css.filter(|c| c.vc.is_finite() && c.vc > 0.0) {

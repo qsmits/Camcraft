@@ -44,6 +44,10 @@ pub fn set_planner_choice(world: &World, v2: bool) {
     world.set(PlannerChoice { v2 });
 }
 
+/// The note of a V2 path (#7774). The post refuses an operation whose path
+/// holds it, until the switch PR of the kind (**Path kernel on main**).
+pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
+
 /// What one generation job carries to choose its planner: the override of
 /// the process and the Settings choice, both as they stood at the collect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -141,4 +145,33 @@ pub fn override_shown(env: Option<PlannerEngine>) -> Option<(bool, String)> {
 /// dispatch instead.
 pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
+}
+
+/// The planner of one generation job (#7754), and the earlier passes that
+/// a 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise).
+#[derive(Debug, Clone, Default)]
+pub struct JobPlanner {
+    pub planner: Planner,
+    pub wall_passes: Vec<crate::machining2d::WallPass>,
+}
+
+impl JobPlanner {
+    /// The planner of a generation of `op` on `world` now.
+    #[must_use]
+    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>, tool_r: f64) -> Self {
+        let planner = Planner::of(world);
+        let wall_passes = if matches!(op.params, super::OpParams::Contour { .. }) && planner.engine() == PlannerEngine::New {
+            crate::rest::ahead::wall_passes(world, op_name, setup, tool_r)
+        } else {
+            Vec::new()
+        };
+        Self { planner, wall_passes }
+    }
+
+    /// The effective engine of the job.
+    #[must_use]
+    pub fn engine(&self) -> PlannerEngine {
+        self.planner.engine()
+    }
 }

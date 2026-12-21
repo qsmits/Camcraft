@@ -145,7 +145,7 @@ mod tests {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         }
     }
 

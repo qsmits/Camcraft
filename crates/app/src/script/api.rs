@@ -12,9 +12,8 @@ pub(crate) use super::generate::{outcome_text, v_generate};
 pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
 
 use crate::commands::{History, ImportMode, ImportModel, ImportTools};
-use crate::model;
-use crate::operation::OpStatus;
-use crate::posting;
+use crate::{model, operation::OpStatus, posting};
+#[path = "gate_ops.rs"] mod gate_ops; // #4812: the gate's problem_ops
 
 use flecs_ecs::prelude::Entity;
 use serde_json::{json, Value};
@@ -338,12 +337,12 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let program = crate::active_program::membership(&env.world);
     let gate = if let Some(why) = program.refusal().filter(|_| !all.is_empty()) {
         // Every operation is suppressed: nothing posts, in the post's words.
-        json!({ "ok": false, "problems": [why] })
+        json!({ "ok": false, "problems": [why], "problem_kinds": [posting::GateProblemKind::EmptyProgram.name()] })
     } else if program.is_fresh(&env.world) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
         let r = posting::verification_report(&env.world);
-        let mut g = json!({ "ok": r.problems.is_empty(), "problems": r.problems });
+        let mut g = gate_ops::gate_json(env, &r); // #4812: and problem_ops; #5859: and problem_kinds
         if let Some(line) = r.not_judged {
             g["not_judged"] = json!(line);
         }
@@ -352,7 +351,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         }
         g
     } else {
-        json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
+        json!({ "ok": false, "problems": [], "problem_kinds": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
     // #5942: an incomplete path is current and correct; it does not gate.
     let ops_ok = operations

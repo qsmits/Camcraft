@@ -64,7 +64,7 @@ fn off_by_default_the_panel_is_not_built_and_not_listed() {
     h.run_steps(3);
     assert!(!h.state().dock.is_open(&Tab::OperationGraph), "the workspace closes it: the setting is off");
     assert!(!operation_graph::built(&h.state().state));
-    assert!(h.query_by_label_contains("This pane never changes").is_none(), "no panel body");
+    assert!(h.query_by_label(operation_graph::NOTE).is_none(), "no panel body");
 }
 
 #[test]
@@ -76,13 +76,17 @@ fn with_the_setting_on_the_panels_row_opens_a_dock_panel() {
     assert!(h.state().dock.is_open(&Tab::OperationGraph), "the row opens the panel in the dock");
     assert!(h.state().state.panels_open.operation_graph, "the checkmark follows the dock");
     assert!(operation_graph::built(&h.state().state));
-    assert!(h.query_by_label_contains("This pane never changes").is_some(), "the body draws in the card");
+    assert!(h.query_by_label(operation_graph::NOTE).is_some(), "the body draws in the card");
     assert!(h.state().state.pending.is_empty(), "the panel queues no command");
 }
 
 #[test]
 fn the_panel_resizes_floats_and_docks_at_the_bottom() {
     let mut h = open_with_setting();
+    // #7534: it opens below the view; a column of its own is a drag away.
+    h.state_mut().dock.close(&Tab::OperationGraph);
+    h.state_mut().dock.split_pane(&Tab::Properties, crate::egui_app::workspace::Side::Below, 0.5, Tab::OperationGraph);
+    h.run_steps(3);
     let before = h.state().dock.rect_of(&Tab::OperationGraph).expect("laid out in the dock");
     h.state_mut().dock.set_width(&Tab::OperationGraph, before.width() + 120.0);
     h.run_steps(3);
@@ -136,7 +140,7 @@ fn a_selected_pocket_shows_each_node_as_not_available_and_changes_nothing() {
 struct Refuses;
 impl StageProvider for Refuses {
     fn read(&self, _w: &flecs_ecs::prelude::World, _op: &str, node: &str) -> Option<StageReading> {
-        (node == "Cuts").then(|| StageReading {
+        (node == "Depth cuts").then(|| StageReading {
             input: "3 guides".into(),
             output: String::new(),
             result: StageResult::Refused("the load limit cannot hold".into()),

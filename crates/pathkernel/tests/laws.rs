@@ -7,7 +7,7 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, distance, distance::branches, distance::fronts, distance::walls, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry}.
+//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, distance, distance::branches, distance::fronts, distance::walls, frame, hairpin, hairpin::path, hairpin::fit, hairpin::check, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::branch, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry, recipe_contour, recipe_contour::carry}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
@@ -18,8 +18,12 @@ mod arc_fit;
 mod boundary_field;
 #[path = "laws/air_approach.rs"]
 mod air_approach;
+#[path = "laws/branch_order.rs"]
+mod branch_order;
 #[path = "laws/common.rs"]
 mod common;
+#[path = "laws/contour_recipe.rs"]
+mod contour_recipe;
 #[path = "laws/construction.rs"]
 mod construction;
 #[path = "laws/distance_field.rs"]
@@ -38,6 +42,8 @@ mod exit;
 mod finish_lap;
 #[path = "laws/finish_gouge.rs"]
 mod finish_gouge;
+#[path = "laws/finish_line_lead.rs"]
+mod finish_line_lead;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
@@ -66,6 +72,16 @@ mod guide_rings;
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/hairpin_cover.rs"]
+mod hairpin_cover;
+#[path = "laws/hairpin_kit.rs"]
+mod hairpin_kit;
+#[path = "laws/hairpin_load.rs"]
+mod hairpin_load;
+#[path = "laws/hairpin_refusals.rs"]
+mod hairpin_refusals;
+#[path = "laws/hairpin_turns.rs"]
+mod hairpin_turns;
 #[path = "laws/helix_entry.rs"]
 mod helix_entry;
 #[path = "laws/kit.rs"]
@@ -126,3 +142,9 @@ mod spiral_guide;
 mod spiral_recipe;
 #[path = "laws/standins.rs"]
 mod standins;
+#[path = "laws/trochoidal_recipe.rs"]
+mod trochoidal_recipe;
+#[path = "laws/trochoidal_recipe_refusals.rs"]
+mod trochoidal_recipe_refusals;
+#[path = "laws/trochoidal_recipe_t_pocket.rs"]
+mod trochoidal_recipe_t_pocket;

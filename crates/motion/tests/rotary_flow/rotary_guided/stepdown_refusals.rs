@@ -56,6 +56,11 @@ fn each_refusal_of_the_ladder_is_named() {
     plunger.center_cutting = false;
     let m = refused(&over(&plunger, &bar, 0.0), &ladder());
     assert!(m.contains("which needs a centre-cutting ball"), "{m}");
+    // #7471 with #6762: a tangential lead is read against the part only,
+    // never against the stock the levels above left.
+    let lead = camcraft_motion::multiaxis::RotaryLead::Tangential { radius: 1.5 };
+    let m = refused(&RotaryGuidedParams { pass_lead: lead, ..over(&t, &bar, 0.0) }, &ladder());
+    assert!(m.contains("a tangential lead's arc runs past the span start") && m.ends_with("turn the tangential lead off, or leave the stepdown empty"), "{m}");
     // A thin bar that the passes never reach: every pass stands outside it.
     let thin = prism(64, 1.0, -1.0, 7.0);
     let m = refused(&over(&t, &thin, 0.0), &ladder());

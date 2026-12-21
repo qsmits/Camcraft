@@ -33,6 +33,8 @@ pub use leave::LEAVE_LOW_MARGIN;
 
 /// Refusal reason: no tangent lead fits in cleared material (4.5).
 pub const FINISH_NO_LEAD: &str = "no tangent lead into or out of the finish lap fits in cleared material";
+/// Refusal reason: no straight lead of the length asked fits in cleared material (#7779).
+pub const FINISH_NO_LINE_LEAD: &str = "no straight lead of the length asked into or out of the finish lap fits in cleared material";
 /// Refusal reason: the clearing left more than the leave, or cut into it (4.5, Q13).
 pub const FINISH_UNCLEARED: &str =
     "the clearing did not leave the leave on the wall: the finish lap would cut more than its bound, or a clearing cut came nearer than the leave";
@@ -70,9 +72,10 @@ pub struct LeadIn {
     sweep: f64,
 }
 
-/// The lead out of the lap: its radius, sweep (rad) and lift.
+/// The lead out of the lap: its radius (a straight one: its length), sweep (rad) and lift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeadOut {
+    straight: bool,
     radius: f64,
     sweep: f64,
     lift: f64,
@@ -96,13 +99,27 @@ impl LeadIn {
     pub fn new(kind: LeadKind, radius: f64, sweep: f64) -> Result<Self, Refusal> {
         (length_ok(radius, false) && sweep_ok(sweep)).then_some(Self { kind, radius, sweep }).ok_or_else(bad)
     }
+
+    /// The straight lead in of `length` ([`LeadKind::Line`]); refused as [`LeadIn::new`].
+    pub fn line(length: f64) -> Result<Self, Refusal> {
+        Self::new(LeadKind::Line, length, std::f64::consts::FRAC_PI_2)
+    }
+
+    pub fn kind(&self) -> LeadKind {
+        self.kind
+    }
 }
 
 impl LeadOut {
     /// Refused ([`BAD_FINISH_INPUT`]) as [`LeadIn::new`], and for a lift
     /// below 0, not finite or above 1e12.
     pub fn new(radius: f64, sweep: f64, lift: f64) -> Result<Self, Refusal> {
-        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { radius, sweep, lift }).ok_or_else(bad)
+        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { straight: false, radius, sweep, lift }).ok_or_else(bad)
+    }
+
+    /// The straight lead out of `length` that rises by `lift`; refused as [`LeadOut::new`].
+    pub fn line(length: f64, lift: f64) -> Result<Self, Refusal> {
+        Self::new(length, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { straight: true, ..o })
     }
 }
 
@@ -321,7 +338,8 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
             return Err(refused(Stage::Finish, FINISH_OVERLAP_LONG, lp.first().copied()));
         }
         let fit = one_lap(lp, from, input, &room, &rest, &bounds, fine, &mut w)?;
-        let lap = fit.ok_or_else(|| refused(Stage::Finish, FINISH_NO_LEAD, lap::starts(lp, from, 2.0 * tol).first().map(|&i| lp[i])))?;
+        let no_lead = if input.lead_in.kind == LeadKind::Line { FINISH_NO_LINE_LEAD } else { FINISH_NO_LEAD };
+        let lap = fit.ok_or_else(|| refused(Stage::Finish, no_lead, lap::starts(lp, from, 2.0 * tol).first().map(|&i| lp[i])))?;
         from = lap.lead_out.last().map_or(from, |q| q.0);
         laps.push(FinishLap { island: !l.is_ccw(), plunge: lap.lead_in.first().copied().filter(|q| swept.contains(*q) && grid.dist(*q) <= reach), ..lap });
     }
@@ -347,7 +365,7 @@ fn one_lap(
         let Some(walk) = lap::walk(lp, i, input.overlap) else { continue };
         let lead_in = lead::lead_in(li.kind, li.radius, li.sweep, walk.start, walk.t_start);
         let end = walk.pts.last().copied().unwrap_or(walk.start);
-        let lead_out = lead::lead_out(lo.radius, lo.sweep, lo.lift, end, walk.t_end);
+        let lead_out = lead::lead_out(lo.straight, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
         let out_xy: Vec<Point2> = lead_out.iter().map(|q| q.0).collect();
         if !inside(room, &lead_in)? || !inside(room, &out_xy)? {
             continue;

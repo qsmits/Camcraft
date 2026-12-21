@@ -370,7 +370,7 @@ impl State {
     /// Write the active half-profile or tool body to `path` as ASCII DXF (mm).
     pub(crate) fn export_profile_dxf_to(&self, path: &std::path::Path) -> Result<(), String> {
         let dxf = self.export_profile_dxf_string()?;
-        std::fs::write(path, dxf).map_err(|e| format!("failed to write DXF: {e}"))
+        camcraft_app::export_files::write_to(path, dxf).map_err(|e| format!("DXF not exported: {e}"))
     }
 
     /// "Import STEP…": pick a STEP file with ISO 13399 CSYS and convert to profile.

@@ -238,7 +238,7 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
         prev = loops;
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "morph: {} loft samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

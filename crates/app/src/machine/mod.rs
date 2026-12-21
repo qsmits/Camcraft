@@ -268,8 +268,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // meridian radius (`lathe_stroke`), not on the cache's world X.
         let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin);
 
-        out.check_path(
-            machine, Some(SourceLocation::Operation(name)), &cache.path,
+        // #6981: only milling work on a mill's own slides is judged per axis.
+        out.check_path_on(
+            feeds_on_slides(world, &op), machine, Some(SourceLocation::Operation(name)), &cache.path,
             origin, flip, !lathe_judged,
         );
         if !lathe_judged {
@@ -289,6 +290,17 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         out.check_span(machine, &label, extent);
     }
     Ok(out)
+}
+
+/// Whether `op`'s path is laid on the machine's linear X, Y, Z slides, so
+/// its feed moves may be judged per axis (#6981): milling work in a setup
+/// worked as a mill. A part turned in a mill's spindle (#3406) is laid on
+/// the lathe's meridian, its tools on the table, and keeps the
+/// slowest-axis rule; so does every machine that is not a mill
+/// (`feed_problem_in`).
+pub(crate) fn feeds_on_slides(world: &World, op: &crate::schema::Operation) -> bool {
+    op.params.kind().info().family() == crate::operation::Family::Mill
+        && crate::part_in_spindle::work_kind(world, op.setup.as_deref()) == Kind::Mill
 }
 
 /// Check an operation's spindle speed against `tool.turning.max_rpm` when

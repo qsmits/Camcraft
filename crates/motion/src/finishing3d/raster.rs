@@ -197,7 +197,7 @@ pub(super) fn raster_pass_seamed(
     };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "raster: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

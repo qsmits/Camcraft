@@ -72,7 +72,7 @@ mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
 pub use kinds::*;
-mod pick_adaptive;
+mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
@@ -92,7 +92,7 @@ mod finish3d_boundary;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
-pub use failure::{GenFailure, failure_of, skipped_of};
+pub use failure::{GenFailure, failure_of, lost_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
 mod finish_links;
@@ -190,6 +190,11 @@ pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 pub mod planner_choice;
 // #7534: the read-only stage trace of the operation graph pane.
 pub mod stage_trace;
+// #7534: the ports (label: value rows) of each node of that graph.
+pub mod stage_ports;
+// #7534: the rows of that graph that edit the operation (via the panel's command).
+pub mod stage_edit;
+mod stage_values;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -269,6 +274,8 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+// The Limit boundary of a 2D Contour: its rings cut only inside it.
+mod contour_limit;
 mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
@@ -396,7 +403,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
+pub use top_stock::{AIR_PASS_NOTE, CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;
@@ -415,7 +422,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
-pub use air_law::AIR_NOTE;
+pub use air_law::{AIR_NOTE, FACE_AIR_NOTE};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;

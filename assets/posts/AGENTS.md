@@ -19,7 +19,7 @@ the property table there is the vocabulary, this file is the grammar.
 
 Manifest: top-level assignments only — `description`, `vendor`, `legal`,
 `certificationLevel`, `minimumRevision`, `extension`, `setCodePage`,
-`capabilities`, `serves`, `coolantModes`, `programUnits`, `endUnits`, `liveTooling`, `afterModes`, `axisInversion`, `probeAxisInversion`, `threadHands`, `workOffsetIndex`, `workOffsetMax`, `continuousThreading`, `rotariesBeforeTraverse`, `uprightReturn`, `manualToolChange`, `trunnionInverseKinematics`, `trunnionDatum`, `leftHandTapping`, `traverseAtAxisTop`. All but `serves` and the last seventeen are
+`capabilities`, `serves`, `coolantModes`, `programUnits`, `endUnits`, `liveTooling`, `afterModes`, `axisInversion`, `probeAxisInversion`, `threadHands`, `workOffsetIndex`, `workOffsetMax`, `continuousThreading`, `taperThreading`, `rotariesBeforeTraverse`, `uprightReturn`, `manualToolChange`, `trunnionInverseKinematics`, `trunnionDatum`, `leftHandTapping`, `traverseAtAxisTop`. All but `serves` and the last eighteen are
 text the engine reads none of; `serves = ["plasma"];` (#1266; one word or a list of kind words: mill, lathe, mill-turn, plasma, wire_edm, sinker_edm) names the machine kinds a script of the user's own posts to - the app refuses it by name on any other kind, and a script that states none is accepted only on a mill (non-turning dialect), a lathe (turning) or a mill-turn, never on a plasma table or an EDM; shipped posts are judged by registry name and need no `serves`; `programUnits = "mm inch"` (#902) says
 the script writes the program in the document's unit -
 `postOptions.Units`, `"mm"` or `"inch"`, absent = mm: the dialect's
@@ -102,7 +102,11 @@ unbroken synchronized chain, on a control whose own manual states that
 consecutive threading blocks keep spindle sync with no new index wait -
 cite that manual section in the script's header before setting it.
 Without it the engine refuses the section by name. Only fanuc-lathe sets
-it (FANUC B-64304EN-1 §3.2 / §3.4). The file-viewer's about box reads
+it (FANUC B-64304EN-1 §3.2 / §3.4). `taperThreading = true` (#5565) says
+the script writes a tapered thread (`PARAM TaperThread`, the THREAD
+record's `Taper`) with its control's taper words; without it the engine
+refuses the section (PARAM or THREAD TAPER) by name - never a straight thread in its place. Only
+fanuc-lathe sets it (G32 X Z F on every half-turn, the G76 R word). The file-viewer's about box reads
 the text ones, and every shipped post carries them.
 New files: `vendor = "Camcraft"` (the M4.3 naming law — the shipped
 five still carry the old label; do not copy that line's value).
@@ -130,7 +134,7 @@ argument semantics in `docs/CNC-INTERMEDIATE.md`):
 | `onParameter(name, value)` | per `PARAM`; `onSpindleSpeed` follows the `SpindleSpeed` one |
 | `onToolChange(number, name)` | per `TOOL` |
 | `onSection` / `onSectionEnd` | per operation span (preamble bookends) |
-| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — legal filtering, counted, never silent |
+| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — counted, never silent; a swallowed move leaves the engine position at the last written point, a swallowed cycle still starts the next chain at the hole (X, Y, R), and the app and the `post` CLI refuse the incomplete program (the CLI writes it only with `--allow-swallowed`), #7820 |
 | `onRapid` / `onLinear` / `onCircular` / `onPlunge` | the motion kinds (`onPlunge` only if defined, else `onLinear`) |
 | `onCycle` → `onCyclePoint` → `onDwell(s)` → `onCycleEnd` | per canned cycle |
 | `onComment(text)` | per `WARN` (the PRELUDE default echoes it verbatim) |

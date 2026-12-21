@@ -34,7 +34,9 @@ declaredOptions = {
   },
   rotaryUnclamp: { type: "string", title: "Rotary unclamp code", group: "Rotary", description: "Machine unclamp block; set together with rotaryClamp", default: "" },
   rotaryClamp: { type: "string", title: "Rotary clamp code", group: "Rotary", description: "Machine clamp block; set together with rotaryUnclamp", default: "" },
-  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 }
+  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
@@ -456,6 +458,7 @@ function onOpen() {
   // the start block states G80.
   block(["G90", "G94", "G91.1", "G40", "G49", "G80", "G17", "G64"]);
   checkSafeRetractZ();
+  writeStartProgramLines();
 }
 
 function workOffsetName(n) {
@@ -1094,6 +1097,7 @@ function onClose() {
   if (spindleOn) { block(["M5"]); spindleOn = false; }
   if (linesWritten() !== homedAt) safeRetractBlock();
   unloadManual(false);
+  writeEndProgramLines();
   block(["M30"]);
   writeln("%");
 }

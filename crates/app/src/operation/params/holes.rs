@@ -65,6 +65,7 @@ impl OpParams {
                     CycleChoice::FineBore { .. } => 9,
                     CycleChoice::Deep => 10,
                     CycleChoice::SpotTo { .. } => 11,
+                    CycleChoice::ChipBreakTap => 12,
                 });
                 // #897: the stated mouth is params data; only a spot to a
                 // diameter writes it, so every other op keeps its digest.

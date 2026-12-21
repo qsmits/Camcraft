@@ -19,7 +19,7 @@
 use egui_wgpu::wgpu;
 
 use crate::interact;
-use crate::state::{DragMode, State};
+use crate::state::State;
 
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
@@ -683,15 +683,15 @@ fn viewport_panel(
                 } else if let (Some(q), Some(p)) = (*left_press, pos)
                     && p.distance(egui::pos2(q[0], q[1])) > interact::CLICK_TRAVEL_PX
                 {
-                    // #979: Ctrl/Shift + drag in Edge/Face mode boxes picks;
-                    // #7549: unless the mouse mapping binds the left drag.
-                    let bound = super::nav_input::left_binding(ui.ctx(), state);
-                    if bound.is_none() && crate::box_pick::armed(state, mods) {
-                        state.pick_box = Some([q, parr(p)]);
-                    } else {
-                        let mode = bound.unwrap_or(DragMode::Orbit);
-                        state.drag = Some(mode);
-                        super::nav_input::drag(state, mode, motion);
+                    // #979, #7549, #7559: the left-drag law (`nav_input::left_drag`).
+                    use super::nav_input::LeftDrag;
+                    match super::nav_input::left_drag(ui.ctx(), state, mods) {
+                        LeftDrag::Box => state.pick_box = Some([q, parr(p)]),
+                        LeftDrag::Camera(mode) => {
+                            state.drag = Some(mode);
+                            super::nav_input::drag(state, mode, motion);
+                        }
+                        LeftDrag::Nothing => {}
                     }
                 }
             }

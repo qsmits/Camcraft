@@ -25,6 +25,9 @@ use camcraft_app::world::new_world;
 // #897: the drill table - feed per revolution by diameter, the machine's spindle range, apply.
 #[path = "cutting_data/drill_897.rs"]
 mod drill_897;
+// #6981: the suggested feed posts on the shipped Grbl machine; Z past its limit is still refused.
+#[path = "cutting_data/feed_per_axis_6981.rs"]
+mod feed_per_axis_6981;
 
 fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")

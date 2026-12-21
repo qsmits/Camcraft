@@ -4,6 +4,7 @@
 //! machine file, a post manifest, the stock and the tools).
 //! Provenance: our own command line over the sim, post and gcode crates.
 
+pub mod bundle_cmd;
 pub mod check;
 pub mod cl_cmd;
 
@@ -18,6 +19,7 @@ const USAGE: &str = "\
 camcraft-sim - CamCraft simulation (headless)
 
 USAGE:
+    camcraft-sim --bundle <dir>
     camcraft-sim cl [OPTIONS] <file.cl> <x0> <y0> <z0> <x1> <y1> <z1> <tool-diameter>
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
@@ -37,6 +39,7 @@ EXIT:
 #[must_use]
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
+        Some("--bundle") => bundle_cmd::run(args),
         Some("cl") => cl_cmd::run(&args[1..]),
         Some("check") => check::run(&args[1..]),
         Some("-h" | "--help") => {

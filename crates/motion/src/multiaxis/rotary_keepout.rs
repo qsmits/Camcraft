@@ -86,6 +86,11 @@ fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
     }
 }
 
+fn unit_v(v: Point3) -> Option<Point3> {
+    let len = v.dot(v).sqrt();
+    (len.is_finite() && len > 1e-9).then(|| Point3::new(v.x / len, v.y / len, v.z / len))
+}
+
 impl Keepout {
     /// The items of `spec`, read by a ball of radius `r` on the spec's
     /// cutter. `None` when the spec protects nothing. `map` carries the
@@ -129,16 +134,9 @@ impl Keepout {
         [self.reach, self.flute, self.shank_r + self.clearance, self.shank]
     }
 
-    /// The first item the tool posed on the radial through `c` (about
-    /// `ax`) comes within the reach plus `slack` of, or `None` when it clears
-    /// them all. A centre on the axis line has no radial: only its ball
-    /// is read there.
-    fn hit(&self, ax: &Axis, c: Point3, slack: f64) -> Option<usize> {
-        let d = c - ax.origin;
-        let s = d.dot(ax.dir);
-        let n = Point3::new(d.x - ax.dir.x * s, d.y - ax.dir.y * s, d.z - ax.dir.z * s);
-        let len = n.dot(n).sqrt();
-        let up = (len.is_finite() && len > 1e-9).then(|| Point3::new(n.x / len, n.y / len, n.z / len));
+    /// The first item the tool posed on `up` (or only the ball when `up`
+    /// is `None`) comes within reach + `slack` of, or `None`.
+    fn hit_up(&self, c: Point3, up: Option<Point3>, slack: f64) -> Option<usize> {
         let at = |k: f64| up.map_or(c, |u| Point3::new(c.x + u.x * k, c.y + u.y * k, c.z + u.z * k));
         // The ball and flutes as one capsule, the shank as a second.
         let shank_gap = self.shank_r + self.clearance + AVOID_PAD + slack;
@@ -164,6 +162,17 @@ impl Keepout {
                 })
             })
         })
+    }
+
+    /// The first item the tool posed on the radial through `c` (about
+    /// `ax`) comes within the reach plus `slack` of, or `None` when it clears
+    /// them all. A centre on the axis line has no radial: only its ball
+    /// is read there.
+    fn hit(&self, ax: &Axis, c: Point3, slack: f64) -> Option<usize> {
+        let d = c - ax.origin;
+        let s = d.dot(ax.dir);
+        let up = unit_v(Point3::new(d.x - ax.dir.x * s, d.y - ax.dir.y * s, d.z - ax.dir.z * s));
+        self.hit_up(c, up, slack)
     }
 
     /// The parts of the centre chord `a..b` that clear every item, as
@@ -300,12 +309,16 @@ impl Keepout {
     /// sampled a step apart, so every point of it is within half a step of
     /// a sample: half a step of slack covers the ball between samples, and
     /// a trimmed pass's end (kept a whole step out) reads clear.
-    fn first_hit(&self, ax: &Axis, cs: &[Point3]) -> Option<(usize, Point3)> {
+    fn first_hit_with(&self, cs: &[Point3], hit_at: impl Fn(Point3) -> Option<usize>) -> Option<(usize, Point3)> {
         cs.windows(2).find_map(|w| {
             let len = (w[1] - w[0]).dot(w[1] - w[0]).sqrt();
             let n = ((len / STEP).ceil() as usize).clamp(1, 1 << 20);
-            (0..=n).map(|k| lerp(w[0], w[1], k as f64 / n as f64)).find_map(|c| self.hit(ax, c, 0.5 * STEP).map(|i| (i, c)))
+            (0..=n).map(|k| lerp(w[0], w[1], k as f64 / n as f64)).find_map(|c| hit_at(c).map(|i| (i, c)))
         })
+    }
+
+    fn first_hit(&self, ax: &Axis, cs: &[Point3]) -> Option<(usize, Point3)> {
+        self.first_hit_with(cs, |c| self.hit(ax, c, 0.5 * STEP))
     }
 
     /// Whether a chain of centres (a link that cuts) clears every item
@@ -314,12 +327,8 @@ impl Keepout {
         self.first_hit(ax, cs).is_none()
     }
 
-    /// A link in the air (a retract, an index on the hop cylinder, a
-    /// plunge) read along its chain of centres: refused by name where it
-    /// comes too near an item, with the remedy - the cylinder the links
-    /// ride must stand clear of the protected item.
-    pub(super) fn link(&self, ax: &Axis, kind: &str, cs: &[Point3]) -> Result<(), GenError> {
-        let Some((i, at)) = self.first_hit(ax, cs) else { return Ok(()) };
+    fn link_with(&self, ax: &Axis, kind: &str, cs: &[Point3], hit_at: impl Fn(Point3) -> Option<usize>) -> Result<(), GenError> {
+        let Some((i, at)) = self.first_hit_with(cs, hit_at) else { return Ok(()) };
         let label = self.items.get(i).map_or("", |it| it.label.as_str());
         Err(GenError::invalid_at(
             format!(
@@ -331,6 +340,20 @@ impl Keepout {
             ),
             at,
         ))
+    }
+
+    /// A link in the air (a retract, an index on the hop cylinder, a
+    /// plunge) read along its chain of centres: refused by name where it
+    /// comes too near an item, with the remedy - the cylinder the links
+    /// ride must stand clear of the protected item.
+    pub(super) fn link(&self, ax: &Axis, kind: &str, cs: &[Point3]) -> Result<(), GenError> {
+        self.link_with(ax, kind, cs, |c| self.hit(ax, c, 0.5 * STEP))
+    }
+
+    /// [`Self::link`] read under one held tool-axis vector `pose` (#6762).
+    pub(super) fn link_posed(&self, ax: &Axis, kind: &str, cs: &[Point3], pose: [f64; 3]) -> Result<(), GenError> {
+        let up = unit_v(Point3::new(pose[0], pose[1], pose[2]));
+        self.link_with(ax, kind, cs, |c| self.hit_up(c, up, 0.5 * STEP))
     }
 
     /// The notes that name each item a pass stopped at; `place` carries

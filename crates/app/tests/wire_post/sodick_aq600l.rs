@@ -41,7 +41,7 @@ fn wire(side: WireSide, start: (f64, f64), top: f64, taper_deg: f64, skims: &[&s
         bottom_z: Height::fixed(0.0),
         condition: "C001".into(),
         side,
-        picks: PathPicks { start: vec![PathPick::xy(Point2::new(start.0, start.1))], exit: Vec::new() },
+        picks: PathPicks { start: vec![PathPick::xy(Point2::new(start.0, start.1))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,

@@ -1795,7 +1795,7 @@ mod height_plane_tests {
             picks: Default::default(),
         };
         let mut state = state_with("C1", params);
-        // G54 at z 3.0: stock top (20) + 5 = 25, G54 - 1 = 2.
+        // #7909, values in G54 at z 3.0: stock top (20) + 5 - 3 = 22, Bottom -1, Top 10 - 3 = 7.
         state.pending.push_back(CommandKind::SetWcs {
             pos: [0.0, 0.0, 3.0],
             roll_deg: 0.0,
@@ -1804,10 +1804,10 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        for (name, value) in [("Clearance", "25.00 mm"), ("Bottom", "2.00 mm"), ("Top", "10.00 mm")] {
+        for (name, value) in [("Clearance", "22.00 mm"), ("Bottom", "-1.00 mm"), ("Top", "7.00 mm")] {
             assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
         }
-        // Slide G54 up. The Bottom plane and its value follow the source.
+        // Slide G54 up: the stock-referenced Clearance reads 3 mm lower in G54.
         state.pending.push_back(CommandKind::SetWcs {
             pos: [0.0, 0.0, 6.0],
             roll_deg: 0.0,
@@ -1816,7 +1816,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        assert!(rows.iter().any(|row| row.name == "Bottom" && row.value == "5.00 mm"), "{rows:?}");
+        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "19.00 mm"), "{rows:?}");
     }
 
     #[test]

@@ -379,6 +379,7 @@ fn every_transform_refuses_thread_cycles_probe_touches_and_c_moves() {
         last: 1,
         hand: crate::cl::ThreadHand::Right,
         start_in_air: true,
+        taper: 0.0,
     });
     assert_eq!(
         rotate_about_axis(&threaded, RotaryAxis::A, p(0.0, 0.0, 0.0), 0.0, 0.01),

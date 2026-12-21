@@ -233,6 +233,11 @@ impl EditOperationParams {
                 &area,
             )?;
         }
+        if area.has_limit()
+            && let Some(why) = operation::limit_unsupported(params.kind())
+        {
+            return Err(CommandError::Invalid(why));
+        }
         if !area.is_sane_for(&params) {
             return Err(CommandError::Invalid(match operation::area_unsupported(params.kind()) {
                 None => "the Boundary settings are not usable - distances must be finite, within 10 m, the extension not negative, and every boundary must name its picks".to_string(),

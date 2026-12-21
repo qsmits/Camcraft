@@ -329,6 +329,32 @@ the cut depth (Top Z minus Bottom Z) is refused by name, for example "tab
 height 14.7 mm is more than the cut depth 5 mm (top minus bottom)", so a
 tab hop can never rise past the clearance plane.
 
+**Tab positions.** By default the tabs are spread evenly round
+each closed ring. To put each tab where the job needs it, state its
+position as a model X/Y point: on MCP, `edit_operation` with
+`"params": { "tab_count": 2, "picks": { "tabs": [[10, -20], [30, 5]] } }`
+(the count must be the number of positions); the project file keeps them
+under `picks.tabs`, and such a file is saved as version 104 so that an
+older CamCraft refuses it rather than space the tabs evenly. The Contour
+page shows only the tab count for now. Each position belongs to the closed ring nearest it -
+pick on the wall or beside it, within one and a half tool diameters plus
+the stock to leave of the cutter path - and one tab is centred there.
+Every ring that the tab count would tab - each ring cut under the tab top,
+on a whole-model contour the rings of every depth band - needs at least one
+position: a ring without one could cut its part free, so the contour is
+refused and the refusal's location marks that ring. Only a ring where no
+tab fits stands whole under the tab top, as it does with the tab count. A refusal
+names a tab by its number in the list. The tab keeps
+the same law as a counted tab: its width plus the tool diameter is left
+uncut under the tab top, wider where a corner or a lead needs it to keep
+the width, never moved. A position the law cannot hold is refused by name
+and nothing is cut: off every ring, two tabs that overlap or grow into one,
+a tab longer than its ring, a ring not cut under the tab top, a tab another
+cut cuts into. A start point beside stated positions, a tilted (3+2)
+contour, a DXF sketch source, open runs and **Do not touch** items refuse
+stated positions for now; picking them in the viewport and a list on the
+Contour page come in the next slice.
+
 **Side Auto on a picked ring** reads the part at the ring's own level. It
 looks just under the top and just over the bottom of the picks' height
 span and asks which side holds material. A blind-bore rim is therefore cut
@@ -1645,7 +1671,7 @@ starts empty and refuses to generate until it has holes.
 |---|---|---|
 | Heights | R plane (feed starts here) (`top_z` in MCP) | model top + 2 mm |
 | Heights | Bottom Z | each hole's own floor; **Override the hole floors** to set one |
-| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract) |
+| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract), Tap (rigid, chip break) |
 | Passes | Peck depth | Auto (by the cycle) |
 | Passes | Dwell at bottom | 0 s |
 
@@ -1666,6 +1692,19 @@ Drill cycle (`G81`) to one diameter of material, the chip-break Peck
 (`G73`) to four diameters, and the full-retract peck (`G83`) past that.
 Choose **Deep peck (full retract)** to get `G83` on any hole, for example
 in a gummy material that packs chips.
+
+Choose **Tap (rigid, chip break)** (`chip_break_tap` in MCP) for a tap
+that must break its chip in a deep hole or a stringy material. The tap
+cuts one **Peck depth**, backs out of the thread and cuts on. This is
+safe only on a control that keeps the spindle and the feed synchronized
+while the tap backs out. Thus it is never automatic, and it needs an
+entered peck depth: Auto is refused by name. Only the Fanuc post writes
+it, as `Q` on `G84` after `M29 S`, and only with its **Rigid tap M29
+before G84** option on. Each other post refuses the operation by name
+and writes no file. The control decides how far each back-out goes (a
+short distance or the R plane; Fanuc parameter 5200 bit 5). The toolpath
+and the simulation show each back-out to the R plane, which is the
+longer of the two.
 
 Drilling refuses a non-finite hop height, bottom, peck or resolved bottom
 by name, before it plans the pecks. A Cross Drill also checks each rapid

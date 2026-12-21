@@ -51,7 +51,7 @@ fn refuse(msg: String) -> GenError {
 /// (the text every kind has always given; a band needs two).
 pub(super) fn mid_edge(label: &str, params: &OpParams) -> GenError {
     refuse(format!(
-        "{label} is an open run - a {} cannot end mid-edge; select a closed chain - Ctrl+click the remaining edges, or Shift+click to take the whole loop",
+        "{label} is an open run - a {} cannot end mid-edge; select a closed chain - Ctrl+click the remaining edges, or double-click an edge to take the whole loop",
         params.kind().info().label
     ))
 }

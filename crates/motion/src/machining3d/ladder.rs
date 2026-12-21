@@ -5,6 +5,7 @@
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
 use super::descent::{self, Ask};
+use super::{developed_entry, level_exit};
 use super::hsm;
 use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
@@ -255,7 +256,7 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = lp.params(p);
+        let level_p = developed_entry::level_params(lp.params(p), seam, z); // #7479
         let Some(first_pass) = passes.first() else { continue };
         let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
@@ -372,7 +373,9 @@ pub(super) fn ladder(
         if p.links.approach.engagement_scale() < 1.0 {
             lvl.settle.set(p.tool_diameter);
         }
+        let mark = b.notes().len();
         let dove = predrilled::descend(&mut b, &lvl, &ask, hole);
+        developed_entry::name_level(&mut b, mark, seam, p, z); // #7479: the level is named
         if let Some(sm) = picks {
             sm.descent(dove, z, p.tool_diameter)?;
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
@@ -483,6 +486,7 @@ pub(super) fn ladder(
             }
             walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
         }
+        level_exit::close(&mut b, &lvl, hop_z, seam); // #7479: the level end's lead-out
         // A whole-region level bounds every plane a descent from here
         // crosses; a flat band left stock standing (#5446).
         if limited.whole {
@@ -523,23 +527,7 @@ pub(super) fn ladder(
         return Err(GenError::Invalid(why).with_ghost(&path));
     }
     if path.moves.is_empty() {
-        if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
-            return Err(GenError::Invalid(format!(
-                "cannot cut clear of protected 'Do not touch' {}: no safe cutting room remains",
-                av.names_list()
-            )));
-        }
-        let why = if let Some(t) = thin.text() {
-            format!("nothing to cut: {t}") // #5624: the stock that stays is named
-        } else if narrow.any() && !masked_empty {
-            format!(
-                "nothing to cut: the open area is too narrow for the {} mm tool and {} mm stock to leave at every level",
-                p.tool_diameter, p.stock_to_leave,
-            )
-        } else {
-            "nothing to cut: the model fills the pocket at every level".into()
-        };
-        return Err(GenError::Empty(why));
+        return Err(super::empty_reason::ladder_empty(avoid, avoid_blocked, &thin, &narrow, masked_empty, p));
     }
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

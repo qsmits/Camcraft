@@ -54,7 +54,7 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
         }
     }
     let tap_feed = p.tool.rpm * p.tool.pitch;
-    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
+    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
         || (matches!(p.cycle, CycleChoice::Auto) && p.tool.kind == ToolKind::Tap);
     if taps && !(tap_feed.is_finite() && tap_feed > 0.0) {
         return Err(GenError::Invalid("a tap cycle needs a positive pitch x rpm feed".into()));
@@ -223,6 +223,10 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
                     b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
                 }
             }
+            // #3482: a chip-break tap is the user's word, never Auto's.
+            CycleKind::Tap if p.cycle == CycleChoice::ChipBreakTap => {
+                peck = super::tap_peck::chain(&mut b, h.xy, p.r_z, bottom, p.peck, tap_feed, mouth)?;
+            }
             CycleKind::Tap | CycleKind::FloatingTap => {
                 b.push(MoveKind::Feed, Point3::new(h.xy.x, h.xy.y, bottom), Some(tap_feed));
                 b.push(MoveKind::Feed, Point3::new(h.xy.x, h.xy.y, p.r_z), Some(tap_feed));
@@ -364,6 +368,7 @@ pub(super) fn resolve_choice(p: &CycleParams) -> CycleKind {
         CycleChoice::Deep => CycleKind::Deep,
         CycleChoice::Tap => CycleKind::Tap,
         CycleChoice::FloatingTap => CycleKind::FloatingTap,
+        CycleChoice::ChipBreakTap => CycleKind::Tap,
         CycleChoice::Bore => CycleKind::Bore,
         CycleChoice::BackBore => CycleKind::BackBore,
         CycleChoice::Ream => CycleKind::Ream,

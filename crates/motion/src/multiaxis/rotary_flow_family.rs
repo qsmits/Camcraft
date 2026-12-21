@@ -106,7 +106,11 @@ pub(super) fn emit_family(
                 ld.retract(emit, last, f.hop)?;
                 ld.link(emit, last, span, f.hop)?;
             }
+            let n0 = emit.count();
             ld.pass(emit, span)?;
+            if let Some(a) = air {
+                a.record(span, n0, emit.count()); // #7574: the level's cut chords
+            }
             cur.prev_last = span.last().copied();
             cut_in_band = true;
         }

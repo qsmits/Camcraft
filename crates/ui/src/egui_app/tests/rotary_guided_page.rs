@@ -56,7 +56,7 @@ fn twisted_bar() -> Vec<Triangle> {
 
 /// The microARC mill, a d12.4 bar stock laid on X, the twisted bar, the
 /// BN-0600 ball and one seeded Rotary Guided "Op", its Passes tab open.
-fn opened_guided() -> State {
+pub(super) fn opened_guided() -> State {
     let mut state = State::new();
     let w = &state.world;
     state.history.execute(w, LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"));

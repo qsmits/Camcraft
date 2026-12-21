@@ -133,6 +133,7 @@ mod tests {
             message: "broke".into(),
             at: Some([f64::NAN, 0.0, 0.0]),
             ahead: false,
+            field: None,
         });
         let err = super::refuse_operation_record(&dto).expect_err("a non-finite spot");
         assert!(err.to_string().contains("failure spot"), "{err}");

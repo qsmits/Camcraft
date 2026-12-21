@@ -160,7 +160,7 @@ mod tests {
             top_z: Height::fixed(40.0),
             picks: PathPicks {
                 start: vec![start],
-                exit: vec![],
+                exit: vec![], tabs: Vec::new(),
             },
         };
         let bar = crate::tools::catalog()

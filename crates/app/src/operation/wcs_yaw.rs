@@ -186,6 +186,7 @@ impl Rot2 {
             breaks,
             plasma: path.plasma.clone(),
             skipped: path.skipped,
+            lost: path.lost.clone(),
         }
     }
 }

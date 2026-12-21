@@ -21,6 +21,7 @@ pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
+pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
@@ -134,6 +135,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     match asked {
         // #6238: the tab is view state in egui's memory, so the card opens it.
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
+        // #6442: the field request is view state too, so the card runs it.
+        Some(Fix::Correct(name)) => refusal_field::open(state, ui.ctx(), &name),
         Some(fix) => apply(state, fix),
         None => {}
     }
@@ -165,7 +168,10 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
     // out of the card; the kit's card takes the room that is left.
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let button = kit_button(ui, true, false, row.fix.label()).on_hover_text(hover(&row.fix));
+            // The tooltip is built only while hovered: no text on a still frame.
+            let button = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
+                ui.label(hover(&row.fix));
+            });
             clicked = button.clicked();
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 card = solidcraft_ui_kit::report_card(
@@ -203,6 +209,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Regenerate(n) => format!("Generate {n} again"),
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
+        Fix::Correct(n) => format!("Open {n} at the field to correct"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
@@ -224,7 +231,8 @@ fn hover(fix: &Fix) -> String {
 pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
-        Fix::ChooseTool(name) | Fix::Open(name) => {
+        // #6442: `draw` adds the field request, as it holds the context.
+        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Correct(name) => {
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
         }

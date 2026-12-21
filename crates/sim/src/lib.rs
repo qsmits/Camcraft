@@ -48,3 +48,5 @@ pub use camcraft_tools::tools;
 
 /// Parametric fixture solids and profile interchange.
 pub mod fixture_profile;
+/// Open `camcraft.sim-bundle.v1` headless simulation bundle loader.
+pub mod sim_bundle;

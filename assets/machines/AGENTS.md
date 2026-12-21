@@ -347,6 +347,23 @@ unstated capability into existence.
     states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
     refuses every code the manual gives another function to, by name,
     and posts no word.
+  - `default_coolant` (#3124, optional), on the tool station beside
+    `coolants` (or at `tooling.default_coolant` beside a root list): the
+    coolant a NEW operation starts on - `Off`, `Flood`, `Mist`, `Air` or
+    `Through-tool`, read with the spelling law above. Unstated or null,
+    a new op starts on Flood where the list can post one, else on the
+    first coded entry's mode (`CoolantMode::machine_default`). A word
+    that names no mode, a value that is not a string, or a mode the
+    coded list cannot post refuses the file by name; `Off` always reads,
+    and `Flood` reads on an empty list (no list: the posts refuse no
+    flood ask there).
+    The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
+    controller has the M8 and M7 pins, but most of these routers have no
+    flood coolant. An operation keeps the coolant it stores, and a
+    project keeps its own copy of the machine: a document saved before
+    the key existed starts new ops on Flood until the machine is loaded
+    again. A stored machine (project, `edit_machine`) is judged by the
+    same rule (`Machine::default_coolant_refusal`).
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
@@ -422,6 +439,19 @@ unstated capability into existence.
   as the tool change of Carbide Motion and `M0` as program pause and
   end. A one-tool program without a stop posts as before. Any other
   value is refused by name. The three Shapeoko 5 Pro files state it.
+- `controller.sinumerik_language` (#7076, optional string) states the
+  NC language mode for `sinumerik.cps` as `siemens` or `iso_dialect_m`.
+  Unstated keeps `iso_dialect_m` (ISO G73, G80-G89, #4313). With
+  `siemens` (or post option `language: "siemens"`), `sinumerik.cps`
+  writes native SINUMERIK hole cycles (`CYCLE81`-`CYCLE85`), writes
+  no ISO `G73`/`G80`-`G89` words, and refuses unsupported cycle forms
+  by name. Any other value is refused by name.
+- `controller.sinumerik_cycle832` (#7076, optional boolean) enables or
+  disables `CYCLE832` high-speed smoothing in `sinumerik.cps`. When
+  `false` (or in `siemens` mode when `controller.identity` states an
+  840D powerline `nc_software` below 6.5 and `sinumerik_cycle832` is
+  unstated), `sinumerik.cps` suppresses `CYCLE832` and notes
+  `SMOOTHING NOT WRITTEN` once when smoothing is requested.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post

@@ -64,8 +64,13 @@ pub fn thread_warnings_excess(
         }
         let (sa, ra) = f.sr(m.from);
         let (sb, rb) = f.sr(m.to);
-        let tip = ra.min(rb);
+        let mut tip = ra.min(rb);
         if m.arc.is_some() {
+            // #5565: a tapered half-turn's end stands on the taper line at
+            // its own station - the V the verdict places there.
+            if super::thread_taper::slope_at(&f, path, i) != 0.0 {
+                tip = rb;
+            }
             parity = parity.wrapping_add(1);
             if parity.is_multiple_of(2) {
                 // Every arc END returns one station further along;
@@ -94,7 +99,9 @@ pub fn thread_warnings_excess(
             });
         }
     }
-    let mut out = revolve::judge(&pts, moves, (tol, excess), 0.0, true, None);
+    // #5565: a tapered thread's crest law reads its taper line.
+    let slope = path.threads.first().map_or(0.0, |r| super::thread_taper::slope_of(&f, r));
+    let mut out = revolve::judge(&pts, moves, (tol, excess), 0.0, true, (None, slope));
     // The chip-break dip laws (issue #419): phase, depth, slope, and
     // where a dip may stand - read off the path's own chains.
     out.extend(super::thread_dips::dip_warnings(&f, path));

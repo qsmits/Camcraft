@@ -168,6 +168,7 @@ fn walk_open_chain_avoid(
         return contour_along_sided_chain(pts, wall, p);
     }
     p.validate()?;
+    super::contour_tab_at::not_here(p, "on an open run (it holds nothing between passes)")?; // #7882
     if pts.len() < 2 {
         return Err(GenError::Empty("a centerline run needs at least two points".into()));
     }

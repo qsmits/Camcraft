@@ -26,6 +26,8 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;

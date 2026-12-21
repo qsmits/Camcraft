@@ -334,3 +334,6 @@ mod station_words;
 
 #[path = "part_in_spindle/not_checked.rs"]
 mod not_checked;
+
+#[path = "part_in_spindle/feed_frame.rs"]
+mod feed_frame;

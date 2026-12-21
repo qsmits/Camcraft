@@ -155,6 +155,7 @@ pub(super) fn emit_planned(pl: &Planned, p: &ContourParams, mut lead_notes: Vec<
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut said = Said::default();
     let mut tally = FilletTally::default();
+    super::contour_tab_at::check(std::slice::from_ref(pl), p)?; // #7882: every stated tab holds, or none is cut
     emit_band(&mut b, &pl.band, p, &pl.lad, pl.pick, pl.exit, &mut said, &mut lead_notes, &mut tally)?;
     finish_contour(b, lead_notes, &tally, p)
 }

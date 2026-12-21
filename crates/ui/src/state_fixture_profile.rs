@@ -344,23 +344,13 @@ impl State {
     }
 
     fn fixture_dxf_text(&self, name: &str) -> Result<String, String> {
-        let entity = model::find_by_name(&self.world, name)
-            .ok_or_else(|| format!("fixture '{name}' not found"))?;
-        let def = fixture::def_of(&self.world, &entity)
-            .ok_or_else(|| format!("'{name}' is not a fixture"))?;
-        let profile = def
-            .profile
-            .ok_or_else(|| format!("'{name}' has no profile to export as DXF"))?;
-        profile.to_dxf()
+        camcraft_app::export_files::fixture_dxf(&self.world, name).map(|(_profile, dxf)| dxf)
     }
 
     fn write_fixture_dxf(&mut self, name: &str, path: &std::path::Path, dxf: &str) {
-        match std::fs::write(path, dxf) {
+        match camcraft_app::export_files::write_to(path, dxf) {
             Ok(()) => *self.status = format!("exported {name} profile DXF to {}", path.display()),
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("DXF export failed for '{}': {err}", path.display()),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("DXF not exported: {err}")),
         }
     }
 }

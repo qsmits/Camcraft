@@ -231,11 +231,10 @@ fn on_command_false_swallows_but_chains() {
     let out = engine::run(cps, &json!(null), &text).expect("post");
     assert!(!out.program.contains("SHOULD NOT APPEAR"));
     assert_eq!(out.swallowed, 1);
-    // The feed after the swallowed rapid still starts from its end
-    // point: onCommand's currentPosition proves it.
+    // #7820: the feed after a swallowed rapid starts at the last written point.
     let cps2 = "function onCommand(c) { if (c === \"Linear\") writeln(\"AT \" + formatUnit(currentPosition.X) + \" \" + formatUnit(currentPosition.Y)); return false; }";
     let out2 = engine::run(cps2, &json!(null), &text).expect("post");
-    assert!(out2.program.contains("AT 1.5 -2\n"), "{}", out2.program);
+    assert!(out2.program.contains("AT 0 0\n") && !out2.program.contains("AT 1.5 -2"), "{}", out2.program);
 }
 
 #[test]

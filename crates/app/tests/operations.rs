@@ -38,8 +38,8 @@ mod rotary_flow_spiral;
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
-#[path = "operations/rotary_flow_no_arc_on_a.rs"]
-mod rotary_flow_no_arc_on_a;
+#[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
@@ -5447,41 +5447,101 @@ fn advanced_swarf_case(bottom_z: f64) {
     blade_pose_law("advanced swarf", &two);
 }
 
+/// The flat swarf tool (#7520): the catalog's 6 mm end mill with a flute
+/// longer than the blade and a shank no wider than the cutter, as
+/// `add_swarf_ball` makes the ball.
+fn add_swarf_flat(world: &World, history: &mut History, name: &str) {
+    let mut t = catalog_tool(name);
+    t.flute_len = 60.0;
+    t.shank_d = t.diameter;
+    history.execute(world, AddTool::new(world, name, t).expect("swarf flat"));
+}
+
+/// #7520: the swarf kinds take a flat end mill - its side lies on the
+/// ruling, the normal tool of the kind. Before the fix both refused it at
+/// the door ("needs a ball-nose tool").
 #[test]
-fn swarf_family_refuses_a_flat_tool_by_name() {
-    // The twins' law, and the refusal says WHICH swarf: an end mill
-    // cannot touch along a ruling with its side, and silently
-    // pretending otherwise is the gouge.
+fn swarf_family_takes_a_flat_end_mill() {
     for (name, params) in [
-        ("SwarfE", swarf_params(11.0, -11.0)),
-        ("SwarfA", advanced_swarf_params(11.0, -11.0, 2)),
+        ("SwarfE", swarf_params(11.0, BLADE_FAST_BOTTOM_Z)),
+        ("SwarfA", advanced_swarf_params(11.0, BLADE_FAST_BOTTOM_Z, 2)),
     ] {
         let world = new_world();
         let mut history = History::default();
-        box_stock(&world, &mut history, 60.0, 60.0, 25.0);
-        add_tool(&world, &mut history, "EM-0600-4FL");
+        add_swarf_flat(&world, &mut history, "EM-0600-4FL");
         history.execute(&world, ImportModel::from_mesh("blade", blade_mesh()));
-        common::create_past_the_tool_law(
+        model_stock(&world, &mut history, "blade");
+        history.execute(
             &world,
-            &mut history,
-            name,
-            "EM-0600-4FL",
-            SrcRef::Entity("blade".into()),
-            params,
+            CreateOperation::new(&world, name, "EM-0600-4FL", SrcRef::Entity("blade".into()), params)
+                .expect("a flat end mill is a swarf tool"),
         );
-        let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, name)
-            .expect_err("the swarf kinds must refuse a flat tool")
-        else {
-            panic!("expected a machining refusal");
-        };
-        assert!(msg.contains("ball-nose"), "{msg}");
-        assert!(msg.contains("Swarf"), "{msg}");
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Never,
-            "the refusal leaves no path behind"
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        let t = cache(&world, name).expect("a flat end mill generates a swarf path");
+        blade_pose_law(name, &t.path);
+        // The wall-contact pin: on a blade-lying pose the flat's side stands
+        // tangent to the tube (radius 12, a 16-sided facet ring: its faces
+        // stand 11.77 to 12 off the axis), so the tool axis stands one tool
+        // radius (3) off the face, 14.77 to 15 mm off the tube's own axis,
+        // exactly as the ball centre does.
+        let mut lying = 0;
+        for m in &t.path.moves {
+            let Some(a) = m.axis else { continue };
+            if m.kind == MoveKind::Feed && m.to.x.abs() <= 20.0 && a[0].abs() > 0.995 {
+                let off = m.to.y.hypot(m.to.z);
+                assert!((14.7..=15.05).contains(&off), "{name}: the flat's side stands {off} mm off the tube axis, not 14.77 to 15");
+                lying += 1;
+            }
+        }
+        assert!(lying >= 8, "{name}: only {lying} blade-lying cuts");
+        // The checks read the flat tool's real shape. The flank cuts that lie
+        // on the ruling inside the blade (its rim rows, past 5/6 of the
+        // half-length, are judged by the verifier and held) are clean. The entries and
+        // hand-off poses are still planned for a sphere (#7523); the
+        // verifier convicts them and the post is held - never a silent pass.
+        let gouged: Vec<usize> = t
+            .warnings
+            .iter()
+            .filter_map(|w| match w {
+                camcraft_app::verify::Warning::Gouge { at } => Some(*at),
+                _ => None,
+            })
+            .collect();
+        for at in &gouged {
+            let m = &t.path.moves[*at];
+            let on_ruling = m.kind == MoveKind::Feed && m.to.x.abs() <= 20.0 && m.axis.is_some_and(|a| a[0].abs() > 0.995);
+            assert!(!on_ruling, "{name}: a blade-lying flank cut gouges at move {at}: {m:?}");
+        }
+        assert!(
+            t.warnings.iter().any(|w| w.blocks_post()),
+            "{name}: a flat swarf whose entries are not proved must hold the post"
         );
     }
+}
+
+/// The kinds that are NOT opened by #7520 still say so at their door, by
+/// name: their generators plan the ball's support scan only.
+#[test]
+fn the_other_multi_axis_kinds_keep_their_ball_door() {
+    let flat = catalog_tool("EM-0600-4FL").kind;
+    use camcraft_app::operation::OpType;
+    for ty in [
+        OpType::Contour5D,
+        OpType::Parallel5D,
+        OpType::Flow5D,
+        OpType::MultiAxisRough,
+        OpType::MultiAxisContour,
+        OpType::RotaryContour,
+        OpType::RotaryParallel,
+        OpType::RotaryOffset,
+        OpType::RotaryFlow,
+        OpType::RotaryGuided,
+    ] {
+        assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
+        assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
+    }
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat));
+    assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 
 #[test]

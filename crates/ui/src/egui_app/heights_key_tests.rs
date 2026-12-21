@@ -63,7 +63,7 @@ fn the_card_follows_the_theme_tokens() {
 /// #5231 (c): the card's title is in capitals, as revD.
 #[test]
 fn the_card_title_is_in_capitals() {
-    assert_eq!(title_text("2D Contour1"), "HEIGHTS \u{b7} 2D CONTOUR1");
+    assert_eq!(title_text("2D Contour1", None), "HEIGHTS \u{b7} 2D CONTOUR1");
 }
 
 /// #5231 (b): the values stand in one right-aligned column, whatever their

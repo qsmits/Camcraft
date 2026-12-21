@@ -1,5 +1,5 @@
 //! #4389: the Holders page's Import… and Export… buttons - a file
-//! dialog, then `commands::export_holders` to write the document's user
+//! dialog, then `export_files::export_holders_to` (#6896) to write the document's user
 //! holders, or `ImportHolders` (one undo step) to add the holders of a
 //! file. A refusal lands on the Tool pane by name, and the document does
 //! not change.
@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use camcraft_app::commands::{CommandError, ImportHolders, export_holders};
+use camcraft_app::commands::{CommandError, ImportHolders};
 
 use super::{ErrorScope, State};
 
@@ -45,9 +45,8 @@ impl State {
     }
 
     pub(crate) fn export_holders_to(&mut self, path: &Path) {
-        let written = export_holders(&self.world).and_then(|text| std::fs::write(path, text).map_err(|e| e.to_string()));
-        match written {
-            Ok(()) => *self.status = format!("holders written to {}", path.display()),
+        match camcraft_app::export_files::export_holders_to(&self.world, path) {
+            Ok(_) => *self.status = format!("holders written to {}", path.display()),
             Err(err) => self.refuse(ErrorScope::Tool, format!("holders not exported: {err}")),
         }
     }

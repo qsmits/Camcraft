@@ -312,3 +312,7 @@ fn two_outputs_that_are_links_to_one_file_are_refused_by_name() {
     assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// #7820: a record onCommand swallows refuses each app post, with the reason.
+#[path = "posting/swallowed_on_command.rs"]
+mod swallowed_on_command;

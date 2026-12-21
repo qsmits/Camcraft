@@ -142,7 +142,7 @@ pub(super) fn drape_pass(
 ) -> bool {
     let (loops, cracks) = boundary_loops(facets);
     if cracks > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "project: {cracks} boundary run(s) stand open (a crack, a T-junction) - not closed curves, not draped"
         ));
     }
@@ -175,7 +175,7 @@ pub(super) fn drape_pass(
         ));
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "project: {} drape samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

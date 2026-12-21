@@ -182,11 +182,24 @@ fn one_file_per_setup_writes_two_whole_programs() {
 #[test]
 fn a_post_that_cannot_stop_is_refused_by_name_at_the_setup_change() {
     let (world, mut h) = doc();
-    let why = post_as(&world, "Makera Carvera", "carvera").expect_err("refused");
+    let why = post_as(&world, "RichAuto DSP A11", "richauto").expect_err("refused");
     assert!(why.contains("changes to setup 'Setup2'") && why.contains("Between setups"), "{why}");
     assert_eq!(why.matches("afterModes").count(), 1, "one refusal, not a second for the stop itself: {why}");
     choose(&world, &mut h, BetweenSetups::Continue);
-    post_as(&world, "Makera Carvera", "carvera-on").expect("runs on when asked");
+    post_as(&world, "RichAuto DSP A11", "richauto-on").expect("runs on when asked");
+}
+
+#[test]
+fn the_default_pauses_between_setups_on_carvera_with_m0_and_comment() {
+    let (world, mut h) = doc();
+    let nc = post_as(&world, "Makera Carvera", "carvera-pause").expect("posts");
+    let gap = between(&nc, "Face2");
+    assert!(gap.contains("(SETUP CHANGE - NEXT: Setup2)"), "names the next setup:\n{gap}");
+    assert!(gap.lines().any(|l| l == "M0"), "program stop before Setup2:\n{gap}");
+    choose(&world, &mut h, BetweenSetups::OptionalStop);
+    let nc = post_as(&world, "Makera Carvera", "carvera-m1").expect("posts");
+    let gap = between(&nc, "Face2");
+    assert!(gap.lines().any(|l| l == "M1"), "optional stop before Setup2:\n{gap}");
 }
 
 #[test]

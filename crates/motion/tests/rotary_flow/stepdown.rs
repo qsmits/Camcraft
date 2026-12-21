@@ -96,7 +96,7 @@ pub(crate) fn tool() -> camcraft_motion::tools::Tool {
     ball(2.0 * BALL_R)
 }
 
-fn quiet() -> AxisControl {
+pub(crate) fn quiet() -> AxisControl {
     AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) }
 }
 
@@ -258,19 +258,24 @@ fn no_air_skip_drops_a_move_with_stock_on_it() {
             // runs, held at the same floor, on the same link cylinders.
             let whole = rotary_flow_held_level(&oval_pair(), &facets, &skin, &stated_axis(), &q, &c, LEAVE, lv.hop, *floor)
                 .expect("the whole level plans");
-            let key = |m: &camcraft_motion::cl::Move| (m.from.x.to_bits(), m.from.y.to_bits(), m.from.z.to_bits(), m.to.x.to_bits(), m.to.y.to_bits(), m.to.z.to_bits());
-            let kept_set: HashSet<_> = kept.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(key).collect();
+            // Kept by its two ball centres (#7574: a chord after a skipped
+            // one opens a span, so its start pose - and its start tip -
+            // is the plunge's, not the whole level's).
+            let kept_set: HashSet<Chord> =
+                cuts(kept).into_iter().filter(|(k, _, _)| *k == MoveKind::Feed).map(|(_, a, b)| chord(a, b)).collect();
             let mut prev: Option<Point3> = None;
             for m in &whole.moves {
                 let cc = center_of(m, BALL_R);
                 if let (Some(x), Some(y)) = (prev, cc)
                     && m.kind == MoveKind::Feed
-                    && !kept_set.contains(&key(m))
+                    && !kept_set.contains(&chord(x, y))
                     && !radial(x, y)
                 {
                     // A cut chord the ladder left out (not a link move):
                     // its whole swept ball stands outside the blank, or
-                    // an earlier level cut that very move.
+                    // an earlier level cut that very move (centre for
+                    // centre here; under a lean, motion for motion in
+                    // `stepdown_station::read_drops`).
                     dropped += 1;
                     assert!(
                         !meets_blank(x, y, &skin, 0.0) || swept.contains(&chord(x, y)),
@@ -299,11 +304,15 @@ fn a_lead_plans_every_level_as_the_finishing_pass_does() {
         let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &c, LEAVE, &ladder())
             .unwrap_or_else(|e| panic!("lead {lead}: the ladder plans: {e}"));
         assert!(path.notes.iter().any(|n| n.contains("5 levels")), "lead {lead}: {:?}", path.notes);
-        // Under a lead a pose reads the travel, so no level retraces the
-        // one above; the blank is round, so nothing is outside it either.
+        // Under a lead a pose reads the travel, so the centres alone do
+        // not say a level retraces the one above; #7574: the moves do -
+        // each level below the top skips the moves a level above cut,
+        // tips and poses bit for bit. The blank is round, so nothing is
+        // outside it: the top level skips nothing.
         let skips: Vec<&String> = path.notes.iter().filter(|n| n.contains("air moves")).collect();
         assert_eq!(skips.len(), 5, "lead {lead}: {:?}", path.notes);
-        assert!(skips.iter().all(|n| n.contains("skipped 0 air")), "lead {lead}: a level skipped moves: {skips:?}");
+        assert!(skips[0].contains("level 1 of 5") && skips[0].contains("skipped 0 air"), "lead {lead}: {skips:?}");
+        assert!(skips[1..].iter().all(|n| !n.contains("skipped 0 air")), "lead {lead}: a level re-cut the one above: {skips:?}");
         for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
             if kind == MoveKind::Rapid {
                 assert!(!meets_blank(a, b, &skin, -1e-6), "lead {lead}: move {i}: a rapid crosses the blank");

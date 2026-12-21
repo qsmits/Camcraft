@@ -187,11 +187,11 @@ fn pick_model(state: &mut State, p: [f32; 2]) {
     state.pending.push_back(CommandKind::Select(hit));
 }
 
-/// A Face/Edge pick while the Boundary group collects (M11.5 UX): Ctrl
-/// toggles the pick in or out of the target entry, Shift adds it and
-/// closes the entry around its face loop, a plain click replaces the
-/// entry's picks with this one (`boundary_draft::take_pick`). A draft
-/// write, never a command until Apply.
+/// A Face/Edge pick while the Boundary group collects (M11.5 UX): Ctrl or
+/// Shift toggles the pick in or out of the target entry, a double-click on
+/// an edge adds it and closes the entry around its face loop (#7559, as in
+/// SolidCraft), a plain click replaces the entry's picks with this one
+/// (`boundary_draft::take_pick`). A draft write, never a command until Apply.
 pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
     let Some(target) = state.boundary_pick else {
         queue_feature_pick(state, pick, mods.command || mods.shift);
@@ -201,7 +201,10 @@ pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
-    let m = crate::boundary_draft::PickMods { toggle: mods.command, close: mods.shift && !mods.command };
+    // #7559: a double-click on an edge closes the entry around its face loop.
+    // On a face it keeps the tangent band of #5890, so Ctrl still toggles it.
+    let close = mods.double && matches!(pick.feature, FeatureSel::Chain(_));
+    let m = crate::boundary_draft::PickMods { toggle: (mods.command || mods.shift) && !close, close };
     crate::boundary_draft::take_pick(state, target, pick, m);
 }
 

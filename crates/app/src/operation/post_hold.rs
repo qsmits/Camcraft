@@ -44,7 +44,9 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     PostHold {
         warnings: warns.len(),
         blocking: warns.iter().filter(|w| w.blocks_post()).count(),
-        review: model::operation_meta_of(world, entity).needs_review.len(),
+        // #7774: a V2 path holds the post like a review note.
+        review: model::operation_meta_of(world, entity).needs_review.len()
+            + usize::from(crate::posting::is_experimental(world, entity)),
         suppressed: model::operation_of(world, entity).is_some_and(|op| op.suppressed),
     }
 }

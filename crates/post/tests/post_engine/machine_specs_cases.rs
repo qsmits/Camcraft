@@ -12,9 +12,15 @@ use std::path::{Path, PathBuf};
 
 /// The gaps the shipped files have today against the table, each tied to its open issue. The
 /// shipped test requires exactly these: a new disagreement fails it, and so does a fix (the fix
-/// removes its entries here, in its own change). None is open now: the Haas VF-2 strokes (#7247)
-/// and the Tormach PCNC 770 spindle nose (#7251) were stated on main while this test was in review.
-const OPEN_GAPS: &[(&str, &str, &str)] = &[];
+/// removes its entries here, in its own change). The Haas VF-2 strokes (#7247) and the Tormach
+/// PCNC 770 spindle nose (#7251) were fixed on main; the entries below are from the second slice.
+const OPEN_GAPS: &[(&str, &str, &str)] = &[
+    // DN Solutions publishes an X travel of 1050 mm for the DNM 5700; the files state 1020 mm.
+    ("doosan-dnm-3axis.mch", "travel_x", "#7921"),
+    ("doosan-dnm-3axis.mch", "stroke_x", "#7921"),
+    ("doosan-dnm.mch", "travel_x", "#7921"),
+    ("doosan-dnm.mch", "stroke_x", "#7921"),
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

@@ -64,6 +64,8 @@ mod spot_cone;
 mod spot_note;
 // #6853: a stored Z hole with part solid over its mouth is refused.
 mod stored_solid;
+// #3482: the chain of a rigid tap that breaks the chip.
+mod tap_peck;
 // #7012: a hole wall whose fit missed is named, never dropped silently.
 mod unfitted;
 
@@ -90,6 +92,8 @@ mod tests_fine_bore;
 mod tests_spot_to;
 #[cfg(test)]
 mod tests_ream;
+#[cfg(test)]
+mod tests_tap_peck;
 #[cfg(test)]
 mod tests_auto_depth;
 #[cfg(test)]

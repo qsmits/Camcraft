@@ -35,6 +35,9 @@ mod sane;
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;
 pub use sane::POCKET_ADAPTIVE_RETIRED;
+// #4719 / #7479: the doors of the link choices one kind reads, dispatched from `sane`.
+mod sane_one_kind;
+pub use sane_one_kind::LEVEL_EXIT_ROTARY_OFFSET_ONLY;
 mod sel;
 mod start_side_entry;
 // #4855: the swarf kinds' tolerance bound.
@@ -57,7 +60,7 @@ pub use thread_insert::{ThreadInsert, STI_MINOR_RISE_PER_PITCH};
 
 pub use area::{
     AREA_DISTANCE_MAX, AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle,
-    ExtraBoundary, OpenBoundary, area_applies, area_unsupported,
+    ExtraBoundary, OpenBoundary, area_applies, area_unsupported, limit_unsupported,
 };
 pub use crate::machining2d::{
     CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, TBoneDirection,

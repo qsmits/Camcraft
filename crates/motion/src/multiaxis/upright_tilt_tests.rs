@@ -329,3 +329,29 @@ fn a_tolerance_wider_than_a_small_tool_keeps_its_shank() {
     let feed = path(&[p(0.0, 0.0, 0.0), p(0.1, 0.0, 0.0)]);
     assert_eq!(upright_touch(&feed, &wall, 0.01, &tool, INSET), Ok(Some((1, "shank"))));
 }
+
+/// #7207: the holder tilt rebuilds its path through the stamp emit.
+/// The base notes ride with their kinds, as every multi-axis pass
+/// does: a lost note of the base stays lost coverage on the output.
+#[test]
+fn the_holder_tilt_keeps_the_lost_mark_of_its_base() {
+    const BASE_NOTE: &str = "base: a fallback the status line must say";
+    let tips = [p(-20.0, -20.0, 0.0), p(-20.0, 15.0, 0.0), p(20.0, 15.0, 0.0)];
+    let mut base = path(&tips);
+    base.notes = vec![BASE_NOTE.into(), "base: a second note".into()];
+    base.lost = vec![BASE_NOTE.into()];
+    let out = upright_tilt(&base, &floor_and_wall(30.0), R, &TOOL, 30.0, INSET)
+        .expect("the wall forces a lean, so the rebuild runs");
+    assert!(
+        out.notes.iter().any(|n| n.starts_with("the holder tilt leans")),
+        "the path leaned, so the rebuild ran: {:?}",
+        out.notes
+    );
+    assert_eq!(
+        out.notes.get(..2),
+        Some(&base.notes[..]),
+        "the base notes lead the output's notes: {:?}",
+        out.notes
+    );
+    assert_eq!(out.lost, vec![BASE_NOTE.to_owned()], "the lost mark rides the holder tilt (#7207)");
+}

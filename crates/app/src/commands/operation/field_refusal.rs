@@ -24,7 +24,7 @@ const POSITIVE: [&str; 7] = [
 const NON_NEGATIVE: [&str; 1] = ["stock_to_leave"];
 
 /// Top-level counts that every kind carrying them asks to be 1 or more
-/// (#7470: Rotary Flow's cap on its stepdown levels).
+/// (#7470, #7471: the rotary kinds' cap on their stepdown levels).
 const AT_LEAST_ONE: [&str; 1] = ["max_passes"];
 
 /// The refusal for parameters that failed `is_sane`: the generic
@@ -72,10 +72,14 @@ fn field_problem(params: &OpParams) -> Option<String> {
         .or_else(|| cap_problem(params))
 }
 
-/// #7470: Rotary Flow's cap on its stepdown levels has nothing to cap
-/// without the stepdown.
+/// #7470, #7471: Rotary Flow's and Rotary Guided's cap on their
+/// stepdown levels has nothing to cap without the stepdown.
 fn cap_problem(params: &OpParams) -> Option<String> {
-    let OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. } = params else { return None };
+    let (OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. }
+    | OpParams::RotaryGuided { stepdown: None, max_passes: Some(m), .. }) = params
+    else {
+        return None;
+    };
     Some(format!("max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"))
 }
 

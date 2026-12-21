@@ -46,9 +46,11 @@ use super::rotary_contact::nearest_point;
 // The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
 #[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
 #[path = "rotary_parallel_non_round_leave.rs"] mod leave;
+// #7912: the wrap passes' picked-faces refusal and the radial heights' judge.
+#[path = "rotary_parallel_non_round_picks.rs"] mod picks;
 
-const TAU: f64 = std::f64::consts::TAU;
-const MICROARC: &str = "Tormach 770MX + microARC 4";
+pub(super) const TAU: f64 = std::f64::consts::TAU;
+pub(super) const MICROARC: &str = "Tormach 770MX + microARC 4";
 /// The BN-0600's ball radius.
 pub(super) const R: f64 = 3.0;
 /// The bar's half length along X.
@@ -126,7 +128,7 @@ pub(super) fn rounded_square() -> Vec<Triangle> {
 }
 
 /// The round bar of the same reach: a circle of radius 6.
-fn round() -> Vec<Triangle> {
+pub(super) fn round() -> Vec<Triangle> {
     prism(96, &|t| {
         let (s, c) = (TAU * t).sin_cos();
         (6.0 * c, 6.0 * s)
@@ -211,12 +213,12 @@ pub(super) fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
 }
 
 /// The note a stated line off the part's centre earns.
-const OFF_CENTRE: &str = "check the work offset";
+pub(super) const OFF_CENTRE: &str = "check the work offset";
 
 /// The cut segments: every feed move's start and end ball centres, each
 /// read at nine points along it (a chord may dip between its ends), none
 /// inside the part by more than a micron.
-fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
+pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
     let solid = Mesh::from_facets(mesh.to_vec());
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
@@ -301,7 +303,7 @@ fn a_round_bar_on_the_stated_a_keeps_its_program() {
 }
 
 /// A closed UV sphere of radius `r` about `(0, dy, 0)`.
-fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
+pub(super) fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
     let (nu, nv) = (48usize, 24usize);
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;
@@ -336,7 +338,7 @@ fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
 /// A closed UV ellipsoid about the origin, semi-axes 6 (X, the rotary
 /// line), 8 (Y) and 4 (Z): it curves along the axis, so a chord between
 /// two proved stations could dip into it.
-fn ellipsoid() -> Vec<Triangle> {
+pub(super) fn ellipsoid() -> Vec<Triangle> {
     let (nu, nv) = (48usize, 32usize);
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;

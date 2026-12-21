@@ -145,9 +145,9 @@ pub fn radial_context(
         OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => {
             radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any_scoped)
         }
-        // #7175: Rotary Parallel's own judge - the whole-model gate, else
-        // the scoped one (`rotary_stated::judged_parallel`).
-        OpParams::RotaryParallel { .. } => radial_context_by(world, setup, src, stated, |f, l| {
+        // #7175: Rotary Parallel's and Rotary Contour's own judge - the
+        // whole-model gate, else the scoped one (`rotary_stated::judged_parallel`).
+        OpParams::RotaryParallel { .. } | OpParams::RotaryContour { .. } => radial_context_by(world, setup, src, stated, |f, l| {
             crate::rotary_stated::judged_parallel(f, l).map(|(ax, _)| ax)
         }),
         _ => radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any),

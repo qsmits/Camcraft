@@ -234,7 +234,7 @@ pub(super) fn shadow_pass(
         reg = reg.offset(-step)?;
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{family}: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

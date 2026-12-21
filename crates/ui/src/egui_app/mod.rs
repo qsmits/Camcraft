@@ -135,8 +135,7 @@ pub(crate) mod approach_page;
 mod lead_page;
 mod offset_pick_rows;
 mod start_exit_rows;
-// #6098: the Geometry tab's Pick holes row.
-mod hole_pick_row;
+mod hole_pick_row; // #6098: the Geometry tab's Pick holes row.
 mod turning_start_exit_rows;
 mod predrilled_page;
 pub(crate) mod op_tabs;
@@ -224,8 +223,7 @@ mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
-// #6918: the Tilted plane group's Pick a face row.
-mod tilt_pick_row;
+mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
@@ -392,145 +390,29 @@ mod world_verts;
 mod tests;
 #[cfg(test)]
 pub(crate) mod test_harness;
+// #6203: the egui_app test suites' registry, split out of this file.
 #[cfg(test)]
-mod heights_tests;
-#[cfg(test)]
-mod radial_rows_tests;
-#[cfg(test)]
-mod fixture_tests;
-#[cfg(test)]
-mod fixture_ux_tests;
-#[cfg(test)]
-mod locate_tests;
-#[cfg(test)]
-mod fixture_library_tests;
-#[cfg(test)]
-mod escape_tests;
-#[cfg(test)]
-mod fixture_vise_tests;
-#[cfg(test)]
-mod fixture_vise_stock_tests;
-#[cfg(test)]
-mod fixture_self_centering_tests;
-#[cfg(test)]
-mod fixture_plate_tests;
-#[cfg(test)]
-mod fixture_modvise_tests;
-#[cfg(test)]
-mod fixture_accessory_tests;
-#[cfg(test)]
-mod fixture_profile_tests;
-#[cfg(test)]
-mod footer_tests;
+mod suites;
+// #6203: suites whose helpers other suites name as egui_app::<suite> stay here.
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
-mod boundary_offset_tests;
-#[cfg(test)]
-mod field_focus_tests;
-#[cfg(test)]
-mod coolant_tests;
-#[cfg(test)]
-mod thread_hand_tests;
-#[cfg(test)]
-mod part_kerf_tests;
-#[cfg(test)]
-mod thread_mill_page_tests;
-#[cfg(test)]
-mod slot_pick_page_tests;
-#[cfg(test)]
-mod slot_manual_tests;
-#[cfg(test)]
-mod after_op_tests;
-#[cfg(test)]
-mod program_info_tests;
-#[cfg(test)]
-mod post_dialog_tests;
+mod fixture_plate_tests;
 #[cfg(test)]
 mod post_dialog_keys_tests;
 #[cfg(test)]
-mod post_dialog_overflow_tests;
-#[cfg(test)]
-mod setup_post_gap_tests;
-#[cfg(test)]
-mod colorvision_tests;
-#[cfg(test)]
-mod viewport_ground_tests;
-#[cfg(test)]
-mod tree_ink_tests;
-#[cfg(test)]
-mod pin_tests;
-#[cfg(test)]
-mod ribbon_icon_tests;
-#[cfg(test)]
-mod plasma_ribbon_tests;
-#[cfg(test)]
-mod waterjet_ribbon_tests;
-#[cfg(test)]
-mod sheet_leads_page_tests;
-#[cfg(test)]
-mod sheet_leads_jet_tests;
-#[cfg(test)]
-mod sheet_tabs_page_tests;
-#[cfg(test)]
-mod sheet_tabs_offset_tests;
-#[cfg(test)]
-mod plasma_rules_page_tests;
-#[cfg(test)]
-mod machine_mode_tests;
-#[cfg(test)]
-mod debug_info_tests;
-#[cfg(test)]
-mod report_tests;
-#[cfg(test)]
-mod gpu_test_lock;
-#[cfg(test)]
-mod fresh_op_tests;
-#[cfg(test)]
-mod tool_number_tests;
-#[cfg(test)]
-mod setup_wcs_tests;
-#[cfg(test)]
-mod wcs_page_tests;
-#[cfg(test)]
-mod wcs_circle_tests;
-#[cfg(test)]
-mod wcs_flip_tests;
-#[cfg(test)]
-mod wcs_part_point_tests;
-#[cfg(test)]
-mod wcs_align_guard_tests;
-#[cfg(test)]
-mod setup_align_tests;
-#[cfg(test)]
-mod setup_relative_tests;
-mod setup_stock_pick;
-#[cfg(test)]
-mod setup_stock_tests;
-#[cfg(test)]
-mod incoming_view_tests;
-#[cfg(test)]
-mod setup_plane_tests;
-#[cfg(test)]
-mod setup_axis_tests;
-#[cfg(test)]
-mod setup_points_tests;
-#[cfg(test)]
-mod wcs_pick_tests;
-#[cfg(test)]
-mod wcs_pick_click_tests;
-#[cfg(test)]
-mod ball_corner_tests;
-#[cfg(test)]
-mod gate_route_tests;
-#[cfg(test)]
-mod sinker_pass_tests;
-#[cfg(test)]
 mod sinker_machine_tests;
 #[cfg(test)]
-mod rest_pocket_tests;
+mod heights_tests;
 #[cfg(test)]
-mod predrilled_page_tests;
+mod field_focus_tests;
+#[cfg(test)]
+mod thread_hand_tests;
+#[cfg(test)]
+mod gpu_test_lock;
+mod setup_stock_pick;
+#[cfg(test)]
+mod rest_pocket_tests;
 
 mod entry;
 pub use entry::run;

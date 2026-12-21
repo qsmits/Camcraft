@@ -1,16 +1,19 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. No kind has a v2 path yet, so each is refused by name.
+//! planners. 2D Contour has a v2 path (#7774); each other kind is refused
+//! by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "The one switch"; issue #7754.
 
 use camcraft_motion::pathkernel::PlannerEngine;
 
+pub(super) mod contour;
+
 use super::run_job::pocket_reach;
 use super::*;
 
 /// The phase-1 kinds, one variant each. A later slice gives a variant its
-/// own arm in [`plan`].
+/// own arm in [`plan`]; 2D Contour has one (#7774).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum V2Kind {
     Face,
@@ -61,7 +64,7 @@ impl V2Kind {
 pub(super) fn dispatch(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let kind = job.params.kind();
     if job.planner.engine() == PlannerEngine::New && PHASE1_KINDS.contains(&kind) {
-        return plan(&job, kind);
+        return plan(job, kind);
     }
     // #5628: where the depth rule cannot prove the reach, the finished
     // path is judged against the part, and refused if it touches.
@@ -74,17 +77,21 @@ pub(super) fn dispatch(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError
     Ok((path, warns))
 }
 
-/// The v2 side: a path, or a refusal. No arm calls the old planners.
-fn plan(job: &GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let not_yet = || match job.planner.check(kind) {
+/// The v2 side: a path, or a refusal. No arm calls an old planner.
+fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let planner = job.planner.planner;
+    let not_yet = || match planner.check(kind) {
         Err(e) => Err(e),
         // Unreachable while `check` refuses every phase-1 kind under v2.
         Ok(()) => Err(GenError::Invalid(format!("internal: the v2 path planner has no path for {kind}"))),
     };
     match V2Kind::of(kind) {
+        // #7774: the Contour arm of `run_job_arms` reads the engine and
+        // plans with `contour`, so that each verification of the old
+        // path runs on the V2 path too. It calls no old planner.
+        Some(V2Kind::Contour) => run_job_arms(job),
         Some(
             V2Kind::Face
-            | V2Kind::Contour
             | V2Kind::Pocket
             | V2Kind::Adaptive2D
             | V2Kind::Offset2D

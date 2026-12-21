@@ -236,6 +236,8 @@ pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
 pub mod wire;
 mod posed_steel;
+// #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+mod posed_gouge;
 mod prior;
 mod prior_bound;
 // #7112: a mark's depth re-read on the surface the program ahead left.

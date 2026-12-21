@@ -72,6 +72,10 @@ pub struct ThreadCycleDto {
     /// The hand the passes cut (#629); absent reads right.
     #[serde(default)]
     pub hand: ThreadHandDto,
+    /// #5565: the taper, diameter per length; absent (and written only
+    /// when not 0) is a straight thread - every earlier cache.
+    #[serde(default, skip_serializing_if = "is_straight")]
+    pub taper: f64,
 }
 
 impl ThreadCycleDto {
@@ -99,6 +103,7 @@ impl ThreadCycleDto {
             first: t.first as u64,
             last: t.last as u64,
             hand: t.hand.into(),
+            taper: t.taper,
         }
     }
 
@@ -126,6 +131,7 @@ impl ThreadCycleDto {
             first: usize::try_from(self.first).unwrap_or(usize::MAX),
             last: usize::try_from(self.last).unwrap_or(usize::MAX),
             hand: self.hand.into(),
+            taper: self.taper,
         };
         t.is_sane(moves).then_some(t)
     }
@@ -175,6 +181,12 @@ pub(super) fn one_start() -> u8 {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 pub(super) fn is_one_start(v: &u8) -> bool {
     *v == 1
+}
+
+/// A straight thread's taper (#5565): the key is then not written.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+pub(super) fn is_straight(v: &f64) -> bool {
+    *v == 0.0
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]

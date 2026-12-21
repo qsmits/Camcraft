@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps Rotary Contour
-//!   locked, while Rotary Parallel plans its proved radial-drop wrap
-//!   passes there (#7175);
+//!   reporter's helical rotor on a stated A is planned by Rotary
+//!   Parallel's wrap passes and Rotary Contour's rings, its rest named
+//!   and the post blocked by the verify (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words

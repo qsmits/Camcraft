@@ -321,7 +321,12 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
     };
     h.write_usize(a.extra.len());
     for b in &a.extra {
-        h.write_u8(u8::from(b.mode == BoundaryMode::Exclude));
+        // Include 0 and Exclude 1 keep the bytes they always stamped.
+        h.write_u8(match b.mode {
+            BoundaryMode::Include => 0,
+            BoundaryMode::Exclude => 1,
+            BoundaryMode::Limit => 2,
+        });
         match &b.shape {
             BoundaryShape::Picks(p) => {
                 h.write_u8(0);

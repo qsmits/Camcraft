@@ -368,7 +368,7 @@ pub(super) fn stitch(mut a: Toolpath, mut b: Toolpath) -> Toolpath {
         c.last += base;
         a.comps.push(c);
     }
-    a.skipped = a.skipped.saturating_add(b.skipped);
+    a.skipped = a.skipped.saturating_add(b.skipped); a.take_lost(b.lost); // #7072: both marks ride the join
     a
 }
 

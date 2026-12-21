@@ -76,7 +76,7 @@ pub fn radial(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
             emitted = true;
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "radial: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));
@@ -152,7 +152,7 @@ pub fn spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
             emitted = true;
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "spiral: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));
@@ -299,7 +299,7 @@ pub fn morphed_spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpat
             emitted = true;
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "morphed spiral: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));
@@ -340,7 +340,7 @@ impl HoleCount {
     }
     fn note(&self, b: &mut PathBuilder, family: &str) {
         if self.n.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "{family}: {} bands where no facet plane rests a ball - the contact straddles a fold of the mesh; those bands stand as rest, reported not cut (a finer mesh, or offset-surface support, closes them)",
                 self.n.get()
             ));

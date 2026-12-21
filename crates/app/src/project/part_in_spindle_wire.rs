@@ -92,9 +92,11 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    let chip_load = super::max_chip_load_version::written(manual, holds_chip_load);
-    // #4095: the deep-hole pecking group steps above every other step (v104).
-    super::deep_peck_version::written(chip_load, super::deep_peck_version::holds(entities))
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #7882: a contour that states a tab position steps above it (v104).
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v105).
+    super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

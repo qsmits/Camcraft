@@ -453,4 +453,4 @@ failure. There are no exceptions.
 | Write code: commands, assets, dependencies, code shape, the knowledge graph | `docs/process/code.md` |
 | Write or run tests; gates; runners; GitHub Actions minutes | `docs/process/testing.md` |
 | Write a commit; version; cut a release | `docs/process/release.md` |
-| Set up or work as a second session | `docs/process/roles.md` |
+| Set up or work as a second session; the channel between agents; the decisions of the maintainer | `docs/process/roles.md` |

@@ -34,7 +34,7 @@ committed golden is a legal post input.
 | `PART LOAD [ADVANCE <µm>]` / `PART UNLOAD` | a part lifecycle event: `dump` brackets each section with them; ADVANCE rides the LOAD alone (the bar's next bite, µm) |
 | `PART TRANSFER <from> <to>` | the handoff step of the same family: station `from` (1-based, the order the machine file states its spindles) hands the part to station `to`; both operands required, a missing or zero-station number refuses by name |
 | `COMP LEFT <µm> [WEAR]` / `COMP RIGHT <µm> [WEAR]` / `COMP OFF` | cutter radius compensation in the control (M13.11): engage (G41 / G42, the register holding this radius) on the next motion record, or cancel (G40) on it. The motion records between an engage and its cancel are the PART contour the control offsets, not the cutter centre - except under `WEAR` (#38), where they are the cutter-centre path walked at this radius and the register holds only the wear delta (`properties.CompensationType` `"wear"`, else `"control"`) - a script that cannot say the words refuses by name |
-| `THREAD X.. Y.. Z.. EX.. EY.. EZ.. MAJOR.. MINOR.. LEAD.. HEIGHT.. FIRST.. MIN.. FINISH.. ANGLE.. SPRING.. PULLOUT.. HAND.. [ALT 1] [REP 1] [DIP 1]` / `THREAD END` | a threading cycle (issue #34): opens / closes the span of explicit thread passes it stands for. X Y Z the cycle's start point (clearance radius, first station), EX EY EZ its end at the root, MAJOR / MINOR diameters, HEIGHT / FIRST / MIN / FINISH radial lengths and PULLOUT axial, all µm; LEAD (mm) and ANGLE (the compound infeed's included angle, degrees, 0 = radial) 6-decimal reals; SPRING the spring-pass count. FINISH is the finishing pass's own depth below the roughing pass before it (issue #417: a cycle roughs to HEIGHT - FINISH, then finishes); HAND `right` or `left`, the hand the passes cut (#629: every helical half-turn in the span lays it). Every word required, once, except `ALT 1` (issue #417): the passes alternate flanks along ANGLE's lines - written only when set, absent reads as 0; likewise `REP 1` (issue #418): every roughing depth is cut twice, the repeat the very same pass; and `DIP 1` (issue #419): the roughing passes carry chip-break dips (see `ChipBreakDips`). The passes between are ordinary motion records - a script without `onThreadCycle` posts them unchanged |
+| `THREAD X.. Y.. Z.. EX.. EY.. EZ.. MAJOR.. MINOR.. LEAD.. HEIGHT.. FIRST.. MIN.. FINISH.. ANGLE.. SPRING.. PULLOUT.. HAND.. [ALT 1] [REP 1] [DIP 1] [AIR 1] [TAPER t]` / `THREAD END` | a threading cycle (issue #34): opens / closes the span of explicit thread passes it stands for. X Y Z the cycle's start point (clearance radius, first station), EX EY EZ its end at the root, MAJOR / MINOR diameters, HEIGHT / FIRST / MIN / FINISH radial lengths and PULLOUT axial, all µm; LEAD (mm) and ANGLE (the compound infeed's included angle, degrees, 0 = radial) 6-decimal reals; SPRING the spring-pass count. FINISH is the finishing pass's own depth below the roughing pass before it (issue #417: a cycle roughs to HEIGHT - FINISH, then finishes); HAND `right` or `left`, the hand the passes cut (#629: every helical half-turn in the span lays it). Every word required, once, except `ALT 1` (issue #417): the passes alternate flanks along ANGLE's lines - written only when set, absent reads as 0; likewise `REP 1` (issue #418): every roughing depth is cut twice, the repeat the very same pass; and `DIP 1` (issue #419): the roughing passes carry chip-break dips (see `ChipBreakDips`); and `TAPER t` (issue #5565, a 6-decimal real): the thread tapers by `t` of diameter per unit of axial length along the cut, positive growing along it - written only when not 0, absent is a straight thread; on a tapered record MAJOR / MINOR are the diameters at its end (see `TaperThread`), and a script without `taperThreading = true` is refused the record by name, with or without the PARAM. The passes between are ordinary motion records - a script without `onThreadCycle` posts them unchanged |
 | `PROBE <µm>` | the measurement ask (M5.3 D): the deviation budget, in µm, that the finished part is to be probed to after this section's last cut. The number is the switch - no word when no ask - and the verdict it deserves (whether the program's own cuts can measure to it, and which pass owes a re-run) is the app post gate's, never the streams |
 | `GUARD <x> <y> <z> F <feed>` | a protected positioning move of a probe path (#174), µm: feed to the point, stop on contact and ALARM if the stylus trips on the way. Every non-rapid motion of a path carrying probing touches that is neither a touch nor its back-off posts as one (the descent to a touch's start, the travel between touches, the rise). Hook `onProbeGuard` (properties `X Y Z Feed`, `StartX/Y/Z`); a script without it is refused by name, once per operation - a plain feed would drive the stylus into an unexpected obstacle |
 | `PLASMA KERF<µm> [CONTROL] [PIERCE<µm>] [CUTH<µm>] [DELAY<ms>] [AUTOFEED] [REVERSED] [EDGESTART] [MARK<ms>] [HEAD]` | a plasma section's header (#671), before its `SECTION`: the `.cl` v5 `; PLASMA` record without its `; ` (see "Plasma records" below, which also gives each word). Its properties hold until `ENDSECTION` |
@@ -68,6 +68,16 @@ and `"floating"` only for `FLOATINGTAP`. The Heidenhain manifest declares
 `floatingTapping = true`; when a script lacks that capability, the engine
 counts a refusal for floating-holder tapping. A machine's lack of rigid-
 tapping capability never turns a rigid request into floating mode.
+
+A `TAP` record with a peck (`Q` above zero, #3482) is a rigid tap that
+breaks the chip: the tap cuts one peck, backs out to R in step with the
+spindle and cuts on. The operation choice persists as `chip_break_tap`,
+and the peck is the operation's `peck`. The moves of the record are the
+pecks and the back-outs, each a `Feed` at the tap feed. A plain tap has
+`Q 0`. A script that declares `tapChipBreak = true` gets the record and
+writes the peck or refuses it by name; for each other script the engine
+counts a refusal. A `FLOATINGTAP` record with a peck is refused for each
+script.
 
 ## Rotary address words (stage D)
 
@@ -116,6 +126,7 @@ behavior only):
 | `TapHand` | `left` (PARAM, #5137), before the section: the section's tap cuts a left-hand thread. Absent means right-hand. Any value but `right` is read as left-hand. A script that declares `leftHandTapping = true` posts the section's tapping cycle as its left-hand cycle (G74 under M04 on the Haas post); the engine refuses the section by name for each other script, which would tap it right-hand |
 | `LiveTool` | `radial` (PARAM, issue #33): the section is C-axis live-tool work - every move carries `A 0 B 0 C <c>` with C the stated spindle angle (unwrapped) that turns the part-frame tip onto the live tool's +X station; a script without `liveTooling = true` is refused the section by name |
 | `PartInSpindle` `TableStationSide` `TableStationSpindle` | a part-in-spindle section on a mill (PARAMs, #4486), before the section: the mill spindle holds the stock and the section's tool stands on the table. `PartInSpindle` is the stock's length-offset register (a whole number 1-9999, the `H` of `G43 H`); `TableStationSide` is `-X` or `+X`, the side of the part the tool stands on; `TableStationSpindle` is `M3` or `M4`, the station's spindle word. `WorkOffset` is then the station's own work offset. Before the script reads the section, the engine lays it onto the XZ meridian of the spindle axis (each point at `OriginX` + its signed radius, Y on the axis, a YZ arc as the XZ arc of the same shape) and mirrors a `+X` section in X about its origin, so the X word is the radius, negative on a `+X` station. The section must state its own `OriginX/Y` and `StartX/Y`. The engine refuses by name: a script without `partInSpindle = true`, a malformed word, `WcsFlip`, `WcsYaw`, `SurfaceSpeed`, a `THREAD` record, probing, a point off the meridian, an XY arc and a cycle off the axis |
+| `TaperThread` | `1.000000` (PARAM, issue #5565): the section cuts a tapered thread - its thread half-turns change radius by the THREAD record's `TAPER` over their axial travel, every one. A script without `taperThreading = true` is refused the section by name |
 | `ChipBreakDips` | `1.000000` (PARAM, issue #419): the section's thread passes carry in-pass chip-break dips - XY thread half-turns about the spindle axis whose end radius differs from their start (a variable-radius synchronized segment: the same half lead of axial travel, the radius lifting or returning). A script posts them only as segments of one unbroken synchronized chain per pass, on a control whose manual states that consecutive threading blocks keep spindle sync; a script without `continuousThreading = true` is refused the section by name |
 | `ClearancePlane` `RetractPlane` `TopOfStock` | plane heights (PARAMs) |
 | `OperationName` `ToolDiameter` | op identity (PARAMs) |
@@ -289,7 +300,7 @@ lifecycle, `onCommand` never sees them): properties `X Y Z`, `EndX
 EndY EndZ`, `MajorDiameter`, `MinorDiameter`, `Lead`, `ThreadHeight`,
 `FirstDepth`, `MinimumDepth`, `FinishAllowance`, `InfeedAngle`,
 `SpringPasses`, `PullOut`, `Alternating` (bool, #417),
-`RepeatEachDepth` (bool, #418), `ChipBreakDips` (bool, #419). Both are optional: the explicit passes
+`RepeatEachDepth` (bool, #418), `ChipBreakDips` (bool, #419), `Taper` (number, #5565, only on a tapered record). Both are optional: the explicit passes
 follow as motion records either way, and a script that writes the
 cycle skips them itself. `postOptions` is the document's post-option
 object (`engine::run_with`; `{ Threading: "G32" | "G76" }` from the
@@ -326,7 +337,17 @@ normalized stream.
 `message()` — a `WARN` also voices through `onComment`), and the
 `swallowed` count. Warnings block the in-app post (the validation
 gate, M1.7b); the CLI prints them and still succeeds — it is a
-developer tool.
+developer tool. A record `onCommand` returns false for is counted
+and left out of the program (#7820). A swallowed move does not move
+the engine position. A swallowed cycle still starts the next chain at
+the hole (X, Y, R): the stream sends that hole's expanded moves after
+the cycle, and a section can open on the cycle. The app and the CLI
+then refuse the run and write no file; the refusal keeps each other
+warning (the post's `message()` reasons), and the CLI still writes its
+`--log` and `--trace` files. `post --allow-swallowed` is the CLI's
+explicit partial mode: a swallowed move still stays at the last written
+point, a swallowed cycle still starts at the hole, and the file is
+written.
 
 ## The block trace (stage D)
 

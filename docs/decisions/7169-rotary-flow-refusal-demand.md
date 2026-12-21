@@ -11,7 +11,7 @@
 **Why:** the old text stated only the ball radius. When the axis turn or the arc chord made the demand larger than the radius, a correct refusal said "3.1850 mm off the part, inside its 3.175 mm radius". The user could not find what to change.
 
 **Dropped or left for later:**
-- A different drift bound or densify step. At move 642 of the reporter's project the drift is 0.0229 mm on a 3.175 mm ball, which is a turn of about 13.8 degrees in one feed move. The issue says that a turn of about 9 degrees or more makes the bound correct, so this PR changes only the text.
+- A different drift bound or densify step. The planner's side of the same report (the chord walk stands off by about one chord budget, so the guard's demand still refused each tolerance and ball size tried) is not part of this change. It was worked as its own PR, #7278 ("Rotary Flow splits a chord whose pose turns too far", `Refs #7169`, merged), which splits a chord whose pose turns too far so that its drift fits the guard. The readings are in the comments of #7169. At move 642 of the reporter's project the drift is 0.0229 mm on a 3.175 mm ball, which is a turn of about 13.8 degrees in one feed move. The issue says that a turn of about 9 degrees or more makes the bound correct, so this PR changes only the text.
 - The words "inside its radius" when the clearance is below the radius. The demand states the same fact for each case, so one form is used.
 
 **Cost to change later:** one function and the three pins in `rotary_flow_guard_tests.rs`.

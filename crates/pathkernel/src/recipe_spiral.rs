@@ -7,7 +7,7 @@
 //! ([`PlannerEngine::New`]); the old planner is the default, and no caller
 //! outside the kernel laws runs it yet (`docs/decisions/4895-a8-spiral-recipe.md`).
 
-mod carry;
+pub(crate) mod carry;
 
 pub use carry::RecipeRefusal;
 
@@ -154,7 +154,7 @@ pub fn spiral_recipe(rc: &SpiralRecipe<'_>) -> Result<Verdict<SpiralPlan>, Recip
 /// The first cut as the entry stage reads it: from the spiral start, along
 /// the counter-clockwise tangent of the flat circle there, so that the
 /// helix that ends tangent to it is centred on S.
-fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
+pub(crate) fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
     let bad = || Refusal::new(Stage::Recipe, RECIPE_GEOMETRY);
     let (at, p0) = (m.at(), *m.pts().first().ok_or_else(bad)?);
     let (dx, dy) = (p0.x - at.x, p0.y - at.y);
@@ -166,7 +166,7 @@ fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
 }
 
 /// Refused unless the entry is a helix whose arcs are each centred on S.
-fn centred(e: &Entry, at: Point2) -> Result<(), Refusal> {
+pub(crate) fn centred(e: &Entry, at: Point2) -> Result<(), Refusal> {
     let off = |c: Point2| (c.x - at.x).hypot(c.y - at.y) > KERNEL_TOL;
     match e.arcs().iter().map(|a| a.centre()).find(|c| off(*c)) {
         _ if e.kind() != EntryKind::Helix || e.arcs().is_empty() => Err(Refusal::new(Stage::Recipe, RECIPE_ENTRY_OFF_SEED).at(at)),

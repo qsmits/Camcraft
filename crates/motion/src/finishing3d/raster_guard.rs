@@ -40,7 +40,7 @@ pub(super) fn note_waterlines_off(
 ) {
     let steep = count_steep_flanks(facets, p.bottom_z, p.top_z, r);
     if steep > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{WATERLINES_OFF_NOTE} {steep} steep flank facet(s) (>45 deg) left uncut - raster passes only, leaving steep material or large scallops for downstream rest or a waterline pass"
         ));
     }

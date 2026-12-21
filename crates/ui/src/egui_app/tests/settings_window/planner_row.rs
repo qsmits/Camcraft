@@ -1,7 +1,7 @@
 //! #7382: the Tools and import page's "DEBUGGING V2 PATHS" row. Its label,
 //! role and state; Cancel puts it back; OK keeps it in `prefs.json` (never
 //! in the project), a restart reads it back, Restore page defaults turns it
-//! off; and a generate with it on refuses a phase-1 kind by name - no
+//! off; and a generate with it on refuses by name what V2 does not plan - no
 //! silent v1 - while off generates as before, with no restart between.
 //! Provenance: our own tests over our own row; no vendor material.
 
@@ -66,7 +66,9 @@ fn a_generate_with_v2_on_refuses_by_name_and_off_generates_again() {
     planner::set_debug_v2_paths(st, true);
     st.generate_now_or_queue("Contour1".into());
     let (_, why) = st.feedback.clone().expect("the refusal shows in the diagnostics");
-    assert!(why.contains("the new path planner does not plan") && why.contains(DEBUG_V2_PATHS), "{why}");
+    // #7785: V2 plans 2D Contour; the seeded op is an outside contour,
+    // which V2 refuses by name and with the switch to turn off.
+    assert!(why.contains("V2 contour") && why.contains("outside contour") && why.contains(DEBUG_V2_PATHS), "{why}");
     assert_eq!(status(st), OpStatus::Failed, "no path from v1 in silence");
     planner::set_debug_v2_paths(st, false);
     st.generate_now_or_queue("Contour1".into());

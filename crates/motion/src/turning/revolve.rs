@@ -257,7 +257,7 @@ pub struct Alert {
 /// window would hide the rest it stands off the modeled surface.
 /// The gouge clause answers to `gouge_tol`, the rest clause to `tol`:
 /// one number on a model that met its import promise, the smaller
-/// [`gouge_tol_on`] on a coarser one (#904).
+/// [`gouge_tol_on`] on a coarser one (#904). A taper's slope tilts it (#5565).
 #[allow(clippy::too_many_arguments)] // the scan's whole meridian frame, threaded once
 pub fn scan(
     sg: &Segs,
@@ -267,7 +267,7 @@ pub fn scan(
     (tol, gouge_tol): (f64, f64),
     leave: f64,
     clip_shell: bool,
-    crest: Option<f64>,
+    crest: (Option<f64>, f64),
 ) -> (Option<Alert>, Option<Alert>) {
     let mut order: Vec<(f64, usize)> = Vec::new();
     let mut kerfs: Vec<(f64, f64)> = Vec::new();
@@ -283,7 +283,7 @@ pub fn scan(
     }
     order.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
     kerfs.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
-    let ref_top = window.map(|(w0, w1)| span_max(sg, w0, w1)).unwrap_or(0.0);
+    let cap = super::crest::Crest::new(sg, window, crest);
 
     // Standing covers as (right edge, move index), sorted by right
     // edge descending, so expiration pops from the back; the floor
@@ -345,9 +345,8 @@ pub fn scan(
                 }
             }
             if clip_shell {
-                let cap = crest.unwrap_or(ref_top);
-                floor_u = floor_u.min(cap);
-                floor_v = floor_v.min(cap);
+                floor_u = floor_u.min(cap.cap(u));
+                floor_v = floor_v.min(cap.cap(v));
             }
             let g = (e_u - floor_u).max(e_v - floor_v);
             let r = (floor_u - e_u).max(floor_v - e_v);
@@ -365,9 +364,10 @@ pub fn scan(
             // the over-report law: a pass missing entirely must not
             // buy silence.
             let e = e_u.min(e_v);
-            if ref_top - e > rest_gate {
+            let top = cap.rest(if e_u <= e_v { u } else { v });
+            if top - e > rest_gate {
                 keep(&mut rest, Alert {
-                    mm: ref_top - e,
+                    mm: top - e,
                     at: (if e_u <= e_v { u } else { v }, e),
                     move_i: nearest(moves, (u + v) * 0.5),
                 });
@@ -426,7 +426,7 @@ pub(crate) fn judge(
     (tol, excess): (f64, f64),
     leave: f64,
     clip_shell: bool,
-    crest: Option<f64>,
+    crest: (Option<f64>, f64),
 ) -> Vec<Warning> {
     let sg = segs(pts);
     let (window, lat) = lattice(pts, &moves);

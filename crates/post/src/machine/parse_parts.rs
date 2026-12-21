@@ -70,7 +70,7 @@ fn parse_live_tool(v: Option<&serde_json::Value>) -> Option<LiveToolCodes> {
 /// takes: bare name strings (a named option, no code - posts
 /// nothing), or `{name, mCode}` objects. The code may itself be a
 /// string ("M8") or a bare number (8), normalized to the word form.
-fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
+pub(super) fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
     let Some(arr) = v.and_then(|a| a.as_array()) else {
         return Vec::new();
     };
@@ -145,7 +145,7 @@ fn changer_length(ts: Option<&serde_json::Value>, key: &str, f: f64) -> Result<O
 }
 
 /// First part anywhere in the tree with the given `type`, depth-first.
-fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
+pub(super) fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
     let arr = parts.as_array()?;
     for p in arr {
         if p.get("type").and_then(|t| t.as_str()) == Some(ty) {
@@ -213,6 +213,10 @@ pub(super) fn read(
         // rather than on the station; either home reads.
         m.coolants = parse_coolants(v.pointer("/tooling/coolants"));
     }
+    // #3124: the coolant new operations start on, beside the list (on
+    // the first head's station, else at the tooling root).
+    m.default_coolant = super::default_coolant::stated_default_coolant(v, parts, &m.coolants)
+        .map_err(|(key, rule)| format!("machine file: {key}: {rule}"))?;
     // The spindle inventory (M5.3 C): heads that state a spindle,
     // counted whole-tree; no head states one, no count is stated.
     let nsp = count_spindles(Some(parts));

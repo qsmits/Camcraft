@@ -116,7 +116,7 @@ fn levels(
     let stock_r = stock_radius(KIND, ax, stock)?;
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
-    let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes" };
+    let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes", read: None, leaned: false };
     run_levels(&rungs, &mut |spec| level(guides, (facets, ax), p, (c, keep), s, hop, spec))
 }
 
@@ -133,6 +133,15 @@ fn refuse_own(p: &RotaryGuidedParams<'_>) -> Result<(), GenError> {
         "a stepdown enters each span with a plunge along the radius into the stock the level above \
          left, which needs a centre-cutting ball - this ball is not centre cutting; use a \
          centre-cutting ball"
+    } else if p.pass_lead.radius().is_some() {
+        // #7471 with #6762: a lead is proved against the part (and its
+        // keep-out), never against the stock the levels above left. Its
+        // arc runs up to its radius past the span start: past the part's
+        // end that is stock no level has cut, deeper than one stepdown.
+        "a stepdown proves each level against the stock the levels above left only along the \
+         plunge's radial - a tangential lead's arc runs past the span start into stock no level \
+         has cut (beyond the part's end), and it is read against the part only; turn the \
+         tangential lead off"
     } else {
         return Ok(());
     };
@@ -190,7 +199,7 @@ pub fn rotary_guided_held_level(
     let r = validate_numbers_as(KIND, &p.flow())?;
     let skipped = Cell::new(0usize);
     // A stock radius no chord clears: no move is air.
-    let spec = AirSpec { stock_r: f64::INFINITY, r, floor, above: None, skipped: &skipped };
+    let spec = AirSpec::cylinder(f64::INFINITY, r, floor, None, &skipped);
     level(guides, (facets, ax), p, (c, None), s, hop, spec)?
         .ok_or_else(|| GenError::Empty(format!("{KIND}: the held level planned no moves")))
 }

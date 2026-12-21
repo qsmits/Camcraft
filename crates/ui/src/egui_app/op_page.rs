@@ -77,6 +77,7 @@ pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     state.sync_ops_ui();
+    super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     // #7202: this page answers an open field search; a field that never
     // took the focus is named.
     if let Some(field) = super::layout::field_find::on_page(ui.ctx(), name) {

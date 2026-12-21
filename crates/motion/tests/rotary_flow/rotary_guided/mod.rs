@@ -28,6 +28,8 @@ mod guides;
 mod leads;
 mod links;
 mod one_way;
+// #6762 part 2: the tangential lead-in and lead-out.
+mod tangent_lead;
 mod parts;
 mod refusals;
 mod screw;

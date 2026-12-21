@@ -27,9 +27,15 @@ const COMPS: [&str; 3] = ["In computer", "In control (G41/G42)", "Wear (G41/G42)
 /// The entry arm's own numbers (`arm` - the first entry, or the level
 /// descent a kind without a first entry uses), inside the caller's group.
 pub(super) fn arm_fields(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach) {
+    arm_fields_as(ui, u, arm, a, "one straight chord");
+}
+
+/// [`arm_fields`] with the words an unset ramp angle reads as (#7479:
+/// on Rotary Offset's wrap it zig-zags, never one chord).
+pub(super) fn arm_fields_as(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach, ramp_auto: &str) {
     match arm {
         Entry3D::Ramp => {
-            auto_value(ui, "Ramp angle", "Auto", &mut a.ramp_angle, "one straight chord", 3.0, |ui, v| {
+            auto_value(ui, "Ramp angle", "Auto", &mut a.ramp_angle, ramp_auto, 3.0, |ui, v| {
                 num_unit(ui, v, "°");
             });
             hint(ui, "set an angle and the ramp zig-zags along the first cut, never steeper");
@@ -303,9 +309,9 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
 pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for n in notes {
-        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to.
+        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910: an all-air Face is a warning line.
         let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
-        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n == camcraft_app::operation::FACE_AIR_NOTE || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }

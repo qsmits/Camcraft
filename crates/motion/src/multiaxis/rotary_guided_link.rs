@@ -24,6 +24,13 @@
 //!
 //! Air splits inside a pass keep their Lift links in every option.
 //!
+//! The tangential lead (#6762 part 2): every join a Lift hop makes -
+//! the opening, each retract and index-and-plunge, the exit - goes
+//! through the shared lead driver (`rotary_lead_drive::Leads`), which
+//! writes a proven half circle in place of the plunge or the lift, or
+//! keeps them and says why. An end link that stays in the cut takes no
+//! lead. Guided's driver also reads the shank column over each lead.
+//!
 //! Under a radial band (#6466) each walked pass is clipped to the band
 //! before it is linked, and an end link that leaves the band anywhere
 //! along its chords takes the Lift hop: a link may not cut what the
@@ -46,6 +53,8 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::{PassOut, TOUCH, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::Basis;
+use super::rotary_lead::{Body, RotaryLead};
+use super::rotary_lead_drive::Leads;
 use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Family, Field};
 use super::rotary_guided_pass::{contact, orient, walk_pass};
@@ -101,6 +110,9 @@ pub(super) struct Loop<'a> {
     pub climb: bool,
     /// Ball-centre radius of the pass-link cylinder.
     pub hop: f64,
+    /// The tangential lead where a Lift hop joins a pass (#6762), and the
+    /// tool body its shank column reads.
+    pub lead: (RotaryLead, Body),
     pub tol: f64,
     /// The containment (#6466): each walked pass is clipped to its
     /// radial band before it is linked.
@@ -112,9 +124,9 @@ pub(super) struct Loop<'a> {
     pub air: Option<&'a Air<'a>>,
 }
 
-/// What the loop emitted: the last centre, and the counts the notes
-/// state.
-pub(super) struct Linked {
+/// What the loop emitted: the last centre, the counts the notes state,
+/// and the lead driver the exit takes.
+pub(super) struct Linked<'m> {
     pub last: Option<Point3>,
     pub capped: bool,
     pub lone: usize,
@@ -123,18 +135,21 @@ pub(super) struct Linked {
     pub notes: Vec<String>,
     /// Where passes stop before a steep step (#7176).
     pub stops: Vec<Stop>,
+    pub leads: Leads<'m>,
 }
 
 /// Walks, orients, clips to the radial band and emits every pass of
 /// `fam`, linked as `lp.links` says; `tally` reads what the band met.
-pub(super) fn link_passes(
-    lp: &Loop<'_>,
+pub(super) fn link_passes<'m>(
+    lp: &Loop<'m>,
     fam: &Family,
     emit: &mut Emitter<'_>,
     tally: &mut Tally,
-) -> Result<Linked, GenError> {
+) -> Result<Linked<'m>, GenError> {
     let f = lp.field;
-    let mut out = Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new(), stops: Vec::new() };
+    let leads = Leads::new(lp.lead.0, lp.model, lp.hop, lp.tol, KIND).with_column(lp.lead.1);
+    let mut out =
+        Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new(), stops: Vec::new(), leads };
     // The pass and offset the last emitted centre belongs to.
     let mut held: Option<(usize, f64)> = None;
     let (mut ramps, mut ends) = (0usize, 0usize);
@@ -161,7 +176,10 @@ pub(super) fn link_passes(
         for (j, run) in kept.iter().enumerate() {
             let Some(&first) = run.first() else { continue };
             match out.last {
-                None => emit.open(first)?,
+                None => {
+                    out.leads.at_pass(k);
+                    out.leads.open(emit, run)?;
+                }
                 Some(l) => {
                     // Only the first run of a pass meets the pass
                     // before at an end; an air split inside a pass keeps
@@ -185,17 +203,15 @@ pub(super) fn link_passes(
                                  cannot stay in the cut ({why}) - it takes the Lift hop",
                                 along(f.ax, l)
                             ));
-                            emit.retract(l, lp.hop)?;
-                            emit.link(l, first, lp.hop)?;
+                            hop_to(&mut out.leads, emit, (l, run), k, lp.hop)?;
                         }
-                        None => {
-                            emit.retract(l, lp.hop)?;
-                            emit.link(l, first, lp.hop)?;
-                        }
+                        None => hop_to(&mut out.leads, emit, (l, run), k, lp.hop)?,
                     }
                 }
             }
-            emit.pass(run)?;
+            // A pass the spiral ramp joins is named here.
+            out.leads.at_pass(k);
+            out.leads.pass(emit, run)?;
             out.last = run.last().copied();
             held = Some((k, *off));
         }
@@ -211,6 +227,23 @@ pub(super) fn link_passes(
         )),
     }
     Ok(out)
+}
+
+/// The Lift hop from the pass just cut (ending at `l`) onto the stretch
+/// `run` of pass `k`: the retract (named by the pass it leaves), then the
+/// index and plunge (named pass `k`), each with its lead where proven.
+fn hop_to(leads: &mut Leads<'_>, emit: &mut Emitter<'_>, (l, run): (Point3, &[Point3]), k: usize, hop: f64) -> Result<(), GenError> {
+    leads.retract(emit, l, hop)?;
+    leads.at_pass(k);
+    leads.link(emit, l, run, hop)
+}
+
+/// The exit off the last pass (ending at `last`): its lead-out, then
+/// the feed out along the last radial to the `clear` cylinder; the
+/// lead notes. With the lead off, the retract alone and no note.
+pub(super) fn exit(mut leads: Leads<'_>, emit: &mut Emitter<'_>, last: Point3, clear: f64) -> Result<Vec<String>, GenError> {
+    leads.retract(emit, last, clear)?;
+    Ok(leads.notes())
 }
 
 /// The station of `q` along the axis.

@@ -561,7 +561,7 @@ pub(super) fn emit_rings_seamed(
         }
     }
     if refused > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "rings: {refused} ring entries refused - their plunge column from the approach plane crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }

@@ -1,8 +1,9 @@
 //! The stage trace of one operation (#7534): the read-only data that the
 //! hidden "DEBUG Operation graph" pane draws. One node for each stage of the
-//! path kernel (guides, order, load control, cuts, links, entry and exit)
-//! and one for each input (heights, boundaries), with the wires of the data
-//! flow. A node shows its input, its output and one refusal reason.
+//! path kernel (passes, cut order, tool load, depth cuts, linking, entry
+//! and exit) and one for each input (boundary, heights), with the wires of the data
+//! flow. A node shows one row for each port (`label: value`, see
+//! [`super::stage_ports`]) and one refusal reason.
 //!
 //! The model only reads. A [`StageProvider`] says what a stage did; this
 //! module never runs a stage, never changes a toolpath or a post, and never
@@ -15,6 +16,7 @@
 use flecs_ecs::prelude::*;
 
 use super::OpType;
+use super::stage_ports::{BOUNDARY, CUT_ORDER, DEPTH_CUTS, ENTRY_EXIT, HEIGHTS, LINKING, PASSES, Port, TOOL_LOAD, pocket_ports};
 use crate::model;
 
 /// What the pane can say about one node.
@@ -65,6 +67,9 @@ pub struct StageNode {
     pub input: String,
     pub output: String,
     pub result: StageResult,
+    /// The rows of the node, one for each port (`label: value`), In rows
+    /// first ([`super::stage_ports`]).
+    pub ports: Vec<Port>,
 }
 
 /// The graph of one operation: the nodes in flow order and the wires
@@ -95,14 +100,14 @@ impl StageProvider for NoStages {
 
 /// The nodes of the 2D Pocket graph, in flow order.
 pub const POCKET_NODES: [(&str, StageRole); 8] = [
-    ("Boundaries", StageRole::Input),
-    ("Heights", StageRole::Input),
-    ("Guides", StageRole::Stage),
-    ("Order", StageRole::Stage),
-    ("Load control", StageRole::Stage),
-    ("Cuts", StageRole::Stage),
-    ("Links", StageRole::Stage),
-    ("Entry and exit", StageRole::Stage),
+    (BOUNDARY, StageRole::Input),
+    (HEIGHTS, StageRole::Input),
+    (PASSES, StageRole::Stage),
+    (CUT_ORDER, StageRole::Stage),
+    (TOOL_LOAD, StageRole::Stage),
+    (DEPTH_CUTS, StageRole::Stage),
+    (LINKING, StageRole::Stage),
+    (ENTRY_EXIT, StageRole::Stage),
 ];
 
 /// The wires of the 2D Pocket graph, as indices into [`POCKET_NODES`].
@@ -118,17 +123,22 @@ pub fn stage_trace(world: &World, name: &str, provider: &dyn StageProvider) -> O
     if op.params.kind() != OpType::Pocket {
         return None;
     }
+    let readings = |node: &str| provider.read(world, name, node);
     let nodes = POCKET_NODES
         .iter()
-        .map(|&(node, role)| match provider.read(world, name, node) {
-            Some(r) => StageNode { name: node, role, input: r.input, output: r.output, result: r.result },
-            None => StageNode {
-                name: node,
-                role,
-                input: String::new(),
-                output: String::new(),
-                result: StageResult::NotAvailable,
-            },
+        .map(|&(node, role)| {
+            let ports = pocket_ports(world, &op, node, &readings);
+            match readings(node) {
+                Some(r) => StageNode { name: node, role, input: r.input, output: r.output, result: r.result, ports },
+                None => StageNode {
+                    name: node,
+                    role,
+                    input: String::new(),
+                    output: String::new(),
+                    result: StageResult::NotAvailable,
+                    ports,
+                },
+            }
         })
         .collect();
     Some(StageTrace { operation: name.to_owned(), nodes, wires: POCKET_WIRES.to_vec() })

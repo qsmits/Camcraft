@@ -33,13 +33,13 @@ fn is_tabbed(p: &ContourParams, z: f64) -> bool {
 }
 
 /// The lead room of `band`, as `emit_band` reads it.
-fn legal_of<'a>(band: &'a PreparedBand, p: &ContourParams) -> Legal<'a> {
+pub(super) fn legal_of<'a>(band: &'a PreparedBand, p: &ContourParams) -> Legal<'a> {
     let inside = p.side == Side::Inside;
     Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) }
 }
 
 /// Each ring of `loops` seated as its tabbed levels walk it (`tab_clear::fit_loops`).
-fn seated(loops: &[Loop], pick: Option<(usize, Point2)>, p: &ContourParams, legal: &Legal) -> Vec<Ring> {
+pub(super) fn seated(loops: &[Loop], pick: Option<(usize, Point2)>, p: &ContourParams, legal: &Legal) -> Vec<Ring> {
     let mut scratch = Vec::new();
     loops
         .iter()

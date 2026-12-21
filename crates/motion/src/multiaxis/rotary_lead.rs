@@ -1,8 +1,9 @@
 //! The tangential lead of the rotary pass kinds (#6762): the shared
-//! lead module. Rotary Flow rides it now; Rotary Guided's passes are
-//! emitted by the same [`Emitter`](super::rotary_flow_emit::Emitter)
-//! and take the same [`Leads`](super::rotary_lead_drive::Leads) driver
-//! in its own slice.
+//! lead module. Rotary Flow and Rotary Guided ride it: both kinds'
+//! passes are emitted by the same
+//! [`Emitter`](super::rotary_flow_emit::Emitter) and take the same
+//! [`Leads`](super::rotary_lead_drive::Leads) driver. Rotary Guided
+//! also reads the shank column above each lead ([`column`]).
 //!
 //! The lead is named like the 2D Contour's `Lead::Tangential` and keeps
 //! its radius law: a HALF circle of `radius`, tangent to the pass at the
@@ -28,6 +29,7 @@
 
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
+use crate::tools::Tool;
 
 use super::axis::Axis;
 use super::rotary_flow_frame::cyl_of;
@@ -159,6 +161,82 @@ pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f
                 "a {radius:.3} mm radius rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
                  the radius does not fit under the hop"
             ));
+        }
+    }
+    Ok(())
+}
+
+/// The tool's body above the ball centre, as the shank column reads it
+/// (#6762 part 2): bands along the tool axis, each `(start, radius)`, mm
+/// from the ball centre - the ball's radius up the flutes, then the
+/// shank's, then the holder's. An unstated (not finite, not above 0)
+/// length runs on; an unstated diameter keeps the band below.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::multiaxis) struct Body {
+    bands: [(f64, f64); 3],
+}
+
+impl Body {
+    /// The body of `tool`: a ball (or the cutter's radius) up the flute
+    /// length, the shank above it, the holder above the shank length.
+    pub(in crate::multiaxis) fn of(tool: &Tool) -> Body {
+        let pos = |v: f64, or: f64| if v.is_finite() && v > 0.0 { v } else { or };
+        let r = 0.5 * tool.diameter;
+        let shank_at = (pos(tool.flute_len, f64::INFINITY) - r).max(0.0);
+        let shank_r = pos(0.5 * tool.shank_d, r);
+        let holder_at = shank_at + pos(tool.shank_len, f64::INFINITY);
+        Body { bands: [(0.0, r), (shank_at, shank_r), (holder_at, pos(0.5 * tool.holder_d, shank_r))] }
+    }
+
+    /// A bare ball of radius `r` all the way up (a test body).
+    #[cfg(test)]
+    pub(in crate::multiaxis) fn ball(r: f64) -> Body {
+        Body { bands: [(0.0, r), (f64::INFINITY, r), (f64::INFINITY, r)] }
+    }
+}
+
+/// The shank read of a lead (#6762 part 2, Rotary Guided): above each
+/// point, along the `pose` the tool holds, out past the `hop` cylinder
+/// by the ball radius `r`, every band of the tool's `body` keeps its own
+/// radius (less the oracle's float allowance) off every facet. Each band
+/// is read as a capsule about its stretch of the axis, which holds the
+/// band's cylinder: a short flute under a wide shank can only refuse a
+/// lead that would have cleared, never pass one that does not. A radial
+/// plunge rides its own column, which the swept-ball proof reads; a lead
+/// stands beside it, where a face that overhangs the lead would meet
+/// the shank or the holder and not the ball. The read is taken at the
+/// chord ends; between them the column sweeps a strip whose miss is the
+/// chord's sagitta, within the chord budget.
+pub(super) fn column(
+    ax: &Axis,
+    basis: &Basis,
+    model: (&[Triangle], &[[f64; 6]]),
+    (body, r): (&Body, f64),
+    pts: &[Point3],
+    (pose, hop): ([f64; 3], f64),
+) -> Result<(), String> {
+    let up = Point3::new(pose[0], pose[1], pose[2]);
+    for q in pts {
+        let rho = cyl_of(ax, basis, *q).2.ok_or("the lead circle crosses the axis line")?;
+        // The pose leans off a lead point's own radial: run on past the
+        // hop by the ball radius so the column reaches the cylinder.
+        let reach = (hop - rho).max(0.0) + r;
+        for (i, &(from, rad)) in body.bands.iter().enumerate() {
+            let to = body.bands.get(i + 1).map_or(reach, |b| b.0).min(reach);
+            if from >= to {
+                continue;
+            }
+            let need = rad - TOUCH;
+            let (a, b) = (add(*q, scale(up, from)), add(*q, scale(up, to)));
+            let got = seg_clearance(a, b, model.0, model.1, need + 1e-6);
+            if got.is_nan() || got < need {
+                let part = ["tool", "shank", "holder"][i];
+                return Err(format!(
+                    "the {part} above it comes {:.4} mm from the part at R {rho:.3} mm, inside its {rad:.3} mm \
+                     radius - a face overhangs the lead",
+                    got.max(0.0)
+                ));
+            }
         }
     }
     Ok(())

@@ -58,7 +58,7 @@ pub use frame::TiltedFrame;
 pub use jet::{parse_header as parse_waterjet_header, parse_off as parse_jet_off, parse_on as parse_jet_on, JetSpan, WaterjetCut};
 pub use mark::{dwell_ok as mark_dwell_ok, MarkSet, MARK_LINE, MAX_MARK_DWELL};
 pub use moves::{arc_chords, lattice, ArcMove, Move, MoveKind, MAX_ARC_CHORDS};
-pub use path::{PathBuilder, Toolpath};
+pub use path::{notes::NoteKind, PathBuilder, Toolpath};
 pub use plane::ArcPlane;
 pub use thread::{ThreadCycle, ThreadHand};
 pub use torch_dwell::{dwells_sane, parse as parse_torch_dwell, word as torch_dwell_word, TorchDwell};

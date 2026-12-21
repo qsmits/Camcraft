@@ -189,6 +189,11 @@ pub struct Approach {
     pub lead_height: f64,
     /// Overlap (mm) past the start on closed rings before the lead-out.
     pub overlap: f64,
+    /// #7479: a level of the wrap ladder (Rotary Offset) ends in a
+    /// quarter arc rising tangent to its last cut, proved in the level's
+    /// own room, instead of the straight lift; `false` - every earlier
+    /// file - lifts straight. Read by the 3-D ladder's level end only.
+    pub level_exit_arc: bool,
     /// Prefer a ring start whose tangent is X- or Y-aligned (within
     /// [`Self::axis_tol`]): an arc entry there posts as a true G18/G19.
     pub axis_start: bool,

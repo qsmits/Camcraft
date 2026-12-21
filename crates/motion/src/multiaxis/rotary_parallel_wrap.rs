@@ -116,6 +116,7 @@ pub fn rotary_parallel_wrap_avoiding(
         links: RotaryGuidedLinks::OneWay,
         angular_band: None,
         radial_band: None,
+        pass_lead: super::rotary_lead::RotaryLead::None,
     };
     let guide = straight_guide(facets, ax, r)?;
     // The kernel's advice speaks of guides; this kind has none.
@@ -136,14 +137,18 @@ pub fn rotary_parallel_wrap_avoiding(
         .filter(|n| !(n.contains("guide") || n.contains("twist")))
         .map(named)
         .collect();
-    path.notes = std::iter::once(format!(
+    // #7072: a lost-coverage mark keeps the words of its renamed note.
+    let lost: Vec<String> = path.lost.drain(..).map(named).collect();
+    let notes = std::iter::once(format!(
         "{KIND}: the model is not a shape of revolution about the stated rotary line - each pass \
          runs along the axis at one angle, every station a radial ball drop onto the part, and \
          every move was proved clear of the part by the swept-ball guard"
     ))
-    .chain(off_centre_note(facets, ax))
+    .chain(off_centre_note(KIND, facets, ax))
     .chain(kept)
     .collect();
+    path.notes = notes;
+    path.take_lost(lost);
     Ok(path)
 }
 
@@ -193,7 +198,8 @@ pub fn rotary_parallel_wrap_leave(
 /// the wrong line. Not a refusal (a part may be clamped off its centre
 /// on purpose); a note when the line misses the area centroid of the
 /// part's faces by more than `REL_TOL` of its radius about the line.
-fn off_centre_note(facets: &[Triangle], ax: &Axis) -> Option<String> {
+/// `kind` names the planning kind (Rotary Parallel, Rotary Contour).
+pub(super) fn off_centre_note(kind: &str, facets: &[Triangle], ax: &Axis) -> Option<String> {
     let (mut a_sum, mut s) = (0.0, Point3::new(0.0, 0.0, 0.0));
     for t in facets {
         let a = 0.5 * (t.b - t.a).cross(t.c - t.a).dot((t.b - t.a).cross(t.c - t.a)).sqrt();
@@ -212,7 +218,7 @@ fn off_centre_note(facets: &[Triangle], ax: &Axis) -> Option<String> {
     let off = w.dot(w).sqrt();
     (off.is_finite() && off > REL_TOL * mesh_radius(ax, facets)).then(|| {
         format!(
-            "{KIND}: the stated rotary line runs {off:.3} mm from the part's centre (the area \
+            "{kind}: the stated rotary line runs {off:.3} mm from the part's centre (the area \
              centroid of its faces) - the part is cut about the stated line; check the work offset"
         )
     })

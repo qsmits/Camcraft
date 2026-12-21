@@ -150,6 +150,30 @@ ENDSECTION
     assert_eq!(ls[m6..first_xy].iter().filter(|l| **l == "M5").count(), 1, "one stop\n{}", out.program);
 }
 
+/// A block that moves Z outside the first traverse (here a probe retreat,
+/// `G91 G01`, which does not pass through `xyFirst`; a hand-written
+/// stream) spends the G43 height (`spendG43`, #7855): the X/Y traverse
+/// after it states the clearance again, never at the retreat's Z.
+#[test]
+fn a_probe_retreat_first_spends_the_g43_height() {
+    let s = "PARAM ClearancePlane 25.4
+PARAM RetractPlane 12.7
+TOOL 1 PROBE
+SECTION
+RETREAT 0 0 -20000 EXPECT 0 0 5400 F 300000
+Rapid 20000 10000 2000
+ENDSECTION
+";
+    let out = post(s);
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let ls: Vec<&str> = out.program.lines().collect();
+    let g43 = ls.iter().position(|l| *l == "G00 G43 H01 Z25.4").unwrap_or_else(|| panic!("{}", out.program));
+    let retreat = ls.iter().position(|l| l.starts_with("G91 G01")).unwrap_or_else(|| panic!("{}", out.program));
+    let first_xy = ls.iter().position(|l| *l == "G00 X20. Y10.").unwrap_or_else(|| panic!("{}", out.program));
+    assert!(g43 < retreat && retreat < first_xy, "{}", out.program);
+    assert_eq!(ls[first_xy - 1], "G00 Z25.4", "{}", out.program);
+}
+
 /// A section that moves nothing leaves its G43 height unused. The next
 /// section states the clearance again before its first traverse. (A
 /// hand-written stream: its second section has no tool record, which the

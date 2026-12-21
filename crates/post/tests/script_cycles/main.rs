@@ -31,5 +31,7 @@ mod ream_lathe;
 mod sinumerik_dwell;
 mod sinumerik_g83_dwell;
 mod sinumerik_g89_dwell;
+mod sinumerik_siemens_cycles;
+mod tap_chip_break;
 mod tap_feed_mill_posts;
 mod tormach_tap_dwell;

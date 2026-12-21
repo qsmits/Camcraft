@@ -64,7 +64,7 @@ fn cut(p: &PlasmaParams, picks: &PathPicks) -> Result<Toolpath, String> {
 }
 
 fn exit_at(q: Point2) -> PathPicks {
-    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(q)] }
+    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(q)], tabs: Vec::new() }
 }
 
 fn xy(p: crate::geometry::Point3) -> Point2 {
@@ -124,7 +124,7 @@ fn the_corner_rule_holds_over_a_looped_corner_and_over_the_overcut_past_it() {
     // that rides on past that corner on the plain ring.
     let rules = PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None }), ..Default::default() };
     let p = PlasmaParams { rules, ..params(finish(6.0)) };
-    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(2.0, -1.0))], exit: Vec::new() };
+    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(2.0, -1.0))], exit: Vec::new(), tabs: Vec::new() };
     let path = cut(&p, &picks).unwrap();
     assert!(has(&path, "contour C0 takes 4 corner loop(s) in the scrap"), "{:?}", path.notes);
     let t = &path.plasma.as_ref().unwrap().torches[0];

@@ -176,7 +176,7 @@ pub fn upright_tilt(
     let kinds: Vec<MoveKind> = st.iter().map(|s| s.kind).collect();
     let swing = Swing::AboutBall(&clear);
     let mut out = super::stamp_emit::emit(path, &st, &poses, &kinds, &vec![None; st.len()], r, &swing)?;
-    out.notes = path.notes.clone();
+    path.copy_notes_to(&mut out);
     out.notes.push(format!(
         "the holder tilt leans the tool up to {widest:.1} deg at {leans} of {} stations so the holder clears the part",
         st.len()

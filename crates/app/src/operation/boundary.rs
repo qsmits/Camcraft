@@ -117,6 +117,20 @@ impl AreaCtx {
         }
     }
 
+    /// The union of the Limit boundaries (2D Contour only), `None` when
+    /// none is set. The area law reads no Limit: it trims the rings the
+    /// contour rides, after the law (`machining2d::confine_to_limit`).
+    pub(super) fn limit(&self) -> Result<Option<Region>, GenError> {
+        let mut out: Option<Region> = None;
+        for (_, r) in self.extra.iter().filter(|(m, _)| *m == BoundaryMode::Limit) {
+            out = Some(match out {
+                None => r.clone(),
+                Some(u) => u.union(r)?,
+            });
+        }
+        Ok(out)
+    }
+
     /// Whether this runs `Containment::Outside` clearing (no open boundary), and whether stock exists.
     pub(crate) fn outside_clearing_stock(&self) -> Option<bool> {
         let out = self.family == Family::Clearing && self.controls.containment == Some(Containment::Outside);
@@ -183,6 +197,11 @@ fn rides(f: Family) -> bool {
 pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenError> {
     let c = &ctx.controls;
     let r = ctx.tool_r;
+    if ctx.family != Family::Contour && c.has_limit() {
+        return Err(GenError::Invalid(
+            "a Limit boundary trims the rings a 2D Contour rides - this kind has none; use Include or Exclude".into(),
+        ));
+    }
     let mut forbidden: Vec<(&'static str, Region)> = Vec::new();
     let mut turn = 0.0;
     // 1. Open (or closed) user boundary.

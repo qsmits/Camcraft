@@ -206,7 +206,7 @@ pub fn flow(
             }
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "flow: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));

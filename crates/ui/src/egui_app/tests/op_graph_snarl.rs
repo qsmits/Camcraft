@@ -24,6 +24,10 @@ fn trace_of(state: &crate::state::State) -> StageTrace {
     stage_trace(&state.world, "Op", &NoStages).expect("pocket graph")
 }
 
+/// The snarl wires of the 2D Pocket graph: eight trace wires, and the
+/// Boundary -> Passes wire carries two rows.
+const GOOD_WIRES: usize = 9;
+
 fn graph_harness(state: crate::state::State) -> Harness<'static, crate::state::State> {
     Harness::builder()
         .with_size(Vec2::new(1400.0, 600.0))
@@ -52,8 +56,10 @@ fn the_editor_has_one_node_for_each_trace_node_and_one_wire_for_each_trace_wire(
         .collect();
     let mut want = trace.wires.clone();
     wires.sort_unstable();
+    wires.dedup();
     want.sort_unstable();
-    assert_eq!(wires, want, "each trace wire is a snarl wire, and no other");
+    assert_eq!(wires, want, "each trace wire is drawn (one snarl wire for each row pair), and no other");
+    assert_eq!(snarl.wires().count(), GOOD_WIRES, "Boundary -> Passes carries two rows (boundary, outlines)");
 }
 
 #[test]
@@ -61,7 +67,7 @@ fn a_bad_wire_is_left_out_not_drawn() {
     let mut trace = trace_of(&pocket_state());
     trace.wires.extend([(2, 0), (3, 99), (4, 4)]); // into an input node, outside, onto itself
     let (snarl, _) = snarl_of(&trace, &[]);
-    assert_eq!(snarl.wires().count(), 8, "only the eight good wires");
+    assert_eq!(snarl.wires().count(), GOOD_WIRES, "only the good wires");
 }
 
 #[test]
@@ -99,6 +105,40 @@ fn the_layout_is_kept_across_frames_and_reset_for_another_operation() {
     assert_eq!(broken.for_trace(&trace), operation_graph::first_layout(&trace).as_slice());
 }
 
+/// The box of each node in graph units: the union of the rects of its title
+/// and of its rows (a row that stands in two nodes is left out).
+fn node_boxes(h: &Harness<'static, crate::state::State>, trace: &StageTrace) -> Vec<egui::Rect> {
+    trace
+        .nodes
+        .iter()
+        .map(|n| {
+            let mut r = h.get_by_label(n.name).rect();
+            for p in &n.ports {
+                let line = p.line();
+                if h.query_all_by_label(&line).count() == 1 {
+                    r = r.union(h.get_by_label(&line).rect());
+                }
+            }
+            r
+        })
+        .collect()
+}
+
+#[test]
+fn the_first_layout_puts_no_node_over_another() {
+    // An overlap lets a press on one node grab the node drawn over it.
+    let state = pocket_state();
+    let trace = trace_of(&state);
+    let mut h = graph_harness(state);
+    h.run_steps(4);
+    let boxes = node_boxes(&h, &trace);
+    for (i, a) in boxes.iter().enumerate() {
+        for (j, b) in boxes.iter().enumerate().skip(i + 1) {
+            assert!(!a.intersects(*b), "{} {a:?} overlaps {} {b:?}", trace.nodes[i].name, trace.nodes[j].name);
+        }
+    }
+}
+
 #[test]
 fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     let state = pocket_state();
@@ -109,7 +149,7 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     // The accessibility rects are in graph units; the editor's transform
     // maps them to the screen.
     let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
-    let grip = to_screen * h.get_by_label("Order").rect().center();
+    let grip = to_screen * h.get_by_label("Cut order").rect().center();
     let to = grip + Vec2::new(120.0, 60.0);
     h.event(Event::PointerMoved(grip));
     h.run_steps(1);
@@ -118,7 +158,7 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     for k in 1..=6 {
         h.event(Event::PointerMoved(grip + (to - grip) * (k as f32 / 6.0)));
         h.run_steps(1);
-    }
+        }
     h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
     let after = h.state().op_graph_layout.pos.clone();
@@ -134,14 +174,52 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
 }
 
 #[test]
-fn each_node_shows_its_title_in_out_and_status_line() {
-    let mut h = graph_harness(pocket_state());
+fn each_node_shows_its_title_a_row_for_each_port_and_a_status_line() {
+    let state = pocket_state();
+    let trace = trace_of(&state);
+    let mut h = graph_harness(state);
     h.run_steps(3);
     for (name, _) in POCKET_NODES {
         assert!(h.query_by_label(name).is_some(), "node {name} has its title");
     }
-    let stages = POCKET_NODES.iter().filter(|n| n.1 == camcraft_app::operation::stage_trace::StageRole::Stage).count();
-    assert_eq!(h.query_all_by_label("In: -").count(), stages, "each stage has an In row");
-    assert_eq!(h.query_all_by_label("Out: -").count(), POCKET_NODES.len(), "each node has an Out row");
+    let mut rows = 0;
+    for n in &trace.nodes {
+        assert!(!n.ports.is_empty(), "{} has rows", n.name);
+        for p in &n.ports {
+            // An editable row shows its short label beside the panel's
+            // field; a read-only row shows `label: value`. A row can stand
+            // in two nodes (the tool goes into Passes and Tool load).
+            let text = if p.param.is_some() { p.label().to_owned() } else { p.line() };
+            assert!(h.query_all_by_label(&text).count() >= 1, "{}: row {text:?} is drawn", n.name);
+            rows += 1;
+        }
+    }
+    assert!(rows >= 2 * POCKET_NODES.len());
+    assert_eq!(h.query_all_by_label("Boundary: stock outline").count(), 2, "the input node holds its data, and Passes reads it");
+    assert!(h.query_all_by_label("Passes: not available").count() == 2, "an Out row and the wired In row of the next node");
+    assert_eq!(h.query_all_by_label_contains("Tool: EM-0400").count(), 2, "Passes and Tool load read the tool");
     assert_eq!(h.query_all_by_label("not available").count(), POCKET_NODES.len(), "and a status line");
+}
+
+#[test]
+fn each_wire_joins_the_out_row_that_names_the_target_to_the_in_row_that_names_the_source() {
+    use camcraft_app::operation::stage_ports::PortDir;
+    let trace = trace_of(&pocket_state());
+    let (snarl, ids) = snarl_of(&trace, &[]);
+    for (o, i) in snarl.wires() {
+        let from = ids.iter().position(|id| *id == o.node).expect("from");
+        let to = ids.iter().position(|id| *id == i.node).expect("to");
+        let out = operation_graph::port_of(&trace.nodes[from], PortDir::Out, o.output).expect("out row");
+        let inp = operation_graph::port_of(&trace.nodes[to], PortDir::In, i.input).expect("in row");
+        assert_eq!(out.peer, trace.nodes[to].name, "the Out row names its target");
+        assert_eq!(inp.peer, trace.nodes[from].name, "the In row names its source");
+        assert_eq!(out.name, inp.name, "the wire carries one datum");
+        assert!(out.wired && inp.wired);
+    }
+    // The node's pins are its rows: one In pin for each In row, one Out pin for each Out row.
+    let mut view = StageView::default();
+    for n in &trace.nodes {
+        assert_eq!(view.inputs(n), n.ports.iter().filter(|p| p.dir == PortDir::In).count(), "{}", n.name);
+        assert_eq!(view.outputs(n), n.ports.iter().filter(|p| p.dir == PortDir::Out).count(), "{}", n.name);
+    }
 }

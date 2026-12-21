@@ -26,6 +26,11 @@ pub enum LeadKind {
     Arc,
     /// Two tangent arcs of opposite turn; the second one meets the lap.
     S,
+    /// One straight line square to the lap, from the cleared side, of the
+    /// lead's length (the radius field); its lead out is a straight line
+    /// too (#7779). Cutter compensation starts and cancels on a linear
+    /// move (RS-274, ISO 6983): only a compensated pass asks for it.
+    Line,
 }
 
 fn left(t: Point2) -> Point2 {
@@ -57,6 +62,7 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
     let second = arc(c, r, ap - sweep, sweep);
     match kind {
         LeadKind::Arc => second,
+        LeadKind::Line => vec![Point2::new(p.x + r * n.x, p.y + r * n.y), p],
         LeadKind::S => {
             let q = second[0];
             // At q the motion runs in the direction t turned back by sweep;
@@ -75,12 +81,13 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
 
 /// The lead out of the lap at `p`, where the lap arrives at `p` in the unit
 /// direction `t`: each point with its rise above the floor, from 0 at `p`
-/// to `lift` at the end, in proportion to the angle.
-pub(super) fn lead_out(r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
+/// to `lift` at the end, in proportion to the angle (a straight one: a
+/// line of length `r` square to the lap, to the cleared side).
+pub(super) fn lead_out(straight: bool, r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
     let n = left(t);
     let c = Point2::new(p.x + r * n.x, p.y + r * n.y);
     let ap = (p.y - c.y).atan2(p.x - c.x);
-    let pts = arc(c, r, ap, sweep);
+    let pts = if straight { vec![p, Point2::new(p.x + r * n.x, p.y + r * n.y)] } else { arc(c, r, ap, sweep) };
     let last = (pts.len() - 1).max(1) as f64;
     pts.into_iter().enumerate().map(|(j, q)| (q, lift * j as f64 / last)).collect()
 }

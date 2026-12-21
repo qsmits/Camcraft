@@ -244,5 +244,6 @@ pub(super) fn post(
         blocks: Vec::new(),
         not_judged: report.not_judged,
         warnings: Vec::new(),
+        warning_kinds: Vec::new(),
     })
 }

@@ -168,6 +168,7 @@ pub fn optimize_feed(
         breaks: path.breaks.clone(),
         plasma: path.plasma.clone(),
         skipped: path.skipped,
+        lost: path.lost.clone(),
     };
     if !out.all_finite() {
         return Err(GenError::Invalid("feed modulation broke the finite horizon".into()));

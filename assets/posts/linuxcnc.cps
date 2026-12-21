@@ -114,6 +114,8 @@ declaredOptions = {
     description: "Write G92.1 in the header to clear any G92 offset left on the control",
     default: true,
   },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -491,6 +493,7 @@ function onOpen() {
   } else if (mode === "none") {
     note("NO RETRACT WRITTEN - THE CONTROL MOVES Z AT M6");
   }
+  writeStartProgramLines();
 }
 
 // ------------------------------------------------------------- retract
@@ -1722,6 +1725,7 @@ function onClose() {
   probeSummaryTask(false); // #7108: the measure-only results, all passed
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block([optStr("programEnd", "M30") === "M2" ? "M2" : "M30"]);
   if (optBool("percentDelimiters", false)) writeln("%");
 }

@@ -153,14 +153,18 @@ pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, 
         let BoundaryShape::Picks(p) = &b.shape else {
             return None;
         };
-        let role = if b.mode == BoundaryMode::Include { "Include" } else { "Exclude" };
+        let role = match b.mode {
+            BoundaryMode::Include => "Include",
+            BoundaryMode::Exclude => "Exclude",
+            BoundaryMode::Limit => "Limit",
+        };
         let shape = boundary_pick_shape(world, setup, p, params);
         if let Some(why) = edge_on(&shape) {
             return Some(format!("boundary {} ({role}) {why}", i + 1));
         }
         shape.is_open().then(|| {
             format!(
-                "boundary {} ({role}) is an open chain ({}) - an include / exclude must enclose an area: Shift-click or 'Extend to loop' to close it, or set its role to Open",
+                "boundary {} ({role}) is an open chain ({}) - an include / exclude / limit must enclose an area: double-click an edge or 'Extend to loop' to close it, or set its role to Open",
                 i + 1,
                 shape.summary()
             )

@@ -319,10 +319,13 @@ impl OpParams {
                 climb,
                 lateral_shift,
                 stock_to_leave,
+                stepdown,
+                max_passes,
                 axial_window,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -344,6 +347,12 @@ impl OpParams {
                     w(h, *a);
                     w(h, *b);
                 }
+                // #6762 part 2: a lead edit regenerates; off adds no
+                // bytes, so every op without one keeps its hash.
+                if let Some(radius) = pass_lead.radius() {
+                    h.write(b"rotary-guided-tangential-lead");
+                    w(h, radius);
+                }
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {
@@ -355,6 +364,16 @@ impl OpParams {
                 if *stock_to_leave != 0.0 {
                     h.write(b"rotary-stock-to-leave");
                     w(h, *stock_to_leave);
+                }
+                // #7471: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let Some(v) = stepdown {
+                    h.write(b"rotary-guided-stepdown");
+                    w(h, *v);
+                }
+                if let Some(m) = max_passes {
+                    h.write(b"rotary-guided-max-passes");
+                    h.write_u32(*m);
                 }
             }
             // The wrap ladder, the stamped ladder and the advanced

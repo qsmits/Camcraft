@@ -144,6 +144,47 @@ impl Group<'_> {
     }
 }
 
+/// The refusal for a run in which `onCommand` swallowed `n` records
+/// (#7820). It states the count and lists each other warning of the
+/// run (a `message()` of the post, a `WARN` record), so the reason the
+/// post gave is not lost.
+pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> String {
+    let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let reasons: Vec<String> = warnings
+        .iter()
+        .filter(|w| !crate::post::swallow::is_swallowed_warning(w))
+        .cloned()
+        .collect();
+    let rest = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", warning_list(&reasons))
+    };
+    format!(
+        "post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written{rest}"
+    )
+}
+
+/// Run the post engine. A swallowed record refuses before a program is
+/// returned (#7820). `scope` is a mount or operation name, or empty for
+/// the one-file post.
+pub(crate) fn run_refusing_swallowed<'a>(
+    scope: &str,
+    cps: &str,
+    mch: &serde_json::Value,
+    stream: impl Into<crate::post::engine::Stream<'a>>,
+    options: &serde_json::Value,
+    id: &crate::post::ProgramId,
+) -> Result<crate::post::engine::PostOutput, String> {
+    let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
+        .map_err(|e| format!("{prefix}post engine: {e}"))?;
+    if out.swallowed > 0 {
+        return Err(block_swallowed(scope, out.swallowed, &out.warnings));
+    }
+    Ok(out)
+}
+
 fn ranges(moves: &[usize]) -> String {
     let runs: Vec<String> = moves
         .chunk_by(|a, b| a.checked_add(1) == Some(*b))

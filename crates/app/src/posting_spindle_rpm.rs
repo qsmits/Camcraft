@@ -64,7 +64,7 @@ pub fn feed_depends_on_spindle(params: &crate::operation::OpParams, tool_kind: O
     use crate::drilling::CycleChoice;
     match params {
         crate::operation::OpParams::Drill { cycle, .. } => match cycle {
-            CycleChoice::Tap | CycleChoice::FloatingTap => true,
+            CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap => true,
             CycleChoice::Auto => tool_kind == Some(crate::tools::ToolKind::Tap),
             _ => false,
         },

@@ -227,7 +227,10 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
     };
     let mill = kind == ToolKind::EndMill;
     let tool_radius = if mill { cut_radius - 0.05 } else { cut_radius };
-    let size = tool_radius * 0.125;
+    // A bar needs a hole ahead of it (#7547), and the stock is solid: drill
+    // one that leaves the bar a wall to cut. The smallest tool sets the cell.
+    let pilot_radius = (kind == ToolKind::Bore).then_some(tool_radius - 0.25);
+    let size = pilot_radius.unwrap_or(tool_radius) * 0.125;
     let angle = std::f64::consts::PI / SIDES as f64;
     let r = radius - 0.002 - 0.004 * sample(state);
     let centre = (-30.0 + 100.5 * size - r * angle.cos(), -30.0 + 120.5 * size - r * angle.sin());
@@ -237,6 +240,14 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
     };
     let dest = (centre.0 + offset.0, centre.1 + offset.1);
     let (world, mut history) = first_setup(plate_with(&circle(centre, radius, SIDES), false));
+    if let Some(radius) = pilot_radius {
+        let mut pilot = tool("DR-0550");
+        pilot.diameter = 2.0 * radius;
+        pilot.shank_d = pilot.diameter;
+        pilot.flute_len = 30.0;
+        history.execute(&world, AddTool::new(&world, "PilotTool", pilot).expect("pilot drill"));
+        generate(&world, &mut history, "SamplePilot", "PilotTool", drill_op(dest, true, None));
+    }
     let mut cutter = tool(if kind == ToolKind::Drill { "DR-0550" } else { FACE_TOOL });
     cutter.kind = kind;
     cutter.diameter = 2.0 * tool_radius;
@@ -258,13 +269,17 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
 
 /// Run against both revisions with the same seed and compare the files.
 /// Each record contains every cell's deviation, the verification report
-/// outcome and note, and the post outcome.
+/// outcome and note, and the post outcome. `CAMCRAFT_6545_VERDICT_FILE`
+/// names the file. Without it the sample runs and keeps no file.
 #[test]
 #[ignore = "writes a comparison file for the origin/main property check"]
 fn single_setup_property_sample() {
     let mut seed = 0x6545_7091_d4ab_1e73;
-    let output = std::env::var_os("CAMCRAFT_6545_VERDICT_FILE").expect("verdict comparison path");
-    let mut output = BufWriter::new(std::fs::File::create(output).expect("create verdict file"));
+    let output: Box<dyn Write> = match std::env::var_os("CAMCRAFT_6545_VERDICT_FILE") {
+        Some(path) => Box::new(std::fs::File::create(path).expect("create verdict file")),
+        None => Box::new(std::io::sink()),
+    };
+    let mut output = BufWriter::new(output);
     let (mut cells, mut credited, mut gouged, mut posted) = (0, 0, 0, 0);
     for index in 0..PROGRAMS {
         let (world, _) = sampled_program(index, &mut seed);

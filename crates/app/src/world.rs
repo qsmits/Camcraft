@@ -5,7 +5,9 @@
 //! below comes from reading the vendored flecs C source (MIT), #379.
 
 use flecs_ecs::core::ecs_os_api;
-use flecs_ecs::prelude::World;
+/// ECS types a reader names through this crate: the #6442 refusal field
+/// reads an operation's state without naming a vendor path in the UI tree.
+pub use flecs_ecs::{core::EntityViewGet, prelude::{Entity, World}};
 use std::sync::Once;
 
 use crate::schema;

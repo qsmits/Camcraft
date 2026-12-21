@@ -188,7 +188,8 @@ fn the_open_run_refusal_says_how_to_close_it() {
     let err = run(&world, &op(sel("part", rim), p, AreaControls::default())).expect_err("an open run refuses");
     assert!(
         err.contains("cannot end mid-edge")
-            && err.ends_with("- Ctrl+click the remaining edges, or Shift+click to take the whole loop"),
+            // #7559: the loop is a double-click now (Shift+click before).
+            && err.ends_with("- Ctrl+click the remaining edges, or double-click an edge to take the whole loop"),
         "{err}"
     );
 }

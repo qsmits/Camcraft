@@ -54,6 +54,7 @@ pub fn contour_whole_bodies_with_avoid(
     if avoid.is_empty() {
         return super::contour_whole::contour_whole_bodies_with(top_region, part, bodies, p, area_at);
     }
+    super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     if p.side == Side::Inside {
         let path = contour_on_bodies_avoid(top_region, part, bodies, p, avoid)?;
         return Ok((path, vec![top_region.clone()]));

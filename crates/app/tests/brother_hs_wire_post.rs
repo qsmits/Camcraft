@@ -1,6 +1,8 @@
 //! The Brother HS wire post (#7518): Wire Contour operations on the shipped
 //! Brother HS-70A machine file, posted through `brother-hs-wire.cps` by the
-//! app's own gate, to goldens; the post options; the refusals by name.
+//! app's own gate, to goldens; the registry and machine validation. Option
+//! and refusal tests are in `brother_hs_wire_post_options.rs` (#7600);
+//! shared fixtures are in `brother_hs_wire_support`.
 //! Provenance: the words asserted here are the Brother words named in the
 //! HS-70A operation manual (M02 / M30 end, start point workflow), the
 //! HS-50A maintenance manual's alarm list (128 characters and one M code
@@ -17,132 +19,25 @@
 //! post_serves, post_script), the brother-hs-wire.cps script, the
 //! brother-hs70a.mch machine file.
 
+#[path = "brother_hs_wire_post/support.rs"]
+mod brother_hs_wire_support;
+
 use flecs_ecs::prelude::World;
-use serde_json::json;
 
-use camcraft_app::commands::{CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine};
-use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{parse_mch, Kind};
-use camcraft_app::operation::{self, AfterOperation, Height, OpParams, SrcRef, WireContourOp, WireSide, WireSkim};
-use camcraft_app::post::{self, cnc};
+use camcraft_app::operation::{AfterOperation, WireSide, WireSkim};
+use camcraft_app::post::cnc;
 use camcraft_app::posting::{self, WIRE_POSTS};
-use camcraft_app::world::new_world;
 
-const BROTHER: &str = "Brother HS Wire EDM";
-const MACHINE: &str = "Brother HS-70A";
+use brother_hs_wire_support::{
+    BROTHER, MACHINE, count, cps, cut, doc, lines, machine_text, opening, punch_doc, records,
+    run_with, square,
+};
+
 const PUNCH_GOLDEN: &str = "tests/golden/nc/brother-hs-wire/punch.nc";
 const DIE_GOLDEN: &str = "tests/golden/nc/brother-hs-wire/die.nc";
 const CAVITIES_GOLDEN: &str = "tests/golden/nc/brother-hs-wire/two_cavities.nc";
 const SKIMS_GOLDEN: &str = "tests/golden/nc/brother-hs-wire/punch_skim.nc";
-
-fn cps() -> &'static str {
-    posting::builtin_post_text(BROTHER).expect("registered")
-}
-
-fn machine_text() -> &'static str {
-    posting::builtin_machine_text(MACHINE).expect("the machine file is in the library")
-}
-
-/// The CCW outline `pts` around `(cx, cy)` extruded from z = 0 to 12.
-fn prism(cx: f64, cy: f64, pts: &[(f64, f64)]) -> Mesh {
-    let p = |(x, y): (f64, f64), z: f64| Point3::new(cx + x, cy + y, z);
-    let mut f = Vec::new();
-    for i in 0..pts.len() {
-        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(p((0.0, 0.0), 12.0), p(a, 12.0), p(b, 12.0)));
-        f.push(Triangle::new(p((0.0, 0.0), 0.0), p(b, 0.0), p(a, 0.0)));
-        f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
-        f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
-    }
-    Mesh::from_facets(f)
-}
-
-/// A sharp 20 x 20 square slug (the first test part of the doc).
-fn square() -> Mesh {
-    prism(0.0, 0.0, &[(10.0, 10.0), (-10.0, 10.0), (-10.0, -10.0), (10.0, -10.0)])
-}
-
-/// A 20 x 12 die opening with 2 mm corners (3-degree facets) around
-/// `(cx, cy)` - a die cannot cut a sharp inside corner.
-fn opening(cx: f64, cy: f64) -> Mesh {
-    let (r, hx, hy) = (2.0, 8.0, 4.0);
-    let mut pts = Vec::new();
-    for (ox, oy, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
-        for s in 0..=30 {
-            let t = (a0 + 3.0 * f64::from(s)).to_radians();
-            pts.push((ox + r * t.cos(), oy + r * t.sin()));
-        }
-    }
-    prism(cx, cy, &pts)
-}
-
-struct Cut {
-    name: &'static str,
-    model: &'static str,
-    side: WireSide,
-    start: (f64, f64),
-    lead_arc: Option<f64>,
-    skims: Vec<WireSkim>,
-    after: AfterOperation,
-}
-
-fn cut(name: &'static str, model: &'static str, side: WireSide, start: (f64, f64)) -> Cut {
-    Cut { name, model, side, start, lead_arc: None, skims: Vec::new(), after: AfterOperation::None }
-}
-
-/// The shipped HS-70A mounted, the models imported, each cut created and
-/// generated on example condition 1.
-fn doc(models: Vec<(&'static str, Mesh)>, cuts: Vec<Cut>) -> World {
-    let world = new_world();
-    let mut h = History::default();
-    let m = parse_mch(machine_text()).expect("the machine file parses");
-    h.execute(&world, LoadMachine::new(&world, "brother-hs70a.mch".into(), Some(m)).expect("mount"));
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
-            .expect("wire"),
-    );
-    for (name, mesh) in models {
-        h.execute(&world, ImportModel::from_mesh(name, mesh));
-    }
-    for c in cuts {
-        let op = WireContourOp {
-            overlap: 0.0,
-            lead_arc_radius: c.lead_arc,
-            compensation: Default::default(),
-            top_z: Height::fixed(12.0),
-            bottom_z: Height::fixed(0.0),
-            condition: "1".into(),
-            side: c.side,
-            picks: camcraft_app::path_picks::PathPicks {
-                start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(c.start.0, c.start.1))],
-                exit: Vec::new(),
-            },
-            tabs: None,
-            capture: true,
-            both_pieces_restrained: false,
-            stock_centered_in_xy_travel: false,
-            taper_deg: 0.0,
-            four_axis: None,
-            burnout: None,
-            clearance: operation::DEFAULT_CLEARANCE,
-            skims: c.skims,
-            sharp_corners: false,
-        };
-        let made = CreateOperation::new(&world, c.name, "EDM-W025", SrcRef::Entity(c.model.into()), OpParams::WireContour(op))
-            .expect("op");
-        h.execute(&world, made);
-        if !matches!(c.after, AfterOperation::None) {
-            h.execute(&world, EditOperationParams::with_after(&world, c.name, c.after).expect("after operation"));
-        }
-        h.execute(&world, GenerateOperation::new(&world, c.name).expect("generates"));
-    }
-    world
-}
-
-fn punch_doc() -> World {
-    doc(vec![("square", square())], vec![cut("Punch1", "square", WireSide::Punch, (-20.0, 0.0))])
-}
 
 /// The program that the app's gate writes for `world`, compared with (or,
 /// with WRITE_GOLDEN, written to) `golden`.
@@ -180,14 +75,6 @@ fn obeys_block_laws(text: &str) {
             assert!(l.ends_with(')') && l.matches('(').count() == l.matches(')').count(), "comment closes in its block: {l}");
         }
     }
-}
-
-fn lines(text: &str) -> Vec<&str> {
-    text.lines().collect()
-}
-
-fn count(text: &str, w: &str) -> usize {
-    text.lines().filter(|l| l.split('(').next().unwrap_or_default().split_whitespace().any(|x| x == w)).count()
 }
 
 /// Done means: a square punch posts its golden: `%`, the O line, G21 G90,
@@ -258,7 +145,7 @@ fn brother_arc_words_are_increments_from_the_start() {
     let out = run_with(&recs, &serde_json::Value::Null);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(lines(&out.program).contains(&"G3 X10.165 Y10.165 I0. J10.165"), "{}", out.program);
-    let um = run_with(&recs, &json!({ "numberFormat": "micron" }));
+    let um = run_with(&recs, &serde_json::json!({ "numberFormat": "micron" }));
     assert!(um.warnings.is_empty(), "{:?}", um.warnings);
     assert!(lines(&um.program).contains(&"G3 X10165 Y10165 I0 J10165"), "{}", um.program);
 }
@@ -303,116 +190,6 @@ fn brother_skim_stops_for_its_condition() {
     let load = ls.iter().position(|l| *l == "(LOAD CONDITION 2 AT THE CONTROL)").expect("the skim condition");
     assert!(skim < load && ls[load + 1] == "M00" && ls[load + 2] == "G40", "{text}");
     assert_eq!(count(&text, "M00"), 3, "thread, skim condition, cut:\n{text}");
-}
-
-fn records() -> Vec<cnc::Record> {
-    posting::stream_records(&punch_doc()).expect("the wire section streams")
-}
-
-fn run_with(recs: &[cnc::Record], options: &serde_json::Value) -> post::engine::PostOutput {
-    let m = parse_mch(machine_text()).expect("parses");
-    post::engine::run_with(cps(), &post::machine::mirror(&m), &cnc::serialize(recs), options).expect("the engine runs")
-}
-
-fn with_param(mut recs: Vec<cnc::Record>, name: &str, value: serde_json::Value) -> Vec<cnc::Record> {
-    let at = recs
-        .iter()
-        .position(|r| matches!(r, cnc::Record::Param { name, .. } if name == "EdmCondition"))
-        .expect("the stream states its EDM condition");
-    recs.insert(at + 1, cnc::Record::Param { name: name.into(), value });
-    recs
-}
-
-fn cuts(program: &str) -> usize {
-    program.lines().filter(|l| ["G1 ", "G2 ", "G3 "].iter().any(|g| l.starts_with(g))).count()
-}
-
-/// The declared options: integer micrometres, the work offset form, the
-/// G210 condition call, no unit word, no O line, CR LF.
-#[test]
-fn brother_options_change_only_their_own_words() {
-    let recs = records();
-    let plain = run_with(&recs, &serde_json::Value::Null);
-    assert!(plain.warnings.is_empty(), "{:?}", plain.warnings);
-
-    let um = run_with(&recs, &json!({ "numberFormat": "micron" }));
-    assert!(um.warnings.is_empty(), "{:?}", um.warnings);
-    assert!(lines(&um.program).contains(&"G92 X-20000 Y0"), "{}", um.program);
-    assert!(!um.program.lines().filter(|l| !l.starts_with('(')).any(|l| l.contains('.')), "no decimal point:\n{}", um.program);
-    assert_eq!(cuts(&um.program), cuts(&plain.program));
-
-    let inch_um = run_with(&recs, &json!({ "numberFormat": "micron", "Units": "inch" }));
-    assert!(inch_um.warnings.iter().any(|w| w.contains("Integer um")), "{:?}", inch_um.warnings);
-    assert_eq!(cuts(&inch_um.program), 0, "{}", inch_um.program);
-
-    let wo = run_with(&recs, &json!({ "startPoint": "work-offset" }));
-    assert!(wo.warnings.is_empty(), "{:?}", wo.warnings);
-    assert!(lines(&wo.program).contains(&"G54") && lines(&wo.program).contains(&"G0 X-20. Y0."), "{}", wo.program);
-    assert_eq!(count(&wo.program, "G92"), 0, "{}", wo.program);
-
-    let g210 = run_with(&recs, &json!({ "conditionCall": "g210" }));
-    assert!(g210.warnings.is_empty(), "{:?}", g210.warnings);
-    assert!(lines(&g210.program).contains(&"G210 U1"), "{}", g210.program);
-    assert!(!g210.program.contains("LOAD CONDITION"), "{}", g210.program);
-
-    let bare = run_with(&recs, &json!({ "unitWord": false, "programNumber": false, "lineEnding": "crlf" }));
-    assert!(bare.warnings.is_empty(), "{:?}", bare.warnings);
-    assert!(lines(&bare.program).contains(&"G90") && !bare.program.contains("O0001"), "{}", bare.program);
-}
-
-/// A G210 call needs a stored condition number; a word id is refused.
-#[test]
-fn brother_g210_refuses_a_condition_that_is_not_a_number() {
-    let mut recs = records();
-    for r in &mut recs {
-        if let cnc::Record::Param { name, value } = r
-            && name == "EdmCondition"
-        {
-            *value = json!("R1");
-        }
-    }
-    let out = run_with(&recs, &json!({ "conditionCall": "g210" }));
-    assert!(out.warnings.iter().any(|w| w.contains("Punch1") && w.contains("condition number")), "{:?}", out.warnings);
-    assert_eq!(cuts(&out.program), 0, "{}", out.program);
-}
-
-/// Done means: taper, 4-axis, an angle word and a leaning move refuse by
-/// name; no U V word is written.
-#[test]
-fn brother_refuses_taper_by_name() {
-    let recs = records();
-    for (name, value, said) in [
-        ("WireTaper", json!(3.0), "is tapered"),
-        ("WireFourAxis", json!("arc-length"), "4-axis"),
-        ("WireTaperDialect", json!("angle"), "is tapered"),
-    ] {
-        let out = run_with(&with_param(recs.clone(), name, value), &serde_json::Value::Null);
-        assert!(out.warnings.iter().any(|w| w.contains("Punch1") && w.contains(said) && w.contains("taper code is not confirmed")), "{name}: {:?}", out.warnings);
-        assert_eq!(cuts(&out.program), 0, "{name}: {}", out.program);
-    }
-    let mut lean = recs;
-    let m = lean.iter().rposition(|r| matches!(r, cnc::Record::Move(m) if m.kind == camcraft_app::cl::MoveKind::Feed)).expect("a cut");
-    lean.insert(m, cnc::Record::Param { name: "WireU".into(), value: json!(0.5) });
-    lean.insert(m + 1, cnc::Record::Param { name: "WireV".into(), value: json!(0.0) });
-    let out = run_with(&lean, &serde_json::Value::Null);
-    assert!(out.warnings.iter().any(|w| w.contains("a leaning move")), "{:?}", out.warnings);
-    let code = |l: &str| l.split('(').next().unwrap_or_default().to_owned();
-    assert!(!out.program.lines().any(|l| code(l).split_whitespace().any(|w| w.starts_with(['U', 'V']))), "{}", out.program);
-}
-
-/// A trip home, a spindle and a non-wire machine refuse by name.
-#[test]
-fn brother_refuses_home_spindle_and_a_mill() {
-    let recs = records();
-    let home = run_with(&with_param(recs.clone(), "AfterOperation", json!("home")), &serde_json::Value::Null);
-    assert!(home.warnings.iter().any(|w| w.contains("Punch1") && w.contains("trip home")), "{:?}", home.warnings);
-    let rpm = run_with(&with_param(recs.clone(), "SpindleSpeed", json!(1000)), &serde_json::Value::Null);
-    assert!(rpm.warnings.iter().any(|w| w.contains("rpm")), "{:?}", rpm.warnings);
-    let mill = std::fs::read_to_string("../../assets/machines/3axis-vmc.mch").expect("the vmc");
-    let m = parse_mch(&mill).expect("parses");
-    let out = post::engine::run_with(cps(), &post::machine::mirror(&m), &cnc::serialize(&recs), &serde_json::Value::Null).expect("runs");
-    assert!(out.warnings.iter().any(|w| w.contains("is not declared kind wire_edm")), "{:?}", out.warnings);
-    assert_eq!(cuts(&out.program), 0, "{}", out.program);
 }
 
 #[test]

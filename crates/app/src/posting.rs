@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::review_problem_of;
+pub(crate) use review::{is_experimental, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -373,6 +373,8 @@ pub struct Posted {
     /// Non-blocking post warnings (for example, posting a built-in post
     /// that differs from the mounted machine's named post, #6132).
     pub warnings: Vec<String>,
+    /// #5859: the kind of each warning, in the order of `warnings`.
+    pub warning_kinds: Vec<PostWarningKind>,
 }
 
 #[path = "posting_sim.rs"]
@@ -544,15 +546,9 @@ pub use per_op::{
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
-/// The verification gate's whole answer: the blocking problems, and
-/// the stock sim's visible not-judged line (see [`sim_clause`]), and
-/// (#3456) the program laws' non-blocking findings, one per op.
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct GateReport {
-    pub problems: Vec<String>,
-    pub not_judged: Option<String>,
-    pub warnings: Vec<GateWarning>,
-}
+// #5859 I2: the kinds of the gate's problems and of a post's warnings, next to the gate's report.
+#[path = "posting_gate_kind.rs"] mod gate_kind;
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -679,8 +675,8 @@ fn post_script_body_with(
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &records, &opts, &id)
-        .map_err(|e| format!("post engine: {e}"))?;
+    // #7820: a swallowed record refuses before a program is returned.
+    let out = crate::post_refusal_groups::run_refusing_swallowed("", cps, &mch, &records, &opts, &id)?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
@@ -695,13 +691,8 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
-    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().chain(out.notices).collect();
-    warnings.extend(wcs_rotation_bake::bake_yaw_warnings_for_setups(
-        world,
-        &mount.setups,
-        post,
-        Some(cps),
-    ));
+    let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake);
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -713,6 +704,7 @@ fn post_script_body_with(
         blocks: out.blocks,
         not_judged,
         warnings,
+        warning_kinds,
     })
 }
 
@@ -886,74 +878,76 @@ pub fn verification_report(world: &World) -> GateReport {
 /// (an explicit script: the same for every op).
 #[must_use]
 pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::WorkVoice) -> GateReport {
-    let mut problems = Vec::new();
+    use GateProblemKind as K;
+    let mut gate = GateReport::default();
 
     // The fidelity clause (#864), first: an operation judged against a
     // model imported too coarsely to verify is refused by name - the sim
     // below then refuses to judge it too, so no gouge verdict is read off
     // a mesh that cannot carry one.
-    problems.extend(crate::model_fidelity::gate_problems(world));
-    problems.extend(review_problems(world));
-    problems.extend(waterjet::problems(world));
+    gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
+    gate.add(K::MigrationReview, review_problems(world));
+    gate.add(K::Waterjet, waterjet::problems(world));
 
-    let sim = sim_clause(world);
-    problems.extend(sim.problem);
+    let mut sim_problems = Vec::new();
+    let (sim, sim_ops) = sim_clause_impl::push_sim_clause(world, &mut sim_problems); // #4812: and the ops it names
+    gate.add_named(K::StockSim, sim_problems, sim_ops);
     // The plasma clause (#672): the 3D stock sim carves nothing for a
     // torch, so a plasma op's verdict is the 2D through-cut laws, run
     // here - a refusal blocks, and the not-judged line says the sim did
     // not run for it, never a silent skip.
     let plasma = plasma_clause(world);
-    problems.extend(plasma.problems);
+    gate.add(K::Plasma, plasma.problems);
     // The wire clause (#534): likewise for a wire EDM cut - the 2.5D
     // kerf, threading and slug laws, every finding binding.
     let wire = wire_clause(world);
-    problems.extend(wire.problems);
+    gate.add(K::Wire, wire.problems);
 
     // The suppression clause (#110 review B1): an op generated against
     // a suppressed op's cut refuses by name - the cut it assumed is not
     // in the program.
-    problems.extend(suppressed::suppressed_problems(world));
+    gate.add(K::SuppressedCut, suppressed::suppressed_problems(world));
     // The rotated-offset clause (#315): the post carries translation only.
-    problems.extend(wcs_rotation::rotated_wcs_problems(world));
+    gate.add(K::RotatedWcs, wcs_rotation::rotated_wcs_problems(world));
     // #1649: a flipped axis is carried by the post (X, Y); what is not
     // carried - a flipped Z, a rotated or unverified case - is refused.
-    problems.extend(crate::setup_wcs_flip::post_problems(world));
+    gate.add(K::WcsFlip, crate::setup_wcs_flip::post_problems(world));
     // The offset-range clause (#931): each setup's offset index against
     // its own post's maximum - never posted at offset 1.
-    problems.extend(crate::setup_offsets::range_problems(world));
+    gate.add(K::OffsetRange, crate::setup_offsets::range_problems(world));
     // #389: the setups' post options must agree on what shapes the whole
     // program (the Output, the thread output and, #1540, the End units) -
     // never posted half one way. Judged program-wide, ahead of #388's
     // per-mount split.
-    problems.extend(crate::setup_post_options::program_problems(world));
+    gate.add(K::PostOptions, crate::setup_post_options::program_problems(world));
     // #1031/#1174: the work spindle over a setup's workholding maximum,
     // by name - judged for the post dialect each op runs through.
-    problems.extend(crate::setup_workholding::program_problems_by(world, voice));
+    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, voice));
     // #3070: a sheet job's allowance floor and clamp plane, by name.
-    problems.extend(crate::sheet_job::program_problems(world));
+    gate.add(K::SheetJob, crate::sheet_job::program_problems(world));
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
     // with no table station, a station's shared work offset - by name.
-    problems.extend(crate::part_in_spindle::program_problems(world));
+    gate.add(K::PartInSpindle, crate::part_in_spindle::program_problems(world));
     // The carried-stock clause (#319): a feed move into carried material
     // outside a setup's declared stock is engagement nothing verified.
-    problems.extend(crate::operation::carried_problems(world));
+    gate.add(K::CarriedStock, crate::operation::carried_problems(world));
 
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
-    problems.extend(mounts::machine_problems(world));
+    gate.add(K::MachineLimits, mounts::machine_problems(world));
     // #2598: a Drill or Thread op feeding above its tool's stated feed.
-    problems.extend(crate::operation::feed_rating::problems(world));
+    gate.add(K::FeedRating, crate::operation::feed_rating::problems(world));
     // #5172: a spindle override on an op whose feed is tied to the tool's rpm.
-    problems.extend(spindle_rpm::synced_feed_problems(world));
+    gate.add(K::SyncedFeed, spindle_rpm::synced_feed_problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
-    problems.extend(index_swing::index_swing_problems(world));
+    gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
-    problems.extend(swing_pivot::not_stated(world));
+    gate.add(K::SwingPivot, swing_pivot::not_stated(world));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
-    problems.extend(standing.problems);
+    gate.add(K::SwingStanding, standing.problems);
 
     // The workholding clause (M3.2 B, live-gate law): the same fixture
     // bands and rapid laws generation reports early, re-run HERE against
@@ -963,10 +957,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // the post without staling a single stamp (the M2.3 machine-limits
     // precedent: what the room is made of is verified now, never baked
     // into a digest).
-    problems.extend(fixture_problems(world));
+    gate.add(K::Fixture, fixture_problems(world));
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
-    problems.extend(crate::fixture_carried::carried_fixture_problems(world));
+    gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
 
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
@@ -975,11 +969,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // operation's generation (a rough's left floor is a fact about
     // what came after it). The law and lines live in
     // `operation::probe_problems`.
-    problems.extend(crate::operation::probe_problems(world));
-    problems.extend(crate::operation::avoid::live_avoid_problems(world));
+    gate.add(K::Probe, crate::operation::probe_problems(world));
+    gate.add(K::DoNotTouch, crate::operation::avoid::live_avoid_problems(world));
     // #3012: each shifted copy of a pattern folder, against the machine
     // travel and the fixtures - the copy-1 clauses above do not see it.
-    problems.extend(pattern::pattern_problems(world));
+    gate.add(K::PatternCopy, pattern::pattern_problems(world));
     let plasma_line = match (plasma.line, wire.line) {
         (Some(p), Some(w)) => Some(format!("{p}; {w}")),
         (p, w) => p.or(w),
@@ -1006,9 +1000,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
-    let mut warnings = plasma.warnings;
-    warnings.extend(belt_range::warnings(world));
-    GateReport { problems, not_judged, warnings }
+    gate.warnings = plasma.warnings;
+    gate.warnings.extend(belt_range::warnings(world));
+    gate.not_judged = not_judged;
+    gate
 }
 
 /// The gate's fixture walk: one problem string per live collision,
@@ -1152,7 +1147,7 @@ pub(crate) fn op_streams_through(
     by_post: bool,
     script: &dyn Fn(Option<&str>) -> Option<String>,
 ) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
-    let ops = program_ops(world)?;
+    let ops = review::unheld(world, program_ops(world)?)?;
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
     // command gives one; a fixture without one takes the lowest free number,

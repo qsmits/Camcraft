@@ -55,7 +55,7 @@
 //!   associativity chain runs on.
 
 mod across;
-mod ahead;
+pub(crate) mod ahead;
 mod carried_cache;
 pub(crate) mod credit;
 pub(crate) mod pilots;
