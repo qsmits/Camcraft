@@ -89,6 +89,7 @@ fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce
     if found {
         ui.scroll_to_rect(control, Some(egui::Align::Center));
     }
+    super::field_mark::paint(ui, label, control);
     out
 }
 

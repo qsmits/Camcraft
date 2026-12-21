@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::first_traverse_entity_warnings_cached;
 use camcraft_app::units::{self, Unit};
@@ -21,12 +22,8 @@ use camcraft_app::world::{Entity, World};
 
 use crate::state::State;
 
-/// The key of the clearance plane.
-pub(crate) const CLEARANCE_FIELD: &str = "Clearance Z";
 /// The key of the operation's Tool row, as a refusal's field key.
 pub(crate) const TOOL_FIELD: &str = "Tool";
-/// The key of the Stepdown row.
-pub(crate) const STEPDOWN_FIELD: &str = "Stepdown";
 
 /// The findings of one cause.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,7 +142,7 @@ const FLUTES: &str = "flute short";
 /// The kinds of a tool body in material: beside one the depth and the flutes
 /// are a useful fact.
 const BODY: [&str; 4] = ["shank", "enclosure", "sweep", "holder"];
-const CLEARANCE: Option<&str> = Some(CLEARANCE_FIELD);
+const CLEARANCE: Option<&str> = Some(GenError::CLEARANCE_FIELD);
 
 /// The tool of the operation as the sentences name it.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,7 +168,7 @@ impl Named {
         // An assembly states where its bodies stand in its own way.
         let assembly = entity.is_some_and(|t| model::tool_attachment_of(w, &t).is_some());
         let holder = def.as_ref().filter(|t| t.holder_d > 0.0 && t.holder_len > 0.0).map(|t| t.flute_len + t.shank_len);
-        let stepdown = super::refusal_field::field_of(w, e, STEPDOWN_FIELD)
+        let stepdown = super::refusal_field::field_of(w, e, GenError::STEPDOWN_FIELD)
             .and_then(|_| model::operation_of(w, e))
             .and_then(|op| camcraft_app::operation::stepdown_of(&op.params));
         Self {
@@ -192,7 +189,7 @@ impl Named {
         if deep_step {
             let steps = format!("take steps of at most {}, or use longer flutes", length(self.flutes, u));
             let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
-            return (Cow::Owned(steps + &then), STEPDOWN_FIELD);
+            return (Cow::Owned(steps + &then), GenError::STEPDOWN_FIELD);
         }
         let words = if self.wide {
             if part { PART_OUT } else { WIDE_OUT }
@@ -338,7 +335,7 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
             "plunge deep",
             format!("a plunge cuts {} in one bite, more than the stepdown of {}", upto(*mm, u, more), length(*limit_mm, u)),
             "cut the levels above first",
-            Some(STEPDOWN_FIELD),
+            Some(GenError::STEPDOWN_FIELD),
         )
         .weighs(mm - limit_mm),
         Warning::EntryNotRecommended { .. } => say("entry advice", "another lead in is recommended for this start side", "", None),

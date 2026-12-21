@@ -7,10 +7,9 @@
 use camcraft_app::commands::{DxfOptions, ImportDxf};
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType};
 use camcraft_app::tools::Tool;
-use camcraft_app::{machining2d::{Lead, Side}, sketch, stock::StockShape};
+use camcraft_app::{machining2d::{GenError, Lead, Side}, sketch, stock::StockShape};
 
 use super::*;
-use crate::egui_app::issues_card::causes::STEPDOWN_FIELD;
 use crate::egui_app::issues_card::rows::{Fix, IssueRow, collect};
 use crate::operation_state::Word;
 
@@ -68,7 +67,7 @@ fn a_step_deeper_than_the_flutes_sends_to_the_stepdown() {
         assert_eq!(row.title(), "O1: the shank of T goes into uncut stock (flutes 15 mm, the cut is 34 mm deep).");
         assert!(row.subtitle().contains("take steps of at most 15 mm, or use longer flutes"), "{}", row.subtitle());
         assert!(!row.subtitle().contains("neck"), "a neck does not help here: {}", row.subtitle());
-        assert_eq!(row.fix, Fix::Field("O1".into(), STEPDOWN_FIELD));
+        assert_eq!(row.fix, Fix::Field("O1".into(), GenError::STEPDOWN_FIELD));
     }
 }
 
