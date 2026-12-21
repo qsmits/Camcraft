@@ -100,3 +100,19 @@ fn layout_window_post_setup() {
     assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
     super::fit_rule::assert_reachable(&mut h, "Post process window", room, &["Load post (.cps)", "Skip pauses and homes"]);
 }
+
+/// Owner, 21 Dec: Close at the right end of the footer closes the window, as
+/// in the Machines and Tool library windows.
+#[test]
+fn the_footer_close_closes_the_window() {
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(TITLE))).map(|n| n.rect()).expect("the window");
+    let close = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Close").find(|n| win.contains_rect(n.rect())).expect("Close in the footer");
+    assert!(win.right() - close.rect().right() < 40.0, "at the right end");
+    close.click();
+    h.run_steps(3);
+    assert!(h.state().state.post_window.is_none());
+}

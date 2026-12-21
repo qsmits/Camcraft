@@ -34,20 +34,22 @@ impl State {
     }
 }
 
-/// Draw the window when it is open. The title row's close, or Escape while
-/// it is the top window, closes it; nothing is queued then.
+/// Draw the window when it is open. The title row's close, the footer's
+/// Close, or Escape while it is the top window, closes it; nothing is queued
+/// then.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.post_window.clone() else { return };
     let ctx_name = (!setup.is_empty()).then_some(setup.as_str());
     let title = ctx_name.map_or_else(|| TITLE.to_owned(), |n| format!("{TITLE} - {n}"));
-    let closed = super::kit_window::closable(ctx, Id::unique("post-process-window"), ("settings", &title), WIDTH, |ui| {
+    let footer = ("", "Close", None);
+    let (closed, action) = super::kit_window::dialog(ctx, Id::unique("post-process-window"), ("settings", &title), WIDTH, footer, true, |ui| {
         egui::ScrollArea::vertical().id_salt("post_process_window").show(ui, |ui| {
             // #3390: keep the gap that the scroll bar needs on the right.
             super::layout::keep_scroll_gutter(ui, 120.0);
             super::setup_pages::post_body(ui, state, ctx_name);
         });
     });
-    if closed {
+    if closed || action == solidcraft_ui_kit::Action::Cancel {
         state.post_window = None;
     }
 }
