@@ -69,13 +69,11 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
 }
 
 /// What a job needs now and then: the place and the turn, the room on each
-/// side, the units, the profiles and the operations made from the stock.
+/// side, the profiles and the operations made from the stock. The unit is a
+/// preference of new projects (D38), not a field of the stock.
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
-    // The document's unit (display and posted program, #902) - the
-    // numbers above re-render from the world next pass.
-    super::post_options::units_row(ui, state, "Units");
     delete_row(ui, state);
     // #1863 / #2679: profiles placed on this stock's top.
     let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));

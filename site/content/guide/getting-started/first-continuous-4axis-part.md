@@ -65,8 +65,8 @@ offset G54 is at the free end of the bar, on the A centreline.
    **Library** list, pick `Tormach 770MX + microARC 4`.
 2. **Pick the post.** In the same group, click `Change...` beside the post and pick
    `Tormach PathPilot` in the list.
-3. **Set the unit.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. In the **Units** row,
-   choose **Inches**. This program starts with `G20`.
+3. **Set the unit.** In the same group, in the **Program units** row, choose
+   **Inches**. This program starts with `G20`.
 
 The machine file states four things about the A axis. Compare each one with
 your machine before you trust a program:

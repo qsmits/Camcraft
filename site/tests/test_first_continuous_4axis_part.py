@@ -35,7 +35,6 @@ IN = 25.4
 UI_STRINGS = {
     "Open": UI + "panes/table.rs",
     "Model": UI + "panes/table.rs",
-    "Stock": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
@@ -44,7 +43,7 @@ UI_STRINGS = {
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "setup_home.rs",
     "Library": UI + "machine_page.rs",
-    "Units": UI + "stock_page.rs",
+    "Program units": UI + "pages_post.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
     "Fixed size": UI + "stock_page.rs",
