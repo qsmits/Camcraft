@@ -686,6 +686,8 @@ pub enum CommandKind {
     /// The batch fix (M3.1 C): regenerate every Stale operation in one
     /// undo unit. What it finds stale at dispatch is what it fixes.
     RegenerateAll,
+    /// The Stale operations of one setup, in one undo unit.
+    RegenerateSetup(Option<String>),
     /// #6827: rebuild every path, fresh or not, in one undo unit.
     RegenerateProgram,
     /// Setups (M3.2 A): the context a clamping creates. `datum_from`
@@ -2507,6 +2509,7 @@ impl State {
                 // no history; the rounds run on a worker (`crate::gen_batch`).
                 self.regenerate_all();
             }
+            CommandKind::RegenerateSetup(name) => self.regenerate_sparing(crate::regenerate_actions::stale_elsewhere(self, name.as_deref())),
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());

@@ -7,7 +7,14 @@ use camcraft_app::model;
 use super::{CommandKind, State};
 
 impl State {
+    /// Paste into the setup that the copy came from.
     pub(crate) fn paste_operation(&mut self) {
+        let from = self.operation_clipboard.as_ref().and_then(|clip| clip.operation.setup.clone());
+        self.paste_operation_into(from.as_deref());
+    }
+
+    /// Paste at the end of the setup `setup` (`None`: the unnamed one).
+    pub(crate) fn paste_operation_into(&mut self, setup: Option<&str>) {
         let Some(clip) = self.operation_clipboard.clone() else {
             *self.status = String::from("nothing to paste: copy an operation first");
             return;
@@ -29,6 +36,7 @@ impl State {
             };
             suffix = next;
         };
-        self.pending.push_back(CommandKind::PasteOperation { name, operation: clip.operation, needs_review: clip.needs_review });
+        let operation = camcraft_app::schema::Operation { setup: setup.map(str::to_owned), ..clip.operation };
+        self.pending.push_back(CommandKind::PasteOperation { name, operation, needs_review: clip.needs_review });
     }
 }

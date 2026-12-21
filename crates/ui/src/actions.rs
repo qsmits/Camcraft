@@ -45,7 +45,9 @@ pub(crate) fn save_project_as(state: &mut State) {
 /// the path; the gate itself - generated, fresh, warning-free or refused
 /// by name - lives once in the app layer (camcraft_app::posting).
 pub(crate) fn post_program(state: &mut State) {
-    state.pending.push_back(CommandKind::PostProgramDialog);
+    if state.apply_open_page("not posted") {
+        state.pending.push_back(CommandKind::PostProgramDialog);
+    }
 }
 
 /// Close the app through the same queue as everything else (the window

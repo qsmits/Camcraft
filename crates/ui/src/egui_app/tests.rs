@@ -5138,8 +5138,10 @@ fn operation_type_menu_requires_confirmation() {
     assert_eq!(harness.state().state.tree_menu,
         Some(TreeMenuTarget::Operation("Contour1".into())));
 
+    harness.get_by_label("Change kind…").click();
+    harness.run_steps(3);
     harness.get_by_label("Face").click();
-    harness.run();
+    harness.run_steps(3);
     let entity = model::find_by_name(&harness.state().state.world, "Contour1").unwrap();
     assert_eq!(model::operation_of(&harness.state().state.world, &entity).unwrap().params.kind(),
         camcraft_app::operation::OpType::Contour);
@@ -5160,6 +5162,10 @@ fn operation_menu_suppresses_and_sets_the_after_action() {
     let open_and_pick = |harness: &mut Harness<'static, ShellUi>, item: &str| {
         harness.get_by_label("Browser: Contour1").click_secondary();
         harness.run();
+        if item != "Suppress" {
+            harness.get_by_label("More").click();
+            harness.run_steps(3);
+        }
         harness.get_by_label(item).click();
         harness.run_steps(2);
     };
@@ -5167,7 +5173,7 @@ fn operation_menu_suppresses_and_sets_the_after_action() {
         let world = &harness.state().state.world;
         model::find_by_name(world, "Contour1").and_then(|e| model::operation_of(world, &e)).expect("op")
     };
-    open_and_pick(&mut harness, "Suppress operation");
+    open_and_pick(&mut harness, "Suppress");
     assert!(op(&harness).suppressed, "the Suppress row suppresses");
     // ... then the After row, which steps Continue -> Optional -> Program stop.
     open_and_pick(&mut harness, "After: continue (click to change)");
