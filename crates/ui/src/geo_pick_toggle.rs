@@ -42,11 +42,8 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
         items.remove(idx);
         *state.status = format!("{what} removed from {name}");
         if items.is_empty() {
-            state.pending.push_back(CommandKind::EditOperationLinks {
-                name,
-                tool: None,
-                src: Some(SrcRef::Stock),
-            });
+            let src = camcraft_app::operation::unpicked_source(state.op_ui.params.kind());
+            state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(src) });
         } else {
             state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
         }

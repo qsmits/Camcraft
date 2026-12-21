@@ -135,6 +135,12 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         operation::seed_for_tool(&env.world, &mut params, &t);
     }
     operation::seed_condition(&env.world, tool, &mut params);
+    // The heights of a new Face from its part, as the UI quick-add; a request
+    // that states one of them states them all.
+    let states_depth = a.get("params").is_some_and(|p| ["cut_z", "top_z", "stepdown"].iter().any(|k| p.get(k).is_some()));
+    if !states_depth {
+        operation::seed_for_part(&env.world, crate::setup::active(&env.world).as_deref(), &mut params);
+    }
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
