@@ -249,7 +249,7 @@ pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
-mod heights_row;
+pub(crate) mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]

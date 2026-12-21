@@ -80,10 +80,14 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     interact::height_planes(state)
         .iter()
         .map(|p| {
-            // #7909: the program Z of the page's rows; a tilted value keeps
-            // its distance along the tool axis.
-            let z = if *tilted { p.z } else { super::heights_row::program_z(&state.world, setup.as_deref(), p.z).unwrap_or(p.z) };
-            let mut value = crate::height_display::value_with_unit(state, z);
+            // #7909: the program Z of the page's rows, with their digits and
+            // sign; a tilted value keeps its distance along the tool axis.
+            let mut value = if *tilted {
+                crate::height_display::value_with_unit(state, p.z)
+            } else {
+                let z = super::heights_row::program_z(&state.world, setup.as_deref(), p.z).unwrap_or(p.z);
+                format!("Z {} {}", camcraft_app::units::len_signed(z, u, 3), u.suffix())
+            };
             if matches!(p.name, "Bottom" | "Cut")
                 && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
             {
@@ -112,7 +116,7 @@ fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
     }
     let setup = &shown.setup;
     Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
-        Some(_) => camcraft_app::setup::wcs_name(&state.world, setup.as_deref()),
+        Some(_) => super::heights_row::zero_name(&state.world, setup.as_deref()),
         None => "world Z".to_owned(),
     })
 }
