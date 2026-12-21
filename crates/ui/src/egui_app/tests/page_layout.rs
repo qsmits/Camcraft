@@ -276,7 +276,7 @@ fn layout_page_operation() {
     assert_page_layout(
         &h,
         "Operation",
-        &["Operation: Contour1", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
+        &["Operation: Contour1", "Tool group", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
     );
     assert_page_reachable(&mut h, "Operation", &["Generate"]);
 }

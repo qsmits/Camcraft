@@ -38,7 +38,7 @@ fn the_hand_typed_ends_sit_in_a_manual_section() {
     for f in ["A X", "A Y", "B X", "B Y"] {
         assert!(top(f) > manual, "{f} stands under the Manual header");
     }
-    assert!(top("Selection") < manual, "Manual is its own section after Selection");
+    assert!(top("Click selects:") < manual, "Manual is its own section after the picks");
     assert!(top("Slot width") > top("B Y"), "the width stays outside the point rows");
 }
 
