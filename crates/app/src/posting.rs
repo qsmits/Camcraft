@@ -1177,10 +1177,9 @@ pub(crate) fn op_streams_through(
     let mut streams = Vec::with_capacity(plan.len());
     for unit in &plan {
         let (name, e) = (&unit.name, &unit.entity);
-        let op = model::operation_of(world, e)
-            .ok_or_else(|| format!("{name}: lost its operation"))?;
-        let cache = model::toolpath_of(world, e)
-            .ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        camcraft_post::watch::check()?; // #7054: a stop between two operations
+        let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         if let OpParams::WireContour(p) = &op.params {
             let after = afters.get(name).copied().unwrap_or_default();
             let mut records = wire::stream(world, name, e, &op, &cache, p, after)?;

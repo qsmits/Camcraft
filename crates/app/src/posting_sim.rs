@@ -192,6 +192,11 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged: inherited, operation: None },
             Vec::new(),
         ),
+        // #7054: a stopped walk judged nothing. It blocks: read as a
+        // program that the sim cannot model, it would post with a note.
+        Err(_) if camcraft_post::watch::stopped() => {
+            (SimClause { problem: Some(camcraft_post::watch::STOPPED.to_owned()), ..SimClause::default() }, Vec::new())
+        }
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
             (SimClause { problem: not_judged_problem(world, &line), not_judged: Some(line), operation: None }, Vec::new())
