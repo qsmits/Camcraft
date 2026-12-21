@@ -155,18 +155,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             (Some(t), Some(h)) => {
                 let depth = h.entry_z - h.floor_z;
                 let pick = camcraft_app::drilling::auto_kind(t.kind, depth, t.diameter);
-                let name = match pick {
-                    camcraft_app::cl::CycleKind::Spot => "Spot",
-                    camcraft_app::cl::CycleKind::Drill => "Drill",
-                    camcraft_app::cl::CycleKind::Peck => "Peck",
-                    camcraft_app::cl::CycleKind::Deep => "Deep (G83)",
-                    camcraft_app::cl::CycleKind::Tap => "Tap (rigid)",
-                    camcraft_app::cl::CycleKind::FloatingTap => "Tap (floating holder)",
-                    camcraft_app::cl::CycleKind::Bore => "Bore",
-                    camcraft_app::cl::CycleKind::BackBore => "Back bore",
-                    camcraft_app::cl::CycleKind::Ream => "Ream (feed in, feed out)",
-                    camcraft_app::cl::CycleKind::FineBore => "Fine bore (oriented stop, shift)",
-                };
+                let name = crate::operations::cycle_kind_name(pick);
                 Some(format!(
                     "Auto -> {name} for this tool and a depth of {}",
                     units::len(depth, units::of(&state.world), 3)

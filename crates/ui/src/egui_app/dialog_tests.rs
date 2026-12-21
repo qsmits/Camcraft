@@ -342,10 +342,10 @@ fn a_setting_the_kind_ignores_is_said_not_swallowed() {
     assert!(harness.query_by_label("The corner style has no effect while the offset is 0.").is_some());
     // A kind with no machining area says so instead of drawing controls.
     let cur = harness.state().op_ui.params.clone();
-    let drill = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind");
-    harness.state_mut().op_ui.params = crate::operations::retype(&cur, drill);
+    let circ = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Circular").expect("circular kind");
+    harness.state_mut().op_ui.params = crate::operations::retype(&cur, circ);
     harness.run();
-    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: Drill rides its hole list")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
+    assert!(crate::egui_app::issues_card::rows::collect(harness.state()).iter().any(|r| r.cause.contains("boundary settings do not apply to it: a Circular is authored")) && harness.query_by_label(crate::egui_app::boundary::NOT_USED).is_some());
 }
 
 #[test]
