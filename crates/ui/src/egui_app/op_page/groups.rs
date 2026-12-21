@@ -1,5 +1,5 @@
-//! The fold groups of the plan-B operation page (#5502): their order and
-//! titles, and the group header - a rule above, the kit's disclosure
+//! The header of a fold group, on the operation page (#5502, its groups are
+//! in `table`) and on the Setup home - a rule above, the kit's disclosure
 //! chevron, the title in capitals, a warn glyph when the group has a
 //! problem, and the one-line summary at the right while it is folded.
 //! The header is chrome (custom paint); the rows inside a group go
@@ -9,18 +9,7 @@
 
 use egui::{Align2, FontId, Sense, Ui, Vec2};
 
-use super::super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES};
 use super::super::theme::Tokens;
-
-/// The groups in program order: section id and title.
-pub(crate) const GROUPS: [(usize, &str); 6] = [
-    (SEC_FEEDS, "Tool and cutting data"),
-    (SEC_GEO, "Geometry"),
-    (SEC_HEIGHTS, "Heights"),
-    (SEC_PASSES, "Passes"),
-    (SEC_LEADS, "Lead in / Lead out"),
-    (SEC_ACCURACY, "Accuracy and output"),
-];
 
 /// The checklist mark before the title of a Setup home group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -9,7 +9,7 @@ use super::*;
 fn the_feeds_tab_offers_the_spindle_speed_and_its_unit_switch() {
     let mut harness = shell_harness();
     harness.run();
-    harness.get_by_label("Tool and cutting data").click();
+    harness.get_by_label("Tool group").click();
     harness.run();
     assert!(harness.query_by_label("Spindle speed").is_some(), "the row stands on the Feeds tab");
     assert!(!harness.state().state.spindle_as_vc);
@@ -24,7 +24,7 @@ fn the_feeds_tab_offers_the_spindle_speed_and_its_unit_switch() {
 fn operation_spindle_speed_is_blank_by_default_edits_and_clears() {
     let mut harness = shell_harness();
     harness.run();
-    harness.get_by_label("Tool and cutting data").click();
+    harness.get_by_label("Tool group").click();
     harness.run();
     let op_name = harness.state().state.op_ui.name.clone();
     assert!(harness.query_by_label("Operation spindle speed").is_some(), "op override row on Feeds tab");
@@ -86,7 +86,7 @@ fn operation_spindle_speed_left_untouched_sends_no_command() {
                 s.history.execute(&s.world, cmd);
             }
             h.state_mut().state.spindle_as_vc = as_vc;
-            h.get_by_label("Tool and cutting data").click();
+            h.get_by_label("Tool group").click();
             h.run_steps(3);
 
             for key in [Some(egui::Key::Enter), Some(egui::Key::Tab), Some(egui::Key::Escape), None] {
@@ -130,7 +130,7 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
         let cmd = camcraft_app::commands::LoadMachine::new(&s.world, "clamp.mch".into(), Some(machine)).expect("machine");
         s.history.execute(&s.world, cmd);
     }
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     h.run_steps(3);
 
     let done_before = h.state().state.history.done_len();
@@ -171,7 +171,7 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
 fn the_feeds_tab_shows_surface_speed_and_chip_load_for_operation() {
     let mut harness = shell_harness();
     harness.run();
-    harness.get_by_label("Tool and cutting data").click();
+    harness.get_by_label("Tool group").click();
     harness.run();
     assert!(harness.query_by_label("Surface speed (Vc)").is_some(), "Vc row is shown");
     assert!(
@@ -225,7 +225,7 @@ fn operation_surface_speed_reads_the_operation_spindle_speed() {
             .expect("seed override");
         s.history.execute(&s.world, cmd);
     }
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     h.run_steps(3);
     let u = h.state().state.units();
     let at_op = recipes_derived::vc_text(recipes_fill::surface_speed(d, override_rpm).expect("vc at op speed"), u);
@@ -262,7 +262,7 @@ fn clamped_tool_spindle_speed_keeps_note_and_skips_noop_undo() {
         let cmd = camcraft_app::commands::LoadMachine::new(&s.world, "clamp.mch".into(), Some(machine)).expect("machine");
         s.history.execute(&s.world, cmd);
     }
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     h.run_steps(3);
 
     let done_before = h.state().state.history.done_len();

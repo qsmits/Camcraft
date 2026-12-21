@@ -66,6 +66,12 @@ pub(crate) fn clause(state: &State) -> Option<Arc<SimClause>> {
     }
 }
 
+/// The operation whose cut the stock simulation refuses: its path can be up
+/// to date, and it stops the post all the same.
+pub(crate) fn held_operation(state: &State) -> Option<String> {
+    clause(state).filter(|sim| sim.problem.is_some()).and_then(|sim| sim.operation.clone())
+}
+
 /// The rows of one clause: the gate's refusal fails, a line the sim did
 /// not judge is a note (said once, where the refusal does not already say it).
 /// `taken` are the carry reasons that the stock row of a setup (#6300,

@@ -15,11 +15,11 @@ use crate::state::State;
 const GEO: usize = 0;
 
 /// Whether `kind` draws the plan-B page (fold groups, status band, action
-/// band of three). Only the Contour pilot so far; every other kind keeps
-/// the tab bar until its page family follows.
+/// band of three): the kinds of the page's table. Every other kind keeps the
+/// tab bar until its page family follows.
 #[must_use]
 pub fn plan_b(kind: OpType) -> bool {
-    kind == OpType::Contour
+    crate::egui_app::op_page::table::page_of(kind).is_some()
 }
 
 /// The open fold groups of each plan-B kind, and the section that the
@@ -31,10 +31,10 @@ pub struct OpGroups {
 }
 
 impl Default for OpGroups {
-    /// Geometry of the Contour is open on first show: viewport picking is
-    /// locked while it is folded, and picking is the first step.
+    /// Geometry is open on first show: viewport picking is locked while it is
+    /// folded, and picking is the first step.
     fn default() -> Self {
-        Self { open: vec![(OpType::Contour, GEO)], seen: None }
+        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None }
     }
 }
 
