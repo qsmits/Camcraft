@@ -107,7 +107,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
     // library window does.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
+    for row in ["Setup", "MODELS", "Block"] {
         at_where(&texts, row, in_browser);
     }
     assert!(

@@ -58,7 +58,7 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
 fn tree_click(label: &str) -> Vec<Act> {
     let rows = vec![tree_rows::Row {
         label: "Assembly".into(),
-        suffix: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
         state: None, live: None,

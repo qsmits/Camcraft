@@ -12,7 +12,7 @@ anything posts. Modelling the workholding is how a verify becomes worth
 trusting. A fixture is never machined; an operation whose source is a
 fixture is refused.
 
-Everything below is added on the setup's {{ <icon name="tree-fixture" /> }} **Fixtures** node in the browser
+Everything below is added in the {{ <icon name="tree-fixture" /> }} **Workholding** group of the setup's page
 (each setup holds its own), and every placement or edit is one undo step.
 Each action also has an MCP tool, named under each kind.
 
@@ -112,8 +112,8 @@ with the part)** off for a chuck, which turns with the part. Tick it for a
 tailstock or a table, which stands still while a rotary turns the part and
 is checked in the machine frame.
 
-A lathe or mill-turn (live tooling) setup also has **Workholding max rpm** on the Setups
-page (**Apply rpm** / **Clear rpm**), the chuck's or collet's rated
+A lathe or mill-turn (live tooling) setup also has **Workholding max rpm** in that
+group (**Apply rpm** / **Clear rpm**), the chuck's or collet's rated
 maximum. It is held to this way:
 
 - Constant surface speed (G96) is clamped to the lowest of the machine's,
@@ -144,8 +144,8 @@ accessory fixture, and nothing holds the sheet for you.
 
 ## Second setups
 
-**New setup** with **Carry stock and WCS over** ticked copies the stock and
-work offset; re-place the copy to describe the re-clamp. A setup whose
+**New setup with this stock and work zero**, in the setup's menu, copies the
+stock and work offset; re-place the copy to describe the re-clamp. A setup whose
 stock source is what the earlier setup left reads its fixtures against that
 carried body. A vise jaw or clamp sitting inside material the earlier setup
 left standing is refused: the setup's fixture "stands inside the stock

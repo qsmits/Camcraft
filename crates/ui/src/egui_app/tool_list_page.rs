@@ -18,7 +18,7 @@ use egui::{RichText, Ui};
 use camcraft_app::tool_list::TOOL_CHANGE_S;
 use camcraft_app::{model, op_time, setup, tool_numbers};
 
-use crate::state::State;
+use crate::state::{CommandKind, State};
 use camcraft_app::units;
 
 use solidcraft_ui_kit::{Button, Column, Text, table_custom};
@@ -36,7 +36,19 @@ pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
         super::setup_post_page::sheet_report_export(ui, state, ctx);
-        super::pages::sheet_footer(ui, state);
+        sheet_footer(ui, state);
+    });
+}
+
+/// The setup-sheet export row (M3.2 stage D). Writing a sheet is a
+/// read of the document plus a file write - like posting - so the
+/// button queues the dialog arm and nothing touches the history.
+fn sheet_footer(ui: &mut Ui, state: &mut State) {
+    ui.horizontal(|ui| {
+        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
+            state.pending.push_back(CommandKind::SetupSheetDialog);
+        }
+        ui.label("(one page per setup, text)");
     });
 }
 

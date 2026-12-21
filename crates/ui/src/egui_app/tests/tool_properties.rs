@@ -36,10 +36,7 @@ fn props_spins(h: &Harness<'static, ShellUi>) -> usize {
 #[test]
 fn setup_tool_list_edit_opens_tool_settings_in_properties() {
     let mut h = shell_harness();
-    super::super::super::browser_pane::click(
-        &mut h.state_mut().state,
-        panes::Leaf::Page(String::new(), crate::state::SetupPage::Tools),
-    );
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), crate::state::SetupPage::Tools));
     h.run_steps(3);
     h.get_by_label("Edit").click_accesskit();
     h.run_steps(3);

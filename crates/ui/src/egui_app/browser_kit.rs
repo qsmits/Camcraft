@@ -98,12 +98,7 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
     match leaf {
         Leaf::Section => format!("note:{label}"),
         Leaf::Parent(section) => section.key().to_owned(),
-        Leaf::Setups => "setups".to_owned(),
         Leaf::Setup(name) => format!("setup:{name}"),
-        Leaf::Wcs(_) => "wcs".to_owned(),
-        Leaf::Stock(_) => "stock".to_owned(),
-        Leaf::Page(_, page) => format!("page:{page:?}"),
-        Leaf::SetupOps(_) => "operations".to_owned(),
         Leaf::Model(name) => format!("model:{name}"),
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
@@ -135,21 +130,11 @@ pub(crate) fn node_id(key: &str) -> NodeId {
     h.finish()
 }
 
-/// What a tools row holds (owner, 7 Dec): a setup's view of the document's
-/// tool library. #7697: the project's own tools row left the Browser; the
-/// tool library window lists them all.
-pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
-    match leaf {
-        Leaf::Page(_, crate::state::SetupPage::Tools) => Some("The tools that this setup's operations use, with their tool numbers"),
-        _ => None,
-    }
-}
-
 /// The rows that open a menu on a secondary click (`browser_pane`).
 fn has_menu(leaf: &Leaf) -> bool {
     matches!(
         leaf,
-        Leaf::Op(_) | Leaf::Entry(_) | Leaf::SetupOps(_) | Leaf::Model(_) | Leaf::ModelGroup(_) | Leaf::Page(_, crate::state::SetupPage::Fixtures)
+        Leaf::Op(_) | Leaf::Entry(_) | Leaf::Setup(_) | Leaf::Model(_) | Leaf::ModelGroup(_)
     )
 }
 
@@ -171,15 +156,9 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
 /// refusal: failure texts are told in the Issues card only (owner, 7 Dec).
 pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
     match &row.state {
-        None => {
-            let mut tip = what_it_holds(leaf).unwrap_or_default().to_owned();
-            // #7018: the Stock row's size can be cut by a narrow Browser; the tip holds it whole.
-            if matches!(leaf, Leaf::Stock(_)) && !row.suffix.is_empty() {
-                tip.push('\n');
-                tip.push_str(&row.suffix);
-            }
-            tip
-        }
+        // The page of a setup has its facts; the tip holds them for a glance.
+        None if matches!(leaf, Leaf::Setup(_)) => row.suffix.clone(),
+        None => String::new(),
         Some(st) => {
             // The row can show a state as its glyph alone: the tooltip says the word.
             let mut tip = if st.tone == Tone::Refused || st.glyph.is_some() { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
@@ -239,6 +218,7 @@ pub(crate) fn show_with_menus(
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
+            let setup = matches!(leaf, Leaf::Setup(_));
             let state = row.state.as_ref();
             // A row in work says so in words; without the icon set (no GPU
             // frame yet) the word stands for the glyph.
@@ -246,20 +226,21 @@ pub(crate) fn show_with_menus(
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {
-                    Kind::Parent(open) | Kind::ModelGroup(open) => Some(open),
+                    Kind::Parent(open) | Kind::ModelGroup(open) | Kind::Setup { open, .. } => Some(open),
                     _ => None,
                 },
-                eye: has_eye(row.kind).then_some(!row.hidden),
+                // The implicit setup has no other one to hide it behind.
+                eye: (has_eye(row.kind) && !matches!(leaf, Leaf::Setup(n) if n.is_empty())).then_some(!row.hidden),
                 icon: if row.icon.is_some() { HOST_GLYPH } else { "" },
                 label: &row.label,
                 handle: Some(key),
-                name: !matches!(leaf, Leaf::Section | Leaf::Parent(_) | Leaf::Setups),
+                name: !matches!(leaf, Leaf::Section | Leaf::Parent(_)),
                 selected: row.selected,
                 // A hidden path and a suppressed operation (out of the program) are dim.
                 dim: row.hidden || state.is_some_and(|s| s.tone == Tone::Out),
                 tip: Some(tip.as_str()).filter(|t| !t.is_empty()),
                 radio: match row.kind {
-                    Kind::Setup(active) => Some(active),
+                    Kind::Setup { radio, .. } => radio,
                     _ => None,
                 },
                 radio_hint: "Make this the active setup",
@@ -267,9 +248,12 @@ pub(crate) fn show_with_menus(
                 secondary: match (own, state) {
                     (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
                     (None, Some(_)) => "",
+                    // The facts of a setup are its tooltip.
+                    (None, None) if setup => "",
                     (None, None) => &row.suffix,
                 },
-                count: if own.is_some() { GLYPH_ROOM } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
+                count: if own.is_some() { GLYPH_ROOM } else if setup { "" } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
+                subtitle: &row.subtitle,
                 actions: acts,
                 ..Default::default()
             };
@@ -304,7 +288,8 @@ pub(crate) fn show_with_menus(
                     // The kit row reports no accessible name; CamCraft's
                     // automation and tests find a row by "Browser: <name>",
                     // its state word as the value (#5498).
-                    let word = row.live.clone().or_else(|| state.map(|s| s.word.to_owned()));
+                    let active = matches!(row.kind, Kind::Setup { radio: Some(true), .. }).then(|| "active".to_owned());
+                    let word = row.live.clone().or_else(|| state.map(|s| s.word.to_owned())).or(active);
                     response.widget_info(|| {
                         let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label));
                         info.current_text_value = word.clone();
@@ -347,7 +332,9 @@ pub(crate) fn show(
 fn paint_glyph(ui: &mut Ui, icons: Option<&IconSet>, row: &Row, label: Option<Rect>, rect: Rect, ink: Option<egui::Color32>) {
     let (Some(icon), Some(label), Some(ink)) = (row.icon, label, ink) else { return };
     let Some(tex) = icons.and_then(|s| s.texture(icon)) else { return };
-    let at = Rect::from_min_size(pos2(label.left() - 21.0, rect.center().y - 8.0), vec2(16.0, 16.0));
+    // A row with a second line has its icon beside the first one.
+    let mid = if row.subtitle.is_empty() { rect.center().y } else { label.center().y };
+    let at = Rect::from_min_size(pos2(label.left() - 21.0, mid - 8.0), vec2(16.0, 16.0));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).image(tex.id(), at, uv, ink);
 }
@@ -362,11 +349,16 @@ fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::br
         let r = ui.interact(eye, ui.scope_id().with(("browser-eye", id)), egui::Sense::hover());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label)));
     }
-    if let (Kind::ModelGroup(open), Some(at)) = (row.kind, out.fold_at) {
+    let group = match row.kind {
+        Kind::ModelGroup(open) => Some((open, "model group")),
+        Kind::Setup { open, .. } => Some((open, "setup")),
+        _ => None,
+    };
+    if let (Some((open, what)), Some(at)) = (group, out.fold_at) {
         let verb = if open { "Collapse" } else { "Expand" };
         let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height())).intersect(rect);
         let r = ui.interact(fold, ui.scope_id().with(("browser-fold", id)), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} model group {}", row.label)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {what} {}", row.label)));
     }
 }
 

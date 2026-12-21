@@ -33,7 +33,7 @@ use super::theme::Tokens;
 
 mod bodies;
 pub(super) mod checklist;
-mod menu;
+pub(super) mod menu;
 #[cfg(test)]
 pub(super) use menu::MENU_NAME;
 

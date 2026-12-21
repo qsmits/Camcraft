@@ -2934,7 +2934,7 @@ fn tips_match_the_imgui_table() {
         (Cmd::Save, save.as_str()),
         (Cmd::SaveAs, save_as.as_str()),
         (Cmd::Post, post.as_str()),
-        (Cmd::Setups, "Setups: create, activate and delete the document's setups"),
+        (Cmd::Setups, "Setups: the page of the active setup; its menu makes and deletes setups"),
         (Cmd::Stock, "Stock definition"),
         (Cmd::Origin, "Work offset (WCS)"),
         (Cmd::Tools, "Tool library"),
@@ -4855,26 +4855,25 @@ fn a_fixture_model_reads_as_a_vise_in_the_tree() {
     // hideable models.
     assert!(tree_rows::has_eye(tree_rows::Kind::Fixture));
     assert!(tree_rows::has_eye(tree_rows::Kind::Model));
-    assert!(tree_rows::has_eye(tree_rows::Kind::Stock));
-    assert!(tree_rows::has_eye(tree_rows::Kind::Wcs));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Op));
     assert!(!tree_rows::has_eye(tree_rows::Kind::Section));
 }
 
 #[test]
-fn stock_eye_hides_the_viewport_stock_without_removing_it_from_the_document() {
+fn hide_stock_hides_the_viewport_stock_without_removing_it_from_the_document() {
     let mut harness = shell_harness();
     harness.run_steps(2);
     let stock_name = camcraft_app::setup::stock_entity_name(&harness.state().state.world, None);
     assert!(world::collect(&harness.state().state).parts.iter().any(|part| part.stock));
 
-    harness.get_by_label("Hide Stock").click();
+    operation_context_menu::from_setup_menu(&mut harness, "Stock and work zero", "Hide stock");
     harness.run();
     let state = &harness.state().state;
     assert!(state.active_stock_hidden());
     assert!(model::find_by_name(&state.world, &stock_name).is_some());
     assert!(!world::collect(state).parts.iter().any(|part| part.stock));
 
-    harness.get_by_label("Show Stock").click();
+    operation_context_menu::from_setup_menu(&mut harness, "Stock and work zero", "Show stock");
     harness.run();
     assert!(!harness.state().state.active_stock_hidden());
     assert!(world::collect(&harness.state().state).parts.iter().any(|part| part.stock));
@@ -4955,22 +4954,18 @@ fn setup_navigation_is_always_reachable_and_operations_keep_a_flat_browser() {
         "the Setup toolbar opens on the Setups door (#322)"
     );
 
-    // #322: a fresh document shows the manager too - its page is where
-    // the first setup is created.
-    let blank = State::new();
-    let (rows, leaves) = panes::browser_rows(&blank);
-    assert!(leaves.iter().any(|leaf| matches!(leaf, panes::Leaf::Setups)));
-    assert!(!rows.iter().any(|row| row.label == "Global Setup"));
-    assert!(rows.iter().any(|row| row.label == "Operations"));
-
-    let mut with_setup = State::new();
-    with_setup.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-    with_setup.drain_actions();
-    let (rows, leaves) = panes::browser_rows(&with_setup);
-    let manager = leaves.iter().position(|leaf| matches!(leaf, panes::Leaf::Setups))
-        .expect("the browser shows Setups after the first setup exists");
-    assert_eq!(rows[manager].label, "Setups");
-    assert_eq!(rows[manager].depth, 1);
+    // Flow slice 9: a document has one node for each setup, or one for its
+    // implicit setup; there is no manager row.
+    let mut state = State::new();
+    let first = |state: &State| {
+        let (rows, leaves) = panes::browser_rows(state);
+        assert!(!rows.iter().any(|row| ["Global Setup", "Setups", "Operations"].contains(&row.label.as_str())));
+        (rows[0].label.clone(), rows[0].depth, leaves[0].clone())
+    };
+    assert_eq!(first(&state), ("Setup".to_owned(), 0, panes::Leaf::Setup(String::new())));
+    state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    state.drain_actions();
+    assert_eq!(first(&state), ("Setup1".to_owned(), 0, panes::Leaf::Setup("Setup1".into())));
 
     let mut seeded = ShellUi::seeded();
     seeded.state.pending.push_back(CommandKind::RenameOperation {
@@ -4981,7 +4976,7 @@ fn setup_navigation_is_always_reachable_and_operations_keep_a_flat_browser() {
     let op = leaves.iter().position(|leaf| matches!(leaf, panes::Leaf::Op(name) if name == "Contour1"))
         .expect("stable operation key in browser");
     assert_eq!(rows[op].label, "Finish contour");
-    assert_eq!(rows[op].depth, 2, "operation sits beneath its setup's Operations (#343)");
+    assert_eq!(rows[op].depth, 1, "an operation is a direct child of its setup (#343)");
     assert!(!rows.iter().any(|row| row.label == "Global Setup"));
 
     let source = model::find_by_name(&seeded.state.world, "Contour1").expect("seed op");
