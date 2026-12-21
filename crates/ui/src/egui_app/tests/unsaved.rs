@@ -90,7 +90,7 @@ fn new_over_unsaved_changes_opens_a_tab_and_keeps_the_old_document() {
     let st = &harness.state().state;
     assert!(model::find_by_name(&st.world, "Contour1").is_none(), "the new tab is blank");
     assert!(st.unsaved_prompt.is_none(), "New does not ask to discard a document");
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
     assert!(!st.history.is_dirty());
     assert_eq!(st.window_title(), "CamCraft - Untitled");
     assert_eq!(st.document_count(), 2);

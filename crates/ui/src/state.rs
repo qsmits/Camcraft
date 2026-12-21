@@ -142,6 +142,8 @@ pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
 pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
+#[path = "state_first_setup.rs"]
+mod first_setup;
 #[path = "state_guided_setup.rs"]
 pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
@@ -695,6 +697,8 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    /// "New setup": one more, also beside the unnamed one of an older project.
+    AddSetup { carry: bool },
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -2506,7 +2510,12 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
+            CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
+            CommandKind::DeleteSetup(name) if self.only_setup_refusal(&name).is_some() => {
+                let why = self.only_setup_refusal(&name).unwrap_or_default();
+                self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
+            }
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);

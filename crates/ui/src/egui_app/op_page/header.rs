@@ -130,21 +130,21 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
 
     // Setup membership (M3.2 A): moving is never a stamp edit -
     // SetOperationSetup keeps the stamp and lets the resolved-Z digest
-    // say whether the op went Stale.
-    let setup_label = list_row(ui, "Setup");
+    // say whether the op went Stale. An older project that names no
+    // setup has one all the same, so there is nothing to choose.
     let setups = camcraft_app::setup::names(&state.world);
     if setups.is_empty() {
-        list_row(ui, "global (no setups)").on_hover_text("this document has no setups yet - the global stock and offsets apply");
-    } else {
-        let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
-        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
-        let before = s_idx;
-        named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
-        if s_idx != before
-            && let Some(n) = setups.get(s_idx)
-        {
-            state.pending.push_back(CommandKind::SetOperationSetup { name: target.to_owned(), setup: Some(n.clone()) });
-        }
+        return;
+    }
+    let setup_label = list_row(ui, "Setup");
+    let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
+    let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
+    let before = s_idx;
+    named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
+    if s_idx != before
+        && let Some(n) = setups.get(s_idx)
+    {
+        state.pending.push_back(CommandKind::SetOperationSetup { name: target.to_owned(), setup: Some(n.clone()) });
     }
     ui.end_row();
 }

@@ -131,6 +131,7 @@ impl WebShell {
             .as_ref()
             .ok_or_else(|| "the web runner started without a wgpu device".to_string())?;
         let mut state = State::new();
+        state.start_with_setup_quietly();
         let gpu_line = gpu::describe(&rs.adapter).log_line();
         console_log(&gpu_line);
         state.gpu_line = Some(gpu_line);
