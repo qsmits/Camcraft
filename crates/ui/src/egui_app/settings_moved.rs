@@ -13,6 +13,10 @@ use egui::Ui;
 use super::settings_window::{self, Section};
 use crate::state::State;
 
+/// D38: the unit of a new project.
+#[path = "settings_units.rs"]
+pub(crate) mod units;
+
 /// #1876: the cadmpeg program row of the Tools and import section.
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "settings_cadmpeg.rs"]
@@ -71,6 +75,7 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
         set_regenerate_linked(state, on);
     }
+    units::row(ui, state);
     super::settings_planner::row(ui, state);
     super::settings_planner::graph_row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
