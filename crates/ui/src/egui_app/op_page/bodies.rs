@@ -24,11 +24,22 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
 pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, rows.target, rows.live));
     engrave_text::text_group(ui, state, rows.target, rows.live);
-    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
+    // The walk of 22 Dec: a hole kind machines its hole list, so the Holes
+    // rows come first, and the model-pick rows (what a click selects, the
+    // stock contour) show only while picks are stored, to remove them.
+    let holes = crate::hole_pick::takes(&state.op_ui.params);
+    if holes {
+        params_fields(ui, state, GroupId::Geometry.section());
+    }
+    if !holes || state.op_ui.src_kind == 2 {
+        crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
+    }
     if let Some(note) = rows.live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op)) {
         consequence_wide(ui, &note);
     }
-    params_fields(ui, state, GroupId::Geometry.section());
+    if !holes {
+        params_fields(ui, state, GroupId::Geometry.section());
+    }
     // The Boundary group (M11.5): how far the area reaches.
     crate::frame_cost::time("ui/properties.op.boundary", || boundary::boundary_group(ui, state));
     if !has_section(state.op_ui.params.kind(), GroupId::Leads.section()) {

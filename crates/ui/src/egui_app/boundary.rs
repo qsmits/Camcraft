@@ -68,7 +68,10 @@ pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     if area_unsupported(state.op_ui.params.kind()).is_some() {
         // #6300: the state word only; the reason is an Issues row (page_reasons).
-        list_row(ui, RichText::new(NOT_USED).weak());
+        // A hole kind has no area at all: its Holes rows say what it cuts.
+        if !crate::hole_pick::takes(&state.op_ui.params) {
+            list_row(ui, RichText::new(NOT_USED).weak());
+        }
         protected_only(ui, state);
         return;
     }
