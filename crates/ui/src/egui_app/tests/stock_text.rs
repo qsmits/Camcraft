@@ -104,7 +104,7 @@ fn replacing_the_document_drops_the_text_draft_before_the_next_frame() {
         );
         assert!(!st.text_pick_collecting());
     }
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
 }
 
 #[test]

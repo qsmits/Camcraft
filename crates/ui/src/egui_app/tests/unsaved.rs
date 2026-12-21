@@ -99,7 +99,7 @@ fn new_over_unsaved_changes_asks_and_a_clean_document_never_does() {
     harness.run();
     let st = &harness.state().state;
     assert!(model::find_by_name(&st.world, "Contour1").is_none(), "Don't Save discarded");
-    assert_eq!(st.status, "new document");
+    assert!(st.status.starts_with("new document"), "{}", st.status);
     assert!(!st.history.is_dirty(), "a new document is clean");
     assert_eq!(st.window_title(), "CamCraft - Untitled");
 

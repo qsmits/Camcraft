@@ -136,6 +136,8 @@ pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
 pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
+#[path = "state_first_setup.rs"]
+mod first_setup;
 #[path = "state_guided_setup.rs"]
 pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
@@ -687,6 +689,8 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    /// "New setup": one more, also beside the unnamed one of an older project.
+    AddSetup { carry: bool },
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -1980,16 +1984,7 @@ impl State {
         match action {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
-            CommandKind::NewDocument => {
-                // #6880: the blank is one app function - a fresh world, so no
-                // document singleton can outlive the last document by a missed
-                // line here. MCP's new_document calls it too. The window's own
-                // state (#6893: theme, colour vision) retires as on Open.
-                let blank = camcraft_app::world::blank_document();
-                self.reset_for_open(blank);
-                self.doc_version += 1;
-                *self.status = String::from("new document");
-            }
+            CommandKind::NewDocument => self.new_document(),
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
             CommandKind::OpenProjectFile(path) => self.open_project_path(path),
             CommandKind::OpenProjectReadOnly(path) => self.open_project_read_only(path),
@@ -2486,7 +2481,12 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
+            CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
+            CommandKind::DeleteSetup(name) if self.only_setup_refusal(&name).is_some() => {
+                let why = self.only_setup_refusal(&name).unwrap_or_default();
+                self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
+            }
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
