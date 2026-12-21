@@ -21,13 +21,9 @@ pub(super) fn contour_tool(state: &State) -> String {
     let u = state.units();
     let tool = if state.op_ui.tool.is_empty() { "no tool" } else { state.op_ui.tool.as_str() };
     let mut s = format!("{tool}{DOT}F {}", units::feed(*feed, u));
-    let coolant = model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map(|o| o.coolant.label());
-    if let Some(c) = coolant {
-        s.push_str(DOT);
-        s.push_str(c);
-    }
+    // The coolant is a field of the draft (slice 19): the page's, not the document's.
+    s.push_str(DOT);
+    s.push_str(state.op_ui.coolant.label());
     s
 }
 

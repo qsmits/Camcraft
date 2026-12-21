@@ -4,7 +4,7 @@ use crate::state::State;
 
 impl State {
     pub(crate) fn apply_undo(&mut self) {
-        if self.undo_selection_click() {
+        if self.undo_discard() || self.undo_selection_click() {
             return;
         }
         *self.status = match self.history.try_undo(&self.world) {

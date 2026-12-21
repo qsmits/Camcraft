@@ -20,7 +20,7 @@ use camcraft_app::pick::FeaturePick;
 use camcraft_app::units;
 
 use crate::egui_app::op_tabs::SEC_GEO;
-use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
+use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_HOLES: &str = "Pick holes";
@@ -56,14 +56,6 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
         }
         Err(err) => state.refuse(ErrorScope::Operation, format!("{what} not updated: {err}")),
     }
-}
-
-/// A landed hole (or tab, #5319) pick re-mirrors the same page; the
-/// picks stay armed there so the next click picks the next one.
-pub(crate) fn remirror(state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
-    let armed = if state.op_ui.name == name { state.op_ui.picks } else { Default::default() };
-    state.op_ui = OpUi::from_op(name, op);
-    state.op_ui.picks = armed;
 }
 
 /// Does this draft keep a hole list that a pick can edit?
@@ -127,7 +119,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick holes"));
+        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
         return;
     }
     let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
@@ -162,7 +154,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said.push_str("; ");
         said.push_str(note);
     }
-    state.op_ui.params = done.params.clone();
+    state.op_ui.queued_params(done.params.clone());
     state.pending.push_back(CommandKind::PickedHole(Picked {
         name,
         params: done.params,
@@ -207,7 +199,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             units::len(2.0 * h.radius, u, 3),
             u.as_str(),
         );
-        state.op_ui.params = next.clone();
+        state.op_ui.queued_params(next.clone());
         state.pending.push_back(CommandKind::PickedHole(Picked {
             name: name.to_owned(),
             params: next,

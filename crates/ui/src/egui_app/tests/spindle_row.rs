@@ -33,7 +33,7 @@ fn operation_spindle_speed_is_blank_by_default_edits_and_clears() {
         .expect("live op");
     assert_eq!(op_before.spindle_rpm, None, "blank by default");
 
-    // Typing a speed commits one EditOperationSpindleRpm command without changing Tool::rpm.
+    // Typing a speed is an edit of the page; Apply commits it without changing Tool::rpm.
     let tool_rpm_before = camcraft_app::model::find_by_name(&harness.state().state.world, &op_before.tool)
         .and_then(|e| camcraft_app::model::tool_of(&harness.state().state.world, &e))
         .expect("tool")
@@ -43,6 +43,7 @@ fn operation_spindle_speed_is_blank_by_default_edits_and_clears() {
     field.type_text("4800");
     harness.key_press(egui::Key::Enter);
     harness.run();
+    apply(&mut harness);
 
     let op_after = camcraft_app::model::find_by_name(&harness.state().state.world, &op_name)
         .and_then(|e| camcraft_app::model::operation_of(&harness.state().state.world, &e))
@@ -62,10 +63,17 @@ fn operation_spindle_speed_is_blank_by_default_edits_and_clears() {
         .expect("spindle clear button");
     clear.click_accesskit();
     harness.run_steps(3);
+    apply(&mut harness);
     let op_cleared = camcraft_app::model::find_by_name(&harness.state().state.world, &op_name)
         .and_then(|e| camcraft_app::model::operation_of(&harness.state().state.world, &e))
         .expect("live op after clear");
     assert_eq!(op_cleared.spindle_rpm, None);
+}
+
+/// Apply of the operation page (flow slice 19: the speed is an edit of it).
+fn apply(h: &mut Harness<'static, ShellUi>) {
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Apply").click();
+    h.run_steps(3);
 }
 
 #[test]
@@ -139,13 +147,13 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
     field.type_text("9000");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-
-    assert_eq!(h.state().state.history.done_len(), done_before + 1, "one EditOperationSpindleRpm command");
     assert!(
         h.state().state.status.contains("held to the machine's maximum 6000"),
-        "clamp note must stay in status after command drains: {}",
+        "the clamp note is said at the edit: {}",
         h.state().state.status
     );
+    apply(&mut h);
+    assert_eq!(h.state().state.history.done_len(), done_before + 1, "one command for the edit");
     let op = camcraft_app::model::find_by_name(&h.state().state.world, &op_name)
         .and_then(|e| camcraft_app::model::operation_of(&h.state().state.world, &e))
         .expect("op");
@@ -224,6 +232,7 @@ fn operation_surface_speed_reads_the_operation_spindle_speed() {
         let cmd = camcraft_app::commands::EditOperationParams::with_spindle_rpm(&s.world, &op_name, Some(override_rpm))
             .expect("seed override");
         s.history.execute(&s.world, cmd);
+        s.doc_version += 1;
     }
     h.get_by_label("Tool group").click();
     h.run_steps(3);

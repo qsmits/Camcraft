@@ -68,12 +68,12 @@ fn apply_commits_the_boundary_draft_as_one_undoable_edit() {
     state.op_ui.area = AreaControls { containment: Some(Containment::On), extension: 4.0, ..Default::default() };
     state.apply_operation_params("Face1");
     assert!(
-        matches!(state.pending.back(), Some(CommandKind::EditOperationBoundary { .. })),
+        matches!(state.pending.back(), Some(CommandKind::EditOperationPage { edit, .. }) if edit.area.is_some()),
         "a moved Boundary group rides the edit that carries it"
     );
     state.drain_actions();
     assert_eq!(live_area(&state), state.op_ui.area);
-    assert!(state.status.contains("boundary updated"), "{}", state.status);
+    assert!(state.status.contains("1 edit applied"), "{}", state.status);
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     assert_eq!(live_area(&state), AreaControls::default(), "one undo restores the identity");
@@ -86,7 +86,7 @@ fn an_untouched_boundary_queues_the_plain_parameter_edit() {
         *stepover = 2.0;
     }
     state.apply_operation_params("Face1");
-    assert!(matches!(state.pending.back(), Some(CommandKind::EditOperationParams { .. })));
+    assert!(matches!(state.pending.back(), Some(CommandKind::EditOperationPage { edit, .. }) if edit.area.is_none() && edit.params.is_some()));
 }
 
 #[test]
