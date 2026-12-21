@@ -266,7 +266,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
         Cmd::Post => with_key("Post NC program (validation gate), then review it", c),
-        Cmd::Setups => "Setups: create, activate and delete the document's setups".into(),
+        Cmd::Setups => "Setups: the page of the active setup; its menu makes and deletes setups".into(),
         Cmd::Stock => "Stock definition".into(),
         Cmd::Origin => "Work offset (WCS)".into(),
         Cmd::Tools => "Tool library".into(),

@@ -23,7 +23,10 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Save => actions::save_project(state),
         Cmd::SaveAs => actions::save_project_as(state),
         Cmd::Post => actions::post_program(state),
-        Cmd::Setups => actions::target(state, UiTarget::Setups),
+        Cmd::Setups => {
+            let active = camcraft_app::setup::active(&state.world).unwrap_or_default();
+            actions::target(state, UiTarget::SetupNode(active, crate::state::SetupPage::Settings));
+        }
         Cmd::Stock => actions::target(state, UiTarget::Stock),
         Cmd::Origin => actions::target(state, UiTarget::Wcs),
         Cmd::Tools => actions::target(state, UiTarget::Tool(String::new())),

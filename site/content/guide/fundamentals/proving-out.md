@@ -82,10 +82,10 @@ first-article steps above on any new program.
 
 These points describe what the stock simulation does in this release:
 
-- When the Stock row of the active setup is hidden in the Browser, the
-  line under the simulation transport says: "The stock is hidden, so the
-  material removal is not shown. Show the Stock row in the Browser to see
-  it."
+- When the stock of the active setup is hidden, the line under the
+  simulation transport says: "The stock is hidden, so the material removal
+  is not shown. Use Show stock in the menu of the setup in the Browser to
+  see it."
 - The field engine cuts long passes and deep plunges of a wide tool in
   pieces. A short move of a wide tool also cuts. Before, the field engine
   refused moves that the column engine cut.
