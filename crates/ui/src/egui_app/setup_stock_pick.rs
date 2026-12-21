@@ -19,13 +19,13 @@ use crate::state::{CommandKind, State};
 pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let (Some(prev), Some(now)) = (setup_stock::previous(&state.world, name), setup_stock::effective(&state.world, name))
     else {
-        let _ = ui.radio(true, "Its own stock (the Stock node)");
+        let _ = ui.radio(true, "Its own stock");
         ui.label(RichText::new("The first setup has no setup before it to take stock from.").weak());
         return;
     };
     let refusal = setup_stock::carry_refusal(&state.world, name);
     let mut pick = None;
-    if ui.radio(now == StockSource::Own, "Its own stock (the Stock node)").clicked() && now != StockSource::Own {
+    if ui.radio(now == StockSource::Own, "Its own stock").clicked() && now != StockSource::Own {
         pick = Some(StockSource::Own);
     }
     let carried = ui
@@ -80,7 +80,7 @@ fn incoming(ui: &mut Ui, state: &State, name: &str, prev: &str) {
                 u.suffix()
             ));
             ui.label(format!(
-                "Incoming volume: {} {} (this setup's Stock node is not cut from)",
+                "Incoming volume: {} {} (this setup's own stock is not cut from)",
                 units::vol(i.volume, u, 1),
                 u.vol_suffix()
             ));

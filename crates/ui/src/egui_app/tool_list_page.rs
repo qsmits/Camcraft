@@ -27,10 +27,8 @@ use super::kit_table::{Face, button_width, cell_width, revealed};
 use super::layout::group;
 use super::panes::kind_name;
 
-pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    group(ui, "Tools in this setup", None, |ui| {
-        tool_table(ui, state, ctx)
-    });
+/// The time and travel readout, and the exports.
+pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
     // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
@@ -164,7 +162,7 @@ fn op_cells(state: &State, op: &str) -> [String; 8] {
 /// says plainly that an edit reaches every setup using the tool.
 /// #5960: the SolidCraft kit's table; Edit (and Enter on a row) opens
 /// the tool in Properties, as before.
-fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let used = tools_of(state, ctx);
     if used.is_empty() {
         ui.label("No operation in this setup uses a tool yet.");

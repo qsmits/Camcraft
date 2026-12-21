@@ -1,8 +1,8 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup` (undoable); its row opens the setup's settings. Every
-//! node UNDER a setup opens that setup's page - and when the setup is not
+//! `ActivateSetup` (undoable); its row opens the setup's page. The row and
+//! every node UNDER a setup open that setup's page - and when the setup is not
 //! the active one it is activated first (the same undoable command), so
 //! the Stock, WCS, Machine, Post and Fixtures editors - which edit the
 //! active setup's furniture and mount - never edit a setup the clicked
@@ -304,7 +304,10 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         Leaf::Section | Leaf::Parent(_) => {}
         // Target-only: browsing setups never arms Del.
         Leaf::Setups => actions::target(state, UiTarget::Setups),
-        Leaf::Setup(name) => actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings)),
+        Leaf::Setup(name) => {
+            focus(state, &name);
+            actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings));
+        }
         Leaf::Stock(s) => {
             focus(state, &s);
             actions::target(state, UiTarget::Stock);

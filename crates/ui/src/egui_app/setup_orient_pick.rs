@@ -30,6 +30,11 @@ use crate::state::{CommandKind, State};
 /// The least width of this page's dropdowns; one grows to fit its text (#6302).
 const PICK_W: f32 = 190.0;
 
+/// The width of a dropdown beside its label: never past the pane (#6132).
+fn pick_width(ui: &Ui) -> f32 {
+    PICK_W.min(ui.available_width()).max(0.0)
+}
+
 /// How the part's frame is set.
 #[derive(Clone, Copy, PartialEq)]
 enum PlaneMethod {
@@ -108,7 +113,7 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         let lab = ui.label(RichText::new("Plane orientation").strong());
         let rows: Vec<_> = PlaneMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), Some(m.hint()))).collect();
-        let r = kit_choice(ui, id, &mut method, &rows, PICK_W);
+        let r = kit_choice(ui, id, &mut method, &rows, pick_width(ui));
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
     });
@@ -129,7 +134,7 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         let lab = ui.label(RichText::new("Orientation point").strong());
         let rows: Vec<_> = PointMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), None)).collect();
-        let r = kit_choice(ui, id, &mut method, &rows, PICK_W)
+        let r = kit_choice(ui, id, &mut method, &rows, pick_width(ui))
             .on_hover_text(
                 "Where this setup's WCS origin sits. The frame comes from the plane side; \
                  the point only moves the origin, the rotation is kept.",
@@ -185,7 +190,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     {
         ui.label(format!("      wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let lab = ui.label("      Lands on");
         let rows: Vec<_> = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].into_iter().map(|t| (t, t.label().to_string(), None)).collect();
         let r = kit_choice(ui, id.with("target"), &mut d.target, &rows, 80.0);
@@ -237,7 +242,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     }
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
-    ui.horizontal(|ui| {
+    let words = ui.horizontal(|ui| {
         let rows: Vec<_> = [BoxPoint::Corner, BoxPoint::Centre].into_iter().map(|p| (p, p.label().to_string(), None)).collect();
         let r = kit_choice(ui, id, &mut point, &rows, 110.0)
             .on_hover_text("Which reading of the box the origin takes.");
@@ -249,7 +254,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
         } else {
             camcraft_app::setup_align::solid_aabb_in(&state.world, Some(setup))
         };
-        let words = match read {
+        match read {
             Some(b) => format!(
                 "box {:.1} .. {:.1} x {:.1} .. {:.1} x {:.1} .. {:.1}",
                 b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z
@@ -261,9 +266,10 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
                     "there is no model to read a box from - import one first".to_owned()
                 }
             }
-        };
-        ui.label(RichText::new(words).weak());
+        }
     });
+    // On its own line, so it wraps inside the pane.
+    super::layout::note(ui, words.inner);
     let at = if stock { OriginAt::StockBox(point) } else { OriginAt::ModelBox(point) };
     if ui.button("Place origin").clicked() {
         state.pending.push_back(CommandKind::PlaceSetupOrigin {

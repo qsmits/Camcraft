@@ -23,7 +23,7 @@ pub(crate) const GROUPS: [(usize, &str); 6] = [
 ];
 
 /// What a group header shows besides its title and summary.
-pub(super) struct Marks<'a> {
+pub(in crate::egui_app) struct Marks<'a> {
     /// The reason of the group's problem.
     pub warn: Option<&'a str>,
     /// The group holds the field that fixes an issue.
@@ -34,7 +34,7 @@ pub(super) struct Marks<'a> {
 /// glyph with that hover); `marks.field` puts the kit's attention dot after the
 /// title (the group holds the field that fixes an issue). Returns the header's response (a click folds
 /// or opens it).
-pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: &str, summary: &str, marks: &Marks<'_>, open: bool) -> egui::Response {
+pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: &str, summary: &str, marks: &Marks<'_>, open: bool) -> egui::Response {
     let h = pal.row_height.max(ui.spacing().interact_size.y);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
     let painter = ui.painter_at(rect.expand2(Vec2::new(0.0, 1.0)));

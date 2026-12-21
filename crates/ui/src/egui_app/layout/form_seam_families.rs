@@ -103,6 +103,8 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("setup_rotary_page.rs", include_str!("../setup_rotary_page.rs")),
             ("setup_trunnion_page.rs", include_str!("../setup_trunnion_page.rs")),
             ("first_steps.rs", include_str!("../first_steps.rs")),
+            ("setup_home.rs", include_str!("../setup_home.rs")),
+            ("setup_home/bodies.rs", include_str!("../setup_home/bodies.rs")),
             ("machine_editor.rs", include_str!("../machine_editor.rs")),
             ("machine_file_editor.rs", include_str!("../machine_file_editor.rs")),
             ("machine_axis_chain.rs", include_str!("../machine_axis_chain.rs")),

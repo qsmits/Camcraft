@@ -40,7 +40,7 @@ fn is_fixed(state: &State) -> bool {
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
-    super::pages::fixtures_section(ui, st, None);
+    super::fixtures_page::fixtures_section(ui, st, None);
 }
 
 fn section(state: State) -> Harness<'static, State> {
