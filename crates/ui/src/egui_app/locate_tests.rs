@@ -74,7 +74,7 @@ fn apply_enabled(h: &Harness<'static, State>) -> bool {
 fn fixtures_frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
-    super::pages::fixtures_section(ui, st, None);
+    super::fixtures_page::fixtures_section(ui, st, None);
 }
 
 fn model_frame(ui: &mut egui::Ui, st: &mut State) {
@@ -234,7 +234,7 @@ fn swept_frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
     if SHOW_FORM.with(std::cell::Cell::get) {
-        super::pages::fixtures_section(ui, st, None);
+        super::fixtures_page::fixtures_section(ui, st, None);
     }
     crate::locate_pick::sweep(st);
 }

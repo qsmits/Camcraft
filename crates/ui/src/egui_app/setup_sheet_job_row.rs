@@ -63,7 +63,8 @@ fn first_draft(state: &State, name: &str) -> SheetJob {
 }
 
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
-    ui.horizontal(|ui| {
+    // A long label puts its field on the next line, never past the pane.
+    ui.horizontal_wrapped(|ui| {
         // #1119: the row's label is the field's accessible name.
         let lab = ui.label(label);
         // #5038: the seam's commit policy - focus without typing writes nothing.

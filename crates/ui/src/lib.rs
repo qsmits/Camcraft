@@ -82,6 +82,7 @@ mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
 pub mod op_groups;
+pub mod setup_groups;
 pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;

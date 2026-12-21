@@ -146,7 +146,7 @@ fn the_fixtures_page_keeps_its_empty_message_with_no_fixtures() {
     assert!(h.query_by_label(FULL).is_none(), "the full line is not shown when empty");
     assert!(h.query_by_label_contains("Mark ").is_none(), "no Mark button with nothing selected");
     assert_adds(&h, add.top());
-    assert!(h.query_by_label("Fixtures - Setup1").is_some(), "the page heading stays");
+    assert!(h.query_by_label("Workholding group").is_some(), "its group of the Setup home is open");
 }
 
 /// Each add still opens its own dialog, for this setup, from its new
