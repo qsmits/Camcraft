@@ -47,7 +47,7 @@ fn the_stale_band_shows_no_reason_and_the_card_shows_it() {
         assert!(!text.contains(&why), "no stale reason on the page: {text}");
         assert!(!text.contains(STALE_FALLBACK), "no stale reason on the page: {text}");
     }
-    assert_eq!(line, "Stale", "the word alone stays");
+    assert_eq!(line, "Needs regenerate", "the word alone stays");
     assert!(sub.is_empty(), "the band has no facts line: {sub}");
     let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
     assert!(row.cause.contains(&why), "the card keeps the reason: {}", row.cause);

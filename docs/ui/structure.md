@@ -28,7 +28,7 @@ file.
 | Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File, Edit, View, Operations, Window, Help, read from the one command table | Commands with their shortcuts | A command that is not in the command table |
 | Ribbon | `panes/ribbon_strip.rs`, `panes/mode_tabs.rs`, `panes/ribbon_row.rs` | The machine-mode button, the workflow tabs and their groups | Command buttons, the build badge, the update notice (see gaps) | Status text or a reason |
 | Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
-| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Blocked and Post refused | A blocked, failed or refusal reason ([#6006], [#6146]) |
+| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Refused and Failed | A blocked, failed or refusal reason ([#6006], [#6146]) |
 | Setup pages | `setup_pages.rs`, `setup_*_page.rs`, `stock_page.rs`, `wcs_page.rs`, `machine_page.rs`, `fixtures_page.rs` | The controls that act on ONE setup ([#1104]) | That setup's fields | Controls of another setup; the setup list's controls |
 | Viewport | `shell.rs` (view body), `view_pass.rs` | The 3D view | The model, the stock, the paths and the pick highlights | Text messages |
 | Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls; the hint line names controls or the live drag mode | A result, a warning or a reason |
@@ -49,7 +49,7 @@ that row.
 
 | Kind of message | Where it goes | Source |
 |---|---|---|
-| The state of a node (Blocked, Failed, Post refused, Stale, Needs review, "box only" on a fixture) | The state on the Browser row (one word; with [#5995], the kit mark with the word as tooltip and accessible value); ONE state word on the page's status band; the pill counts | [#5502], [#6006], [#6176 decisions] |
+| The state of an operation, in the one vocabulary of `operation_state::Word::text` (Up to date, Needs regenerate, Never generated, Review, Incomplete, Refused, Failed, Suppressed; while it runs, Generating), or of another node ("box only" on a fixture) | The state on the Browser row (one word; with [#5995], the kit mark with the word as tooltip and accessible value); ONE state word on the page's status band; the pill counts | [#5502], [#6006], [#6176 decisions] |
 | The reason (why it is blocked, why it failed, why the post refused, why it is stale, why a fixture is box only) | ONLY the Issues card, and the Issues pill's hover tooltip. The page band says "See Issues" and opens the card at that operation | [#6006], [#6146], [#6176] |
 | A failure of work that the user started (a failed import) | A row in the Issues card, and also the kit's error notice with OK, because the user waits for the result | [#5955] owner feedback |
 | A short notice (saved, generated, a file written) | A toast that times out | [#5955] |
@@ -127,7 +127,7 @@ does not fix code.
    the row shows only "box only", and the reason goes to the Issues card
    ([#6176 decisions]). Fix in [#6185].
 3. **The Stale band names the stale reason.** `op_page/band.rs` writes the
-   reason in the sub line. Decided: the band shows only "Stale"; the reason
+   reason in the sub line. Decided: the band shows only the state word; the reason
    goes to the Issues card and to the Issues pill's hover tooltip
    ([#6176 decisions]). Fix in [#6185].
 4. **No toasts yet.** The status line still carries the one-line feedback

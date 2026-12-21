@@ -36,12 +36,40 @@ pub enum Word {
     Review,
     /// Current, no warnings.
     UpToDate,
+    /// Left out of the program (#110): it is not judged and not posted,
+    /// whatever its path says (`OperationState::path`).
+    Suppressed,
+}
+
+impl Word {
+    /// The state word, in the one vocabulary of the screen: the Browser row,
+    /// the operation page's band, the Properties chip and the Post window
+    /// all write this text and no other. `Blocked` (nothing can run it) and
+    /// `PostRefused` (the post stops it) are one word for the user; the
+    /// reason that tells them apart is in the Issues card.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Word::Never => "Never generated",
+            Word::UpToDate => "Up to date",
+            Word::Stale => "Needs regenerate",
+            Word::Review => "Review",
+            Word::PostRefused | Word::Blocked => "Refused",
+            Word::Incomplete => "Incomplete",
+            Word::Failed => "Failed",
+            Word::Suppressed => "Suppressed",
+        }
+    }
 }
 
 /// The one reading of an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationState {
     pub word: Word,
+    /// What the path itself says, also while the operation is suppressed
+    /// (then `word` is `Suppressed`); else the same as `word`. A check that
+    /// judges a suppressed path and a generation's own report read this.
+    pub path: Word,
     /// The reason, when `word` is `Blocked`: the tool law's, or the
     /// machine's (`misfit`).
     pub blocked: Option<String>,
@@ -102,7 +130,7 @@ impl OperationState {
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
         let mut failure_field = None;
-        let word = if blocked.is_some() {
+        let path = if blocked.is_some() {
             Word::Blocked
         } else {
             match operation::status_of(w, e) {
@@ -121,7 +149,8 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
+        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
+        Self { word, path, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -142,21 +171,10 @@ impl OperationState {
         if self.refusing > 0 { format!("{count}, {} stop the post", self.refusing) } else { count }
     }
 
-    /// The one state word of the operation page's status band (#5502):
-    /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
-    /// refused", "Incomplete", "Failed" or "Blocked".
+    /// The one state word (`Word::text`) of this operation.
     #[must_use]
     pub fn headline(&self) -> &'static str {
-        match self.word {
-            Word::Never => "Never generated",
-            Word::UpToDate => "Up to date",
-            Word::Stale => "Needs regenerate",
-            Word::Review => "Review",
-            Word::PostRefused => "Post refused",
-            Word::Incomplete => "Incomplete",
-            Word::Failed => "Failed",
-            Word::Blocked => "Blocked",
-        }
+        self.word.text()
     }
 
     /// The explanation of a refusal: how many of the warnings stop the post.

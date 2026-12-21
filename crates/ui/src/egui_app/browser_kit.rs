@@ -24,6 +24,8 @@ pub(crate) use super::browser_live::{cancel_label, show_issues_label};
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
+pub(crate) use super::browser_state::glyph_ink;
+use super::browser_state::{self, GLYPH_ROOM, paint_state, word_that_fits};
 use super::tree_state::Tone;
 
 /// Every row is one kind of item to the kit, so its keyboard cursor walks
@@ -179,7 +181,8 @@ pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
             tip
         }
         Some(st) => {
-            let mut tip = if st.tone == Tone::Refused { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
+            // The row can show a state as its glyph alone: the tooltip says the word.
+            let mut tip = if st.tone == Tone::Refused || st.glyph.is_some() { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
             if !row.suffix.is_empty() {
                 tip.push('\n');
                 tip.push_str(&row.suffix);
@@ -192,7 +195,7 @@ pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
 /// The kit's mark for a row state: none for a quiet one.
 pub(crate) fn status_of(tone: Tone) -> Option<Status> {
     match tone {
-        Tone::Quiet => None,
+        Tone::Quiet | Tone::Out => None,
         Tone::Warn => Some(Status::Warning),
         Tone::Refused => Some(Status::Error),
     }
@@ -227,14 +230,19 @@ pub(crate) fn show_with_menus(
     };
     let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
     let top = ui.cursor().min;
-    let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
+    let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden || r.state.as_ref().is_some_and(|s| s.tone == Tone::Out))).collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
     let mut opened: Vec<Act> = Vec::new();
+    let room = browser_state::room(ui);
+    let mut next_room = f32::INFINITY;
     let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
             let state = row.state.as_ref();
+            // A row in work says so in words; without the icon set (no GPU
+            // frame yet) the word stands for the glyph.
+            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {
@@ -247,16 +255,21 @@ pub(crate) fn show_with_menus(
                 handle: Some(key),
                 name: !matches!(leaf, Leaf::Section | Leaf::Parent(_) | Leaf::Setups),
                 selected: row.selected,
-                dim: row.hidden,
+                // A hidden path and a suppressed operation (out of the program) are dim.
+                dim: row.hidden || state.is_some_and(|s| s.tone == Tone::Out),
                 tip: Some(tip.as_str()).filter(|t| !t.is_empty()),
                 radio: match row.kind {
                     Kind::Setup(active) => Some(active),
                     _ => None,
                 },
                 radio_hint: "Make this the active setup",
-                status: state.and_then(|s| status_of(s.tone)),
-                secondary: if state.is_some() { "" } else { &row.suffix },
-                count: row.live.as_deref().unwrap_or_else(|| word_on_row(state)),
+                status: state.filter(|_| own.is_none()).and_then(|s| status_of(s.tone)),
+                secondary: match (own, state) {
+                    (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
+                    (None, Some(_)) => "",
+                    (None, None) => &row.suffix,
+                },
+                count: if own.is_some() { GLYPH_ROOM } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
                 actions: acts,
                 ..Default::default()
             };
@@ -298,11 +311,18 @@ pub(crate) fn show_with_menus(
                         info
                     });
                 }
+                if let (Some(eye), Some((s, icons))) = (out.eye_rect, own) {
+                    paint_state(list.ui(), icons, s, eye, rect);
+                    if let Some(label) = out.label_rect {
+                        next_room = next_room.min(eye.left() - solidcraft_theme::Tokens::get().space_4 - label.left());
+                    }
+                }
                 paint_glyph(list.ui(), icons, row, out.label_rect, rect, inks.get(ix).copied());
                 name_controls(list.ui(), row, *id, &out, rect);
             }
         }
     });
+    browser_state::keep_room(ui, room, next_room);
     drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
     let acts = opened.into_iter().chain(out.events.into_iter().filter_map(|e| act(e, &index))).collect();
     (drawn, acts)
@@ -319,19 +339,6 @@ pub(crate) fn show(
     icons: Option<&IconSet>,
 ) -> (Drawn, Vec<Act>) {
     show_with_menus(ui, browser, rows, leaves, setups, icons, &|_| Vec::new())
-}
-
-/// The ink of a row glyph: the kit row's own label ink (the selection's
-/// accent ink, dim for a hidden row, else the body text).
-pub(crate) fn glyph_ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui::Color32 {
-    let t = solidcraft_theme::Tokens::get();
-    if selected {
-        solidcraft_theme::TabAccent::current(ctx).ink
-    } else if dim {
-        t.text_dim
-    } else {
-        t.text
-    }
 }
 
 /// CamCraft's row glyph in the kit's icon slot: 16 points, left of the
