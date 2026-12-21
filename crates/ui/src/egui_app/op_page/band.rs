@@ -179,7 +179,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
             }
         });
-        if b.see_issues || !b.sub.is_empty() {
+        if failed || b.see_issues || !b.sub.is_empty() {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
             // The text wraps and scrolls only past `sub_max`.
             ScrollArea::vertical()
@@ -188,7 +188,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    if b.see_issues {
+                    if failed || b.see_issues {
                         ui.horizontal_wrapped(|ui| {
                             let link = Label::new(RichText::new("See Issues").color(body).underline()).wrap().sense(Sense::click());
                             see_issues = ui.add(link).on_hover_text("open the Issues card at this operation").clicked();

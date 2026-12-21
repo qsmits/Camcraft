@@ -14,19 +14,20 @@ const SOURCE_FIELD: &str = "Source";
 /// the tool half and the link half (#5502: the plan-B page puts each half
 /// in its own fold group).
 pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
-    prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, target, live, exists));
-    prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live, exists));
+    prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, live, exists));
+    prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live));
 }
 
 /// The Tool and Coolant rows (call inside a property grid).
-pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
+pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>, exists: bool) {
     // #535: a kind that mounts no library tool (the wire EDM's) has no
     // Tool row - and must not adopt the rack's first tool into its draft.
     let toolless = !state.op_ui.params.kind().info().mounts_tool();
     let mut tools = state.tool_names();
     if toolless {
         tools.clear();
-    } else if !state.op_ui.tool.is_empty() && !tools.contains(&state.op_ui.tool) {
+    } else if ((exists && !tools.is_empty()) || !state.op_ui.tool.is_empty()) && !tools.contains(&state.op_ui.tool) {
+        // A name that is gone, or none: shown as it is, never another tool.
         tools.push(state.op_ui.tool.clone());
     } else if state.op_ui.tool.is_empty()
         && let Some(first) = tools.first()
@@ -52,14 +53,7 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         if t_idx != before
             && let Some(t) = tools.get(t_idx)
         {
-            state.op_ui.tool = t.clone();
-            if exists {
-                state.pending.push_back(CommandKind::EditOperationLinks {
-                    name: target.to_owned(),
-                    tool: Some(state.op_ui.tool.clone()),
-                    src: None,
-                });
-            }
+            state.put_tool_in_draft(t);
         }
     }
     if !toolless {
@@ -68,12 +62,12 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     // #535: a wire EDM flushes with dielectric, which no coolant code
     // of the machine states - no coolant row (the post ignores it).
     if state.op_ui.params.kind().info().family() != camcraft_app::operation::Family::WireEdm {
-        coolant_row(ui, state, target, live);
+        coolant_row(ui, state, live);
     }
 }
 
 /// The Source and Setup rows (call inside a property grid).
-pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
+pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>) {
     // Source: the stock, one of the user's parts, or (for 2D milling,
     // plasma and wire EDM via `sketch_model::admits`) a placed DXF
     // profile in this operation's setup - never a work offset, setup or
@@ -91,10 +85,10 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     } else if state.op_ui.src_kind != 0 && !state.op_ui.src_name.is_empty() {
         match models.iter().position(|m| *m == state.op_ui.src_name) {
             Some(p) => 1 + p,
+            // A model that is gone stays the source until the user takes another.
             None => {
-                state.op_ui.src_kind = 0;
-                state.op_ui.src_name.clear();
-                0
+                src_items.push(state.op_ui.src_name.clone());
+                src_items.len() - 1
             }
         }
     } else {
@@ -120,18 +114,13 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
             None => {
                 state.op_ui.src_kind = 0;
                 state.op_ui.src_name.clear();
+                state.op_ui.geo.clear();
             }
             Some(m) => {
                 state.op_ui.src_kind = 1;
                 state.op_ui.src_name = m.clone();
+                state.op_ui.geo.clear();
             }
-        }
-        if exists {
-            state.pending.push_back(CommandKind::EditOperationLinks {
-                name: target.to_owned(),
-                tool: None,
-                src: Some(state.op_ui.src()),
-            });
         }
     }
     ui.end_row();
@@ -158,23 +147,25 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
 }
 
 /// The Coolant row (#112), under the tool it feeds: the fluid the post
-/// switches on for this operation. A committed operation only - a draft
+/// switches on for this operation. An edit of the draft, as each row here. A committed operation only - a draft
 /// takes the default (Flood) at creation and offers the row once it
 /// exists, so the row never edits a value no command would carry.
-fn coolant_row(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>) {
-    let Some(op) = live else { return };
+fn coolant_row(ui: &mut Ui, state: &mut State, live: Option<&Operation>) {
+    if live.is_none() {
+        return;
+    }
     use camcraft_app::operation::CoolantMode;
     let l = list_row(ui, "Coolant").on_hover_text(
         "the cutting fluid the post switches on for this operation - the machine's own code for it; a choice the machine states no code for blocks the post by name",
     );
     let labels: Vec<String> = CoolantMode::ALL.iter().map(|m| m.label().to_owned()).collect();
-    let mut idx = CoolantMode::ALL.iter().position(|m| *m == op.coolant).unwrap_or(1);
+    let mut idx = CoolantMode::ALL.iter().position(|m| *m == state.op_ui.coolant).unwrap_or(1);
     let before = idx;
     named_by(ui, l.id, |ui| combo_owned(ui, "op_coolant", &mut idx, &labels));
     if idx != before
         && let Some(m) = CoolantMode::ALL.get(idx)
     {
-        state.pending.push_back(CommandKind::EditOperationCoolant { name: target.to_owned(), coolant: *m });
+        state.op_ui.coolant = *m;
     }
     ui.end_row();
 }

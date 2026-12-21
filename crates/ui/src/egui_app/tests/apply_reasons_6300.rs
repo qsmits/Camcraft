@@ -82,9 +82,14 @@ fn correcting_or_closing_a_draft_retires_its_row() {
 
     set_plunge_feed(&mut st, -5.0);
     assert_refusal(&st, "Op", "plunge feed");
+    // Close applies the edits; the document refuses them, so the page stays.
     st.close_operation_editor("Op");
     st.drain_actions();
-    assert!(refusal_rows(&st).is_empty(), "closing discards the draft");
+    st.sync_ops_ui();
+    assert_eq!(st.pane_target(), UiTarget::Operation("Op".into()));
+    assert_refusal(&st, "Op", "plunge feed");
+    st.discard_page_edits();
+    assert!(refusal_rows(&st).is_empty(), "discarding drops the draft");
     open_operation(&mut st, "Op");
     assert_eq!(st.op_ui.params, face());
     assert!(refusal_rows(&st).is_empty(), "reopening mirrors the committed values");
@@ -100,10 +105,14 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     set_plunge_feed(&mut st, -5.0);
     assert_refusal(&st, "Op", "plunge feed");
 
-    // Issues can collect before Properties has had a chance to mirror the new target.
+    // Leaving applies the edits; the document refuses them, so the page stays.
     issues_card::apply(&mut st, Fix::Open("Copy".into()));
-    assert_eq!(st.pane_target(), UiTarget::Operation("Copy".into()));
     assert!(refusal_rows(&st).is_empty(), "the first draft cannot belong to Copy");
+    st.drain_actions();
+    st.sync_ops_ui();
+    assert_eq!(st.pane_target(), UiTarget::Operation("Op".into()));
+    st.discard_page_edits();
+    issues_card::apply(&mut st, Fix::Open("Copy".into()));
     st.drain_actions();
     st.sync_ops_ui();
     let OpParams::Face { feed, .. } = &mut st.op_ui.params else {
@@ -111,8 +120,9 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     };
     *feed = -5.0;
     assert_refusal(&st, "Copy", "feed");
+    st.discard_page_edits();
     open_operation(&mut st, "Op");
-    assert!(refusal_rows(&st).is_empty(), "the first draft was discarded on switch");
+    assert!(refusal_rows(&st).is_empty(), "the first draft was discarded");
 
     open_operation(&mut st, "Copy");
     set_plunge_feed(&mut st, -5.0);

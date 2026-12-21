@@ -741,7 +741,7 @@ fn apply_reports_queued_then_updated_on_drain() {
     state.apply_operation_params("Face1");
     assert_eq!(state.pending.len(), 1, "the changed draft queued the edit");
     state.drain_actions();
-    assert_eq!(state.status, "parameters updated for Face1");
+    assert_eq!(state.status, "Face1: 1 edit applied");
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),
@@ -1012,7 +1012,7 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     state.generate_operation("Face1");
     assert_eq!(state.pending.len(), 2, "the edit rides the click, then the generate");
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1: 1 edit applied - generated Face1:"), "{:?}", state.status);
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),

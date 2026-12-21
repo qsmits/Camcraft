@@ -127,8 +127,15 @@ fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_k
 fn the_action_bar_carries_the_four_verbs() {
     let mut harness = page(opened(pocket(Entry3D::Plunge)));
     harness.run();
-    for verb in ["Generate", "Apply", "Clear toolpath", "Delete operation"] {
+    // Flow slice 19: Close, Apply and Generate in the footer; Clear toolpath
+    // and Delete operation in the page's menu.
+    for verb in ["Close", "Apply", "Generate"] {
         assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
+    }
+    harness.get_by_label(super::op_page::MENU_NAME).click();
+    harness.run();
+    for verb in ["Clear toolpath", "Discard edits", "Delete operation"] {
+        assert!(harness.query_by_label(verb).is_some(), "the menu shows {verb}");
     }
     assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
     // Nothing generated and nothing edited: the reasons are hovers, not lines.

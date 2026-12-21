@@ -143,7 +143,7 @@ impl EditOperationParams {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))
     }
 
-    fn edit(
+    pub(super) fn edit(
         world: &World,
         name: &str,
         params: OpParams,

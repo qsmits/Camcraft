@@ -67,7 +67,7 @@ UI_STRINGS = {
     "Tool": UI + "op_page/header.rs",
     "Source": UI + "op_page/header.rs",
     "Coolant": UI + "op_page/header.rs",
-    "Rename": UI + "op_page.rs",
+    "Rename": UI + "op_page/menu.rs",
     "Apply name": UI + "op_page.rs",
     "Generate": UI + "op_page.rs",
     "Geometry": UI + "op_tabs.rs",
