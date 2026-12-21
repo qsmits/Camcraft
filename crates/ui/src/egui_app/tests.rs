@@ -109,7 +109,7 @@ mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
 mod pane_fold;
-mod operation_state; mod adaptive_fallback_notes;
+mod operation_state; mod adaptive_fallback_notes; mod suppressed_state;
 mod fold_card;
 mod fold_shots;
 mod tool_shape_shots;

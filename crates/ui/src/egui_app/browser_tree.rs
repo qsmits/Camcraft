@@ -24,8 +24,6 @@ use super::op_icons::op_icon;
 use super::tree_rows;
 pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
-#[cfg(test)]
-pub(crate) use super::tree_state::row_tag;
 pub(crate) use super::tree_state::setup_hint_shown;
 
 /// The tree's collapsible top-level sections.
@@ -258,6 +256,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
+            glyph: None,
             hover: "Not set - see Issues".to_owned(), // #6300: the reason is an Issues row (setup_rows)
         });
     }
@@ -333,12 +332,10 @@ fn op_row(
         t if t.is_empty() => t,
         t => format!("  {t}"),
     };
-    // #110: a suppressed op and a stop / home after it say so on the row.
+    // #110: a stop / home after the operation says so on the row; that it is
+    // suppressed is its state word.
     let flow = model::operation_of(w, entity).map_or_else(String::new, |op| {
         let mut s = String::new();
-        if op.suppressed {
-            s.push_str("  SUPPRESSED");
-        }
         if !op.after.is_default() {
             s.push_str("  then ");
             s.push_str(op.after.label());
@@ -356,6 +353,7 @@ fn op_row(
     // #661 section 7: warnings or a review ask mark a quiet row too.
     if state_col.tone == Tone::Quiet && (op_state.warnings > 0 || !review.is_empty()) {
         state_col.tone = Tone::Warn;
+        state_col.glyph = None; // the kit's warning mark says it
     }
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     let selected = matches!(t, UiTarget::Operation(n) if n == name);

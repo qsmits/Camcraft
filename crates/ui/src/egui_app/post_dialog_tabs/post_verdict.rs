@@ -52,6 +52,7 @@ impl Verdict {
     }
 
     /// Only a passed verdict lets an operation row say Ready.
+    #[cfg(test)]
     pub(crate) fn passed(&self) -> bool {
         matches!(self, Verdict::Passed)
     }

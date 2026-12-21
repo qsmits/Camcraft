@@ -51,7 +51,7 @@ fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
     assert!(h.query_by_role_and_label(Role::Button, "Contour1").is_some(), "the seeded operation is a kit row");
     // The seeded operation's cells: no setup of its own, its kind, its path
     // (#6123: the seed's shank hits hold the post, so it is not "Ready").
-    for cell in ["Default", "2D Contour", "Post refused"] {
+    for cell in ["Default", "2D Contour", "Refused"] {
         assert!(h.query_all_by_label(cell).next().is_some(), "the row reads {cell:?}");
     }
     // A row picks nothing: Enter on it lands no command and keeps the tab.
