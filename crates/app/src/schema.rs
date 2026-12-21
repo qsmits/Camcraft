@@ -239,6 +239,12 @@ pub struct StockSourceOnly {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StockMaterial(pub crate::tools::WorkMaterial);
 
+/// Unit tag on a stock entity: the window proposed this stock around the
+/// model, and nobody confirmed it (`stock_proposal`). No operation of its
+/// setup generates while it stands. Each `SetStock` takes it away.
+#[derive(Component, Debug)]
+pub struct ProposedStock;
+
 /// A model's geometry as the program verdict reads it (#1094,
 /// `stock_print`): its facet count and two independent 64-bit hashes over
 /// every vertex coordinate's bits (local frame) and its placement's bits.
@@ -1168,6 +1174,7 @@ pub fn register_schema(world: &World) {
     world.component::<StockDef>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();
+    world.component::<ProposedStock>();
     world.component::<GeomPrintMemo>();
     world.component::<Wcs>();
     world.component::<Sketch>();

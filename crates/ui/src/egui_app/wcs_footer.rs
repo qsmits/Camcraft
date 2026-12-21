@@ -1,4 +1,4 @@
-//! Issue #870: the WCS page's fixed footer - Set origin beside Close, and an "Origin not applied" flag while the fields differ from the placed WCS - and the header line that says where the origin is in words; our own page law, specced from a user's first-cut report (they cut air, then hunted for the button that applies the origin), no vendor material consulted.
+//! Issue #870: the header line of the WCS page that says where the origin is in words, and whether the fields differ from the placed WCS. A user cut air and then looked for the button that applies the origin: since flow slice 6 there is none, a committed field moves the origin (`setup_commit`). Our own page law; no vendor material consulted.
 
 use egui::{RichText, Ui};
 
@@ -7,9 +7,6 @@ use camcraft_app::geometry::IDENTITY_Q;
 use camcraft_app::{model, setup, units};
 
 use crate::state::State;
-
-/// The flag shown beside the footer's buttons while edits are pending.
-pub(super) const NOT_APPLIED: &str = "Origin not applied";
 
 /// The header line: "G54 origin: top of stock, front-left corner - the
 /// program's zero point" (#2501: plain words, no coordinate notation).
@@ -40,32 +37,6 @@ pub(super) fn pending(state: &State) -> bool {
     let dot: f64 = q.iter().zip(rot).map(|(a, b)| a * b).sum();
     let turned = dot.abs().partial_cmp(&(1.0 - 1e-9)).is_none_or(|o| o.is_lt());
     moved || turned
-}
-
-/// The footer row: Set origin, Close, and the pending flag. Returns
-/// whether Close was clicked. #2501: Set origin is live only while an
-/// edit is pending (a click with none queued an empty undo step), and the
-/// row wraps in a narrow pane so the flag is never cut at its edge.
-pub(super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
-    let waiting = pending(state);
-    let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
-    let mut close = false;
-    // The page body can be laid out wider than the pane (the pane clips
-    // it), so the row wraps at the pane's visible edge, not at the body's.
-    let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
-    ui.allocate_ui(egui::vec2(room, 0.0), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            if super::layout::button_enabled(ui, waiting, "Set origin").clicked() {
-                super::wcs_page::apply_wcs_drafts(state);
-            }
-            close = super::layout::button(ui, "Close").clicked();
-            if waiting {
-                // Whole, on the next row when it does not fit this one.
-                ui.add(egui::Label::new(RichText::new(NOT_APPLIED).color(warn)).extend());
-            }
-        });
-    });
-    close
 }
 
 /// Non-blocking Bake-mode warning when the active setup's WCS is turned about Z (#6771).

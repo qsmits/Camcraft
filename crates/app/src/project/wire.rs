@@ -216,6 +216,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     .then(|| crate::stock_material::of_entity(world, &entity))
                     .flatten()
                     .map(super::StockMaterialWord),
+                stock_proposed: model::is_stock(world, &entity) && crate::stock_proposal::is_proposed(world, &entity),
                 stock,
                 tool,
                 operation,

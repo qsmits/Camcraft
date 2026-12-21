@@ -46,6 +46,8 @@ pub struct DeleteEntity {
     sketch: Option<crate::schema::Sketch>,
     /// #2015: a stock's workpiece material, restored with it.
     stock_material: Option<crate::tools::WorkMaterial>,
+    /// A deleted proposal is a proposal again after undo (`stock_proposal`).
+    stock_proposed: bool,
     wcs: bool,
     /// #1720: a deleted WCS's flipped axes come back with its undo.
     wcs_flip: [bool; 3],
@@ -114,6 +116,7 @@ impl DeleteEntity {
             stock: model::stock_def_of(world, &entity),
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
+            stock_proposed: crate::stock_proposal::is_proposed(world, &entity),
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
@@ -186,6 +189,7 @@ impl Command for DeleteEntity {
                 .entity_view(world)
                 .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
+            crate::stock_proposal::land_entity(world, &entity, self.stock_proposed);
         }
         if self.wcs {
             entity.entity_view(world).add(Wcs);

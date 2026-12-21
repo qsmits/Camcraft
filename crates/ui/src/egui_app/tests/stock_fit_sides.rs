@@ -1,5 +1,5 @@
 //! #198: a box stock fitted by a separate allowance per side - the
-//! command, its undo and refusal, and the Stock page's "Per side" fields.
+//! command, its undo and refusal, and the Stock page's "Each side on its own" fields.
 //! Provenance: our own page law.
 
 use super::*;
@@ -44,13 +44,13 @@ fn the_stock_page_offers_per_side_fields_for_a_box() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    assert!(harness.query_by_label("Fit margin Top").is_none(), "one margin by default");
-    harness.get_by_label("Per side").scroll_to_me();
+    assert!(harness.query_by_label("Add -X").is_none(), "one room for the four sides by default");
+    harness.get_by_label("Each side on its own").scroll_to_me();
     harness.run();
-    harness.get_by_label("Per side").click();
+    harness.get_by_label("Each side on its own").click();
     harness.run();
     assert!(harness.state().state.stock_ui.fit_per_side);
-    for name in ["-X", "+X", "-Y", "+Y", "Bottom", "Top"] {
-        assert!(harness.query_by_label(&format!("Fit margin {name}")).is_some(), "{name} field");
+    for name in ["-X", "+X", "-Y", "+Y", "bottom", "top"] {
+        assert!(harness.query_by_label(&format!("Add {name}")).is_some(), "{name} field");
     }
 }
