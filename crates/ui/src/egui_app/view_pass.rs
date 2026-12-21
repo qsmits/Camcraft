@@ -266,7 +266,7 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.busy() || state.post_jobs.hold.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )

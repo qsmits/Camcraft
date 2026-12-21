@@ -22,6 +22,7 @@ use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
 
 mod dispatch;
+mod hold;
 mod land;
 
 /// The status line while the job runs.
@@ -36,7 +37,7 @@ const SHOW_SECS: f64 = 8.0;
 
 /// The history's identity, top and length, the document version, and the
 /// session planner choice. [`DocumentPrint`] compares the document itself.
-type Stamp = (u64, Option<u64>, usize, u64, bool);
+pub(crate) type Stamp = (u64, Option<u64>, usize, u64, bool);
 
 /// One press of Post and the document it was made on.
 struct Asked {
@@ -94,6 +95,8 @@ pub struct PostJobs {
     ended: Option<(PostEnd, Instant)>,
     /// For tests: runs on the next worker before its check.
     pub(crate) before: Option<BeforeRun>,
+    /// The Post dialog's hold (#7054 S4).
+    pub(crate) hold: hold::Hold,
 }
 
 /// What the card and the Jobs row show of the post.
@@ -130,6 +133,7 @@ impl PostJobs {
     /// written. Returns whether there was one.
     pub(crate) fn stop(&mut self) -> bool {
         let was = self.busy();
+        self.hold.cancel(); // a press of Post, a new document or Quit drops the hold
         self.queued = None;
         self.ended = None;
         if let Some(run) = self.running.take() {
@@ -209,7 +213,7 @@ impl State {
         Some(PostProgress { name: format!("Posting {what}"), waiting: jobs.running.is_none(), secs: asked.since.elapsed().as_secs_f64() })
     }
 
-    fn post_stamp(&self) -> Stamp {
+    pub(crate) fn post_stamp(&self) -> Stamp {
         // A queued window post can read this choice, which the project does not save.
         let planner = camcraft_app::operation::planner_choice::planner_choice(&self.world);
         (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version, planner)
@@ -257,6 +261,7 @@ impl State {
     /// shells split the drain around input processing.
     pub fn drain_actions(&mut self) {
         self.drain_frame_actions();
+        self.advance_hold();
         self.advance_post(false);
         self.resume_document_quit();
     }
@@ -269,7 +274,7 @@ impl State {
     /// Land only after the onscreen Cancel controls saw this frame's input.
     /// Returns whether another frame should show the outcome.
     pub(crate) fn finish_post_frame(&mut self) -> bool {
-        let advanced = self.advance_post(true);
+        let advanced = self.advance_hold() | self.advance_post(true);
         self.resume_document_quit();
         advanced
     }
