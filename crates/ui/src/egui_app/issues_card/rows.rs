@@ -90,6 +90,8 @@ pub(crate) enum Fix {
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
+    /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
+    CheckStock(String),
 }
 
 impl Fix {
@@ -115,6 +117,7 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
+            Fix::CheckStock(_) => "Check stock",
         }
     }
 }
@@ -209,6 +212,7 @@ impl IssueRow {
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_)
+            | Fix::CheckStock(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -218,7 +222,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),

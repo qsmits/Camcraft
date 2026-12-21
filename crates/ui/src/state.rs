@@ -1053,7 +1053,7 @@ pub enum CommandKind {
 
 #[path = "state_ui_drafts.rs"]
 mod ui_drafts;
-pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockUi, WcsUi};
+pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, StockUi, WcsUi};
 
 #[path = "state_geo_chips.rs"]
 mod geo_chips;

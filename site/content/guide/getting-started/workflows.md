@@ -22,11 +22,10 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
 
 ## Face the stock top
 
-1. On the **Stock** page pick Box, and use **Fit to Models** so the block
-   covers the part. Fit to Models first applies the stock axis, shape,
-   place and turn that you drafted on the page, so you need not click Apply
-   before it. Each face of the box has its own allowance: give the top
-   the extra material you want faced off.
+1. The first import puts a block around the part. Check it on the **Stock**
+   page and click **Use this stock**, or change it: with **Around the
+   model** the block follows the part, and **Add top** gives the extra
+   material you want faced off. A value applies when you leave its field.
 2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. On **Heights**, set **Cut Z** at the depth

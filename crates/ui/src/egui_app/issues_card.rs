@@ -255,6 +255,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
 
@@ -279,6 +280,10 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
+        Fix::CheckStock(setup) => {
+            super::browser_pane::focus(state, &setup);
+            actions::target(state, UiTarget::Stock);
+        }
         // #6385: the WCS page belongs to the active setup, so it becomes active first.
         Fix::ChooseOffset(setup) => {
             state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));

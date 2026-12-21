@@ -48,6 +48,35 @@ impl StockUi {
 }
 
 impl State {
+    /// The next `sync_setup_ui` reads the document again: the drafts of a
+    /// refused edit go.
+    pub(crate) fn drop_setup_drafts(&mut self) {
+        self.ui_synced_doc = self.doc_version.wrapping_sub(1);
+    }
+
+    /// The room between the stock and the parts, for the fields "Add sides",
+    /// "Add top" and "Add bottom". The first read of a stock also picks the
+    /// size mode: a box around the parts reads "Around the model", each other
+    /// stock "Fixed size". After that the mode is the user's.
+    pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
+        let sides = camcraft_app::stock_fit::sides(&self.world, setup);
+        if let Some(sides) = sides {
+            self.stock_ui.fit_sides = sides;
+            if !sides[..4].iter().all(|s| s == &sides[0]) {
+                self.stock_ui.fit_per_side = true;
+            }
+        }
+        if camcraft_app::setup::stock_entity(&self.world, setup).is_none() {
+            self.stock_ui.fit_read = None;
+            return;
+        }
+        let read = (self.history.identity(), stock_name.to_owned());
+        if self.stock_ui.fit_read.as_ref() != Some(&read) {
+            self.stock_ui.fixed = sides.is_none();
+            self.stock_ui.fit_read = Some(read);
+        }
+    }
+
     /// `CommandKind::SetStock`: the Stock page's shape at `pos` turned by
     /// `yaw_deg` about Z, through the app's finite-angle law (#6884).
     /// `quat_from_yaw` substitutes the identity for a non-finite angle, so

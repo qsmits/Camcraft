@@ -415,9 +415,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
+    let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
-    )))) // #7882: v104 last
+    )));
+    // #7882's v104, then the proposed stock's v107 last.
+    super::proposed_stock_version::newest_with(super::contour_tab_version::newest_with(chip))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

@@ -289,15 +289,14 @@ impl State {
             // origin, and a part far from it drew nothing there. A later
             // model leaves the camera where the user has it.
             let first = model::model_entities(&self.world).is_empty();
-            self.history.execute(&self.world, command);
-            self.doc_version += 1;
+            let proposed = self.import_with_stock(command, first);
             self.note_recent_model(file);
             if first {
                 self.frame_all();
             }
             *self.status = format!(
                 "{}{changed}",
-                timed_import_status(secs, &format!("imported {name}"), "")
+                timed_import_status(secs, &format!("imported {name}"), proposed)
             );
         }
         if let Some((entity, chord)) = model::find_by_name(&self.world, &name).and_then(|entity| {

@@ -9,7 +9,8 @@ impl State {
     /// typing is left alone; a refused command changes nothing, so the
     /// offending values stay visible for correction (Prime Directive).
     pub fn sync_setup_ui(&mut self) {
-        if self.ui_synced_doc == self.doc_version {
+        // An edit in progress is the user's: it lands first (`setup_commit`).
+        if self.ui_synced_doc == self.doc_version || self.stock_ui.edit.is_some() || self.wcs_ui.edited {
             return;
         }
         self.ui_synced_doc = self.doc_version;
@@ -47,6 +48,7 @@ impl State {
                 None => {}
             }
         }
+        self.sync_stock_room(active.as_deref(), &stock_name);
         let placed =
             camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
                 .and_then(|entity| model::transform_of(&self.world, &entity));

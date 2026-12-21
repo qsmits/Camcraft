@@ -14,6 +14,48 @@ use crate::schema::Location;
 use crate::stock::{self, StockShape};
 use crate::{model, setup_align};
 
+/// The room that a setup's box stock leaves on each side of its parts: -X, +X,
+/// -Y, +Y, -Z, +Z, as [`FitKind::Sides`] takes it (a nanometre grid, so a
+/// typed 2 reads back 2). `None` when the stock is no upright box, a side
+/// cuts into the parts, or there is no part.
+#[must_use]
+pub fn sides(world: &World, declared: Option<&str>) -> Option<[f64; 6]> {
+    let e = crate::setup::stock_entity(world, declared)?;
+    let StockShape::Box { .. } = model::stock_def_of(world, &e)? else { return None };
+    if !is_upright(model::transform_of(world, &e)?.rot) {
+        return None;
+    }
+    let (b, p) = (model::stock_world_aabb_for(world, declared)?, part_bounds(world, declared)?);
+    let room = [
+        p.min.x - b.min.x,
+        b.max.x - p.max.x,
+        p.min.y - b.min.y,
+        b.max.y - p.max.y,
+        p.min.z - b.min.z,
+        b.max.z - p.max.z,
+    ]
+    .map(|v| (v * 1e6).round() / 1e6 + 0.0);
+    room.iter().all(|v| v.is_finite() && *v >= 0.0).then_some(room)
+}
+
+/// Do the parts of the setup stand inside its own stock? `None` where there is
+/// nothing to say: no part, no block or bar as the stock (a solid from a model
+/// has its own shape), or a setup that takes what the one before leaves.
+#[must_use]
+pub fn holds_parts(world: &World, declared: Option<&str>) -> Option<bool> {
+    // A part that is a hair over its stock is a rounding, not a misfit.
+    const SLACK: f64 = 1e-3;
+    let e = crate::setup::stock_entity(world, declared)?;
+    if matches!(model::stock_def_of(world, &e)?, StockShape::FromModel { .. })
+        || crate::setup::effective(world, declared).is_some_and(|n| crate::setup_stock::effective(world, &n) == Some(crate::setup_stock::StockSource::FromPrevious))
+    {
+        return None;
+    }
+    let (s, p) = (model::stock_world_aabb_for(world, declared)?, part_bounds(world, declared)?);
+    let inside = |lo: f64, hi: f64, a: f64, b: f64| lo - SLACK <= a && b <= hi + SLACK;
+    Some(inside(s.min.x, s.max.x, p.min.x, p.max.x) && inside(s.min.y, s.max.y, p.min.y, p.max.y) && inside(s.min.z, s.max.z, p.min.z, p.max.z))
+}
+
 /// Which fit, with its allowance in mm.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FitKind {
