@@ -18,7 +18,7 @@ class Release030BatchA(unittest.TestCase):
         for fact in (
             "**The application bar**", "**Operations**", "**Panels** submenu",
             "**Search commands**", "Press **S**", "**Fold**",
-            "**never** (not generated yet)", "**refused** (the post refuses it)",
+            "**Never generated**", "**Refused** (the post refuses it",
             "has a warning mark", "three chips", "**Regenerate all stale**",
             "### Cards, folds and pills", "SolidCraft's panel host",
             "### In the viewport", "**The Display pill**", "**The hint line**",
