@@ -1,12 +1,12 @@
-//! The contour's Start point / Exit point groups (#1448), driven through
-//! the real page code: both groups sit on the Lead in / Lead out tab off
-//! by default, the header switch seeds or clears the draft, a typed X
-//! edits the draft only, and Apply commits through the command history -
-//! undo and redo included. Other kinds say by name that they take no
-//! pick (#3324).
+//! The Start and Exit rows (#1448, O12), driven through the real page
+//! code: both read "Automatic" by default, Type X Y seeds the draft,
+//! [Automatic] clears it, a typed X edits the draft only, and Apply commits
+//! through the command history - undo and redo included. Other kinds say by
+//! name that they take no pick (#3324).
 //! Provenance: our own page law; no vendor material consulted.
 
 use egui::accesskit::{Role, Toggled};
+use egui_kittest::Node;
 use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -17,7 +17,7 @@ use camcraft_app::path_picks::{PathPick, PickRole};
 
 use super::super::dialog_tests::{face, opened, page};
 use super::super::op_tabs::{SEC_GEO, SEC_LEADS};
-use super::{EXIT_GROUP, START_GROUP};
+use super::{AUTOMATIC, EXIT_GROUP, START_GROUP, TYPE};
 use crate::state::State;
 
 // #3325: the Trace's typed groups (a module of its own, the 400-line law).
@@ -82,34 +82,46 @@ fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_k
         .expect("a control on the label's row")
 }
 
+/// The button `name` on the title row of `title` (O12: each row has its own).
+pub(super) fn button_on<'a>(h: &'a Harness<'static, State>, title: &str, name: &'a str) -> Node<'a> {
+    let lab = h.get_by_label(title).rect();
+    let on = |n: &Node<'_>| (lab.top() - 4.0..=lab.bottom() + 4.0).contains(&n.rect().center().y);
+    h.query_all_by_label(name).find(on).expect("the button on the title row")
+}
+
+/// How many rows read "Automatic · ...".
+pub(super) fn automatic_rows(h: &Harness<'static, State>) -> usize {
+    h.query_all_by_label_contains(&format!("{AUTOMATIC}{}", super::AUTO_DOT)).count()
+}
+
 fn same(a: Option<Point2>, x: f64, y: f64) -> bool {
     a.is_some_and(|q| (q.x - x).abs() < 1e-9 && (q.y - y).abs() < 1e-9)
 }
 
 #[test]
-fn the_contour_lead_tab_has_both_point_groups_off_by_default() {
+fn the_contour_lead_tab_has_both_points_automatic_by_default() {
     let harness = contour_page();
     for (g, rows) in [(START_GROUP, ["Start X", "Start Y"]), (EXIT_GROUP, ["Exit X", "Exit Y"])] {
-        assert!(harness.query_by_label(g).is_some(), "the {g} group is on the tab");
-        let sw = on_row(&harness, g, Role::CheckBox);
-        assert_eq!(sw.accesskit_node().toggled(), Some(Toggled::False), "{g} is off on a new contour");
-        assert!(!sw.accesskit_node().is_disabled(), "{g} can be switched on");
+        assert!(harness.query_by_label(g).is_some(), "the {g} row is on the tab");
+        assert!(!button_on(&harness, g, TYPE).accesskit_node().is_disabled(), "{g} can be typed");
         for r in rows {
-            assert!(harness.query_by_label(r).is_none(), "{r} hides while {g} is off");
+            assert!(harness.query_by_label(r).is_none(), "{r} hides while {g} is automatic");
         }
     }
+    assert_eq!(automatic_rows(&harness), 2, "both rows say Automatic and what the planner does");
     assert_eq!(draft(&harness), (None, None), "drawing the tab writes no point");
 }
 
 #[test]
 fn a_typed_start_point_applies_through_the_history_and_undoes() {
     let mut harness = contour_page();
-    on_row(&harness, START_GROUP, Role::CheckBox).click();
+    button_on(&harness, START_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).0, 0.0, 0.0), "switching on seeds the origin: {:?}", draft(&harness));
+    assert!(same(draft(&harness).0, 0.0, 0.0), "Type X Y seeds the origin: {:?}", draft(&harness));
     assert!(harness.query_by_label("Start X").is_some() && harness.query_by_label("Start Y").is_some());
+    assert_eq!(automatic_rows(&harness), 1, "only the exit stays automatic");
     assert!(
-        harness.query_by_label_contains("refused by name - the start never moves").is_some(),
+        harness.query_by_label_contains("the operation is refused by name").is_some(),
         "the safety consequence is said under the rows"
     );
 
@@ -151,11 +163,9 @@ fn switching_the_exit_point_off_clears_it() {
     state.op_tab = SEC_LEADS;
     let mut harness = page(state);
     harness.run();
-    let sw = on_row(&harness, EXIT_GROUP, Role::CheckBox);
-    assert_eq!(sw.accesskit_node().toggled(), Some(Toggled::True), "a saved exit shows its group on");
     assert!(harness.query_by_label("Exit X").is_some() && harness.query_by_label("Exit Y").is_some());
-    assert!(harness.query_by_label("Start X").is_none(), "the start stays off");
-    sw.click();
+    assert!(harness.query_by_label("Start X").is_none(), "the start stays automatic");
+    button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
     assert_eq!(draft(&harness), (None, None), "off writes None - the automatic exit");
     assert!(harness.query_by_label("Exit X").is_none(), "and the rows leave the tree");
@@ -170,23 +180,22 @@ fn the_slot_lead_tab_has_both_point_groups_and_takes_a_start() {
     let mut harness = page(state);
     harness.run();
     for (g, rows) in [(START_GROUP, ["Start X", "Start Y"]), (EXIT_GROUP, ["Exit X", "Exit Y"])] {
-        assert_eq!(harness.query_all_by_label(g).count(), 1, "the {g} group is on the tab one time");
-        let sw = on_row(&harness, g, Role::CheckBox);
-        assert_eq!(sw.accesskit_node().toggled(), Some(Toggled::False), "{g} is off on a new slot");
+        assert_eq!(harness.query_all_by_label(g).count(), 1, "the {g} row is on the tab one time");
+        assert!(button_on(&harness, g, TYPE).rect().width() > 0.0, "{g} is automatic on a new slot");
         for r in rows {
-            assert!(harness.query_by_label(r).is_none(), "{r} hides while {g} is off");
+            assert!(harness.query_by_label(r).is_none(), "{r} hides while {g} is automatic");
         }
     }
     assert_eq!(harness.query_all_by_label_contains(super::NOT_TAKEN).count(), 0, "the Slot takes both picks");
     assert_eq!(draft(&harness), (None, None), "drawing the tab writes no point");
 
-    on_row(&harness, START_GROUP, Role::CheckBox).click();
+    button_on(&harness, START_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).0, 0.0, 0.0), "switching on seeds the origin: {:?}", draft(&harness));
+    assert!(same(draft(&harness).0, 0.0, 0.0), "Type X Y seeds the origin: {:?}", draft(&harness));
     assert!(harness.query_by_label("Start X").is_some() && harness.query_by_label("Start Y").is_some());
     assert!(harness.query_by_label("Pick start").is_some(), "the viewport pick is offered");
     assert!(
-        harness.query_by_label_contains("refused by name - the start never moves").is_some(),
+        harness.query_by_label_contains("between its ends is refused by name").is_some(),
         "the safety consequence is said under the rows"
     );
     harness.get_by_label("Apply").click();
@@ -216,11 +225,9 @@ fn the_trochoidal_slot_lead_tab_seeds_both_authored_ends_and_applies() {
     ] {
         assert_eq!(harness.query_all_by_label(group).count(), 1);
         assert!(harness.query_by_label(pick).is_some());
-        let switch = on_row(&harness, group, Role::CheckBox);
-        assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
-        switch.scroll_to_me();
+        button_on(&harness, group, TYPE).scroll_to_me();
         harness.run_steps(4);
-        on_row(&harness, group, Role::CheckBox).click();
+        button_on(&harness, group, TYPE).click();
         harness.run();
         assert_eq!(draft(&harness), expected, "{group} seeds its authored end");
         for row in rows {
@@ -268,29 +275,31 @@ fn the_face_geometry_tab_states_and_clears_its_start_and_exit() {
     state.op_tab = SEC_GEO;
     let mut harness = page(state);
     harness.run();
-    for label in [START_GROUP, EXIT_GROUP, "Start point stated", "Exit point stated"] {
+    for label in [START_GROUP, EXIT_GROUP] {
         assert!(harness.query_by_label(label).is_some(), "Face has {label} on Geometry");
     }
+    assert_eq!(automatic_rows(&harness), 2, "both start automatic");
     assert_eq!(harness.query_all_by_label_contains(super::NOT_TAKEN).count(), 0, "the Face takes both picks");
-    for r in ["Start X", "Start Y", "Exit X", "Exit Y", "Clear start", "Clear exit"] {
-        assert!(harness.query_by_label(r).is_none(), "{r} waits for its switch");
+    for r in ["Start X", "Start Y", "Exit X", "Exit Y", AUTOMATIC] {
+        assert!(harness.query_by_label(r).is_none(), "{r} waits for a point");
     }
     assert_eq!(draft(&harness), (None, None), "drawing the tab writes no point");
-    harness.get_by_label("Start point stated").click();
+    button_on(&harness, START_GROUP, TYPE).click();
     harness.run();
-    harness.get_by_label("Exit point stated").click();
+    button_on(&harness, EXIT_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).0, 0.0, 0.0) && same(draft(&harness).1, 0.0, 0.0), "each switch seeds its point");
-    for r in ["Start X", "Start Y", "Exit X", "Exit Y", "Clear start", "Clear exit"] {
+    assert!(same(draft(&harness).0, 0.0, 0.0) && same(draft(&harness).1, 0.0, 0.0), "each Type X Y seeds its point");
+    for r in ["Start X", "Start Y", "Exit X", "Exit Y"] {
         assert!(harness.query_by_label(r).is_some(), "{r} is on the page");
     }
+    assert_eq!(harness.query_all_by_label(AUTOMATIC).count(), 2, "each point can go back to automatic");
     harness.get_by_label("Apply").click();
     harness.run();
     harness.state_mut().drain_actions();
     assert!(same(live(harness.state()).0, 0.0, 0.0) && same(live(harness.state()).1, 0.0, 0.0), "Apply stores both picks");
-    harness.get_by_label("Clear exit").click();
+    button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
-    assert_eq!(draft(&harness).1, None, "Clear exit restores the automatic exit");
+    assert_eq!(draft(&harness).1, None, "Automatic restores the automatic exit");
     assert!(same(draft(&harness).0, 0.0, 0.0), "the start stays");
     let st = harness.state_mut();
     assert!(st.history.undo(&st.world));
@@ -322,19 +331,20 @@ fn the_hole_kinds_type_their_first_and_last_hole() {
         }
         assert_eq!(harness.query_all_by_label_contains(super::NOT_TAKEN).count(), 0, "{label} takes both picks");
         for r in ["First hole X", "First hole Y", "Last hole X", "Last hole Y"] {
-            assert!(harness.query_by_label(r).is_none(), "{label}: {r} hides while its group is off");
+            assert!(harness.query_by_label(r).is_none(), "{label}: {r} hides while its point is automatic");
         }
+        assert_eq!(automatic_rows(&harness), 2, "{label}: both say Automatic");
         assert_eq!(draft(&harness), (None, None), "{label}: drawing the tab writes no point");
 
-        on_row(&harness, "First hole stated", Role::CheckBox).click();
+        button_on(&harness, START_GROUP, TYPE).click();
         harness.run();
-        on_row(&harness, "Last hole stated", Role::CheckBox).click();
+        button_on(&harness, EXIT_GROUP, TYPE).click();
         harness.run();
         let (start, exit) = draft(&harness);
         assert!(same(start, -10.0, 5.0), "{label}: the start seeds the first hole of the list: {start:?}");
         assert!(same(exit, 10.0, 5.0), "{label}: the exit seeds the last hole of the list: {exit:?}");
         for r in ["First hole X", "First hole Y", "Last hole X", "Last hole Y"] {
-            assert!(harness.query_by_label(r).is_some(), "{label}: {r} shows while its group is on");
+            assert!(harness.query_by_label(r).is_some(), "{label}: {r} shows once typed");
         }
         assert!(harness.query_all_by_label_contains("is refused by name").count() >= 2, "{label}: each group says the law");
     }
@@ -378,13 +388,13 @@ fn clearing_a_picked_start_or_exit_resets_it_to_automatic() {
     let mut harness = page(state);
     harness.run();
 
-    harness.get_by_label("Clear start").click();
+    button_on(&harness, START_GROUP, AUTOMATIC).click();
     harness.run();
-    assert_eq!(draft(&harness).0, None, "Clear start sets None");
+    assert_eq!(draft(&harness).0, None, "Automatic sets None");
     assert!(harness.query_by_label("Start X").is_none(), "Start X leaves when cleared");
 
-    harness.get_by_label("Clear exit").click();
+    button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
-    assert_eq!(draft(&harness).1, None, "Clear exit sets None");
+    assert_eq!(draft(&harness).1, None, "Automatic sets None");
     assert!(harness.query_by_label("Exit X").is_none(), "Exit X leaves when cleared");
 }
