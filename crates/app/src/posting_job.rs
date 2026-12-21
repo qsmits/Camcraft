@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 mod inputs;
 #[path = "posting_job_destination.rs"]
 mod destination;
+#[path = "posting_job_hold.rs"]
+mod hold_job;
+pub use hold_job::{check_hold, hold_in_window, HoldChecked};
 pub use inputs::Inputs;
 pub(crate) use inputs::using_script_snapshot;
 pub(in crate::posting) use inputs::{snapshot_script, window_target};
