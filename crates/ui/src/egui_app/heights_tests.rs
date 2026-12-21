@@ -342,6 +342,9 @@ fn tilted_heights_key_shows_local_axis_distance() {
     }
 }
 
+#[path = "heights_typed_tests.rs"]
+mod typed;
+
 #[path = "heights_note_tests.rs"]
 mod notes;
 

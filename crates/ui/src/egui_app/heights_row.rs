@@ -66,6 +66,51 @@ pub(crate) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Opt
     (upright && !flipped && !in_spindle && mill && z.is_finite()).then_some(z)
 }
 
+/// What the field of the height `h` subtracts from the stored number, so that
+/// a "Fixed value" is typed in the frame of the line under it: the work
+/// zero's Z where a program Z is claimed ([`program_z`]), the plane origin
+/// along the tool axis for a tilted operation, else 0 (the line says world Z,
+/// and so does the field). An offset from a reference is the same number in
+/// each frame.
+#[must_use]
+pub(super) fn field_shift(world: &World, setup: Option<&str>, tilt: Option<Tilt>, h: &Height) -> f64 {
+    if h.reference != HeightReference::Fixed {
+        return 0.0;
+    }
+    let Ok(frame) = operation::OpFrame::new(setup.map(str::to_owned), tilt).checked_frame() else {
+        return 0.0;
+    };
+    let shift = match frame.filter(|f| !f.is_upright()) {
+        Some(f) => f.origin.z,
+        None => program_z(world, setup, 0.0).map_or(0.0, |z| -z),
+    };
+    if shift.is_finite() { shift } else { 0.0 }
+}
+
+/// `v` without the noise of one float subtraction (a picometre grid): -10 in a
+/// work zero at 32.1 reads -42.1, not -42.10000000000001.
+fn denoised(v: f64) -> f64 {
+    let grid = (v * 1e9).round() / 1e9;
+    if grid.is_finite() { grid } else { v }
+}
+
+/// Draw the number field of a height with `draw`, `shift` below the stored
+/// number ([`field_shift`]). Only an edit writes, and an edit back to the
+/// shown number keeps the stored one to the last bit: the conversion is of
+/// the field, the document keeps its frame.
+pub(super) fn shifted_field<R>(offset: &mut f64, shift: f64, draw: impl FnOnce(&mut f64) -> R) -> R {
+    if shift == 0.0 {
+        return draw(offset);
+    }
+    let shown = denoised(*offset - shift);
+    let mut typed = shown;
+    let r = draw(&mut typed);
+    if typed.to_bits() != shown.to_bits() && typed != shown {
+        *offset = denoised(typed + shift);
+    }
+    r
+}
+
 /// The world Z `z_world` as the pages print it: "Z +25.000", the program Z
 /// in the setup's work offset, or "world Z +25.000" where no work offset may
 /// be claimed ([`program_z`]). The sign always shows, as on the control.
@@ -179,7 +224,8 @@ pub(super) fn height_row(
             // Left to right (#5962): the reference, then its offset.
             combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
                 .on_hover_text(format!("{} - {SETUP_OFFSET_HINT}", setup_offset_text(world, setup)));
-            let field = num_narrow(ui, u, &mut h.offset).rect;
+            let shift = field_shift(world, setup, tilt, h);
+            let field = shifted_field(&mut h.offset, shift, |v| num_narrow(ui, u, v).rect);
             if let Some(key) = key {
                 super::layout::field_mark::paint(ui, key, field);
             }
