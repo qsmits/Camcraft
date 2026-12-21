@@ -4,18 +4,39 @@
 
 use egui::Ui;
 
-use camcraft_app::{setup, setup_mount, setup_stock};
+use camcraft_app::{setup, setup_mount, setup_stock, stock_proposal};
 
 use crate::state::{State, UiTarget};
 
+use super::super::issues_card::rows::{Fix, MODEL_ORIGIN_RIGHT};
 use super::super::layout::{self, group, group_open};
 use super::super::{
     fixtures_page, machine_grid, setup_orient_pick, setup_part_in_spindle_row, setup_relative_pick, setup_settings_page, setup_sheet_job_row,
     setup_stock_pick, setup_wcs_pick, setup_workholding_row, stock_page, tool_list_page, wcs_footer, wcs_page, wcs_pick_row,
 };
 
+/// The button of a setup that has no machine yet.
+const CHOOSE_MACHINE: &str = "Choose machine\u{2026}";
+
+/// One primary button on the page at a time: while a stock is proposed, that is
+/// "Use this stock".
+fn choose_machine(ui: &mut Ui, primary: bool) -> egui::Response {
+    if primary { layout::kit_primary(ui, true, CHOOSE_MACHINE) } else { layout::button(ui, CHOOSE_MACHINE) }
+}
+
+/// What the open group says of a machine that the user did not choose.
+pub(in crate::egui_app) const DEFAULT_MACHINE: &str = "This is your default machine. Change it when the job runs on another one.";
+
 /// The machine and the post, each with the window that changes it.
 pub(super) fn machine(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    if super::checklist::machine(state, ctx).0 == super::Check::Open
+        && choose_machine(ui, !stock_proposal::of_setup(&state.world, ctx)).on_hover_text("Open the Machines window for this setup").clicked()
+    {
+        state.open_machines_window(ctx.unwrap_or_default());
+    }
+    if super::checklist::default_machine(state, ctx) {
+        layout::note(ui, DEFAULT_MACHINE);
+    }
     setup_settings_page::summary_rows(ui, state, ctx.unwrap_or_default());
 }
 
@@ -52,6 +73,11 @@ pub(super) fn work_zero(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     setup_wcs_pick::picker(ui, state, ctx);
     wcs_page::zero_body(ui, state);
     wcs_footer::origin_line(ui, state);
+    if setup::wcs_entity(&state.world, ctx).is_none()
+        && layout::button(ui, MODEL_ORIGIN_RIGHT).on_hover_text("Set the work zero at the model origin").clicked()
+    {
+        super::super::issues_card::apply(state, Fix::KeepModelOrigin(ctx.unwrap_or_default().to_owned()));
+    }
 }
 
 /// How the part sits in the setup (a flip is the first fact of a second

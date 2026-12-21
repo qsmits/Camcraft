@@ -152,6 +152,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 /// Report button opens the Report door; its Delete button cannot delete a
 /// derived issue, so it says how the issue goes (a deviation, see
 /// `docs/decisions/5953-kit-issues-card.md`).
+/// A row that asks a question has its second answer beside the fix; it goes to
+/// `show`, as the opened row's buttons do.
 /// The opened row lists the findings of the operation, one line for each
 /// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
@@ -184,6 +186,13 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
                 ui.label(hover(&row.fix));
             });
             clicked = button.clicked();
+            if let Some(other) = row.fix.or_else()
+                && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
+                    ui.label(hover(&other));
+                }).clicked()
+            {
+                *show = Some(other);
+            }
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 card = solidcraft_ui_kit::report_card(
                     ui,
@@ -255,6 +264,8 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
+        Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
@@ -280,6 +291,15 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
+        Fix::SetWorkZero(setup) => {
+            super::browser_pane::focus(state, &setup);
+            actions::target(state, UiTarget::Wcs);
+        }
+        Fix::KeepModelOrigin(setup) => {
+            // The command sets the zero of the active setup.
+            super::browser_pane::focus(state, &setup);
+            state.pending.push_back(CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        }
         Fix::CheckStock(setup) => {
             super::browser_pane::focus(state, &setup);
             actions::target(state, UiTarget::Stock);

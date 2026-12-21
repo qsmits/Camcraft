@@ -19,7 +19,7 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     let post = posting::post_label(&state.world);
     [
         (state.units().suffix().to_owned(), "Units"),
-        (setup::wcs_name(&state.world, active.as_deref()), "Work offset"),
+        (crate::gizmo_label::offset_words(&state.world, active.as_deref()), "Work offset"),
         (post_chip(state, &post), "Post"),
     ]
 }
@@ -88,6 +88,22 @@ mod tests {
         state
     }
 
+    /// A zero that nobody placed is no "G54": the chip says so until it has a
+    /// place, and again after an undo.
+    #[test]
+    fn the_offset_chip_says_that_the_zero_is_not_placed() {
+        let mut state = with_setup();
+        assert_eq!(texts(&state)[1].0, "G54 \u{b7} model origin (not placed)");
+        place(&mut state);
+        assert_eq!(texts(&state)[1].0, "G54");
+        run(&mut state, CommandKind::Undo);
+        assert_eq!(texts(&state)[1].0, "G54 \u{b7} model origin (not placed)");
+    }
+
+    fn place(state: &mut State) {
+        run(state, CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    }
+
     /// The chip text and the setup tree's WCS word for the active setup.
     fn chip_and_tree(state: &State) -> (String, String) {
         let tree = setup::wcs_name(&state.world, setup::active(&state.world).as_deref());
@@ -96,7 +112,8 @@ mod tests {
 
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_fanuc_g54() {
-        let state = with_setup();
+        let mut state = with_setup();
+        place(&mut state);
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "G54");
         assert_eq!(chip, tree);
@@ -105,6 +122,7 @@ mod tests {
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_heidenhain_preset_1() {
         let mut state = with_setup();
+        place(&mut state);
         run(&mut state, CommandKind::SelectPostNamed("Heidenhain".into()));
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "preset 1");
@@ -114,6 +132,7 @@ mod tests {
     #[test]
     fn the_offset_chip_equals_the_setup_tree_on_a_named_extended_offset() {
         let mut state = with_setup();
+        place(&mut state);
         run(&mut state, CommandKind::SelectPostNamed("Tormach PathPilot".into()));
         run(&mut state, CommandKind::SetSetupWorkOffset { setup: "Setup1".into(), slot: Some(9) });
         let (chip, tree) = chip_and_tree(&state);

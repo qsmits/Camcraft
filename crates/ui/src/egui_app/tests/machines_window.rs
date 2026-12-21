@@ -160,8 +160,7 @@ fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     h.run_steps(3);
-    h.get_by_label("Machine group").click();
-    h.run_steps(3);
+    // The seed has no machine: its group is open.
     assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
     assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
     let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
