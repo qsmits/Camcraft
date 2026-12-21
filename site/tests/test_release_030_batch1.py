@@ -19,7 +19,7 @@ class Release030BatchA(unittest.TestCase):
             "**The application bar**", "**Operations**", "**Panels** submenu",
             "**Search commands**", "Press **S**", "**Fold**",
             "**never** (not generated yet)", "**refused** (the post refuses it)",
-            "**not set**", "three chips", "**Regenerate all stale**",
+            "has a warning mark", "three chips", "**Regenerate all stale**",
             "### Cards, folds and pills", "SolidCraft's panel host",
             "### In the viewport", "**The Display pill**", "**The hint line**",
             "**The heights key**", "**The Move types key**", "Feed, Plunge, Rapid",

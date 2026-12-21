@@ -201,9 +201,8 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
             }
         }
         Some(Act::OpenStock(setup)) => {
-            // The same path as the browser's Stock row.
             state.fixture_lib = None;
-            super::browser_pane::click(state, super::browser_tree::Leaf::Stock(setup));
+            super::browser_pane::open_stock(state, &setup);
         }
         None => {}
     }

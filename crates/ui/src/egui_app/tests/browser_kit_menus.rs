@@ -100,10 +100,11 @@ fn the_model_and_fixtures_menus_keep_their_rows() {
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[..3], ["Model", "Duplicate model", "Fixture"]);
     assert!(items[3].label.starts_with("Use as fixture"), "{:?}", labels(&items));
-    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Page(_, crate::state::SetupPage::Fixtures)));
+    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Setup(_)));
     let items = browser_menu::items(state, &leaves, ix);
-    assert_eq!(labels(&items)[0], "Fixtures");
-    assert!(items.iter().skip(1).all(|i| i.enabled), "outside the browser build every fixture row is live");
+    let holding = items.iter().find(|i| i.label == "Workholding").expect("the submenu");
+    assert_eq!(labels(&holding.children)[0], "Import fixture…");
+    assert!(holding.children.iter().all(|i| i.enabled), "outside the browser build every fixture row is live");
 }
 
 /// "Stop using as fixture" takes a workpiece out of the workholding and the
@@ -129,7 +130,7 @@ fn stop_using_as_fixture_is_a_submenu_with_a_confirming_child() {
 }
 
 /// The kit can open a menu on a press that is no click, which raises no
-/// `Act::Menu`: a pick on a setup's Operations row activates that setup
+/// `Act::Menu`: a pick in the program menu of a setup activates that setup
 /// itself, before it pastes or adds an entry.
 #[test]
 fn a_pick_on_a_setup_row_activates_that_setup() {
@@ -139,10 +140,11 @@ fn a_pick_on_a_setup_row_activates_that_setup() {
     h.run_steps(3);
     let state = &mut h.state_mut().state;
     let active = camcraft_app::setup::active(&state.world).unwrap_or_default();
-    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::SetupOps(s) if *s != active));
-    let Leaf::SetupOps(setup) = leaves[ix].clone() else { panic!("an Operations row") };
+    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Setup(s) if *s != active));
+    let Leaf::Setup(setup) = leaves[ix].clone() else { panic!("a setup row") };
     let items = browser_menu::items(state, &leaves, ix);
-    let add = items.iter().find(|i| i.label == "Add pause (M0) after").expect("the add row").id.clone();
+    let program = items.iter().find(|i| i.label == "Add to the program").expect("the submenu");
+    let add = program.children.iter().find(|i| i.label == "Add pause (M0) after").expect("the add row").id.clone();
     state.pending.clear();
     browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &add);
     let order: Vec<_> = state.pending.iter().collect();
@@ -156,7 +158,7 @@ fn a_pick_on_a_setup_row_activates_that_setup() {
 fn a_kit_menu_near_the_right_edge_stays_inside_the_window() {
     use solidcraft_ui_kit::browser::BrowserState;
     let rows = vec![tree_rows::Row {
-        label: "Contour1".into(), suffix: String::new(), kind: tree_rows::Kind::Op, icon: None, state: None, live: None, selected: false, hidden: false, depth: 1,
+        label: "Contour1".into(), suffix: String::new(), subtitle: String::new(), kind: tree_rows::Kind::Op, icon: None, state: None, live: None, selected: false, hidden: false, depth: 1,
     }];
     let leaves = vec![Leaf::Op("Contour1".into())];
     let menus = |_: usize| {
@@ -239,8 +241,8 @@ fn the_decision_children_have_accessible_names() {
     }
 }
 
-/// A pick on a setup's Fixtures row activates that setup first, as on the
-/// Operations row (the kit can open the menu without `Act::Menu`).
+/// A pick in the workholding menu of a setup activates that setup first, as in
+/// its program menu (the kit can open the menu without `Act::Menu`).
 #[test]
 fn a_pick_on_a_fixtures_row_activates_that_setup() {
     let mut h = shell_harness();
@@ -249,10 +251,11 @@ fn a_pick_on_a_fixtures_row_activates_that_setup() {
     h.run_steps(3);
     let state = &mut h.state_mut().state;
     let active = camcraft_app::setup::active(&state.world).unwrap_or_default();
-    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Page(s, crate::state::SetupPage::Fixtures) if *s != active));
-    let Leaf::Page(setup, _) = leaves[ix].clone() else { panic!("a Fixtures row") };
+    let (leaves, ix) = row_of(state, |l| matches!(l, Leaf::Setup(s) if *s != active));
+    let Leaf::Setup(setup) = leaves[ix].clone() else { panic!("a setup row") };
     let items = browser_menu::items(state, &leaves, ix);
-    let add = items.iter().find(|i| i.label == "Add built-in vise\u{2026}").expect("a live fixture row").id.clone();
+    let holding = items.iter().find(|i| i.label == "Workholding").expect("the submenu");
+    let add = holding.children.iter().find(|i| i.label == "Add built-in vise\u{2026}").expect("a live fixture row").id.clone();
     state.pending.clear();
     browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &add);
     let order: Vec<_> = state.pending.iter().collect();

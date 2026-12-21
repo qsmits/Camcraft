@@ -1,14 +1,17 @@
 //! The header of the Setup home: the setup's name and the "..." menu with the
-//! commands of a setup. The same items open from its Browser row.
+//! commands of a setup. The same items open from its Browser row, with what the
+//! rows under a setup had before: the adds at the end of the program, the
+//! fixture commands, and the eyes of the stock and the work zero.
 //! Provenance: our own page design; no vendor material.
 
 use egui::{Align, Label, Layout, RichText, Ui};
 use solidcraft_ui_kit::Item;
 
-use camcraft_app::setup;
+use camcraft_app::{model, setup};
 
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, TreeMenuTarget};
 
+use super::super::browser_menu;
 use super::super::icons::{Icon, IconSet};
 use super::super::layout::kit_button;
 use super::super::panes::Cmd;
@@ -23,6 +26,15 @@ const NEW_HERE: &str = "setup-new-here";
 const GUIDE: &str = "setup-guide";
 const SHEETS: &str = "setup-sheets";
 const DELETE: &str = "setup-delete";
+const MACHINE: &str = "setup-machine";
+const POST_PROCESS: &str = "setup-post-process";
+const EYE_STOCK: &str = "setup-eye-stock";
+const EYE_ZERO: &str = "setup-eye-zero";
+const DELETE_ZERO: &str = "setup-delete-zero";
+/// The submenus, and the start of the ids of their items.
+const PROGRAM_MENU: &str = "program:";
+const HOLDING_MENU: &str = "holding:";
+const FURNITURE_MENU: &str = "furniture";
 /// The commands of the program that the menu has too, with their ids.
 const PROGRAM: [(&str, &str, Cmd); 4] = [
     ("setup-stale", "Regenerate stale", Cmd::RegenerateStale),
@@ -30,6 +42,22 @@ const PROGRAM: [(&str, &str, Cmd); 4] = [
     ("setup-simulate", "Simulate", Cmd::Simulate),
     ("setup-post", "Post\u{2026}", Cmd::Post),
 ];
+
+/// The setup context of a node's name (`""` - the implicit setup).
+pub(in crate::egui_app) fn ctx_of(name: &str) -> Option<&str> {
+    Some(name).filter(|n| !n.is_empty())
+}
+
+/// The items of another menu as a submenu; `prefix` keeps their ids apart.
+fn submenu(state: &State, prefix: &str, label: &str, target: &TreeMenuTarget) -> Item {
+    fn mark(prefix: &str, item: Item) -> Item {
+        let children = item.children.into_iter().map(|c| mark(prefix, c)).collect();
+        Item { id: format!("{prefix}{}", item.id), children, ..item }
+    }
+    // Its first row is a heading with the words of the submenu itself.
+    let rows = browser_menu::items_of(state, target).into_iter().skip_while(Item::is_heading);
+    Item::submenu(prefix, label, "", rows.map(|item| mark(prefix, item)).collect())
+}
 
 pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &Tokens) {
     ui.horizontal(|ui| {
@@ -39,7 +67,7 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &To
             resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
             let resp = resp.on_hover_text(MENU_NAME);
             if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items(state, ctx)) {
-                pick(state, ctx, &item.id);
+                pick(ui.ctx(), state, ctx, &item.id);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 if let Some(tex) = IconSet::from_ctx(ui.ctx()).and_then(|set| set.texture(Icon::Setup).map(egui::TextureHandle::id)) {
@@ -52,6 +80,22 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &To
             });
         });
     });
+}
+
+/// The eyes of the stock and the work zero, and the delete of the work zero
+/// (the stock has its delete on the page).
+fn furniture(state: &State, ctx: Option<&str>) -> Vec<Item> {
+    let w = &state.world;
+    let eye = |id: &str, what: &str, name: String, hidden: &[String]| {
+        let verb = if hidden.contains(&name) { "Show" } else { "Hide" };
+        Item::action(id, &format!("{verb} {what}"), "").on(model::find_by_name(w, &name).is_some())
+    };
+    vec![
+        eye(EYE_STOCK, "stock", setup::stock_entity_name(w, ctx), &state.hidden_stocks),
+        eye(EYE_ZERO, "work zero", setup::wcs_entity_name(w, ctx), &state.hidden_offsets),
+        Item::sep(),
+        Item { danger: true, ..Item::action(DELETE_ZERO, "Delete work zero", "") }.on(setup::wcs_entity(w, ctx).is_some()),
+    ]
 }
 
 /// The commands of the setup `ctx`. A dark item says why on hover.
@@ -71,6 +115,12 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
     }
     out.push(Item::action(SHEETS, "Export setup sheets\u{2026}", "").off_because(state.browser_refusal_of(&CommandKind::SetupSheetDialog).map(str::to_owned)));
     out.push(Item::sep());
+    out.push(Item::action(MACHINE, "Machine\u{2026}", ""));
+    out.push(Item::action(POST_PROCESS, "Post process\u{2026}", ""));
+    out.push(submenu(state, PROGRAM_MENU, "Add to the program", &TreeMenuTarget::Operations));
+    out.push(submenu(state, HOLDING_MENU, "Workholding", &TreeMenuTarget::Fixtures(ctx.unwrap_or_default().to_owned())));
+    out.push(Item::submenu(FURNITURE_MENU, "Stock and work zero", "", furniture(state, ctx)));
+    out.push(Item::sep());
     let why = match ctx {
         Some(name) => state.only_setup_refusal(name),
         None => Some("a document always has one setup".to_owned()),
@@ -80,8 +130,30 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
 }
 
 /// Run the picked item: each one is the command that the pages had before.
-pub(in crate::egui_app) fn pick(state: &mut State, ctx: Option<&str>, id: &str) {
+pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Option<&str>, id: &str) {
+    let name = ctx.unwrap_or_default();
+    // These two menus work on the active setup, so this one becomes active first.
+    for (prefix, target) in [(PROGRAM_MENU, TreeMenuTarget::Operations), (HOLDING_MENU, TreeMenuTarget::Fixtures(name.to_owned()))] {
+        if let Some(id) = id.strip_prefix(prefix) {
+            super::super::browser_pane::focus(state, name);
+            return browser_menu::pick_of(egui, state, &target, id);
+        }
+    }
     match id {
+        MACHINE => state.open_machines_window(name),
+        POST_PROCESS => state.open_post_window(name),
+        EYE_STOCK => {
+            let stock = setup::stock_entity_name(&state.world, ctx);
+            State::toggle_visibility(&mut state.hidden_stocks, &stock);
+        }
+        EYE_ZERO => {
+            let zero = setup::wcs_entity_name(&state.world, ctx);
+            State::toggle_visibility(&mut state.hidden_offsets, &zero);
+        }
+        DELETE_ZERO => {
+            let zero = setup::wcs_entity_name(&state.world, ctx);
+            state.pending.push_back(CommandKind::DeleteByName(zero));
+        }
         ACTIVATE => state.pending.push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
         NEW => state.pending.push_back(CommandKind::AddSetup { carry: false }),
         NEW_HERE => {
