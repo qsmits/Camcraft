@@ -189,7 +189,7 @@ fn a_failure_on_old_inputs_is_not_recorded_for_edited_inputs() {
 }
 
 /// #4480 with #5503: the Issues card lists a failed operation as one failed
-/// row with the generator's reason and a way to generate it again.
+/// row with the generator's reason and a way to its page.
 #[test]
 fn the_issues_card_lists_a_failed_operation_with_its_reason() {
     use crate::egui_app::issues_card::rows::{self, Fix, Level};
@@ -198,7 +198,7 @@ fn the_issues_card_lists_a_failed_operation_with_its_reason() {
     let failed: Vec<_> = rows::collect(&h.state().state).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "one failed row: {failed:?}");
     assert_eq!(failed[0].cause, "Contour1 failed: Contour1: the test refuses it");
-    assert_eq!(failed[0].fix, Fix::Regenerate("Contour1".into()));
+    assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
 
 #[test]
@@ -303,8 +303,8 @@ fn an_advisory_only_operation_reads_review_in_band_pill_and_row() {
         let w = &h.state().state.world;
         let e = model::find_by_name(w, "Contour1").expect("op");
         let tp = model::toolpath_of(w, &e).expect("generated");
-        let warn = Warning::FluteShort { at: 0, flute_mm: 10.0, depth_mm: 12.0 };
-        assert!(!warn.blocks_post(), "FluteShort is advisory");
+        let warn = Warning::Scallop { at: 0, mm: 0.02, gate_mm: 0.01 };
+        assert!(!warn.blocks_post(), "a scallop is advisory");
         e.entity_view(w).set(Toolpath::new(tp.path.clone(), vec![warn]));
     }
     h.run_steps(2);
@@ -319,6 +319,28 @@ fn an_advisory_only_operation_reads_review_in_band_pill_and_row() {
     fold_both(&mut h);
     let props = chip_texts(&h, &Tab::Properties);
     assert!(props.iter().any(|t| t.contains("Review")), "pill: {props:?}");
+}
+
+/// Owner, 21 Dec (D33): a cut deeper than the flutes is a normal way to work.
+/// The note alone gives no word, no colour, no count and no Issues row.
+#[test]
+fn a_flute_note_alone_asks_for_nothing() {
+    use camcraft_app::schema::Toolpath;
+    use camcraft_app::verify::Warning;
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        e.entity_view(w).set(Toolpath::new(tp.path.clone(), vec![Warning::FluteShort { at: 0, flute_mm: 20.0, depth_mm: 34.0 }]));
+        assert!(!camcraft_app::operation::post_hold(w, &e).holds(), "and the post never held it");
+    }
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!((os.word, os.warnings, os.refusing), (Word::UpToDate, 0, 0), "{os:?}");
+    let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(!rows.iter().any(|r| r.op.as_deref() == Some("Contour1")), "{rows:?}");
 }
 
 #[test]

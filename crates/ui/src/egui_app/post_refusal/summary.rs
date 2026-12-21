@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use camcraft_app::{model, setup, verify::Warning};
 use flecs_ecs::prelude::World;
 
-pub(super) const FLUTE_FIX: &str = "Use a tool with a longer flute.";
+use crate::egui_app::issues_card::causes::{self, Named};
 
 #[derive(Clone, Debug)]
 pub(super) struct Summary {
     pub(super) cause: Option<String>,
+    /// The ways out of [`Self::cause`], the ones that the Issues row has.
+    pub(super) ways_out: Option<String>,
     pub(super) findings: Vec<String>,
 }
 
@@ -111,6 +113,7 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
 
     let mut rows = Vec::<Row<'_>>::new();
     let mut cause = None;
+    let mut ways_out = None;
     let mut has_moves = false;
     for line in warning_lines(warnings, count, &cache)? {
         let Some(finding) = cache.get(line).copied().flatten() else {
@@ -130,17 +133,19 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
                     | Warning::SweepHit { .. }
                     | Warning::ShankEnclosure { .. }
             )
-            && let Some(Warning::FluteShort {
-                at: first_short,
-                flute_mm,
-                depth_mm,
-            }) = finding.flute
+            && let Some(flute) = finding.flute
+            && let Warning::FluteShort { at: first_short, .. } = flute
             && at >= first_short
+            && let Some((_, entity)) = operations.iter().find(|(name, _)| name == finding.operation)
         {
-            cause = Some(format!(
-                "{}: the {flute_mm} mm flute is too short for a cut {depth_mm} mm below the stock top.",
-                finding.operation
-            ));
+            // The words of the Issues row: the contact is the cause, the
+            // flutes are a fact beside it.
+            let groups = causes::group(&[finding.warning, flute], &Named::of(world, entity), camcraft_app::units::of(world));
+            if let Some((group, sentence)) = causes::lead(&groups) {
+                cause = Some(format!("{}: {sentence}.", finding.operation));
+                let mut out = group.remedy.chars();
+                ways_out = out.next().map(|first| format!("{}{}.", first.to_uppercase(), out.as_str()));
+            }
         }
         if let Some(moves) = rows.iter_mut().find_map(|row| match row {
             Row::Moves {
@@ -163,6 +168,7 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
     }
     has_moves.then(|| Summary {
         cause,
+        ways_out,
         findings: rows.into_iter().map(Row::label).collect(),
     })
 }

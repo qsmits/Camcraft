@@ -12,14 +12,17 @@
 
 pub(crate) mod check_class;
 pub(crate) mod apply_reasons;
+pub(crate) mod causes;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
+mod counts;
 mod edit_words;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
+mod op_rows;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
@@ -120,7 +123,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     for row in &rows {
         let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
         let arrive = mark && state.issues_view.scroll;
-        let (clicked, rect) = draw_row(ui, state, row);
+        let (clicked, rect) = draw_row(ui, state, row, &mut asked);
         if arrive {
             ui.scroll_to_rect(rect, None);
             scrolled = true;
@@ -136,7 +139,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         // #6238: the tab is view state in egui's memory, so the card opens it.
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
         // #6442: the field request is view state too, so the card runs it.
-        Some(Fix::Correct(name)) => refusal_field::open(state, ui.ctx(), &name),
+        Some(Fix::Field(name, key)) => refusal_field::open(state, ui.ctx(), &name, key),
         Some(fix) => apply(state, fix),
         None => {}
     }
@@ -147,8 +150,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 /// Report button opens the Report door; its Delete button cannot delete a
 /// derived issue, so it says how the issue goes (a deviation, see
 /// `docs/decisions/5953-kit-issues-card.md`).
+/// The opened row lists the findings of the operation, one line for each
+/// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
+fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
@@ -159,8 +164,12 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
     let key = row.key();
     let open_id = ui.make_persistent_id(("issue-row-open", key.as_str()));
     let mut expanded = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let was_open = expanded;
     let subject = row.subject().unwrap_or_default().to_owned();
-    let fields = [("level", "Level", row.level.word()), ("subject", "Operation", subject.as_str())];
+    let subtitle = row.subtitle();
+    let word = row.say.state.map_or(row.level.word(), crate::operation_state::Word::text);
+    let icon = if row.say.stops || row.level == Level::Failed { "error" } else { "warning" };
+    let fields = [("level", "State", word), ("subject", "Operation", subject.as_str())];
     let mut asked = None;
     let mut clicked = false;
     let mut card = egui::Rect::NOTHING;
@@ -177,7 +186,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
                 card = solidcraft_ui_kit::report_card(
                     ui,
                     &key,
-                    solidcraft_ui_kit::ReportCardSummary { title: &row.cause, subtitle: row.level.word(), icon: "warning", ink },
+                    solidcraft_ui_kit::ReportCardSummary { title: row.title(), subtitle: &subtitle, icon, ink },
                     solidcraft_ui_kit::ReportCardDetails { fields: &fields, code: &row.cause },
                     &mut expanded,
                     "Copy the operation name",
@@ -192,6 +201,25 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
         });
     });
     ui.data_mut(|d| d.insert_temp(open_id, expanded));
+    if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
+        let top = ui.cursor().min;
+        for g in row.say.groups.iter() {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if kit_button(ui, true, false, "Show move").clicked() {
+                        *show = Some(Fix::ShowMove(op.to_owned(), g.first));
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(g.line()).truncate());
+                    });
+                });
+            });
+        }
+        // The list stands below the card's details: bring it into view once.
+        if !was_open {
+            ui.scroll_to_rect(egui::Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())), None);
+        }
+    }
     match asked {
         Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
         Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
@@ -209,7 +237,8 @@ fn hover(fix: &Fix) -> String {
         Fix::Regenerate(n) => format!("Generate {n} again"),
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
-        Fix::Correct(n) => format!("Open {n} at the field to correct"),
+        Fix::Field(n, _) => format!("Open {n} at the field to correct"),
+        Fix::ShowMove(n, _) => format!("Show the move of {n} in the view"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
@@ -232,9 +261,18 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
-        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Correct(name) => {
+        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
+        }
+        Fix::ShowMove(name, at) => {
+            let spot = camcraft_app::model::find_by_name(&state.world, &name)
+                .and_then(|e| camcraft_app::model::with_toolpath(&state.world, &e, |tp| camcraft_app::warned_moves::move_focus(&tp.path.moves, at)))
+                .flatten();
+            if let Some(p) = spot {
+                actions::frame_at(state, [p.x, p.y, p.z]);
+            }
+            apply(state, Fix::Open(name));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),

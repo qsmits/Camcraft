@@ -19,7 +19,7 @@ use egui::{RichText, Ui};
 
 use crate::egui_app::colorvision::text_inks;
 use crate::egui_app::issues_card::checks_cache::Key;
-use crate::egui_app::issues_card::rows::{Fix, IssueRow, Level};
+use crate::egui_app::issues_card::rows::{Fix, IssueRow, Level, Say};
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -193,7 +193,8 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         }
         _ => return None,
     };
-    Some(IssueRow { level, cause, fix: Fix::ChoosePost(setup), op: None })
+    let say = if level == Level::Failed { Say::stops() } else { Say::default() };
+    Some(IssueRow { level, cause, fix: Fix::ChoosePost(setup), op: None, say })
 }
 
 /// The line, on both tabs: the word and a count. The reasons are in the

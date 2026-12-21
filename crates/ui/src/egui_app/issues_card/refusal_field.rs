@@ -16,9 +16,11 @@ use camcraft_app::schema::Operation;
 use camcraft_app::world::{Entity, EntityViewGet, World};
 use egui::{Context, Id};
 
+use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
+
 use crate::actions;
 use crate::egui_app::layout::field_find;
-use crate::egui_app::op_tabs::SEC_GEO;
+use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, has_section};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
@@ -33,7 +35,29 @@ const FRESH_FRAMES: u64 = 10;
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
-    FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section))
+    let on = |key: &'static str, section: usize| has_section(kind, section).then_some((key, section));
+    match key {
+        // Each kind that mounts a tool has its Tool row in Feeds, and each
+        // kind has a Heights section.
+        TOOL_FIELD => kind.info().mounts_tool().then(|| on(TOOL_FIELD, SEC_FEEDS)).flatten(),
+        CLEARANCE_FIELD => on(CLEARANCE_FIELD, SEC_HEIGHTS),
+        STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
+    }
+}
+
+/// The kinds whose Heights section draws a "Stepdown" row.
+const STEPDOWN_KINDS: &[OpType] =
+    &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Circular, OpType::Bore, OpType::Pocket3D];
+
+/// The key of the field `key` when the page of `e` has it.
+pub(crate) fn field_of(w: &World, e: &Entity, key: &str) -> Option<&'static str> {
+    target(w, e, key).map(|(key, _)| key)
+}
+
+/// The tool of the operation `e`, by name.
+pub(crate) fn tool_of(w: &World, e: &Entity) -> String {
+    e.entity_view(w).try_get::<&Operation>(|o| o.tool.clone()).unwrap_or_default()
 }
 
 /// The row and section that the stored `key` names on the page of the
@@ -43,10 +67,17 @@ pub(crate) fn target(w: &World, e: &Entity, key: &str) -> Option<(&'static str, 
     e.entity_view(w).try_get::<&Operation>(|o| o.params.kind()).and_then(|kind| find(kind, key))
 }
 
-/// #6442: the row action of a failed operation: `Correct` when the stored
-/// refusal names a field that this operation's page has, else `Regenerate`.
-pub(crate) fn fix_of(w: &World, e: &Entity, name: String, key: Option<&str>) -> super::rows::Fix {
-    if key.is_some_and(|k| target(w, e, k).is_some()) { super::rows::Fix::Correct(name) } else { super::rows::Fix::Regenerate(name) }
+/// #6442: the row action of a failed operation: the field when the stored
+/// refusal names one that this operation's page has. "Regenerate" only when
+/// the operations ahead were not ready (`ahead`): any other failure stands
+/// while the inputs are the same, so the page opens instead.
+pub(crate) fn fix_of(w: &World, e: &Entity, name: String, key: Option<&str>, ahead: bool) -> super::rows::Fix {
+    use super::rows::Fix;
+    match key.and_then(|k| field_of(w, e, k)) {
+        Some(key) => Fix::Field(name, key),
+        None if ahead => Fix::Regenerate(name),
+        None => Fix::Open(name),
+    }
 }
 
 /// A click that waits for the page of `op`.
@@ -62,20 +93,19 @@ fn key() -> Id {
     Id::unique("camcraft.refusal_field")
 }
 
-/// Open the operation `name` at the field its stored failure names.
-pub(crate) fn open(state: &mut State, ctx: &Context, name: &str) {
+/// Open the operation `name` at its field `key`, and look at the spot of its
+/// stored failure, if it has one.
+pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str) {
     actions::target(state, UiTarget::Operation(name.to_owned()));
     state.pending.push_back(CommandKind::Select(Some(name.to_owned())));
     // A folded, closed or hidden Properties pane opens: the field is there.
     state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     ctx.data_mut(|d| d.remove::<Want>(key()));
     let Some(entity) = model::find_by_name(&state.world, name) else { return };
-    let Some(failure) = operation::failure_of(&state.world, &entity) else { return };
-    if let Some(at) = failure.at {
+    if let Some(at) = operation::failure_of(&state.world, &entity).and_then(|f| f.at) {
         actions::frame_at(state, at);
     }
-    let found = failure.field.as_deref().and_then(|k| target(&state.world, &entity, k));
-    if let Some((label, section)) = found {
+    if let Some((label, section)) = target(&state.world, &entity, key_name) {
         let want = Want { op: name.to_owned(), label, section, frame: ctx.cumulative_frame_nr() };
         ctx.data_mut(|d| d.insert_temp(key(), want));
     }
