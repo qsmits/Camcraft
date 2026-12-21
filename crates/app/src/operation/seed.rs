@@ -2,7 +2,8 @@
 //! MCP tool surface so the GUI and the agent share one seed): a facing
 //! pass in references (25 above the stock top, skimming the top), carried
 //! into the kind through the registry's retype law. Plus the one seed
-//! chain every "new operation for its tool" site applies (#6882).
+//! chain every "new operation for its tool" site applies (#6882), and a
+//! new Face's stepover and depth per pass from its tool (#7910).
 //!
 //! Provenance: our own defaults over this repo's operation registry.
 
@@ -25,7 +26,7 @@ pub use naming::{free_name, free_name_avoiding};
 pub fn seed_params(kind: usize) -> OpParams {
     let base = OpParams::Face {
         floor_stock: 0.0,
-        holes: Default::default(),
+        holes: crate::machining2d::FaceHoles::CutAir,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
@@ -36,7 +37,7 @@ pub fn seed_params(kind: usize) -> OpParams {
         plunge_feed: 300.0,
         climb: true,
         blend_turns: false, blend_radius: None,
-        picks: Default::default(),
+        picks: super::LadderPicks::auto_rows(),
     };
     retype_params(&base, kind)
 }
@@ -50,11 +51,33 @@ pub fn seed_params(kind: usize) -> OpParams {
 /// A retype is not a creation: it keeps its own rule
 /// (`commands::operation::ChangeOperationKind`).
 pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
+    seed_face_for_tool(params, tool);
     seed_helix_for_tool(params, tool.diameter);
     seed_slot_for_tool(params, tool.diameter);
     seed_finish3d_for_tool(params, tool.kind);
     seed_feed_for_tool(world, params, tool);
 }
+
+/// #7910 (F3, F5): a new Face steps over 75 % of the real cutter, and
+/// takes at most the tool's cutting length (its flutes or inserts) per pass:
+/// `seed_for_part` lays equal steps under it. A tool's stated cutting-data
+/// row, seeded after this, still wins.
+fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
+    let OpParams::Face { stepover, stepdown, .. } = params else { return };
+    if tool.diameter.is_finite() && tool.diameter > 0.0 {
+        *stepover = FACE_STEPOVER * tool.diameter;
+    }
+    if tool.flute_len.is_finite() && tool.flute_len > 0.0 {
+        *stepdown = Some(tool.flute_len);
+    }
+}
+
+/// A new Face's stepover as a share of the cutter diameter (#7910, F3).
+pub const FACE_STEPOVER: f64 = 0.75;
+
+/// How far over the stock that stands a new Face's entry stops its rapid
+/// and starts to feed (#7910 walk), in mm.
+pub const FACE_FEED_GAP: f64 = 2.0;
 
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the
 /// first condition compatible with its mounted wire tool, else the first

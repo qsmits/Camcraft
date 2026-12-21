@@ -104,7 +104,8 @@ fn a_catalog_tool_clamped_at_the_add_does_not_hold_the_post() {
     assert!(added["clamp"].is_string(), "{added}");
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face1" }));
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    // #7910: no model, so the Face cuts no material: current, but never "ok".
+    assert_eq!(generated["generated"][0]["status"], json!("needs_review"), "{generated}");
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["gate"]["ok"], json!(true), "the machine check passes: {ver}");
 }
@@ -133,7 +134,8 @@ fn verify_still_holds_the_post_and_names_the_fix() {
     c.ok("add_tool", json!({ "name": "EM-0400-2FL", "definition": end_mill(12000.0) }));
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face1" }));
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    // #7910: no model, so the Face cuts no material: current, but never "ok".
+    assert_eq!(generated["generated"][0]["status"], json!("needs_review"), "{generated}");
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["gate"]["ok"], json!(false), "the machine check holds the program: {ver}");
     let text = ver.to_string();

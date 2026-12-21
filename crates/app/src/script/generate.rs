@@ -30,7 +30,7 @@ pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, Strin
         match GenerateOperation::new(&env.world, &name) {
             Ok(cmd) => {
                 env.history.execute(&env.world, cmd);
-                done.push(op_view(env, &name, &entity, false));
+                done.push(super::op_view::air_reviewed_row(op_view(env, &name, &entity, false)));
                 names.push(name);
             }
             Err(e) => {

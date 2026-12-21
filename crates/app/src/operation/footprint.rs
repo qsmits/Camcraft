@@ -28,7 +28,7 @@ use super::*;
 pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
     let RegionTurn { region, turn, ctx, local } = region_turn_of(world, op)?;
     match &op.params {
-        OpParams::Face { .. } => {
+        OpParams::Face { stepover, picks, .. } => {
             let r = model::find_by_name(world, &op.tool)
                 .and_then(|e| model::tool_of(world, &e))
                 .map(|t| t.diameter * 0.5)
@@ -41,9 +41,11 @@ pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
             match local {
                 Some((local, zl)) => {
                     let f = op.params.tilt()?.frame()?;
+                    let turn = super::boundary_turn::rows_turn(&local, picks.face_rows, turn, 2.0 * r, *stepover);
                     f.world_region(&face_band(&local, turn, r).ok()?, zl).ok()
                 }
-                None => face_band(&region, turn, r).ok(),
+                // #7910: the rows' own direction, as generation lays them.
+                None => face_band(&region, super::boundary_turn::rows_turn(&region, picks.face_rows, turn, 2.0 * r, *stepover), r).ok(),
             }
         }
         OpParams::Contour { stock_to_leave, climb, .. } => {
