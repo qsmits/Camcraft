@@ -122,6 +122,8 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
+mod proposed_stock_version;
+pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;

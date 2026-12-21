@@ -14,6 +14,30 @@ use crate::schema::Location;
 use crate::stock::{self, StockShape};
 use crate::{model, setup_align};
 
+/// The room that a setup's box stock leaves on each side of its parts: -X, +X,
+/// -Y, +Y, -Z, +Z, as [`FitKind::Sides`] takes it (a nanometre grid, so a
+/// typed 2 reads back 2). `None` when the stock is no upright box, a side
+/// cuts into the parts, or there is no part.
+#[must_use]
+pub fn sides(world: &World, declared: Option<&str>) -> Option<[f64; 6]> {
+    let e = crate::setup::stock_entity(world, declared)?;
+    let StockShape::Box { .. } = model::stock_def_of(world, &e)? else { return None };
+    if !is_upright(model::transform_of(world, &e)?.rot) {
+        return None;
+    }
+    let (b, p) = (model::stock_world_aabb_for(world, declared)?, part_bounds(world, declared)?);
+    let room = [
+        p.min.x - b.min.x,
+        b.max.x - p.max.x,
+        p.min.y - b.min.y,
+        b.max.y - p.max.y,
+        p.min.z - b.min.z,
+        b.max.z - p.max.z,
+    ]
+    .map(|v| (v * 1e6).round() / 1e6 + 0.0);
+    room.iter().all(|v| v.is_finite() && *v >= 0.0).then_some(room)
+}
+
 /// Which fit, with its allowance in mm.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FitKind {

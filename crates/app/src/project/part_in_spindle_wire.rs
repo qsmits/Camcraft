@@ -92,7 +92,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    super::max_chip_load_version::written(manual, holds_chip_load)
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // A stock that is only proposed steps above every other step (v104).
+    super::proposed_stock_version::written(chip, entities.iter().any(|entity| entity.stock_proposed))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

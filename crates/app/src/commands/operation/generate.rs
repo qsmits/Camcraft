@@ -96,6 +96,10 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     if let Some(why) = operation::tool_gate::tool_problem(world, name, &prev_operation) {
         return Err(CommandError::Machining(why));
     }
+    // A stock that nobody confirmed starts no cut (`stock_proposal`).
+    if let Some(why) = crate::stock_proposal::problem(world, prev_operation.setup.as_deref()) {
+        return Err(CommandError::Machining(format!("{name}: {why}")));
+    }
     let prev_cache = model::toolpath_of(world, &entity);
     let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
     let stamp = operation::op_stamp(world, &prev_operation, name);

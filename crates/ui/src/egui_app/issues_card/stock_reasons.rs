@@ -15,9 +15,9 @@
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::setup_stock::{self, StockSource};
-use camcraft_app::{setup, setup_mount};
+use camcraft_app::{setup, setup_mount, stock_proposal};
 
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{SetupPage, State, UiTarget};
 
 /// A setup whose carry the stock simulation refuses.
@@ -116,7 +116,7 @@ pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
 /// while its own Settings page is open.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
-    let mut out = Vec::new();
+    let mut out = proposals(state);
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());
@@ -133,4 +133,24 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         }
     }
     out
+}
+
+/// A stock that the window proposed and nobody confirmed: its operations do
+/// not generate (`stock_proposal`), so the row stops the post. The button
+/// opens the stock, where the user looks at the size and takes or sets it.
+fn proposals(state: &State) -> Vec<IssueRow> {
+    let w = &state.world;
+    let names = setup::names(w);
+    let contexts = if names.is_empty() { vec![String::new()] } else { names };
+    contexts
+        .into_iter()
+        .filter(|n| stock_proposal::of_setup(w, Some(n.as_str()).filter(|n| !n.is_empty())))
+        .map(|n| {
+            let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
+            let title = format!("{whose}the stock is proposed around the model, and not confirmed.");
+            let say = Say { title: Some(title.clone()), facts: "check its size, then use it or set it".to_owned(), stops: true, ..Say::default() };
+            let cause = format!("{title} No operation of the setup generates until you use the stock or set it.");
+            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n), op: None, say }
+        })
+        .collect()
 }

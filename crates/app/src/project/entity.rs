@@ -718,6 +718,11 @@ pub struct EntityDto {
     /// the tools' cutting-data rows for its setup. Absent states none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_material: Option<super::StockMaterialWord>,
+    /// The stock is a proposal of the window that nobody confirmed
+    /// (`stock_proposal`). Such a file steps to
+    /// `PROPOSED_STOCK_PROJECT_VERSION`; absent is a stated stock.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock_proposed: bool,
     /// Tool definition; present exactly when `kind == Some(Tool)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolDto>,

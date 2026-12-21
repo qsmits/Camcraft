@@ -260,8 +260,8 @@ Y-** buttons, because milling cuts along machine Z and generation refuses a
 work offset tilted off Z. A hint points to **Part alignment** on the Setup
 page, which turns the part instead. **X origin**, **Y origin**, **Z
 origin**, **Turn about Z (yaw)**, **Turn Z+**, **Turn Z-** and **Level** stay
-live. **Set origin** in the page footer, beside **Close**, applies the typed
-origin. On a lathe the tilt fields and all six turn
+live. A typed value applies when you leave its field, as one undo step. On a
+lathe the tilt fields and all six turn
 buttons stay live. If an existing milling work offset is already tilted,
 the page warns that generation will refuse it: click **Level**, then turn
 the part with Part alignment.

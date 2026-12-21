@@ -6,9 +6,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102 and #6137's v103 read natively.
-    file.version = super::max_chip_load_version::read_natively(super::manual_load_version::read_natively(
-        super::op_spindle_version::read_natively(super::tip_form_read_version(file.version)),
+    // and #7127's v102, #6137's v103 and the proposed stock's v104 read natively.
+    file.version = super::proposed_stock_version::read_natively(super::max_chip_load_version::read_natively(
+        super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::tip_form_read_version(file.version))),
     ));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
@@ -871,6 +871,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 });
                 // #2015: the word was judged at parse (StockMaterialWord).
                 crate::stock_material::land_entity(world, &entity, dto.stock_material.map(|w| w.0));
+                crate::stock_proposal::land_entity(world, &entity, dto.stock_proposed);
                 // #1094: the mark lands only on a from-model stock, naming
                 // its source; anywhere else it means nothing and is dropped.
                 // The print is the mark's check (third review): no print,

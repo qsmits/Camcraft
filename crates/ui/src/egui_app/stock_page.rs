@@ -1,52 +1,79 @@
 //! The Stock page (the active setup's stock), split out of `pages.rs` and
-//! laid out like the WCS page (#1440, after #739): named groups (Shape,
-//! Size, Position, Fit to models) over the shared `layout` form helpers,
-//! label-left rows in one grid column, and the three actions as equal
-//! buttons under a divider. The per-side margins are shown only when
-//! "Per side" is ticked, and the source rows only for stock from a model.
-//! #2015: a Material group states the stock's workpiece material.
-//! Every change is a command: `SetStockPose` (Apply), `SetStockMaterial`, `StockFit` /
-//! `StockFitSides` (Fit to Models) and `DeleteByName` - the page only
-//! drafts and queues. #5271: Fit to Models first queues the drafted
-//! `SetStockPose` (the one Apply builds), so a fit along a drafted-but-
-//! unapplied axis runs along that axis; undo walks both commands back.
-//! #5284 review: the page validates the WHOLE draft through the queued
-//! commands' own construction before it queues anything, so a refused
-//! draft queues nothing - the queue runs each command alone, with no
-//! stop after a refusal and no rollback.
+//! laid out like the WCS page (#1440, after #739): the size first (shape,
+//! size, material), the rest in named groups under it. Flow slice 6: the
+//! size is the room around the model ("Around the model": Add sides, Add
+//! top, Add bottom, with the resulting block under them) or a typed block
+//! ("Fixed size"). There is no Apply button: a committed field is one
+//! undoable `SetStockPose` (`setup_commit`). A stock that the window proposed
+//! says so until the user takes it or sets it (`stock_proposal`).
+//! #2015: a row states the stock's workpiece material.
 //!
 //! Provenance: behaviour specced from published CAM stock-setup practice;
 //! the layout is our own over the `layout` form helpers; no vendor material.
 
-use egui::{RichText, Ui, Vec2};
+use egui::{RichText, Ui};
 
-use camcraft_app::commands::SetStock;
-use camcraft_app::geometry::Point3;
-use camcraft_app::model;
-use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_fit::{self, FitKind as StockFitKind};
+use camcraft_app::units::{self, Unit};
+use camcraft_app::{model, setup, stock_fit, stock_proposal};
 
-use crate::state::{CommandKind, ErrorScope, State};
+use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
-use super::fields::{combo_owned, num};
-use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, prop_grid};
+use super::fields::{combo, combo_owned, num};
+use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
 
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
+/// The two ways to size a box or a cylinder, in the order of the choice.
+pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
+/// What the page says while nobody confirmed the proposed stock, and the
+/// button that takes it as it is.
+pub(super) const PROPOSED: &str = "Proposed around the model. Operations generate when you use it or set it.";
+pub(super) const USE_STOCK: &str = "Use this stock";
+/// The sides of a box fitted by a room on each side, in `fit_sides` order.
+const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
 
 pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
+    stock_body(ui, state);
+    stock_more(ui, state);
+}
+
+/// The stock in one screen: the shape, the size and the material.
+pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     let u = state.units();
-    group(ui, "Shape", None, |ui| shape_section(ui, state));
-    group(ui, "Material", None, |ui| super::stock_material_row::stock_material_row(ui, state));
-    group(ui, "Size", None, |ui| size_fields(ui, state, u));
-    group(ui, "Position and rotation", None, |ui| position_fields(ui, state, u));
-    if state.stock_ui.shape != 2 {
-        group(ui, "Fit to models", None, |ui| fit_fields(ui, state, u));
+    let active = setup::active(&state.world);
+    if stock_proposal::of_setup(&state.world, active.as_deref()) {
+        ui.add(egui::Label::new(PROPOSED).wrap());
+        // The one thing the page asks for: its primary button.
+        if super::layout::kit_primary(ui, true, USE_STOCK).clicked() {
+            state.stock_ui.edit = Some(StockEdit::Confirm);
+        }
     }
-    actions(ui, state);
-    // #1863 / #2679: profiles placed on this stock's top, under the stock's
-    // own actions (those act on the stock, not on its profiles).
+    shape_row(ui, state);
+    size_rows(ui, state, u);
+    if let Some(line) = size_line(state, u) {
+        ui.label(line);
+    }
+    // #197: the models' size, beside the numbers it informs.
+    match super::stock_info::part_size_lines(&state.world, u) {
+        Some([size, extents]) => {
+            ui.label(RichText::new(size).weak()).on_hover_text(extents);
+        }
+        None => {
+            ui.label(RichText::new("No models yet - load one to see its size.").weak());
+        }
+    }
+    super::stock_material_row::stock_material_row(ui, state);
+}
+
+/// What a job needs now and then: the place and the turn, the room on each
+/// side, the units, the profiles and the operations made from the stock.
+pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
+    let u = state.units();
+    group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
+    // The document's unit (display and posted program, #902) - the
+    // numbers above re-render from the world next pass.
+    super::post_options::units_row(ui, state, "Units");
+    delete_row(ui, state);
+    // #1863 / #2679: profiles placed on this stock's top.
     let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
     if profiles.inner.is_none() && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
@@ -58,19 +85,27 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     group(ui, super::stock_quick_op::hole_pattern::GROUP, None, |ui| super::stock_quick_op::hole_pattern::group_body(ui, state));
 }
 
-/// Units, the shape choice and the models' size it is sized against.
-fn shape_section(ui: &mut Ui, state: &mut State) {
-    // The document's unit (display and posted program, #902) - the
-    // numbers below re-render from the world next pass.
-    super::post_options::units_row(ui, state, "Units");
-    let u = state.units();
+/// The edit that a changed size field makes: a fixed size and a model's own
+/// shape are the draft as it stands, else the room around the model.
+fn edit_of(state: &State) -> StockEdit {
+    if state.stock_ui.fixed || state.stock_ui.shape == 2 || !has_part(state) { StockEdit::Pose } else { StockEdit::Fit }
+}
+
+fn has_part(state: &State) -> bool {
+    stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).is_some()
+}
+
+fn shape_row(ui: &mut Ui, state: &mut State) {
     let before = state.stock_ui.shape;
     choice_line(ui, true, |ui| {
         let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
         kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline);
     });
-    if state.stock_ui.shape != before && state.error_for(ErrorScope::Setup).is_some() {
-        // A refusal describes the previous draft, including its status echo.
+    if state.stock_ui.shape == before {
+        return;
+    }
+    if state.error_for(ErrorScope::Setup).is_some() {
+        // A refusal describes the previous shape, including its status echo.
         if let Some((_, msg)) = state.feedback.take()
             && state.status == msg
         {
@@ -80,41 +115,71 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
         state.feedback_at = None;
         state.feedback_ghost = None;
     }
-    // #197: the models' size, right above the numbers it informs.
-    match super::stock_info::part_size_lines(&state.world, u) {
-        Some([size, extents]) => {
-            ui.label(size).on_hover_text("The models' bounding box - what Fit to Models wraps, plus the fit margin");
-            ui.label(RichText::new(extents).weak());
-        }
-        None => {
-            ui.label(RichText::new("No models yet - load one to see its size.").weak());
-        }
+    if state.stock_ui.shape != 2 {
+        state.stock_ui.edit = Some(edit_of(state));
+    } else if let Some(source) = sources(state).pop() {
+        state.stock_ui.source = source;
+        state.stock_ui.edit = Some(StockEdit::Pose);
     }
 }
 
-/// The size fields of the chosen shape, or the source picker.
-fn size_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
-    match state.stock_ui.shape {
-        1 => prop_grid(ui, "stock_size_grid", |ui| {
-            grid_row(ui, "Diameter", |ui| num(ui, u, &mut state.stock_ui.diameter));
-            grid_row(ui, "Height", |ui| num(ui, u, &mut state.stock_ui.height));
-        }),
-        2 => source_fields(ui, state),
-        _ => prop_grid(ui, "stock_size_grid", |ui| {
-            grid_row(ui, "Length (X)", |ui| num(ui, u, &mut state.stock_ui.dx));
-            grid_row(ui, "Width (Y)", |ui| num(ui, u, &mut state.stock_ui.dy));
-            grid_row(ui, "Height (Z)", |ui| num(ui, u, &mut state.stock_ui.dz));
-        }),
+/// The size of the chosen shape, or the source picker.
+fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
+    if state.stock_ui.shape == 2 {
+        return source_rows(ui, state);
+    }
+    let around = has_part(state);
+    let mut mode = usize::from(state.stock_ui.fixed || !around);
+    prop_grid(ui, "stock_size_grid", |ui| {
+        if around {
+            grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
+        }
+        let s = &mut state.stock_ui;
+        let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
+            (1, 1) => vec![("Diameter", &mut s.diameter), ("Height", &mut s.height)],
+            (1, _) => vec![("Length (X)", &mut s.dx), ("Width (Y)", &mut s.dy), ("Height (Z)", &mut s.dz)],
+            (_, 1) => vec![("Add all round", &mut s.fit_margin)],
+            _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
+            _ => {
+                let [x0, _, _, _, bottom, top] = &mut s.fit_sides;
+                vec![("Add sides", x0), ("Add top", top), ("Add bottom", bottom)]
+            }
+        };
+        let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
+        for (label, v) in &mut fields {
+            grid_row(ui, *label, |ui| num(ui, u, v));
+        }
+        let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
+        drop(fields);
+        if edited {
+            if mode == 0 && s.shape == 0 && !s.fit_per_side {
+                let side = s.fit_sides[0];
+                s.fit_sides[..4].fill(side);
+            }
+            s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
+        }
+    });
+    if around && (mode == 1) != state.stock_ui.fixed {
+        state.stock_ui.fixed = mode == 1;
+        // "Around the model" is the block around the model from here on; the
+        // step to "Fixed size" keeps the block and opens its numbers.
+        if mode == 0 {
+            state.stock_ui.edit = Some(StockEdit::Fit);
+        }
+    }
+    if mode == 0 && state.stock_ui.shape == 0 {
+        ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
+            .on_hover_text("A room of its own on each side of the box"); // #198
     }
 }
 
-/// Stock from a model: parts only, as the op Source picker.
-fn source_fields(ui: &mut Ui, state: &mut State) {
-    let models: Vec<String> = model::model_entities(&state.world)
-        .into_iter()
-        .filter(|(_, e)| !model::is_fixture(&state.world, e))
-        .map(|(n, _)| n)
-        .collect();
+/// The parts that can be the stock, as the op Source picker: no fixture.
+fn sources(state: &State) -> Vec<String> {
+    model::model_entities(&state.world).into_iter().filter(|(_, e)| !model::is_fixture(&state.world, e)).map(|(n, _)| n).collect()
+}
+
+fn source_rows(ui: &mut Ui, state: &mut State) {
+    let models = sources(state);
     if models.is_empty() {
         ui.label("No models to take stock from.");
         // The raw-stock row (and its hint) shows with no models too.
@@ -124,151 +189,65 @@ fn source_fields(ui: &mut Ui, state: &mut State) {
     prop_grid(ui, "stock_source_grid", |ui| {
         grid_row(ui, "Source", |ui| {
             let mut idx = models.iter().position(|m| *m == state.stock_ui.source).unwrap_or(models.len() - 1);
+            let before = idx;
             combo_owned(ui, "stk_src", &mut idx, &models);
-            // #3261: the draft holds the part the picker shows, also when the
-            // user accepts the default (one model: the index never changes).
+            // #3261: the draft holds the part the picker shows. Only a pick
+            // is an edit: a page that opens changes no stock.
             if let Some(shown) = models.get(idx).or(models.last())
                 && state.stock_ui.source != *shown
             {
                 state.stock_ui.source = shown.clone();
+                if idx != before {
+                    state.stock_ui.edit = Some(StockEdit::Pose);
+                }
             }
         });
     });
     super::raw_stock_row::raw_stock_row(ui, state);
 }
 
-fn position_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
-    prop_grid(ui, "stock_position_grid", |ui| {
-        let s = &mut state.stock_ui;
-        for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
-            grid_row(ui, label, |ui| num(ui, u, v));
-        }
-    });
-    super::stock_axis_rows::axis_rows(ui, &mut state.stock_ui);
+/// The result line: "= 89.000 x 200.000 x 24.000 mm", read off the document.
+fn size_line(state: &State, u: Unit) -> Option<String> {
+    let active = setup::active(&state.world);
+    let e = setup::stock_entity(&state.world, active.as_deref())?;
+    let len = |v: f64| units::len(v, u, 3);
+    Some(match model::stock_def_of(&state.world, &e)? {
+        StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
+        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
+        StockShape::FromModel { source } => format!("= the shape of {source}"),
+    })
 }
 
-/// The fit allowance: one margin, or (a box only) one per side.
-fn fit_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
-    // #198: a box can be fitted by a separate allowance on each side.
-    if state.stock_ui.shape == 0 {
-        ui.checkbox(&mut state.stock_ui.fit_per_side, "Per side")
-            .on_hover_text("Fit to Models pads each face of the box by its own allowance");
-    }
-    let per_side = per_side(state);
-    prop_grid(ui, "stock_fit_grid", |ui| {
-        if per_side {
-            for (i, name) in ["-X", "+X", "-Y", "+Y", "Bottom", "Top"].iter().enumerate() {
-                grid_row(ui, format!("Fit margin {name}"), |ui| num(ui, u, &mut state.stock_ui.fit_sides[i]));
+fn position_fields(ui: &mut Ui, state: &mut State, u: Unit) {
+    // Around the model the place follows from the parts; the turn does not.
+    let edit = edit_of(state);
+    if edit == StockEdit::Pose {
+        prop_grid(ui, "stock_position_grid", |ui| {
+            let s = &mut state.stock_ui;
+            let was = [s.x, s.y, s.z].map(f64::to_bits);
+            for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
+                grid_row(ui, label, |ui| num(ui, u, v));
             }
-        } else {
-            grid_row(ui, "Fit margin", |ui| num(ui, u, &mut state.stock_ui.fit_margin));
-        }
-    });
-}
-
-fn per_side(state: &State) -> bool {
-    state.stock_ui.shape == 0 && state.stock_ui.fit_per_side
-}
-
-/// Apply / Fit to Models / Delete as equal buttons filling the pane.
-fn actions(ui: &mut Ui, state: &mut State) {
-    // The stock pane edits the ACTIVE setup's stock entity (M3.2 A):
-    // with no setups in the document this resolves to the old global
-    // "Stock", so the legacy behavior is the degenerate case, not a
-    // branch. sync_setup_ui already mirrored this entity's numbers.
-    let active = camcraft_app::setup::active(&state.world);
-    let stock_name = camcraft_app::setup::stock_entity_name(&state.world, active.as_deref());
-    let has_stock =
-        model::find_by_name(&state.world, &stock_name).is_some_and(|e| model::is_stock(&state.world, &e));
-    if let Some(s) = active.as_deref() {
-        ui.label(RichText::new(format!("Stock of setup {s}.")).small().weak());
+            if [s.x, s.y, s.z].map(f64::to_bits) != was {
+                s.edit = Some(StockEdit::Pose);
+            }
+        });
     }
-    let labels: &[&str] = match (state.stock_ui.shape == 2, has_stock) {
-        (true, true) => &["Apply", "Delete"],
-        (true, false) => &["Apply"],
-        (false, true) => &["Apply", "Fit to Models", "Delete"],
-        (false, false) => &["Apply", "Fit to Models"],
-    };
-    let avail = ui.available_width();
-    let gaps = ui.spacing().item_spacing.x * labels.len().saturating_sub(1) as f32;
-    let size = Vec2::new(((avail - gaps) / labels.len() as f32).max(24.0), BUTTON_H);
-    match super::wcs_page::even_row(ui, labels, size).and_then(|i| labels.get(i)).copied() {
-        Some("Apply") => apply(state),
-        Some("Fit to Models") => fit(state),
-        Some("Delete") => state.pending.push_back(CommandKind::DeleteByName(stock_name)),
-        _ => {}
+    let was = (state.stock_ui.axis, state.stock_ui.angles_deg.map(f64::to_bits));
+    super::stock_axis_rows::axis_rows(ui, &mut state.stock_ui);
+    // Custom opens its angles; the turn changes with the first one.
+    let now = (state.stock_ui.axis, state.stock_ui.angles_deg.map(f64::to_bits));
+    if now != was {
+        state.stock_ui.edit = Some(edit);
     }
 }
 
-fn apply(state: &mut State) {
-    if let Some((shape, pos, rot)) = drafted(state) {
-        state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
+fn delete_row(ui: &mut Ui, state: &mut State) {
+    // The page edits the ACTIVE setup's stock entity (M3.2 A): with no
+    // setups in the document this resolves to the old global "Stock".
+    let active = setup::active(&state.world);
+    if setup::stock_entity(&state.world, active.as_deref()).is_some() && super::layout::button(ui, "Delete stock").clicked() {
+        let name = setup::stock_entity_name(&state.world, active.as_deref());
+        state.pending.push_back(CommandKind::DeleteByName(name));
     }
-}
-
-/// The draft as the one `SetStockPose` Apply and Fit send (#2576): the
-/// shape, its place and the whole turn from the axis choice. `None` -
-/// with a refusal shown - when the draft cannot land: a Custom angle
-/// that is not a number, or the `SetStock` construction refusing the
-/// shape, its place or the turn. The check IS the queued command's own
-/// construction, so the page cannot drift from what the dispatch will
-/// refuse, and a refused draft queues nothing.
-fn drafted(state: &mut State) -> Option<(StockShape, [f64; 3], [f64; 4])> {
-    let Some(rot) = state.stock_ui.draft_rot() else {
-        state.refuse(ErrorScope::Setup, String::from("stock not set: a turn angle is not a number"));
-        return None;
-    };
-    let (shape, pos) = {
-        let s = &state.stock_ui;
-        (s.draft_shape(), [s.x, s.y, s.z])
-    };
-    let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
-    if let Err(err) = SetStock::new(&state.world, shape.clone(), location) {
-        state.refuse(ErrorScope::Setup, format!("stock not set: {err}"));
-        return None;
-    }
-    Some((shape, pos, rot))
-}
-
-fn fit(state: &mut State) {
-    // #5271: the fit runs against the world's applied stock, so a drafted-
-    // but-unapplied axis (or shape, place or turn) must land first. Queue
-    // the same pose Apply sends, then the fit; the round-trip re-mirrors
-    // the applied pose, so the draft survives, and undo walks both back.
-    // #5284 review: the whole draft is validated BEFORE anything queues -
-    // the pose through its own `SetStock` construction (in `drafted`),
-    // the fit through `fit_command_turned` against the DRAFTED turn, the
-    // turn the pose lands before the fit runs. A refused draft queues
-    // nothing: no fit on an old pose, no stock change left behind.
-    let Some((shape, pos, rot)) = drafted(state) else { return };
-    let (radio, margin, sides, per) = {
-        let s = &state.stock_ui;
-        (s.shape, s.fit_margin, s.fit_sides, per_side(state))
-    };
-    // From-model stock cannot be fitted (the dispatch refuses it by
-    // name; the fit group hides for it, the guard keeps the page's
-    // check equal to the dispatch's).
-    let kind = if radio == 2 {
-        state.refuse(
-            ErrorScope::Setup,
-            String::from("from-model stock follows its source: choose Box or Cylinder to fit"),
-        );
-        return;
-    } else if per {
-        StockFitKind::Sides(sides)
-    } else if radio == 1 {
-        StockFitKind::Cylinder(margin)
-    } else {
-        StockFitKind::Box(margin)
-    };
-    if let Err(why) = stock_fit::fit_command_turned(&state.world, kind, rot) {
-        state.refuse(ErrorScope::Setup, why);
-        return;
-    }
-    state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
-    state.pending.push_back(if per {
-        CommandKind::StockFitSides { sides }
-    } else {
-        CommandKind::StockFit { margin, shape: radio }
-    });
 }
