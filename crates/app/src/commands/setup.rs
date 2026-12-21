@@ -71,6 +71,8 @@ pub(super) struct StockSnap {
     pub(super) hole: Option<String>,
     /// #2015: the stock's workpiece material, cloned and restored with it.
     pub(super) material: Option<crate::tools::WorkMaterial>,
+    /// A proposal stays one in the copy (`stock_proposal`).
+    pub(super) proposed: bool,
 }
 
 /// Create a setup, optionally transferring a datum: cloning the named
@@ -243,6 +245,7 @@ impl CreateSetup {
                     coarse_cause: crate::model_fidelity::cause_of(world, &entity),
                     hole: crate::mesh_open::hole_of(world, &entity),
                     material: crate::stock_material::of_entity(world, &entity),
+                    proposed: crate::stock_proposal::is_proposed(world, &entity),
                 });
             }
             if let Some((loc, flip)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
@@ -314,6 +317,7 @@ impl Command for CreateSetup {
                 shape: s.shape.clone(),
             });
             crate::stock_material::land_entity(world, &e, s.material);
+            crate::stock_proposal::land_entity(world, &e, s.proposed);
         }
         if let Some((wname, loc, flip)) = &self.wcs {
             let e = match model::find_by_name(world, wname) {

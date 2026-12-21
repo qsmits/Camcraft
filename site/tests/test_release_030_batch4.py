@@ -51,7 +51,7 @@ class Release030Batch4(unittest.TestCase):
         self.check("reference/troubleshooting.md", ("worst-gap vertex",))
         self.check("reference/units-and-coordinates.md", ("without regard to case",))
         self.check("reference/refusals.md", ("share one row",))
-        self.check("getting-started/workflows.md", ("Fit to Models first applies",))
+        self.check("getting-started/workflows.md", ("the block follows the part",))
         self.check("getting-started/first-run.md", ("### About", "**Contributors**", "still opens the project"))
 
 

@@ -15,9 +15,10 @@
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::setup_stock::{self, StockSource};
-use camcraft_app::{setup, setup_mount};
+use camcraft_app::machine::Kind;
+use camcraft_app::{part_in_spindle, setup, setup_mount, stock_fit, stock_proposal};
 
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{SetupPage, State, UiTarget};
 
 /// A setup whose carry the stock simulation refuses.
@@ -55,10 +56,16 @@ impl Key {
     }
 }
 
+/// The document, its revision, and the setups whose stock misses the parts.
+type Outside = (u64, u64, Arc<Vec<String>>);
+
 /// The one slot: the key, the refusals built from it, and how often they were built.
 #[derive(Default)]
 pub(crate) struct StockReasons {
     slot: Mutex<Option<(Key, Arc<Vec<Refusal>>)>>,
+    /// The setups whose stated stock does not hold their parts, for the
+    /// document revision that they were read at.
+    outside: Mutex<Option<Outside>>,
     #[cfg_attr(not(test), allow(dead_code))]
     builds: Mutex<usize>,
 }
@@ -105,6 +112,54 @@ pub(crate) fn refusals(state: &State) -> Arc<Vec<Refusal>> {
     }
 }
 
+/// The setups with a stock that somebody stated and that does not hold their
+/// parts. Read once for each change of the document: it measures the parts.
+pub(crate) fn outside(state: &State) -> Arc<Vec<String>> {
+    let (id, docs) = (state.history.identity(), state.doc_version);
+    let read = || {
+        let w = &state.world;
+        contexts(w)
+            .into_iter()
+            .filter(|n| {
+                let ctx = Some(n.as_str()).filter(|n| !n.is_empty());
+                part_in_spindle::work_kind(w, ctx) == Kind::Mill && !stock_proposal::of_setup(w, ctx) && stock_fit::holds_parts(w, ctx) == Some(false)
+            })
+            .collect::<Vec<_>>()
+    };
+    match state.checks_cache.stock.outside.lock() {
+        Ok(mut slot) => match slot.as_ref() {
+            Some((i, d, names)) if (*i, *d) == (id, docs) => Arc::clone(names),
+            _ => {
+                let names = Arc::new(read());
+                *slot = Some((id, docs, Arc::clone(&names)));
+                names
+            }
+        },
+        Err(_) => Arc::new(read()),
+    }
+}
+
+/// The setups of the document; `""` is the one of a project that names none.
+fn contexts(w: &camcraft_app::world::World) -> Vec<String> {
+    let names = setup::names(w);
+    if names.is_empty() { vec![String::new()] } else { names }
+}
+
+/// A stock that somebody stated does not follow the parts (flow slice 6): one
+/// review row says that they are not inside it any more. A part that is larger
+/// than its stock can be what the user wants, so the post is not held.
+fn misfits(state: &State) -> Vec<IssueRow> {
+    outside(state)
+        .iter()
+        .map(|n| {
+            let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
+            let title = format!("{whose}the model is not inside its stock.");
+            let say = Say { title: Some(title.clone()), facts: "fit the stock around the model, or move the model back".to_owned(), ..Say::default() };
+            IssueRow { level: Level::Review, cause: title, fix: Fix::CheckStock(n.clone()), op: None, say }
+        })
+        .collect()
+}
+
 /// The reasons of the setups that take the carried stock: the stock
 /// simulation says the same reason, and does not say it again.
 pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
@@ -116,7 +171,8 @@ pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
 /// while its own Settings page is open.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
-    let mut out = Vec::new();
+    let mut out = proposals(state);
+    out.extend(misfits(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());
@@ -133,4 +189,22 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         }
     }
     out
+}
+
+/// A stock that the window proposed and nobody confirmed: its operations do
+/// not generate (`stock_proposal`), so the row stops the post. The button
+/// opens the stock, where the user looks at the size and takes or sets it.
+fn proposals(state: &State) -> Vec<IssueRow> {
+    let w = &state.world;
+    contexts(w)
+        .into_iter()
+        .filter(|n| stock_proposal::of_setup(w, Some(n.as_str()).filter(|n| !n.is_empty())))
+        .map(|n| {
+            let whose = if n.is_empty() { String::new() } else { format!("{n}: ") };
+            let title = format!("{whose}the stock is proposed around the model, and not confirmed.");
+            let say = Say { title: Some(title.clone()), facts: "check its size, then use it or set it".to_owned(), stops: true, ..Say::default() };
+            let cause = format!("{title} No operation of the setup generates until you use the stock or set it.");
+            IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(n), op: None, say }
+        })
+        .collect()
 }

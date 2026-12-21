@@ -88,6 +88,7 @@ pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
             properties_body(ui, state, pal);
+            super::setup_commit::settle(ui, state, room);
             super::layout::field_ring::finish(ui);
         })
         .response;
@@ -119,9 +120,8 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         super::tool_settings::page(ui, state, n);
         return;
     }
-    let is_wcs = matches!(t, UiTarget::Wcs);
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
-    // The Close row (the WCS page's footer) stays fixed under the scroll:
+    // The Close row stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
     let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
     let content_height = (ui.available_height() - band).max(80.0);
@@ -191,12 +191,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if has_close {
         let top = ui.cursor().min.y;
         ui.separator();
-        // #870: the WCS page's footer carries Set origin beside Close.
-        let close = if is_wcs {
-            super::wcs_footer::footer(ui, state)
-        } else {
-            ui.button("Close").clicked()
-        };
+        let close = ui.button("Close").clicked();
         super::layout::note_band(ui, "properties_close", ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
         if close {
             state.close_property_editor();

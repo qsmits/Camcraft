@@ -1,0 +1,128 @@
+//! A proposed stock (`stock_proposal`, flow slice 6): it starts no cut until
+//! a person states the stock, and no copy, undo or project file turns it into
+//! a stated one.
+//! Provenance: our own fixtures; no vendor material.
+//! Gate map: covers app::stock_proposal, app::commands (SetStock, CreateSetup,
+//! DeleteEntity, GenerateOperation), app::project (stock_proposed).
+
+use super::*;
+use camcraft_app::commands::{DeleteEntity, LoadMachine};
+use camcraft_app::machine::Machine;
+use camcraft_app::stock_proposal::{of_setup, problem, propose};
+use camcraft_app::{model, setup};
+
+fn part() -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
+    (world, h)
+}
+
+fn proposed() -> (World, History) {
+    let (world, mut h) = part();
+    h.execute(&world, propose(&world, 2.0).expect("a proposal"));
+    (world, h)
+}
+
+fn stated(world: &World) -> SetStock {
+    let e = setup::stock_entity(world, None).expect("a stock");
+    let shape = model::stock_def_of(world, &e).expect("its shape");
+    SetStock::new(world, shape, model::transform_of(world, &e).expect("its place")).expect("the same stock")
+}
+
+fn with_face(world: &World, h: &mut History, src: SrcRef) {
+    let em = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
+    h.execute(world, AddTool::new(world, TOOL, em).expect("tool"));
+    let face = CreateOperation::new(world, "Face1", TOOL, src, face(16.0)).expect("Face1");
+    h.execute(world, face);
+}
+
+#[test]
+fn a_proposal_is_a_block_around_the_part() {
+    let (world, mut h) = proposed();
+    let e = setup::stock_entity(&world, None).expect("a stock");
+    assert_eq!(model::stock_def_of(&world, &e), Some(StockShape::Box { dx: 64.0, dy: 64.0, dz: 20.0 }));
+    assert!(of_setup(&world, None));
+    assert!(h.undo(&world));
+    assert!(setup::stock_entity(&world, None).is_none(), "one step");
+}
+
+/// The setup had no stock before, and its operations did not generate. With
+/// a proposal they do not either: the refusal says what to do, and is no
+/// failure of the operation.
+#[test]
+fn no_operation_generates_from_a_proposal() {
+    let (world, mut h) = proposed();
+    with_face(&world, &mut h, SrcRef::Stock);
+    let err = GenerateOperation::new(&world, "Face1").err().expect("refused");
+    let why = problem(&world, None).expect("the reason");
+    assert!(err.to_string().contains(&why), "{err}");
+    let steps = h.done_len();
+    assert!(!camcraft_app::commands::record_refusal(&world, &mut h, "Face1", &err, camcraft_app::commands::GenRead::Now));
+    assert_eq!(h.done_len(), steps, "nothing is recorded on the operation");
+
+    // The user accepts it as it is: one step, and undo asks again.
+    let same = stated(&world);
+    h.execute(&world, same);
+    assert!(!of_setup(&world, None));
+    GenerateOperation::new(&world, "Face1").expect("a stated stock generates");
+    assert!(h.undo(&world));
+    assert!(of_setup(&world, None), "undo gives the proposal back");
+    assert!(GenerateOperation::new(&world, "Face1").is_err());
+}
+
+/// Nothing is proposed where it would change what a job has, or where a
+/// block around the part is no answer.
+#[test]
+fn a_proposal_never_replaces_or_changes_a_job() {
+    let empty = new_world();
+    assert!(propose(&empty, 2.0).is_none(), "no part");
+    let (world, mut h) = proposed();
+    assert!(propose(&world, 2.0).is_none(), "the setup has a stock");
+    let same = stated(&world);
+    h.execute(&world, same);
+    assert!(propose(&world, 2.0).is_none(), "also a stated one");
+
+    let (world, mut h) = part();
+    with_face(&world, &mut h, SrcRef::Entity("part".into()));
+    assert!(propose(&world, 2.0).is_none(), "the job has an operation");
+
+    let (world, mut h) = part();
+    let lathe = Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "l.mch".into(), Some(lathe)).expect("lathe"));
+    assert!(propose(&world, 2.0).is_none(), "a lathe turns a bar, not this block");
+    assert!(propose(&part().0, f64::NAN).is_none(), "a bad margin proposes nothing");
+}
+
+/// The mark rides the copies of the stock and comes back with an undo.
+#[test]
+fn a_copy_or_an_undo_keeps_the_proposal() {
+    let (world, mut h) = proposed();
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 with the datum"));
+    assert!(of_setup(&world, Some("Setup2")), "the copied stock is a proposal too");
+    let stock = setup::stock_entity_name(&world, Some("Setup1"));
+    h.execute(&world, DeleteEntity::new(&world, &stock).expect("delete"));
+    assert!(h.undo(&world));
+    assert!(of_setup(&world, Some("Setup1")));
+}
+
+/// A project keeps the mark, and its version makes an older build refuse the
+/// file. The step ends with the proposal.
+#[test]
+fn a_project_keeps_the_proposal_and_steps_its_version() {
+    let (world, mut h) = proposed();
+    let text = project::save_text(&world).expect("text");
+    let version = |t: &str| serde_json::from_str::<serde_json::Value>(t).expect("json")["version"].as_u64();
+    assert_eq!(version(&text), Some(u64::from(project::PROPOSED_STOCK_PROJECT_VERSION)));
+    let back = new_world();
+    project::open_noted(&back, &text).expect("the project opens");
+    assert!(of_setup(&back, None), "still a proposal");
+    assert_eq!(project::save_text(&back).expect("text"), text);
+
+    let same = stated(&world);
+    h.execute(&world, same);
+    let text = project::save_text(&world).expect("text");
+    assert_eq!(version(&text), Some(u64::from(project::PROJECT_VERSION)));
+    assert!(!text.contains("stock_proposed"));
+}

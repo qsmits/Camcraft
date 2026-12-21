@@ -11,8 +11,8 @@
 //!
 //! Provenance: our own document law; no vendor material.
 
-use camcraft_app::commands::CreateSetup;
-use camcraft_app::{setup, setup_mount};
+use camcraft_app::commands::{CreateSetup, ImportModel};
+use camcraft_app::{setup, setup_mount, stock_proposal};
 
 use super::{ErrorScope, State};
 
@@ -73,6 +73,26 @@ impl State {
         self.create_setup(None, from.as_deref());
         self.history.commit_group();
         self.doc_version += 1;
+    }
+
+    /// Land the import `command`, and put a proposed stock around the first
+    /// model of a new job (`stock_proposal`), in the same undo step. Returns
+    /// what the status line says about it.
+    pub(super) fn import_with_stock(&mut self, command: ImportModel, first: bool) -> &'static str {
+        self.history.begin_group("Import model");
+        self.history.execute(&self.world, command);
+        // A project that names no setup keeps its shape: nothing is added to it.
+        let new_job = first && setup::active(&self.world).is_some();
+        let proposal = new_job.then(|| stock_proposal::propose(&self.world, self.stock_ui.fit_margin)).flatten();
+        let proposed = proposal.is_some();
+        if let Some(stock) = proposal {
+            self.history.execute(&self.world, stock);
+            self.history.commit_group();
+        } else {
+            self.history.cancel_group(); // the import alone is its own step
+        }
+        self.doc_version += 1;
+        if proposed { " - stock proposed around the model" } else { "" }
     }
 
     /// Why `name` cannot be deleted: it is the one setup of the document, and
