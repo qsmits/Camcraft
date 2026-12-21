@@ -161,3 +161,31 @@ fn a_keep_down_line_over_uncut_material_lifts_by_name() {
     assert!(out.moves.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 3.0).abs() < 1e-9), "the retract plane: {:?}", out.moves);
 }
 
+
+#[test]
+fn probe_7952_round() {
+    use crate::cl::MoveKind;
+    use crate::links::Link;
+    let round = |r: f64, n: i32| -> Vec<Point2> { (0..n).map(|i| f64::from(i) * std::f64::consts::TAU / f64::from(n)).map(|a| Point2::new(r * a.cos(), r * a.sin())).collect() };
+    for (name, pts) in [("r25", round(25.0, 720)), ("r40", round(40.0, 1440))] {
+        let walls = Region::new(vec![Ring::new(pts).expect("loop")]).expect("region");
+        for (lname, link) in [("clearance", Link::Clearance), ("retract", Link::Retract), ("keepdown", Link::KeepDown)] {
+            for stay in [0.0, 5.0] {
+                let links = Links { level: link, pass: link, max_stay_down: stay, ..Links::PLANAR };
+                let p = PocketParams { bottom_z: -20.0, retract_z: Some(2.0), links, ..params(PocketStrategy::Waterline) };
+                let t0 = std::time::Instant::now();
+                let r = pocket_v2(&p, &walls, &CornerRelief::default());
+                let dt = t0.elapsed().as_secs_f64();
+                match r {
+                    Ok(path) => {
+                        let low_rapid_xy = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6 && (m.from.z < 0.0 || m.to.z < 0.0)).count();
+                        let rapid_down = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 && m.to.z < 0.0).count();
+                        let rmax = path.moves.iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
+                        println!("PROBE {name} {lname} stay={stay}: {dt:.2}s moves={} notes={} low_rapid_xy={low_rapid_xy} rapid_down_in_stock={rapid_down} rmax={rmax:.3} first_note={:?}", path.moves.len(), path.notes.len(), path.notes.iter().find(|n| n.contains("keep-down")));
+                    }
+                    Err(e) => println!("PROBE {name} {lname} stay={stay}: {dt:.2}s ERR {}", e.to_string().chars().take(160).collect::<String>()),
+                }
+            }
+        }
+    }
+}
