@@ -146,6 +146,7 @@ fn field_label(key: &str) -> &'static str {
         TOOL_FIELD => "Choose tool",
         GenError::STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
+        "Source" => "Pick geometry",
         GenError::CLEARANCE_FIELD | GenError::RETRACT_FIELD | GenError::BOTTOM_FIELD => "Open Heights",
         _ => "Open field",
     }

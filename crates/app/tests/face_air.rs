@@ -134,8 +134,10 @@ fn mcp_ok(server: &mut camcraft_app::mcp::Server, id: i64, name: &str, args: ser
     reply["result"]["structuredContent"].clone()
 }
 
-/// The report's door: MCP `add_operation` with the Face defaults, then
-/// `generate` and `verify`. Both answers carry the note on the Face.
+/// The report's door: MCP `add_operation`, then `generate` and `verify`.
+/// Since flow slice 12 a new Face cuts down to the model top, so the
+/// request states the old seed, the stock top, as its cut: an agent can
+/// still ask for that plane, and both answers carry the note on the Face.
 #[test]
 fn mcp_generate_and_verify_name_the_all_air_face() {
     use serde_json::json;
@@ -147,7 +149,7 @@ fn mcp_generate_and_verify_name_the_all_air_face() {
     mcp_ok(&mut s, 1, "import_model", json!({ "path": path.to_string_lossy() }));
     mcp_ok(&mut s, 2, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": STOCK_TOP } }));
     mcp_ok(&mut s, 3, "add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    mcp_ok(&mut s, 4, "add_operation", json!({ "kind": "face", "tool": "EM-0600-4FL", "name": "Face1" }));
+    mcp_ok(&mut s, 4, "add_operation", json!({ "kind": "face", "tool": "EM-0600-4FL", "name": "Face1", "params": { "cut_z": { "reference": "top_of_stock", "offset": 0.0 } } }));
     let generated = mcp_ok(&mut s, 5, "generate", json!({ "name": "Face1" }));
     let verified = mcp_ok(&mut s, 6, "verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
