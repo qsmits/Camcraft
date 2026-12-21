@@ -9,7 +9,6 @@
 //! these. Enabling/disabling stays with the surface (it knows what the
 //! user can act on), but the effect lives here exactly once.
 
-use camcraft_app::operation::SrcRef;
 
 use crate::operations::quick_params;
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
@@ -428,10 +427,13 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
     }
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
+    let setup = camcraft_app::setup::active(&state.world);
+    camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
+    let src = camcraft_app::operation::unpicked_source(params.kind());
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,
-        src: SrcRef::Stock,
+        src,
         params,
     });
     state.pending.push_back(CommandKind::Select(Some(name.clone())));
