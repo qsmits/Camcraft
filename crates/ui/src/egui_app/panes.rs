@@ -48,7 +48,7 @@ mod run;
 mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
-mod table;
+pub(super) mod table;
 mod theme_door;
 mod view_menus;
 mod workflow;

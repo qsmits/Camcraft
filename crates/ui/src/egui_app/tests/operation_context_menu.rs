@@ -38,7 +38,11 @@ pub(super) fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) 
 
 pub(super) fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
     h.get_by_label(row).click_secondary();
-    h.run();
+    h.run_steps(3);
+    if h.query_by_label(item).is_none() {
+        h.get_by_label("More").click();
+        h.run_steps(3);
+    }
     h.get_by_label(item).click();
     h.run();
 }

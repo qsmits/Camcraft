@@ -43,7 +43,11 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
             // View state, like Paths: the cell arms or disarms the
             // transport. The playhead inside is immediate-mode by
             // AGENTS.md's explicit exemption - no command to route.
-            state.sim = if state.sim.is_some() { None } else { Some(Sim::new()) };
+            if state.sim.is_some() {
+                state.sim = None;
+            } else if state.apply_open_page("simulation not started") {
+                state.sim = Some(Sim::new());
+            }
         }
         Cmd::Deviate => {
             // View state like Simulate, with one difference the actions

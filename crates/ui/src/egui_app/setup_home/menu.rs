@@ -35,12 +35,13 @@ const DELETE_ZERO: &str = "setup-delete-zero";
 const PROGRAM_MENU: &str = "program:";
 const HOLDING_MENU: &str = "holding:";
 const FURNITURE_MENU: &str = "furniture";
-/// The commands of the program that the menu has too, with their ids.
-const PROGRAM: [(&str, &str, Cmd); 4] = [
-    ("setup-stale", "Regenerate stale", Cmd::RegenerateStale),
-    ("setup-all", "Regenerate all", Cmd::RegenerateAll),
-    ("setup-simulate", "Simulate", Cmd::Simulate),
-    ("setup-post", "Post\u{2026}", Cmd::Post),
+const STALE: &str = "setup-stale";
+/// The commands of the whole program that the menu has too, with their ids.
+/// They run each setup of the document, and their words say so.
+const PROGRAM: [(&str, &str, Cmd); 3] = [
+    ("program-all", "Regenerate the program", Cmd::RegenerateAll),
+    ("program-simulate", "Simulate the program", Cmd::Simulate),
+    ("program-post", "Post the program\u{2026}", Cmd::Post),
 ];
 
 /// The setup context of a node's name (`""` - the implicit setup).
@@ -110,6 +111,9 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
     out.push(Item::action(NEW_HERE, "New setup with this stock and work zero", ""));
     out.push(Item::action(GUIDE, super::super::guided_setup::ENTRY, ""));
     out.push(Item::sep());
+    let stale = !crate::regenerate_actions::stale_of_setup(state, ctx).is_empty();
+    out.push(Item::action(STALE, "Regenerate stale", "").off_because((!stale).then(|| "No stale operation in this setup".to_owned())));
+    out.push(Item::sep());
     for (id, label, cmd) in PROGRAM {
         out.push(Item::action(id, label, "").on(super::super::panes::enabled(cmd, state)));
     }
@@ -136,6 +140,10 @@ pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Op
     for (prefix, target) in [(PROGRAM_MENU, TreeMenuTarget::Operations), (HOLDING_MENU, TreeMenuTarget::Fixtures(name.to_owned()))] {
         if let Some(id) = id.strip_prefix(prefix) {
             super::super::browser_pane::focus(state, name);
+            // The copy goes into this setup, not into the one it came from.
+            if prefix == PROGRAM_MENU && id.parse() == Ok(super::super::tree_menu::MENU_PASTE) {
+                return state.paste_operation_into(ctx);
+            }
             return browser_menu::pick_of(egui, state, &target, id);
         }
     }
@@ -162,6 +170,7 @@ pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Op
             state.pending.push_back(CommandKind::AddSetup { carry: true });
         }
         GUIDE => super::super::guided_setup::open(state),
+        STALE => crate::regenerate_actions::regenerate_stale_of_setup(state, ctx),
         SHEETS => state.pending.push_back(CommandKind::SetupSheetDialog),
         DELETE => state.pending.extend(ctx.map(|n| CommandKind::DeleteSetup(n.to_owned()))),
         _ => {
