@@ -108,7 +108,7 @@ impl FaceParams {
             }
         }
         if self.stepdown.is_some_and(|s| s <= 0.0) {
-            return Err(GenError::Invalid("stepdown must be positive".into()));
+            return Err(GenError::invalid_field("stepdown must be positive", GenError::STEPDOWN_FIELD));
         }
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("tool diameter must be positive".into()));

@@ -9,9 +9,10 @@
 
 use std::sync::Arc;
 
+use camcraft_app::machining2d::GenError;
 use camcraft_app::{model, program_entry, setup, setup_mount};
 
-use super::causes::{Group, STEPDOWN_FIELD, TOOL_FIELD};
+use super::causes::{Group, TOOL_FIELD};
 pub(crate) use super::counts::Counts;
 use super::op_rows::operation_row;
 
@@ -122,9 +123,9 @@ impl Fix {
 fn field_label(key: &str) -> &'static str {
     match key {
         TOOL_FIELD => "Choose tool",
-        STEPDOWN_FIELD => "Open Stepdown",
+        GenError::STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
-        "Clearance Z" | "Retract Z" | "Top Z" | "Bottom Z" => "Open Heights",
+        GenError::CLEARANCE_FIELD | GenError::RETRACT_FIELD | GenError::BOTTOM_FIELD => "Open Heights",
         _ => "Open field",
     }
 }
