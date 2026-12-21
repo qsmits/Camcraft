@@ -138,3 +138,47 @@ fn a_part_of_a_field_finds_its_own_row() {
     assert_eq!(at("feed"), Some((GroupId::Tool, "Feed")));
     assert_eq!(at("feed_of_nothing"), None, "a longer name is not a part");
 }
+
+/// Flow slice 14: the fields of a 2D Pocket, with no rest pattern.
+#[test]
+fn each_field_of_a_pocket_has_a_control() {
+    let OpParams::Pocket {
+        links: _,
+        stepover: _,
+        stock_to_leave: _,
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        strategy: _,
+        entry: _,
+        helix_radius: _,
+        optimal_load: _,
+        blend_turns: _,
+        blend_radius: _,
+        rest: _,
+        corner_relief: _,
+        tilt: _,
+        pass_start: _,
+        picks: _,
+        floor_stock: _,
+    } = seed_params(OpType::Pocket.ordinal())
+    else {
+        panic!("the seed of a Pocket is a Pocket");
+    };
+    let names = [
+        "links", "stepover", "stock_to_leave", "clearance_z", "retract_z", "top_z", "bottom_z", "stepdown", "feed", "plunge_feed", "climb", "strategy",
+        "entry", "helix_radius", "optimal_load", "blend_turns", "blend_radius", "rest", "corner_relief", "tilt", "pass_start", "picks", "floor_stock",
+    ];
+    each_field_has_a_control(OpType::Pocket, "pocket", &names);
+    let page = page_of(OpType::Pocket).expect("the Pocket page");
+    let at = |path| page.control(ChangedField::Param(path)).map(|(g, c)| (g.id, c.label));
+    assert_eq!(at("links.approach.predrilled"), Some((GroupId::Leads, "Linking")), "the approach is an entry choice");
+    assert_eq!(at("rest"), Some((GroupId::Passes, "Rest machining")));
+    assert!(page.group(super::SEC_ACCURACY).is_none(), "the Pocket has no accuracy rows");
+    assert_eq!(GroupId::Leads.title(), "Entry and exit", "O8: the fifth group's name");
+}
