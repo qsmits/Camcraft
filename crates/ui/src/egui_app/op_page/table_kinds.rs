@@ -56,3 +56,72 @@ pub(super) static FACE: &[Group] = &[
         rows: bodies::passes,
     },
 ];
+
+/// The 2D Pocket (flow slice 14): the entry, the links and the start and
+/// exit (not taken: the planner places them) on Entry and exit.
+pub(super) static POCKET: &[Group] = &[
+    Group {
+        id: GroupId::Tool,
+        controls: &[
+            on(Field::Tool, "Tool"),
+            on(Field::Coolant, "Coolant"),
+            on(Field::Spindle, "Operation spindle speed"),
+            param("feed", "Feed"),
+            param("plunge_feed", "Plunge feed"),
+            param("climb", "Climb milling"),
+        ],
+        summary: summary::pocket_tool,
+        rows: bodies::tool,
+    },
+    Group {
+        id: GroupId::Geometry,
+        controls: &[on(Field::Source, "Source"), on(Field::Area, "Boundaries")],
+        summary: summary::pocket_geometry,
+        rows: bodies::geometry,
+    },
+    Group {
+        id: GroupId::Heights,
+        controls: &[
+            param("tilt", "Tilted plane (3+2)"),
+            param("clearance_z", "Clearance Z"),
+            param("retract_z", "Hop below clearance"),
+            param("top_z", "Top Z"),
+            param("bottom_z", "Bottom Z"),
+            param("stepdown", "Stepdown"),
+            param("floor_stock", "Floor stock"),
+        ],
+        summary: summary::pocket_heights,
+        rows: bodies::heights,
+    },
+    Group {
+        id: GroupId::Passes,
+        controls: &[
+            param("stepover", "Stepover"),
+            param("stock_to_leave", "Stock to leave"),
+            param("blend_turns", "Arc turns at corners and links"),
+            param("blend_radius", "Arc turns at corners and links"),
+            param("corner_relief", "Corner relief"),
+            param("strategy", "Strategy"),
+            param("optimal_load", "Optimal load (% of D)"),
+            param("max_engagement", "Optimal load (% of D)"),
+            param("pass_start", "Pass starts at"),
+            param("rest", "Rest machining"),
+        ],
+        summary: summary::pocket_passes,
+        rows: bodies::passes,
+    },
+    Group {
+        id: GroupId::Leads,
+        controls: &[
+            param("entry", "Type"),
+            param("helix_radius", "Helix radius"),
+            param("links", "Linking"),
+            param("links.pass", "Between passes"),
+            param("links.level", "Between levels"),
+            param("links.ramp_angle", "Max ramp angle"),
+            param("picks", "Start"),
+        ],
+        summary: summary::pocket_leads,
+        rows: bodies::leads,
+    },
+];
