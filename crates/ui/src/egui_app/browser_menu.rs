@@ -36,7 +36,7 @@ pub(super) const CANCEL: &str = "cancel";
 
 /// A decision's item: a submenu whose first child is "Cancel" (the kit's
 /// child cursor starts there) and whose second child runs the command.
-fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
+pub(super) fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
     let cancel = Item::action(CANCEL, "Cancel", "");
     let child = Item::action(id, confirm, "").on(on).off_because(why.clone());
     Item { enabled: on, tip: why, ..Item::submenu(&format!("ask:{id}"), text, "", vec![cancel, child]) }
@@ -52,12 +52,12 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
 pub(super) fn items_of(state: &State, target: &TreeMenuTarget) -> Vec<Item> {
     match target {
         TreeMenuTarget::Setup(name) => setup_home::menu::items(state, setup_home::menu::ctx_of(name)),
-        TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => tree_menu::lines(state, target)
+        TreeMenuTarget::Operation(name) => tree_menu::op_items(state, name),
+        TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => tree_menu::lines(state, target)
             .into_iter()
-            .map(|line| match (line.code, line.confirm) {
-                (None, _) => Item::heading(&line.text),
-                (Some(code), Some(confirm)) => decision_item(&code.to_string(), &line.text, &confirm, line.on, None),
-                (Some(code), None) => Item::action(&code.to_string(), &line.text, "").on(line.on),
+            .map(|line| match line.code {
+                None => Item::heading(&line.text),
+                Some(code) => Item::action(&code.to_string(), &line.text, "").on(line.on),
             })
             .collect(),
         _ => fixture_menu::menu_rows(state, target)

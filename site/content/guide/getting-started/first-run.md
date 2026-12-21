@@ -93,16 +93,14 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     next start.
 - **The browser** lists the document: {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-op-group" /> }} operations, then the {{ <icon name="tree-part" /> }} models and {{ <icon name="tree-fixture" /> }} fixtures.
   The {{ <icon name="tree-stock" /> }} stock, {{ <icon name="tree-wcs" /> }} work zero, {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post and {{ <icon name="tools" /> }} tools of a setup are on its page.
-  - Each operation row has a state word: **current**, **never** (not
-    generated yet), **stale**, **review**, **refused** (the post refuses
-    it) or **blocked**. A quiet or warned row shows its word at the end of
-    the row; a stale or review row, or one with warnings, also wears a
-    warning mark. A refused or blocked row, or one whose generation
-    failed, wears an error mark and a "Show ... in Issues" button (with the
-    operation's name) in place of the word. The button opens the Issues
-    card at its row, where the reason is told. The hover text starts with
-    the state word and the kind of the operation, and holds the row's
-    warnings.
+  - Each operation row has a state: **Up to date**, **Never generated**,
+    **Needs regenerate**, **Review**, **Refused** (the post refuses it, or the
+    tool cannot make the cut), **Failed**, **Incomplete** or **Suppressed**. The
+    row shows a glyph; a state that needs you also shows its word where it fits
+    beside the name. A refused or failed row has an error mark and a "Show ... in
+    Issues" button (with the operation's name). The button opens the Issues card
+    at its row, where the reason is told. The hover text starts with the state
+    word and the kind of the operation, and holds the row's warnings.
   - Rows fold with their arrows, and the eye on a row hides or shows it.
     The radio on a setup row makes it the active setup. Drag an operation
     to change the program order: a drop on the top 30 percent of a row
@@ -121,7 +119,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     machine…**.
   - The same state, warning count and post-refusal count show in the
     Properties band, the pills, the browser row and the status line. An
-    operation that the post refuses never reads "OK" or "up to date".
+    operation that the post refuses never reads "Up to date".
 - **The properties pane** shows the page of whatever you selected. For a
   tool, it shows that tool's settings; browsing the tool library happens in
   the separate **Tool library** window (see [Tools](@/guide/set-up/tools.md)).

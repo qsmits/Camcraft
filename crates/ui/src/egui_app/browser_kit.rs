@@ -201,6 +201,9 @@ pub(crate) fn show_with_menus(
     let setup_of: HashMap<NodeId, Option<&str>> =
         setups.iter().filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref()))).collect();
     let tips: Vec<String> = rows.iter().zip(leaves).map(|(row, leaf)| row_tip(row, leaf)).collect();
+    // The row under the pointer has its menu button in its glyph slot.
+    let (under, asked) = browser_state::pointed(ui);
+    let mut now = (None, None);
     let owned = RowActions::new(rows, &keys);
     let actions = owned.of(rows);
     let accept = |d: &Dragged, target: NodeId, _zone: Zone| {
@@ -219,6 +222,7 @@ pub(crate) fn show_with_menus(
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
             let setup = matches!(leaf, Leaf::Setup(_));
+            let dots = under == Some(*id) && has_menu(leaf) && has_eye(row.kind) && row.live.is_none();
             let state = row.state.as_ref();
             // A row in work says so in words; without the icon set (no GPU
             // frame yet) the word stands for the glyph.
@@ -252,7 +256,7 @@ pub(crate) fn show_with_menus(
                     (None, None) if setup => "",
                     (None, None) => &row.suffix,
                 },
-                count: if own.is_some() { GLYPH_ROOM } else if setup { "" } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
+                count: if own.is_some() || (dots && word_on_row(state).is_empty()) { GLYPH_ROOM } else if setup { "" } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
                 subtitle: &row.subtitle,
                 actions: acts,
                 ..Default::default()
@@ -263,13 +267,19 @@ pub(crate) fn show_with_menus(
                 key,
                 row: kit,
                 select: ROW,
-                rename: if matches!(leaf, Leaf::ModelGroup(_)) { Rename::Host } else { Rename::Never },
+                rename: if matches!(leaf, Leaf::ModelGroup(_) | Leaf::Op(_)) { Rename::Host } else { Rename::Never },
                 drag: op.then_some(OP_DRAG),
                 drops: Drops { before: op, into: op },
                 menu: if has_menu(leaf) { NodeMenu::Items(&build) } else { NodeMenu::None },
                 click_folds: matches!(row.kind, Kind::Parent(_)),
                 ..Default::default()
             });
+            // The button opens the row's own menu; the kit draws it from then on.
+            if asked == Some(*id)
+                && let Some(response) = &out.response
+            {
+                let _ = solidcraft_ui_kit::Menu::button_items_triggered(response, &menus(ix), true);
+            }
             if has_menu(leaf)
                 && out.response.as_ref().is_some_and(|r| {
                     r.secondary_clicked() || (r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
@@ -296,8 +306,19 @@ pub(crate) fn show_with_menus(
                         info
                     });
                 }
+                if out.response.as_ref().is_some_and(egui::Response::contains_pointer) {
+                    now.0 = Some(*id);
+                }
+                if let Some(eye) = out.eye_rect.filter(|_| dots)
+                    && browser_state::menu_button(list.ui(), *id, &row.label, eye, rect)
+                {
+                    now.1 = Some(*id);
+                    opened.push(Act::Menu(ix));
+                }
                 if let (Some(eye), Some((s, icons))) = (out.eye_rect, own) {
-                    paint_state(list.ui(), icons, s, eye, rect);
+                    if !dots {
+                        paint_state(list.ui(), icons, s, eye, rect);
+                    }
                     if let Some(label) = out.label_rect {
                         next_room = next_room.min(eye.left() - solidcraft_theme::Tokens::get().space_4 - label.left());
                     }
@@ -308,6 +329,7 @@ pub(crate) fn show_with_menus(
         }
     });
     browser_state::keep_room(ui, room, next_room);
+    browser_state::keep_pointed(ui, (under, asked), now);
     drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
     let acts = opened.into_iter().chain(out.events.into_iter().filter_map(|e| act(e, &index))).collect();
     (drawn, acts)

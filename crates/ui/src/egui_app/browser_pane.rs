@@ -146,11 +146,11 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
                 state.pending.push_back(CommandKind::ReorderOperation { name, target: to, after });
             }
         }
-        Act::Rename(ix) => {
-            if let Some(Leaf::ModelGroup(key)) = leaf(ix) {
-                state.begin_model_group_rename(&key);
-            }
-        }
+        Act::Rename(ix) => match leaf(ix) {
+            Some(Leaf::ModelGroup(key)) => state.begin_model_group_rename(&key),
+            Some(Leaf::Op(name)) => super::tree_menu::rename(state, &name),
+            _ => {}
+        },
         // #5887: opens the Issues card at the row of its operation (and
         // selects the operation, as a click on the row does).
         // #6955: stops the generation of that operation (the Jobs tab's rule).
