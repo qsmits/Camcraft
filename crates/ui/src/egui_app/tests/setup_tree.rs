@@ -164,11 +164,12 @@ fn each_node_opens_its_page_and_activates_its_setup_first() {
         }
         assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "{leaf:?} activates Setup1");
     }
-    // The setup row opens its settings and activates nothing.
+    // The setup row opens the setup's page, whose editors work on the active
+    // setup: the click activates it, as each node under it does.
     browser_pane::click(&mut state, Leaf::Setup("Setup2".into()));
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
-    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"));
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
 }
 
 #[test]
@@ -179,8 +180,8 @@ fn the_machine_and_post_pages_render_for_a_setup() {
     for (page, heading) in [
         (SetupPage::Machine, "Machine - Setup1"),
         (SetupPage::Post, "Post - Setup1"),
-        (SetupPage::Fixtures, "Fixtures - Setup1"),
-        (SetupPage::Tools, "Tool list - Setup1"),
+        (SetupPage::Fixtures, "Add workholding"),
+        (SetupPage::Tools, "Time and travel"),
         (SetupPage::Settings, "Setup1"),
     ] {
         crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), page));

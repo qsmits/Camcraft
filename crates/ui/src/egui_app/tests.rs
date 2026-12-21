@@ -491,6 +491,7 @@ impl ShellUi {
     /// (flow slice 5), no seed.
     fn fresh() -> Self {
         let mut sh = Self::blank();
+        sh.state.setup_groups = Default::default();
         sh.state.start_with_setup();
         sh
     }
@@ -503,6 +504,9 @@ impl ShellUi {
         // test never reads the tester's real one (`harness_with_user_dir`
         // names a temp folder).
         state.machines_pane.user_dir = Some(None);
+        // The tests of a body see its "Advanced" part; `fresh` has the page as
+        // a user finds it.
+        state.setup_groups.all_more = true;
         Self {
             state,
             dock: Workspace::default_layout(),
@@ -5111,11 +5115,10 @@ fn close_operation_editor_clears_the_page_without_deleting_the_operation() {
 }
 
 #[test]
-fn close_property_editors_keep_stock_offsets_models_and_tools() {
+fn close_property_editors_keep_models_and_tools() {
     let mut harness = shell_harness();
+    // The setup's page has no Close: it is the page for no selection.
     let targets = [
-        UiTarget::Stock,
-        UiTarget::Wcs,
         UiTarget::Model("Block".into()),
         UiTarget::Tool("EM-0600-4FL".into()),
     ];

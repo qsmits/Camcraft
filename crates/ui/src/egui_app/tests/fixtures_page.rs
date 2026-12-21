@@ -95,7 +95,7 @@ fn assert_adds(h: &Harness<'static, ShellUi>, title_top: f32) {
 #[test]
 fn the_fixtures_page_is_laid_out_in_groups_like_the_wcs_page() {
     let mut h = furnished();
-    let (hold, add) = (rect(&h, "Workholding"), rect(&h, "Add workholding"));
+    let (hold, add) = (rect(&h, "Workholding group"), rect(&h, "Add workholding"));
     assert!(hold.top() < add.top(), "groups stack: {hold:?} {add:?}");
     // The group's quiet line, then the rows, all above the Add group.
     let line = rect(&h, FULL);
@@ -126,7 +126,7 @@ fn the_fixtures_page_keeps_the_machine_table_line() {
     let mch = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tormach-770mx.mch");
     h.state_mut().state.pending.push_back(CommandKind::LoadMachineFile(mch));
     h.run_steps(3);
-    let (hold, add) = (rect(&h, "Workholding"), rect(&h, "Add workholding"));
+    let (hold, add) = (rect(&h, "Workholding group"), rect(&h, "Add workholding"));
     let t = h.query_by_label_contains("Machine/Table  span").expect("the table line").rect();
     assert!(t.top() > hold.top() && t.bottom() < add.top(), "the table line sits in Workholding: {t:?}");
     let last_row = h.query_all_by_label("Place on plate…").map(|n| n.rect().bottom()).fold(0.0, f32::max);
@@ -140,13 +140,13 @@ fn the_fixtures_page_keeps_the_machine_table_line() {
 fn the_fixtures_page_keeps_its_empty_message_with_no_fixtures() {
     let mut h = blank_with_setup();
     open(&mut h);
-    let (hold, add) = (rect(&h, "Workholding"), rect(&h, "Add workholding"));
+    let (hold, add) = (rect(&h, "Workholding group"), rect(&h, "Add workholding"));
     let msg = rect(&h, EMPTY);
     assert!(msg.top() > hold.top() && msg.bottom() < add.top(), "the message sits in Workholding");
     assert!(h.query_by_label(FULL).is_none(), "the full line is not shown when empty");
     assert!(h.query_by_label_contains("Mark ").is_none(), "no Mark button with nothing selected");
     assert_adds(&h, add.top());
-    assert!(h.query_by_label("Fixtures - Setup1").is_some(), "the page heading stays");
+    assert!(h.query_by_label("Workholding group").is_some(), "its group of the Setup home is open");
 }
 
 /// Each add still opens its own dialog, for this setup, from its new

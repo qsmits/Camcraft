@@ -120,7 +120,12 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         super::tool_settings::page(ui, state, n);
         return;
     }
-    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
+    // The Setup home owns its scroll and has no footer: each field applies.
+    if matches!(t, UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..)) {
+        super::setup_home::page(ui, state, &t, pal);
+        return;
+    }
+    let has_close = matches!(&t, UiTarget::Model(_) | UiTarget::ModelGroup(_));
     // The Close row stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
     let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
@@ -132,38 +137,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             // #3390: keep the gap that the scroll bar needs on the right.
             super::layout::keep_scroll_gutter(ui, 120.0);
             match t {
-            UiTarget::None => super::op_page::no_operation_page(ui, state),
-            UiTarget::Operation(_) | UiTarget::Tool(_) => {}
-            UiTarget::Stock => {
-                state.sync_setup_ui();
-                ui.heading("Stock");
-                ui.separator();
-                super::stock_page::stock_page(ui, state);
-                setup_error(ui, state);
-            }
-            UiTarget::Wcs => {
-                state.sync_setup_ui();
-                // #342: one WCS per setup; the word is its post label.
-                let active = camcraft_app::setup::active(&state.world);
-                ui.heading(camcraft_app::setup::wcs_label(&state.world, active.as_deref()));
-                // #870: where the origin is, in words, before any field.
-                super::wcs_footer::origin_line(ui, state);
-                ui.separator();
-                super::wcs_page::wcs_page(ui, state);
-                // #343: the WCS node's dialog names its post word too.
-                // #1648: the Work offset (G54-G59) control lives here, not on the Setup page.
-                if let Some(name) = active.as_deref() {
-                    // #1926: the feature picks that set the origin and axes
-                    // sit next to the work offset (both moved off the Setup page).
-                    super::layout::group(ui, super::wcs_pick_row::GROUP, None, |ui| {
-                        super::wcs_pick_row::row(ui, state, name); // #701
-                    });
-                }
-                super::layout::group(ui, &super::wcs_page::offset_group_title(&state.world, active.as_deref()), None, |ui| {
-                    super::setup_wcs_pick::picker(ui, state, active.as_deref());
-                });
-                setup_error(ui, state);
-            }
+            UiTarget::None | UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => {}
             UiTarget::Model(n) => {
                 state.sync_setup_ui();
                 pages_model::model_page(ui, state, n);
@@ -171,12 +145,6 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             }
             UiTarget::ModelGroup(key) => {
                 super::model_group_page::page(ui, state, key, pal);
-                setup_error(ui, state);
-            }
-            // #343: a setup's own node pages.
-            UiTarget::SetupNode(name, page) => {
-                state.sync_setup_ui();
-                super::setup_pages::page(ui, state, &name, page);
                 setup_error(ui, state);
             }
             UiTarget::Setups => {
@@ -221,8 +189,6 @@ pub(super) use pages_setups::sheet_footer;
 mod pages_model;
 
 // The WCS page lives in `wcs_page` (#739 split it out at the 400-line law).
-
-pub(super) use super::fixtures_page::fixtures_section;
 
 // ----------------------------------------------------------------- tool shape window
 

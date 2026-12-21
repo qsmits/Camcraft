@@ -5,7 +5,7 @@
 //! Provenance: our own window law.
 
 use super::*;
-use crate::egui_app::post_process_window::{IN_WINDOW, TITLE};
+use crate::egui_app::post_process_window::TITLE;
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
@@ -43,7 +43,7 @@ fn properties_shows_no_post_control_for_the_post_page() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
     h.run_steps(3);
-    assert!(h.query_by_label(IN_WINDOW).is_some());
+    assert!(h.query_by_label("Change Post").is_some(), "the Machine group names the post and opens the window");
     for control in ["Skip pauses and homes", "Load post (.cps)", "This setup has its own post", crate::egui_app::pages::REFRESH_POSTS] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }

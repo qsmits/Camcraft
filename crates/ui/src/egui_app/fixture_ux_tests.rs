@@ -340,7 +340,7 @@ fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
     mark(&mut state, "OpenVise");
     let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(700.0, 400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), state);
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), state);
     harness.run();
     let reason = "the fixture mesh is not closed";
     harness.get_by_label("Collision: box only");

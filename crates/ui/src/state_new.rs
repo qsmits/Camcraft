@@ -65,6 +65,7 @@ impl State {
             geo_row_marked: Vec::new(),
             op_tab: 0,
             op_groups: Default::default(),
+            setup_groups: Default::default(),
             hidden_models: Vec::new(),
             model_groups: ModelGroupViewState::default(),
             dxf_units_prompt: None,
