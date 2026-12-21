@@ -44,7 +44,7 @@ fn the_six_groups_are_in_program_order() {
     h.run_steps(2);
     let generate = rect_of(&h, "Generate");
     let mut last = f32::NEG_INFINITY;
-    for (_, title) in op_page::GROUPS {
+    for title in op_page::names_of(KIND).into_iter().map(|(_, group)| group.name()) {
         let r = rect_of(&h, title);
         assert!(r.top() > last, "{title} stacks under the group before it");
         assert!(r.bottom() <= generate.top() + 0.5, "{title} sits above Generate");
@@ -55,7 +55,7 @@ fn the_six_groups_are_in_program_order() {
 #[test]
 fn the_last_group_is_reachable_at_1024_by_640_and_the_band_stays_in_view() {
     let mut h = window(1024.0, 640.0);
-    for (sec, _) in op_page::GROUPS {
+    for (sec, _) in op_page::names_of(KIND) {
         h.state_mut().state.op_groups.set_open(KIND, sec, true);
     }
     h.run_steps(2);

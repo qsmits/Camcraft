@@ -43,7 +43,7 @@ fn assert_native_plunge_feed(unit: Unit, entered: &str, expected_mm_per_min: f64
     h.run();
     assert_eq!(h.state().state.units(), unit);
 
-    h.get_by_label("Tool and cutting data").click(); // #5502: the group
+    h.get_by_label("Tool group").click(); // #5502: the group
     h.run();
     h.get_by_role_and_label(Role::SpinButton, FIELD)
         .scroll_to_me();
@@ -213,12 +213,12 @@ fn assert_untouched_field_keeps_bits(
 
 #[test]
 fn untouched_contour_plunge_feed_keeps_its_bits_metric() {
-    assert_untouched_field_keeps_bits(Unit::Millimeters, "Tool and cutting data", FIELD, plunge_feed);
+    assert_untouched_field_keeps_bits(Unit::Millimeters, "Tool group", FIELD, plunge_feed);
 }
 
 #[test]
 fn untouched_contour_plunge_feed_keeps_its_bits_imperial() {
-    assert_untouched_field_keeps_bits(Unit::Inches, "Tool and cutting data", FIELD, plunge_feed);
+    assert_untouched_field_keeps_bits(Unit::Inches, "Tool group", FIELD, plunge_feed);
 }
 
 #[test]

@@ -66,7 +66,7 @@ fn walk(size: Vec2) {
         let kind = retyped.kind();
         harness.state_mut().state.op_ui.params = retyped;
         if crate::op_groups::plan_b(kind) {
-            for (sec, _) in super::super::op_page::GROUPS {
+            for (sec, _) in super::super::op_page::names_of(kind) {
                 harness.state_mut().state.op_groups.set_open(kind, sec, true);
             }
             harness.run_steps(3);

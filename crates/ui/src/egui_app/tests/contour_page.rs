@@ -78,14 +78,35 @@ fn the_six_groups_have_titles_and_summaries() {
     let mut h = contour();
     fold_all(&mut h);
     let painted: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
-    for (sec, title) in op_page::GROUPS {
-        let node = h.get_by_label(title);
+    let groups = op_page::names_of(KIND);
+    assert_eq!(groups.len(), 6);
+    for (sec, group) in groups {
+        let title = group.title();
+        let node = h.get_by_label(group.name());
         let want = op_page::group_summary(&h.state().state, sec);
         assert!(!want.is_empty(), "{title} has a summary");
         let desc = node.accesskit_node().description().map(|d| d.to_string()).unwrap_or_default();
         assert_eq!(desc, want, "{title}'s summary rides its node");
         assert!(painted.iter().any(|p| p == &title.to_uppercase()), "{title} is painted in capitals: {painted:?}");
         assert!(painted.iter().any(|p| want.starts_with(p.trim_end_matches('\u{2026}')) && !p.is_empty()), "{title}'s summary is painted: {painted:?}");
+    }
+}
+
+/// The table of the page names real rows: with a group open, each of its
+/// controls is on the card under the label that the table gives.
+#[test]
+fn the_controls_of_the_table_are_rows_of_their_group() {
+    // Rows that another choice shows, and one that is a list of its own.
+    const HIDDEN: [&str; 4] = ["Helix radius", "Max ramp angle", "Per-chain overrides", "Compensation"];
+    let mut h = contour();
+    let page = op_page::table::page_of(KIND).expect("the Contour page");
+    for group in page.groups {
+        open_only(&mut h, group.id.section());
+        let rows = pane_labels(&h);
+        for control in group.controls.iter().filter(|c| !HIDDEN.contains(&c.label)) {
+            let drawn = rows.iter().any(|r| r.trim() == control.label) || h.query_all_by_label(control.label).count() > 0;
+            assert!(drawn, "{:?} is not in {:?}: {rows:?}", control.label, group.id);
+        }
     }
 }
 
@@ -387,7 +408,7 @@ fn the_action_band_has_generate_apply_close_and_apply_says_why_it_is_dark() {
 fn a_click_on_the_first_group_header_opens_it() {
     let mut h = shell_harness();
     h.run();
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     h.run();
     let st = &h.state().state;
     assert!(st.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_FEEDS), "{:?}", pane_labels(&h));
