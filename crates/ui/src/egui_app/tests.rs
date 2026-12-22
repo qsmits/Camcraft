@@ -187,6 +187,7 @@ mod view_under_cards;
 mod small_screens;
 // #5230: the setup page layout checks, split from page_layout.rs.
 mod page_layout_setup;
+mod setup_page_fit;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;

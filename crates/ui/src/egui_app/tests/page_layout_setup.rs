@@ -31,8 +31,14 @@ fn layout_page_setup_settings() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     // The Setup home (flow slices 7 and 8): five groups. The seed has no
-    // machine, so Machine is open beside Stock.
+    // machine, so Machine opens; Stock, opened before it, folds when the
+    // two do not fit the card (flow v1 design 2.4), and opens again on a
+    // click of its header.
     assert_page_layout(&h, "Setup home", &["Machine group", "Choose machine\u{2026}", "Change Machine", "Stock group"]);
+    if h.query_by_label("Add sides").is_none() {
+        h.get_by_label("Stock group").click();
+        h.run_steps(4);
+    }
     assert_page_reachable(&mut h, "Setup home", &["Add sides", "Advanced: Stock", "Work zero group", "Workholding group"]);
 }
 

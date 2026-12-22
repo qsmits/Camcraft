@@ -114,7 +114,10 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
         }
         let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+        // Where each open group stands this frame (the fold rule below).
+        let mut spans: Vec<(crate::setup_groups::HomeGroup, std::ops::Range<f32>)> = Vec::new();
         for group in groups_for(part_in_spindle::work_kind(&state.world, ctx)) {
+            let top = ui.cursor().top();
             let open = state.setup_groups.is_open(group.id);
             let (check, summary) = (group.fact)(state, ctx);
             let r = groups::header(ui, pal, warn, group.title, &summary, &Marks { warn: None, field: false, check: Some(check) }, open);
@@ -123,6 +126,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
             if to == Some(group.id) {
                 r.scroll_to_me(None);
+            } else if state.setup_groups.reveal == Some(group.id) {
+                state.setup_groups.reveal = None;
+                r.scroll_to_me(Some(egui::Align::Min));
             }
             if r.clicked() {
                 state.setup_groups.set_open(group.id, !open);
@@ -130,8 +136,10 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             if state.setup_groups.is_open(group.id) {
                 ui.push_id(group.title, |ui| body(ui, state, ctx, group));
                 ui.add_space(super::layout::grammar::group_gap(6.0));
+                spans.push((group.id, top..ui.cursor().top()));
             }
         }
+        super::setup_home_fit::fold_to_fit(ui, state, &spans);
     });
 }
 

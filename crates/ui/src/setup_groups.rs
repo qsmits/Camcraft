@@ -45,6 +45,8 @@ pub struct SetupGroups {
     asked_machine: Option<String>,
     /// The setup whose missing workholding opened its group (walk 4).
     asked_holding: Option<String>,
+    /// The group that stays open after a fold to fit: the page scrolls to it once.
+    pub reveal: Option<HomeGroup>,
     /// Tests of a body: draw each group / each "Advanced" part.
     #[cfg(test)]
     pub(crate) all: bool,
@@ -61,6 +63,7 @@ impl Default for SetupGroups {
             seen: UiTarget::None,
             asked_machine: None,
             asked_holding: None,
+            reveal: None,
             #[cfg(test)]
             all: false,
             #[cfg(test)]
@@ -120,6 +123,19 @@ impl SetupGroups {
         } else {
             self.more.push(group);
         }
+    }
+
+    /// Flow v1 design 2.4 (a page never scrolls at the default sizes): with
+    /// two groups open and the page longer than its card, the group opened
+    /// first folds - never `keep` (the one that holds the focus). Gives
+    /// back the group that stays open, for the page to scroll to.
+    pub fn fold_first_opened(&mut self, keep: Option<HomeGroup>) -> Option<HomeGroup> {
+        let first = *self.open.first()?;
+        if self.open.len() < 2 || keep == Some(first) {
+            return None;
+        }
+        self.open.remove(0);
+        self.open.last().copied()
     }
 
     /// Open the Machine group for a setup that has no machine, once: a fold by
