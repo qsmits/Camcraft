@@ -381,14 +381,13 @@ fn layout_window_app_bar_height_and_boundary_row() {
     }
 }
 
-/// The workflow tabs sit under the bar; the Boundary row and Generate of
+/// The ribbon sits under the bar; the Boundary row and Generate of
 /// the open operation page are reachable in the Properties pane.
 fn boundary_row_reachable(h: &mut H) {
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
-    // #5500: the workflow tabs sit under the bar.
-    for tab in ["Setup", "Simulate"] {
-        let r = h.get_by_role_and_label(Role::Tab, tab).rect();
-        assert!(r.top() >= bar_bottom - 1.0, "ribbon tab {tab} {r:?} sits under the bar");
+    for cell in ["Setup", "Simulate"] {
+        let r = h.get_by_role_and_label(Role::Button, cell).rect();
+        assert!(r.top() >= bar_bottom - 1.0, "ribbon button {cell} {r:?} sits under the bar");
     }
     super::fit_rule::reachable_at_min_window(h, "operation page", super::fit_rule::Room::Leaf(Tab::Properties), &["Boundary", "Generate"]);
 }

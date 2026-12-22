@@ -1433,7 +1433,7 @@ pub struct State {
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
     pub panels_open: PanelsOpen,
-    /// The View door's pending dock ask (see [`LayoutRequest`]).
+    /// The pending dock ask of View > Panels (see [`LayoutRequest`]).
     pub layout_request: Option<LayoutRequest>,
     /// #2339: the saved panel arrangements. Application settings like the
     /// theme - the screen's, never the project file's.

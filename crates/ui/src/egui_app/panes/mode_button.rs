@@ -35,7 +35,7 @@ pub(super) fn close_doors(state: &mut State) {
 pub(super) fn mode(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> f32 {
     let Some(r) = mode_button(ui, state, pal, card) else { return card.left() };
     mode_list(ui, state, pal, r);
-    let x = r.right() + kit::CARD_INSET;
+    let x = r.right() + kit::CARD_INSET + pal.ribbon_tab_gap;
     if !state.ribbon_view.folded {
         let line = [Pos2::new(x, card.top() + 4.0), Pos2::new(x, card.bottom() - 3.0)];
         ui.painter().line_segment(line, KitTokens::get().tertiary_border(pal.border));

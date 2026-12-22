@@ -186,6 +186,47 @@ fn the_setup_group_names_the_active_setup_and_its_menu_changes_it() {
     assert!(painted(&h, &format!("{other} \u{b7} Milling")), "the caption follows");
 }
 
+/// The row reads the active setup, never the first one: Setup1 on a mill
+/// with a rotary axis, Setup2 on a wire EDM machine. The selection of a setup
+/// in the Browser brings the families of its own machine.
+#[test]
+fn the_families_are_those_of_the_active_setup() {
+    let mut h = shell_harness();
+    h.set_size(Vec2::new(1366.0, 768.0));
+    for _ in 0..2 {
+        h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        h.run_steps(2);
+    }
+    let names = camcraft_app::setup::names(&h.state().state.world);
+    let [first, second] = [names[0].clone(), names[1].clone()];
+    for (name, machine) in [(&first, "Tilt-head 5-axis"), (&second, "Sodick ALC400G")] {
+        h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(name.clone())));
+        h.run_steps(2);
+        h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine(machine.to_owned()));
+        h.run_steps(3);
+    }
+    let kind = |h: &Harness<'static, ShellUi>, n: &str| camcraft_app::setup_mount::kind_of_setup(&h.state().state.world, Some(n));
+    assert_eq!((kind(&h, &first), kind(&h, &second)), (Kind::Mill, Kind::WireEdm), "each setup has its own machine");
+    let mill = ["Setup", "2D", "Drill", "3D", "Multi-axis", "Probe", "Run"];
+    // The gates read the same machine: no button of the row names another one.
+    let fits = |h: &Harness<'static, ShellUi>| {
+        for c in drawn(h).cells.iter().filter(|c| matches!(c.cmd, Cmd::Create(_))) {
+            let tip = panes::tip_of(c.cmd, &h.state().state);
+            assert!(!tip.contains("do not drive it"), "{}: {tip}", panes::text_of(c.cmd));
+        }
+    };
+    for _ in 0..2 {
+        h.get_by_label(&format!("Browser: {second}")).click();
+        h.run_steps(3);
+        assert_eq!(titles(&h), ["Setup", "Wire EDM", "Run"], "{second} is selected");
+        fits(&h);
+        h.get_by_label(&format!("Browser: {first}")).click();
+        h.run_steps(3);
+        assert_eq!(titles(&h), mill, "{first} is selected again");
+        fits(&h);
+    }
+}
+
 /// A long setup name is cut with "…"; the machine kind stays whole and the
 /// caption stays inside its group.
 #[test]

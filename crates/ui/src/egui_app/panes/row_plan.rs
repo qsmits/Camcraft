@@ -33,10 +33,12 @@ impl RowFacts {
     pub(in crate::egui_app) fn read(state: &State) -> Self {
         let w = &state.world;
         let names = setup::names(w);
-        let active = if names.len() > 1 { setup::active(w) } else { None };
+        // The active setup by name: `None` means the first one (flow v2 4.2).
+        let active = setup::active(w);
+        let here = active.as_deref();
         Self {
-            families: families(part_in_spindle::work_kind(w, None), setup_mount::has_rotary(w, None), &camcraft_app::ribbon::pinned_of(w)),
-            setup: active.map(|name| {
+            families: families(part_in_spindle::work_kind(w, here), setup_mount::has_rotary(w, here), &camcraft_app::ribbon::pinned_of(w)),
+            setup: active.filter(|_| names.len() > 1).map(|name| {
                 let kind = setup_mount::kind_of_setup(w, Some(&name));
                 (name, kind_word(kind))
             }),

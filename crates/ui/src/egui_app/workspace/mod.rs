@@ -1,5 +1,5 @@
 //! The workspace layout seam (#5228, UI revD slice 3). The shell, the
-//! View door and the tests call only this module to open, close, fold,
+//! View > Panels and the tests call only this module to open, close, fold,
 //! reset, measure, save, load and draw the panes. The seam's types are our
 //! own (`Workspace`, `Tab`, `PaneBody`, `PaneRect`, egui's `Rect`); no
 //! file outside it names the panel engine.
@@ -103,7 +103,7 @@ pub(crate) struct Workspace {
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
-    /// Whether the last settle saw the Simulate tab (#5506).
+    /// Whether the last settle saw a simulation (#5506).
     on_simulate: bool,
     /// The Issues pill's kit state (#5953): view state, never saved.
     issues_pill: solidcraft_ui_kit::StatusPresentation,

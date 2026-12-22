@@ -2,7 +2,7 @@
 //! group captions and the 2D Pocket page's first section header in view
 //! at the SolidCraft type sizes. Coarse layout only: a text is painted,
 //! not elided, and inside its clip rect - no position, size or colour.
-//! Gate map: covers ui::egui_app::panes::ribbon_layout, ui::egui_app::painted,
+//! Gate map: covers ui::egui_app::panes::ribbon_strip, ui::egui_app::painted,
 //! ui::egui_app::op_page and ui::egui_app::feeds_page.
 //! Provenance: our own layout tests (#1953) and the PR 4 screenshots.
 

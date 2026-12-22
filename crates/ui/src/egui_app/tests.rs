@@ -2664,8 +2664,8 @@ fn right_click_pins_and_undo_takes_the_pin_back() {
     use egui::accesskit::Role;
     let mut harness = shell_harness();
     harness.run();
-    // Cut first, through the 2D tab's inline cell (#5500: the kinds stand
-    // on their tab), so there is history to replay under the pin.
+    // Cut first, through the ribbon's button, so there is history to
+    // replay under the pin.
     harness.get_by_role_and_label(Role::Button, "Pocket").click();
     harness.run_steps(2);
     assert!(
