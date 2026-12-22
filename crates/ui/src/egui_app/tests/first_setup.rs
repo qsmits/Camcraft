@@ -19,6 +19,9 @@ fn unnamed_harness() -> Harness<'static, ShellUi> {
     Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank())
 }
 
+#[path = "first_setup/next_setup.rs"]
+mod next_setup;
+
 #[test]
 fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     let mut harness = fresh_harness();
@@ -39,8 +42,11 @@ fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     // The page's menu makes one more setup through the queue.
     harness.get_by_label(crate::egui_app::setup_home::MENU_NAME).click();
     harness.run_steps(3);
-    harness.get_by_label("New setup").click();
-    harness.run_steps(2);
+    harness.get_by_label("New setup\u{2026}").click();
+    harness.run_steps(3);
+    assert_eq!(names(&harness), ["Setup1"], "the one question comes first");
+    harness.get_by_label("On the same machine").click();
+    harness.run_steps(3);
     assert_eq!(names(&harness), ["Setup1", "Setup2"]);
     crate::actions::undo(&mut harness.state_mut().state);
     harness.run_steps(2);

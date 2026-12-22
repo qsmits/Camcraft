@@ -158,8 +158,8 @@ fn add_now(state: &mut State, i: usize) {
 pub enum NewSetup {
     /// The stock and the work zero of the active setup, copied.
     Copy,
-    /// One more setup with nothing in it yet.
-    Plain,
+    /// The next clamping on the machine of the last setup.
+    SameMachine,
     /// The next clamping on this machine, and its first operation.
     On(Box<MachineSource>, Option<Cargo>),
 }
@@ -172,11 +172,11 @@ impl NewSetup {
 }
 
 impl State {
-    /// The setup after the last one (flow v2 4.1) on `machine`, with the
-    /// operation `first` in it. One undo step.
-    pub(super) fn add_next_setup(&mut self, machine: &MachineSource, first: Option<&Cargo>) {
-        let mount = match read_for_assign(machine) {
-            Ok(mount) => Some(mount),
+    /// The setup after the last one (flow v2 4.1), on its machine or on
+    /// `machine`, with the operation `first` in it. One undo step.
+    pub(super) fn add_next_setup(&mut self, machine: Option<&MachineSource>, first: Option<&Cargo>) {
+        let mount = match machine.map(read_for_assign).transpose() {
+            Ok(mount) => mount,
             Err(why) => return self.refuse(ErrorScope::Setup, format!("setup not created: {why}")),
         };
         self.history.begin_group("New setup");

@@ -6,16 +6,16 @@ aliases = ["guide/setups/"]
 +++
 
 A setup holds the stock, work offset, machine, post, fixtures and tools
-for one clamping. A new document starts with one setup, and **New setup** in
-the setup's menu adds another. An empty setup with no inherited machine uses the Machines Library's **Set as default** machine.
+for one clamping. A new document starts with one setup, and **New setup…** in
+the setup's menu adds the next clamping. An empty setup with no inherited machine uses the Machines Library's **Set as default** machine.
 Failed and suppressed operations count. **Issues** explains skipped or refused
 defaults while the setup is in the open project and has no machine.
 
 ## The setup in the browser
 
-Each setup {{ <icon name="tree-setup" /> }} is one row in the browser, with its machine and its post under
-its name and its operations below it. The radio, shown when there is more than
-one setup, marks the active one. Hover over the row to read its stock size,
+Each setup {{ <icon name="tree-setup" /> }} is one row in the browser, with its machine under its name
+and its operations below it. A folded setup shows the state of its worst operation. The radio, shown when there is more than
+one setup, marks the active one. Hover over the row to read its stock size, its post,
 its work offset, and how many tools and fixtures it has.
 
 Click the row for the setup's page. It has five groups that open and fold:
@@ -304,6 +304,12 @@ zero** opens the group; **Model origin is right** keeps it there. The row does
 not hold the post.
 
 ## Carrying stock to the next setup
+
+**New setup…**, in the setup's menu, asks if the next clamping is on the same
+machine or on another one. On the same mill the new setup starts with the stock
+as the setup before it leaves it, and with the next free work offset. Its work
+zero and its workholding are open: turn the part, then set them. On another
+machine it starts with a copy of the raw block, without the cuts before it.
 
 **New setup with this stock and work zero**, in the setup's menu, starts the
 new setup from a copy of the active setup's stock and work-offset placement;

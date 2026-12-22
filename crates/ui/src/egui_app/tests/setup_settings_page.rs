@@ -188,7 +188,9 @@ fn the_page_of_the_unnamed_setup_offers_a_new_setup() {
     h.get_by_label(MENU_NAME).click();
     h.run_steps(3);
     assert!(h.get_by_label("Delete setup").accesskit_node().is_disabled());
-    h.get_by_label("New setup").click();
+    h.get_by_label("New setup\u{2026}").click();
+    h.run_steps(3);
+    h.get_by_label("On the same machine").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1", "Setup2"]);
     let st = &mut h.state_mut().state;
