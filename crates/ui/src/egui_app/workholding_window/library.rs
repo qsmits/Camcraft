@@ -37,11 +37,34 @@ fn used(state: &State) -> Vec<String> {
     keys
 }
 
+/// Slice 42d: the stock box of the window's setup, if it has a stock.
+pub(super) fn stock_of(state: &State) -> Option<camcraft_app::geometry::Aabb> {
+    let setup = state.workholding.window.as_deref()?;
+    camcraft_app::model::stock_world_aabb_for(&state.world, (!setup.is_empty()).then_some(setup))
+}
+
+/// The check "Fits the stock 130 × 180" at the right of the header, or
+/// "No stock yet" (slice 42d). Drawn right to left.
+fn fits_check(ui: &mut Ui, state: &mut State) {
+    let Some(b) = stock_of(state) else {
+        solidcraft_ui_kit::text(ui, "No stock yet", solidcraft_ui_kit::Text::Inline);
+        return;
+    };
+    let u = state.units();
+    // The stock's sides as the Stock page shows them (rounded to 0.01 mm).
+    let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+    let words = format!("Fits the stock {} × {}", shown(b.max.x - b.min.x), shown(b.max.y - b.min.y));
+    solidcraft_ui_kit::checkbox(ui, &words, &mut state.workholding.fits)
+        .on_hover_text("Show only the vises that open to the stock, as it stands or with the part turned 90°");
+}
+
 /// The view for the catalogue and what the user browses by now.
 pub(crate) fn view(state: &mut State) -> std::sync::Arc<View> {
     let Some(list) = state.workholding.list.clone() else { return Default::default() };
     let stars = state.session_prefs.library.favorite_fixtures.clone();
-    let inputs = rows::Inputs { used: used(state), unit: state.units(), stars };
+    let stock = stock_of(state).map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]);
+    let fits = state.workholding.fits && stock.is_some();
+    let inputs = rows::Inputs { used: used(state), unit: state.units(), stars, stock, fits };
     let p = &mut state.workholding;
     p.rows.view(&list, inputs, &p.browse)
 }
@@ -55,6 +78,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, setup: &str) {
     scope(ui, |ui| {
         library_view::header(ui, HOST, SEARCH, &SOURCES, &mut browse, |ui| {
             refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library file again").clicked();
+            fits_check(ui, state);
         });
         if let Some(why) = &state.workholding.read_error {
             status_line(ui, &format!("My fixtures did not read: {why}"), StatusTone::Error);

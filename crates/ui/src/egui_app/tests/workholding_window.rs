@@ -164,3 +164,71 @@ fn a_star_is_a_preference_and_the_window_starts_on_favourites() {
     assert_eq!(names, ["Vise 150 mm", "Vise 150 mm copy"]);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A blank shell with one part `dx` x `dy` x 30 in Setup1, its stock the
+/// same box, and the window open for Setup1.
+fn job(tag: &str, dx: f64, dy: f64) -> (H, std::path::PathBuf) {
+    use camcraft_app::commands::{CreateSetup, ImportModel, SetStock};
+    use camcraft_app::geometry::{Point3, cube};
+    let dir = std::env::temp_dir().join(format!("camcraft-workholding-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    {
+        let st = &mut h.state_mut().state;
+        st.fixture_lib_dir = Some(dir.clone());
+        let w = &st.world;
+        st.history.execute(w, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(dx, dy, 30.0))));
+        st.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
+        let stock = camcraft_app::stock::StockShape::Box { dx, dy, dz: 30.0 };
+        st.history.execute(w, SetStock::new(w, stock, camcraft_app::schema::Location::default()).expect("stock"));
+        st.doc_version += 1;
+        st.pending.push_back(CommandKind::FixtureLibraryInsertDialog("Setup1".into()));
+    }
+    h.run_steps(4);
+    (h, dir)
+}
+
+fn shown_names(h: &H) -> Vec<String> {
+    let view = h.state().state.workholding.rows.view_now();
+    view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::NAME].clone())).collect()
+}
+
+/// Slice 42d: "Fits the stock" is on for a setup with stock; a vise that
+/// holds the stock in neither turn is hidden and the count line says so;
+/// the Fit cell names the turn; a vise that holds it only turned offers
+/// "Turn the part 90° and add", which turns the part and places the vise in
+/// one undo step.
+#[test]
+fn fits_the_stock_hides_what_does_not_open_and_turns_the_part_to_add() {
+    let (mut h, dir) = job("fits", 100.0, 180.0);
+    assert!(h.state().state.workholding.fits, "on: the setup has a stock");
+    assert!(h.query_by_label("Fits the stock 100.000 × 180.000").is_some(), "the check names the stock");
+    let names = shown_names(&h);
+    assert!(!names.contains(&"Vise 52 mm self-centering".to_owned()), "opens 38.5, the stock is 100 and 180: hidden");
+    assert!(names.contains(&"Vise 100 mm".to_owned()), "opens 110: holds the 100 side");
+    let view = h.state().state.workholding.rows.view_now();
+    assert!(view.count.contains("vises do not open to 100.000 mm"), "{}", view.count);
+    let fit = |h: &H, name: &str| {
+        let v = h.state().state.workholding.rows.view_now();
+        v.groups.iter().flat_map(|g| g.rows.iter()).find(|r| r.cells[rows::NAME] == name).map(|r| r.cells[rows::FIT].clone())
+    };
+    assert_eq!(fit(&h, "Vise 125 mm").as_deref(), Some("part turned 90°"), "opens 160: only turned");
+    assert_eq!(fit(&h, "Vise 200 mm").as_deref(), Some("as it stands"), "opens 260");
+    h.state_mut().state.workholding.fits = false;
+    h.run_steps(3);
+    assert!(shown_names(&h).contains(&"Vise 52 mm self-centering".to_owned()), "one click lifts the check");
+    assert_eq!(fit(&h, "Vise 52 mm self-centering").as_deref(), Some("does not fit"));
+    click(&mut h, "Vise 125 mm");
+    assert!(h.query_by_label("Fits with the part turned 90°: 100.000 mm between the jaws, opens 160.000 mm").is_some(), "the verdict names both sizes");
+    click(&mut h, crate::egui_app::workholding_window::add::TURN_AND_ADD);
+    h.run_steps(4);
+    let w = &h.state().state.world;
+    assert_eq!(camcraft_app::commands::vise_turn_place::part_turn(w, "Setup1"), Some(90), "the part turned");
+    assert_eq!(camcraft_app::fixture::tagged(w, Some("Setup1")).len(), 1, "and the vise is placed");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    let w = &h.state().state.world;
+    assert!(camcraft_app::fixture::tagged(w, Some("Setup1")).is_empty(), "one undo takes both back");
+    assert_eq!(camcraft_app::commands::vise_turn_place::part_turn(w, "Setup1"), Some(0));
+    let _ = std::fs::remove_dir_all(dir);
+}
