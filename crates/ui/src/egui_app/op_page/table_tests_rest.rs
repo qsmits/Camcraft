@@ -129,3 +129,16 @@ fn the_milling_kinds_are_on_the_page() {
     }
     assert_eq!(PAGES.len(), milling.len(), "only the milling kinds");
 }
+
+/// F3 (stage 3b review): a Pocket whose strategy is Adaptive (from a file
+/// or an agent) reads "Adaptive" on its folded Passes line, not "Auto".
+#[test]
+fn an_adaptive_pocket_reads_by_its_own_name() {
+    let mut params = seed_params(OpType::Pocket.ordinal());
+    let OpParams::Pocket { strategy, .. } = &mut params else { panic!("the seed of a Pocket is a Pocket") };
+    *strategy = camcraft_app::machining2d::PocketStrategy::Adaptive;
+    let mut state = crate::state::State::new();
+    state.op_ui.params = params;
+    let line = super::super::super::summary::pocket_passes(&state);
+    assert!(line.starts_with("Adaptive"), "{line}");
+}
