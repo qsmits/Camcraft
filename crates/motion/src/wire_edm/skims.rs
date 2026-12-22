@@ -39,7 +39,7 @@ pub struct WirePass {
 impl WirePass {
     /// This pass's generator numbers: the rough's, with its own
     /// condition, wire and gap.
-    fn params(&self, rough: &WireParams) -> WireParams {
+    pub(super) fn params(&self, rough: &WireParams) -> WireParams {
         WireParams {
             wire_diameter: self.wire_diameter,
             gap: self.gap,
@@ -53,7 +53,8 @@ impl WirePass {
 /// command door's (the numbers are all the machine's).
 ///
 /// # Errors
-/// Skims with tabs, a skim naming no condition, a skim whose wire is not the rough
+/// Skims with tabs on an open run's side (a die or a punch plans them,
+/// `plan`), a skim naming no condition, a skim whose wire is not the rough
 /// pass's, a pass nearer the profile than the finishing pass, or a
 /// skim farther out than the pass before it. An open run takes skims
 /// too (#3216): each is entered from the air at the run's start end
@@ -63,10 +64,13 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
     let Some(last) = skims.last() else {
         return Ok(());
     };
-    if rough.tabs.is_some() {
+    // Flow slice 53a: a die or a punch plans its skims around the tabs
+    // (`plan`); any other side keeps the refusal.
+    if rough.tabs.is_some() && rough.side.is_open_side() {
         return Err(invalid(format!(
-            "tabs are stated with {} skim pass(es) - skims are cut on an untabbed profile only (#538 x #539); remove the tabs or the skims",
-            skims.len()
+            "tabs are stated with {} skim pass(es) on a {} cut - skims are cut on an untabbed profile only, or around the tabs of a die or a punch (#538 x #539); remove the tabs or the skims",
+            skims.len(),
+            rough.side.word()
         )));
     }
     for (i, s) in skims.iter().enumerate() {
@@ -124,6 +128,9 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
 /// [`check_passes`]'s refusals, then any pass's own.
 pub fn wire_passes(loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, skims: &[WirePass]) -> Result<Toolpath, GenError> {
     check_passes(rough, skims)?;
+    if rough.tabs.is_some() && !skims.is_empty() {
+        return super::plan::tabbed_plan(loops, chains, rough, skims);
+    }
     let open = rough.side.is_open_side();
     let mut path = cut_pass(loops, chains, rough, false)?;
     for (i, s) in skims.iter().enumerate() {
@@ -150,22 +157,27 @@ pub fn wire_passes(loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, s
         } else {
             "counter-clockwise".to_owned()
         };
-        path.notes.push(format!(
-            "wire EDM: skim {} - condition {} at {:.4} mm (wire radius {:.4} + spark gap {:.4}), cut {how}",
-            i + 1,
-            s.condition,
-            p.kerf_offset(),
-            p.wire_diameter * 0.5,
-            p.gap,
-        ));
-        // #3366: no pass stands nearer the profile than the last one
-        // ([`check_passes`]), so its corner rest is what the part keeps:
-        // it replaces the rough pass's note, which reads too large.
-        if i + 1 == skims.len() {
-            path.notes.retain(|n| !n.starts_with(super::SHARP_NOTE));
-            let left = pass.notes.into_iter().filter(|n| n.starts_with(super::SHARP_NOTE));
-            path.notes.extend(left.map(|n| format!("{n} (after the last pass, skim {})", i + 1)));
-        }
+        say_skim(&mut path, (i, skims.len()), s, &how, pass.notes);
     }
     Ok(path)
+}
+
+/// Say skim `i` of `n` (0-based) on `path`, cut `how`. #3366: no pass
+/// stands nearer the profile than the last one ([`check_passes`]), so
+/// the last pass's corner rest (from its own `notes`) is what the part
+/// keeps: it replaces the rough pass's note, which reads too large.
+pub(super) fn say_skim(path: &mut Toolpath, (i, n): (usize, usize), s: &WirePass, how: &str, notes: Vec<String>) {
+    path.notes.push(format!(
+        "wire EDM: skim {} - condition {} at {:.4} mm (wire radius {:.4} + spark gap {:.4}), cut {how}",
+        i + 1,
+        s.condition,
+        s.wire_diameter * 0.5 + s.gap,
+        s.wire_diameter * 0.5,
+        s.gap,
+    ));
+    if i + 1 == n {
+        path.notes.retain(|m| !m.starts_with(super::SHARP_NOTE));
+        let left = notes.into_iter().filter(|m| m.starts_with(super::SHARP_NOTE));
+        path.notes.extend(left.map(|m| format!("{m} (after the last pass, skim {})", i + 1)));
+    }
 }

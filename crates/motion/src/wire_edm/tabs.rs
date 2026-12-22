@@ -50,7 +50,7 @@ pub const OFFSET_TOL: f64 = 1e-3;
 const MIN_RUN: f64 = 1e-3;
 /// How near (mm) a move's end must come to the threading point to read
 /// as a return to it.
-const HOME_TOL: f64 = 1e-6;
+pub(super) const HOME_TOL: f64 = 1e-6;
 
 /// The tabs as stated, resolved to plain numbers (mm). `None` / empty
 /// is "not stated" and is refused by name.
@@ -72,6 +72,21 @@ fn invalid(why: String) -> GenError {
 
 /// The door: count, width, positions and cut-off condition, by name.
 pub(super) fn door(t: &TabParams, k: f64) -> Result<(u32, f64, String), GenError> {
+    let (count, width) = shape(t)?;
+    let Some((id, k2)) = &t.cutoff else {
+        return Err(invalid("tabs are on but no tab cut-off condition is named - the cut-off that frees the slug burns with a condition of its own".into()));
+    };
+    if !(k2.is_finite() && (k2 - k).abs() <= OFFSET_TOL) {
+        return Err(invalid(format!(
+            "the tab cut-off's condition {id} cuts at a kerf offset of {k2:.4} mm and the main cut at {k:.4} mm - the cut-off runs on the main cut's path, so its wire and gap must give the same offset"
+        )));
+    }
+    Ok((count, width, id.clone()))
+}
+
+/// The tabs' own numbers - count, width and positions - by name; the
+/// cut-off condition is [`door`]'s.
+fn shape(t: &TabParams) -> Result<(u32, f64), GenError> {
     let Some(count) = t.count else {
         return Err(invalid("tabs are on but the tab count is not stated - state how many tabs hold the slug (there is no default)".into()));
     };
@@ -96,15 +111,7 @@ pub(super) fn door(t: &TabParams, k: f64) -> Result<(u32, f64, String), GenError
     if t.at.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
         return Err(invalid("a tab position is not a finite point".into()));
     }
-    let Some((id, k2)) = &t.cutoff else {
-        return Err(invalid("tabs are on but no tab cut-off condition is named - the cut-off that frees the slug burns with a condition of its own".into()));
-    };
-    if !(k2.is_finite() && (k2 - k).abs() <= OFFSET_TOL) {
-        return Err(invalid(format!(
-            "the tab cut-off's condition {id} cuts at a kerf offset of {k2:.4} mm and the main cut at {k:.4} mm - the cut-off runs on the main cut's path, so its wire and gap must give the same offset"
-        )));
-    }
-    Ok((count, width, id.clone()))
+    Ok((count, width))
 }
 
 /// One tab's gap in the wire path, by arc length (`lo < hi`).
@@ -138,12 +145,75 @@ pub(super) struct Tabbed {
 pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams) -> Result<Tabbed, GenError> {
     let k = p.kerf_offset();
     let (count, width, cutoff_id) = door(t, k)?;
+    let Runs { r, gaps, main, feet } = runs(ring, given, start, p, t, width)?;
+    let n = gaps.len();
+    let h = width * 0.5 + k;
+    let mut cutoff = Vec::new();
+    // The cut-off: each tab reached along whichever run beside it has
+    // its foot nearer, cut across on the main path's line, retraced.
+    for i in 0..n {
+        let g = gaps[i];
+        let (_, fp, bp) = feet[(i + n - 1) % n];
+        let (an, fn_, _) = feet[i];
+        let (near, end, across) = if bp - fp <= fn_ - an {
+            // From the run before: its end is this gap's start.
+            (fp, bp, if i == 0 { g.hi + r.len } else { g.hi })
+        } else {
+            (fn_, an, g.lo)
+        };
+        for q in std::iter::once(r.at(near)).chain(r.walk(near, end)).chain([r.at(across), r.at(end)]).chain(r.walk(end, near)) {
+            push(&mut cutoff, q);
+        }
+        push(&mut cutoff, start);
+    }
+    let notes = vec![
+        format!(
+            "wire EDM: {count} tab(s) of {width:.3} mm left in the main cut (each a gap of {:.3} mm in the wire path at {}) - the slug is held; each stretch between tabs is entered by its own straight lead from the threading point and left back along its own kerf",
+            2.0 * h,
+            t.at.iter().map(|q| format!("X{:.3} Y{:.3}", q.x, q.y)).collect::<Vec<_>>().join(", ")
+        ),
+        format!(
+            "wire EDM: the tab cut-off follows the main cut with condition {cutoff_id} - the wire travels in the kerf to each tab, cuts across it on the main path's line and retraces; it frees the slug"
+        ),
+    ];
+    Ok(Tabbed { main, cutoff, notes })
+}
+
+/// A punch's skim at its own offset (#538 x #539, flow slice 53a): the
+/// main runs alone, each tab's gap a half-width of `width / 2` plus
+/// THIS pass's kerf offset, so the skim leaves the same bridge the main
+/// cut left. No cut-off is walked and no cut-off condition is judged -
+/// the tab cut-off is the rough pass's ([`door`]'s offset law).
+pub(super) fn tabbed_runs(ring: &[Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams) -> Result<Vec<Point2>, GenError> {
+    let (_, width) = shape(t)?;
+    Ok(runs(ring, given, start, p, t, width)?.main)
+}
+
+/// Push `q` unless it repeats the last point.
+fn push(v: &mut Vec<Point2>, q: Point2) {
+    if v.last().is_none_or(|l| dist(*l, q) > 1e-9) {
+        v.push(q);
+    }
+}
+
+/// The main cut's runs at `p`'s offset: the ring by arc length, the
+/// tab gaps in order, the walked points and each run's (start, foot,
+/// end) by arc length.
+struct Runs<'a> {
+    r: ArcRing<'a>,
+    gaps: Vec<Gap>,
+    main: Vec<Point2>,
+    feet: Vec<(f64, f64, f64)>,
+}
+
+fn runs<'a>(ring: &'a [Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams, width: f64) -> Result<Runs<'a>, GenError> {
+    let k = p.kerf_offset();
     let r = ArcRing::new(ring);
     if !(r.len.is_finite() && r.len > 0.0) {
         return Err(invalid("the wire path has no length to lay tabs on".into()));
     }
     let h = width * 0.5 + k;
-    let mut gaps = Vec::with_capacity(count as usize);
+    let mut gaps = Vec::with_capacity(t.at.len());
     for (i, at) in t.at.iter().enumerate() {
         let no = i + 1;
         let (seg, foot) = super::ring::nearest(ring, *at);
@@ -186,12 +256,6 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         }
     }
     let mut main = Vec::new();
-    let mut cutoff = Vec::new();
-    let push = |v: &mut Vec<Point2>, q: Point2| {
-        if v.last().is_none_or(|l| dist(*l, q) > 1e-9) {
-            v.push(q);
-        }
-    };
     // Each run: the stretch from one gap's end to the next gap's start.
     let mut feet: Vec<(f64, f64, f64)> = Vec::with_capacity(n);
     for i in 0..n {
@@ -221,52 +285,15 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         push(&mut main, start);
         feet.push((a, f, b));
     }
-    // The cut-off: each tab reached along whichever run beside it has
-    // its foot nearer, cut across on the main path's line, retraced.
-    for i in 0..n {
-        let g = gaps[i];
-        let (_, fp, bp) = feet[(i + n - 1) % n];
-        let (an, fn_, _) = feet[i];
-        let (near, end, across) = if bp - fp <= fn_ - an {
-            // From the run before: its end is this gap's start.
-            (fp, bp, if i == 0 { g.hi + r.len } else { g.hi })
-        } else {
-            (fn_, an, g.lo)
-        };
-        for q in std::iter::once(r.at(near)).chain(r.walk(near, end)).chain([r.at(across), r.at(end)]).chain(r.walk(end, near)) {
-            push(&mut cutoff, q);
-        }
-        push(&mut cutoff, start);
-    }
-    let notes = vec![
-        format!(
-            "wire EDM: {count} tab(s) of {width:.3} mm left in the main cut (each a gap of {:.3} mm in the wire path at {}) - the slug is held; each stretch between tabs is entered by its own straight lead from the threading point and left back along its own kerf",
-            2.0 * h,
-            t.at.iter().map(|q| format!("X{:.3} Y{:.3}", q.x, q.y)).collect::<Vec<_>>().join(", ")
-        ),
-        format!(
-            "wire EDM: the tab cut-off follows the main cut with condition {cutoff_id} - the wire travels in the kerf to each tab, cuts across it on the main path's line and retraces; it frees the slug"
-        ),
-    ];
-    Ok(Tabbed { main, cutoff, notes })
+    Ok(Runs { r, gaps, main, feet })
 }
 
 /// Where a tabbed path's cut-off begins: the move after the main cut's
 /// last return to the threading point. The path returns there once per
 /// run and once per tab (module head); any other count is not a tabbed
-/// path of `tabs` tabs, and reads `None`.
+/// path of `tabs` tabs, and reads `None`. A plan with skims is read by
+/// [`super::plan_split`]; this is its reading with no skim.
 #[must_use]
 pub fn cutoff_split(path: &Toolpath, start: Point2, tabs: usize) -> Option<usize> {
-    if tabs == 0 {
-        return None;
-    }
-    let home: Vec<usize> = path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| (m.to.x - start.x).hypot(m.to.y - start.y) <= HOME_TOL)
-        .map(|(i, _)| i)
-        .collect();
-    let last = path.moves.len().checked_sub(1)?;
-    (home.len() == 2 * tabs && home.last() == Some(&last)).then(|| home.get(tabs - 1).map(|i| i + 1)).flatten()
+    super::plan::plan_split(path, start, tabs, 0, super::WireSide::Die).map(|s| s.cutoff.start)
 }

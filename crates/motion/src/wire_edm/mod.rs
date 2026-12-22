@@ -57,6 +57,7 @@ mod laws;
 mod model_arcs;
 mod model_tangent;
 mod pairing;
+mod plan;
 mod preimage;
 mod open;
 mod ring;
@@ -76,6 +77,7 @@ pub use model_arcs::{model_arcs, wire_contour_facets, wire_contour_model_arcs, M
 pub use skims::{check_passes, wire_passes, WirePass};
 
 pub use ruled::{wire_contour_ruled, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, SYNC_TOL};
+pub use plan::{plan_split, PlanSplit};
 pub use tabs::{cutoff_split, TabParams, MAX_TABS};
 
 pub use taper::{wire_contour_tapered, WireCorner, WireTaper};
@@ -85,7 +87,7 @@ pub use burnout::{clearance_door, wire_burnout, CORE_AREA_TOL, RING_STEP};
 pub use exit::{wire_contour_exit, END_TIE};
 pub use open::{CLEARANCE_MAX, EDGE_TOL};
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -250,6 +252,11 @@ pub fn wire_contour(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) -> R
 /// One pass round the profile at `p`'s offset, every law judged at
 /// that offset; `reverse` walks it clockwise (a skim's reversal, #538).
 pub(super) fn cut_pass(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: bool) -> Result<Toolpath, GenError> {
+    cut_part(loops, chains, p, reverse, plan::Part::All)
+}
+
+/// [`cut_pass`]; a tabbed pass cuts only `part` of itself (`plan`).
+fn cut_part(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: bool, part: plan::Part) -> Result<Toolpath, GenError> {
     p.door()?;
     if !chains.is_empty() {
         if p.tabs.is_some() {
@@ -308,65 +315,27 @@ pub(super) fn cut_pass(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, r
         ));
     }
     start_side(&profile, &path_ring, start, p)?;
-    let z = p.plane_z;
-    let mut b = PathBuilder::new(Point3::new(start.x, start.y, z));
-    let tabbed = match &p.tabs {
-        // A tabbed pass walks its tabs in the rough pass's direction;
-        // a reversed one is refused by name, never cut half-tabbed.
-        Some(_) if reverse => {
-            return Err(invalid("a reversed pass is stated with tabs - tabs are cut on the rough pass's walk only (#538 x #539)".into()))
-        }
-        // #3216: tabs pin the seam - the lead-out must land on the
-        // start hole where the tab cut-off meets the main cut, so an
-        // overlap past the seam is refused by name.
-        Some(_) if p.overlap > 0.0 => {
-            return Err(invalid(
-                "a closing overlap is stated with tabs - tabs pin the seam the overlap rides past; state the overlap or the tabs, not both (#539)".into(),
-            ))
-        }
-        Some(t) => Some(tabs::tabbed(&path_ring, &given, start, p, t)?),
-        None => None,
-    };
-    let pts: Vec<Point2> = match &tabbed {
-        Some(tb) => tb.main.iter().chain(&tb.cutoff).copied().collect(),
-        None => {
-            let mut v = ring::walk_from(&path_ring, seg, foot);
-            if reverse {
-                v.reverse();
+    let laid = plan::Laid { given: &given, ring: &path_ring, start, lead, rest: corner_rest };
+    if let Some(t) = &p.tabs {
+        return plan::tabbed_pass(&laid, p, t, reverse, part);
+    }
+    let mut v = ring::walk_from(&path_ring, seg, foot);
+    if reverse {
+        v.reverse();
+    }
+    // The closing overlap (#3216): the ride continues past the seam by
+    // the stated arc length before the lead-out; the kerf law judges the
+    // return move like every other. A full-lap overlap ends back on the
+    // seam - that point is already the path's own, so never twice.
+    if p.overlap > 0.0 {
+        for q in ring::past_seam(&path_ring, seg, foot, p.overlap, reverse)? {
+            if v.last().is_none_or(|l| ring::dist(*l, q) > 1e-9) {
+                v.push(q);
             }
-            // The closing overlap (#3216): the ride continues past the
-            // seam by the stated arc length before the lead-out; the
-            // kerf law below judges the return move like every other.
-            // The ride ends back on the seam for a full-lap overlap -
-            // that point is already the path's own, so it never lands
-            // twice.
-            if p.overlap > 0.0 {
-                for q in ring::past_seam(&path_ring, seg, foot, p.overlap, reverse)? {
-                    if v.last().is_none_or(|l| ring::dist(*l, q) > 1e-9) {
-                        v.push(q);
-                    }
-                }
-            }
-            v.push(start);
-            v
         }
-    };
-    for q in pts {
-        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), None);
     }
-    let mut path = b.finish();
-    if path.moves.len() < 4 {
-        return Err(invalid("the wire path lays down no cut".into()));
-    }
-    // The certificate: no move brings the kerf into the product.
-    laws::kerf(&path, &given, true, k, p.plane_z)?;
-    let mut said = pass_notes(p, start, lead, reverse);
-    if let Some(tb) = tabbed {
-        said.splice(1..2, tb.notes);
-    }
-    said.extend(corner_rest.map(|r| laws::sharp_note(r, k)));
-    path.notes.extend(said);
-    Ok(path)
+    v.push(start);
+    plan::lay(&laid, &v, p, reverse, Vec::new())
 }
 
 /// The start hole must stand on the waste side, at least the kerf
@@ -452,6 +421,8 @@ mod facet_tests;
 mod model_arcs_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod plan_tests;
 #[cfg(test)]
 mod preimage_tests;
 #[cfg(test)]
