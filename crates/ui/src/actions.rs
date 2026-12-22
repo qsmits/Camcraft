@@ -301,13 +301,13 @@ pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_
 /// (ephemeral, like the camera itself - no command; `target` and `dist`
 /// survive, so orienting never pans or zooms).
 pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
-    state.cam = state.cam.toward(d);
+    state.cam = crate::view_clear::toward(state, d);
 }
 
 /// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(-0.9, 0.5);
+    state.cam = crate::view_clear::oriented(state, -0.9, 0.5);
 }
 
 /// View: flip perspective and orthographic (parallel) projection

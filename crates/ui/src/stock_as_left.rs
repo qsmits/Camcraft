@@ -14,7 +14,7 @@ use crate::state::{State, UiTarget};
 
 /// The operation whose incoming stock the view shows: the open page's,
 /// else the selected one.
-fn operation(state: &State) -> Option<String> {
+pub(crate) fn operation(state: &State) -> Option<String> {
     match state.pane_target() {
         UiTarget::Operation(name) => Some(name),
         _ => state.selected_operation(),

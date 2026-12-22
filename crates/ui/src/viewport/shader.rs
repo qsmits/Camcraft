@@ -110,6 +110,7 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
         case 2: { tint = u.gouge.xyz; alpha = 0.85; }  // gouge
         case 3: { tint = u.unjudged.xyz; alpha = 0.25; }  // no verdict
         case 4: { tint = vec3<f32>(0.12, 0.66, 0.74); alpha = 0.45; }  // incoming stock (#406)
+        case 5: { tint = vec3<f32>(0.46, 0.53, 0.62); alpha = 0.16; }  // faded fixture (fixture_fade)
         default: {}
     }
     let judged = step(0.5, in.cls);

@@ -176,5 +176,5 @@ pub(crate) fn draw_order(parts: &[GpuPart]) -> (Vec<&GpuPart>, usize) {
 /// An overlay stock part: drawn in the stock pass but never replaced by
 /// the traced stock (today only the incoming stock, #406).
 pub(crate) fn is_overlay(p: &GpuPart) -> bool {
-    p.classes.first().is_some_and(|c| (*c - crate::incoming_view::INCOMING_CLASS).abs() < 0.5)
+    p.classes.first().is_some_and(|c| (*c - crate::incoming_view::INCOMING_CLASS).abs() < 0.5 || (*c - crate::fixture_fade::FADED_CLASS).abs() < 0.5)
 }

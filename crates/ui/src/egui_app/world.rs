@@ -162,7 +162,7 @@ fn contour_params() -> OpParams {
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene.
     crate::frame_memo::scene_scope(|| {
-        let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
+        let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || crate::fixture_fade::faded(state, collect_parts(state)));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
