@@ -101,7 +101,8 @@ fn the_header_and_the_folded_pill_show_the_running_job() {
     assert!(failed.is_some() && failed < job, "the counts come first, so a cut never hides a failure: {line}");
     open_card(&mut h);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(texts.iter().any(|t| t.starts_with("Calculating Contour1 \u{b7} ")), "the header shows the job on the Issues tab: {texts:?}");
+    // Flow slices 22 and 24: the running job's meter is in the status strip, and its row in the card.
+    assert!(texts.iter().any(|t| t.starts_with("Generating Contour1")), "the strip shows the job: {texts:?}");
     drop(tx);
 }
 
@@ -189,5 +190,26 @@ fn a_narrow_pill_drops_the_job_and_keeps_the_failed_count() {
     assert!(!texts.contains("Generating"), "the job's words are dropped, not cut: {texts}");
     let view = h.state().dock.rect_of(&Tab::Viewport).expect("the view's room");
     assert!(view.contains_rect(pill), "the pill {pill:?} stays inside the view {view:?}");
+    drop(tx);
+}
+
+/// Flow slice 24 (D3): one list, no tab row. The issue rows, the job that
+/// runs and the checks stand in the card at once, under the counts in words.
+#[test]
+fn the_card_is_one_list_with_its_running_jobs_its_issues_and_its_checks() {
+    let mut h = seeded();
+    let (tx, rx) = mpsc::channel::<Result<camcraft_app::commands::GenerateOperation, camcraft_app::commands::CommandError>>();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(3);
+    open_card(&mut h);
+    h.run_steps(3);
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t.contains("stop the post") || t.contains("stops the post")), "the counts in words: {texts:?}");
+    assert!(texts.iter().any(|t| t.starts_with("Jobs ")), "the running job heads the list: {texts:?}");
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(3);
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t.starts_with("Checks")), "the checks at the end of the list: {texts:?}");
+    assert!(h.get_by_label(CANCEL).rect().is_positive(), "the running job's Cancel is in the list");
     drop(tx);
 }

@@ -63,7 +63,8 @@ impl super::Workspace {
     /// The card asked for by a failure: show it at the height of its rows.
     pub(super) fn show_issues_fitted(&mut self, state: &crate::state::State) {
         let Some(engine) = self.engine.as_mut() else { return };
-        let rows = crate::egui_app::issues_card::rows::collect(state).len();
+        // Flow slice 24: the live jobs stand over the issue rows.
+        let rows = crate::egui_app::issues_card::rows::collect(state).len() + crate::egui_app::issues_card::live_jobs(state);
         let result = show_fitted(engine, rows, view_height(state));
         self.note(result);
     }

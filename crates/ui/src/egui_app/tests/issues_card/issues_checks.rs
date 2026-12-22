@@ -27,7 +27,8 @@ fn a_check_that_did_not_run_is_not_shown_as_passed() {
     assert_eq!(travel.verdict, Verdict::DidNotRun, "{travel:?}");
     assert!(travel.cause.starts_with("No machine"), "{travel:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().filter(|t| t.ends_with("did not run")).count() >= 2, "the words show: {texts:?}");
@@ -41,7 +42,8 @@ fn a_failed_check_is_named_in_the_tab_label() {
     let mut h = seeded();
     open_card(&mut h);
     assert!(h.query_by_label("Checks \u{b7} 1 failed").is_some(), "the label names the failure");
-    h.get_by_label("Checks \u{b7} 1 failed").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" failed")), "the row says failed: {texts:?}");
@@ -58,7 +60,8 @@ fn a_clean_program_shows_collision_passed_in_the_tab() {
     assert_eq!(rows[0].verdict, Verdict::Passed, "{rows:?}");
     assert_eq!(rows[2].verdict, Verdict::DidNotRun, "no machine, no fixture check: {rows:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" passed")), "the passed row shows: {texts:?}");

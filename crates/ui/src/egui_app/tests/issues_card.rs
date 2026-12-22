@@ -84,9 +84,10 @@ fn issues_card_layout_when_open() {
         assert!(r.bottom() <= card.top(), "the host's bottom row is under {side:?} {r:?}: {card:?}");
     }
     assert!(card.width() > 1366.0 / 2.0, "the bottom row spans the window: {card:?}");
-    let n = Counts::of(&h.state().state).total();
-    let tab = h.get_by_label(&format!("Issues {n}")).rect();
-    assert!(card.contains(tab.center()), "the Issues tab {tab:?} is in its card {card:?}");
+    // Flow slice 24 (D3): no tab row; the counts in words head the list.
+    let words = Counts::of(&h.state().state).text();
+    let tab = h.get_by_label(&words).rect();
+    assert!(card.contains(tab.center()), "the counts line {tab:?} is in its card {card:?}");
     for label in ["Choose tool", "Choose machine"] {
         let b = h.get_by_label(label).rect();
         assert!(card.contains_rect(b), "the fix button {label:?} {b:?} is whole in the card {card:?}");

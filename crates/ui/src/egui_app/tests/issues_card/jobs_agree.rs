@@ -161,14 +161,10 @@ fn a_cancelled_rerun_after_a_failure_keeps_the_failure_in_both_tabs() {
     assert!(!cancelled(&h), "the cancel leaves after {SHOW_SECS} s");
     assert_eq!(agree(&h, "after the short log's time"), contour(JobEnd::Failed), "the failure has no timer");
     open_card(&mut h);
-    assert!(h.query_by_label("Jobs 0 \u{b7} 1 failed").is_some(), "the tab label says it in words");
-    h.get_by_label("Jobs 0 \u{b7} 1 failed").click();
-    h.run_steps(3);
-    let texts: Vec<String> = super::super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(
-        texts.iter().any(|t| t.starts_with("Contour1 \u{b7} no new toolpath: ") && t.ends_with("- see Issues")),
-        "the failed row sends to Issues: {texts:?}"
-    );
+    // Flow slice 24 (D3): an ended job is no row of the one list; its failure is an Issues row.
+    assert!(h.query_by_label_contains("Jobs ").is_none(), "no jobs section without a live job");
+    let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(rows.iter().any(|r| r.operation() == Some("Contour1")), "the failure is an Issues row ({} rows)", rows.len());
 }
 
 /// A result discarded because the operation changed while it ran is

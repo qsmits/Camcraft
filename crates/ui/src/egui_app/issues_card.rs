@@ -49,20 +49,20 @@ use crate::egui_app::theme::Tokens;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use rows::{Counts, Fix, IssueRow, Level};
 
-/// The tabs of the card (#5503 Issues, #5504 Jobs and Checks).
+/// The sections of the card (#5503 Issues, #5504 Jobs and Checks). Flow
+/// slice 24 (D3): one list, no tab row; the sections stand one under the
+/// other and their old tab words head them. `set_open` (a fix, a test)
+/// still names the section it wants: the card scrolls it into view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardTab {
-    Issues,
     Jobs,
     Checks,
 }
 
 impl CardTab {
-    const ALL: [CardTab; 3] = [CardTab::Issues, CardTab::Jobs, CardTab::Checks];
-
-    /// The open tab: view state, kept in egui's memory (never a command).
-    pub(crate) fn open(ctx: &egui::Context) -> Self {
-        ctx.data(|d| d.get_temp(Self::key())).unwrap_or(CardTab::Issues)
+    /// The section asked for last: view state, kept in egui's memory.
+    fn asked(ctx: &egui::Context) -> Option<Self> {
+        ctx.data(|d| d.get_temp(Self::key()))
     }
 
     pub(crate) fn set_open(self, ctx: &egui::Context) {
@@ -74,55 +74,56 @@ impl CardTab {
     }
 }
 
-/// Draw the card's body: the tab row, then the rows of the open tab.
+/// A section's heading; a click on it, or a fix that asks for the section,
+/// scrolls it into view.
+fn heading(ui: &mut Ui, tab: CardTab, words: &str, pal: &Tokens) {
+    let r = ui.add(egui::Label::new(RichText::new(words).color(pal.text_dim).strong()).sense(egui::Sense::click()));
+    if r.clicked() {
+        tab.set_open(ui.ctx());
+    }
+    if CardTab::asked(ui.ctx()) == Some(tab) {
+        ui.scroll_to_rect(r.rect, Some(Align::TOP));
+        ui.ctx().data_mut(|d| d.remove::<CardTab>(CardTab::key()));
+    }
+}
+
+/// Draw the card's body (flow slice 24, D3): the counts in words, then one
+/// list - the jobs that run or wait (so a Cancel is in view), the issue
+/// rows, then the checks.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
     let job_rows = jobs::collect(state);
     let check_rows = state.check_rows();
-    let open = CardTab::open(ui.ctx());
-    let mut cancel = false;
-    ui.horizontal(|ui| {
-        for tab in CardTab::ALL {
-            let label = match tab {
-                CardTab::Issues => format!("Issues {}", counts.total()),
-                CardTab::Jobs => jobs::JobCounts::of(&job_rows).label(),
-                CardTab::Checks => checks::label(&check_rows),
-            };
-            if ui.selectable_label(open == tab, label).clicked() {
-                tab.set_open(ui.ctx());
-            }
-        }
-        // The running job in the header, while another tab is open.
-        if open != CardTab::Jobs
-            && let Some(p) = state.gen_progress()
-        {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| cancel = jobs::header(ui, &p, pal));
-        }
-    });
+    let words = counts.text();
+    ui.label(RichText::new(if words.is_empty() { "No open issues.".to_owned() } else { words }).color(pal.text_dim));
     ui.separator();
-    if cancel {
-        jobs::apply(state, jobs::JobAsk::CancelRunning);
-    }
-    match open {
-        CardTab::Issues => {}
-        CardTab::Jobs => {
-            if let Some(ask) = jobs::draw(ui, state, pal) {
-                jobs::apply(state, ask);
-            }
-            return;
+    // Only while work runs or waits: an ended job is a state of its row (D3).
+    if live_jobs(state) > 0 {
+        heading(ui, CardTab::Jobs, &jobs::JobCounts::of(&job_rows).label(), pal);
+        if let Some(ask) = jobs::draw(ui, state, pal) {
+            jobs::apply(state, ask);
         }
-        CardTab::Checks => return checks::draw(ui, state, &check_rows, pal),
+        ui.add_space(6.0);
     }
-    if rows.is_empty() {
-        ui.label(RichText::new("No open issues.").color(pal.text_dim));
-        return;
-    }
+    issue_rows(ui, state, &rows);
+    ui.add_space(6.0);
+    heading(ui, CardTab::Checks, &checks::label(&check_rows), pal);
+    checks::draw(ui, state, &check_rows, pal);
+}
+
+/// How many jobs run or wait now (the generation, the queue, a post).
+pub(crate) fn live_jobs(state: &State) -> usize {
+    jobs::collect(state).iter().filter(|r| matches!(r.kind, jobs::JobKind::Running(_) | jobs::JobKind::Queued(_) | jobs::JobKind::Post(_))).count()
+}
+
+/// The issue rows, the marked one scrolled to once, and the fix asked for.
+fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
     let mut asked = None;
     // #5887: the row the card was opened at is marked, and scrolled to once.
     let marked = state.issues_view.selected.clone();
     let mut scrolled = false;
-    for row in &rows {
+    for row in rows {
         let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
         let arrive = mark && state.issues_view.scroll;
         let (clicked, rect) = draw_row(ui, state, row, &mut asked);
