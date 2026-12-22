@@ -8,6 +8,10 @@ use egui_kittest::kittest::NodeT;
 use super::panes::Cmd;
 use super::*;
 
+// D30: the kinds that need another machine.
+#[path = "ribbon_search/elsewhere.rs"]
+mod elsewhere;
+
 fn shell() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 768.0))

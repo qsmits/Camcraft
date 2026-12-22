@@ -13,6 +13,7 @@ use egui::Ui;
 use solidcraft_ui_kit::{Item, MenuOutput};
 
 use crate::egui_app::recent_drop::{self, RecentRow};
+use crate::op_elsewhere::need_on;
 use crate::state::{CommandKind, LayoutRequest, State};
 
 use super::cmd::{Cmd, text_of, tip_of};
@@ -25,6 +26,8 @@ use super::view_menus;
 pub(in crate::egui_app) enum Act {
     /// A table command, through `run_cmd`.
     Run(Cmd),
+    /// D30: an operation kind that needs another machine: ask where it goes.
+    Elsewhere(usize),
     /// A View > Panels row: its layout request.
     Layout(LayoutRequest),
     /// View > Panels > Panel setups….
@@ -94,6 +97,7 @@ impl Rows {
         let k = picked.id.strip_prefix(ROW_ID).and_then(|k| k.parse::<usize>().ok()).filter(|k| *k < self.acts.len());
         match k.map(|k| self.acts.swap_remove(k)) {
             Some(Act::Run(c)) => run_cmd(c, state),
+            Some(Act::Elsewhere(i)) => crate::op_elsewhere::ask(state, i),
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
             Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
@@ -158,18 +162,40 @@ pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind)
     out
 }
 
-/// #4498: the Operation menu's section submenus, one for each catalog
-/// section the machine can run.
+/// The submenu of the sections that the machine cannot run.
+const ELSEWHERE: &str = "On another machine";
+
+/// #4498: the Operation menu's section submenus: first the sections that the
+/// machine can run, then in one submenu the others (D30). The menu lists
+/// every kind; one that needs another machine says which one.
 fn section_items(rows: &mut Rows, state: &State, machine: Kind) -> Vec<Item> {
     let mut out = Vec::new();
-    for (s, kinds) in sections(machine) {
-        let mut children = Vec::with_capacity(kinds.len());
-        for i in kinds {
-            children.push(cmd_item(rows, state, Cmd::Create(i), None));
+    let mut others = Vec::new();
+    for s in operation::Section::ORDER {
+        let (here, away): (Vec<usize>, Vec<usize>) = s.kinds().into_iter().partition(|i| need_on(machine, *i).is_none());
+        let mut children: Vec<Item> = here.iter().map(|i| cmd_item(rows, state, Cmd::Create(*i), None)).collect();
+        children.extend(away.iter().map(|i| away_item(rows, machine, *i)));
+        if children.is_empty() {
+            continue;
         }
-        out.push(rows.submenu(s.label(), children));
+        let item = rows.submenu(s.label(), children);
+        if here.is_empty() { others.push(item) } else { out.push(item) }
+    }
+    if !others.is_empty() {
+        // One row: the menu then fits a 720-point window.
+        out.push(rows.submenu(ELSEWHERE, others));
+        out.push(Item::sep());
     }
     out
+}
+
+/// The row of a kind that needs another machine: what it needs stands dim at
+/// its right (the kit's menu row has one line).
+fn away_item(rows: &mut Rows, machine: Kind, i: usize) -> Item {
+    let need = need_on(machine, i).unwrap_or_default();
+    let mut item = rows.item(&text_of(Cmd::Create(i)), Act::Elsewhere(i)).key(&need);
+    item.tip = Some(format!("{need}: add it to a setup that has one, or make a new setup"));
+    item
 }
 
 /// The catalog sections the machine can run, each with every kind it
@@ -247,5 +273,26 @@ mod tests {
         let (mut seen, mut leaves) = (std::collections::HashSet::new(), 0);
         walk(&all, &mut seen, &mut leaves);
         assert_eq!(leaves, rows.acts.len(), "each leaf row has one act");
+    }
+
+    /// D30: the Operations menu lists every kind, whatever the machine; one
+    /// that needs another machine says so and asks, it is no dead row.
+    #[test]
+    fn the_operations_menu_lists_every_kind() {
+        let state = State::default();
+        for machine in [Kind::Mill, Kind::Lathe, Kind::WireEdm] {
+            let mut rows = Rows::default();
+            let items = menu_items(&mut rows, &state, Menu::Operation, machine);
+            for (i, k) in operation::KindInfo::ALL.iter().enumerate() {
+                let here = rows.acts.iter().any(|a| matches!(a, Act::Run(Cmd::Create(n)) if *n == i));
+                let away = rows.acts.iter().any(|a| matches!(a, Act::Elsewhere(n) if *n == i));
+                assert_eq!((here, away), (k.admits(machine), !k.admits(machine)), "{} on {machine:?}", k.label);
+            }
+            let away = |i: &&Item| i.children.iter().any(|s| !s.children.is_empty());
+            assert_eq!(items.iter().filter(away).count(), 1, "{machine:?}: one row holds the other machines' sections");
+            let sections = items.iter().chain(items.iter().flat_map(|i| i.children.iter()));
+            let leaves: Vec<&Item> = sections.flat_map(|i| i.children.iter()).filter(|i| i.shortcut.starts_with("needs a ")).collect();
+            assert!(!leaves.is_empty() && leaves.iter().all(|i| i.enabled), "{machine:?}");
+        }
     }
 }

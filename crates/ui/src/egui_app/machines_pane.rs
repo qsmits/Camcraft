@@ -67,6 +67,11 @@ pub struct MachinesPane {
     /// that setup (`""` - the implicit context). View state: never a
     /// command, never saved. What the window starts is a command.
     pub window: Option<String>,
+    /// The window chooses the machine of a new setup (flow v2 4.1).
+    pub pick: Option<crate::egui_app::machines_window::pick::NewSetupPick>,
+    /// D30: the open question of an operation that the machine of the active
+    /// setup cannot run.
+    pub elsewhere: Option<crate::op_elsewhere::OpElsewhere>,
 }
 
 impl MachinesPane {
