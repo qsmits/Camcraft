@@ -153,6 +153,9 @@ pub(crate) static PAGES: &[Page] = &[
     Page { kind: OpType::Trace, set: MILLING, groups: marks::TRACE },
     Page { kind: OpType::Engrave, set: MILLING, groups: marks::ENGRAVE },
     Page { kind: OpType::VCarve, set: MILLING, groups: marks::VCARVE },
+    Page { kind: OpType::Offset2D, set: MILLING, groups: features::OFFSET },
+    Page { kind: OpType::TrochoidalSlot, set: MILLING, groups: features::TROCHOID },
+    Page { kind: OpType::SlotUndercut, set: MILLING, groups: features::UNDERCUT },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).
