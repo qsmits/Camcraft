@@ -124,8 +124,7 @@ fn add_stack(state: &mut State, setup: &str, name: &str, stack: &camcraft_app::f
     let declared = (!setup.is_empty()).then_some(setup);
     match camcraft_app::commands::setup_stack::plan(&state.world, declared, stack) {
         Ok(batch) => {
-            state.history.execute(&state.world, batch);
-            state.doc_version += 1;
+            state.execute_edit(batch);
             *state.status = format!("{name} added to {}", if setup.is_empty() { "the setup" } else { setup });
             true
         }
