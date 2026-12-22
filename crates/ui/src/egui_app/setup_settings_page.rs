@@ -22,7 +22,7 @@ pub(super) const ORIENT_HELP: &str = "How the part sits in this setup; each way 
 pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
     let ctx = Some(name).filter(|n| !n.is_empty());
     let machine = camcraft_app::setup_mount::machine_label(&camcraft_app::setup_mount::machine_of(&state.world, ctx));
-    let post = camcraft_app::posting::post_ref_label(&camcraft_app::setup_mount::post_of(&state.world, ctx));
+    let post = super::panes::status_chips::setup_post_words(&state.world, ctx);
     let mut open = None;
     for (which, words) in [("Machine", machine), ("Post", post)] {
         solidcraft_ui_kit::row(ui, which, |ui| {
