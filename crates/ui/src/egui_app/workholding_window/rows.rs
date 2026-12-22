@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
+use camcraft_app::commands::vise_turn_place::{FitTurn, fit_turn};
 use camcraft_app::fixture_library::{ItemKind, Library, LibraryItem};
+use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::ViseStyle;
 use solidcraft_ui_kit::natural_cmp;
@@ -202,12 +204,46 @@ pub struct Inputs {
     pub unit: Unit,
     /// The starred ids (slice 42c).
     pub stars: Vec<String>,
+    /// Slice 42d: the setup's stock box (min, max), if it has a stock.
+    pub stock: Option<[f64; 6]>,
+    /// Slice 42d: "Fits the stock" is on: a vise that holds the stock in
+    /// neither turn is hidden.
+    pub fits: bool,
+}
+
+impl Inputs {
+    /// The stock as a box.
+    #[must_use]
+    pub fn stock_box(&self) -> Option<Aabb> {
+        self.stock.map(|[a, b, c, d, e, f]| Aabb { min: Point3::new(a, b, c), max: Point3::new(d, e, f) })
+    }
+}
+
+/// Slice 42d: how a vise entry holds the stock (`None`: not a vise, or no stock).
+#[must_use]
+pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(FitTurn, camcraft_app::commands::vise_turn_place::Widths)> {
+    match (&e.what, stock) {
+        (What::Item(ItemKind::Vise(p)), Some(s)) => Some(fit_turn(p, s)),
+        _ => None,
+    }
+}
+
+/// The Fit cell's words.
+#[must_use]
+pub fn fit_words(fit: FitTurn) -> &'static str {
+    match fit {
+        FitTurn::AsItStands => "as it stands",
+        FitTurn::Turned => "part turned 90°",
+        FitTurn::Neither => "does not fit",
+    }
 }
 
 /// The view for `list` under `browse`.
 #[must_use]
 pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     let query = browse.query.to_lowercase();
+    let stock = inputs.stock_box();
+    let (mut hidden, mut narrowest) = (0_usize, f64::MAX);
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
         let in_use = inputs.used.contains(&e.key());
@@ -222,11 +258,23 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
         if !shown {
             continue;
         }
-        let row = row(index, e, (in_use, favorite), inputs.unit);
-        let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
-        if matches(&text.to_lowercase(), &query) {
-            rows.push((e.slot(), row));
+        let fit = fit_of(e, stock.as_ref());
+        let mut row = row(index, e, (in_use, favorite), inputs.unit);
+        if let Some((f, _)) = fit {
+            row.cells[FIT] = fit_words(f).to_owned();
         }
+        let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
+        if !matches(&text.to_lowercase(), &query) {
+            continue;
+        }
+        if inputs.fits
+            && let Some((FitTurn::Neither, w)) = fit
+        {
+            hidden += 1;
+            narrowest = narrowest.min(w.across.min(w.turned));
+            continue;
+        }
+        rows.push((e.slot(), row));
     }
     rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
@@ -238,7 +286,13 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
         }
     }
     groups.retain(|g| !g.rows.is_empty());
-    let count = if browse.filters() { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
+    let all = if browse.filters() || hidden > 0 { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
+    let count = if hidden > 0 {
+        let what = if hidden == 1 { "vise does" } else { "vises do" };
+        format!("{all} · {hidden} {what} not open to {} {}", crate::egui_app::stock_info::shown_len(narrowest, inputs.unit), inputs.unit.suffix())
+    } else {
+        all
+    };
     View { groups, count }
 }
 

@@ -99,6 +99,35 @@ pub fn plan(world: &World, setup: &str, params: &ViseParams, turn_deg: f64) -> R
     Ok(BatchCommand::new("turn the part and place the vise", steps))
 }
 
+/// How a vise at the usual placement (jaws along X, turn 0) holds a stock
+/// box (workholding slice 42d, "Fits the stock").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FitTurn {
+    /// It holds the stock as the stock stands.
+    AsItStands,
+    /// It holds the stock only once the part turns 90 degrees about Z.
+    Turned,
+    /// It holds it in neither turn.
+    Neither,
+}
+
+/// [`FitTurn`] of vise `params` for `stock`: the same fit law as the vise
+/// dialog and [`advice`] (`vise::fit_to_stock_turned`), as it stands, then
+/// turned a quarter. The widths: across the jaws as it stands, how far the
+/// vise opens, across the jaws turned.
+#[must_use]
+pub fn fit_turn(params: &ViseParams, stock: &Aabb) -> (FitTurn, Widths) {
+    let widths = Widths { across: stock.max.y - stock.min.y, opens: params.max_opening, turned: stock.max.x - stock.min.x };
+    let fit = if holds(params, stock, 0.0) {
+        FitTurn::AsItStands
+    } else if holds(params, &quarter(stock), 0.0) {
+        FitTurn::Turned
+    } else {
+        FitTurn::Neither
+    };
+    (fit, widths)
+}
+
 /// How far the part of `setup` stands turned about Z, in whole quarter
 /// turns as degrees (0, 90, 180 or 270), from its stored alignment; `None`
 /// when it is also tilted or turned by another angle (owner test 10: the
