@@ -17,10 +17,13 @@ use solidcraft_ui_kit::natural_cmp;
 use crate::egui_app::library_view::{Browse, list::ListRow, matches, sort};
 
 /// The source segments, in the order of `Browse::source`.
-pub(crate) const SOURCES: [&str; 4] = ["All", "Shipped", "My fixtures", "In project"];
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My fixtures", "In project", "Favourites"];
+pub(crate) const ALL: usize = 0;
 pub(crate) const SHIPPED: usize = 1;
 pub(crate) const MINE: usize = 2;
 pub(crate) const IN_PROJECT: usize = 3;
+/// Slice 42c: the starred items; the window starts on it when one exists.
+pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows, in their order (set-ups first: a whole stack is the
 /// shortest way to a held part).
@@ -197,6 +200,8 @@ pub struct Inputs {
     /// The keys of the fixtures in the document (`Entry::key`).
     pub used: Vec<String>,
     pub unit: Unit,
+    /// The starred ids (slice 42c).
+    pub stars: Vec<String>,
 }
 
 /// The view for `list` under `browse`.
@@ -206,16 +211,18 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
         let in_use = inputs.used.contains(&e.key());
+        let favorite = inputs.stars.contains(&e.id());
         let shown = match browse.source {
             SHIPPED => e.shipped,
             MINE => !e.shipped,
             IN_PROJECT => in_use,
+            FAVOURITES => favorite,
             _ => true,
         };
         if !shown {
             continue;
         }
-        let row = row(index, e, in_use, inputs.unit);
+        let row = row(index, e, (in_use, favorite), inputs.unit);
         let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((e.slot(), row));
@@ -235,7 +242,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     View { groups, count }
 }
 
-fn row(index: usize, e: &Entry, in_use: bool, unit: Unit) -> Row {
+fn row(index: usize, e: &Entry, (in_use, favorite): (bool, bool), unit: Unit) -> Row {
     let (jaw, opens) = match &e.what {
         What::Item(ItemKind::Vise(p)) => (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)),
         _ => (String::new(), String::new()),
@@ -244,11 +251,18 @@ fn row(index: usize, e: &Entry, in_use: bool, unit: Unit) -> Row {
     Row {
         index,
         key: e.name.clone(),
-        cells: [e.name.clone(), jaw, opens, String::new(), state.to_owned(), String::new()],
+        cells: [e.name.clone(), jaw, opens, String::new(), state.to_owned(), if favorite { "*" } else { "" }.to_owned()],
         id: e.id(),
-        favorite: false,
+        favorite,
         from: if e.shipped { "Shipped with CamCraft".to_owned() } else { "My fixtures".to_owned() },
     }
+}
+
+/// Slice 42c: the source the window starts on: Favourites when an item of
+/// the catalogue carries a star, else All (as the Machines window, #7699).
+#[must_use]
+pub fn start_source(list: &[Entry], stars: &[String]) -> usize {
+    if list.iter().any(|e| stars.contains(&e.id())) { FAVOURITES } else { ALL }
 }
 
 /// What a view was built from: the catalogue, the inputs, the search, the
