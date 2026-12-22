@@ -62,3 +62,147 @@ fn each_field_of_a_finish3d_has_a_control() {
     let page = page_of(k).expect("the 3D Finish page");
     assert!(page.group(super::super::SEC_LEADS).is_none());
 }
+
+/// Flow slice 18a: the fields of a Slot, with no rest pattern.
+#[test]
+fn each_field_of_a_slot_has_a_control() {
+    let OpParams::Slot {
+        a: _,
+        b: _,
+        width: _,
+        stock_to_leave: _,
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown: _,
+        stepover: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        entry: _,
+        helix_radius: _,
+        blend_turns: _,
+        blend_radius: _,
+        links: _,
+        tilt: _,
+        extend_start: _,
+        extend_end: _,
+        floor_radius: _,
+        picks: _,
+    } = seed_params(OpType::Slot.ordinal())
+    else {
+        panic!("the seed of a Slot is a Slot");
+    };
+    let names = [
+        "a", "b", "width", "stock_to_leave", "clearance_z", "retract_z", "top_z", "bottom_z", "stepdown", "stepover", "feed", "plunge_feed", "climb",
+        "entry", "helix_radius", "blend_turns", "blend_radius", "links", "tilt", "extend_start", "extend_end", "floor_radius", "picks",
+    ];
+    each_field_has_a_control(OpType::Slot, "slot", &names);
+    assert_eq!(at(OpType::Slot, "a.y"), Some((GroupId::Geometry, "A Y")), "the ends are geometry");
+    assert_eq!(at(OpType::Slot, "picks.start"), Some((GroupId::Leads, "Start")));
+}
+
+/// Flow slice 18a: the fields of a Circular, with no rest pattern.
+#[test]
+fn each_field_of_a_circular_has_a_control() {
+    let OpParams::Circular {
+        center: _,
+        radius: _,
+        vault: _,
+        pass_start: _,
+        stepover: _,
+        stock_to_leave: _,
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        entry: _,
+        helix_radius: _,
+        links: _,
+        tilt: _,
+        picks: _,
+    } = seed_params(OpType::Circular.ordinal())
+    else {
+        panic!("the seed of a Circular is a Circular");
+    };
+    let names = [
+        "center", "radius", "vault", "pass_start", "stepover", "stock_to_leave", "clearance_z", "retract_z", "top_z", "bottom_z", "stepdown",
+        "feed", "plunge_feed", "climb", "entry", "helix_radius", "links", "tilt", "picks",
+    ];
+    each_field_has_a_control(OpType::Circular, "circular", &names);
+    assert_eq!(at(OpType::Circular, "center.y"), Some((GroupId::Geometry, "Center Y")));
+}
+
+/// Flow slice 18a: the fields of a Bore, with no rest pattern.
+#[test]
+fn each_field_of_a_bore_has_a_control() {
+    let OpParams::Bore {
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stock_to_leave: _,
+        stepdown: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        tolerance: _,
+        holes: _,
+        links: _,
+        break_through: _,
+        strategy: _,
+        pass_start: _,
+        entry: _,
+        picks: _,
+    } = seed_params(OpType::Bore.ordinal())
+    else {
+        panic!("the seed of a Bore is a Bore");
+    };
+    let names = [
+        "clearance_z", "retract_z", "top_z", "bottom_z", "stock_to_leave", "stepdown", "feed", "plunge_feed", "climb", "tolerance", "holes", "links",
+        "break_through", "strategy", "pass_start", "entry", "picks",
+    ];
+    each_field_has_a_control(OpType::Bore, "bore", &names);
+    assert_eq!(at(OpType::Bore, "top_z"), Some((GroupId::Heights, "R plane (feed starts here)")), "the feed height is a height");
+    assert_eq!(at(OpType::Bore, "entry"), Some((GroupId::Leads, "Type")));
+}
+
+/// Flow slice 18a: the fields of a Thread, with no rest pattern.
+#[test]
+fn each_field_of_a_thread_has_a_control() {
+    let OpParams::Thread {
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        infeed: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        holes: _,
+        pitch: _,
+        hand: _,
+        external: _,
+        passes: _,
+        break_through: _,
+        insert: _,
+        picks: _,
+    } = seed_params(OpType::Thread.ordinal())
+    else {
+        panic!("the seed of a Thread is a Thread");
+    };
+    let names = [
+        "clearance_z", "retract_z", "top_z", "bottom_z", "infeed", "feed", "plunge_feed", "climb", "holes", "pitch", "hand", "external", "passes",
+        "break_through", "insert", "picks",
+    ];
+    each_field_has_a_control(OpType::Thread, "thread", &names);
+    let k = OpType::Thread;
+    assert_eq!(at(k, "passes.spindle_reverse"), Some((GroupId::Tool, "Spindle")), "the spindle rows sit with the feeds");
+    assert_eq!(at(k, "passes.finish"), Some((GroupId::Passes, "Finishing pass depth")));
+    assert_eq!(at(k, "picks.start"), Some((GroupId::Geometry, "Start")), "no Entry and exit group: the start sits on Geometry");
+}
