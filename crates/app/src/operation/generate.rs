@@ -695,7 +695,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if let Ok(p) = plan_res.as_ref()
                     && p.region_loops.is_empty()
                     && !p.items.is_empty()
-                    && p.items.iter().all(|i| i.open_side.is_none())
                 {
                     open_centerline = true;
                 }
