@@ -37,6 +37,8 @@ mod gates;
 mod menu_bar;
 mod menu_rows;
 mod mode_tabs;
+mod mode_pref;
+pub(crate) use mode_pref::row as machine_type_row;
 mod op_field_search;
 mod ribbon_ids;
 mod ribbon_layout;

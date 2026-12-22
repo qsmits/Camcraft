@@ -65,6 +65,8 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
     assert_eq!(h.get_by_role_and_label(Role::Tab, "Simulate").accesskit_node().is_selected(), Some(true));
     assert_eq!(h.get_by_role_and_label(Role::Tab, "2D").accesskit_node().is_selected(), Some(false));
     // The machine mode is one button that names the running mode.
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
+    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME));
 }
 
@@ -164,6 +166,7 @@ fn recent_dropdown_rows_expose_menu_items() {
 #[test]
 fn workspace_tabs_expose_button_accesskit_nodes_and_switch() {
     let mut h = shell_harness();
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run();
     h.get_by_role_and_label(Role::Button, &format!("{}: Milling", panes::MODE_NAME)).click();
     h.run_steps(2);

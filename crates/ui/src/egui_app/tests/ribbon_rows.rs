@@ -68,6 +68,7 @@ fn ribbon_text_rows_stack_top_to_bottom() {
     // #5889: the button labels and the group names paint from an
     // 800-point window (the kit's labelled row).
     let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run_steps(3);
     let texts = painted(&h);
     // The group labels paint after the application bar's menus of the same names.
@@ -217,6 +218,7 @@ mod issue_2064_pins {
         // `ribbon_tab_gap` stands between the button and the first tab.
         let _g = super::super::snapshot_guard();
         let mut h = super::super::shell_harness();
+        h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
         h.run_steps(3);
         let base_mode = find_text_x(&h, "Milling");
         let base_setup = find_text_x(&h, "Setup");

@@ -286,17 +286,13 @@ fn tip_of_tab(tab: WorkTab) -> String {
     }
 }
 
-/// The machine-mode button: the mode's name and a down mark. A click
-/// opens the list of modes (`mode_list`). The machine-mode card of revD is
-/// #5501; this button keeps the switch one click away until then.
+/// The machine-mode button: the mode's name and a down mark. A click opens
+/// the list of modes (`mode_list`). Since slice 43c (D32) a preference,
+/// off by default (`mode_pref`): off, it has no width and no list.
 fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) -> Rect {
     // #4487: the machine's identity, not the work kind - a part-in-spindle
     // mill stays captioned as its mill.
-    let current = camcraft_app::machine::kind_of(&state.world);
-    let caption = machine_modes::MACHINE_MODES
-        .iter()
-        .find(|(k, _, _)| *k == current)
-        .map_or("Machine", |(_, c, _)| *c);
+    let Some(caption) = super::mode_pref::caption(state) else { return Rect::from_min_size(band.left_top(), Vec2::ZERO) };
     let galley = ui
         .painter()
         .layout_no_wrap(caption.to_owned(), egui::FontId::proportional(pal.font_label), pal.text);

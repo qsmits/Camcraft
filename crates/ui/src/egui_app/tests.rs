@@ -2841,6 +2841,7 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     use camcraft_app::machine::Kind;
     use egui::accesskit::Role;
     let mut harness = shell_harness();
+    harness.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     harness.run();
     // #5500: the modes are a list under the machine-mode button.
     let open_list = |harness: &mut Harness<'static, ShellUi>, caption: &str| {

@@ -99,6 +99,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run();
     for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
@@ -225,6 +226,7 @@ fn a_wide_window_has_no_overflow_door() {
 #[test]
 fn the_mode_list_closes_on_escape() {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run();
     let mode = format!("{}: Milling", panes::MODE_NAME);
     h.get_by_role_and_label(Role::Button, &mode).click();
@@ -243,6 +245,7 @@ fn the_mode_list_closes_on_escape() {
 #[test]
 fn arrow_keys_move_through_the_mode_list_rows() {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     h.run();
     let mode = format!("{}: Milling", panes::MODE_NAME);
     h.get_by_role_and_label(Role::Button, &mode).click();
