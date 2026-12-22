@@ -185,7 +185,7 @@ pub(super) fn focus(state: &mut State, name: &str) {
 }
 
 /// Activate the setup of the operation or program entry `name` (slice 43).
-fn focus_owner(state: &mut State, name: &str) {
+pub(super) fn focus_owner(state: &mut State, name: &str) {
     let owner = model::find_by_name(&state.world, name)
         .and_then(|e| camcraft_app::program_entry::effective_setup(&state.world, &e));
     if let Some(setup) = owner {

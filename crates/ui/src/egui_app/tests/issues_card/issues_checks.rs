@@ -226,7 +226,8 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     let st = &h.state().state;
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour1".into()));
     assert_eq!(st.selected_names(), ["Contour1"]);
-    assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Second"));
+    // Flow v2 4.5: the setup of the operation becomes active with it.
+    assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("First"));
 
     let path = std::env::temp_dir().join(format!("camcraft-6545-gouge-{}.nc", std::process::id()));
     assert!(!path.exists());
