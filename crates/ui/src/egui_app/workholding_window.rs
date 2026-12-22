@@ -71,6 +71,8 @@ pub struct Pane {
     pub remove: Option<String>,
     /// The next read of the catalogue picks the starting source (42c).
     pub start: bool,
+    /// Slice 42d: the check "Fits the stock" is on.
+    pub fits: bool,
 }
 
 impl State {
@@ -84,6 +86,8 @@ impl State {
             self.workholding.page = if holds { Page::Setup } else { Page::Library };
             self.workholding.list = None;
             self.workholding.start = true;
+            // Slice 42d: "Fits the stock" is on when the setup has a stock.
+            self.workholding.fits = camcraft_app::vise_fit::has_stock(&self.world, declared);
         }
         self.workholding.window = Some(name);
     }
