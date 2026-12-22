@@ -256,6 +256,7 @@ pub mod tool_list;
 pub mod tool_list_export;
 pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
+pub mod tool_machines;
 pub mod tool_numbers;
 mod tool_reservations;
 pub use camcraft_tools::tools;
