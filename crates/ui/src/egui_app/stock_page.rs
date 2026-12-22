@@ -28,6 +28,8 @@ pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
 /// button that takes it as it is.
 pub(super) const PROPOSED: &str = "Proposed around the model. Operations generate when you use it or set it.";
 pub(super) const USE_STOCK: &str = "Use this stock";
+/// What the page says while the setup has no stock and no model.
+pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is proposed around it, or type a size below to set one.";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
 
@@ -42,6 +44,12 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
             state.stock_ui.edit = Some(StockEdit::Confirm);
         }
     }
+    // The walk of 22 Dec: with no stock and no model the numbers below read
+    // as a stock that the view did not draw. Say that there is none yet.
+    let none = setup::stock_entity(&state.world, active.as_deref()).is_none() && !has_part(state);
+    if none {
+        ui.add(egui::Label::new(NO_STOCK).wrap());
+    }
     shape_row(ui, state);
     size_rows(ui, state, u);
     if let Some(line) = size_line(state, u) {
@@ -52,6 +60,7 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
         Some([size, extents]) => {
             ui.label(RichText::new(size).weak()).on_hover_text(extents);
         }
+        None if none => {}
         None => {
             ui.label(RichText::new("No models yet - load one to see its size.").weak());
         }

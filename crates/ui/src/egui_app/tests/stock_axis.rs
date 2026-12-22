@@ -219,7 +219,12 @@ fn an_empty_document_gets_no_stock_from_an_open_page() {
     h.run_steps(3);
     assert!(h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Size").is_none(), "no model, no size mode");
     assert!(stock_def(&h).is_none() && !h.state().state.history.can_undo());
+    // The walk of 22 Dec: the numbers are not a stock yet, and the page says so.
+    let none = crate::egui_app::stock_page::NO_STOCK;
+    assert!(h.query_by_label(none).is_some(), "the page says there is no stock yet");
     super::untouched_fields::type_digits(&mut h, "Length (X)", 0, "80");
     assert_eq!(stock_def(&h), Some(StockShape::Box { dx: 80.0, dy: 60.0, dz: 30.0 }), "a typed size is a stock");
     assert_eq!(h.state().state.history.done_len(), 1);
+    h.run_steps(2);
+    assert!(h.query_by_label(none).is_none(), "a stock is set: the line goes");
 }
