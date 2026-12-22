@@ -5442,6 +5442,7 @@ mod dropdown_theme;
 mod review_1710_evidence;
 mod guide_projects;
 mod guide_images;
+mod flow_walk;
 mod step_units_prompt;
 mod kit_prompts;
 mod kit_editor_windows;
