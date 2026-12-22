@@ -69,6 +69,8 @@ pub struct Pane {
     pub editor: Option<editor::Draft>,
     /// The entry that the Remove question asks about.
     pub remove: Option<String>,
+    /// The next read of the catalogue picks the starting source (42c).
+    pub start: bool,
 }
 
 impl State {
@@ -81,6 +83,7 @@ impl State {
             let holds = !camcraft_app::fixture::tagged(&self.world, declared).is_empty();
             self.workholding.page = if holds { Page::Setup } else { Page::Library };
             self.workholding.list = None;
+            self.workholding.start = true;
         }
         self.workholding.window = Some(name);
     }
@@ -97,9 +100,26 @@ pub(crate) fn refresh(state: &mut State) {
         Ok(lib) => (lib, None),
         Err(why) => (Default::default(), Some(why)),
     };
+    let list = rows::catalogue(lib);
     let p = &mut state.workholding;
+    if std::mem::take(&mut p.start) {
+        // Slice 42c: the window starts on Favourites when a star exists.
+        p.browse.source = rows::start_source(&list, &state.session_prefs.library.favorite_fixtures);
+    }
     p.read_error = error;
-    p.list = Some(Arc::new(rows::catalogue(lib)));
+    p.list = Some(Arc::new(list));
+}
+
+/// Slice 42c: star each of the user's items `names` (an item the user adds
+/// is starred, as a machine file is).
+pub(crate) fn star_added(state: &mut State, names: &[String]) {
+    let mut changed = false;
+    for n in names {
+        changed |= state.session_prefs.library.star_fixture(&format!("mine:{n}"));
+    }
+    if changed {
+        state.persist_prefs();
+    }
 }
 
 /// Read the catalogue again (after a file edit) and select the entry named
