@@ -266,7 +266,7 @@ fn layout_window_gcode() {
         line: 0,
         blocks: Vec::new(),
         trace: false,
-        not_judged: None,
+        not_judged: None, record: None,
     });
     h.run_steps(3);
     assert_window_layout(&h, "G-code - program", &["trace", "G00 G90 G54 X12.5 Y-40. S8000 M3", "M30"]);

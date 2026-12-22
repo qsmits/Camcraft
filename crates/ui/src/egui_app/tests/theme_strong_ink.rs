@@ -92,7 +92,7 @@ fn the_selected_trace_block_wears_the_selection_fill() {
         line: 0,
         blocks: vec![block("head", 0, 3), block("tail", 3, 5)],
         trace: true,
-        not_judged: None,
+        not_judged: None, record: None,
     });
     h.run_steps(3);
     let line = h.state().state.post_view.as_ref().map_or(0, |v| v.line);
