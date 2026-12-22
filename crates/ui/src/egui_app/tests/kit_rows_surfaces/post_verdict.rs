@@ -83,7 +83,8 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert_eq!(hold(&h), Err(why.clone()), "the dry hold is the post's");
     assert!(matches!(verdict(&h), Verdict::Failed { .. }), "{:?}", verdict(&h));
     open(&mut h, PostDialogTab::Settings);
-    assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
+    // Flow slice 27a: the Settings page says it in its readiness list and footer.
+    assert!(starts(&h, "Post is off"), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     assert!(has(&h, "Refused"), "{:?}", texts(&h));
@@ -124,7 +125,7 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_never_generated() {
     assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
     assert!(real_post(&h).is_err());
     open(&mut h, PostDialogTab::Settings);
-    assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
+    assert!(starts(&h, "Post is off") && texts(&h).iter().any(|t| t.contains("1 not generated")), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Never generated") && !has(&h, "Ready"), "{:?}", texts(&h));
 }
@@ -142,7 +143,7 @@ fn a_corrected_program_reads_passed_and_its_rows_read_up_to_date() {
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
     assert!(has(&h, "Up to date"), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Settings);
-    assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
+    assert!(texts(&h).iter().any(|t| t.starts_with("Ready to post")), "{:?}", texts(&h));
 }
 
 /// A change in the dialog that Post applies first is not judged by the
@@ -253,7 +254,8 @@ fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
     assert!(!texts(&h).iter().any(|t| t.contains("spindle housing")), "the reason is the card's: {:?}", texts(&h));
     assert!(issues(&h).iter().any(|r| r.cause.contains("spindle housing")), "the card says it");
     to_tab(&mut h, PostDialogTab::Settings);
-    assert!(has(&h, &line), "{:?}", texts(&h));
+    // The footer names each line with a "!": the Checks line is one of them.
+    assert!(texts(&h).iter().any(|t| t.starts_with("Ready to post") && t.contains("Checks")), "{checks} in {:?}", texts(&h));
 }
 
 /// Each hold answer maps to its own verdict and count words.
