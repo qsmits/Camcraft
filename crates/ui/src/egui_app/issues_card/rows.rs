@@ -65,6 +65,9 @@ pub(crate) enum Fix {
     ShowMove(String, usize),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
+    /// D31: the machine of the setup cannot run the operation: ask which other
+    /// setup gets it. The operation, and its setup (`""`: the implicit one).
+    MoveToSetup(String, String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
     ChoosePost(String),
     /// #6385: open the setup's WCS page, where its work offset is picked.
@@ -115,6 +118,7 @@ impl Fix {
             Fix::Field(_, key) => field_label(key),
             Fix::ShowMove(..) => "Show move",
             Fix::ChooseMachine(_) => "Choose machine",
+            Fix::MoveToSetup(..) => "Move to another setup\u{2026}",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ChooseOffset(_) => "Choose offset",
             Fix::ShowRefusal => "Show refusal",
@@ -138,6 +142,7 @@ impl Fix {
     pub(crate) fn or_else(&self) -> Option<Fix> {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
             _ => None,
         }
     }
@@ -195,7 +200,7 @@ impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) => Some(n.as_str()),
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) | Fix::MoveToSetup(n, _) => Some(n.as_str()),
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
@@ -229,7 +234,7 @@ impl IssueRow {
             Fix::OpenSettings => Some("Preferences"),
             Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Field(..) | Fix::ShowMove(..) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Field(..) | Fix::ShowMove(..) | Fix::MoveToSetup(..) => None,
         })
     }
 

@@ -1,7 +1,8 @@
 //! D30 (flow v2 4.2a): a kind that the machine of the active setup cannot run
 //! is in the command search and in the Operations menu with what it needs. A
 //! click asks where it goes; Cancel changes nothing; the answer is one step.
-//! Gate map: covers ui::op_elsewhere, ui::egui_app::machines_window::pick, ui::egui_app::machine_mode_prompt.
+//! D31: a machine that leaves operations unfit asks first and deletes nothing.
+//! Gate map: covers ui::op_elsewhere, ui::egui_app::machines_window::pick, ui::egui_app::machine_mode_prompt, ui::machine_modes.
 //! Provenance: our own tests over our own egui shell.
 
 use camcraft_app::machine::Kind;
@@ -9,6 +10,7 @@ use camcraft_app::operation::{KindInfo, OpType};
 use camcraft_app::{model, setup, setup_mount};
 
 use super::*;
+use crate::egui_app::issues_card::rows;
 use crate::egui_app::machines_window::pick::CREATE;
 
 const NEW_SETUP: &str = "New setup on another machine\u{2026}";
@@ -153,4 +155,117 @@ fn escape_in_the_machines_window_drops_the_pick() {
     let p = &h.state().state.machines_pane;
     assert!(p.window.is_none() && p.pick.is_none());
     assert_eq!(h.state().state.history.done_len(), before);
+}
+
+/// The operation as the document has it, without the setup that it stands in.
+fn cut(state: &State, name: &str) -> camcraft_app::schema::Operation {
+    let e = model::find_by_name(&state.world, name).expect("the operation is still there");
+    let op = model::operation_of(&state.world, &e).expect("an operation");
+    camcraft_app::schema::Operation { setup: None, ..op }
+}
+
+fn word(state: &State, name: &str) -> &'static str {
+    let e = model::find_by_name(&state.world, name).expect("the operation");
+    crate::operation_state::OperationState::of(&state.world, &e).word.text()
+}
+
+/// The machine of its setup cannot run the operation. (The seed's own shank
+/// contact holds it too, so the word alone does not tell.)
+fn misfit(state: &State, name: &str) -> bool {
+    let e = model::find_by_name(&state.world, name).expect("the operation");
+    crate::operation_state::OperationState::of(&state.world, &e).misfit
+}
+
+fn row_of(state: &State, name: &str) -> Option<rows::IssueRow> {
+    rows::collect(state).into_iter().find(|r| r.operation() == Some(name) && r.say.stops)
+}
+
+/// Setup1 has a cut, and the user takes a lathe for it in the Machines window.
+fn lathe_for_setup1() -> H {
+    let mut h = shell();
+    h.state_mut().state.run(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut().state.run(CommandKind::LoadBuiltinMachine("VMC 3-axis".into()));
+    h.state_mut().state.open_machines_window("Setup1");
+    h.run_steps(3);
+    let at = h.get_by_role_and_label(Role::Tab, "Library").rect().center();
+    super::machines_pane::click_steps(&mut h, at);
+    crate::egui_app::machines_window::library::show(&mut h.state_mut().state);
+    let state = &mut h.state_mut().state;
+    let list = state.machines_pane.list.clone().expect("the catalogue");
+    state.machines_pane.selected = list.iter().position(|e| e.name == "Lathe");
+    state.machines_pane.browse.show_all();
+    for slot in 0..crate::egui_app::machines_window::rows::GROUPS.len() {
+        state.machines_pane.browse.set_open(slot, true);
+    }
+    h.run_steps(3);
+    press(&mut h, "Use for Setup1");
+    h
+}
+
+#[test]
+fn a_new_machine_asks_first_and_deletes_nothing() {
+    let mut h = lathe_for_setup1();
+    let state = &h.state().state;
+    let steps = state.history.done_len();
+    let before = cut(state, "Contour1");
+    assert_eq!(setup_mount::kind_of_setup(&state.world, Some("Setup1")), Kind::Mill, "nothing before the answer");
+    h.get_by_label("1 operation does not fit this machine: Contour1");
+    press(&mut h, "Change");
+    let state = &h.state().state;
+    assert_eq!(setup_mount::kind_of_setup(&state.world, Some("Setup1")), Kind::Lathe);
+    assert_eq!(state.history.done_len(), steps + 1, "one undo step");
+    assert_eq!(cut(state, "Contour1"), before, "the operation stays, with each value");
+    assert!(misfit(state, "Contour1"));
+    assert_eq!(word(state, "Contour1"), "Refused");
+    let row = row_of(state, "Contour1").expect("its Issues row stops the post");
+    assert_eq!(row.title(), "Contour1: a lathe cannot run it.");
+    assert_eq!(row.fix.label(), "Move to another setup\u{2026}");
+    let refused = camcraft_app::posting::post_setup_unwritten(&state.world).expect_err("the post holds it");
+    assert!(refused.contains("Contour1") && refused.contains("turning"), "{refused}");
+
+    // A change back clears the cause: nothing was lost.
+    h.state_mut().state.run(CommandKind::LoadBuiltinMachine("VMC 3-axis".into()));
+    let state = &h.state().state;
+    assert_eq!(cut(state, "Contour1"), before);
+    assert!(!misfit(state, "Contour1"), "the machine runs it");
+}
+
+#[test]
+fn a_machine_that_runs_everything_is_not_asked_about() {
+    let mut state = State::new();
+    crate::egui_app::world::seed(&mut state);
+    state.drain_actions();
+    let haas = camcraft_app::machine::library::MachineSource::Builtin("Haas DM-1");
+    crate::machine_modes::mount_chosen(&mut state, haas);
+    assert!(state.mode_prompt.is_none(), "{:?}", state.mode_prompt);
+    state.drain_actions();
+    assert_eq!(setup_mount::machine_of(&state.world, None).0, camcraft_app::posting::builtin_path("Haas DM-1"));
+}
+
+#[test]
+fn move_to_another_setup_takes_the_operation_to_a_machine_that_runs_it() {
+    let mut h = lathe_for_setup1();
+    press(&mut h, "Change");
+    let before = cut(&h.state().state, "Contour1");
+    let steps = h.state().state.history.done_len();
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let fix = row_of(&h.state().state, "Contour1").expect("its row").fix;
+    crate::egui_app::issues_card::apply(&mut h.state_mut().state, fix);
+    h.run_steps(3);
+    h.get_by_label("Contour1 needs a mill");
+    press(&mut h, NEW_SETUP);
+    choose(&mut h, "VMC 3-axis");
+    press(&mut h, CREATE);
+    let state = &h.state().state;
+    let made = setup::active(&state.world).expect("the new setup");
+    assert_eq!((made.as_str(), ops_of(state, &made)), ("Setup2", vec!["Contour1".to_owned()]), "{}", *state.status);
+    assert_eq!(cut(state, "Contour1"), before, "each value goes with it");
+    assert!(!misfit(state, "Contour1"), "the machine runs it");
+    assert_eq!(state.history.done_len(), steps + 1, "one undo step");
+    h.state_mut().state.run(CommandKind::Undo);
+    assert_eq!(setup::names(&h.state().state.world), ["Setup1"]);
+    let world = &h.state().state.world;
+    let e = model::find_by_name(world, "Contour1").expect("the operation");
+    assert_eq!(camcraft_app::program_entry::effective_setup(world, &e).as_deref(), Some("Setup1"), "and it stands in Setup1 again");
 }

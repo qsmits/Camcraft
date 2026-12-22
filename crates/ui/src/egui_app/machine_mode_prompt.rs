@@ -1,7 +1,7 @@
-//! The machine-mode prompt (#5489): a modal over the shell while a mode
-//! switch waits on `state.mode_prompt`. It asks before the document's or
+//! The machine prompt (#5489; D31, flow v2 4.2a): a modal over the shell while
+//! a new machine waits on `state.mode_prompt`. It asks before the document's or
 //! active setup's machine is replaced and names the operations and the post
-//! that the new machine does not take. Switch and Cancel answer through the
+//! that the new machine does not take. Change and Cancel answer through the
 //! command queue (`CommandKind::ResolveMachineMode`); Escape or the close
 //! button is Cancel. Enter answers nothing: a decision prompt has no
 //! default answer (#6176). Drawn by the kit `Confirm` (`kit_prompt`, #6002).
@@ -28,11 +28,11 @@ fn mode_window(ctx: &egui::Context, state: &mut State) {
     };
     let question = held.question();
     let findings = held.findings();
-    let labels = super::kit_prompt::Labels { ok: "Switch", left: None, cancel: "Cancel" };
+    let labels = super::kit_prompt::Labels { ok: "Change", left: None, cancel: "Cancel" };
     let header = if findings.is_empty() {
-        ("help", "Switch machine mode", Tone::Info)
+        ("help", "Change the machine", Tone::Info)
     } else {
-        ("status_warning", "Switch machine mode", Tone::Warning)
+        ("status_warning", "Change the machine", Tone::Warning)
     };
     let answer = super::kit_prompt::ask(
         ctx,
@@ -46,7 +46,7 @@ fn mode_window(ctx: &egui::Context, state: &mut State) {
                 super::kit_prompt::message(ui, line);
             }
             if !findings.is_empty() {
-                super::kit_prompt::message(ui, "The post refuses what does not fit. Undo restores the old machine.");
+                super::kit_prompt::message(ui, "Nothing is deleted. An operation that does not fit stays in its place, is refused and holds the post, until you move it to another setup or suppress it. Undo restores the old machine.");
             }
         },
     );

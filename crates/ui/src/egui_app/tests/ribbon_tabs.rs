@@ -336,7 +336,7 @@ fn the_machine_type_button_stands_left_of_the_setup_group() {
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
     h.run_steps(3);
     // #5489: the seed has Contour1, so the row asks before it mounts.
-    h.get_by_label("Switch").click();
+    h.get_by_label("Change").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), Kind::Lathe);
     assert_eq!(titles(&h), ["Setup", "Turning", "Drill", "Run"], "the lathe has no 3D family");
