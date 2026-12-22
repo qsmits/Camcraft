@@ -159,7 +159,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
 /// main cut must free nothing and its whole path frees the stated
 /// piece; an untabbed cut's freed piece must be captured.
 pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool, v: &mut WireVerdict) {
-    if let Some(m) = job.cutoff_from {
+    if let Some(m) = job.tabbed.as_ref().map(|t| t.cutoff.start) {
         let Some(main) = wire.prefix(m + 1) else {
             return v.findings.push(WireFinding::Unreadable(format!("the tab cut-off's start (move {m}) is past the path")));
         };
@@ -181,7 +181,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
     if let Some(f) = s.flag {
         return v.findings.push(f);
     }
-    if job.cutoff_from.is_none() && !job.burnout {
+    if job.tabbed.is_none() && !job.burnout {
         if job.capture {
             v.captured = true;
         } else if let Some((z, at)) = s.any {

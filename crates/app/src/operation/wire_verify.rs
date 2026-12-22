@@ -10,7 +10,7 @@ use flecs_ecs::prelude::*;
 
 use crate::geometry::{slice, Triangle};
 use crate::model;
-use crate::verify::wire::{judge, CutSide, WireFinding, WireJob, WireSection, WireVerdict};
+use crate::verify::wire::{judge, CutSide, TabbedCut, WireFinding, WireJob, WireSection, WireVerdict};
 
 use super::types::{OpParams, WireSide};
 use super::SrcRef;
@@ -117,7 +117,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             WireSide::Centre => CutSide::Centre,
         };
         let start = w.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy);
-        let cutoff_from = cutoff_from(w, &cache.path)?;
+        let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
         Ok(judge(&WireJob {
             path: &cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
@@ -126,7 +126,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             side,
             start,
             sections,
-            cutoff_from,
+            tabbed,
             capture: w.capture,
             // #537: a 4-axis cut's poses are its rulings.
             taper: w.taper_deg != 0.0 || w.four_axis.is_some(),
@@ -211,19 +211,23 @@ fn model_sections(world: &World, op: &crate::schema::Operation, hs: &super::Reso
     Ok(sections)
 }
 
-/// Where a tabbed cut's tab cut-off begins in its path (#539): `None`
-/// for an untabbed cut.
+/// Where a tabbed cut's passes lie in its path (#539, #538 flow 53b):
+/// the tab cut-off and, on a die, each skim after it. `None` for an
+/// untabbed cut.
 ///
 /// # Errors
-/// A tabbed op whose path does not hold the cut-off its tabs state
-/// (generated before the tabs were set, or not a tabbed path).
-pub fn cutoff_from(w: &super::types::WireContourOp, path: &crate::cl::Toolpath) -> Result<Option<usize>, String> {
+/// A tabbed op whose path does not hold the passes its tabs and skims
+/// state (generated before the tabs or a skim were set or removed, or
+/// not a tabbed path) - regenerate, never a guess.
+pub fn cutoff_from(w: &super::types::WireContourOp, path: &crate::cl::Toolpath) -> Result<Option<crate::wire_edm::PlanSplit>, String> {
     let Some(t) = &w.tabs else { return Ok(None) };
     let (Some(n), Some(pick)) = (t.count, w.picks.first(crate::path_picks::PickRole::Start)) else {
         return Err("the tabs are not fully stated - the tab count and the start hole place the cut-off".into());
     };
-    crate::wire_edm::cutoff_split(path, pick.xy, n as usize).map(Some).ok_or_else(|| {
-        format!("the path does not hold the tab cut-off its {n} tab(s) state - regenerate it")
+    let (n, skims) = (n as usize, w.skims.len());
+    crate::wire_edm::plan_split(path, pick.xy, n, skims, w.side).map(Some).ok_or_else(|| match skims {
+        0 => format!("the path does not hold the tab cut-off its {n} tab(s) state - regenerate it"),
+        s => format!("the path does not hold the tab cut-off and the {s} skim pass(es) its {n} tab(s) and skims state - regenerate it"),
     })
 }
 

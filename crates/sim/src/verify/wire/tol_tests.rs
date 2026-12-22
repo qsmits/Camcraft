@@ -35,7 +35,7 @@ fn judged(h: f64, start: Point2, verify_tol: f64) -> WireVerdict {
         start: Some(start),
         sections,
         burnout: false,
-        cutoff_from: None,
+        tabbed: None,
         capture: true,
         taper: false,
         verify_tol,

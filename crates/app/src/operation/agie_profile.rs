@@ -311,3 +311,7 @@ fn cutoff_edge<'j>(
     }
     Ok(chain.as_slice())
 }
+
+#[cfg(test)]
+#[path = "agie_profile_tests.rs"]
+mod tests;

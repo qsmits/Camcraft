@@ -33,7 +33,7 @@ fn job(tp: &Toolpath, cutoff_from: Option<usize>, capture: bool) -> WireVerdict 
         side: CutSide::Die,
         start: Some(Point2::new(0.0, 0.0)),
         sections,
-        cutoff_from,
+        tabbed: cutoff_from.map(|m| TabbedCut::cutoff_only(m, tp.moves.len())),
         capture,
         taper: false,
         burnout: false,
