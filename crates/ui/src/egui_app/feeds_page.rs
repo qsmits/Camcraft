@@ -112,7 +112,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // (#8143), "pick one first" under a stated stock material points
             // at a choice this page no longer has: say what is true.
             let why = if in_force.is_some() && why.starts_with("no workpiece material is stated") {
-                "the suggestion still reads the document's material, not the stock's (a fix is on its way)".to_owned()
+                "it reads the document's material for now".to_owned()
             } else {
                 why.to_string()
             };
