@@ -60,6 +60,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         Some(ItemKind::Vise(p)) => figures(ui, u, vec![("Jaw width", &mut p.jaw_width), ("Jaw height", &mut p.jaw_height), ("Opens", &mut p.max_opening), ("Length", &mut p.length), ("Width", &mut p.width), ("Base height", &mut p.base_height)]),
         Some(ItemKind::Plate(p)) => figures(ui, u, vec![("Length", &mut p.length), ("Width", &mut p.width), ("Thickness", &mut p.thickness), ("Pitch X", &mut p.pitch_x), ("Pitch Y", &mut p.pitch_y)]),
         Some(ItemKind::Accessory(a)) => figures(ui, u, a.dims_mut().into_iter().map(|dim| (dim.label, dim.value)).collect()),
+        Some(ItemKind::Setup(st)) => figures(ui, u, st.above_jaws.as_mut().map(|a| ("Over the jaws", a)).into_iter().collect()),
         None => {}
     }
     if let Some(why) = &d.error {
