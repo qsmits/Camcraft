@@ -165,6 +165,8 @@ impl State {
         let refused = match outcome {
             Ok(Ok(path)) => {
                 *self.status = format!("saved {} fixture(s) to {}", names.len(), path.display());
+                // Slice 42c: what the user adds to the library is starred.
+                crate::egui_app::workholding_window::star_added(self, &names);
                 self.fixture_lib = None;
                 self.clear_reason(FIXTURE_AREA);
                 return;

@@ -139,3 +139,28 @@ fn a_still_frame_builds_no_rows_and_a_search_builds_them_once() {
     assert_eq!(h.state().state.workholding.rows.builds, builds + 1, "one build for the new search");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Slice 42c: a star is a line of the preferences, not a command; the
+/// window starts on Favourites once a star exists; a copy the user makes is
+/// starred.
+#[test]
+fn a_star_is_a_preference_and_the_window_starts_on_favourites() {
+    let (mut h, dir) = open("stars");
+    assert_eq!(h.state().state.workholding.browse.source, rows::ALL, "no star yet: All");
+    click(&mut h, "Vise 150 mm");
+    click(&mut h, crate::egui_app::library_view::list::ADD);
+    let marks = h.state().state.session_prefs.library.favorite_fixtures.clone();
+    assert_eq!(marks, ["shipped:Vise 150 mm"]);
+    assert!(h.state().state.pending.is_empty(), "a star is not a command");
+    click(&mut h, "Duplicate");
+    assert!(h.state().state.session_prefs.library.fixture_is_favorite("mine:Vise 150 mm copy"), "a copy is starred");
+    h.state_mut().state.workholding.window = None;
+    h.run_steps(2);
+    h.state_mut().state.pending.push_back(CommandKind::FixtureLibraryInsertDialog(String::new()));
+    h.run_steps(4);
+    assert_eq!(h.state().state.workholding.browse.source, rows::FAVOURITES, "a star exists: Favourites first");
+    let view = h.state().state.workholding.rows.view_now();
+    let names: Vec<String> = view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::NAME].clone())).collect();
+    assert_eq!(names, ["Vise 150 mm", "Vise 150 mm copy"]);
+    let _ = std::fs::remove_dir_all(dir);
+}

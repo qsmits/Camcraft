@@ -40,7 +40,8 @@ fn used(state: &State) -> Vec<String> {
 /// The view for the catalogue and what the user browses by now.
 pub(crate) fn view(state: &mut State) -> std::sync::Arc<View> {
     let Some(list) = state.workholding.list.clone() else { return Default::default() };
-    let inputs = rows::Inputs { used: used(state), unit: state.units() };
+    let stars = state.session_prefs.library.favorite_fixtures.clone();
+    let inputs = rows::Inputs { used: used(state), unit: state.units(), stars };
     let p = &mut state.workholding;
     p.rows.view(&list, inputs, &p.browse)
 }
@@ -94,15 +95,16 @@ fn list(ui: &mut Ui, state: &mut State, setup: &str, view: &View, parts: &librar
     let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
     let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(150.0));
     let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    let star = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
     let heads = if parts.wide {
         let jaw = head(JAW, "Jaw", Column::new("Jaw", 0.0).min_content_width(64.0));
         let opens = head(OPENS, "Opens", Column::new("Opens", 0.0).min_content_width(64.0));
         let fit = head(FIT, "Fit", Column::new("Fit", 1.0).flex().min_content_width(90.0));
-        vec![name, jaw, opens, fit, status]
+        vec![star, name, jaw, opens, fit, status]
     } else {
-        vec![name, status]
+        vec![star, name, status]
     };
-    let shown: &[usize] = if parts.wide { &[NAME, JAW, OPENS, FIT, STATE] } else { &[NAME, STATE] };
+    let shown: &[usize] = if parts.wide { &[STAR, NAME, JAW, OPENS, FIT, STATE] } else { &[STAR, NAME, STATE] };
     let p = &mut state.workholding;
     let (selected, reveal) = (p.selected, p.reveal.take());
     let mut order = p.browse.order;
@@ -114,8 +116,11 @@ fn list(ui: &mut Ui, state: &mut State, setup: &str, view: &View, parts: &librar
         let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: GROUPS.get(g.slot).copied().unwrap_or(""), rows: g.rows.as_slice() });
         hit = list::rows(ui, table, groups, (browse, rows::VISES), (shown, marks), (selected, reveal));
     });
+    state.workholding.browse.order = order;
+    if let Some(id) = hit.star.take() {
+        toggle(state, &id);
+    }
     let p = &mut state.workholding;
-    p.browse.order = order;
     if let Some(i) = hit.chose.or(hit.assign) {
         p.selected = Some(i);
         p.note = None;
@@ -125,7 +130,18 @@ fn list(ui: &mut Ui, state: &mut State, setup: &str, view: &View, parts: &librar
     }
 }
 
-/// The detail card of the selected entry.
+/// Star or unstar item `id` (slice 42c): a line of the preferences, not a
+/// command.
+pub(super) fn toggle(state: &mut State, id: &str) {
+    state.session_prefs.library.toggle_fixture(id);
+    state.persist_prefs();
+}
+
+/// The detail card of the selected entry, with its star button.
 fn card(ui: &mut Ui, state: &mut State, setup: &str) {
-    library_view::card::detail(ui, "workholding-detail", None, |ui| detail::draw(ui, state, setup));
+    let id = add::selected(state).map(rows::Entry::id);
+    let star = id.as_ref().map(|id| state.session_prefs.library.fixture_is_favorite(id));
+    if library_view::card::detail_starred(ui, "workholding-detail", star, |ui| detail::draw(ui, state, setup)) && let Some(id) = id {
+        toggle(state, &id);
+    }
 }
