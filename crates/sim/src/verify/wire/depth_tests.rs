@@ -36,7 +36,7 @@ fn judged(side: CutSide, w: f64, start: Point2, half: impl Fn(f64) -> f64) -> Wi
         start: Some(start),
         sections,
         burnout: false,
-        cutoff_from: None,
+        tabbed: None,
         capture: true,
         taper: false,
         verify_tol: 0.0,

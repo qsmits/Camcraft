@@ -10,7 +10,8 @@
 //! control or wear compensation (#4134, `operation::wire_comp` spans).
 //!
 //! With skims (#538) each later pass is announced mid-section by its
-//! own `PARAM EdmCondition` (`announce_skims`).
+//! own `PARAM EdmCondition`; a tabbed cut posts its passes as sections
+//! in cut order (`posting_wire_passes`).
 //!
 //! Provenance: our own design over the stream contract
 //! (docs/CNC-INTERMEDIATE.md) and #290's decisions D2, D5 and D10.
@@ -35,6 +36,9 @@ use crate::schema::Operation;
 use crate::verify::wire::slugs_said;
 use flecs_ecs::prelude::*;
 use serde_json::json;
+
+#[path = "posting_wire_passes.rs"]
+mod passes;
 
 /// The clause's own words on the not-judged line, said once.
 pub const WIRE_VERDICT: &str = "the 3D stock sim does not run for wire EDM";
@@ -166,30 +170,18 @@ pub(super) fn stream(
         };
         Some((p.taper_deg, lean))
     };
-    // #539: a tabbed cut posts as two sections - the main cut, which
-    // leaves the tabs and ends at a program stop (the operator secures
-    // the slug), then the tab cut-off with its own condition.
+    // #539: a tabbed cut posts as sections in cut order, with the stops
+    // between them; a die's skims follow its tab cut-off (`passes`).
     let split = crate::operation::wire_verify::cutoff_from(p, &cache.path).map_err(|e| format!("{name}: {e}"))?;
-    let (Some(m), Some(t)) = (split, p.tabs.as_ref()) else {
+    let (Some(plan), Some(t)) = (split, p.tabs.as_ref()) else {
         let mut records = section(&cache.path, &d, name, &p.condition, p.side.word(), taper, four)?;
         if !p.skims.is_empty() {
-            announce_skims(&mut records, cache, p, name)?;
+            passes::announce_skims(&mut records, &cache.path, &p.skims, p.side.is_open_side(), name)?;
         }
         return Ok(records);
     };
-    // #538 x #539: skims are cut on an untabbed profile only (the
-    // generator refuses the pair); a path that carries both is refused
-    // here too, never posted with a skim's condition on the cut-off.
-    if !p.skims.is_empty() {
-        return Err(format!("{name}: skim passes are stated with tabs - skims are cut on an untabbed profile only; remove the tabs or the skims"));
-    }
-    let (head, tail) = cache.path.moves.split_at_checked(m).ok_or_else(|| format!("{name}: the tab cut-off's start is past the path"))?;
-    let main = crate::cl::Toolpath { moves: head.to_vec(), ..crate::cl::Toolpath::default() };
-    let cut = crate::cl::Toolpath { moves: tail.to_vec(), ..crate::cl::Toolpath::default() };
-    let off_name = format!("{display_name} tab cut-off");
-    let mut records = section(&main, &Dump { after: AfterOperation::ProgramStop, ..d.clone() }, name, &p.condition, p.side.word(), taper, four)?;
-    records.extend(section(&cut, &Dump { op_name: &off_name, warnings: Vec::new(), ..d }, name, &t.cutoff_condition, p.side.word(), taper, four)?);
-    Ok(records)
+    let one = |path: &crate::cl::Toolpath, d: &Dump<'_>, cond: &str| section(path, d, name, cond, p.side.word(), taper, four);
+    passes::tabbed(&cache.path, &plan, p, t, (name, &d), &one)
 }
 
 /// How a leaning section's moves reach the control: as U/V offsets over
@@ -266,67 +258,6 @@ fn angle_lean(name: &str, model: &str, a: crate::machine::TaperAngle, four: bool
     let top = top.ok_or_else(|| format!("{name}: the workpiece's top does not resolve"))?;
     let left = positive == crate::machine::AngleSide::TopLeft;
     Ok(Lean::Angle { top, left, corner: corner.word(), plane: top - origin_z })
-}
-
-/// #538: every pass of a closed cut starts and ends at the threading
-/// point (#532), so each return to it closes a pass; the skim that
-/// follows is announced by its own `PARAM EdmCondition` before its
-/// first move - the post selects that condition there, with the wire
-/// still threaded. A path that does not return once per pass is
-/// refused, never posted with the wrong condition on a pass.
-/// #3216: an open run's passes are threaded anew in the air - the
-/// travel move between them is the boundary, so each skim is
-/// announced after the travel that closes the pass before it.
-fn announce_skims(records: &mut Vec<cnc::Record>, cache: &crate::schema::Toolpath, p: &WireContourOp, name: &str) -> Result<(), String> {
-    use crate::cl::MoveKind;
-    let Some(start) = cache.path.moves.first().map(|m| m.from) else {
-        return Err(format!("{name}: the wire path is empty - regenerate it"));
-    };
-    let open = p.side.is_open_side();
-    let at_start = |m: &cnc::MoveRec| (m.x - start.x).abs() < 1e-6 && (m.y - start.y).abs() < 1e-6;
-    let mut out = Vec::with_capacity(records.len() + p.skims.len());
-    // Boundaries seen: a closed cut's passes each END back at the
-    // threading point (a return per pass, the last skim's included); an
-    // open run's rough pass is already open, and each later pass OPENS
-    // at a travel move.
-    let mut back = 0usize;
-    // The skim whose condition waits for its first move, by index.
-    let mut pending: Option<usize> = None;
-    for r in records.drain(..) {
-        match &r {
-            // #3216: the travel move carries no wire - it closes the
-            // pass before it and opens the skim's own thread-in.
-            cnc::Record::Move(m) if open && m.kind == MoveKind::Rapid => {
-                back += 1;
-                pending = Some(back - 1);
-            }
-            cnc::Record::Move(m) if m.kind != MoveKind::Rapid => {
-                if let Some(i) = pending.take()
-                    && let Some(s) = p.skims.get(i)
-                {
-                    out.push(cnc::Record::Param { name: "EdmCondition".into(), value: json!(s.condition) });
-                }
-                if !open && at_start(m) {
-                    back += 1;
-                    pending = Some(back - 1);
-                }
-            }
-            _ => {}
-        }
-        out.push(r);
-    }
-    *records = out;
-    // A closed cut returns once per pass (the rough's and every skim's);
-    // an open run carries one travel per skim, none for the rough.
-    let want = p.skims.len() + usize::from(!open);
-    if back != want {
-        return Err(format!(
-            "{name}: the wire path carries {back} {}, not one per pass ({} passes) - regenerate it",
-            if open { "pass boundary travel move(s)" } else { "return(s) to its threading point" },
-            p.skims.len() + 1
-        ));
-    }
-    Ok(())
 }
 
 /// A tapered section's moves as the guides take them (#536, #290 D2):

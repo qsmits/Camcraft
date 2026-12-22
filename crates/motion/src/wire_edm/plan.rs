@@ -13,7 +13,11 @@
 //!   (its offset law is `tabs::door`'s). Each tab keeps a witness of the
 //!   rough offset less the finishing offset, said in numbers. A skim
 //!   walked the other way round is refused by name: its tabs are walked
-//!   in the rough pass's direction.
+//!   in the rough pass's direction. Each skim stretch returns along its
+//!   own kerf as a cutting move, so the app door refuses a tabbed punch
+//!   with skims by name (flow slice 53b) and this plan stays unreachable
+//!   for it until back-and-forth passes from tab edge to tab edge are
+//!   built (slice 53c).
 //! - An open run (left, right, centre) states no slug to hold: tabs with
 //!   skims stay refused by name (`skims::check_passes`).
 //!
@@ -136,7 +140,7 @@ pub(super) fn tabbed_plan(loops: &[Loop], chains: &[Vec<Point2>], rough: &WirePa
         WireSide::Punch => {
             if let Some((i, s)) = skims.iter().enumerate().find(|(_, s)| s.reverse) {
                 return Err(invalid(format!(
-                    "skim {} (condition {}) is stated reversed on a tabbed punch - the tabs hold the punch through every skim and are walked in the rough pass's direction; walk that skim counter-clockwise or remove the tabs",
+                    "skim {} (condition {}) is stated reversed on a tabbed punch - a tabbed punch cuts every skim in the main cut's direction and returns along its kerf; back-and-forth passes from tab edge to tab edge are not built yet; walk that skim counter-clockwise or remove the tabs",
                     i + 1,
                     s.condition
                 )));
@@ -183,7 +187,7 @@ pub(super) fn tabbed_pass(l: &Laid, p: &WireParams, t: &TabParams, reverse: bool
     // A tabbed pass walks its tabs in the rough pass's direction; a
     // reversed one is refused by name, never cut half-tabbed.
     if reverse {
-        return Err(invalid("a reversed pass is stated with tabs - tabs are cut on the rough pass's walk only (#538 x #539)".into()));
+        return Err(invalid("a reversed pass is stated with tabs - a tabbed pass is cut in the main cut's direction and returns along its kerf; back-and-forth passes from tab edge to tab edge are not built yet (#538 x #539)".into()));
     }
     // #3216: tabs pin the seam - the lead-out must land on the start
     // hole where the tab cut-off meets the main cut, so an overlap past
