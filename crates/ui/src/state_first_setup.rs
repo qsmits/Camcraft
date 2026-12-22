@@ -15,6 +15,7 @@ use camcraft_app::commands::{CreateSetup, ImportModel};
 use camcraft_app::{setup, setup_mount, stock_proposal};
 
 use super::{ErrorScope, State};
+use crate::op_elsewhere::NewSetup;
 
 impl State {
     /// The first setup of the blank document that File > New shows
@@ -58,11 +59,15 @@ impl State {
         }
     }
 
-    /// "New setup": one more setup, with the stock and the work zero of the
-    /// active one when `carry` is on. A project that names no setup has one
-    /// all the same: it gets its name first (`CreateSetup`'s
-    /// materialization, no default machine), in the same undo step.
-    pub(super) fn add_setup(&mut self, carry: bool) {
+    /// "New setup": the next clamping (`op_elsewhere`), or one more setup with
+    /// a copy of the stock and the work zero of the active one. A project that
+    /// names no setup has one all the same: it gets its name first
+    /// (`CreateSetup`'s materialization, no default machine), in the same undo
+    /// step.
+    pub(super) fn add_setup(&mut self, new: &NewSetup) {
+        if let NewSetup::On(machine, first) = new {
+            return self.add_next_setup(machine, *first);
+        }
         self.history.begin_group("New setup");
         if setup::names(&self.world).is_empty() {
             match CreateSetup::new(&self.world, None, None) {
@@ -73,7 +78,7 @@ impl State {
                 }
             }
         }
-        let from = setup::active(&self.world).filter(|_| carry);
+        let from = setup::active(&self.world).filter(|_| matches!(new, NewSetup::Copy));
         self.create_setup(None, from.as_deref());
         self.history.commit_group();
         self.doc_version += 1;

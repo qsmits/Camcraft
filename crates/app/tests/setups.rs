@@ -19,6 +19,9 @@ mod wcs_from_pivot;
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;
+// Flow v2 4.1: the setup that comes after the last one.
+#[path = "setups/next.rs"]
+mod next;
 
 use flecs_ecs::prelude::World;
 

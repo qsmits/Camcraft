@@ -64,6 +64,7 @@ pub use status_bar::status;
 #[cfg(test)]
 pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
+pub(crate) use ribbon_search::follow_create_gate;
 pub(super) use ribbon_layout::Cell;
 #[cfg(test)]
 pub(super) use op_field_search::FIELDS as OP_FIELDS;

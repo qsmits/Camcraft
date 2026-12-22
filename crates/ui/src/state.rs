@@ -707,7 +707,7 @@ pub enum CommandKind {
         datum_from: Option<String>,
     },
     /// "New setup": one more, also beside the unnamed one of an older project.
-    AddSetup { carry: bool },
+    AddSetup(crate::op_elsewhere::NewSetup),
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -2488,7 +2488,7 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
-            CommandKind::AddSetup { carry } => self.add_setup(carry),
+            CommandKind::AddSetup(new) => self.add_setup(&new),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) if self.only_setup_refusal(&name).is_some() => {
                 let why = self.only_setup_refusal(&name).unwrap_or_default();

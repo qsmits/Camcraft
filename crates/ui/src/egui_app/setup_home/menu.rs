@@ -9,6 +9,7 @@ use solidcraft_ui_kit::Item;
 
 use camcraft_app::{model, setup};
 
+use crate::op_elsewhere::NewSetup;
 use crate::state::{CommandKind, State, TreeMenuTarget};
 
 use super::super::browser_menu;
@@ -163,11 +164,11 @@ pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Op
             state.pending.push_back(CommandKind::DeleteByName(zero));
         }
         ACTIVATE => state.pending.push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
-        NEW => state.pending.push_back(CommandKind::AddSetup { carry: false }),
+        NEW => state.pending.push_back(CommandKind::AddSetup(NewSetup::Plain)),
         NEW_HERE => {
             // The copy is of the active setup, so this one becomes active first.
             super::super::browser_pane::focus(state, ctx.unwrap_or_default());
-            state.pending.push_back(CommandKind::AddSetup { carry: true });
+            state.pending.push_back(CommandKind::AddSetup(NewSetup::Copy));
         }
         GUIDE => super::super::guided_setup::open(state),
         STALE => crate::regenerate_actions::regenerate_stale_of_setup(state, ctx),
