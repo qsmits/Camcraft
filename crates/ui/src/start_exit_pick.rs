@@ -324,6 +324,8 @@ mod tests {
         let slot = operation::KindInfo::ALL.iter().position(|k| k.label == "Slot").expect("the Slot");
         st.op_ui.params = crate::operations::retype(&st.op_ui.params, slot);
         assert!(matches!(st.op_ui.params, OpParams::Slot { .. }));
+        // Flow slice 18a: the Slot's page opens its Entry and exit group.
+        st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
         arm(&mut st, StartExitRole::Exit);
         assert!(collecting(&st), "an armed Slot page collects the click");
         take(&mut st, &wall_hit("Block", [60.0, 18.0, 15.0]));
