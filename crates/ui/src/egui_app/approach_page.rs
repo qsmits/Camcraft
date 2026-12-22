@@ -309,9 +309,9 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
 pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for n in notes {
-        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910: an all-air Face is a warning line.
+        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910 and C5: an operation that removes nothing is a warning line.
         let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
-        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n == camcraft_app::operation::FACE_AIR_NOTE || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || camcraft_app::operation::is_air_note(n) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }

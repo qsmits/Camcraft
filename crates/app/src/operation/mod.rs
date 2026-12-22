@@ -424,7 +424,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
-pub use air_law::{AIR_NOTE, FACE_AIR_NOTE};
+pub use air_law::{AIR_NOTE, CUTS_AIR_TAIL, FACE_AIR_NOTE, is_air_note};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;

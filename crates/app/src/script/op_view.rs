@@ -63,11 +63,12 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     row
 }
 
-/// #7910 (C5): a generated row of a Face that removes nothing reads
+/// #7910 (C5): a generated row of a Face (and, provisional, of any milling
+/// kind) that removes nothing reads
 /// "needs_review", never "ok" (its `notes` carry the air note). Verify's
 /// own verdict is the post's and keeps its word: the note holds no post.
 pub(crate) fn air_reviewed_row(mut row: Value) -> Value {
-    let air = row["notes"].as_array().is_some_and(|ns| ns.iter().any(|n| n.as_str() == Some(crate::operation::FACE_AIR_NOTE)));
+    let air = row["notes"].as_array().is_some_and(|ns| ns.iter().any(|n| n.as_str().is_some_and(crate::operation::is_air_note)));
     if air && row["status"] == "ok" {
         row["status"] = json!("needs_review");
     }
