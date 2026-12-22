@@ -21,12 +21,12 @@
 //! Provenance: plain 2D distance geometry over the rolling-circle
 //! reading of a wire cut (see the module head). Our own code.
 
-use crate::cl::Toolpath;
+use crate::cl::{Move, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::ring::{dist, pt_poly, pt_ring};
+use super::ring::{dist, pt_poly, pt_ring, pt_seg};
 use super::{WireParams, COVER_TOL, PATH_TOL};
 
 /// The most samples either law reads along the profile or the path.
@@ -219,7 +219,7 @@ pub(super) fn uncovered(q: Point2, d: f64, p: &WireParams, heal_tolerance: f64, 
 pub(super) fn kerf(path: &Toolpath, given: &[Point2], given_closed: bool, k: f64, z: f64) -> Result<(), GenError> {
     let moves: Vec<(Point2, Point2)> =
         path.moves.iter().map(|m| (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))).collect();
-    kerf_segments(&moves, given, given_closed, k, z)
+    kerf_segments(&moves, 0, given, given_closed, k, z)
 }
 
 /// [`kerf`] over a closed ring of wire points walked from and back to `start`.
@@ -240,10 +240,18 @@ pub(super) fn kerf_ring_with_start(
         moves.push((prev, q));
         prev = q;
     }
-    kerf_segments(&moves, given, true, k, z)
+    kerf_segments(&moves, 0, given, true, k, z)
 }
 
-fn kerf_segments(moves: &[(Point2, Point2)], given: &[Point2], given_closed: bool, k: f64, z: f64) -> Result<(), GenError> {
+/// [`kerf`] over `moves`, a slice of a path whose first move is the
+/// path's move `first` (a pass of a punch cut back and forth, flow
+/// slice 53c): each pass judged at its own offset `k`.
+pub(super) fn kerf_moves(moves: &[Move], first: usize, given: &[Point2], k: f64, z: f64) -> Result<(), GenError> {
+    let pairs: Vec<(Point2, Point2)> = moves.iter().map(|m| (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))).collect();
+    kerf_segments(&pairs, first, given, true, k, z)
+}
+
+fn kerf_segments(moves: &[(Point2, Point2)], first: usize, given: &[Point2], given_closed: bool, k: f64, z: f64) -> Result<(), GenError> {
     let total: f64 = moves.iter().map(|(a, b)| dist(*a, *b)).sum();
     let step = step_for(k, total);
     let floor = k - PATH_TOL;
@@ -256,8 +264,10 @@ fn kerf_segments(moves: &[(Point2, Point2)], given: &[Point2], given_closed: boo
             if d.is_nan() || d < floor {
                 return Err(GenError::invalid_at(
                     format!(
-                        "wire contour: move {i} would bring the wire within {d:.4} mm of the profile near X{:.3} Y{:.3} - under the kerf offset ({k:.4} mm), so the kerf would burn into the product; refused",
-                        q.x, q.y
+                        "wire contour: move {} would bring the wire within {d:.4} mm of the profile near X{:.3} Y{:.3} - under the kerf offset ({k:.4} mm), so the kerf would burn into the product; refused",
+                        first + i,
+                        q.x,
+                        q.y
                     ),
                     Point3::new(q.x, q.y, z),
                 ));
@@ -265,4 +275,49 @@ fn kerf_segments(moves: &[(Point2, Point2)], given: &[Point2], given_closed: boo
         }
     }
     Ok(())
+}
+
+/// The tab law of a punch cut back and forth (flow slice 53c): no
+/// sampled point of `moves` - every move before the tab cut - brings
+/// the wire's centre nearer the bridge `bridge` (the tab's material in
+/// the rough kerf's band, a convex quad) than the pass's offset `k`
+/// (less [`PATH_TOL`]); else the kerf would cut the tab that holds the
+/// punch before its last cut. `who(i)` names move `i` of `moves`.
+pub(super) fn tab_clear(moves: &[Move], bridge: &[Point2; 4], k: f64, z: f64, who: impl Fn(usize) -> String) -> Result<(), GenError> {
+    let total: f64 = moves.iter().map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum();
+    let step = step_for(k, total);
+    for (i, m) in moves.iter().enumerate() {
+        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+        let steps = (dist(a, b) / step).ceil().clamp(1.0, 65_536.0) as u32;
+        for j in 0..=steps {
+            let f = f64::from(j) / f64::from(steps);
+            let q = Point2::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+            let d = to_quad(q, bridge);
+            if d.is_nan() || d < k - PATH_TOL {
+                return Err(GenError::invalid_at(
+                    format!(
+                        "wire contour: {} would bring the wire within {d:.4} mm of tab 1 near X{:.3} Y{:.3} - under its kerf offset ({k:.4} mm), so the kerf would cut the tab that holds the punch before its last cut; place the start hole beside the tab or farther along the profile",
+                        who(i),
+                        q.x,
+                        q.y
+                    ),
+                    Point3::new(q.x, q.y, z),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Distance from `q` to the convex quad `c`: 0 inside it.
+fn to_quad(q: Point2, c: &[Point2; 4]) -> f64 {
+    let side = |i: usize| {
+        let (a, b) = (c[i], c[(i + 1) % 4]);
+        (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)
+    };
+    let s = [side(0), side(1), side(2), side(3)];
+    if s.iter().all(|v| *v >= 0.0) || s.iter().all(|v| *v <= 0.0) {
+        return 0.0;
+    }
+    (0..4).map(|i| pt_seg(q, c[i], c[(i + 1) % 4])).fold(f64::INFINITY, f64::min)
 }

@@ -47,7 +47,7 @@ pub const MAX_TABS: u32 = 64;
 /// the main cut's: 1 um.
 pub const OFFSET_TOL: f64 = 1e-3;
 /// The shortest stretch (mm) of cut between two tabs.
-const MIN_RUN: f64 = 1e-3;
+pub(super) const MIN_RUN: f64 = 1e-3;
 /// How near (mm) a move's end must come to the threading point to read
 /// as a return to it.
 pub(super) const HOME_TOL: f64 = 1e-6;
@@ -116,13 +116,13 @@ fn shape(t: &TabParams) -> Result<(u32, f64), GenError> {
 
 /// One tab's gap in the wire path, by arc length (`lo < hi`).
 #[derive(Clone, Copy)]
-struct Gap {
-    no: usize,
-    lo: f64,
-    hi: f64,
+pub(super) struct Gap {
+    pub(super) no: usize,
+    pub(super) lo: f64,
+    pub(super) hi: f64,
 }
 
-fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
+pub(super) fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
     let cross = |o: Point2, p: Point2, q: Point2| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
     let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
     if ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0)) {
@@ -179,16 +179,6 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
     Ok(Tabbed { main, cutoff, notes })
 }
 
-/// A punch's skim at its own offset (#538 x #539, flow slice 53a): the
-/// main runs alone, each tab's gap a half-width of `width / 2` plus
-/// THIS pass's kerf offset, so the skim leaves the same bridge the main
-/// cut left. No cut-off is walked and no cut-off condition is judged -
-/// the tab cut-off is the rough pass's ([`door`]'s offset law).
-pub(super) fn tabbed_runs(ring: &[Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams) -> Result<Vec<Point2>, GenError> {
-    let (_, width) = shape(t)?;
-    Ok(runs(ring, given, start, p, t, width)?.main)
-}
-
 /// Push `q` unless it repeats the last point.
 fn push(v: &mut Vec<Point2>, q: Point2) {
     if v.last().is_none_or(|l| dist(*l, q) > 1e-9) {
@@ -208,39 +198,10 @@ struct Runs<'a> {
 
 fn runs<'a>(ring: &'a [Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams, width: f64) -> Result<Runs<'a>, GenError> {
     let k = p.kerf_offset();
-    let r = ArcRing::new(ring);
-    if !(r.len.is_finite() && r.len > 0.0) {
-        return Err(invalid("the wire path has no length to lay tabs on".into()));
-    }
-    let h = width * 0.5 + k;
+    let r = arc_ring(ring)?;
     let mut gaps = Vec::with_capacity(t.at.len());
     for (i, at) in t.at.iter().enumerate() {
-        let no = i + 1;
-        let (seg, foot) = super::ring::nearest(ring, *at);
-        let off = dist(*at, foot);
-        if off > k + width + 1e-9 {
-            return Err(invalid(format!(
-                "tab {no} at X{:.3} Y{:.3} stands {off:.3} mm from the wire path - place it on the profile",
-                at.x, at.y
-            )));
-        }
-        let (s0, s1) = (r.cum[seg], r.cum[seg + 1]);
-        let c = s0 + dist(ring[seg], foot);
-        if c - h < s0 - 1e-9 || c + h > s1 + 1e-9 {
-            let why = if s1 - s0 < 2.0 * h {
-                format!("the side there is only {:.3} mm long (a tab is not laid across a corner or on the facets of a round)", s1 - s0)
-            } else {
-                "it runs past the side's end - move it along the side".to_owned()
-            };
-            return Err(invalid(format!(
-                "tab {no} at X{:.3} Y{:.3} does not fit on one straight side of the wire path: its gap is {:.3} mm (width {width:.3} plus the kerf width {:.3}) and {why}",
-                at.x,
-                at.y,
-                2.0 * h,
-                2.0 * k
-            )));
-        }
-        gaps.push(Gap { no, lo: c - h, hi: c + h });
+        gaps.push(gap_at(&r, ring, i + 1, *at, k, width)?);
     }
     gaps.sort_by(|a, b| a.lo.total_cmp(&b.lo));
     let n = gaps.len();
@@ -248,11 +209,11 @@ fn runs<'a>(ring: &'a [Point2], given: &[Point2], start: Point2, p: &WireParams,
         let (g, next) = (gaps[i], gaps[(i + 1) % n]);
         let next_lo = if i + 1 == n { next.lo + r.len } else { next.lo };
         if next_lo - g.hi < MIN_RUN {
-            return Err(invalid(if n == 1 {
-                format!("tab {} leaves no profile to cut - its gap takes the whole path", g.no)
+            return Err(if n == 1 {
+                no_room(g.no)
             } else {
-                format!("tabs {} and {} overlap or leave no cut between them - spread them apart", g.no.min(next.no), g.no.max(next.no))
-            }));
+                invalid(format!("tabs {} and {} overlap or leave no cut between them - spread them apart", g.no.min(next.no), g.no.max(next.no)))
+            });
         }
     }
     let mut main = Vec::new();
@@ -286,6 +247,52 @@ fn runs<'a>(ring: &'a [Point2], given: &[Point2], start: Point2, p: &WireParams,
         feet.push((a, f, b));
     }
     Ok(Runs { r, gaps, main, feet })
+}
+
+/// The wire ring by arc length, refused when it has no length.
+pub(super) fn arc_ring(ring: &[Point2]) -> Result<ArcRing<'_>, GenError> {
+    let r = ArcRing::new(ring);
+    if !(r.len.is_finite() && r.len > 0.0) {
+        return Err(invalid("the wire path has no length to lay tabs on".into()));
+    }
+    Ok(r)
+}
+
+/// Tab `no`'s gap on the ring `r` (of `ring`) at offset `k`: a
+/// half-width of `width / 2 + k` round the foot of `at`, on one
+/// straight side - refused by name otherwise.
+pub(super) fn gap_at(r: &ArcRing, ring: &[Point2], no: usize, at: Point2, k: f64, width: f64) -> Result<Gap, GenError> {
+    let h = width * 0.5 + k;
+    let (seg, foot) = super::ring::nearest(ring, at);
+    let off = dist(at, foot);
+    if off > k + width + 1e-9 {
+        return Err(invalid(format!(
+            "tab {no} at X{:.3} Y{:.3} stands {off:.3} mm from the wire path - place it on the profile",
+            at.x, at.y
+        )));
+    }
+    let (s0, s1) = (r.cum[seg], r.cum[seg + 1]);
+    let c = s0 + dist(ring[seg], foot);
+    if c - h < s0 - 1e-9 || c + h > s1 + 1e-9 {
+        let why = if s1 - s0 < 2.0 * h {
+            format!("the side there is only {:.3} mm long (a tab is not laid across a corner or on the facets of a round)", s1 - s0)
+        } else {
+            "it runs past the side's end - move it along the side".to_owned()
+        };
+        return Err(invalid(format!(
+            "tab {no} at X{:.3} Y{:.3} does not fit on one straight side of the wire path: its gap is {:.3} mm (width {width:.3} plus the kerf width {:.3}) and {why}",
+            at.x,
+            at.y,
+            2.0 * h,
+            2.0 * k
+        )));
+    }
+    Ok(Gap { no, lo: c - h, hi: c + h })
+}
+
+/// One tab whose gap takes the whole path.
+pub(super) fn no_room(no: usize) -> GenError {
+    invalid(format!("tab {no} leaves no profile to cut - its gap takes the whole path"))
 }
 
 /// Where a tabbed path's cut-off begins: the move after the main cut's

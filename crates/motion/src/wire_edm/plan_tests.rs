@@ -1,7 +1,8 @@
 //! The pass plan of a tabbed cut with skims (#538 x #539, flow slice
-//! 53a): a die cuts main, tab cut, then full skim laps; a punch keeps
-//! its tabs through every skim and cuts them last; the passes read back
-//! from the return-count law; every neighbouring refusal still stands.
+//! 53a): a die cuts main, tab cut, then full skim laps; the passes read
+//! back from the return-count law; every neighbouring refusal still
+//! stands. A punch's passes (back and forth from one tab, slice 53c)
+//! are `shuttle_tests`.
 //!
 //! The wire, gaps and tab sizes below are SYNTHETIC - plausible sizes,
 //! from no machine's manual (#290 D4, D10).
@@ -75,11 +76,6 @@ fn over_gap(moves: &[Move], vertical: bool, fixed: f64, c: f64, h: f64) -> bool 
     })
 }
 
-/// Whether a move of `moves` ends at `(x, y)`.
-fn lands(moves: &[Move], x: f64, y: f64) -> bool {
-    moves.iter().any(|m| (m.to.x - x).hypot(m.to.y - y) < 1e-6)
-}
-
 /// A die: main (tabbed) · tab cut · skims as full laps, in that order;
 /// T + T + S returns; no main-cut move across a gap; a die skim may be
 /// reversed.
@@ -104,67 +100,6 @@ fn a_die_cuts_main_then_the_tab_cut_then_each_skim_as_a_full_lap() {
     }
     let said = path.notes.join("\n");
     assert!(said.contains("taken out before skim 1") && said.contains("skim 2 - condition S2") && said.contains("clockwise (reversed), a full lap"), "{said}");
-}
-
-/// A punch: main (tabbed) · each skim round the same tabs at its own
-/// gap (width / 2 + its kerf) · the tab cut last on the main line;
-/// T + S x T + T returns; the witness is said in numbers.
-#[test]
-fn a_punch_keeps_its_tabs_through_every_skim_and_cuts_them_last() {
-    let path = wire_passes(&rect(), &[], &punch(), &two_skims(false)).unwrap();
-    assert_eq!(returns(&path, (-30.0, 0.0)), 2 + 2 * 2 + 2);
-    let s = plan_split(&path, Point2::new(-30.0, 0.0), 2, 2, WireSide::Punch).expect("a punch plan");
-    assert!(s.skims[0].start > 0 && s.skims[0].end == s.skims[1].start && s.skims[1].end == s.cutoff.start);
-    assert_eq!(s.cutoff.end, path.moves.len());
-    let main = &path.moves[..s.skims[0].start];
-    let cut = &path.moves[s.cutoff.clone()];
-    for c in [5.0, -5.0] {
-        assert!(!over_gap(main, true, -20.0 - K, c, W * 0.5 + K), "the main cut leaves tab {c}");
-        for (r, k) in s.skims.iter().zip([K1, K2]) {
-            let pass = &path.moves[r.clone()];
-            let h = W * 0.5 + k;
-            assert!(!over_gap(pass, true, -20.0 - k, c, h), "skim at {k} keeps tab {c}");
-            assert!(lands(pass, -20.0 - k, c + h) && lands(pass, -20.0 - k, c - h), "skim at {k}: gap ends at {c} ± {h}");
-        }
-        assert!(over_gap(cut, true, -20.0 - K, c, W * 0.5 + K), "the tab cut crosses tab {c} on the main line");
-    }
-    let said = path.notes.join("\n");
-    assert!(said.contains("the tab cut-off is cut last") && said.contains("after skim 2, with condition C130"), "{said}");
-    assert!(said.contains("witness 0.0300 mm proud of the finished profile (0.1350 mm)"), "{said}");
-}
-
-/// A reversed skim on a tabbed punch is refused naming the skim; the
-/// same skim on a die is cut.
-#[test]
-fn a_reversed_skim_is_refused_on_a_tabbed_punch_and_cut_on_a_die() {
-    let e = wire_passes(&rect(), &[], &punch(), &two_skims(true)).unwrap_err().to_string();
-    assert!(e.contains("skim 2 (condition S2) is stated reversed on a tabbed punch"), "{e}");
-    assert!(wire_passes(&rect(), &[], &die(), &[skim("S1", 0.02, true)]).is_ok());
-}
-
-/// A tab that does not stand on the wire path at a skim's own offset
-/// is refused naming the skim.
-#[test]
-fn a_tab_that_does_not_fit_at_a_skims_offset_is_refused_naming_the_skim() {
-    // 1.130 mm off the rough path (within K + W), 1.150 off skim 1's.
-    let far = params(WireSide::Punch, (-30.0, 0.0), &[(-20.0 - K - 1.13, 5.0), (-20.0, -5.0)]);
-    assert!(wire_contour(&rect(), &[], &far).is_ok(), "the rough pass alone takes it");
-    let e = wire_passes(&rect(), &[], &far, &two_skims(false)).unwrap_err().to_string();
-    assert!(e.contains("skim 1 (condition S1) - tab 1 at X-21.295 Y5.000 stands 1.150 mm from the wire path"), "{e}");
-}
-
-/// The tab cut-off still runs on the main cut's line: a cut-off
-/// condition at another offset - a skim's included - is refused.
-#[test]
-fn the_tab_cut_offset_must_still_equal_the_main_cut() {
-    for (id, k) in [("C9", 0.2), ("S1", K1)] {
-        let mut p = punch();
-        if let Some(t) = p.tabs.as_mut() {
-            t.cutoff = Some((id.into(), k));
-        }
-        let e = wire_passes(&rect(), &[], &p, &two_skims(false)).unwrap_err().to_string();
-        assert!(e.contains(&format!("the tab cut-off's condition {id} cuts at a kerf offset of {k:.4} mm")), "{e}");
-    }
 }
 
 /// A tabbed path without skims is cut and split exactly as before.
@@ -229,25 +164,4 @@ fn tabs_with_skims_stay_refused_beside_every_other_setting() {
     assert!(e.contains("a reversed pass is stated with tabs"), "{e}");
     let e = wire_contour(&[], &[vec![Point2::new(-30.0, 0.0), Point2::new(30.0, 0.0)]], &die()).unwrap_err().to_string();
     assert!(e.contains("tabs are stated on an open run"), "{e}");
-}
-
-/// #3366 on a tabbed punch: the sharp-corner note is the last skim's,
-/// not the rough pass's, though the tab cut comes after it.
-#[test]
-fn the_last_skims_sharp_corner_note_stands_on_a_tabbed_punch() {
-    let ell = [Loop::new(vec![
-        Point2::new(-20.0, -10.0),
-        Point2::new(20.0, -10.0),
-        Point2::new(20.0, 0.0),
-        Point2::new(0.0, 0.0),
-        Point2::new(0.0, 10.0),
-        Point2::new(-20.0, 10.0),
-    ])
-    .unwrap()];
-    let p = WireParams { sharp_corners: true, ..punch() };
-    let path = wire_passes(&ell, &[], &p, &two_skims(false)).unwrap();
-    let sharp: Vec<&String> = path.notes.iter().filter(|n| n.starts_with(SHARP_NOTE)).collect();
-    assert_eq!(sharp.len(), 1, "{sharp:?}");
-    assert!(sharp[0].contains("radius 0.1350 mm") && sharp[0].ends_with("(after the last pass, skim 2)"), "{}", sharp[0]);
-    assert!(plan_split(&path, Point2::new(-30.0, 0.0), 2, 2, WireSide::Punch).is_some());
 }

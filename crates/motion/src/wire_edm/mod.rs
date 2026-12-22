@@ -65,6 +65,7 @@ mod ruled;
 mod ruled_laws;
 mod ruled_widen;
 mod run_out;
+mod shuttle;
 mod skims;
 mod tabs;
 mod taper;
@@ -78,6 +79,7 @@ pub use skims::{check_passes, wire_passes, WirePass};
 
 pub use ruled::{wire_contour_ruled, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, SYNC_TOL};
 pub use plan::{plan_split, PlanSplit};
+pub use shuttle::PASS_NOTE;
 pub use tabs::{cutoff_split, TabParams, MAX_TABS};
 
 pub use taper::{wire_contour_tapered, WireCorner, WireTaper};
@@ -252,11 +254,6 @@ pub fn wire_contour(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) -> R
 /// One pass round the profile at `p`'s offset, every law judged at
 /// that offset; `reverse` walks it clockwise (a skim's reversal, #538).
 pub(super) fn cut_pass(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: bool) -> Result<Toolpath, GenError> {
-    cut_part(loops, chains, p, reverse, plan::Part::All)
-}
-
-/// [`cut_pass`]; a tabbed pass cuts only `part` of itself (`plan`).
-fn cut_part(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: bool, part: plan::Part) -> Result<Toolpath, GenError> {
     p.door()?;
     if !chains.is_empty() {
         if p.tabs.is_some() {
@@ -279,47 +276,12 @@ fn cut_part(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: boo
         }
         return open::wire_open(loops, chains, p);
     }
-    let (given, profile) = ring::profile(loops, chains)?;
-    if p.side.is_open_side() {
-        return Err(invalid(format!(
-            "the side is {} of travel, but the profile is closed - a closed profile states its die or punch side (left / right / centre is an open run's side)",
-            p.side.word()
-        )));
-    }
-    let k = p.kerf_offset();
-    let path_ring = ring::wire_ring(&profile, p.side, k)?;
-    // The corner minimum (#290 D8): every point of the profile must be
-    // touched by the kerf - judged before the start hole, so a profile
-    // the wire cannot cut is refused whatever else is stated.
-    let corner_rest = laws::cover(&given, &path_ring, p)?;
-    let Some(start) = p.start else {
-        return Err(invalid(format!(
-            "no start hole is stated - a closed profile is cut from a threading point ({}); the wire cannot be threaded through solid material",
-            match p.side {
-                WireSide::Die => "a start hole in the slug, inside the profile",
-                WireSide::Punch | WireSide::Left | WireSide::Right | WireSide::Centre => {
-                    "a start hole or the stock's edge, outside the profile"
-                }
-            }
-        )));
-    };
-    let (seg, foot) = ring::nearest(&path_ring, start);
-    let lead = ring::dist(start, foot);
-    if !(lead.is_finite() && lead > MIN_LEAD) {
-        return Err(GenError::invalid_at(
-            format!(
-                "wire contour: the start hole at X{:.3} Y{:.3} stands on the wire path itself - move it off the profile by more than the kerf offset ({k:.4} mm)",
-                start.x, start.y
-            ),
-            Point3::new(start.x, start.y, p.plane_z),
-        ));
-    }
-    start_side(&profile, &path_ring, start, p)?;
-    let laid = plan::Laid { given: &given, ring: &path_ring, start, lead, rest: corner_rest };
+    let laid = plan::lay_out(loops, chains, p)?;
     if let Some(t) = &p.tabs {
-        return plan::tabbed_pass(&laid, p, t, reverse, part);
+        return plan::tabbed_pass(&laid, p, t, reverse);
     }
-    let mut v = ring::walk_from(&path_ring, seg, foot);
+    let (path_ring, seg, foot) = (&laid.ring, laid.seg, laid.foot);
+    let mut v = ring::walk_from(path_ring, seg, foot);
     if reverse {
         v.reverse();
     }
@@ -328,13 +290,13 @@ fn cut_part(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: boo
     // return move like every other. A full-lap overlap ends back on the
     // seam - that point is already the path's own, so never twice.
     if p.overlap > 0.0 {
-        for q in ring::past_seam(&path_ring, seg, foot, p.overlap, reverse)? {
+        for q in ring::past_seam(path_ring, seg, foot, p.overlap, reverse)? {
             if v.last().is_none_or(|l| ring::dist(*l, q) > 1e-9) {
                 v.push(q);
             }
         }
     }
-    v.push(start);
+    v.push(laid.start);
     plan::lay(&laid, &v, p, reverse, Vec::new())
 }
 
@@ -435,5 +397,7 @@ mod ruled_widen_tests;
 mod run_out_tests;
 #[cfg(test)]
 mod sharp_tests;
+#[cfg(test)]
+mod shuttle_tests;
 #[cfg(test)]
 mod tests;
