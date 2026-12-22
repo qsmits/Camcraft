@@ -5341,7 +5341,7 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     click_viewport(&mut harness, p);
     let st = &harness.state().state;
     assert_eq!(st.status, "geometry selection updated for Deburr1");
-    harness.get_by_label("Set origin").click();
+    crate::origin_pick::arm(&mut harness.state_mut().state, "Setup"); harness.run_steps(2); harness.get_by_label("Set origin").click(); // the walk of 22 Dec: origin acts in an origin pick
     harness.run_steps(2);
     let st = &harness.state().state;
     let g54 = model::find_by_name(&st.world, "G54").expect("G54");
