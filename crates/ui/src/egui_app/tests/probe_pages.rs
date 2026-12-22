@@ -89,9 +89,9 @@ fn inventory(h: &H) -> Vec<(String, String, String, bool)> {
     .filter(|n| pane.contains(n.rect().center()))
     .map(|n| {
         (
-            format!("{:?}", n.role()),
-            n.label().map(|s| s.to_string()).unwrap_or_default(),
-            n.value().map(|s| s.to_string()).unwrap_or_default(),
+            format!("{:?}", n.accesskit_node().role()),
+            n.accesskit_node().label().map(|s| s.to_string()).unwrap_or_default(),
+            n.accesskit_node().value().map(|s| s.to_string()).unwrap_or_default(),
             n.accesskit_node().toggled().is_some_and(|t| t == egui::accesskit::Toggled::True),
         )
     })

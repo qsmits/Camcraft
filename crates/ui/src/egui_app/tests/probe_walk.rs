@@ -49,7 +49,8 @@ fn dump(h: &H, tag: &str) {
     let pane = h.get_by_role_and_label(Role::Pane, "Properties").rect();
     for n in h.query_all_by(|n| matches!(n.role(), Role::SpinButton | Role::CheckBox | Role::ComboBox | Role::Button | Role::TextInput)) {
         if pane.contains(n.rect().center()) {
-            println!("WALK   {tag} {:?} '{}' = '{}'", n.role(), n.label().unwrap_or_default(), n.value().unwrap_or_default());
+            let a = n.accesskit_node();
+            println!("WALK   {tag} {:?} '{}' = '{}'", a.role(), a.label().unwrap_or_default(), a.value().unwrap_or_default());
         }
     }
 }
