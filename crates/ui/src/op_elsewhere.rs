@@ -200,6 +200,7 @@ impl State {
         match add_next(&self.world, &mut self.history, mount) {
             Ok(made) => {
                 self.doc_version += 1;
+                self.drop_foreign_operation();
                 actions::target(self, crate::state::UiTarget::SetupNode(made.name.clone(), crate::state::SetupPage::Settings));
                 let line = self.next_setup_line(&made);
                 *self.status = line.clone();
@@ -225,13 +226,13 @@ impl State {
         let w = &self.world;
         let NextSetup { name, from, own_stock, offset_refused } = made;
         let on = setup_mount::machine_label(&setup_mount::machine_of(w, Some(name)));
-        let mut line = format!("{name} created on {on}");
-        match own_stock {
-            None => line.push_str(&format!(" \u{b7} stock as {from} leaves it")),
-            // Why the carry is refused is told on the page and in Issues.
-            Some(_) => line.push_str(&format!(" \u{b7} its stock is a copy of the raw block of {from}, without its cuts")),
-        }
-        line.push_str(&format!(" \u{b7} {}", crate::gizmo_label::offset_words(w, Some(name))));
+        let mut line = format!("{name} created on {on}. ");
+        // Why the stock cannot be taken over is told in the Issues row.
+        line.push_str(&match own_stock {
+            None => format!("Its stock is as {from} leaves it."),
+            Some(_) => format!("Its stock is the raw block: the cuts of {from} are not in it."),
+        });
+        line.push_str(&format!(" Work zero: {}", crate::gizmo_label::offset_words(w, Some(name))));
         if let Some(why) = offset_refused {
             line.push_str(&format!(" (the next one was refused: {why})"));
         }

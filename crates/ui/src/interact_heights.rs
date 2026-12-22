@@ -6,11 +6,15 @@ use camcraft_app::operation::{self, Height, OpParams};
 use crate::state::State;
 
 /// Whether the open draft's heights draw: its name is a real operation (a
-/// typed name is not) and its eye is on.
+/// typed name is not), its eye is on, and an operation is open or selected.
+/// The draft of an operation that was left stays in the page's memory: its
+/// planes do not belong to what is on screen then. A change of the active
+/// setup drops the operation of the other one (`drop_foreign_operation`).
 pub(crate) fn operation_shown(state: &State) -> bool {
     let name = &state.op_ui.name;
     !name.is_empty()
         && !state.hidden_paths.contains(name)
+        && crate::stock_as_left::operation(state).is_some()
         && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
 }
 
