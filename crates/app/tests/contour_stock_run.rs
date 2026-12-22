@@ -9,6 +9,8 @@
 //! machining2d (contour_run_stock, contour_run_side), app::posting.
 
 mod area_support;
+#[path = "contour_stock_run/probe_8024_sel.rs"]
+mod probe_8024_sel;
 
 use area_support::*;
 use camcraft_app::commands::{GenerateOperation, SetStockSourceOnly};

@@ -43,6 +43,9 @@ mod review_compat;
 #[path = "open_chain_review_standown.rs"]
 mod review_standown;
 
+#[path = "probe_8024_sketch.rs"]
+mod probe_8024_sketch;
+
 #[path = "open_chain_drawn_direction.rs"]
 mod drawn_direction;
 
