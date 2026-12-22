@@ -2,7 +2,6 @@
 //! and its route, and the cell glyphs, split from panes.rs (#4393); our own design notes.
 
 use camcraft_app::model;
-use camcraft_app::operation;
 
 use crate::actions;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
@@ -193,9 +192,6 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
         }
         Some(GateRoute::Machine) => {
             state.ribbon_more = None;
-            state.ribbon_view_open = false;
-            state.ribbon_theme_open = false;
-            state.ribbon_recent_open = None;
             let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
             // #6570: the Machine node opens the Machines window.
             actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine));
@@ -227,15 +223,9 @@ pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
         Cmd::Paths => state.show_all_paths,
         Cmd::Simulate => state.sim.is_some(),
         Cmd::Deviate => state.program_sim.is_some(),
-        // The open dropdown's button stands toggled while it is open
-        // (M6.2): the accent fill says "this door is the one you
-        // opened".
+        // The button of the open list stands pressed.
         Cmd::More(s) => state.ribbon_more == Some(s),
-        Cmd::View => state.ribbon_view_open,
-        Cmd::Theme => state.ribbon_theme_open,
-        Cmd::Model | Cmd::Project => {
-            state.ribbon_recent_open.is_some() && state.ribbon_recent_open == crate::egui_app::recent_drop::kind_of(c)
-        }
+        Cmd::Activate(n) => super::cmd::setup_named(state, n).is_some_and(|name| camcraft_app::setup::active(&state.world) == Some(name)),
         _ => false,
     }
 }
@@ -251,7 +241,7 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         Cmd::Save => Some(Icon::Save),
         Cmd::SaveAs => Some(Icon::Save),
         Cmd::Post => Some(Icon::Post),
-        Cmd::Setups => Some(Icon::Setup),
+        Cmd::Setups | Cmd::Activate(_) => Some(Icon::Setup),
         Cmd::Stock => Some(Icon::Stock),
         Cmd::Origin => Some(Icon::WorkOffset),
         Cmd::Tools => Some(Icon::Tools),
@@ -268,31 +258,9 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
                 Some(Icon::Generate)
             }
         },
-        // A section door wears its family's signature glyph (#207: with
-        // no pins, glyph-less doors left every Create cell of a fresh
-        // install text-only - users read it as missing icons). No new
-        // asset: the section uses one of its operation glyphs.
-        Cmd::More(s) => Some(match s {
-            operation::Section::Mill2D => Icon::Pocket,
-            operation::Section::Mill3D => Icon::Finish3D,
-            operation::Section::Drilling => Icon::Drill,
-            // #6648: the probe's own glyph (a stylus, never a spindle).
-            operation::Section::Probing => Icon::Probe,
-            operation::Section::MultiAxis => Icon::MultiAxisRough,
-            // #661: turning has glyphs of its own now - the facing cut.
-            operation::Section::Turning => Icon::Facing,
-            // #670: the plasma section uses the contour glyph.
-            operation::Section::Plasma => Icon::Contour,
-            // #532: the wire also cuts a profile.
-            operation::Section::WireEdm => Icon::Contour,
-            // #541: the sinker burns straight down - the drill's glyph
-            // (no new asset).
-            operation::Section::Sinker => Icon::Drill,
-            // #1883: the waterjet section wears its op's own glyph.
-            operation::Section::Waterjet => Icon::WaterjetProfile,
-            // #4081: the laser section wears its op's own glyph.
-            operation::Section::Laser => Icon::LaserProfile,
-        }),
+        // The row paints the kit's "…" for More (`ribbon_row`); the View and
+        // Theme submenus have no button.
+        Cmd::More(_) | Cmd::View | Cmd::Theme => None,
         Cmd::Undo => Some(Icon::Undo),
         Cmd::Redo => Some(Icon::Redo),
         Cmd::Run => Some(Icon::Generate),
@@ -305,9 +273,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // The stock glyph, reused (RECOMMENDED.md's no-new-asset law):
         // what the cell shows IS the judged stock.
         Cmd::Deviate => Some(Icon::Stock),
-        // The Theme door follows the View door: a list door captioned by
-        // its own word (no fitting glyph in the bundled set).
-        Cmd::View | Cmd::Theme => None,
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
         Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Measure | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }

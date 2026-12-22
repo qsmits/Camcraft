@@ -3,7 +3,7 @@
 //! last setup returns at the next start. The kit's window over the dock
 //! (#5958), the shell's one kind of extra surface; closed by default
 //! (`state.panel_setups_open` is false on a fresh State), so no panel
-//! below it moves until the View door opens it.
+//! below it moves until View > Panels opens it.
 //!
 //! The dock belongs to the shell, so this window never reads or swaps it:
 //! Save, Load and Delete file one `PanelSetupAsk`, and `workspace::setups`

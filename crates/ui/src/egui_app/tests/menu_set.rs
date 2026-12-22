@@ -77,7 +77,7 @@ fn view_menu_has_panels_and_theme_submenus() {
     }
     let viewport = h.get_by_role_and_label(Role::CheckBox, "Viewport");
     assert!(viewport.accesskit_node().is_disabled(), "the viewport row is inert");
-    // #6570: the Machines tab is a window; the View door has no row for it.
+    // #6570: the Machines tab is a window; View > Panels has no row for it.
     assert!(h.query_by_role_and_label(Role::CheckBox, "Machines").is_none(), "no Machines row");
     h.get_by_role_and_label(Role::CheckBox, "AI Chat").click();
     h.run_steps(3);
@@ -139,11 +139,11 @@ fn tops(h: &H, label: &str) -> Vec<i32> {
     h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect().top().round() as i32).collect()
 }
 
-/// Operations lists Setups, Stock, Origin, the section submenus, Generate,
+/// Operations lists Setup, Stock, Origin, the section submenus, Generate,
 /// then Simulate, Paths, Deviate, top to bottom; Window lists Tools only.
 #[test]
 fn operations_and_window_menus_list_their_rows_in_order() {
-    let order = ["Setups", "Stock", "Origin", "Milling 2D", panes::GENERATE_NAME, "Simulate", "Paths", "Deviate"];
+    let order = ["Setup", "Stock", "Origin", "Milling 2D", panes::GENERATE_NAME, "Simulate", "Paths", "Deviate"];
     let mut h = shell_harness();
     h.run();
     let before: Vec<Vec<i32>> = order.iter().map(|r| tops(&h, r)).collect();
@@ -156,7 +156,7 @@ fn operations_and_window_menus_list_their_rows_in_order() {
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "Operations rows run in the decided order: {order:?} at {ys:?}");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
-    let gone = ["Setups", "Stock", "Origin", "Paths", "Simulate", "Deviate"];
+    let gone = ["Setup", "Stock", "Origin", "Paths", "Simulate", "Deviate"];
     let before: Vec<Vec<i32>> = gone.iter().map(|r| tops(&h, r)).collect();
     let tools = tops(&h, "Tools");
     open_menu(&mut h, "Window");
@@ -178,7 +178,7 @@ fn each_menu_reachable_at(width: f32) {
     h.set_size(egui::Vec2::new(width, 768.0));
     h.run_steps(4);
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
-    let first_rows = [("Edit", "Undo"), ("View", "Panels"), ("Operations", "Setups"), ("Window", "Tools"), ("Help", "Tips")];
+    let first_rows = [("Edit", "Undo"), ("View", "Panels"), ("Operations", "Setup"), ("Window", "Tools"), ("Help", "Tips")];
     let mut through_more = 0;
     for (menu, row) in first_rows {
         let in_bar = h
