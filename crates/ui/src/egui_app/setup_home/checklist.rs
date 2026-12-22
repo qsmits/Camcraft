@@ -94,7 +94,11 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
         return (Check::None, "None".to_owned());
     }
     if used.is_empty() {
-        return (Check::Open, "None yet".to_owned());
+        // The walk of 22 Dec: "None yet" beside three tools in the job read as
+        // a page that missed them. Say that they are there and not used yet.
+        let in_job = model::named_entities(&state.world).iter().filter(|(_, e)| model::is_tool(&state.world, e)).count();
+        let text = if in_job == 0 { "None yet".to_owned() } else { format!("{}, none used yet", count(in_job, "tool")) };
+        return (Check::Open, text);
     }
     let clash = tool_numbers::clash(&state.world, &used).is_some();
     (if clash { Check::Issue } else { Check::Set }, count(used.len(), "tool"))

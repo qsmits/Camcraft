@@ -223,3 +223,15 @@ fn a_model_origin_asks_once_and_changes_no_program() {
     st.run(CommandKind::Undo);
     assert_eq!(asks(st).len(), 1, "one undo asks again");
 }
+
+/// The walk of 22 Dec: tools in the job that no operation uses yet are named,
+/// so the header does not read as a page that missed them.
+#[test]
+fn tools_in_the_job_that_no_operation_uses_are_counted() {
+    let mut h = home(ShellUi::fresh());
+    let st = &mut h.state_mut().state;
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().next().expect("a catalog tool");
+    let world = &st.world;
+    st.history.execute(world, camcraft_app::commands::AddTool::new(world, name, tool).expect("tool"));
+    assert_eq!(checklist::tools(st, Some("Setup1")), (Check::Open, "1 tool, none used yet".to_owned()));
+}
