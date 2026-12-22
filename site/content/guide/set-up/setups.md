@@ -254,6 +254,15 @@ link to another path or clear the link. A moved source file needs a new
 link; there is no Link to file control in the window yet. See
 [opening a file from the command line](@/guide/automate/cli.md#open-a-file-in-the-window).
 
+## Turn the part over
+
+In the **Stock** group of the setup, **Flip part** turns the part by 180
+degrees about its centre: **Over X** or **Over Y**, from where it lies. The
+row says "upside down" while the part lies on its top. **Part turned** turns
+it in quarters about Z, also when it is flipped. Each click is one undo
+step. **Part alignment** under Work zero, Advanced holds the same turn, and
+turns the part by other angles.
+
 ## Work offset
 
 Each setup owns one {{ <icon name="tree-wcs" /> }} work coordinate system. G54 to G59 is only the label
