@@ -83,7 +83,7 @@ fn a_mode_switch_over_operations_asks_flags_the_misfits_and_undoes() {
     let held = state.mode_prompt.clone().expect("the tab asks first");
     assert_eq!(held.facts.unfit, vec!["Contour1".to_owned()]);
     assert_eq!(held.facts.post.as_deref(), Some("Fanuc"));
-    assert_eq!(held.question(), "Switch the document to Wire EDM (Sodick ALC400G)?");
+    assert_eq!(held.question(), "Change the machine of the document to Sodick ALC400G (wire EDM)?");
     assert_eq!(
         held.findings(),
         vec![
@@ -143,7 +143,7 @@ fn a_mode_switch_on_one_setup_ignores_unrelated_setups_and_part_in_spindle() {
     state.drain_actions();
     machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
     let held = state.mode_prompt.clone().expect("Setup2 now has an op, so it asks");
-    assert_eq!(held.question(), "Switch Setup2 to Wire EDM (Sodick ALC400G)?");
+    assert_eq!(held.question(), "Change the machine of Setup2 to Sodick ALC400G (wire EDM)?");
     assert_eq!(held.facts.unfit, vec!["Drill1".to_owned()]);
     run(&mut state, CommandKind::ResolveMachineMode(false));
 

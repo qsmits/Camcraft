@@ -62,7 +62,7 @@ impl Gate {
     pub(crate) fn hint(&self) -> String {
         match &self.why {
             Some(why) => why.to_string(),
-            None if self.pick.is_some() => super::pick::hint(self.pick.unwrap_or_default()),
+            None if self.pick.is_some() => self.pick.as_ref().map_or_else(String::new, super::pick::hint),
             None => format!("Make this the setup's machine ({} undoes it)", chord("Z")),
         }
     }
@@ -71,7 +71,7 @@ impl Gate {
 /// The primary action now: it runs when a machine is selected and
 /// `assign_block` gives no reason.
 pub(crate) fn gate(state: &State) -> Gate {
-    let pick = state.machines_pane.pick;
+    let pick = state.machines_pane.pick.clone();
     let label = match setup::active(&state.world) {
         _ if pick.is_some() => super::pick::CREATE.to_owned(),
         Some(s) => format!("{USE_FOR} {s}"),
