@@ -1,0 +1,108 @@
+//! Slice 42a pins: the library file's version 2 (parameter entries beside
+//! the meshes), the version 1 file that stays version 1, the backup before
+//! the first version 2 write, and the shipped entries.
+
+use super::super::{
+    FixtureEntry, Library, LibraryItem, add_entries, add_item, backup_path, delete_entry, library_path, library_text, load,
+    load_library, parse, parse_library, to_text,
+};
+use super::{ItemKind, shipped};
+use crate::geometry::{IDENTITY_Q, Point3, Triangle};
+use crate::schema::Location;
+
+fn mesh(name: &str) -> FixtureEntry {
+    let p = Point3::new;
+    FixtureEntry {
+        name: name.into(),
+        note: None,
+        datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
+        facets: vec![Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0))],
+        step_source: None,
+        profile: None,
+    }
+}
+
+fn vise(name: &str, jaw: f64) -> LibraryItem {
+    let mut p = crate::vise::size("150 mm").expect("shipped size").half_open();
+    p.jaw_width = jaw;
+    LibraryItem { name: name.into(), note: Some("my own".into()), kind: ItemKind::Vise(p) }
+}
+
+fn scratch(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("camcraft-fixlib-v2-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// Every shipped entry passes its own law and has a name of its own: a
+/// shipped entry the commands would refuse must never be listed.
+#[test]
+fn each_shipped_entry_passes_its_law_with_a_name_of_its_own() {
+    let all = shipped();
+    assert!(all.len() >= crate::vise::presets().count() + crate::plate::table::PRESETS.len(), "vises and plates");
+    for e in &all {
+        super::check_item(e).unwrap_or_else(|why| panic!("{}: {why}", e.name));
+    }
+    let mut names: Vec<&str> = all.iter().map(|e| e.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), all.len());
+    assert!(names.contains(&"Vise 150 mm") && names.contains(&"Parallels"));
+}
+
+/// A library of meshes only is still written as version 1, byte for byte;
+/// one parameter entry makes it version 2, which reads back the same and
+/// writes the same bytes again.
+#[test]
+fn a_parameter_entry_makes_version_2_and_it_reads_back_byte_stable() {
+    let v1 = to_text(&[mesh("Jig")]).expect("v1");
+    assert!(v1.contains("\"version\": 1") && !v1.contains("\"kind\""), "{v1}");
+    let lib = Library { fixtures: vec![mesh("Jig")], items: vec![vise("My vise", 160.0), shipped().remove(0)] };
+    let text = library_text(&lib).expect("v2");
+    assert!(text.contains("\"version\": 2") && text.contains("\"kind\": \"mesh\""), "{text}");
+    let back = parse_library(&text).expect("reads");
+    assert_eq!(back.fixtures, lib.fixtures);
+    assert_eq!(back.items.iter().find(|i| i.name == "My vise"), Some(&vise("My vise", 160.0)));
+    assert_eq!(library_text(&back).expect("again"), text, "byte-stable");
+    assert_eq!(parse(&text).expect("the meshes"), vec![mesh("Jig")], "the mesh reader of version 1 callers");
+}
+
+/// The reader refuses a bad parameter entry by name: an unknown kind, a
+/// missing parameter key, figures the vise law refuses, a name twice.
+#[test]
+fn a_bad_parameter_entry_is_refused_by_name() {
+    let text = library_text(&Library { fixtures: vec![], items: vec![vise("My vise", 160.0)] }).expect("v2");
+    let refuse = |t: &str, says: &str| {
+        let err = parse_library(t).expect_err(says);
+        assert!(err.contains(says), "{err:?} should say {says:?}");
+    };
+    refuse(&text.replace("\"kind\":\"vise\"", "\"kind\":\"chuck\""), "kind 'chuck' is not known");
+    refuse(&text.replace("\"vise\":{", "\"other\":{"), "has no \"vise\" key");
+    refuse(&text.replace("\"jaw_width\":160.0", "\"jaw_width\":-1.0"), "'My vise'");
+    let lib = Library { fixtures: vec![mesh("A")], items: vec![vise("A", 160.0)] };
+    assert!(library_text(&lib).expect_err("twice").contains("'A' appears twice"));
+}
+
+/// The first write of version 2 keeps the version 1 file beside it; a mesh
+/// edit and a delete keep each parameter entry; the backup is not written
+/// again over a newer one.
+#[test]
+fn the_first_version_2_write_keeps_the_version_1_file_and_edits_keep_the_items() {
+    let dir = scratch("backup");
+    let path = library_path(&dir);
+    add_entries(&path, vec![mesh("Jig")], false).expect("v1 write");
+    let v1 = std::fs::read_to_string(&path).expect("v1");
+    assert!(!backup_path(&path).exists(), "a version 1 write needs no backup");
+    add_item(&path, vise("My vise", 160.0), false).expect("v2 write");
+    assert_eq!(std::fs::read_to_string(backup_path(&path)).expect("backup"), v1);
+    assert!(matches!(add_item(&path, vise("Jig", 160.0), false), Err(super::super::LibraryError::Exists(_))), "a mesh name clashes too");
+    add_entries(&path, vec![mesh("Plate")], false).expect("a mesh beside");
+    let lib = load_library(&path).expect("reads");
+    assert_eq!((lib.fixtures.len(), lib.items.len()), (2, 1), "the item stays");
+    assert_eq!(load(&path).expect("meshes").len(), 2);
+    delete_entry(&path, "My vise").expect("delete the item");
+    assert!(load_library(&path).expect("reads").items.is_empty());
+    add_item(&path, vise("Other", 160.0), false).expect("v2 again");
+    assert_eq!(std::fs::read_to_string(backup_path(&path)).expect("backup"), v1, "the first backup stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}

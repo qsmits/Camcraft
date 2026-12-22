@@ -1,0 +1,157 @@
+//! Workholding library slice 42a: the entries of the library file that are
+//! built from parameters, not from a mesh - a built-in vise, a fixture plate
+//! or an accessory with the user's own figures - and the shipped entries
+//! that CamCraft makes from its own tables (the built-in vise sizes, the
+//! plate presets and the accessory defaults). A shipped entry is read-only
+//! and is never stored in the file. A parameter entry is stored in the
+//! file's version 2 (`"kind"` and one parameter key); the mesh entries of
+//! version 1 are unchanged.
+//! Provenance: our own format over this repo's vise, plate and accessory
+//! parameters (`project::ViseDto`, `PlateParams`, `Accessory`); no vendor
+//! fixture library or asset was read.
+
+use serde_json::{Value, json};
+
+use crate::accessory::{self, Accessory};
+use crate::plate::{PlateParams, table as plates};
+use crate::project::ViseDto;
+use crate::vise::{self, ViseParams};
+
+use super::FixtureEntry;
+
+/// The entry kinds of version 2, as the file names them.
+pub const MESH: &str = "mesh";
+pub const VISE: &str = "vise";
+pub const PLATE: &str = "plate";
+pub const ACCESSORY: &str = "accessory";
+
+/// What a parameter entry builds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ItemKind {
+    /// A built-in vise with these figures (its opening is fitted when placed).
+    Vise(ViseParams),
+    /// A fixture plate with these figures.
+    Plate(PlateParams),
+    /// An accessory (parallels, a block, a chuck...) with these figures.
+    Accessory(Accessory),
+}
+
+impl ItemKind {
+    /// The kind as the file names it.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            ItemKind::Vise(_) => VISE,
+            ItemKind::Plate(_) => PLATE,
+            ItemKind::Accessory(_) => ACCESSORY,
+        }
+    }
+
+    /// The law of the figures (the one each command holds them to).
+    pub fn check(&self) -> Result<(), String> {
+        match self {
+            ItemKind::Vise(p) => p.check(),
+            ItemKind::Plate(p) => p.check(),
+            ItemKind::Accessory(a) => a.check(),
+        }
+    }
+}
+
+/// One parameter entry: a shipped one, or one of the user's file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LibraryItem {
+    pub name: String,
+    pub note: Option<String>,
+    pub kind: ItemKind,
+}
+
+/// Everything a library file holds: the mesh entries (version 1 and 2) and
+/// the parameter entries (version 2 only). A name is used once in the file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Library {
+    pub fixtures: Vec<FixtureEntry>,
+    pub items: Vec<LibraryItem>,
+}
+
+impl Library {
+    /// Whether `name` is an entry of either list.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.fixtures.iter().any(|e| e.name == name) || self.items.iter().any(|e| e.name == name)
+    }
+}
+
+/// The per-item law the reader and every writer share: the name rules of a
+/// mesh entry, and the figures' own law.
+pub fn check_item(e: &LibraryItem) -> Result<(), String> {
+    let name = &e.name;
+    if name.trim().is_empty() {
+        return Err("a fixture has no name".into());
+    }
+    if name.trim() != name {
+        return Err(format!("fixture '{name}': the name has leading or trailing spaces"));
+    }
+    if name == crate::fixture::MACHINE_TABLE {
+        return Err(format!("fixture '{name}': that name is the derived machine table"));
+    }
+    e.kind.check().map_err(|why| format!("fixture '{name}': {why}"))
+}
+
+/// The item as one line of the file (compact JSON), checked first.
+pub(super) fn item_text(e: &LibraryItem) -> Result<String, String> {
+    check_item(e)?;
+    let params = match &e.kind {
+        ItemKind::Vise(p) => serde_json::to_value(ViseDto::from_params(p)),
+        ItemKind::Plate(p) => serde_json::to_value(p),
+        ItemKind::Accessory(a) => serde_json::to_value(a),
+    }
+    .map_err(|err| format!("fixture library not written: {err}"))?;
+    let mut v = json!({ "name": e.name, "kind": e.kind.key() });
+    if let (Some(note), Some(o)) = (&e.note, v.as_object_mut()) {
+        o.insert("note".into(), json!(note));
+    }
+    if let Some(o) = v.as_object_mut() {
+        o.insert(e.kind.key().into(), params);
+    }
+    serde_json::to_string(&v).map_err(|err| format!("fixture library not written: {err}"))
+}
+
+/// Read a version 2 entry whose kind is not `"mesh"`. Refused by name.
+pub(super) fn read_item(row: &Value, name: String, kind: &str) -> Result<LibraryItem, String> {
+    let note = match row.get("note") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().ok_or_else(|| format!("fixture '{name}': the note is not text"))?.to_owned()),
+    };
+    if ![VISE, PLATE, ACCESSORY].contains(&kind) {
+        return Err(format!("fixture '{name}': the kind '{kind}' is not known"));
+    }
+    let params = row.get(kind).ok_or_else(|| format!("fixture '{name}': a {kind} entry has no \"{kind}\" key"))?;
+    let bad = |e: serde_json::Error| format!("fixture '{name}': invalid {kind}: {e}");
+    let kind = match kind {
+        VISE => ItemKind::Vise(serde_json::from_value::<ViseDto>(params.clone()).map_err(bad)?.to_params()),
+        PLATE => ItemKind::Plate(serde_json::from_value(params.clone()).map_err(bad)?),
+        ACCESSORY => ItemKind::Accessory(serde_json::from_value(params.clone()).map_err(bad)?),
+        other => return Err(format!("fixture '{name}': the kind '{other}' is not known")),
+    };
+    let item = LibraryItem { name, note, kind };
+    check_item(&item)?;
+    Ok(item)
+}
+
+/// The shipped entries, made from the built-in tables each time: the vise
+/// sizes (standard, then self-centering), the plate presets and each
+/// accessory kind with a default. Read-only; never in the file.
+#[must_use]
+pub fn shipped() -> Vec<LibraryItem> {
+    let vises = vise::presets().map(|s| LibraryItem { name: format!("Vise {}", s.label), note: None, kind: ItemKind::Vise(s.half_open()) });
+    let plates = plates::PRESETS.iter().map(|p| LibraryItem { name: format!("Grid plate {}", p.label), note: None, kind: ItemKind::Plate(p.params()) });
+    let accessories = accessory::KINDS.iter().filter_map(|k| {
+        let a = Accessory::default_of(k)?;
+        Some(LibraryItem { name: accessory::label_of(k).to_owned(), note: None, kind: ItemKind::Accessory(a) })
+    });
+    vises.chain(plates).chain(accessories).collect()
+}
+
+#[cfg(test)]
+#[path = "v2_tests.rs"]
+mod tests;
