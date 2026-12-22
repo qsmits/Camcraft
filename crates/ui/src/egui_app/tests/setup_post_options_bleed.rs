@@ -113,6 +113,6 @@ fn the_only_setups_post_page_names_the_documents_options() {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     h.run_steps(3);
     let doc = options_target_line("Setup1", false);
-    assert!(doc.contains("the document's post options"), "{doc}");
+    assert!(doc.contains("the same for every setup"), "{doc}");
     assert!(h.query_by_label(&doc).is_some(), "the page names the document's options: {doc}");
 }
