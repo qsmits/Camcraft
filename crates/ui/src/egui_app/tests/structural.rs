@@ -133,7 +133,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
     assert!(disabled(h, "Apply"), "Apply waits for a staged edit");
-    assert!(disabled(h, "Align WCS (3-2-1)"), "3-2-1 waits for three picks");
+    assert!(h.query_by_label("Align WCS (3-2-1)").is_none(), "the walk of 22 Dec: no origin acts on an operation page outside an origin pick");
     // The status (#5955: a kit toast over the view) and the Debug info door.
     let status = h.state().state.status.clone();
     assert!(status.starts_with("generated Contour1"), "seed status: {status}");
