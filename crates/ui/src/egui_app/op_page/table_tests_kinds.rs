@@ -210,3 +210,7 @@ fn each_field_of_a_thread_has_a_control() {
 // The 3D Pocket and the marking kinds (flow slice 18b; the 400-line law).
 #[path = "table_tests_marks.rs"]
 mod marks;
+
+// The last milling kinds (flow slice 18c).
+#[path = "table_tests_rest.rs"]
+mod rest;
