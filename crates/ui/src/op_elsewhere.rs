@@ -11,7 +11,7 @@ use camcraft_app::machine::library::{MachineSource, read_for_assign};
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::{Family, KindInfo};
 use camcraft_app::part_in_spindle::{active_work_kind, work_kind};
-use camcraft_app::{setup, setup_mount};
+use camcraft_app::{model, setup, setup_mount};
 
 use crate::actions;
 use crate::state::{CommandKind, ErrorScope, State};
@@ -30,6 +30,21 @@ pub(crate) fn machine_words(kind: &KindInfo) -> &'static str {
     }
 }
 
+/// A machine kind with its article: "a lathe", "a wire EDM machine".
+#[must_use]
+pub(crate) fn kind_words(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Mill => "a mill",
+        Kind::Lathe => "a lathe",
+        Kind::MillTurn => "a mill-turn",
+        Kind::Plasma => "a plasma table",
+        Kind::Waterjet => "a waterjet",
+        Kind::Laser => "a laser cutter",
+        Kind::WireEdm => "a wire EDM machine",
+        Kind::SinkerEdm => "a sinker EDM machine",
+    }
+}
+
 /// What the row of kind `i` says when the machine of the active setup cannot
 /// run it: "needs a wire EDM machine". `None` when it can.
 #[must_use]
@@ -44,32 +59,84 @@ pub(crate) fn need_on(machine: Kind, i: usize) -> Option<String> {
     (!kind.admits(machine)).then(|| format!("needs {}", machine_words(kind)))
 }
 
-/// The question of a click on such a row. View state.
+/// The operation that goes into a setup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cargo {
+    /// A new one of this kind (index into `KindInfo::ALL`).
+    New(usize),
+    /// This operation of the document, of this kind.
+    Move(String, usize),
+}
+
+impl Cargo {
+    /// The operation kind (index into `KindInfo::ALL`).
+    #[must_use]
+    pub(crate) fn kind(&self) -> usize {
+        match self {
+            Self::New(i) | Self::Move(_, i) => *i,
+        }
+    }
+
+    /// The name of the operation, or of the kind of a new one.
+    #[must_use]
+    pub(crate) fn label(&self) -> &str {
+        match self {
+            Self::New(i) => KindInfo::ALL.get(*i).map_or("", |k| k.label),
+            Self::Move(name, _) => name,
+        }
+    }
+}
+
+/// The question of a click on such a row, or of "Move to another setup…" of an
+/// operation that its machine cannot run (D31). View state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpElsewhere {
-    /// The operation kind (index into `KindInfo::ALL`).
-    pub kind: usize,
+    pub cargo: Cargo,
     /// The first setup of the document that can run it.
     pub fits: Option<String>,
 }
 
 impl OpElsewhere {
     pub(crate) fn title(&self) -> String {
-        KindInfo::ALL.get(self.kind).map_or_else(String::new, |k| format!("{} needs {}", k.label, machine_words(k)))
+        KindInfo::ALL.get(self.cargo.kind()).map_or_else(String::new, |k| format!("{} needs {}", self.cargo.label(), machine_words(k)))
+    }
+
+    /// The answer that names the setup that can run it.
+    pub(crate) fn fits_answer(&self) -> Option<String> {
+        let verb = if matches!(self.cargo, Cargo::New(_)) { "Add" } else { "Move" };
+        self.fits.as_ref().map(|name| format!("{verb} to {name}"))
     }
 }
 
-/// Ask where the operation `i` goes. Nothing changes until the answer.
+/// Ask where a new operation of kind `i` goes. Nothing changes until the answer.
 pub(crate) fn ask(state: &mut State, i: usize) {
-    let Some(kind) = KindInfo::ALL.get(i) else { return };
-    let fits = setup::names(&state.world).into_iter().find(|n| kind.admits(work_kind(&state.world, Some(n))));
-    state.machines_pane.elsewhere = Some(OpElsewhere { kind: i, fits });
+    ask_for(state, Cargo::New(i));
 }
 
-/// "Add to Setup3": the setup becomes active and gets the operation.
-pub(crate) fn add_to(state: &mut State, name: String, i: usize) {
+/// Ask where the operation `name` goes, which its machine cannot run.
+pub(crate) fn ask_move(state: &mut State, name: &str) {
+    let kind = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e)).map(|op| op.params.kind().ordinal());
+    if let Some(i) = kind {
+        ask_for(state, Cargo::Move(name.to_owned(), i));
+    }
+}
+
+fn ask_for(state: &mut State, cargo: Cargo) {
+    let Some(kind) = KindInfo::ALL.get(cargo.kind()) else { return };
+    let fits = setup::names(&state.world).into_iter().find(|n| kind.admits(work_kind(&state.world, Some(n))));
+    state.machines_pane.elsewhere = Some(OpElsewhere { cargo, fits });
+}
+
+/// "Add to Setup3", "Move to Setup3": the setup becomes active and gets the
+/// operation.
+pub(crate) fn put_in(state: &mut State, name: String, cargo: &Cargo) {
+    if let Cargo::Move(op, _) = cargo {
+        state.run(CommandKind::SetOperationSetup { name: op.clone(), setup: Some(name.clone()) });
+    }
     state.follow_setup(Some(name));
-    add_now(state, i);
+    if let Cargo::New(i) = cargo {
+        add_now(state, *i);
+    }
 }
 
 /// Run what the ribbon's button of kind `i` queues, before the actions that
@@ -86,16 +153,15 @@ fn add_now(state: &mut State, i: usize) {
     }
 }
 
-/// The machine of the setup that `CommandKind::AddSetup` makes, and the
-/// operation that goes into it.
+/// The setup that `CommandKind::AddSetup` makes.
 #[derive(Clone, Debug)]
 pub enum NewSetup {
     /// The stock and the work zero of the active setup, copied.
     Copy,
     /// One more setup with nothing in it yet.
     Plain,
-    /// The next clamping on this machine; the kind of its first operation.
-    On(Box<MachineSource>, Option<usize>),
+    /// The next clamping on this machine, and its first operation.
+    On(Box<MachineSource>, Option<Cargo>),
 }
 
 impl NewSetup {
@@ -108,7 +174,7 @@ impl NewSetup {
 impl State {
     /// The setup after the last one (flow v2 4.1) on `machine`, with the
     /// operation `first` in it. One undo step.
-    pub(super) fn add_next_setup(&mut self, machine: &MachineSource, first: Option<usize>) {
+    pub(super) fn add_next_setup(&mut self, machine: &MachineSource, first: Option<&Cargo>) {
         let mount = match read_for_assign(machine) {
             Ok(mount) => Some(mount),
             Err(why) => return self.refuse(ErrorScope::Setup, format!("setup not created: {why}")),
@@ -120,11 +186,11 @@ impl State {
                 actions::target(self, crate::state::UiTarget::SetupNode(made.name.clone(), crate::state::SetupPage::Settings));
                 let line = self.next_setup_line(&made);
                 *self.status = line.clone();
-                if let Some(i) = first {
-                    add_now(self, i);
+                if let Some(cargo) = first {
+                    put_in(self, made.name.clone(), cargo);
                     // The operation's own line stands only when it says why not.
                     let landed = setup::operation_order(&self.world).iter().any(|(_, e)| {
-                        camcraft_app::model::operation_of(&self.world, e).is_some_and(|op| op.setup.as_deref() == Some(made.name.as_str()))
+                        model::operation_of(&self.world, e).is_some_and(|op| op.setup.as_deref() == Some(made.name.as_str()))
                     });
                     *self.status = if landed { line } else { format!("{line}. {}", self.status) };
                 }

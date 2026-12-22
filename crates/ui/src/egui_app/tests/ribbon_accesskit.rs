@@ -175,11 +175,11 @@ fn workspace_tabs_expose_button_accesskit_nodes_and_switch() {
     h.run_steps(2);
     // #5489: the seeded Contour1 exists, so the tab asks first.
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Mill);
-    h.get_by_label("Switch machine mode");
+    h.get_by_label("Change the machine");
     h.get_by_label("1 operation does not fit this machine: Contour1");
-    h.get_by_label("Switch").click();
+    h.get_by_label("Change").click();
     h.run_steps(2);
-    assert!(h.query_by_label("Switch machine mode").is_none(), "the prompt closes on its answer");
+    assert!(h.query_by_label("Change the machine").is_none(), "the prompt closes on its answer");
     assert_eq!(
         camcraft_app::machine::kind_of(&h.state().state.world),
         camcraft_app::machine::Kind::Lathe

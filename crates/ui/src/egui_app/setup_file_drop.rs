@@ -46,11 +46,10 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
             return true;
         };
         let path = one.path().to_path_buf();
-        let action = match purpose_of(&name_of(&path)) {
-            PickFor::Machine => crate::state::CommandKind::LoadMachineFile(path),
-            _ => crate::state::CommandKind::SelectPostFile(path),
-        };
-        state.pending.push_back(action);
+        match purpose_of(&name_of(&path)) {
+            PickFor::Machine => crate::machine_modes::mount_chosen(state, camcraft_app::machine::library::MachineSource::File(path)),
+            _ => state.pending.push_back(crate::state::CommandKind::SelectPostFile(path)),
+        }
         return true;
     }
     let purpose = match files.as_slice() {

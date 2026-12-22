@@ -227,6 +227,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Field(n, _) => format!("Open {n} at the field to correct"),
         Fix::ShowMove(n, _) => format!("Show the move of {n} in the view"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
+        Fix::MoveToSetup(n, _) => format!("Choose the setup that gets {n}"),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
@@ -265,6 +266,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             apply(state, Fix::Open(name));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::MoveToSetup(name, _) => crate::op_elsewhere::ask_move(state, &name),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
         Fix::SetWorkZero(setup) => {

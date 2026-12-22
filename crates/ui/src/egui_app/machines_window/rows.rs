@@ -154,9 +154,9 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
             && k.pick == p.pick
     });
     if !same {
-        p.rows.view = super::pick::filtered(build(&list, (&used.mounted, &used.paths), browse, marks), p.pick, &list);
+        p.rows.view = super::pick::filtered(build(&list, (&used.mounted, &used.paths), browse, marks), p.pick.as_ref(), &list);
         p.rows.builds = p.rows.builds.saturating_add(1);
-        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order, pick: p.pick });
+        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order, pick: p.pick.clone() });
     }
     Arc::clone(&p.rows.view)
 }

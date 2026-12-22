@@ -7,7 +7,8 @@
 //! (`camcraft_app::posting::MACHINES`); no vendor material consulted.
 
 use camcraft_app::machine::Kind as MachineKind;
-use camcraft_app::machine_modes::{ModeRow, SwitchFindings, mode_row, switch_findings};
+use camcraft_app::machine::library::{MachineSource, read_for_assign};
+use camcraft_app::machine_modes::{ModeRow, SwitchFindings, mode_row, mount_findings};
 use camcraft_app::operation::KindInfo;
 use camcraft_app::tools::ToolKind;
 
@@ -17,17 +18,17 @@ pub(crate) use camcraft_app::machine_modes::{MACHINE_MODES, post_mismatch};
 
 use crate::state::{CommandKind, State};
 
-/// A mode switch held for the user's answer (#5489): the target setup (or
-/// document) has operations, so the tab asks before it mounts another
-/// machine. It says which operations the new machine cannot run and whether
-/// the post stops serving it - the facts are app law (#6885). Ephemeral UI
-/// state - never on the history.
+/// A new machine held for the user's answer (#5489; D31, flow v2 4.2a): the
+/// target setup (or document) has operations, so the app asks before it mounts
+/// another machine. It says which operations the new machine cannot run and
+/// whether the post stops serving it - the facts are app law (#6885).
+/// Ephemeral UI state - never on the history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModeSwitch {
-    /// The tab's caption ("Wire EDM").
-    pub caption: &'static str,
-    /// The built-in machine the switch mounts.
-    pub machine: &'static str,
+    /// The machine as the question names it.
+    pub name: String,
+    /// The machine that the answer mounts.
+    pub machine: MachineSource,
     /// What the switch leaves unfit, from `camcraft_app::machine_modes`.
     pub facts: SwitchFindings,
 }
@@ -37,7 +38,7 @@ impl ModeSwitch {
     #[must_use]
     pub fn question(&self) -> String {
         let scope = self.facts.target.as_deref().unwrap_or("the document");
-        format!("Switch {scope} to {} ({})?", self.caption, self.machine)
+        format!("Change the machine of {scope} to {} ({})?", self.name, self.facts.kind.label())
     }
 
     /// What the switch leaves unfit, one line each; empty when all fits.
@@ -63,32 +64,57 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
         *state.status = format!("machine mode: no mode switches to a {} machine - no built-in machine ships for it", kind.label());
         return;
     };
-    let target = state.machine_target();
-    let facts = switch_findings(&state.world, kind, target.as_deref());
-    if facts.affected == 0 {
-        mount(state, caption, name);
-        return;
+    ask_or_mount(state, MachineSource::Builtin(name), true);
+    if state.mode_prompt.is_none() {
+        *state.status = format!("machine mode: {caption}");
     }
-    *state.status = format!("machine mode: {caption}? - waiting for an answer");
-    state.mode_prompt = Some(ModeSwitch { caption, machine: name, facts });
 }
 
-/// Answer the held mode switch: `true` mounts the machine, `false` keeps
-/// the document as it is.
+/// Mount the machine that the user chose in a list, a file dialog or a drop.
+/// D31: a machine that leaves an operation or the post unfit asks first.
+pub(crate) fn mount_chosen(state: &mut State, source: MachineSource) {
+    ask_or_mount(state, source, false);
+}
+
+/// Hold `source` for the user's answer when it leaves something unfit (with
+/// `always`: when the setup has any operation), else queue its mount.
+fn ask_or_mount(state: &mut State, source: MachineSource, always: bool) {
+    // A file that does not read is refused by name by the mount itself.
+    if let Ok((_, machine)) = read_for_assign(&source) {
+        let target = state.machine_target();
+        let facts = mount_findings(&state.world, &machine, target.as_deref());
+        if facts.affected > 0 && (always || !facts.fits()) {
+            let name = machine_name(&source);
+            *state.status = format!("{name}? - waiting for an answer");
+            state.mode_prompt = Some(ModeSwitch { name, machine: source, facts });
+            return;
+        }
+    }
+    mount(state, source);
+}
+
+fn machine_name(source: &MachineSource) -> String {
+    match source {
+        MachineSource::Builtin(name) => (*name).to_owned(),
+        MachineSource::File(path) => path.file_stem().map_or_else(|| path.display().to_string(), |s| s.to_string_lossy().into_owned()),
+    }
+}
+
+/// Answer the held machine: `true` mounts it, `false` keeps the document as it
+/// is.
 pub(crate) fn resolve_machine_mode(state: &mut State, switch: bool) {
     let Some(held) = state.mode_prompt.take() else {
         return;
     };
     if switch {
-        mount(state, held.caption, held.machine);
+        mount(state, held.machine);
     } else {
-        *state.status = format!("cancelled - the machine stays; {} not mounted", held.machine);
+        *state.status = format!("cancelled - the machine stays; {} not mounted", held.name);
     }
 }
 
-fn mount(state: &mut State, caption: &str, name: &str) {
-    state.pending.push_back(CommandKind::LoadBuiltinMachine(name.to_owned()));
-    *state.status = format!("machine mode: {caption}");
+fn mount(state: &mut State, source: MachineSource) {
+    state.pending.push_back(CommandKind::UseCatalogueMachine(source));
 }
 
 /// Whether `kind` belongs to at least one operation kind whose machine kind is

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use camcraft_app::model;
+use camcraft_app::{model, setup_mount};
 use camcraft_app::world::Entity;
 
 use super::causes;
@@ -67,13 +67,16 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
     Some(match st.word {
         Word::Blocked => {
             let why = st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned());
-            let fix = if st.misfit {
-                let setup = model::operation_of(w, e).and_then(|op| op.setup).unwrap_or_default();
-                Fix::ChooseMachine(setup)
+            // D31: a machine that cannot run it is told in shop words; the whole
+            // reason is the post's own sentence.
+            let (fix, say) = if st.misfit {
+                let setup = model::operation_of(w, e).and_then(|op| op.setup);
+                let on = crate::op_elsewhere::kind_words(setup_mount::kind_of_setup(w, setup.as_deref()));
+                let say = Say::state(st.word, format!("{name}: {on} cannot run it."), "move it, suppress it, or change the machine back".to_owned());
+                (Fix::MoveToSetup(name.clone(), setup.unwrap_or_default()), say)
             } else {
-                Fix::ChooseTool(name.clone())
+                (Fix::ChooseTool(name.clone()), Say::state(st.word, format!("{name}: {}.", plain(&name, &why)), String::new()))
             };
-            let say = Say::state(st.word, format!("{name}: {}.", plain(&name, &why)), String::new());
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix, say)
         }
         Word::PostRefused if st.refusing > 0 => {

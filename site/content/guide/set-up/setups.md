@@ -427,6 +427,12 @@ The **Machines** window has two pages: **This setup** and **Library**. It opens 
 
 Single-click selects a machine to inspect, and does not change the setup. The **Use for** list at the top of the page names the active setup, and the button in the footer reads **Use for <setup>** with that name. Click the button, or double-click a valid, unmounted row in the table, to assign the selected machine to the active setup in one undo step (Ctrl+Z or Cmd+Z restores the previous machine). The window can show a setup that is not the active one. Then the Library page says `<setup> is not the active setup`, and the button and the double click still write the active setup's machine. If the selected machine is already mounted, the button is off and `Cannot assign:` says so. A machine that fails validation shows `Cannot assign - fails validation`; its refusals are Issues rows.
 
+A machine that cannot run each operation of the setup, or that the post does
+not serve, asks first and names them. **Change** mounts it and deletes nothing:
+an operation that does not fit stays in its place, reads **Refused** and holds
+the post. Its row in Issues has **Move to another setup…**, and a machine that
+fits clears it.
+
 The machine list, the holder list of the tool library window, the material
 lists of the cutting rows and the source tool and holder lists of the tool
 guide have a text field at the top of the open list. Typing filters the
