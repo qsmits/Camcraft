@@ -5,7 +5,6 @@
 use camcraft_app::machine::Kind as MachineKind;
 use camcraft_app::operation::Section;
 use egui::{CornerRadius, Pos2, Rect, Stroke, TextureId, Vec2};
-use egui_kittest::kittest::Queryable;
 
 use super::*;
 

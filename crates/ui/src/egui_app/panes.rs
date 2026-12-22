@@ -65,8 +65,6 @@ pub use status_bar::status;
 pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
 #[cfg(test)]
-pub(super) use ribbon_layout::Cell;
-#[cfg(test)]
 pub(super) use op_field_search::FIELDS as OP_FIELDS;
 #[cfg(test)]
 pub(super) use ribbon_search::{hits as search_hits, run as search_run};
@@ -111,7 +109,7 @@ pub(super) use mode_button::MODE_NAME;
 #[cfg(test)]
 pub(super) use ribbon_layout::BUTTON_MIN_W;
 #[cfg(test)]
-pub(super) use ribbon_strip::{DRAWN_KEY, FITS_KEY, RIBBON_GAP_Y, card_rect};
+pub(super) use ribbon_strip::{DRAWN_KEY, FITS_KEY, RIBBON_GAP_Y};
 
 /// The operation kinds in panel order - the app's kind registry labels
 /// (M5.0.2), one list for the whole surface. Shared with pages.rs: the

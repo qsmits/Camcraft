@@ -71,8 +71,8 @@ pub(super) fn at(texts: &[(String, egui::Pos2)], want: &str) -> egui::Pos2 {
     at_where(texts, want, |_| true)
 }
 
-/// As `at`, for a text painted more than once (the ribbon's "Setups" cell
-/// and the browser's "Setups" row): the first copy `inside` accepts.
+/// As `at`, for a text painted more than once (a word that is in two places
+/// of the shell): the first copy `inside` accepts.
 pub(super) fn at_where(
     texts: &[(String, egui::Pos2)],
     want: &str,

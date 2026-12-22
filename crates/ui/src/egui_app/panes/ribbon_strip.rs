@@ -27,8 +27,9 @@ use super::row_plan::{RowFacts, left_groups, run_group};
 const CARD_SIDE: f32 = 8.0;
 /// The gap above and below the ribbon card.
 pub(in crate::egui_app) const RIBBON_GAP_Y: f32 = 2.0;
-/// The kit row keeps this much free at its right end (`ribbon::show`).
-const ROW_TAIL: f32 = 4.0;
+/// The kit row keeps 4 points free at its right end (`ribbon::show`); half a
+/// point more, so that a rounding never makes the kit narrow a full row.
+const ROW_TAIL: f32 = 4.5;
 
 /// The ribbon panel's height: the card (the kit's labelled group height at
 /// each window size; folded, the names of the groups) and `RIBBON_GAP_Y`
@@ -40,7 +41,7 @@ pub fn ribbon_panel_h(pal: &Tokens, folded: bool) -> f32 {
 
 /// The ribbon card inside the panel rect `panel`.
 #[must_use]
-pub(in crate::egui_app) fn card_rect(panel: Rect) -> Rect {
+fn card_rect(panel: Rect) -> Rect {
     Rect::from_min_max(
         egui::Pos2::new(panel.left() + CARD_SIDE, panel.top() + RIBBON_GAP_Y),
         egui::Pos2::new(panel.right() - CARD_SIDE, panel.bottom() - RIBBON_GAP_Y),
@@ -85,7 +86,7 @@ pub fn ribbon(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
 fn rows(ui: &mut Ui, state: &mut State, (pal, icons, base): (&Tokens, Option<&IconSet>, egui::Id), body: Rect, facts: &RowFacts) -> RowDrawn {
     let painter = ui.painter().clone();
     let run = run_group();
-    let run_w = kit::panel_width(&widths_of(&painter, &run)) + kit::PANEL_GAP + ROW_TAIL + 1.0;
+    let run_w = kit::panel_width(&widths_of(&painter, &run)) + kit::PANEL_GAP + ROW_TAIL + 0.5;
     let split = (body.right() - run_w).max(body.left());
     let left = Rect::from_min_max(body.min, egui::pos2(split, body.bottom()));
     let right = Rect::from_min_max(egui::pos2(split, body.top()), body.max);
