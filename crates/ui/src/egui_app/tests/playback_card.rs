@@ -31,6 +31,7 @@ mod keys;
 mod readout;
 mod reveal_order;
 mod tools;
+#[path = "simulation_card.rs"] mod simulation_card; // flow slice 29
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
