@@ -23,18 +23,17 @@ pub(in crate::egui_app::tests) fn issues_pill(h: &H) -> Option<egui::Rect> {
 
 const NO_DELETE: &str = "Delete - not available for issues";
 
-/// The kit's Delete cannot delete a derived issue: it is named so, and a click
-/// says on the status line how an issue goes. Nothing is deleted.
+/// An issue goes when its cause is fixed, so its row has no delete at all
+/// (the walk of 22 Dec: the kit's red trash button had no words). The rows
+/// stand, and nothing ran.
 #[test]
 fn the_inert_delete_says_so_in_its_name_and_on_the_status_line() {
     let mut h = seeded();
     open_card(&mut h);
     let rows = rows_of(&h).len();
     let done = h.state().state.history.done_len();
-    let delete = h.query_all_by_role_and_label(Role::Button, NO_DELETE).next().expect("the card's Delete button, named by the catalog");
-    delete.click();
-    h.run_steps(2);
-    assert_eq!(h.state().state.status, "An issue goes when its cause is fixed: it cannot be deleted");
+    assert!(h.query_all_by_role_and_label(Role::Button, NO_DELETE).next().is_none(), "no delete button in an Issues row");
+    assert!(rows > 0 && h.query_all_by_label("Report").next().is_some(), "the rows keep their labelled Report");
     assert_eq!(rows_of(&h).len(), rows, "no issue was deleted");
     assert_eq!(h.state().state.history.done_len(), done, "no command ran");
 }
