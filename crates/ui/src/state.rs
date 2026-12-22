@@ -885,11 +885,10 @@ pub enum CommandKind {
     },
     /// Change placed vise `name` to `params` (its jaw opening, or the
     /// opening from the setup's stock) - one `SetVise`.
-    SetVise {
-        name: String,
-        params: camcraft_app::vise::ViseParams,
-        from_stock: bool,
-    },
+    SetVise { name: String, params: camcraft_app::vise::ViseParams, from_stock: bool },
+    /// Owner test 9: turn the part 90° about Z in `setup`, then place vise
+    /// `params` fitted at `yaw_deg` - one undo step (`vise_turn_place`).
+    TurnPartPlaceVise { setup: String, params: camcraft_app::vise::ViseParams, yaw_deg: f64 },
     /// #819: open "Add fixture plate…" over a setup's Fixtures node.
     FixturePlateDialog(String),
     /// Place built-in plate `params` into `setup`: centred on the machine
@@ -2747,9 +2746,8 @@ impl State {
             CommandKind::SplitSketch { name } => self.split_sketch(&name),
             CommandKind::AddQuickOp { recipe, tool, depth } => self.add_quick_op(recipe, &tool, depth),
             CommandKind::EditSketchRecipe { name, recipe } => self.edit_sketch_recipe(&name, recipe),
-            CommandKind::InsertBuiltinVise { setup, params, fit_stock, pos, yaw_deg } => {
-                self.insert_builtin_vise(setup, &params, fit_stock, pos, yaw_deg);
-            }
+            CommandKind::InsertBuiltinVise { setup, params, fit_stock, pos, yaw_deg } => self.insert_builtin_vise(setup, &params, fit_stock, pos, yaw_deg),
+            CommandKind::TurnPartPlaceVise { setup, params, yaw_deg } => self.turn_part_place_vise(&setup, &params, yaw_deg),
             CommandKind::SetVise { name, params, from_stock } => self.set_builtin_vise(&name, params, from_stock),
             CommandKind::FixturePlateDialog(setup) => self.open_plate_dialog(setup),
             CommandKind::InsertFixturePlate { setup, params, on_table, pos, yaw_deg } => {

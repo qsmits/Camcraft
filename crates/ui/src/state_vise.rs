@@ -36,6 +36,9 @@ pub struct ViseDraft {
     /// dialog from the app's `vise_fit::preview` (`None` before the first
     /// frame: Fit stands as ticked).
     pub fit: Option<vise_fit::VisePreview>,
+    /// Owner test 9: when Fit is refused for width, the sizes and whether
+    /// the part turned 90 degrees fits (refreshed with `fit`).
+    pub advice: Option<camcraft_app::commands::vise_turn_place::TurnAdvice>,
 }
 
 impl ViseDraft {
@@ -44,7 +47,7 @@ impl ViseDraft {
     pub fn new(setup: String, size: usize) -> Self {
         let size = size.min(vise::presets().count().saturating_sub(1));
         let params = vise::preset(size).map_or_else(empty_params, vise::ViseSize::half_open);
-        Self { setup, size, params, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0, error: None, fit: None }
+        Self { setup, size, params, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0, error: None, fit: None, advice: None }
     }
 
     /// Pick size row `size`: its figures replace the draft's.
@@ -152,6 +155,26 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 *self.status = format!("placed built-in vise {name}");
+                self.fixture_lib = None;
+            }
+            Err(err) => {
+                let msg = format!("vise not placed: {err}");
+                if let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() {
+                    d.error = Some(msg.clone());
+                }
+                self.refuse(ErrorScope::Setup, msg);
+            }
+        }
+    }
+
+    /// `CommandKind::TurnPartPlaceVise` (owner test 9): the part turns 90
+    /// degrees about Z and the vise is placed fitted on it, one undo step.
+    pub(super) fn turn_part_place_vise(&mut self, setup: &str, params: &ViseParams, yaw_deg: f64) {
+        match camcraft_app::commands::vise_turn_place::plan(&self.world, setup, params, yaw_deg) {
+            Ok(batch) => {
+                self.history.execute(&self.world, batch);
+                self.doc_version += 1;
+                *self.status = format!("{setup}: part turned 90° and the {} vise placed", params.base_name());
                 self.fixture_lib = None;
             }
             Err(err) => {
