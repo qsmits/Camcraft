@@ -99,7 +99,8 @@ fn a_new_contour_waits_for_its_picks() {
     let why = GenerateOperation::new(&world, "Contour1").err().expect("nothing to cut");
     assert!(why.to_string().contains("no geometry is picked yet"), "{why}");
     assert_eq!(why.field(), Some("Source"));
-    // Every other kind still needs a feature in a selection.
-    let pocket = CreateOperation::new(&world, "Pocket1", TOOL, src, seed_params(OpType::Pocket.ordinal()));
+    // A kind that never waits still needs a feature in a selection (slice
+    // 12e: the 2D pocket, slot and circle kinds wait too, `seed_model`).
+    let pocket = CreateOperation::new(&world, "Pocket1", TOOL, src, seed_params(OpType::Pocket3D.ordinal()));
     assert!(pocket.is_err_and(|e| e.to_string().contains("at least one feature")));
 }

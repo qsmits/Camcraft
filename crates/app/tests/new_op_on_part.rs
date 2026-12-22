@@ -1,0 +1,188 @@
+//! Flow slice 12e (ops proposal O1, O2, O10): a NEW operation starts on the
+//! part, not on the stock outline. A pocket kind takes the part's pocket
+//! that its tool fits, a Circular the round pocket, a 3D Pocket the whole
+//! part from the stock top; a kind that needs a place the part does not
+//! offer waits for one pick and says which, with no fixed coordinates; a
+//! Face keeps the stock; with no part the stock stays.
+//!
+//! Gate map: covers app::operation (seed_model, seed_part, job), the MCP
+//! `add_operation` door.
+//!
+//! Provenance: our own fixtures (`pocket_support`), no vendor material.
+
+mod pocket_support;
+
+use camcraft_app::cl::MoveKind;
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::model;
+use camcraft_app::operation::{FeatureSel, HeightReference, OpParams, OpType, SrcRef, propose_source, seed_for_tool, seed_params};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::world::new_world;
+use flecs_ecs::prelude::World;
+use pocket_support::{block_with_pocket, round_pocket_block, rounded_rect};
+
+const TOOL: &str = "EM-1000-4FL";
+
+fn tool() -> Tool {
+    catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog")
+}
+
+/// `part` (if any) under a 50 x 50 box stock whose top stands at `stock_top`.
+fn job(part: Option<camcraft_app::geometry::Mesh>, stock_top: f64) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    if let Some(m) = part {
+        h.execute(&world, ImportModel::from_mesh("part", m));
+    }
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: stock_top }, Location::default()).expect("stock"));
+    h.execute(&world, AddTool::new(&world, TOOL, tool()).expect("tool"));
+    (world, h)
+}
+
+/// A 50 x 50 x [0, 20] block with a 30 x 20 pocket sunk to z 10.
+fn pocket_part() -> camcraft_app::geometry::Mesh {
+    block_with_pocket(25.0, 25.0, &rounded_rect(15.0, 10.0, 0.0, 1), 10.0, 20.0)
+}
+
+/// A new operation of `kind` as the quick-add and MCP `add_operation` make it.
+fn new_op(world: &World, kind: OpType) -> (SrcRef, OpParams) {
+    let mut params = seed_params(kind.ordinal());
+    seed_for_tool(world, &mut params, &tool());
+    let src = propose_source(world, None, Some(&tool()), &mut params);
+    (src, params)
+}
+
+fn create_and_generate(world: &World, h: &mut History, name: &str, kind: OpType) -> Result<camcraft_app::cl::Toolpath, String> {
+    let (src, params) = new_op(world, kind);
+    h.execute(world, CreateOperation::new(world, name, TOOL, src, params).map_err(|e| e.to_string())?);
+    h.execute(world, GenerateOperation::new(world, name).map_err(|e| e.to_string())?);
+    let e = model::find_by_name(world, name).ok_or("no op")?;
+    let c = model::toolpath_of(world, &e).ok_or("no path")?;
+    let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
+    if !bad.is_empty() {
+        return Err(format!("{name}: {bad:?}"));
+    }
+    Ok(c.path.clone())
+}
+
+#[test]
+fn a_new_pocket_takes_the_pocket_of_the_part_from_the_stock_top() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    let (src, params) = new_op(&world, OpType::Pocket);
+    let SrcRef::Selection(items) = &src else { panic!("a pick of the floor: {src:?}") };
+    assert!(matches!(items.as_slice(), [g] if g.entity == "part" && matches!(g.feature, FeatureSel::Face(_))), "{items:?}");
+    let OpParams::Pocket { top_z, bottom_z, .. } = params else { panic!("pocket") };
+    // O10: the stock stands 2 over the part, so the pocket starts at the stock top.
+    assert_eq!((top_z.reference, bottom_z.reference), (HeightReference::TopOfStock, HeightReference::BottomOfSelection));
+    let path = create_and_generate(&world, &mut h, "Pocket1", OpType::Pocket).unwrap_or_else(|e| panic!("{e}"));
+    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    assert!(!feeds.is_empty());
+    // Inside the pocket only, and down to its floor, never below.
+    for m in &feeds {
+        assert!(m.to.x.abs() <= 15.0 + 1e-6 && m.to.y.abs() <= 10.0 + 1e-6, "outside the pocket: {:?}", m.to);
+        assert!(m.to.z >= 10.0 - 1e-6, "below the floor: {:?}", m.to);
+    }
+    assert!(feeds.iter().any(|m| (m.to.z - 10.0).abs() < 1e-6), "the floor is reached");
+}
+
+#[test]
+fn a_new_adaptive_takes_the_same_pocket() {
+    let (world, _) = job(Some(pocket_part()), 20.0);
+    let (src, params) = new_op(&world, OpType::Adaptive2D);
+    assert!(matches!(&src, SrcRef::Selection(items) if items.len() == 1), "{src:?}");
+    let OpParams::Adaptive2D { top_z, bottom_z, .. } = params else { panic!("adaptive") };
+    // The stock is level with the part: the top stays on the pocket.
+    assert_eq!((top_z.reference, bottom_z.reference), (HeightReference::BottomOfSelection, HeightReference::BottomOfSelection));
+}
+
+#[test]
+fn a_new_circular_takes_the_round_pocket() {
+    let (world, mut h) = job(Some(round_pocket_block(12.0, 8.0, 20.0)), 20.0);
+    let (src, _) = new_op(&world, OpType::Circular);
+    assert!(matches!(&src, SrcRef::Selection(items) if items.len() == 1), "{src:?}");
+    let path = create_and_generate(&world, &mut h, "Circular1", OpType::Circular).unwrap_or_else(|e| panic!("{e}"));
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        assert!(m.to.x.hypot(m.to.y) <= 12.0 + 1e-6, "outside the round pocket: {:?}", m.to);
+    }
+}
+
+#[test]
+fn a_kind_that_needs_a_place_the_part_lacks_waits_for_one_pick() {
+    let (world, mut h) = job(Some(pocket_part()), 20.0);
+    // The pocket is no slot and not round.
+    for (kind, words) in [(OpType::Slot, "no slot is picked yet"), (OpType::Circular, "no circle is picked yet")] {
+        let (src, _) = new_op(&world, kind);
+        assert_eq!(src, SrcRef::Selection(Vec::new()), "{kind:?}");
+        let name = format!("{kind:?}1");
+        let err = create_and_generate(&world, &mut h, &name, kind).err().unwrap_or_default();
+        assert!(err.contains(words), "{kind:?}: {err}");
+    }
+}
+
+#[test]
+fn a_new_3d_pocket_roughs_the_part_from_the_stock_top_and_a_face_keeps_the_stock() {
+    let (world, _) = job(Some(pocket_part()), 22.0);
+    let (src, params) = new_op(&world, OpType::Pocket3D);
+    assert_eq!(src, SrcRef::Entity("part".into()));
+    let OpParams::Pocket3D { top_z, .. } = params else { panic!("3d pocket") };
+    assert_eq!(top_z.reference, HeightReference::TopOfStock);
+    assert_eq!(new_op(&world, OpType::Face).0, SrcRef::Stock);
+}
+
+#[test]
+fn with_no_part_the_stock_stays() {
+    let (world, _) = job(None, 20.0);
+    for kind in [OpType::Pocket, OpType::Slot, OpType::Pocket3D, OpType::Drill] {
+        assert_eq!(new_op(&world, kind).0, SrcRef::Stock, "{kind:?}");
+    }
+    assert_eq!(new_op(&world, OpType::Contour).0, SrcRef::Selection(Vec::new()));
+}
+
+/// MCP `add_operation` with source "auto" proposes what the window's New
+/// proposes; with no source it keeps the stock.
+#[test]
+fn mcp_source_auto_is_the_proposal_of_new() {
+    let dir = std::env::temp_dir().join(format!("camcraft-new-op-on-part-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("part.stl");
+    pocket_support::write_stl(&pocket_part(), &stl);
+    let mut server = camcraft_app::mcp::Server::new();
+    let mut call = |id: i64, name: &str, args: serde_json::Value| {
+        let msg = serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let reply = server.handle(&msg).expect("a response");
+        assert_ne!(reply["result"]["isError"], serde_json::json!(true), "{name}: {reply}");
+        reply["result"]["structuredContent"].clone()
+    };
+    call(1, "import_model", serde_json::json!({ "path": stl.display().to_string() }));
+    call(2, "set_stock", serde_json::json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
+    call(3, "add_tool", serde_json::json!({ "catalog": TOOL }));
+    call(4, "add_operation", serde_json::json!({ "kind": "2D Pocket", "tool": TOOL, "name": "Auto", "source": "auto" }));
+    call(5, "add_operation", serde_json::json!({ "kind": "2D Pocket", "tool": TOOL, "name": "Plain" }));
+    let file = dir.join("auto.camproj");
+    call(6, "save_project", serde_json::json!({ "path": file }));
+    let world = new_world();
+    camcraft_app::project::load(&world, &file).expect("reload");
+    let src = |n: &str| model::find_by_name(&world, n).and_then(|e| model::operation_of(&world, &e)).map(|o| o.src);
+    assert!(matches!(src("Auto"), Some(SrcRef::Selection(items)) if items.len() == 1), "{:?}", src("Auto"));
+    assert_eq!(src("Plain"), Some(SrcRef::Stock));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The ribbon's New takes the newest fitting tool with which the part offers
+/// the kind its geometry: a surfacing cutter added after the end mill is
+/// wider than the pocket, so a new Pocket takes the end mill.
+#[test]
+fn a_new_pocket_takes_the_tool_that_fits_the_pocket() {
+    let (world, mut h) = job(Some(pocket_part()), 20.0);
+    let wide = Tool { diameter: 40.0, ..tool() };
+    h.execute(&world, AddTool::new(&world, "Surfacer", wide).expect("tool"));
+    let fitting = vec![TOOL.to_owned(), "Surfacer".to_owned()];
+    let pocket = camcraft_app::operation::proposed_tool(&world, None, OpType::Pocket.ordinal(), &fitting);
+    assert_eq!(pocket.as_deref(), Some(TOOL));
+    // A kind with nothing to find on the part keeps the newest tool.
+    let face = camcraft_app::operation::proposed_tool(&world, None, OpType::Face.ordinal(), &fitting);
+    assert_eq!(face.as_deref(), Some("Surfacer"));
+}
