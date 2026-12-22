@@ -126,6 +126,53 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     assert!(h.query_by_role_and_label(Role::Tab, "3D").is_none(), "the lathe has no 3D tab");
 }
 
+/// Flow v2 4.2: the ribbon and the menus speak of the machine of the ACTIVE
+/// setup. With a mill in Setup1 and a wire EDM machine in Setup2, a click on
+/// Setup2 shows the wire kinds and a click on Wire Contour lands in Setup2;
+/// a click on Setup1 brings the mill kinds back.
+#[test]
+fn a_setup_on_another_machine_gets_its_own_kinds_and_operations() {
+    use camcraft_app::{model, setup};
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    for k in [
+        CommandKind::CreateSetup { name: None, datum_from: None },
+        CommandKind::CreateSetup { name: None, datum_from: Some("Setup1".into()) },
+        CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()),
+        CommandKind::ActivateSetup(Some("Setup1".into())),
+    ] {
+        h.state_mut().state.run(k);
+    }
+    rack(&mut h.state_mut().state, &["EDM-W025"]);
+    h.run_steps(3);
+    let kind = |h: &Harness<'static, ShellUi>, name: &str| camcraft_app::machine::kind_of_setup(&h.state().state.world, Some(name));
+    assert_eq!((kind(&h, "Setup1"), kind(&h, "Setup2")), (camcraft_app::machine::Kind::Mill, camcraft_app::machine::Kind::WireEdm));
+    let has_tab = |h: &Harness<'static, ShellUi>, tab: &str| h.query_by_role_and_label(Role::Tab, tab).is_some();
+    let click_setup = |h: &mut Harness<'static, ShellUi>, name: &str| {
+        h.get_by_label(&format!("Browser: {name}")).click();
+        h.run_steps(4);
+        assert_eq!(setup::active(&h.state().state.world).as_deref(), Some(name));
+    };
+    assert!(has_tab(&h, "2D") && !has_tab(&h, "Wire EDM"), "Setup1 is active: the mill kinds");
+
+    click_setup(&mut h, "Setup2");
+    assert!(has_tab(&h, "Wire EDM") && !has_tab(&h, "2D"), "Setup2 is active: the wire kinds");
+    h.get_by_role_and_label(Role::Tab, "Wire EDM").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Wire Contour").click();
+    h.run_steps(4);
+    let state = &h.state().state;
+    let wire: Vec<Option<String>> = setup::operation_order(&state.world)
+        .into_iter()
+        .filter_map(|(_, e)| model::operation_of(&state.world, &e))
+        .filter(|op| op.params.kind() == camcraft_app::operation::OpType::WireContour)
+        .map(|op| op.setup)
+        .collect();
+    assert_eq!(wire, [Some("Setup2".to_owned())], "{}", *state.status);
+
+    click_setup(&mut h, "Setup1");
+    assert!(has_tab(&h, "2D") && has_tab(&h, "3D") && !has_tab(&h, "Wire EDM"), "the mill kinds are back");
+}
+
 #[test]
 fn ribbon_height_and_button_size_come_from_the_kit_tokens() {
     use solidcraft_ui_kit::ribbon as kit;
