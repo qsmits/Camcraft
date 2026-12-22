@@ -81,6 +81,20 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
 const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per setup or per operation: the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)";
 const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
 
+/// The Program comment's empty-field hint (the walk of 22 Dec: "machine
+/// name" read as a field for the machine). Blank, the post writes the
+/// machine's name there.
+pub(crate) const COMMENT_PLACEHOLDER: &str = "shown at the top of the program";
+
+/// The walk of 22 Dec: one line that says which of the file name, the
+/// program name and the comment the control shows.
+pub(crate) fn lands_line(begin_pgm: Option<&str>) -> String {
+    match begin_pgm {
+        Some(name) => format!("On the control: listed by its file name; BEGIN PGM writes {name} inside it; the comment is a note at the top."),
+        None => "The file name names the file on disk; the program number and the comment are written inside the program.".to_owned(),
+    }
+}
+
 /// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
 /// number the rules refuse (the Apply button refuses it by name).
 fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
@@ -116,12 +130,13 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                         ui,
                         TextEdit::singleline(&mut dlg.program_comment)
                             .desired_width(210.0)
-                            .hint_text("machine name"),
+                            .hint_text(COMMENT_PLACEHOLDER),
                     ),
                     "Program comment",
                 );
             },
         );
+        ui.label(RichText::new(lands_line(klartext_name_text(dlg).as_deref())).weak());
         prop_row(ui, "Output", |ui| {
             let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
             kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);
@@ -220,4 +235,18 @@ fn op_rows(state: &State) -> Vec<Row> {
 /// program passed its verification is the line above the table (#7037).
 pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity) -> &'static str {
     OperationState::read(state, e).headline()
+}
+
+#[cfg(test)]
+mod lands_tests {
+    use super::{COMMENT_PLACEHOLDER, lands_line};
+
+    /// The walk of 22 Dec: the Program group says what the control shows,
+    /// and the comment's hint is not a machine field.
+    #[test]
+    fn the_program_group_says_what_lands_on_the_control() {
+        assert!(lands_line(Some("CAMCRAFT")).contains("BEGIN PGM writes CAMCRAFT"));
+        assert!(lands_line(None).contains("file name names the file on disk"));
+        assert!(!COMMENT_PLACEHOLDER.contains("machine"));
+    }
 }
