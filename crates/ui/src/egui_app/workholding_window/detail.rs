@@ -1,0 +1,115 @@
+//! Workholding library slice 42b: the detail card of the Workholding
+//! window: the heading, one about line ("Shipped · Vise · mm"), then the
+//! entry's figures in kit sections of value rows, and a top view to scale
+//! at the right (`top_view`). It reads the entry and queues nothing.
+//! Provenance: our own layout over the SolidCraft kit's sections and value
+//! rows (flow v2 2.1, workholding DESIGN 3); no HSMWorks material involved.
+
+use egui::Ui;
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::{Text, section, text, value_row};
+
+use camcraft_app::fixture_library::ItemKind;
+use camcraft_app::units::{Unit, len};
+use camcraft_app::vise::ViseStyle;
+
+use super::add;
+use super::rows::{Entry, What};
+use super::top_view;
+use crate::state::State;
+
+/// What the card says with nothing picked.
+pub(crate) const NOTHING: &str = "Select an item to see its figures.";
+/// The width of the top view at the right of the card.
+const VIEW_W: f32 = 180.0;
+
+/// Draw the card's content for the selected entry.
+pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
+    let Some(e) = add::selected(state).cloned() else {
+        text(ui, NOTHING, Text::Note("workholding-nothing"));
+        return;
+    };
+    let u = state.units();
+    let t = Tokens::get();
+    text(ui, &e.name, Text::Heading("workholding-name"));
+    let source = if e.shipped { "Shipped" } else { "My fixtures" };
+    text(ui, &format!("{source} · {} · {}", e.kind_word(), u.suffix()), Text::Note("workholding-about"));
+    if let Some(note) = &e.note {
+        text(ui, note, Text::Note("workholding-note"));
+    }
+    ui.add_space(t.space_4);
+    let wide = ui.available_width() > 2.0 * VIEW_W + t.space_16;
+    ui.horizontal_top(|ui| {
+        let w = if wide { ui.available_width() - VIEW_W - t.space_16 } else { ui.available_width() };
+        ui.vertical(|ui| {
+            ui.set_width(w);
+            sections(ui, &e, u);
+            in_setup(ui, state, setup, &e);
+        });
+        if wide {
+            ui.add_space(t.space_16);
+            top_view::draw(ui, &e, VIEW_W);
+        }
+    });
+}
+
+fn mm(v: f64, u: Unit) -> String {
+    format!("{} {}", len(v, u, 3), u.suffix())
+}
+
+/// The entry's figures.
+fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
+    match &e.what {
+        What::Item(ItemKind::Vise(p)) => {
+            section(ui, ("workholding-sheet", "Jaws"), "Jaws", true, |ui| {
+                value_row(ui, "Jaw width", &mm(p.jaw_width, u));
+                let from = match p.style {
+                    ViseStyle::SelfCentering(sc) => sc.min_opening,
+                    ViseStyle::Standard => 0.0,
+                };
+                value_row(ui, "Opens", &format!("{} to {}", len(from, u, 3), mm(p.max_opening, u)));
+                value_row(ui, "Jaw height", &mm(p.jaw_height, u));
+            });
+            section(ui, ("workholding-sheet", "Body"), "Body", true, |ui| {
+                value_row(ui, "Size", &format!("{} × {}", len(p.length, u, 3), mm(p.width, u)));
+                value_row(ui, "Floor height", &mm(p.base_height, u));
+            });
+        }
+        What::Item(ItemKind::Plate(p)) => {
+            section(ui, ("workholding-sheet", "Plate"), "Plate", true, |ui| {
+                value_row(ui, "Size", &format!("{} × {}", len(p.length, u, 3), mm(p.width, u)));
+                value_row(ui, "Thickness", &mm(p.thickness, u));
+                value_row(ui, "Grid", &format!("{} × {}", len(p.pitch_x, u, 3), mm(p.pitch_y, u)));
+                value_row(ui, "Thread", &p.thread);
+            });
+        }
+        What::Item(ItemKind::Accessory(a)) => {
+            section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
+                for (_, label, v) in a.dims() {
+                    value_row(ui, label, &mm(v, u));
+                }
+            });
+        }
+        What::Mesh { facets, size } => {
+            section(ui, ("workholding-sheet", "Shape"), "Shape", true, |ui| {
+                value_row(ui, "Size", &format!("{} × {} × {}", len(size[0], u, 3), len(size[1], u, 3), mm(size[2], u)));
+                value_row(ui, "Facets", &facets.to_string());
+            });
+        }
+    }
+}
+
+/// "In this setup": how many items of the setup came from this entry.
+fn in_setup(ui: &mut Ui, state: &State, setup: &str, e: &Entry) {
+    let declared = (!setup.is_empty()).then_some(setup);
+    let key = e.key();
+    let w = &state.world;
+    let n = camcraft_app::fixture::tagged(w, declared)
+        .iter()
+        .filter(|(name, ent)| super::rows::fixture_key(w, name, ent) == key)
+        .count();
+    section(ui, ("workholding-sheet", "In this setup"), "In this setup", true, |ui| {
+        let words = if n == 0 { "Not in the setup yet".to_owned() } else { format!("{n} in the setup") };
+        text(ui, &words, Text::Note("workholding-in-setup"));
+    });
+}

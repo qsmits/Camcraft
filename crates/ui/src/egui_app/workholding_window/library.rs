@@ -1,0 +1,131 @@
+//! Workholding library slice 42b: the Library page of the Workholding
+//! window on the shared scaffold: search and sources, Refresh, the entries
+//! in a kit table grouped by kind (Set-ups, Vises, Pallets and plates,
+//! Accessories, Own shapes), the count line and the detail card (or the
+//! editor). A double click is the primary, "Add to <setup>".
+//! Provenance: our own page over the shared library scaffold (flow v2 2.1,
+//! workholding DESIGN 3); no HSMWorks material involved.
+
+use egui::{Rect, Ui, pos2};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, icon_label_button, scope, status_line};
+
+use camcraft_app::fixture;
+
+use super::rows::{self, FIT, GROUPS, JAW, NAME, OPENS, SOURCES, STAR, STATE, View};
+use super::{add, detail, editor};
+use crate::egui_app::library_view::list::{self, ListGroup, Marks};
+use crate::egui_app::library_view::{self, Head};
+use crate::state::State;
+
+/// The search box's hint, and its accessible name.
+pub(crate) const SEARCH: &str = "Search workholding";
+const HOST: &str = "workholding";
+
+/// The keys of the fixtures that the document holds (`rows::Entry::key`).
+fn used(state: &State) -> Vec<String> {
+    let w = &state.world;
+    let mut keys: Vec<String> = Vec::new();
+    for setup in std::iter::once(None).chain(camcraft_app::setup::names(w).into_iter().map(Some)) {
+        for (name, e) in fixture::tagged(w, setup.as_deref()) {
+            let key = rows::fixture_key(w, &name, &e);
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    keys
+}
+
+/// The view for the catalogue and what the user browses by now.
+pub(crate) fn view(state: &mut State) -> std::sync::Arc<View> {
+    let Some(list) = state.workholding.list.clone() else { return Default::default() };
+    let inputs = rows::Inputs { used: used(state), unit: state.units() };
+    let p = &mut state.workholding;
+    p.rows.view(&list, inputs, &p.browse)
+}
+
+/// Draw the page in the room that `ui` has left.
+pub(crate) fn page(ui: &mut Ui, state: &mut State, setup: &str) {
+    let _s = crate::frame_cost::span("ui/workholding.library");
+    crate::egui_app::icons::ensure_kit_icons();
+    let mut refresh = false;
+    let mut browse = std::mem::take(&mut state.workholding.browse);
+    scope(ui, |ui| {
+        library_view::header(ui, HOST, SEARCH, &SOURCES, &mut browse, |ui| {
+            refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library file again").clicked();
+        });
+        if let Some(why) = &state.workholding.read_error {
+            status_line(ui, &format!("My fixtures did not read: {why}"), StatusTone::Error);
+        } else if let Some(note) = &state.workholding.note {
+            status_line(ui, note, StatusTone::Dim);
+        }
+    });
+    state.workholding.browse = browse;
+    let top = ui.cursor().top() + Tokens::get().space_4;
+    let room = ui.available_rect_before_wrap();
+    let parts = library_view::split(ui, Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), room.bottom().max(top))));
+    let view = view(state);
+    drop_hidden(state, &view);
+    library_view::place(ui, "workholding-list", parts.list, |ui| scope(ui, |ui| list(ui, state, setup, &view, &parts)));
+    library_view::place(ui, "workholding-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
+    if state.workholding.editor.is_some() {
+        library_view::place(ui, "workholding-editor", parts.detail, |ui| scope(ui, |ui| editor::draw(ui, state)));
+    } else {
+        library_view::place(ui, "workholding-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, setup)));
+    }
+    if refresh {
+        super::reread(state, None);
+    }
+}
+
+/// A selection that no row shows is dropped, so no hidden entry stays the
+/// target of Add, Duplicate or Edit.
+fn drop_hidden(state: &mut State, view: &View) {
+    let p = &mut state.workholding;
+    if let Some(i) = p.selected
+        && !view.row(i).is_some_and(|(slot, _)| p.browse.is_open(slot, 1))
+    {
+        p.selected = None;
+    }
+}
+
+fn list(ui: &mut Ui, state: &mut State, setup: &str, view: &View, parts: &library_view::Split) {
+    let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
+    let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(150.0));
+    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    let heads = if parts.wide {
+        let jaw = head(JAW, "Jaw", Column::new("Jaw", 0.0).min_content_width(64.0));
+        let opens = head(OPENS, "Opens", Column::new("Opens", 0.0).min_content_width(64.0));
+        let fit = head(FIT, "Fit", Column::new("Fit", 1.0).flex().min_content_width(90.0));
+        vec![name, jaw, opens, fit, status]
+    } else {
+        vec![name, status]
+    };
+    let shown: &[usize] = if parts.wide { &[NAME, JAW, OPENS, FIT, STATE] } else { &[NAME, STATE] };
+    let p = &mut state.workholding;
+    let (selected, reveal) = (p.selected, p.reveal.take());
+    let mut order = p.browse.order;
+    let browse = &mut p.browse;
+    let mut hit = list::Hit::default();
+    let empty = (!view.groups.is_empty(), "No item matches.");
+    let marks = Marks { star: STAR, name: NAME, state: STATE };
+    library_view::table(ui, (HOST, parts.list), heads, &mut order, empty, |ui, table| {
+        let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: GROUPS.get(g.slot).copied().unwrap_or(""), rows: g.rows.as_slice() });
+        hit = list::rows(ui, table, groups, (browse, rows::VISES), (shown, marks), (selected, reveal));
+    });
+    let p = &mut state.workholding;
+    p.browse.order = order;
+    if let Some(i) = hit.chose.or(hit.assign) {
+        p.selected = Some(i);
+        p.note = None;
+    }
+    if hit.assign.is_some() && add::add(state, setup) {
+        state.workholding.window = None;
+    }
+}
+
+/// The detail card of the selected entry.
+fn card(ui: &mut Ui, state: &mut State, setup: &str) {
+    library_view::card::detail(ui, "workholding-detail", None, |ui| detail::draw(ui, state, setup));
+}

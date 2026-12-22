@@ -229,6 +229,7 @@ impl State {
             post_last_dir: None,
             post_last_name: None,
             machines_pane: Default::default(),
+            workholding: Default::default(),
             theme_cache: theme_files::Cache::new(),
             // One walk per window, at construction: the switcher's file
             // rows are furniture, not live filesystem polling (the
