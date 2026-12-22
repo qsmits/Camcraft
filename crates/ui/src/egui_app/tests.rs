@@ -1562,10 +1562,10 @@ fn tab_click_navigates_and_queues_nothing() {
     let mut harness = shell_harness();
     harness.run();
     // #5502: the kinds of the page table draw fold groups; the tab bar is a
-    // 2D Adaptive's (flow slices 13 to 15 moved Face, Pocket and Drill).
+    // 2D Offset's (flow slices 13 to 16 moved Face, Pocket, Drill, 2D Adaptive).
     let at = |label: &str| camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == label).unwrap_or_default();
     let cur = harness.state().state.op_ui.params.clone();
-    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("2D Adaptive"));
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, at("2D Offset"));
     harness.run();
     assert!(harness.query_by_label("Click selects:").is_some(), "Geometry opens by default");
     assert!(harness.query_by_label("Clearance Z").is_none(), "Heights waits behind its tab");
@@ -1585,7 +1585,7 @@ fn tab_click_navigates_and_queues_nothing() {
     assert_eq!(harness.state().state.op_tab, 1, "a resync must not reset the open tab");
     assert!(harness.query_by_label("Clearance Z").is_some());
 
-    // Lead in / Lead out is the level-ladder kinds': open it on the Adaptive, then show
+    // Lead in / Lead out is the level-ladder kinds': open it on the Offset, then show
     // an Engrave (no ladder to link) - the tab falls back to Geometry; Heights stays.
     harness.get_by_label("Lead in / Lead out").click();
     harness.run();

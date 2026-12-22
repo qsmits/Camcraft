@@ -216,3 +216,45 @@ fn each_field_of_a_drill_has_a_control() {
     assert_eq!(at("cycle"), Some((GroupId::Passes, "Cycle")));
     assert!(page.group(super::SEC_LEADS).is_none() && page.group(super::SEC_ACCURACY).is_none());
 }
+
+/// Flow slice 16: the fields of a 2D Adaptive, with no rest pattern.
+#[test]
+fn each_field_of_an_adaptive_has_a_control() {
+    let OpParams::Adaptive2D {
+        links: _,
+        stepover: _,
+        stock_to_leave: _,
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown: _,
+        feed: _,
+        plunge_feed: _,
+        climb: _,
+        entry: _,
+        helix_radius: _,
+        optimal_load: _,
+        method: _,
+        troch: _,
+        blend_turns: _,
+        blend_radius: _,
+        rest: _,
+        corner_relief: _,
+        tilt: _,
+        pass_start: _,
+        picks: _,
+    } = seed_params(OpType::Adaptive2D.ordinal())
+    else {
+        panic!("the seed of a 2D Adaptive is a 2D Adaptive");
+    };
+    let names = [
+        "links", "stepover", "stock_to_leave", "clearance_z", "retract_z", "top_z", "bottom_z", "stepdown", "feed", "plunge_feed", "climb", "entry",
+        "helix_radius", "optimal_load", "method", "troch", "blend_turns", "blend_radius", "rest", "corner_relief", "tilt", "pass_start", "picks",
+    ];
+    each_field_has_a_control(OpType::Adaptive2D, "adaptive2_d", &names);
+    let page = page_of(OpType::Adaptive2D).expect("the 2D Adaptive page");
+    let at = |path| page.control(ChangedField::Param(path)).map(|(g, c)| (g.id, c.label));
+    assert_eq!(at("troch.return_feed"), Some((GroupId::Tool, "Return feed")), "the return feed is a feed");
+    assert_eq!(at("picks.start"), Some((GroupId::Leads, "Start")), "the entry point sits in Entry and exit");
+}
