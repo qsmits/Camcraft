@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use egui::{Id, Rect, ScrollArea, Ui, pos2};
+use egui::{Id, Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::Action;
 
@@ -73,6 +73,9 @@ pub struct Pane {
     pub start: bool,
     /// Slice 42d: the check "Fits the stock" is on.
     pub fits: bool,
+    /// The "This setup" page's selected item and its table's view state.
+    pub setup_selected: Option<usize>,
+    pub setup_browse: Browse,
 }
 
 impl State {
@@ -163,6 +166,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             if on_library {
                 super::kit_window::primary_hint(ui, || gate.hint());
                 actions::item_actions(ui, s, &setup);
+            } else {
+                setup_page::actions(ui, s, &setup);
             }
         },
     );
@@ -171,13 +176,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     if closed || action == Action::Cancel || added {
         state.workholding.window = None;
     }
-}
-
-/// "This setup" stands in a column of the Machines window's width, centred:
-/// wider, a value runs far from its label.
-fn setup_column(below: Rect) -> Rect {
-    let half = (super::machines_window::SETUP_W / 2.0).min(below.width() / 2.0);
-    Rect::from_x_y_ranges(below.center().x - half..=below.center().x + half, below.y_range())
 }
 
 /// The page switch, then the page, in a block `height` tall.
@@ -191,11 +189,6 @@ fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let below = Rect::from_min_max(pos2(under.left(), under.top() + t.space_12), under.max);
     match state.workholding.page {
         Page::Library => place(ui, "workholding-library", below, |ui| library::page(ui, state, setup)),
-        Page::Setup => place(ui, "workholding-setup", setup_column(below), |ui| {
-            super::kit_window::wrap_text(ui);
-            ScrollArea::vertical().id_salt("workholding_setup").auto_shrink([false, false]).show(ui, |ui| {
-                solidcraft_ui_kit::scope(ui, |ui| setup_page::draw(ui, state, setup));
-            });
-        }),
+        Page::Setup => place(ui, "workholding-setup", below, |ui| setup_page::draw(ui, state, setup)),
     }
 }

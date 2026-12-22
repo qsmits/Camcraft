@@ -42,23 +42,26 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
         let caption = match (e.vise(), &e.what) {
             (Some(v), _) => {
                 // X: across the jaws (the body width); Y: along the screw.
-                let at = scale(rect, v.width, v.length);
-                at.rect(0.0, 0.0, v.width, v.length, &p, fill, steel);
                 // The jaws close on the held stock, else stand half open.
                 let held = held.filter(|h| h.across <= v.max_opening && h.across > 0.0);
                 let open = held.map_or(0.5 * v.max_opening, |h| h.across);
-                let x0 = 0.5 * (v.width - v.jaw_width);
+                // The drawing holds the stock too when it is wider than the vise.
+                let wide = held.map_or(v.width, |h| h.along.max(v.width));
+                let at = scale(rect, wide, v.length);
+                let dx = 0.5 * (wide - v.width);
+                at.rect(dx, 0.0, v.width, v.length, &p, fill, steel);
+                let x0 = dx + 0.5 * (v.width - v.jaw_width);
                 let back = 0.5 * v.length - 0.5 * open - v.jaw_thickness;
                 at.rect(x0, back, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
                 at.rect(x0, back + v.jaw_thickness + open, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
                 if let Some(h) = held {
-                    let along = h.along.min(v.length.max(v.width) * 1.5);
-                    let sx = 0.5 * (v.width - along);
-                    at.rect(sx, back + v.jaw_thickness, along, open, &p, t.accent_soft, Stroke::new(1.0, t.accent));
-                    let c = at.point(0.5 * v.width, back + v.jaw_thickness + 0.5 * open);
-                    p.text(c, egui::Align2::CENTER_CENTER, &h.words, egui::FontId::proportional(11.0), t.text);
+                    at.rect(0.5 * (wide - h.along), back + v.jaw_thickness, h.along, open, &p, t.accent_soft, Stroke::new(1.0, t.accent));
                 }
-                if held.is_some_and(|h| h.turned) { "Top view · part turned 90°" } else { "Top view · fixed jaw at the back" }
+                match held {
+                    Some(h) if h.turned => format!("Top view · part turned 90° · stock {} between the jaws", h.words),
+                    Some(h) => format!("Top view · stock {} between the jaws", h.words),
+                    None => "Top view · fixed jaw at the back".to_owned(),
+                }
             }
             (None, What::Item(ItemKind::Plate(pl))) => {
                 let at = scale(rect, pl.length, pl.width);
@@ -70,16 +73,17 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                     let c = at.point(pl.offset_x + i as f64 * pl.pitch_x, pl.offset_y + j as f64 * pl.pitch_y);
                     p.circle_filled(c, 1.5, ink);
                 }
-                "Top view · hole A1 at the front left"
+                "Top view · hole A1 at the front left".to_owned()
             }
             (None, What::Mesh { size, .. }) => {
                 let at = scale(rect, size[0], size[1]);
                 at.rect(0.0, 0.0, size[0], size[1], &p, fill, steel);
-                "Top view · its box"
+                "Top view · its box".to_owned()
             }
-            (None, What::Item(_)) => "No top view for an accessory",
+            (None, What::Item(_)) => "No top view for an accessory".to_owned(),
         };
-        text(ui, caption, Text::Note("workholding-top-view"));
+        crate::egui_app::kit_window::wrap_text(ui);
+        text(ui, &caption, Text::Note("workholding-top-view"));
     });
 }
 
