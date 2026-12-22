@@ -77,6 +77,8 @@ pub fn seed_for_part(world: &World, setup: Option<&str>, params: &mut OpParams) 
         *top_z = Some(start);
         *stepdown = Some(stepdown.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(FACE_STEPDOWN));
         picks.equal_steps = true;
+        // #7910 walk: even rows and a rapid entry to just over the stock.
+        picks.fitted = true;
     }
 }
 

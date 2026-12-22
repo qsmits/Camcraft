@@ -28,7 +28,7 @@ pub struct LadderPicks {
     /// every earlier file; a new Face states `Auto`. Every other kind
     /// ignores it.
     pub face_rows: crate::machining2d::FaceRows,
-    /// A Face made since the first-five-minutes walk (#7910): its rows
+    /// A Face seeded on its part (`seed_for_part`, #7910 walk): its rows
     /// are spaced evenly over the band (the stepover only goes down), and
     /// its entry rapids down to just over the stock that stands and feeds
     /// only the last bit (`machining2d::FaceLaw`). `false` is every
@@ -41,7 +41,7 @@ impl LadderPicks {
     /// what a new Face starts from (#7910).
     #[must_use]
     pub fn auto_rows() -> Self {
-        Self { face_rows: crate::machining2d::FaceRows::Auto, fitted: true, ..Self::default() }
+        Self { face_rows: crate::machining2d::FaceRows::Auto, ..Self::default() }
     }
 }
 
