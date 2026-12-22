@@ -42,3 +42,70 @@ with tabs until slice 53b. No output of a job that posts today changes.
 **Cost to change later.** Small: the plan is one module (`plan.rs`);
 explicit pass marks would replace the return-count reading without
 changing the cut order.
+
+## #538 - Wire EDM: a die cut posts its skims with its tabs (flow slice 53b)
+
+**What was decided.** The app, the verify, the simulation and the post
+take tabs together with skims on a **die** only:
+
+- Door (`wire_op::skims_refusal`): the tabs arm is dropped for a die.
+  It stands for a punch ("a tabbed punch cannot be skimmed yet: each
+  skim stretch would return over its finished surface with the wire
+  cutting; back-and-forth passes from tab edge to tab edge are not
+  built") and for a left, right or centre cut ("tabs on a left cut").
+  The 4-axis, burnout and taper arms are unchanged; every arm is now
+  pinned by a test.
+- Verify (`wire_verify::cutoff_from`) reads the passes with
+  `plan_split` (Q7); a count that does not split - a skim added or
+  removed after generation - reads "regenerate", never a guess.
+- Simulation (`sim verify/wire/passes_tabbed.rs`): the passes come in
+  as move ranges; the main cut and the cut-off are judged at the rough
+  kerf, each skim at its own. The hold law reads everything before the
+  cut-off: on a die that is the main cut alone, so the main cut must
+  free nothing and the cut-off frees the slug with no capture stated.
+  A punch with skims, a skim count the path does not hold, and ranges
+  out of the die's order (main, cut-off, skims) read unreadable by name.
+- Post (`posting_wire_passes.rs`): main cut, program stop (secure the
+  slug), tab cut-off, program stop (take the slug out: Q5), then one
+  section of the skims, each skim's condition before its first move.
+  The skims section opens on a skim, not on a rough pass: `PARAM
+  WireSkimSection` (the count of skims before it) tells the post so, and
+  the Generic ISO and Sodick Mark 21 posts number that first pass
+  "SKIM 1" and give it a skim's flushing and condition, exactly as a
+  skim announced mid-section in an untabbed cut. The Sodick LN2W, G-EDM
+  and Brother wire posts refuse that section by name (they would post
+  skim 1 as a rough pass). The post refuses a tabbed punch with skims
+  by name too.
+- The Agie native job keeps refusing tabs and skims (the control runs
+  the trims itself); a unit test pins it.
+
+**Why die only (stricter reading, caller's order).** In the 53a plan a
+tabbed punch skim walks each stretch and returns along its own kerf as
+a cutting move (feed, the skim's condition, power on), so it sparks
+again over the surface it has just finished. That touches size and
+finish, and nobody has decided that it is harmless. A die's skims are
+full untabbed laps after the slug is out and have no such return.
+
+**Known limits (follow-up slice 53c).** A tabbed punch with skims, and
+a reversed skim on a tabbed punch ("a tabbed punch cuts every skim in
+the main cut's direction and returns along its kerf; back-and-forth
+passes from tab edge to tab edge are not built yet"), wait for
+back-and-forth passes from tab edge to tab edge. The 53a punch plan
+stays in motion, unreachable. The tabs' own return along the kerf
+(main cut and cut-off) is a cutting move too; the module comment of
+`tabs.rs` now says so (no change of behaviour).
+
+**Considered and dropped.** Opening the skims section on its first
+skim's condition as a rough pass (the first build: skim 2 was labelled
+"SKIM 1" and Sodick cut skim 1 on the rough flushing); one section per skim (each would rethread
+and cut the wire between skims); posting the punch order behind a flag.
+
+**Safety.** Dropped refusals: tabs with skims on a die, at the door, at
+generation, in the simulation verify and in the generic and Sodick
+posts. Standing: a tabbed punch with skims (door, generation, verify,
+post), tabs with skims on left / right / centre, with a taper, a 4-axis
+cut, a burnout, a closing overlap, the control's compensation, a
+reversed tabbed pass, and the Agie native job.
+
+**Cost to change later.** Small: the post's tabbed sections and the
+sim's pass ranges are one module each.

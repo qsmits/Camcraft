@@ -72,6 +72,7 @@ var mOnlyBlocks = 0;
 var cutZ = null;           // the section's one programmed plane (2-axis)
 var skim = 0;             // skim passes begun in this section (#538)
 var skimPending = false;   // a skim's condition arrived; select it at its first move
+var skimOpen = null;       // flow 53b: PARAM WireSkimSection - the section opens on a skim, after this many
 var awt = false;
 var taper = 0;             // the section's stated taper, degrees (0: vertical)
 var fourAxis = "";         // the section's 4-axis pairing rule ("": one profile)
@@ -242,6 +243,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireSkimSection" && has(value)) skimOpen = Number(value);
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -342,6 +344,14 @@ function startCut(p) {
   else {
     note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : "THREAD THE WIRE AT THE START HOLE");
     block(["M00"]);
+  }
+  // Flow 53b: a die's skims after its tab cut-off open their own
+  // section; its first pass is a skim, numbered on from the skims before.
+  if (skimOpen !== null) {
+    skim = skimOpen;
+    threaded = true;
+    cutZ = has(p.StartZ) ? p.StartZ : null;
+    return startSkim();
   }
   block([code("condition").split("{id}").join(condition)], true);
   block([code("comp_off")], true);
@@ -523,6 +533,7 @@ function onSectionEnd() {
   threaded = false;
   skim = 0;
   skimPending = false;
+  skimOpen = null;
   condition = "";
   side = "";
   afterOp = "";
