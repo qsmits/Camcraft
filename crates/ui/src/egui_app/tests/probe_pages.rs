@@ -113,18 +113,24 @@ fn apply(h: &mut H) {
     h.run_steps(2);
 }
 
-fn type_in(h: &mut H, label: &str, text: &str) {
-    let n = h.query_all_by_role_and_label(Role::SpinButton, label).next().expect("field");
+fn type_in(h: &mut H, label: &str, text: &str) -> bool {
+    let found = h.query_all_by_role_and_label(Role::SpinButton, label).next();
+    let Some(n) = found else { return false };
     n.scroll_to_me();
     h.run_steps(1);
-    h.query_all_by_role_and_label(Role::SpinButton, label).next().expect("field").click();
+    let found = h.query_all_by_role_and_label(Role::SpinButton, label).next();
+    let Some(n) = found else { return false };
+    n.click();
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(1);
-    h.query_all_by_role_and_label(Role::SpinButton, label).next().expect("field").type_text(text);
+    let found = h.query_all_by_role_and_label(Role::SpinButton, label).next();
+    let Some(n) = found else { return false };
+    n.type_text(text);
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(2);
+    true
 }
 
 fn probe_kind(tag: &str, project: &str, name: &str, kind: OpType, inch: bool) {
@@ -161,7 +167,10 @@ fn probe_kind(tag: &str, project: &str, name: &str, kind: OpType, inch: bool) {
                         continue;
                     };
                     let t = if v == 0.0 { 0.5 } else { (v * 1.5 * 1000.0).round() / 1000.0 };
-                    type_in(&mut h, &label, &format!("{t}"));
+                    if !type_in(&mut h, &label, &format!("{t}")) {
+                        println!("PROBE sec={sec} SPIN '{label}' vanished before typing");
+                        continue;
+                    }
                     apply(&mut h);
                     let after = snap(&h, name);
                     println!("PROBE sec={sec} SPIN '{label}' shown {value} typed {t} -> {:?} | status: {}", diff(&before, &after), *h.state().state.status);
@@ -171,7 +180,12 @@ fn probe_kind(tag: &str, project: &str, name: &str, kind: OpType, inch: bool) {
                         n.scroll_to_me();
                     }
                     h.run_steps(1);
-                    h.query_all_by_role_and_label(Role::CheckBox, &label).next().expect("check box").click();
+                    let found = h.query_all_by_role_and_label(Role::CheckBox, &label).next();
+                    let Some(n) = found else {
+                        println!("PROBE sec={sec} CHECK '{label}' vanished");
+                        continue;
+                    };
+                    n.click();
                     h.run_steps(3);
                     apply(&mut h);
                     let after = snap(&h, name);
