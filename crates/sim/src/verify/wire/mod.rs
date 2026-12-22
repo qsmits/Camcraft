@@ -79,6 +79,7 @@ mod dist;
 mod finding;
 mod kerf;
 mod passes;
+mod passes_tabbed;
 mod slug;
 mod undercut;
 #[cfg(test)]
@@ -99,6 +100,7 @@ use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
 pub use finding::{slugs_said, WireFinding, WireUnder};
+pub use passes_tabbed::TabbedCut;
 pub use slug::Slug;
 
 use kerf::{polyline, Wire};
@@ -174,10 +176,10 @@ pub struct WireJob<'a> {
     pub start: Option<Point2>,
     /// The sections through the height the wire passes, low to high.
     pub sections: Vec<WireSection>,
-    /// A tabbed cut (#539): the first move of the tab cut-off. The main
-    /// cut before it must free nothing (the tabs hold the slug); the
-    /// whole path, cut-off included, is judged by the slug law.
-    pub cutoff_from: Option<usize>,
+    /// A tabbed cut (#539): its passes' move ranges (with a die's skims,
+    /// #538). Everything before the cut-off must free nothing (the tabs
+    /// hold the slug); the whole path is judged by the slug law.
+    pub tabbed: Option<TabbedCut>,
     /// The operator states the freed piece is caught (#539): an untabbed
     /// cut may then free it; without it a freed piece is refused.
     pub capture: bool,
@@ -283,17 +285,17 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
         open(job, &wire, &passes, &mut v);
         return v;
     }
-    // A tabbed cut's skims (#538 x #539) are not cut: the hold law
-    // reads one pass's main cut and its cut-off.
-    if job.cutoff_from.is_some() && wire.has_arcs() {
+    // A tabbed cut's passes (#539, a die's skims #538) are the ranges
+    // the caller read by the generator's count law (`passes_tabbed`).
+    if job.tabbed.is_some() && wire.has_arcs() {
         v.findings.push(WireFinding::Unreadable("a tabbed cut holds arc moves - tabs are read on straight moves only".into()));
         return v;
     }
-    if job.cutoff_from.is_some() && !job.skim_offsets.is_empty() {
-        v.findings.push(WireFinding::Unreadable("a tabbed cut states skim passes - skims are cut on an untabbed profile only".into()));
-        return v;
-    }
-    let passes = match passes::split(&wire.pts, k, &job.skim_offsets) {
+    let split = match &job.tabbed {
+        Some(t) => passes_tabbed::split(job.path.moves.len(), k, &job.skim_offsets, t, job.side),
+        None => passes::split(&wire.pts, k, &job.skim_offsets),
+    };
+    let passes = match split {
         Ok(p) => p,
         Err(why) => {
             v.findings.push(WireFinding::Unreadable(why));
