@@ -15,6 +15,7 @@ use camcraft_app::{model, operation, program_entry};
 use crate::actions;
 use crate::state::{CommandKind, State, TreeMenuTarget, UiTarget};
 
+use super::panes::tree_keys::{self, TreeKey};
 use super::panes::{Cmd, table};
 use super::{browser_menu, sim_steps, tree_entry};
 
@@ -23,12 +24,12 @@ use super::{browser_menu, sim_steps, tree_entry};
 const MENU_EDIT: usize = usize::MAX - 32;
 const MENU_GENERATE: usize = usize::MAX - 33;
 const MENU_SIMULATE: usize = usize::MAX - 34;
-const MENU_DUPLICATE: usize = usize::MAX - 35;
-const MENU_UP: usize = usize::MAX - 36;
-const MENU_DOWN: usize = usize::MAX - 37;
+pub(super) const MENU_DUPLICATE: usize = usize::MAX - 35;
+pub(super) const MENU_UP: usize = usize::MAX - 36;
+pub(super) const MENU_DOWN: usize = usize::MAX - 37;
 const MENU_CLEAR: usize = usize::MAX;
 pub(super) const MENU_DELETE: usize = usize::MAX - 1;
-const MENU_RENAME: usize = usize::MAX - 2;
+pub(super) const MENU_RENAME: usize = usize::MAX - 2;
 const MENU_COPY: usize = usize::MAX - 3;
 pub(super) const MENU_PASTE: usize = usize::MAX - 4;
 /// #110: suppress / unsuppress, and the after-action row that steps
@@ -124,13 +125,13 @@ pub(super) fn op_items(state: &State, name: &str) -> Vec<Item> {
         keyed(MENU_GENERATE, "Generate", Cmd::Run),
         item(MENU_SIMULATE, "Simulate from here").off_because(simulate_refusal(op.suppressed, has_path)),
         Item::sep(),
-        item(MENU_DUPLICATE, "Duplicate"),
+        item(MENU_DUPLICATE, "Duplicate").key(&tree_keys::hint(TreeKey::Duplicate)),
         item(MENU_SUPPRESS, if op.suppressed { "Unsuppress" } else { "Suppress" }),
-        item(MENU_RENAME, "Rename").key("F2"),
+        item(MENU_RENAME, "Rename").key(&tree_keys::hint(TreeKey::Rename)),
         Item::submenu("kinds", "Change kind…", "", kind_items(state, &op)),
         Item::sep(),
-        item(MENU_UP, "Move up").off_because(because(above.is_some(), "This is the first row of the setup")),
-        item(MENU_DOWN, "Move down").off_because(because(below.is_some(), "This is the last row of the setup")),
+        item(MENU_UP, "Move up").key(&tree_keys::hint(TreeKey::Up)).off_because(because(above.is_some(), "This is the first row of the setup")),
+        item(MENU_DOWN, "Move down").key(&tree_keys::hint(TreeKey::Down)).off_because(because(below.is_some(), "This is the last row of the setup")),
         Item::submenu("more", "More", "", more.into_iter().chain(adds).collect()),
         Item::sep(),
         Item { danger: true, ..keyed(MENU_DELETE, "Delete", Cmd::Delete) },
