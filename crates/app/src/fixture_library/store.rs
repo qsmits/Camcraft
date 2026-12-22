@@ -16,12 +16,15 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::{FixtureEntry, check_entry, parse, to_text};
+use super::{FixtureEntry, Library, LibraryItem, VERSION_2, check_entry, check_item, library_text, parse_library};
 
 /// The override: an absolute folder holding the library file.
 pub const ENV_VAR: &str = "CAMCRAFT_FIXTURES";
 /// The library's file name inside the folder.
 pub const LIBRARY_FILE: &str = "fixtures.camfixtures";
+/// Slice 42a: the copy of a version 1 file, kept beside it before the first
+/// write of version 2 (an older CamCraft reads only version 1).
+pub const BACKUP_FILE: &str = "fixtures.v1-backup.camfixtures";
 
 /// The user fixtures folder from an environment lookup, for the named
 /// platform (`std::env::consts::OS`). Pure, so the order is testable
@@ -53,6 +56,12 @@ pub fn library_path(dir: &Path) -> PathBuf {
     dir.join(LIBRARY_FILE)
 }
 
+/// The version 1 backup beside the library file `path`.
+#[must_use]
+pub fn backup_path(path: &Path) -> PathBuf {
+    path.with_file_name(BACKUP_FILE)
+}
+
 /// Why a library edit did not happen. Nothing was written in every case.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryError {
@@ -77,26 +86,41 @@ impl fmt::Display for LibraryError {
     }
 }
 
-/// The library at `path`. A missing file is the empty library (nothing
-/// saved yet); an unreadable or refused one is an error, never "empty".
+/// The library at `path` (its mesh entries). A missing file is the empty
+/// library (nothing saved yet); an unreadable or refused one is an error,
+/// never "empty".
 pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
+    load_library(path).map(|lib| lib.fixtures)
+}
+
+/// The library at `path`, each entry of either version.
+pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
     match std::fs::read_to_string(path) {
-        Ok(text) => parse(&text).map_err(LibraryError::Refused),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(text) => parse_library(&text).map_err(LibraryError::Refused),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
         Err(e) => Err(LibraryError::Io(format!("{}: {e}", path.display()))),
     }
 }
 
-/// Write `entries` to `path` atomically: a temp file in the same folder,
+/// Write the mesh entries `entries` to `path` atomically (see `save_library`).
+pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
+    save_library(path, &Library { fixtures: entries.to_vec(), items: Vec::new() })
+}
+
+/// Write `lib` to `path` atomically: a temp file in the same folder,
 /// flushed, then renamed over the target. The folder is created when
 /// missing; on any failure the temp file is removed and the target is
-/// as it was.
-pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
+/// as it was. Before the first write of version 2 over a version 1 file,
+/// that file is copied to the backup beside it (an existing backup stays).
+pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
     use std::io::Write;
-    let text = to_text(entries).map_err(LibraryError::Refused)?;
+    let text = library_text(lib).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
     let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
     std::fs::create_dir_all(dir).map_err(io)?;
+    if !lib.items.is_empty() {
+        keep_v1(path).map_err(io)?;
+    }
     let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let wrote = (|| {
@@ -109,6 +133,25 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
     if let Err(e) = wrote {
         let _ = std::fs::remove_file(&tmp);
         return Err(io(e));
+    }
+    Ok(())
+}
+
+/// Copy the file at `path` to its backup when it is a version 1 library and
+/// no backup exists yet. A missing file, or one of version 2, needs none.
+fn keep_v1(path: &Path) -> std::io::Result<()> {
+    let backup = backup_path(path);
+    if backup.exists() {
+        return Ok(());
+    }
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let v1 = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("version")?.as_u64()).is_some_and(|v| v < VERSION_2);
+    if v1 {
+        std::fs::write(backup, text)?;
     }
     Ok(())
 }
@@ -128,25 +171,41 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
             return Err(LibraryError::Refused(format!("fixture '{}' is saved twice", e.name)));
         }
     }
-    let mut lib = load(path)?;
-    let clash: Vec<String> =
-        new.iter().filter(|e| lib.iter().any(|o| o.name == e.name)).map(|e| e.name.clone()).collect();
+    let mut lib = load_library(path)?;
+    let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
     if !clash.is_empty() && !replace {
         return Err(LibraryError::Exists(clash));
     }
-    lib.retain(|o| !new.iter().any(|e| e.name == o.name));
-    lib.extend(new);
-    save(path, &lib)
+    lib.fixtures.retain(|o| !new.iter().any(|e| e.name == o.name));
+    lib.items.retain(|o| !new.iter().any(|e| e.name == o.name));
+    lib.fixtures.extend(new);
+    save_library(path, &lib)
+}
+
+/// Add the parameter entry `new` to the library at `path` (slice 42a): the
+/// same rules as `add_entries` (a name already there is `Exists` unless
+/// `replace`). The file becomes version 2.
+pub fn add_item(path: &Path, new: LibraryItem, replace: bool) -> Result<(), LibraryError> {
+    check_item(&new).map_err(LibraryError::Refused)?;
+    let mut lib = load_library(path)?;
+    if lib.has(&new.name) && !replace {
+        return Err(LibraryError::Exists(vec![new.name]));
+    }
+    lib.fixtures.retain(|o| o.name != new.name);
+    lib.items.retain(|o| o.name != new.name);
+    lib.items.push(new);
+    save_library(path, &lib)
 }
 
 /// Remove entry `name` from the library at `path` (a confirmed file
 /// edit; there is no undo, as for a deleted machine file).
 pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.name != name);
-    if lib.len() == before {
+    let mut lib = load_library(path)?;
+    let before = lib.fixtures.len() + lib.items.len();
+    lib.fixtures.retain(|e| e.name != name);
+    lib.items.retain(|e| e.name != name);
+    if lib.fixtures.len() + lib.items.len() == before {
         return Err(LibraryError::NotFound(name.to_owned()));
     }
-    save(path, &lib)
+    save_library(path, &lib)
 }
