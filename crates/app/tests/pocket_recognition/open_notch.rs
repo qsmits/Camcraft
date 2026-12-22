@@ -37,7 +37,12 @@ fn notch_world_at(w: f64, reach: f64) -> (World, Pocket) {
 
 /// The op `detect_pockets {create}` makes for `p`, as `kind`.
 fn notch_op(world: &World, p: &Pocket, kind: OpType) -> Operation {
-    let plan = recognize::plan_operation(world, p, TOOL, None).expect("a plan");
+    let mut plan = recognize::plan_operation(world, p, TOOL, None).expect("a plan");
+    // The steps these pins were made at (flow slice 12d seeds them from the
+    // tool: half its diameter); the dive law is pinned at a 5 mm level.
+    if let camcraft_app::operation::OpParams::Pocket { stepdown, stepover, .. } = &mut plan.params {
+        (*stepdown, *stepover) = (5.0, 3.0);
+    }
     let params = if kind == OpType::Pocket { plan.params } else { retype_params(&plan.params, kind as usize) };
     Operation {
         tool: TOOL.into(),
