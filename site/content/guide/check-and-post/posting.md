@@ -382,7 +382,7 @@ define the blank at the control; CamCraft does not substitute a box.
 
 ### Explain G-code
 
-Tick **Explain G-code (add a comment to each block)** on the document or
+Tick **Explain the program (a comment on each line)** on the document or
 setup post page to append plain-English
 comments to supported blocks. These posts support this option: Fanuc, Fanuc
 Lathe, Haas, Mazak, Doosan DNM, Tormach PathPilot (milling, lathe and
