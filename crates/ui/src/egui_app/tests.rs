@@ -193,6 +193,7 @@ mod contour_climb;
 mod contour_page;
 mod op_page_edits;
 mod probe_pages;
+mod probe_walk;
 mod page_layout_contour;
 // #7195: the Engrave page with its text form open.
 mod page_layout_engrave;
