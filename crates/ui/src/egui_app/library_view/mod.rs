@@ -1,4 +1,5 @@
-//! #6570: what the library pages share (Machines now, Post process next):
+//! #6570, flow v2 slice 31: what the library pages share (Machines, then
+//! Workholding and the others):
 //! the header row (search, source filter, the page's own controls at the
 //! right), the split into list, count line and detail card, and a kit table
 //! whose heads stay while its rows scroll. The caller owns its rows; this
@@ -12,6 +13,9 @@ use egui::{Align, Layout, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
 
+pub(crate) mod card;
+pub(crate) mod frame;
+pub(crate) mod list;
 pub(crate) mod sort;
 
 /// A page at least this wide stands its detail beside the list; a narrower
