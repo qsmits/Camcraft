@@ -66,7 +66,7 @@ impl State {
     /// step.
     pub(super) fn add_setup(&mut self, new: &NewSetup) {
         if let NewSetup::On(machine, first) = new {
-            return self.add_next_setup(machine, *first);
+            return self.add_next_setup(machine, first.as_ref());
         }
         self.history.begin_group("New setup");
         if setup::names(&self.world).is_empty() {

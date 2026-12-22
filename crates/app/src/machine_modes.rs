@@ -7,7 +7,8 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::machine::Kind;
+use crate::machine::{Kind, Machine};
+use crate::post_source;
 use crate::schema::PostRef;
 
 /// One workspace mode: the kind the document switches to, the Title-case
@@ -127,6 +128,21 @@ pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> Switc
         None => crate::posting::post_of(world),
     };
     SwitchFindings { kind, target: target.map(str::to_owned), affected, unfit, post: post_unfit_for(&post, kind) }
+}
+
+/// [`switch_findings`] of mounting `machine` itself: the post is the one that
+/// the setup has after the mount, because a machine that names its post brings
+/// it along (`post_source::after_mount`, the law of the mount commands).
+#[must_use]
+pub fn mount_findings(world: &World, machine: &Machine, target: Option<&str>) -> SwitchFindings {
+    let mut found = switch_findings(world, crate::machine::kind(Some(machine)), target);
+    let context = target.map(str::to_owned).or_else(|| crate::setup::active(world));
+    let post = crate::posting::post_of_setup(world, context.as_deref());
+    // A named post that is not installed refuses the mount by name.
+    let named = post_source::named_by(Some(machine)).ok().flatten();
+    let (post, _) = post_source::after_mount(&post, post_source::of_setup(world, context.as_deref()), named.as_deref());
+    found.post = post_unfit_for(&post, found.kind);
+    found
 }
 
 /// The name of `post` when it does not serve a machine of `kind` (the post's

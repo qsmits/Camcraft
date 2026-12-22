@@ -232,7 +232,7 @@ fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
         .into_iter()
         .find(|r| r.operation() == Some("Contour1") && r.level == Level::Failed)
         .expect("a misfit op is a Failed row for Contour1");
-    assert_eq!(row.fix, Fix::ChooseMachine(String::new()));
+    assert_eq!((row.fix.or_else(), row.fix), (Some(Fix::ChooseMachine(String::new())), Fix::MoveToSetup("Contour1".into(), String::new())));
     assert!(row.cause.contains("wire EDM"), "{}", row.cause);
     open_card(&mut h);
     let done = h.state().state.history.done_len();

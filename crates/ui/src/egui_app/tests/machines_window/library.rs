@@ -191,6 +191,8 @@ fn use_for_mounts_the_selected_machine_and_is_shut_for_the_one_in_use() {
     click_machine(&mut h, "Lathe");
     assert!(!off(&h, "Use for Setup1"));
     act(&mut h, "Use for Setup1");
+    assert_ne!(mounted(&h), camcraft_app::posting::builtin_path("Lathe"), "D31: the seed's milling operation does not fit, so it asks first");
+    act(&mut h, "Change");
     assert_eq!(mounted(&h), camcraft_app::posting::builtin_path("Lathe"), "status: {}", h.state().state.status);
     assert!(off(&h, "Use for Setup1"), "it is the setup's machine now");
     h.get_by_label("Cannot assign: it is already this setup's machine");
@@ -244,6 +246,7 @@ fn a_sorted_and_searched_list_acts_on_the_row_that_was_clicked() {
     }
     let last = selected(&h).expect("a selection");
     act(&mut h, "Use for Setup1");
+    act(&mut h, "Change"); // D31: the plasma table does not run the seed's operation
     assert_eq!(mounted(&h), camcraft_app::posting::builtin_path(&last), "the command took the selected machine");
 }
 

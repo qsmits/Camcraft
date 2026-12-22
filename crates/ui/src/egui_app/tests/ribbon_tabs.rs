@@ -119,7 +119,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
     h.run_steps(3);
     // #5489: the seed has Contour1, so the row asks before it mounts.
-    h.get_by_label("Switch").click();
+    h.get_by_label("Change").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Lathe);
     h.get_by_role_and_label(Role::Tab, "Turn");

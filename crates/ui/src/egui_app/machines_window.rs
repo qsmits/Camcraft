@@ -89,7 +89,7 @@ fn window_id() -> Id {
 /// Library page.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.machines_pane.window.clone() else { return };
-    let title = match state.machines_pane.pick {
+    let title = match &state.machines_pane.pick {
         Some(p) => pick::title(p),
         None if setup.is_empty() => TITLE.to_owned(),
         None => format!("{TITLE} - {setup}"),

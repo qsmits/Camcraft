@@ -2858,7 +2858,7 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
     harness.run_steps(2);
     // #5489: the seed has Contour1, so the row asks before it mounts.
-    harness.get_by_label("Switch").click();
+    harness.get_by_label("Change").click();
     harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),
