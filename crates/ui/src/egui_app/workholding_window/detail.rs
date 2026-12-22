@@ -7,7 +7,9 @@
 
 use egui::Ui;
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Text, section, text, value_row};
+use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, section, text, value_row};
+
+use camcraft_app::commands::vise_turn_place::FitTurn;
 
 use camcraft_app::fixture_library::ItemKind;
 use camcraft_app::units::{Unit, len};
@@ -37,6 +39,25 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(note) = &e.note {
         text(ui, note, Text::Note("workholding-note"));
     }
+    let mut held = None;
+    if let Some((fit, w)) = super::rows::fit_of(&e, super::library::stock_of(state).as_ref()) {
+        // Slice 42d: the two sizes compared, nothing about grip or collision
+        // (those come from the checks after the vise is placed).
+        let stock = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
+        let (n, o, tw) = (stock(w.across), mm(w.opens, u), stock(w.turned));
+        let (words, status) = match fit {
+            FitTurn::AsItStands => (format!("Fits as it stands: {n} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Turned => (format!("Fits with the part turned 90°: {tw} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Neither => (format!("Does not fit: {n} between the jaws ({tw} turned), opens {o}"), CheckStatus::Error),
+        };
+        check_status_line(ui, "workholding-verdict", &words, status);
+        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+        held = match fit {
+            FitTurn::AsItStands => Some(top_view::Held { along: w.turned, across: w.across, turned: false, words: format!("{} × {}", shown(w.turned), shown(w.across)) }),
+            FitTurn::Turned => Some(top_view::Held { along: w.across, across: w.turned, turned: true, words: format!("{} × {}", shown(w.across), shown(w.turned)) }),
+            FitTurn::Neither => None,
+        };
+    }
     ui.add_space(t.space_4);
     let wide = ui.available_width() > 2.0 * VIEW_W + t.space_16;
     ui.horizontal_top(|ui| {
@@ -48,7 +69,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
         });
         if wide {
             ui.add_space(t.space_16);
-            top_view::draw(ui, &e, VIEW_W);
+            top_view::draw(ui, &e, VIEW_W, held.as_ref());
         }
     });
 }
