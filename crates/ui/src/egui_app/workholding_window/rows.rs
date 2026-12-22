@@ -74,6 +74,16 @@ impl Entry {
         format!("{}:{}", if self.shipped { "shipped" } else { "mine" }, self.name)
     }
 
+    /// The vise of a vise entry or of a saved set-up (slice 42e).
+    #[must_use]
+    pub fn vise(&self) -> Option<&camcraft_app::vise::ViseParams> {
+        match &self.what {
+            What::Item(ItemKind::Vise(p)) => Some(p),
+            What::Item(ItemKind::Setup(st)) => Some(&st.vise),
+            _ => None,
+        }
+    }
+
     /// Its group's place in [`GROUPS`].
     #[must_use]
     pub fn slot(&self) -> usize {
@@ -81,6 +91,7 @@ impl Entry {
             What::Item(ItemKind::Vise(_)) => VISES,
             What::Item(ItemKind::Plate(_)) => PLATES,
             What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
+            What::Item(ItemKind::Setup(_)) => 0,
             What::Mesh { .. } => OWN,
         }
     }
@@ -93,6 +104,7 @@ impl Entry {
             What::Item(ItemKind::Vise(_)) => "Vise",
             What::Item(ItemKind::Plate(_)) => "Fixture plate",
             What::Item(ItemKind::Accessory(a)) => a.label(),
+            What::Item(ItemKind::Setup(_)) => "Saved set-up",
             What::Mesh { .. } => "Own shape",
         }
     }
@@ -105,6 +117,7 @@ impl Entry {
             What::Item(ItemKind::Vise(p)) => format!("vise:{}", p.size),
             What::Item(ItemKind::Plate(p)) => format!("plate:{}", p.size),
             What::Item(ItemKind::Accessory(a)) => format!("accessory:{}", a.kind()),
+            What::Item(ItemKind::Setup(st)) => format!("vise:{}", st.vise.size),
             What::Mesh { .. } => format!("mesh:{}", self.name),
         }
     }
@@ -219,13 +232,11 @@ impl Inputs {
     }
 }
 
-/// Slice 42d: how a vise entry holds the stock (`None`: not a vise, or no stock).
+/// Slice 42d: how a vise entry (or a set-up's vise, 42e) holds the stock
+/// (`None`: no vise, or no stock).
 #[must_use]
 pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(FitTurn, camcraft_app::commands::vise_turn_place::Widths)> {
-    match (&e.what, stock) {
-        (What::Item(ItemKind::Vise(p)), Some(s)) => Some(fit_turn(p, s)),
-        _ => None,
-    }
+    Some(fit_turn(e.vise()?, stock?))
 }
 
 /// The Fit cell's words.
@@ -297,10 +308,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
 }
 
 fn row(index: usize, e: &Entry, (in_use, favorite): (bool, bool), unit: Unit) -> Row {
-    let (jaw, opens) = match &e.what {
-        What::Item(ItemKind::Vise(p)) => (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)),
-        _ => (String::new(), String::new()),
-    };
+    let (jaw, opens) = e.vise().map_or_else(Default::default, |p| (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)));
     let state = if in_use { "in project" } else { "" };
     Row {
         index,

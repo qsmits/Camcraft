@@ -49,7 +49,9 @@ pub(crate) const TURN_AND_ADD: &str = "Turn the part 90° and add";
 /// Slice 42d: whether the picked entry is a vise that holds the stock only
 /// with the part turned 90 degrees.
 fn turned_only(state: &State) -> bool {
-    selected(state).is_some_and(|e| matches!(super::rows::fit_of(e, super::library::stock_of(state).as_ref()), Some((FitTurn::Turned, _))))
+    selected(state).is_some_and(|e| {
+        matches!(e.what, What::Item(ItemKind::Vise(_))) && matches!(super::rows::fit_of(e, super::library::stock_of(state).as_ref()), Some((FitTurn::Turned, _)))
+    })
 }
 
 /// The primary now.
@@ -73,6 +75,8 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
             let on_table = fixture::table_box(&state.world, declared.as_deref()).is_some();
             Some(CommandKind::InsertFixturePlate { setup: declared, params: params.clone(), on_table, pos: [0.0; 3], yaw_deg: 0.0 })
         }
+        // Slice 42e: a set-up is planned as one batch (`add`).
+        What::Item(ItemKind::Setup(_)) => None,
         What::Item(ItemKind::Accessory(params)) => {
             // The accessory dialog's own first draft: where it places the
             // kind (parallels in the setup's vise, a chuck on round stock).
@@ -97,6 +101,9 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
 /// it was queued (the window then closes).
 pub(crate) fn add(state: &mut State, setup: &str) -> bool {
     let Some(e) = selected(state).cloned() else { return false };
+    if let What::Item(ItemKind::Setup(stack)) = &e.what {
+        return add_stack(state, setup, &e.name, stack);
+    }
     // Slice 42d: a vise that holds the part only turned: the part turns and
     // the vise is placed, one undo step (owner test 9, `vise_turn_place::plan`).
     let turned = match &e.what {
@@ -108,4 +115,24 @@ pub(crate) fn add(state: &mut State, setup: &str) -> bool {
     let Some(cmd) = turned.or_else(|| command(state, setup, &e)) else { return false };
     state.pending.push_back(cmd);
     true
+}
+
+/// Slice 42e: add saved set-up `stack` to `setup`: the vise fitted to the
+/// stock and the parallels at the saved seat, one batch through the
+/// history (one undo step). A refusal says why and keeps the window open.
+fn add_stack(state: &mut State, setup: &str, name: &str, stack: &camcraft_app::fixture_library::SetupStack) -> bool {
+    let declared = (!setup.is_empty()).then_some(setup);
+    match camcraft_app::commands::setup_stack::plan(&state.world, declared, stack) {
+        Ok(batch) => {
+            state.history.execute(&state.world, batch);
+            state.doc_version += 1;
+            *state.status = format!("{name} added to {}", if setup.is_empty() { "the setup" } else { setup });
+            true
+        }
+        Err(why) => {
+            state.refuse(crate::state::ErrorScope::Setup, format!("{name} not added: {why}"));
+            state.workholding.note = Some(format!("Not added: {why}"));
+            false
+        }
+    }
 }

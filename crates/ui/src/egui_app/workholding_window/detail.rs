@@ -104,6 +104,15 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
                 value_row(ui, "Thread", &p.thread);
             });
         }
+        What::Item(ItemKind::Setup(st)) => {
+            section(ui, ("workholding-sheet", "Stack"), "Stack", true, |ui| {
+                value_row(ui, "Vise", &format!("{}, opens {}", st.vise.base_name(), mm(st.vise.max_opening, u)));
+                value_row(ui, "Parallels", if st.parallels.is_some() { "under the stock, fitted to it" } else { "none" });
+                let seat = st.above_jaws.map_or_else(|| "on the vise floor".to_owned(), |a| format!("{} over the jaws", mm(a, u)));
+                value_row(ui, "Stock top", &seat);
+                value_row(ui, "Jaw opening", "follows the stock");
+            });
+        }
         What::Item(ItemKind::Accessory(a)) => {
             section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
                 for (_, label, v) in a.dims() {

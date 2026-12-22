@@ -232,3 +232,48 @@ fn fits_the_stock_hides_what_does_not_open_and_turns_the_part_to_add() {
     assert_eq!(camcraft_app::commands::vise_turn_place::part_turn(w, "Setup1"), Some(0));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Slice 42e: "Save set-up…" on "This setup" writes the vise, the parallels
+/// and the stock's seat as one starred library row; "Add to Setup1" puts
+/// the whole stack back in one undo step.
+#[test]
+fn a_saved_set_up_comes_back_as_one_undo_step() {
+    use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, InsertVise, VisePlacement};
+    let (mut h, dir) = job("setup", 150.0, 100.0);
+    {
+        let st = &mut h.state_mut().state;
+        st.workholding.window = None;
+        let w = &st.world;
+        let v = camcraft_app::vise::size("125 mm").expect("125").half_open();
+        let ins = InsertVise::new(w, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise");
+        let name = ins.name().to_owned();
+        st.history.execute(w, ins);
+        let par = camcraft_app::accessory::Accessory::default_of("parallels").expect("parallels");
+        let placement = AccessoryPlacement::UnderStockInVise { vise: name, above: 5.0 };
+        st.history.execute(w, InsertAccessory::new(w, &par, Some("Setup1"), placement).expect("parallels"));
+        st.doc_version += 1;
+        st.pending.push_back(CommandKind::FixtureLibraryInsertDialog("Setup1".into()));
+    }
+    h.run_steps(4);
+    assert_eq!(h.state().state.workholding.page, Page::Setup, "the setup holds workholding: This setup first");
+    click(&mut h, crate::egui_app::workholding_window::setup_page::SAVE);
+    let name = "Set-up Vise 125 mm on parallels";
+    assert_eq!(selected(&h).as_deref(), Some(name), "the set-up is selected on the Library page");
+    assert!(h.state().state.session_prefs.library.fixture_is_favorite(&format!("mine:{name}")), "and starred");
+    for _ in 0..2 {
+        h.state_mut().state.pending.push_back(CommandKind::Undo);
+        h.run_steps(3);
+    }
+    assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "the setup is empty again");
+    click(&mut h, "Add to Setup1");
+    h.run_steps(3);
+    let w = &h.state().state.world;
+    assert_eq!(camcraft_app::fixture::tagged(w, Some("Setup1")).len(), 2, "the vise and the parallels");
+    let top = camcraft_app::model::stock_world_aabb_for(w, Some("Setup1")).expect("stock").max.z;
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(w, Some("Setup1")).expect("jaws");
+    assert!((top - jaws - 5.0).abs() < 1e-6, "the stock stands 5 over the jaws again: {}", top - jaws);
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "one undo takes the stack back");
+    let _ = std::fs::remove_dir_all(dir);
+}
