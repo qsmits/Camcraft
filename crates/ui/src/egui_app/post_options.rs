@@ -29,7 +29,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     // The walk of 22 Dec: a post that writes no explanation comments is not
     // offered the switch (one that is on still shows, so it can go off).
     if !now.explain && cannot_explain(&posting::post_of(&state.world)) {
-        super::layout::hint(ui, "This post writes no explanation comments.");
+        super::layout::note(ui, "This post writes no explanation comments.");
         return;
     }
     let mut want = now.explain;
