@@ -93,7 +93,7 @@ fn layout_window_post_setup() {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     h.run_steps(3);
     let room = h.ctx.content_rect();
-    for a in ["A post for this setup only", "Load post (.cps)", "Skip pauses and homes", "This setup has its own post options"] {
+    for a in ["A post for this setup only", "Load post (.cps)", "Skip pauses and homes", crate::egui_app::setup_post_page::OWN_OPTIONS] {
         assert!(h.query_all_by_label(a).next().is_some(), "Post process window: no widget labelled {a:?}");
     }
     // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
