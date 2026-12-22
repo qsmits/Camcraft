@@ -15,8 +15,13 @@ pub(super) const SHOWN_STEP_MM: f64 = 0.01;
 /// A length (mm) as the page shows it: rounded to `SHOWN_STEP_MM`, then
 /// written with three decimals in `u`.
 pub(super) fn shown_len(v: f64, u: Unit) -> String {
+    units::len(snap_len(v), u, 3)
+}
+
+/// A length (mm) rounded to `SHOWN_STEP_MM`, as the pages show it.
+pub(super) fn snap_len(v: f64) -> f64 {
     let snapped = (v / SHOWN_STEP_MM).round() * SHOWN_STEP_MM;
-    units::len(if snapped.is_finite() { snapped } else { v }, u, 3)
+    if snapped.is_finite() { snapped } else { v }
 }
 
 /// The two readout lines - size, then extents - or `None` with no model

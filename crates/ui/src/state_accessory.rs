@@ -138,6 +138,14 @@ impl State {
     /// `CommandKind::InsertAccessory`: one `InsertAccessory`. Closes the
     /// dialog on success; a refusal is named in it and in the status.
     pub(super) fn insert_accessory(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement) {
+        // Card grammar (owner point 4): a new height above the jaws where
+        // parallels already stand refits them - the old pair goes and the new
+        // one is fitted, one undo step.
+        if let AccessoryPlacement::UnderStockInVise { .. } = &placement
+            && let Some(old) = self.parallels_in(setup.as_deref())
+        {
+            return self.refit_parallels(setup, params, placement, &old);
+        }
         match InsertAccessory::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {
                 let name = command.name().to_owned();
@@ -153,6 +161,34 @@ impl State {
                 }
                 self.refuse(ErrorScope::Setup, msg);
             }
+        }
+    }
+
+    /// The parallels that stand in `setup`, by name.
+    fn parallels_in(&self, setup: Option<&str>) -> Option<String> {
+        fixture::tagged(&self.world, setup).into_iter().find_map(|(name, e)| {
+            matches!(fixture::def_of(&self.world, &e)?.accessory?, Accessory::Parallels { .. }).then_some(name)
+        })
+    }
+
+    /// The old parallels out and new ones fitted for the new height, one batch.
+    fn refit_parallels(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement, old: &str) {
+        use camcraft_app::commands::{BatchCommand, Command, DeleteFixture};
+        let planned = DeleteFixture::new(&self.world, old).map_err(|e| e.to_string()).and_then(|delete| {
+            delete.apply(&self.world);
+            let insert = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(|e| e.to_string());
+            delete.invert(&self.world);
+            let insert = insert?;
+            let name = insert.name().to_owned();
+            Ok((BatchCommand::new("raise the stock on parallels", vec![Box::new(delete) as Box<dyn Command>, Box::new(insert)]), name))
+        });
+        match planned {
+            Ok((batch, name)) => {
+                self.history.execute(&self.world, batch);
+                self.doc_version += 1;
+                *self.status = format!("placed {name}");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("accessory not placed: {err}")),
         }
     }
 

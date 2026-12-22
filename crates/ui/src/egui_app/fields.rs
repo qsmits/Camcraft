@@ -146,8 +146,11 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
     if u == Unit::Millimeters {
         // #4603: the SolidCraft kit's number field under CamCraft's
         // numeric commit policy (fields_numeric).
+        // Card grammar C3: in a grammar card a field shows fixed decimals -
+        // 3 for a length, 0 for a feed (section 4).
+        let decimals = super::layout::grammar::label_column().map(|_| if suffix.contains("/min") { 0 } else { 3 });
         ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, ..numeric::Field::new(0.1) })
+            numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, decimals, ..numeric::Field::new(0.1) })
         })
         .inner
     } else {

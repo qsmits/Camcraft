@@ -83,6 +83,29 @@ fn a_typed_opening_is_the_users_and_a_height_above_the_jaws_raises_the_stock() {
     let top = camcraft_app::model::stock_world_aabb_for(&h.state().world, None).expect("stock").max.z;
     assert!((top - jaws - 5.0).abs() < 1e-6, "the stock top stands 5 mm over the jaws: {top} {jaws}");
     assert!(h.query_by_label_contains("on parallels of").is_some(), "the parallels are the row's result");
+    // The field stays editable over the parallels: a new height refits them.
+    type_into(&mut h, super::vise_card::ABOVE, "8");
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");
+    let top = camcraft_app::model::stock_world_aabb_for(&h.state().world, None).expect("stock").max.z;
+    assert!((top - jaws - 8.0).abs() < 1e-6, "the stock top stands 8 mm over the jaws: {top} {jaws}");
+    let pairs = camcraft_app::fixture::tagged(&h.state().world, None)
+        .iter()
+        .filter(|(_, e)| camcraft_app::fixture::def_of(&h.state().world, e).and_then(|d| d.accessory).is_some())
+        .count();
+    assert_eq!(pairs, 1, "one pair of parallels, refitted");
+    let st = h.state_mut();
+    assert!(st.history.undo(&st.world), "one undo step");
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(&st.world, None).expect("a vise");
+    let top = camcraft_app::model::stock_world_aabb_for(&st.world, None).expect("stock").max.z;
+    assert!((top - jaws - 5.0).abs() < 1e-6, "undo goes back to 5 mm: {top} {jaws}");
+}
+
+/// Card grammar C3: in a grammar card a length shows three decimals.
+#[test]
+fn a_length_in_a_grammar_card_shows_three_decimals() {
+    let h = vise_card();
+    let value = h.get_by_role_and_label(Role::SpinButton, super::vise_card::JAW_OPENING).value().unwrap_or_default();
+    assert_eq!(value, "40.000 mm", "the opening with three decimals");
 }
 
 /// A Drill on the public part with a drill of the catalog, its page open on Tool.

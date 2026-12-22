@@ -58,9 +58,12 @@ fn jaw_opening(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, u: Un
     let setup = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)).and_then(|d| d.setup);
     let auto = automatic(state, name, setup.as_deref());
     let typed = auto.is_some_and(|a| (a - p.opening).abs() > 1e-3);
-    let mut v = *state.vise_opening_draft(name, p.opening);
+    // Shown as the Stock page shows the stock (0.01 mm steps): float noise of
+    // the stock box (53.7195) reads 53.720, and is no typed value.
+    let shown = super::stock_info::snap_len(p.opening);
+    let mut v = *state.vise_opening_draft(name, shown);
     let r = prop_row(ui, JAW_OPENING, |ui| super::fields::num_field(ui, u, &mut v));
-    *state.vise_opening_draft(name, p.opening) = v;
+    *state.vise_opening_draft(name, shown) = v;
     if typed {
         grammar::typed_dot(ui, r.rect, "typed - the field's menu has Back to automatic");
     }
@@ -70,7 +73,7 @@ fn jaw_opening(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, u: Un
     let tried = ui.make_persistent_id(("jaw-opening-tried", name));
     if solidcraft_ui_kit::Menu::context_items(&r, &items).is_some() {
         set = Some((p.clone(), true));
-    } else if !editing(&r) && (v - p.opening).abs() > 1e-9 && ui.data(|d| d.get_temp::<f64>(tried)) != Some(v) {
+    } else if !editing(&r) && (v - p.opening).abs() > SAME && ui.data(|d| d.get_temp::<f64>(tried)) != Some(v) {
         ui.data_mut(|d| d.insert_temp(tried, v));
         set = Some((p.with_opening(v), false));
     }
@@ -94,6 +97,10 @@ fn part_turned(ui: &mut Ui, state: &mut State, setup: &str) {
     }
 }
 
+/// Below this a field's value is the value that stands (mm): the field
+/// shows three decimals, so its own rounding is no typed value.
+const SAME: f64 = 1e-3;
+
 /// The parallels under the stock in `setup`, by their height.
 fn parallels(state: &State, setup: Option<&str>) -> Option<f64> {
     fixture::tagged(&state.world, setup).iter().find_map(|(_, e)| match fixture::def_of(&state.world, e)?.accessory? {
@@ -106,11 +113,7 @@ fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>,
     let ctx = setup.as_deref();
     let (Some(jaws), Some(stock)) = (vise_jaws::jaw_top_z(&state.world, ctx), model::stock_world_aabb_for(&state.world, ctx)) else { return };
     let now = stock.max.z - jaws;
-    if let Some(h) = parallels(state, ctx) {
-        grammar::value(ui, ABOVE, &format!("{} {}", units::len(now, u, 3), u.suffix()));
-        grammar::result(ui, &format!("on parallels of {} {}", units::len(h, u, 3), u.suffix()));
-        return;
-    }
+    let under = parallels(state, ctx);
     let id = ui.make_persistent_id(("above-jaws", name));
     let held = ui.data(|d| d.get_temp::<f64>(id));
     let mut v = held.unwrap_or(now);
@@ -120,7 +123,7 @@ fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>,
         None
     } else {
         ui.data_mut(|d| d.remove::<f64>(id));
-        Some(v).filter(|v| (v - now).abs() > 1e-6).or(held.filter(|h| (h - now).abs() > 1e-6))
+        Some(v).filter(|v| (v - now).abs() > SAME).or(held.filter(|h| (h - now).abs() > SAME))
     };
     if let Some(v) = typed
         && let Some(params) = Accessory::default_of("parallels")
@@ -128,5 +131,10 @@ fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>,
         let placement = AccessoryPlacement::UnderStockInVise { vise: name.to_owned(), above: v };
         state.pending.push_back(CommandKind::InsertAccessory { setup, params, placement });
     }
-    grammar::result(ui, "on the vise floor · type a height");
+    // Typing a height raises the stock on parallels, or refits the
+    // parallels that stand there (owner point 4; one undo step).
+    match under {
+        Some(h) => grammar::result(ui, &format!("on parallels of {} {}", units::len(h, u, 3), u.suffix())),
+        None => grammar::result(ui, "on the vise floor · type a height"),
+    }
 }
