@@ -6,6 +6,7 @@
 
 use super::ring::pt_poly;
 use super::*;
+use crate::cl::MoveKind;
 
 const K: f64 = 0.165;
 
