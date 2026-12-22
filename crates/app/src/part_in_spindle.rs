@@ -189,6 +189,13 @@ pub fn work_kind(world: &World, declared: Option<&str>) -> Kind {
     if active(world, declared) { Kind::Lathe } else { crate::machine::kind_of_setup(world, declared) }
 }
 
+/// [`work_kind`] of the active setup: what the window offers to create. `None`
+/// as a declared setup means the FIRST setup, never the active one.
+#[must_use]
+pub fn active_work_kind(world: &World) -> Kind {
+    work_kind(world, crate::setup::active(world).as_deref())
+}
+
 /// Whether an active part-in-spindle setup runs `params`: the turning
 /// family, and a Drill with no cross holes.
 pub(crate) fn runs(params: &OpParams) -> bool {
