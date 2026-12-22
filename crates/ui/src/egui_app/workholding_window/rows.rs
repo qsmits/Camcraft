@@ -123,12 +123,11 @@ impl Entry {
     }
 }
 
-/// The key of fixture `name` (entity `e`) of the document, as
+/// The key of fixture `name` (its definition `d`) of the document, as
 /// [`Entry::key`] names the entry it came from.
 #[must_use]
-pub fn fixture_key(world: &flecs_ecs::prelude::World, name: &str, e: &flecs_ecs::prelude::Entity) -> String {
-    let d = camcraft_app::fixture::def_of(world, e);
-    match d.as_ref().map(|d| (&d.vise, &d.plate.plate, &d.accessory)) {
+pub fn fixture_key(name: &str, d: Option<&camcraft_app::schema::FixtureDef>) -> String {
+    match d.map(|d| (&d.vise, &d.plate.plate, &d.accessory)) {
         Some((Some(v), _, _)) => format!("vise:{}", v.size),
         Some((_, Some(p), _)) => p.params.as_ref().map_or_else(|| format!("mesh:{name}"), |p| format!("plate:{}", p.size)),
         Some((_, _, Some(a))) => format!("accessory:{}", a.kind()),
