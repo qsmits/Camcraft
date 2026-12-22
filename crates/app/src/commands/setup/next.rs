@@ -8,9 +8,9 @@ use flecs_ecs::prelude::World;
 
 use super::CreateSetup;
 use crate::commands::{CommandError, History, SetSetupMachine, SetSetupStockSource, SetSetupWorkOffset};
-use crate::machine::Machine;
+use crate::machine::{Kind, Machine};
 use crate::setup;
-use crate::setup_mount::machine_of;
+use crate::setup_mount::{kind_of_setup, machine_of};
 use crate::setup_stock::StockSource;
 
 /// What [`add_next`] made, and what it could not take over.
@@ -39,6 +39,11 @@ impl CreateSetup {
         create.wcs = None;
         create.def.work_offset = None;
         create.def.work_datum = None;
+        // On one mill the setup takes what `from` leaves, so nobody has to
+        // confirm its copy of the block: the stock of `from` asks for that.
+        if let Some(stock) = create.stock.as_mut().filter(|_| machine.is_none() && kind_of_setup(world, Some(from)) == Kind::Mill) {
+            stock.proposed = false;
+        }
         if let Some((path, machine)) = machine {
             let def = &mut create.def;
             (def.machine, def.post, def.post_source) = (None, None, Default::default());

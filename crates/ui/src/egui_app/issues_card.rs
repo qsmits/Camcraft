@@ -252,6 +252,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
+        Fix::RegenerateSetup(n) => format!("Generate the stale operations of {n} again"),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
@@ -278,6 +279,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::MoveToSetup(name, _) => crate::op_elsewhere::ask_move(state, &name),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
+        Fix::RegenerateSetup(setup) => crate::regenerate_actions::regenerate_stale_of_setup(state, Some(&setup)),
         Fix::SetWorkZero(setup) => {
             super::browser_pane::focus(state, &setup);
             actions::target(state, UiTarget::Wcs);
