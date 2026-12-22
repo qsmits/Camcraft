@@ -28,7 +28,10 @@ fn feed_of(p: &OpParams) -> Option<f64> {
         | OpParams::Deburr { feed, .. }
         | OpParams::Trace { feed, .. }
         | OpParams::Engrave { feed, .. }
-        | OpParams::VCarve { feed, .. } => Some(*feed),
+        | OpParams::VCarve { feed, .. }
+        | OpParams::Offset2D { feed, .. }
+        | OpParams::TrochoidalSlot { feed, .. } => Some(*feed),
+        OpParams::SlotUndercut(o) => Some(o.feed),
         _ => None,
     }
 }
@@ -57,7 +60,10 @@ fn heights_of(p: &OpParams) -> Option<Heights<'_>> {
         | OpParams::Circular { clearance_z, top_z, bottom_z, tilt, .. }
         | OpParams::Trace { clearance_z, top_z, bottom_z, tilt, .. }
         | OpParams::Engrave { clearance_z, top_z, bottom_z, tilt, .. }
-        | OpParams::VCarve { clearance_z, top_z, bottom_z, tilt, .. } => Some((clearance_z, ("Top", top_z), at(bottom_z), *tilt)),
+        | OpParams::VCarve { clearance_z, top_z, bottom_z, tilt, .. }
+        | OpParams::Offset2D { clearance_z, top_z, bottom_z, tilt, .. } => Some((clearance_z, ("Top", top_z), at(bottom_z), *tilt)),
+        OpParams::TrochoidalSlot { clearance_z, top_z, bottom_z, .. } => Some((clearance_z, ("Top", top_z), at(bottom_z), None)),
+        OpParams::SlotUndercut(o) => Some((&o.clearance_z, ("Top", &o.top_z), at(&o.bottom_z), None)),
         OpParams::Chamfer2D { clearance_z, top_z, tilt, .. } => {
             Some((clearance_z, ("Top", top_z), Bottom::Derived("depth from the width and the angle"), *tilt))
         }
@@ -79,7 +85,10 @@ fn climb_of(p: &OpParams) -> Option<bool> {
         | OpParams::Pocket3D { climb, .. }
         | OpParams::Chamfer2D { climb, .. }
         | OpParams::Trace { climb, .. }
-        | OpParams::Engrave { climb, .. } => Some(*climb),
+        | OpParams::Engrave { climb, .. }
+        | OpParams::Offset2D { climb, .. }
+        | OpParams::TrochoidalSlot { climb, .. } => Some(*climb),
+        OpParams::SlotUndercut(o) => Some(o.climb),
         _ => None,
     }
 }
@@ -90,6 +99,8 @@ fn default_source(p: &OpParams) -> &'static str {
         OpParams::Finish3D { .. } => "whole model (default)",
         OpParams::Slot { .. } => "typed ends A and B",
         OpParams::Circular { .. } => "typed circle",
+        OpParams::TrochoidalSlot { .. } | OpParams::SlotUndercut(_) => "typed ends A and B",
+        OpParams::Offset2D { .. } => "whole stock (default)",
         OpParams::Pocket3D { .. } => "whole model (default)",
         OpParams::Deburr { .. } => "every exposed edge (default)",
         _ => "no picks",
@@ -139,7 +150,11 @@ pub(in super::super) fn leads(state: &State) -> String {
     let (entry, picked) = match &state.op_ui.params {
         OpParams::Slot { entry, picks, .. } | OpParams::Circular { entry, picks, .. } => (*entry, !picks.start.is_empty()),
         OpParams::Bore { entry, picks, .. } => (*entry, !picks.start.is_empty()),
-        OpParams::Pocket3D { entry, picks, .. } => (*entry, !picks.start.is_empty()),
+        OpParams::Pocket3D { entry, picks, .. } | OpParams::Offset2D { entry, picks, .. } => (*entry, !picks.start.is_empty()),
+        OpParams::TrochoidalSlot { picks, .. } => {
+            let start = if picks.path.start.is_empty() { "the end nearest the last cut" } else { "picked" };
+            return format!("loops along the slot{DOT}start {start}");
+        }
         _ => return String::new(),
     };
     let start = if picked { "picked" } else { "automatic" };
@@ -199,6 +214,28 @@ pub(in super::super) fn pocket3d_passes(state: &State) -> String {
         PocketStrategy::OffsetRings => "Offset rings",
     };
     format!("{name}{DOT}{step}{DOT}depth {}{DOT}leave {}", len(*stepdown), len(*stock_to_leave))
+}
+
+/// The 2D Offset's stepover, the depth per pass and the stock it leaves.
+pub(in super::super) fn offset_passes(state: &State) -> String {
+    let OpParams::Offset2D { stepover, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
+    let len = |v: f64| units::len(v, state.units(), 3);
+    format!("stepover {}{DOT}depth {}{DOT}leave {}", len(*stepover), len(*stepdown), len(*stock_to_leave))
+}
+
+/// The Trochoidal slot's forward step, its engagement limit and the depth
+/// per pass.
+pub(in super::super) fn trochoid_passes(state: &State) -> String {
+    let OpParams::TrochoidalSlot { step, max_engagement, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
+    let len = |v: f64| units::len(v, state.units(), 3);
+    format!("step {}{DOT}engagement {max_engagement:.0}\u{b0}{DOT}depth {}{DOT}leave {}", len(*step), len(*stepdown), len(*stock_to_leave))
+}
+
+/// The Slot undercut's widening step and its width.
+pub(in super::super) fn undercut_passes(state: &State) -> String {
+    let OpParams::SlotUndercut(o) = &state.op_ui.params else { return String::new() };
+    let len = |v: f64| units::len(v, state.units(), 3);
+    format!("stepover {}{DOT}width {}", len(o.stepover), len(o.width))
 }
 
 /// The V-Carve's floor clearing.
