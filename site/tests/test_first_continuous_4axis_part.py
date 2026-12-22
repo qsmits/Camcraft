@@ -34,7 +34,8 @@ IN = 25.4
 # Each label the page prints in bold, and the source that draws it.
 UI_STRINGS = {
     "Open": UI + "panes/table.rs",
-    "Model": UI + "panes/table.rs",
+    "File": UI + "panes/table.rs",
+    "Import model…": UI + "panes/table.rs",
     "Origin": UI + "panes/table.rs",
     "Tools": UI + "panes/table.rs",
     "Post": UI + "panes/table.rs",
