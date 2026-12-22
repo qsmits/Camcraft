@@ -44,6 +44,16 @@ pub(super) fn arm_button(ui: &mut Ui, state: &mut State, label: &str, fixture: &
     }
 }
 
+/// The item menu's "Locate part…" (card grammar G6): arm the draft for
+/// `fixture`, or stop it when it is armed.
+pub(super) fn arm_or_stop(state: &mut State, fixture: &str, part: Option<&str>) {
+    if armed_for(state, fixture, part) {
+        locate_pick::disarm(state);
+    } else {
+        locate_pick::arm(state, fixture, part);
+    }
+}
+
 /// Is the draft collecting for this fixture (and this part, when given)?
 pub(super) fn armed_for(state: &State, fixture: &str, part: Option<&str>) -> bool {
     state

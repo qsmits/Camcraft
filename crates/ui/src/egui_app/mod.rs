@@ -279,7 +279,7 @@ mod undercut_page;
 mod kind_editors;
 mod deburr_page;
 mod mill2d_more_page;
-mod vcarve_page; mod marking_depth; mod browser_setup_props; mod fixture_vise_raise;
+mod vcarve_page; mod marking_depth; mod browser_setup_props; mod fixture_vise_raise; mod vise_card; #[cfg(test)] mod card_grammar_tests; #[cfg(test)] mod grammar_test_util;
 mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.

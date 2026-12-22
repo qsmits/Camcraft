@@ -390,7 +390,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
         UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures),
     );
     harness.run();
-    harness.get_by_label("Locate part…").click();
+    crate::egui_app::grammar_test_util::item_menu(&mut harness, "vise", "Locate part…");
     harness.run();
     assert!(harness.state().state.locate_pick.is_some(), "the locate draft is armed");
     let p = a_corner(harness.state());

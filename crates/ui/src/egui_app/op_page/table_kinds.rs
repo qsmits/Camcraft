@@ -136,7 +136,8 @@ pub(super) static DRILL: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            // The card grammar (R3): one spindle speed row, typed or the tool's.
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Feed"),
             param("plunge_feed", "Plunge feed"),
         ],

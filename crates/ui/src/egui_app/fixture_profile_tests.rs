@@ -95,7 +95,7 @@ fn extruded_dxf_bytes() -> Vec<u8> {
 fn fixtures_page_button_opens_profile_dialog_and_inserts_dxf_fixtures() {
     let mut h = page_harness(State::new());
     h.run();
-    h.get_by_label("Add DXF / profile…").click();
+    crate::egui_app::grammar_test_util::add_workholding(&mut h, "Add DXF / profile…");
     h.run();
     assert!(matches!(
         &h.state().fixture_lib,

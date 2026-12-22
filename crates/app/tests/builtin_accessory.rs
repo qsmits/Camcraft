@@ -199,7 +199,8 @@ fn nonsense_parameters_are_refused_by_name() {
     };
     let par = Accessory::default_of("parallels").expect("parallels");
     refused(par.clone().with_dim("height", 0.0).expect("dim"), "Parallels height must be more than zero");
-    refused(par.clone().with_dim("spacing", -1.0).expect("dim"), "spacing");
+    // The short label, and the parameter name an MCP caller sent.
+    refused(par.clone().with_dim("spacing", -1.0).expect("dim"), "Parallels gap between (spacing) must be more than zero");
     refused(par.clone().with_dim("thickness", f64::NAN).expect("dim"), "thickness must be a finite length");
     refused(par.clone().with_dim("length", 1e9).expect("dim"), "is over");
     let e = par.with_dim("stud_height", 3.0).err().unwrap_or_default();

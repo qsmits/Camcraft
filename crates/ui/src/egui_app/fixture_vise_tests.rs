@@ -58,7 +58,7 @@ fn the_menu_and_the_page_offer_add_built_in_vise() {
         .with_size(Vec2::new(600.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add built-in vise…").click();
+    crate::egui_app::grammar_test_util::add_workholding(&mut h, "Add built-in vise…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::BuiltinViseDialog(s)) if s.is_empty()));
 }
@@ -111,13 +111,13 @@ fn a_vise_row_sets_its_opening_and_opens_to_the_stock() {
     );
     h.run();
     assert!(h.query_by_label("Jaw opening").is_some(), "the row offers the opening");
-    let live = opening(h.state(), name).expect("placed");
-    *h.state_mut().vise_opening_draft(name, live) = 90.0;
-    h.get_by_label("Set opening").click();
-    h.run();
-    h.run();
-    assert_eq!(opening(h.state(), name), Some(90.0), "Set lands through SetVise");
-    h.get_by_label("Open to stock").click();
+    // Card grammar (R3, G7): the opening is typed; the field menu's Back to
+    // automatic sends the vise back against the stock.
+    crate::egui_app::grammar_test_util::type_into(&mut h, super::vise_card::JAW_OPENING, "90");
+    assert_eq!(opening(h.state(), name), Some(90.0), "the typed opening lands through SetVise");
+    assert!(h.query_by_label_contains("typed").is_some(), "the result line says it is typed");
+    let params = camcraft_app::model::find_by_name(&h.state().world, name).and_then(|e| fixture::def_of(&h.state().world, &e)).and_then(|d| d.vise).expect("vise");
+    h.state_mut().pending.push_back(CommandKind::SetVise { name: name.into(), params, from_stock: true });
     h.run();
     h.run();
     assert_eq!(opening(h.state(), name), Some(40.0), "back against the stock");
@@ -178,11 +178,11 @@ fn two_vise_rows_keep_their_own_opening_drafts() {
         .expect("editing")
         .type_text("90");
     h.run();
-    let set = topmost(&h, "Set opening");
-    h.query_all_by_label("Set opening").find(|n| n.rect() == set).expect("first Set").click();
+    // Card grammar (G7): Enter lands the typed opening; no Set button.
+    h.key_press(egui::Key::Enter);
     h.run();
     h.run();
-    assert_eq!(opening(h.state(), a), Some(90.0), "the first Set lands the typed opening");
+    assert_eq!(opening(h.state(), a), Some(90.0), "Enter lands the typed opening");
     assert_eq!(opening(h.state(), b), Some(before_b), "the second vise is untouched");
     h.state_mut().pending.push_back(CommandKind::DeleteFixture(a.to_owned()));
     h.run();
@@ -216,8 +216,12 @@ fn the_vise_row_raises_the_stock_and_a_deep_face_names_the_jaws() {
         state,
     );
     h.run();
-    assert!(h.query_by_label(super::fixture_vise_raise::ABOVE).is_some(), "the row offers the height over the jaws");
-    h.get_by_label(super::fixture_vise_raise::RAISE).click();
+    // The card grammar (G7): typing the height raises the stock on parallels.
+    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, super::vise_card::ABOVE).click();
+    h.run();
+    h.query_all_by(|n| n.is_focused()).next().expect("the field took the focus").type_text("5");
+    h.run();
+    h.key_press(egui::Key::Enter);
     h.run();
     h.run();
     let raised = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");

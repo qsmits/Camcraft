@@ -278,7 +278,7 @@ fn locate_and_points_drafts_take_box_corners_as_points() {
         st.history.execute(&st.world, tag);
     }
     show_setup(&mut harness, crate::state::SetupPage::Fixtures);
-    harness.get_by_label("Locate part…").click();
+    crate::egui_app::grammar_test_util::item_menu(&mut harness, "vise", "Locate part…");
     harness.run();
     assert_eq!(harness.state().state.geo_pick, GeoPick::Face, "the locate draft arms in Face mode");
     // #2173: the setup has a stock, so the draft holds it by default;

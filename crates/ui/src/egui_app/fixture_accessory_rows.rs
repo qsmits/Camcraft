@@ -1,6 +1,6 @@
 //! A built-in accessory's figures on its Fixtures-page row (#789): the
 //! row's own size draft (one per accessory, so two rows never reset each
-//! other) and "Apply sizes", which queues one `SetAccessory`.
+//! other); leaving an edited field queues one `SetAccessory` (card grammar G7).
 //! Provenance: our own layout over our own accessory commands.
 
 use egui::Ui;
@@ -18,14 +18,17 @@ pub(super) fn sizes(ui: &mut Ui, state: &mut State, name: &str) {
         return;
     };
     let u = state.units();
-    ui.label(format!("Built-in {}", live.label().to_lowercase()));
+    // Card grammar (G7): the sizes land when a field is left; no Apply
+    // button. The item line above says what the accessory is.
     let id = format!("accessory-sizes-{name}");
     super::fixture_accessory_dialog::dims_grid(ui, u, &id, state.accessory_size_draft(name, &live), None);
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        if ui.small_button("Apply sizes").clicked() {
-            let params = state.accessory_size_draft(name, &live).clone();
-            state.pending.push_back(CommandKind::SetAccessory { name: name.to_owned(), params });
-        }
-    });
+    let editing = ui.ctx().memory(|m| m.focused().is_some()) || ui.input(|i| i.pointer.any_down());
+    let draft = state.accessory_size_draft(name, &live).clone();
+    // One try for each draft: a refused one is said once, not every frame.
+    let tried = ui.make_persistent_id(("accessory-sizes-tried", name));
+    let last = ui.data(|d| d.get_temp::<camcraft_app::accessory::Accessory>(tried));
+    if !editing && draft != live && last.as_ref() != Some(&draft) {
+        ui.data_mut(|d| d.insert_temp(tried, draft.clone()));
+        state.pending.push_back(CommandKind::SetAccessory { name: name.to_owned(), params: draft });
+    }
 }

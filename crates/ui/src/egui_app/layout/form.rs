@@ -42,7 +42,8 @@ pub const GROUP_GAP: f32 = 6.0;
 
 /// The label column of a row in `ui` whose controls take `ctrl_w`.
 fn column(ui: &Ui, ctrl_w: f32) -> f32 {
-    label_width(solidcraft_ui_kit::dimension(ui.available_width()), ctrl_w)
+    let room = solidcraft_ui_kit::dimension(ui.available_width());
+    super::grammar::label_column().map_or_else(|| label_width(room, ctrl_w), |w| w.min((room - label_gap() - super::kit_fill::FIELD_MIN_W).max(0.0)))
 }
 
 /// One property row on the kit's row: `label` in the label column,

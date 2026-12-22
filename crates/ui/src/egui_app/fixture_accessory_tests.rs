@@ -67,7 +67,7 @@ fn the_menu_and_the_page_offer_add_accessory() {
         .with_size(Vec2::new(600.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add accessory…").click();
+    crate::egui_app::grammar_test_util::add_workholding(&mut h, "Add accessory…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::AccessoryDialog(s)) if s.is_empty()));
 }
@@ -250,7 +250,8 @@ fn each_accessory_row_keeps_its_own_sizes_and_applies_them() {
         state,
     );
     h.run();
-    assert_eq!(h.get_all_by_label("Apply sizes").count(), 2, "each row offers its sizes");
+    // Card grammar (G7): no Apply sizes; a draft lands when no field is being edited.
+    assert_eq!(h.query_all_by_label("Apply sizes").count(), 0, "no button repeats the fields");
     // Type into the block's draft; a frame of both rows keeps it.
     if let Some(d) = h.state_mut().accessory_sizes.get_mut("1-2-3 block") {
         d.value = d.value.clone().with_dim("height", 40.0).expect("dim");
@@ -258,7 +259,6 @@ fn each_accessory_row_keeps_its_own_sizes_and_applies_them() {
     h.run();
     let typed = h.state().accessory_sizes.get("1-2-3 block").map(|d| d.value.clone());
     assert_eq!(typed.map(|a| a.dims()[2].2), Some(40.0), "the soft jaw's row does not reset it");
-    h.get_all_by_label("Apply sizes").next().expect("the block's row").click();
     h.run();
     h.run();
     let Some(Accessory::Block { height, .. }) = params(h.state(), "1-2-3 block") else { panic!("block") };

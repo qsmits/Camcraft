@@ -55,8 +55,9 @@ fn layout_page_setup_post() {
 fn layout_page_setup_fixtures() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
-    assert_page_layout(&h, "Setup fixtures", &["Add built-in vise…", "Import fixture…", "Add accessory…", "Add fixture plate…"]);
-    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…"]);
+    // Card grammar (G6): the adds are the items of one button at the group foot.
+    assert_page_layout(&h, "Setup fixtures", &["Add workholding"]);
+    assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
 }
 
 #[test]

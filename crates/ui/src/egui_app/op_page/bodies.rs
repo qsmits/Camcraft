@@ -15,6 +15,10 @@ use super::header;
 use super::table::{GroupId, Rows};
 
 pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    // The card grammar, first on the Drill (owner 22 Dec): Tool and Cutting data.
+    if state.op_ui.params.kind() == camcraft_app::operation::OpType::Drill {
+        return super::drill_card::tool(ui, state, rows);
+    }
     prop_grid(ui, "op_header_tool", |ui| header::tool_rows(ui, state, rows.live, rows.live.is_some()));
     params_fields(ui, state, GroupId::Tool.section());
     // M13.2: material, edge, flutes and the suggestion.

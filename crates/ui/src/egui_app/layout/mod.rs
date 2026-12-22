@@ -14,6 +14,7 @@ mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+pub(crate) mod grammar; // the card grammar (ui/card-layout)
 mod kit_row;
 // #5962 slice 2: the seam's fields fill a kit row's control column.
 mod kit_fill;

@@ -181,7 +181,7 @@ impl Accessory {
                 d("height", "Height", height),
                 d("thickness", "Thickness", thickness),
                 d("length", "Length", length),
-                d("spacing", "Spacing (gap between them)", spacing),
+                d("spacing", "Gap between", spacing),
             ],
             Self::Block { length, width, height } => {
                 vec![d("length", "Length", length), d("width", "Width", width), d("height", "Height", height)]
@@ -250,7 +250,10 @@ impl Accessory {
             if chuck::MAY_BE_ZERO.contains(&key) && chuck::is_chuck(self) {
                 continue; // #1468: zero is plain jaws; the jaws' law reads them.
             }
+            // The refusal names the parameter an MCP caller sends too, when
+            // the label's words do not ("gap between (spacing)").
             let label = label.to_lowercase();
+            let label = if label.contains(&key.replace('_', " ")) { label } else { format!("{label} ({key})") };
             if !v.is_finite() {
                 return Err(format!("{what} {label} must be a finite length (got {v})"));
             }

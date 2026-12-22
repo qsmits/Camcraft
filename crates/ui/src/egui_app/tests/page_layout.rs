@@ -336,11 +336,14 @@ fn layout_page_setup_fixtures_mark() {
         st.drain_actions();
     }
     h.run_steps(2);
+    // Card grammar (G6): Mark is the last item of "Add workholding", under the adds.
+    assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
+    h.get_by_label("Add workholding").click();
+    h.run_steps(2);
     let mark = h.get_by_label("Mark Block as fixture").rect();
     let plate = h.get_by_label("Add fixture plate…").rect();
     let import = h.get_by_label("Import fixture…").rect();
     assert!(mark.top() > plate.bottom() && plate.top() > import.top(), "Mark under the adds: {mark:?} vs {plate:?} vs {import:?}");
-    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…", "Mark Block as fixture"]);
 }
 
 /// The G-code viewer window: inside the screen, a line wider than the

@@ -1,0 +1,135 @@
+//! The card grammar on its first two cards (ui/card-layout/GRAMMAR.md, owner
+//! 22 Dec): the Workholding group with a built-in vise, and the Drill's Tool
+//! and Cutting data groups. Every field starts at one x (R1); a value that a
+//! field sets has no button (G7); one row for one concept (R3); a typed
+//! value is the user's and goes back to automatic; one button at the group
+//! foot (G6).
+//! Gate map: covers ui::egui_app::layout::grammar, vise_card, fixture_rows,
+//! fixtures_page, op_page::drill_card.
+//! Provenance: our own tests; no vendor material.
+
+use egui::Vec2;
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+
+use camcraft_app::commands::{AddTool, CreateOperation, SetStock};
+use camcraft_app::operation::{self, KindInfo, OpParams, SrcRef};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+
+use crate::egui_app::test_harness::Harness;
+use crate::state::{CommandKind, FixtureLibDialog, State, UiTarget};
+
+/// The drill card's spindle row (`op_page::drill_card::SPINDLE`).
+const SPINDLE: &str = "Spindle speed";
+
+/// A 60 x 40 x 20 stock in a fitted built-in vise, its Workholding group drawn.
+fn vise_card() -> Harness<'static, State> {
+    let mut state = State::new();
+    let cmd = SetStock::new(&state.world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Location::default());
+    state.history.execute(&state.world, cmd.expect("stock"));
+    state.pending.push_back(CommandKind::BuiltinViseDialog(String::new()));
+    state.drain_actions();
+    let Some(FixtureLibDialog::Vise(d)) = &state.fixture_lib else { panic!("the vise dialog") };
+    let place = super::fixture_vise_dialog::place_command(d);
+    state.pending.push_back(place);
+    state.drain_actions();
+    let mut h = Harness::builder().with_size(Vec2::new(300.0, 700.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            super::fixtures_page::fixtures_section(ui, st, None);
+        },
+        state,
+    );
+    h.run();
+    h
+}
+
+/// The left edge of the control of the row labelled `label`.
+fn field_x(h: &Harness<'static, State>, role: Role, label: &str) -> f32 {
+    h.get_by_role_and_label(role, label).rect().left()
+}
+
+/// Type `text` into the field labelled `label` and press Enter.
+fn type_into(h: &mut Harness<'static, State>, label: &str, text: &str) {
+    super::grammar_test_util::type_into(h, label, text);
+}
+
+#[test]
+fn the_vise_rows_start_at_one_x_and_have_no_buttons_that_repeat_a_field() {
+    let h = vise_card();
+    let opening = field_x(&h, Role::SpinButton, super::vise_card::JAW_OPENING);
+    let above = field_x(&h, Role::SpinButton, super::vise_card::ABOVE);
+    assert!((opening - above).abs() < 0.5, "one field column (R1): {opening} {above}");
+    for gone in ["Set opening", "Open to stock", "Raise on parallels", "Turn the part 90°", "Place\u{2026}", "Unmark"] {
+        assert!(h.query_by_label(gone).is_none(), "{gone} is no button of the card (G6, G7)");
+    }
+    assert!(h.query_by_label(super::fixture_rows::POSITION).is_some(), "the position is one row (R8)");
+    assert_eq!(h.query_all_by_label(super::fixtures_page::ADD).count(), 1, "one button at the group foot");
+    assert!(h.query_by_label_contains("Grips").is_some(), "the status line at the foot (G5)");
+}
+
+#[test]
+fn a_typed_opening_is_the_users_and_a_height_above_the_jaws_raises_the_stock() {
+    let mut h = vise_card();
+    type_into(&mut h, super::vise_card::JAW_OPENING, "45");
+    let opening = |st: &State| {
+        camcraft_app::fixture::tagged(&st.world, None).iter().find_map(|(_, e)| camcraft_app::fixture::def_of(&st.world, e)?.vise).map(|v| v.opening)
+    };
+    assert_eq!(opening(h.state()), Some(45.0), "the typed opening lands (one SetVise)");
+    assert!(h.query_by_label_contains("typed").is_some(), "the result line says it is typed");
+    type_into(&mut h, super::vise_card::ABOVE, "5");
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");
+    let top = camcraft_app::model::stock_world_aabb_for(&h.state().world, None).expect("stock").max.z;
+    assert!((top - jaws - 5.0).abs() < 1e-6, "the stock top stands 5 mm over the jaws: {top} {jaws}");
+    assert!(h.query_by_label_contains("on parallels of").is_some(), "the parallels are the row's result");
+}
+
+/// A Drill on the public part with a drill of the catalog, its page open on Tool.
+fn drill_card() -> Harness<'static, State> {
+    let mut st = State::new();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/hole_on_pocket_wall.step");
+    st.pending.push_back(CommandKind::ImportFile(path));
+    st.settle();
+    for (name, tool) in camcraft_app::tools::catalog() {
+        st.history.execute(&st.world, AddTool::new(&st.world, name, tool).expect("tool"));
+    }
+    let drill = KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind");
+    let tool = operation::tool_gate::fitting_tools(&st.world, &KindInfo::ALL[drill]).into_iter().find(|t| t == "DR-0600").expect("DR-0600");
+    let params = operation::seed_params(drill);
+    let op = CreateOperation::new(&st.world, "Op", &tool, SrcRef::Entity("hole_on_pocket_wall".into()), params).expect("operation");
+    st.history.execute(&st.world, op);
+    st.pending.push_back(CommandKind::Select(Some("Op".into())));
+    st.drain_actions();
+    st.ui_target = UiTarget::Operation("Op".into());
+    st.sync_ops_ui();
+    st.op_tab = super::op_tabs::SEC_FEEDS;
+    st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
+    st.properties_shown = true;
+    st.panels_open.properties = true;
+    let mut h = super::dialog_tests::page(st);
+    h.run();
+    h
+}
+
+#[test]
+fn the_drill_tool_card_has_one_spindle_row_and_one_field_column() {
+    let h = drill_card();
+    assert_eq!(h.query_all_by_role_and_label(Role::SpinButton, SPINDLE).count(), 1, "one spindle speed field");
+    assert!(h.query_by_label("Operation spindle speed").is_none(), "one row for one concept (R3)");
+    assert!(h.query_by_label("Surface speed (Vc)").is_none(), "the surface speed is a result line");
+    assert!(h.query_by_label_contains("Vc ").is_some(), "the result line under the spindle speed");
+    let spindle = field_x(&h, Role::SpinButton, SPINDLE);
+    let feed = field_x(&h, Role::SpinButton, "Feed");
+    assert!((spindle - feed).abs() < 0.5, "one field column (R1): {spindle} {feed}");
+    assert!(h.query_by_label("Open the Stock page").is_none(), "the material is read-only with a link (R7)");
+}
+
+#[test]
+fn a_typed_spindle_speed_is_this_operations_own() {
+    let mut h = drill_card();
+    type_into(&mut h, SPINDLE, "2500");
+    assert_eq!(h.state().op_ui.spindle_rpm, Some(2500.0), "the page draft holds the operation's own speed");
+    assert!(h.query_by_label_contains("typed for this operation").is_some(), "the result line says so");
+    assert!(matches!(h.state().op_ui.params, OpParams::Drill { .. }));
+}

@@ -40,128 +40,108 @@ fn draft_of(name: &str, loc: &Location) -> FixtureUi {
     }
 }
 
-/// Draw one fixture: `loc` is where it stands, `fixed` its current
-/// turns-with-the-part flag (both read by the caller from the world).
+/// Draw one fixture in the card grammar (ui/card-layout, G6, R8): the item
+/// line (its name, what it is, and a "..." menu with Place, Locate part,
+/// Unmark and Delete), the place or locate form while armed, a vise's rows,
+/// its position on one row, its own rows (plate, accessory, profile), and an
+/// "Advanced" fold with the collision mesh and the Fixed flag. `loc` is
+/// where it stands, `fixed` its current turns-with-the-part flag.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fixed: bool) {
     let u = state.units();
-    let is_draft = state.fixture_ui.name == name;
-    // Line 1: the name and where it stands, wrapping inside the pane.
-    ui.horizontal_wrapped(|ui| {
-        if ui.selectable_label(is_draft, name).clicked() {
-            state.fixture_ui = draft_of(name, loc);
-        }
-        ui.label(format!(
-            "{}, {}, {}  {}",
-            units::len(loc.pos.x, u, 2),
-            units::len(loc.pos.y, u, 2),
-            units::len(loc.pos.z, u, 2),
-            angles_text(loc.rot)
-        ));
-    });
-    // Line 2: the verbs, left-aligned so none falls off the right edge.
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(12.0);
-        if ui
-            .selectable_label(is_draft, "Place…")
-            .on_hover_text("Set this fixture's X / Y / Z and yaw")
-            .clicked()
-        {
-            state.fixture_ui = if is_draft { FixtureUi::default() } else { draft_of(name, loc) };
-        }
-        // #561: put the part in this fixture by mates.
-        super::locate_form::arm_button(ui, state, "Locate part…", name, None);
-        if ui.small_button("Unmark").clicked() {
-            state.pending.push_back(CommandKind::UntagFixture(name.to_owned()));
-        }
-        if ui.small_button("Delete").clicked() {
-            state.pending.push_back(CommandKind::DeleteFixture(name.to_owned()));
-        }
-    });
-    if is_draft {
+    let def = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e));
+    item_line(ui, state, name, loc, def.as_ref());
+    if state.fixture_ui.name == name {
         place_form(ui, state, name);
     }
     if super::locate_form::armed_for(state, name, None) {
         super::locate_form::form(ui, state);
     }
-    // #339 slice 4: how the gate judges this steel. #6185: the state word
-    // only; why a box is in the Issues card, once.
-    if let Some(m) = state.fixture_mesh_state(name) {
-        ui.label(format!("Collision: {}", m.label()));
+    if let Some(d) = &def
+        && let Some(p) = &d.vise
+    {
+        super::vise_card::rows(ui, state, name, p, d.setup.clone());
     }
-    // Whether the steel turns with the part (M13.8 (2)): a chuck rides
-    // the rotary, a tailstock or a table stands still and is judged in
-    // the machine frame. The box edits a copy - the flag lands through
-    // `SetFixtureFixed`, one undo unit, never a poke. Its caption is the
-    // checkbox's own text, so it wraps in the pane rather than truncating.
-    let mut on = fixed;
-    if ui.checkbox(&mut on, "Fixed (does not turn with the part)").on_hover_text(FIXED_HELP).changed() {
-        state.pending.push_back(CommandKind::SetFixtureFixed { name: name.to_owned(), fixed: on });
+    // R8 with section 4's short form for a read-only value: trailing zeros
+    // dropped, so the three coordinates fit one line of the field column.
+    let mm = |v: f64| {
+        let t = units::len(v, u, 3);
+        let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_owned() } else { t };
+        t.replace('-', "\u{2212}")
+    };
+    let pos = format!("X {}  Y {}  Z {} {}", mm(loc.pos.x), mm(loc.pos.y), mm(loc.pos.z), u.suffix());
+    super::layout::grammar::value(ui, POSITION, &pos);
+    let [r, pt, y] = euler_deg(loc.rot);
+    if r.abs() > 0.05 || pt.abs() > 0.05 || y.abs() > 0.05 {
+        super::layout::grammar::value(ui, "Turned", &angles_text(loc.rot));
     }
-    vise_opening(ui, state, name);
     super::fixture_plate_rows::plate_rows(ui, state, name);
     super::fixture_accessory_rows::sizes(ui, state, name);
     super::fixture_profile_rows::row(ui, state, name);
+    advanced(ui, state, name, fixed);
 }
 
-/// A built-in vise's jaw opening (#788): a draft field, Set (one
-/// `SetVise`) and "To stock" (the opening from the setup's stock).
-fn vise_opening(ui: &mut Ui, state: &mut State, name: &str) {
-    let Some(def) = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)) else { return };
-    let Some(params) = def.vise else { return };
+/// The position row's label.
+pub(crate) const POSITION: &str = "Position";
+/// The accessible name of an item's "..." menu, after its name.
+pub(crate) const ITEM_MENU: &str = "actions";
+
+/// The item line: name, what it is, and the item's menu (G6).
+fn item_line(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, def: Option<&camcraft_app::schema::FixtureDef>) {
     let u = state.units();
-    ui.label(format!(
-        "Built-in vise {} - opens {} at most",
-        params.size,
-        units::len(params.max_opening, u, 3)
-    ));
-    let mut set = None;
-    prop_row(ui, "Jaw opening", |ui| {
-        num_row(ui, u, state.vise_opening_draft(name, params.opening));
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        if ui.small_button("Set opening").clicked() {
-            let opening = *state.vise_opening_draft(name, params.opening);
-            set = Some((params.with_opening(opening), false));
+    let what = match def {
+        Some(d) if d.vise.is_some() => {
+            let p = d.vise.as_ref().map(|p| p.max_opening).unwrap_or_default();
+            let along = if (quat_yaw_deg(loc.rot).abs() / 90.0).round() as i64 % 2 == 0 { "X" } else { "Y" };
+            format!("Built-in vise · jaws along {along} · opens {} {}", units::len(p, u, 3), u.suffix())
         }
-        if ui
-            .small_button("Open to stock")
-            .on_hover_text("Move the moving jaw against the setup's stock, as the vise stands")
-            .clicked()
-        {
-            set = Some((params.clone(), true));
-        }
+        Some(d) if d.accessory.is_some() => "Built-in accessory".to_owned(),
+        _ => "Fixture".to_owned(),
+    };
+    let mut pick = None;
+    // The line keeps to the visible pane, so its menu button is never cut.
+    let cut = super::layout::pane_cut(ui);
+    let room = egui::Rect::from_min_size(cut.min, egui::vec2(cut.width(), 2.0 * ui.spacing().interact_size.y + 4.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let resp = super::layout::kit_button(ui, true, true, "\u{b7}\u{b7}\u{b7}");
+            let menu = format!("{name} {ITEM_MENU}");
+            resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(menu.as_str()));
+            let items = [
+                solidcraft_ui_kit::Item::action("place", "Place\u{2026}", ""),
+                solidcraft_ui_kit::Item::action("locate", "Locate part\u{2026}", ""),
+                solidcraft_ui_kit::Item::action("unmark", "Unmark", ""),
+                solidcraft_ui_kit::Item::sep(),
+                solidcraft_ui_kit::Item { danger: true, ..solidcraft_ui_kit::Item::action("delete", "Delete", "") },
+            ];
+            pick = solidcraft_ui_kit::Menu::button_items(&resp.on_hover_text(menu.as_str()), &items).map(|i| i.id);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate());
+                ui.add(egui::Label::new(egui::RichText::new(what).small().weak()).truncate());
+            });
+        });
     });
-    // Owner test 10: the part's turn is chosen in the Stock group; the vise
-    // row says it in words, with the way there.
-    if let Some(setup) = def.setup.clone().or_else(|| camcraft_app::setup::active(&state.world)) {
-        part_turn_line(ui, state, &setup);
+    match pick.as_deref() {
+        Some("place") => state.fixture_ui = if state.fixture_ui.name == name { FixtureUi::default() } else { draft_of(name, loc) },
+        Some("locate") => super::locate_form::arm_or_stop(state, name, None),
+        Some("unmark") => state.pending.push_back(CommandKind::UntagFixture(name.to_owned())),
+        Some("delete") => state.pending.push_back(CommandKind::DeleteFixture(name.to_owned())),
+        _ => {}
     }
-    if let Some((params, from_stock)) = set {
-        state.pending.push_back(CommandKind::SetVise { name: name.to_owned(), params, from_stock });
-    }
-    super::fixture_vise_raise::row(ui, state, name, def.setup.clone());
 }
 
-/// The way from the vise row to the Stock group, where the part turns.
-pub(crate) const STOCK_GROUP: &str = "Stock group";
-
-/// "Part turned 90° · Stock group": the part's turn about Z as text, and a
-/// link to the Stock group of the Setup page where it is chosen.
-fn part_turn_line(ui: &mut Ui, state: &mut State, setup: &str) {
-    let words = match camcraft_app::commands::vise_turn_place::part_turn(&state.world, setup) {
-        Some(deg) => format!("Part turned {deg}°"),
-        None => camcraft_app::setup_align::describe(camcraft_app::setup_align::stored(&state.world, setup)),
-    };
-    let mut open = false;
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        ui.label(words);
-        open = ui.link(STOCK_GROUP).on_hover_text("The part turns in the Stock group of the Setup page").clicked();
+/// The item's Advanced fold: how the collision check sees it, and whether
+/// it turns with the part (M13.8 (2), #339). Each change is its command.
+fn advanced(ui: &mut Ui, state: &mut State, name: &str, fixed: bool) {
+    let mesh = state.fixture_mesh_state(name).map(|m| m.label().to_owned());
+    super::layout::grammar::fold(ui, ("fixture-advanced", name), &[], |ui| {
+        if let Some(m) = &mesh {
+            super::layout::grammar::value(ui, "Collision", m);
+        }
+        let mut on = fixed;
+        if ui.checkbox(&mut on, "Fixed (does not turn with the part)").on_hover_text(FIXED_HELP).changed() {
+            state.pending.push_back(CommandKind::SetFixtureFixed { name: name.to_owned(), fixed: on });
+        }
     });
-    if open {
-        super::browser_pane::open_stock(state, setup);
-    }
 }
 
 /// The row's orientation text: the yaw alone for an upright fixture,

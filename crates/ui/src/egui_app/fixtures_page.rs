@@ -1,34 +1,29 @@
-//! The Fixtures page (a setup's workholding), split out of `pages.rs` and
-//! laid out like the WCS page (#1440, after #739): two titled groups -
-//! the workholding the collision checks see (each fixture's row, the
-//! machine table) and the ways to add more - with the adds as equal
-//! buttons filling the pane, one to a row. The page is layout only: the
-//! rows keep `fixture_rows`, every edit still lands through its command
-//! (`MoveFixture`, `SetFixtureFixed`, `UntagFixture`, `DeleteFixture`,
-//! `SetVise`, ...), and the adds only queue the dialog arms and
-//! `TagFixture`. A fixture is a plain model wearing the marker; the
-//! machine table is derived prose from the machine file, never an entity.
+//! The Workholding group of the Setup page (and the Fixtures page), in the
+//! card grammar (ui/card-layout/GRAMMAR.md, owner 22 Dec): one item for each
+//! fixture the collision checks see (`fixture_rows`), the group's status
+//! line at its foot (how deep the jaws grip the stock), then one button,
+//! "Add workholding", whose menu holds the ways to add. The machine table
+//! is a fact of the Machine group (`table_rows`). The page is layout only:
+//! every edit still lands through its command (`MoveFixture`,
+//! `SetFixtureFixed`, `UntagFixture`, `DeleteFixture`, `SetVise`, ...), and
+//! the adds only queue the dialog arms and `TagFixture`.
 //!
-//! Provenance: our own layout over the `layout` form helpers and our own
-//! commands; no vendor material.
+//! Provenance: our own layout over the SolidCraft kit's rows, status line,
+//! button and menu, and our own commands; no vendor material.
 
-use egui::{RichText, Ui, Vec2};
+use egui::Ui;
 
 use camcraft_app::{fixture, model, units};
 
 use crate::state::{CommandKind, FixtureUi, State};
 
-use super::layout::group;
-
-/// A button row's height (the WCS page's).
-const BUTTON_H: f32 = 24.0;
+use super::layout::grammar;
 
 /// The workholding section of the Setups and Fixtures pages (M3.2 stage
 /// B): the solids the collision law sees in this context. `ctx` is the
 /// setup, `None` for the document's implicit one.
 pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let fixtures = fixture::tagged(&state.world, ctx);
-    let table = fixture::table_box(&state.world, ctx);
     // A draft whose row vanished (deleted or untagged, here or via
     // undo) retires with it - the pane never edits a ghost.
     if !state.fixture_ui.name.is_empty() && !fixtures.iter().any(|(n, _)| n == &state.fixture_ui.name) {
@@ -39,97 +34,93 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     state.retire_mod_vise_drafts();
     state.retire_accessory_size_drafts();
     state.retire_profile_edit_drafts();
-    // The header of the page's group is the title.
-    holding(ui, state, fixtures, table);
-    group(ui, "Add workholding", None, |ui| adds(ui, state, ctx));
-}
-
-/// What stands in the setup now: the fixtures' rows and the machine table.
-fn holding(
-    ui: &mut Ui,
-    state: &mut State,
-    fixtures: Vec<(String, flecs_ecs::prelude::Entity)>,
-    table: Option<fixture::FixtureBox>,
-) {
-    let u = state.units();
-    ui.label(RichText::new(if fixtures.is_empty() && table.is_none() {
-        "No workholding modeled: the collision checks see stock and part only."
-    } else {
-        "Workholding in this setup's collision checks:"
-    })
-    .small()
-    .weak());
-    for (name, entity) in fixtures {
-        let loc = model::transform_of(&state.world, &entity).unwrap_or_default();
-        let fixed = fixture::def_of(&state.world, &entity).is_some_and(|d| d.fixed);
-        super::fixture_rows::row(ui, state, &name, &loc, fixed);
-        ui.separator();
-    }
-    if let Some(t) = table {
-        ui.label(format!(
-            "Machine/Table  span {} x {}  top Z {}  (from the machine file)",
-            units::len(t.max.x - t.min.x, u, 1),
-            units::len(t.max.y - t.min.y, u, 1),
-            units::len(t.max.z, u, 2),
-        ));
-    }
-}
-
-/// The adds as equal buttons, one to a row: the pane is narrow, and two
-/// to a row clipped "Add built-in vise..." and "Add fixture plate...".
-/// The mark button joins only with exactly one model selected, last, so
-/// the rows above it never move.
-fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    let setup = ctx.unwrap_or_default().to_owned();
-    let size = Vec2::new(ui.available_width().max(24.0), BUTTON_H);
-    // Walk 4: the built-in vise first, the way most jobs are held.
-    let labels = [
-        "Add built-in vise…",
-        "Import fixture…",
-        "Add accessory…",
-        "Add fixture plate…",
-        "Add DXF / profile…",
-    ];
-    for (i, label) in labels.iter().enumerate() {
-        // #1431: the import needs a file picker a page cannot open, so
-        // the browser build greys that one row with its reason; the
-        // others queue dialogs that need no path.
-        let clicked = match i {
-            1 => crate::browser_files::button_sized(
-                ui,
-                state.browser_refusal_of(&CommandKind::ImportFixtureDialog),
-                label,
-                "",
-                size,
-            ),
-            _ => super::wcs_page::even_row(ui, &[label], size).is_some(),
-        };
-        if !clicked {
-            continue;
+    grammar::form(ui, |ui| {
+        for (name, entity) in &fixtures {
+            let loc = model::transform_of(&state.world, entity).unwrap_or_default();
+            let fixed = fixture::def_of(&state.world, entity).is_some_and(|d| d.fixed);
+            super::fixture_rows::row(ui, state, name, &loc, fixed);
+            ui.separator();
         }
-        state.pending.push_back(match i {
-            1 => CommandKind::ImportFixtureDialog,
-            // #788: a generic parametric vise, placed in one undoable step.
-            0 => CommandKind::BuiltinViseDialog(setup.clone()),
-            // #789: parallels, blocks, strap clamps, soft jaws.
-            2 => CommandKind::AccessoryDialog(setup.clone()),
-            // #819: a parametric grid plate, fixtures placed on its holes.
-            3 => CommandKind::FixturePlateDialog(setup.clone()),
-            // #744: spun turning or extruded milling profile / DXF fixture.
-            _ => CommandKind::ProfileFixtureDialog(setup.clone()),
-        });
+        grip_status(ui, state, ctx, fixtures.is_empty());
+        add_menu(ui, state, ctx);
+    });
+}
+
+/// The status line of a setup that holds nothing yet.
+pub(crate) const NONE_YET: &str = "No workholding: the collision checks see stock and part only.";
+/// The group's one action button (G6); its menu holds the ways to add.
+pub(crate) const ADD: &str = "Add workholding";
+/// The adds, in the menu's order (walk 4: the built-in vise first).
+pub(crate) const ADDS: [&str; 5] = ["Add built-in vise\u{2026}", "Import fixture\u{2026}", "Add accessory\u{2026}", "Add fixture plate\u{2026}", "Add DXF / profile\u{2026}"];
+
+/// The group's status line (G5): how deep the jaws grip the stock, or that
+/// the checks see stock and part only.
+fn grip_status(ui: &mut Ui, state: &State, ctx: Option<&str>, empty: bool) {
+    if empty {
+        solidcraft_ui_kit::status_line(ui, NONE_YET, solidcraft_ui_kit::StatusTone::Dim);
+        return;
     }
-    // The other way in: a model already imported - select its row in the
-    // browser and mark it. Offered only for exactly one selected model,
-    // so the button never guesses its target.
-    let sel: Vec<String> = state.selected_names()
+    let u = state.units();
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(&state.world, ctx);
+    let stock = model::stock_world_aabb_for(&state.world, ctx);
+    if let (Some(top), Some(b)) = (jaws, stock) {
+        let grip = (top.min(b.max.z) - b.min.z).max(0.0);
+        let words = format!("Grips {} {} of stock", units::len(grip, u, 3), u.suffix());
+        solidcraft_ui_kit::check_status_line(ui, "workholding-grip", &words, solidcraft_ui_kit::CheckStatus::Ok);
+    }
+}
+
+/// "Add workholding" (G6): one primary button at the group foot whose menu
+/// holds the adds, and "Mark <model> as fixture" with exactly one model
+/// selected. The import greys with its reason in the browser build (#1431).
+fn add_menu(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    let setup = ctx.unwrap_or_default().to_owned();
+    let import_off = state.browser_refusal_of(&CommandKind::ImportFixtureDialog).map(str::to_owned);
+    let sel: Vec<String> = state
+        .selected_names()
         .into_iter()
         .filter(|n| model::find_by_name(&state.world, n).is_some_and(|e| model::is_model(&state.world, &e)))
         .collect();
-    if let [name] = sel.as_slice() {
-        let label = format!("Mark {name} as fixture");
-        if super::wcs_page::even_row(ui, &[label.as_str()], size).is_some() {
-            state.pending.push_back(CommandKind::TagFixture { name: name.clone(), setup: ctx.map(str::to_owned) });
-        }
+    let mut items: Vec<solidcraft_ui_kit::Item> = ADDS.iter().enumerate().map(|(i, l)| solidcraft_ui_kit::Item::action(&i.to_string(), l, "")).collect();
+    if let Some(item) = items.get_mut(1) {
+        *item = item.clone().on_if(import_off.is_none()).off_because(import_off.clone());
     }
+    if let [name] = sel.as_slice() {
+        items.push(solidcraft_ui_kit::Item::sep());
+        items.push(solidcraft_ui_kit::Item::action("mark", &format!("Mark {name} as fixture"), ""));
+    }
+    let resp = super::layout::kit_primary(ui, true, &format!("{ADD}\u{2026}"));
+    resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(ADD));
+    let Some(picked) = solidcraft_ui_kit::Menu::button_items(&resp, &items) else { return };
+    let cmd = match picked.id.as_str() {
+        // #788: a generic parametric vise, placed in one undoable step.
+        "0" => CommandKind::BuiltinViseDialog(setup),
+        "1" => CommandKind::ImportFixtureDialog,
+        // #789: parallels, blocks, strap clamps, soft jaws.
+        "2" => CommandKind::AccessoryDialog(setup),
+        // #819: a parametric grid plate, fixtures placed on its holes.
+        "3" => CommandKind::FixturePlateDialog(setup),
+        // #744: spun turning or extruded milling profile / DXF fixture.
+        "4" => CommandKind::ProfileFixtureDialog(setup),
+        "mark" => match sel.into_iter().next() {
+            Some(name) => CommandKind::TagFixture { name, setup: ctx.map(str::to_owned) },
+            None => return,
+        },
+        _ => return,
+    };
+    state.pending.push_back(cmd);
+}
+
+/// The machine table as facts of the Machine group (card grammar, section
+/// 3): its span and its top, read from the machine file.
+pub(super) fn table_rows(ui: &mut Ui, state: &State, ctx: Option<&str>) {
+    let Some(t) = fixture::table_box(&state.world, ctx) else { return };
+    let u = state.units();
+    let minus = |s: String| s.replace('-', "\u{2212}");
+    grammar::form(ui, |ui| {
+        let span = format!("{} \u{d7} {} {}", units::len(t.max.x - t.min.x, u, 0), units::len(t.max.y - t.min.y, u, 0), u.suffix());
+        grammar::value(ui, "Table", &span);
+        grammar::value(ui, "Table top", &format!("Z {} {}", minus(units::len(t.max.z, u, 3)), u.suffix()));
+        grammar::result(ui, "from the machine file");
+    });
 }

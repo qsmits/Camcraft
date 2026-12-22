@@ -169,17 +169,24 @@ fn a_self_centering_row_closes_its_jaws_on_the_stock() {
         state,
     );
     h.run();
-    assert!(h.query_by_label_contains("Built-in vise 80 mm self-centering").is_some(), "the row names it");
-    *h.state_mut().vise_opening_draft(NAME, 40.0) = 100.0;
-    h.get_by_label("Set opening").click();
-    h.run();
-    h.run();
-    assert_eq!(opening(h.state(), NAME), Some(100.0), "Set lands through SetVise");
-    h.get_by_label("Open to stock").click();
+    assert!(h.query_by_label_contains("Built-in vise").is_some(), "the row names it");
+    // Card grammar (R3, G7): the opening is typed; its menu goes back to automatic.
+    crate::egui_app::grammar_test_util::type_into(&mut h, super::vise_card::JAW_OPENING, "100");
+    assert_eq!(opening(h.state(), NAME), Some(100.0), "the typed opening lands through SetVise");
+    let params = opening_params(h.state(), NAME);
+    h.state_mut().pending.push_back(CommandKind::SetVise { name: NAME.into(), params, from_stock: true });
     h.run();
     h.run();
     assert_eq!(opening(h.state(), NAME), Some(40.0), "closed on the stock again");
     let st = h.state_mut();
     assert!(st.history.undo(&st.world));
     assert_eq!(opening(st, NAME), Some(100.0), "each edit is one undo");
+}
+
+/// The live params of vise `name` (the field menu's Back to automatic sends them with `from_stock`).
+fn opening_params(state: &State, name: &str) -> camcraft_app::vise::ViseParams {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .and_then(|e| camcraft_app::fixture::def_of(&state.world, &e))
+        .and_then(|d| d.vise)
+        .expect("a built-in vise")
 }

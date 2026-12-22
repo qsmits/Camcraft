@@ -12,7 +12,6 @@ use egui_kittest::kittest::NodeT;
 use super::*;
 use crate::state::SetupPage;
 
-const FIXED: &str = "Fixed (does not turn with the part)";
 const PLACE_FIELDS: [&str; 6] =
     ["Place X", "Place Y", "Place Z", "Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"];
 const TURN_BUTTONS: [&str; 6] = ["Turn X+", "Turn X-", "Turn Y+", "Turn Y-", "Turn Z+", "Turn Z-"];
@@ -71,31 +70,19 @@ fn fixture_rows_fit_the_default_pane_and_label_the_place_fields() {
     assert!(h.query_by_label("Add workholding").is_some(), "the page is open");
     // The place fields are one click away on every row, not hidden
     // behind clicking the name.
-    h.get_by_label("Place…").click();
-    h.run_steps(2);
+    // Card grammar (G6): Place… is in the item's "···" menu; Fixed is in its Advanced fold.
+    crate::egui_app::grammar_test_util::item_menu(&mut h, "cube", "Place…");
+    crate::egui_app::grammar_test_util::open_folds(&mut h);
     assert_eq!(h.state().state.fixture_ui.name, "cube", "Place… opens the draft");
-    for label in ["cube", "yaw", "Place…", "Locate part…", "Unmark", "Delete", FIXED, "Apply"] {
+    for label in ["cube", "Position", "cube actions", "Apply"] {
         assert_inside(&h, pane, label);
     }
     for label in PLACE_FIELDS {
         assert!(h.query_by_label(label).is_some(), "the place row names {label:?}");
         assert_inside(&h, pane, label);
     }
-    // The Fixed caption is whole: as wide as its unwrapped text, or
-    // wrapped onto a second line - never cut short with an ellipsis.
-    let r = h
-        .query_all_by_label(FIXED)
-        .map(|n| n.rect())
-        .find(|r| r.min.x >= pane.min.x - 1.0)
-        .expect("the Fixed caption");
-    let (full, row_h) = h.ctx.fonts_mut(|f| {
-        let g = f.layout_no_wrap(FIXED.into(), egui::FontId::proportional(13.0), egui::Color32::WHITE);
-        (g.size().x, g.size().y)
-    });
-    assert!(
-        r.width() >= full * 0.9 || r.height() > row_h * 1.5,
-        "the Fixed caption is truncated: {r:?} vs text width {full}"
-    );
+    // Card grammar: the Fixed box is in the item's Advanced fold; fixture_tests
+    // drives it there.
     // Opening the draft is view state: nothing reached the queue.
     assert!(h.state().state.pending.is_empty(), "{:?}", h.state().state.pending);
 }
@@ -106,9 +93,8 @@ fn fixture_rows_fit_the_default_pane_and_label_the_place_fields() {
 fn the_locate_tools_sit_on_the_fixtures_page_and_the_model_page() {
     let mut h = fixtures_page();
     let rect = pane(&h);
-    assert_inside(&h, rect, "Locate part…");
-    h.get_by_label("Locate part…").click();
-    h.run_steps(2);
+    assert_inside(&h, rect, "cube actions");
+    crate::egui_app::grammar_test_util::item_menu(&mut h, "cube", "Locate part…");
     assert!(h.state().state.locate_pick.as_ref().is_some_and(|d| d.fixture == "cube"), "the row arms the mates");
     for label in ["Apply locate", "Remove last"] {
         assert_inside(&h, rect, label);
@@ -137,7 +123,7 @@ fn the_locate_tools_sit_on_the_fixtures_page_and_the_model_page() {
 #[test]
 fn a_built_in_vise_row_fits_the_default_pane() {
     let mut h = fixtures_page();
-    assert_inside(&h, pane(&h), "Add built-in vise…");
+    assert_inside(&h, pane(&h), "Add workholding");
     {
         let st = &mut h.state_mut().state;
         let six = camcraft_app::vise::size("6 in").map(camcraft_app::vise::ViseSize::half_open).expect("6 in");
@@ -152,7 +138,8 @@ fn a_built_in_vise_row_fits_the_default_pane() {
     }
     h.run_steps(3);
     let rect = pane(&h);
-    for label in ["Vise 6 in", "Built-in vise 6 in", "Jaw opening", "Set opening", "Open to stock"] {
+    // Card grammar: the vise's item line and its rows; no Set / Open-to-stock buttons.
+    for label in ["Vise 6 in", "Built-in vise", "Jaw opening", "Part turned", "Above the jaws", "Position"] {
         assert_inside(&h, rect, label);
     }
     assert!(h.state().state.pending.is_empty(), "{:?}", h.state().state.pending);
@@ -163,7 +150,7 @@ fn a_built_in_vise_row_fits_the_default_pane() {
 #[test]
 fn a_fixture_plate_row_fits_the_default_pane() {
     let mut h = fixtures_page();
-    assert_inside(&h, pane(&h), "Add fixture plate…");
+    assert_inside(&h, pane(&h), "Add workholding");
     {
         let st = &mut h.state_mut().state;
         let p = camcraft_app::plate::preset("12 x 12 in").map(camcraft_app::plate::PlatePreset::params).expect("preset");
@@ -189,7 +176,7 @@ fn a_fixture_plate_row_fits_the_default_pane() {
 #[test]
 fn a_built_in_accessory_row_fits_the_default_pane() {
     let mut h = fixtures_page();
-    assert_inside(&h, pane(&h), "Add accessory…");
+    assert_inside(&h, pane(&h), "Add workholding");
     {
         let st = &mut h.state_mut().state;
         let clamp = camcraft_app::accessory::Accessory::default_of("strap_clamp").expect("clamp");
@@ -203,7 +190,8 @@ fn a_built_in_accessory_row_fits_the_default_pane() {
     }
     h.run_steps(3);
     let rect = pane(&h);
-    for label in ["Strap clamp", "Built-in strap clamp", "Stud above the strap", "Clamp height", "Apply sizes"] {
+    // Card grammar (G7): the sizes land when a field is left; no Apply sizes.
+    for label in ["Strap clamp", "Stud above the strap", "Clamp height", "Position"] {
         assert_inside(&h, rect, label);
     }
     assert!(h.state().state.pending.is_empty(), "{:?}", h.state().state.pending);
@@ -215,8 +203,7 @@ fn a_built_in_accessory_row_fits_the_default_pane() {
 #[test]
 fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     let mut h = fixtures_page();
-    h.get_by_label("Place…").click();
-    h.run_steps(2);
+    crate::egui_app::grammar_test_util::item_menu(&mut h, "cube", "Place…");
     h.run_steps(6);
     let rect = pane(&h);
     // The pane shows its scroll bar once the pointer is over it, which

@@ -11,6 +11,10 @@ use egui::{Align2, FontId, Sense, Ui, Vec2};
 
 use super::super::theme::Tokens;
 
+/// The group title's size and the summary's (card grammar G1).
+const TITLE_PT: f32 = 13.0;
+const SUMMARY_PT: f32 = 11.5;
+
 /// The checklist mark before the title of a Setup home group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::egui_app) enum Check {
@@ -81,13 +85,16 @@ pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Col
     super::super::icons::ensure_kit_icons();
     let chevron = egui::pos2(rect.left() + 8.0, rect.center().y);
     solidcraft_ui_kit::disclosure(&painter, chevron, open, ink);
-    let font = FontId::proportional(pal.font_caption);
+    // Card grammar G1 (C1): the title in sentence case, 13 pt semibold; the
+    // summary at the right in dim 11.5 pt, also while the group is open.
+    let font = solidcraft_ui_kit::type_face::semibold(TITLE_PT);
+    let small = FontId::proportional(SUMMARY_PT);
     let mut title_x = rect.left() + 18.0;
     if let Some(check) = marks.check {
         paint_check(&painter, egui::pos2(title_x + 5.0, rect.center().y), check, pal, warn_ink);
         title_x += 16.0;
     }
-    let title_rect = painter.text(egui::pos2(title_x, rect.center().y), Align2::LEFT_CENTER, title.to_uppercase(), font.clone(), ink);
+    let title_rect = painter.text(egui::pos2(title_x, rect.center().y), Align2::LEFT_CENTER, title, font.clone(), pal.text);
     let mut left = title_rect.right() + 6.0;
     if let Some(why) = marks.warn {
         let g = painter.text(egui::pos2(left, rect.center().y), Align2::LEFT_CENTER, "\u{26A0}", font.clone(), warn_ink);
@@ -104,9 +111,9 @@ pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Col
         solidcraft_ui_kit::attention_mark(&painter, target, None);
         left = dot.x + 10.0;
     }
-    if !open && !summary.is_empty() {
+    if !summary.is_empty() {
         let room = (rect.right() - 4.0 - left).max(0.0);
-        let mut job = egui::text::LayoutJob::single_section(summary.to_owned(), egui::TextFormat::simple(font, pal.text_dim));
+        let mut job = egui::text::LayoutJob::single_section(summary.to_owned(), egui::TextFormat::simple(small, pal.text_dim));
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
         let pos = egui::pos2(rect.right() - 4.0 - galley.size().x, rect.center().y - galley.size().y * 0.5);

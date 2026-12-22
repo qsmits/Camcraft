@@ -56,7 +56,7 @@ fn the_menu_and_the_page_offer_add_fixture_plate() {
         .with_size(Vec2::new(600.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add fixture plate…").click();
+    crate::egui_app::grammar_test_util::add_workholding(&mut h, "Add fixture plate…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::FixturePlateDialog(s)) if s.is_empty()));
 }

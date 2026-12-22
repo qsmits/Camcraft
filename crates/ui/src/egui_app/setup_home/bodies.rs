@@ -38,6 +38,8 @@ pub(super) fn machine(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         layout::note(ui, DEFAULT_MACHINE);
     }
     setup_settings_page::summary_rows(ui, state, ctx.unwrap_or_default());
+    // Card grammar, section 3: the machine table is a fact of the machine.
+    fixtures_page::table_rows(ui, state, ctx);
 }
 
 /// The facts of the machine file, and the part held in the spindle.

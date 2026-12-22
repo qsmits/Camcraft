@@ -50,6 +50,8 @@ pub(super) fn plate_rows(ui: &mut Ui, state: &mut State, name: &str) {
         }
     } else if def.vise.is_none()
         && def.mod_jaw.is_none()
+        // A built-in accessory is no imported plate (card grammar G8).
+        && def.accessory.is_none()
         && ui
             .small_button("Detect plate grid")
             .on_hover_text("Use this fixture as a grid plate: its holes (on its own Z) must form a regular grid")

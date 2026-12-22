@@ -341,7 +341,9 @@ fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
         .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), state);
     harness.run();
     let reason = "the fixture mesh is not closed";
-    harness.get_by_label("Collision: box only");
+    // Card grammar: the collision state is a value row in the item's Advanced fold.
+    crate::egui_app::grammar_test_util::open_folds(&mut harness);
+    harness.get_by_label("box only");
     assert!(harness.query_by_label_contains(reason).is_none(), "no reason on the page");
     // #6185: no reason is lost: the Issues card has it.
     let rows = super::issues_card::rows::collect(harness.state());

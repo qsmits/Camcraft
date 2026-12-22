@@ -79,6 +79,12 @@ pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -
     super::layout::named_by(ui, lab.id, add)
 }
 
+/// A length field with its unit suffix and three decimals (card grammar,
+/// section 4), and its response, for a row that commits on Enter or focus loss.
+pub(crate) fn num_field(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
+    num_prec(ui, u, v, 3, u.suffix())
+}
+
 pub(crate) fn num(ui: &mut Ui, u: Unit, v: &mut f64) {
     num_rect(ui, u, v);
 }
@@ -311,7 +317,9 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
         return super::layout::name_by_row(ui, r.response);
     }
     let mut pick = *idx;
-    let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, CTRL_W);
+    // Card grammar R2: in a grammar card a dropdown fills the field column.
+    let w = if super::layout::grammar::label_column().is_some() { ui.available_width().max(CTRL_W) } else { CTRL_W };
+    let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, w);
     if pick != *idx && pick < names.len() {
         *idx = pick;
     }
