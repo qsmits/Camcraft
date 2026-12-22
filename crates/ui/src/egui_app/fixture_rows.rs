@@ -132,9 +132,10 @@ fn vise_opening(ui: &mut Ui, state: &mut State, name: &str) {
             set = Some((params.clone(), true));
         }
     });
-    // Owner test 22 Dec: the part turns to fit the vise, not the vise.
+    // Owner test 10: the part's turn is chosen in the Stock group; the vise
+    // row says it in words, with the way there.
     if let Some(setup) = def.setup.clone().or_else(|| camcraft_app::setup::active(&state.world)) {
-        turn_part_button(ui, state, setup);
+        part_turn_line(ui, state, &setup);
     }
     if let Some((params, from_stock)) = set {
         state.pending.push_back(CommandKind::SetVise { name: name.to_owned(), params, from_stock });
@@ -142,17 +143,24 @@ fn vise_opening(ui: &mut Ui, state: &mut State, name: &str) {
     super::fixture_vise_raise::row(ui, state, name, def.setup.clone());
 }
 
-/// The words of the quarter turn of the part in its vise.
-pub(crate) const TURN_PART: &str = "Turn the part 90°";
+/// The way from the vise row to the Stock group, where the part turns.
+pub(crate) const STOCK_GROUP: &str = "Stock group";
 
-/// "Turn the part 90°": the part (and the stock that follows it) turns a
-/// quarter about Z in `setup`, and the vise closes on it again, as it
-/// stands (`vise_refit`). One undo step.
-fn turn_part_button(ui: &mut Ui, state: &mut State, setup: String) {
-    let hover = "Turn the part a quarter turn about Z in the vise; the vise stays and closes on it again";
-    if super::layout::small_button(ui, TURN_PART).on_hover_text(hover).clicked() {
-        let pivot = camcraft_app::setup_turn::TurnPivot::PartCentre;
-        state.pending.push_back(CommandKind::TurnPart { setup, angles: [0.0, 0.0, 90.0], pivot });
+/// "Part turned 90° · Stock group": the part's turn about Z as text, and a
+/// link to the Stock group of the Setup page where it is chosen.
+fn part_turn_line(ui: &mut Ui, state: &mut State, setup: &str) {
+    let words = match camcraft_app::commands::vise_turn_place::part_turn(&state.world, setup) {
+        Some(deg) => format!("Part turned {deg}°"),
+        None => camcraft_app::setup_align::describe(camcraft_app::setup_align::stored(&state.world, setup)),
+    };
+    let mut open = false;
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.label(words);
+        open = ui.link(STOCK_GROUP).on_hover_text("The part turns in the Stock group of the Setup page").clicked();
+    });
+    if open {
+        super::browser_pane::open_stock(state, setup);
     }
 }
 

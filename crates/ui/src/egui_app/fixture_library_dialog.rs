@@ -107,6 +107,7 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
     if let FixtureLibDialog::Vise(d) = dialog {
         let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
         d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
+        d.advice = d.fit_stock.then(|| camcraft_app::commands::vise_turn_place::advice(&state.world, &d.params, setup, d.yaw_deg)).flatten();
     }
     let mut act: Option<Act> = None;
     let title = match &*dialog {
@@ -142,7 +143,11 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
                 }
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
-            FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
+            FixtureLibDialog::Vise(d) => {
+                if let Some(cmd) = super::fixture_vise_dialog::body(ui, u, d) {
+                    act = Some(Act::Insert(Box::new(cmd)));
+                }
+            }
             FixtureLibDialog::Accessory(d) => {
                 refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
             }
