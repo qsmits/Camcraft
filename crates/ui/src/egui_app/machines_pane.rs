@@ -72,6 +72,8 @@ pub struct MachinesPane {
     /// D30: the open question of an operation that the machine of the active
     /// setup cannot run.
     pub elsewhere: Option<crate::op_elsewhere::OpElsewhere>,
+    /// "New setup…" asks its one question (flow v2 4.1).
+    pub ask_new_setup: bool,
 }
 
 impl MachinesPane {

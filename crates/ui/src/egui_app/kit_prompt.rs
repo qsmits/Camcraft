@@ -38,7 +38,8 @@ pub(crate) enum Prompt {
     DxfUnits,
     Overwrite,
     MachineMode,
-    /// D30: where an operation goes that the active machine cannot run.
+    /// D30: where an operation goes that the active machine cannot run; and
+    /// the question of "New setup…". Only one of the two is open.
     OpElsewhere,
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
@@ -75,7 +76,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
-        Prompt::OpElsewhere => state.machines_pane.elsewhere.is_some(),
+        Prompt::OpElsewhere => state.machines_pane.elsewhere.is_some() || state.machines_pane.ask_new_setup,
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
         Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),

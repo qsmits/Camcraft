@@ -127,7 +127,7 @@ fn a_missing_machine_marks_its_setup_with_a_warning() {
     let st = row.state.as_ref().expect("the warning");
     assert_eq!((st.word, st.tone), ("no machine", Tone::Warn));
     assert_eq!(status_of(st.tone), Some(Status::Warning), "the row wears the warning mark");
-    assert!(row.subtitle.starts_with("no machine \u{b7} "), "{}", row.subtitle);
+    assert_eq!(row.subtitle, "no machine", "the machine alone (D26)");
     assert_eq!(h.get_by_label("Browser: Setup").value().as_deref(), Some("no machine"));
     // #6300: the hover is short; the reason is a row of the Issues card.
     assert_eq!(st.hover, "No machine - see Issues");

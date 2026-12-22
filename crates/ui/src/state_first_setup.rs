@@ -65,8 +65,10 @@ impl State {
     /// (`CreateSetup`'s materialization, no default machine), in the same undo
     /// step.
     pub(super) fn add_setup(&mut self, new: &NewSetup) {
-        if let NewSetup::On(machine, first) = new {
-            return self.add_next_setup(machine, first.as_ref());
+        match new {
+            NewSetup::Copy => {}
+            NewSetup::SameMachine => return self.add_next_setup(None, None),
+            NewSetup::On(machine, first) => return self.add_next_setup(Some(machine.as_ref()), first.as_ref()),
         }
         self.history.begin_group("New setup");
         if setup::names(&self.world).is_empty() {
@@ -78,7 +80,7 @@ impl State {
                 }
             }
         }
-        let from = setup::active(&self.world).filter(|_| matches!(new, NewSetup::Copy));
+        let from = setup::active(&self.world);
         self.create_setup(None, from.as_deref());
         self.history.commit_group();
         self.doc_version += 1;
