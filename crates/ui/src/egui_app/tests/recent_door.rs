@@ -225,3 +225,28 @@ fn the_lists_survive_a_restart_and_a_corrupt_file_starts_empty() {
     assert_eq!(third.recent, RecentFiles::default(), "a corrupt file starts empty");
     assert!(third.status.contains("starting empty"), "and says so: {}", third.status);
 }
+
+/// Flow slice 30b: a project opens where it was saved: the same row and
+/// page, the same view. A place that no longer fits is not used.
+#[test]
+fn a_project_opens_at_the_row_and_the_view_of_its_save() {
+    let d = temp_dir("place");
+    let project = d.join("placed.camproj");
+    let mut first = State::new();
+    world::seed(&mut first);
+    first.prefs_store = Some(d.join("prefs.json"));
+    crate::actions::target(&mut first, UiTarget::Operation("Contour1".into()));
+    first.cam.yaw = 1.25;
+    first.cam.dist = 140.0;
+    first.save_project_path(project.clone());
+    let mut second = State::new();
+    second.prefs_store = Some(d.join("prefs.json"));
+    assert!(second.open_project_path(project.clone()), "{}", second.status);
+    assert_eq!(second.ui_target, UiTarget::Operation("Contour1".into()), "the row of the save");
+    assert_eq!((second.cam.yaw, second.cam.dist), (1.25, 140.0), "the view of the save");
+    assert!(!second.history.is_dirty(), "a place is no change of the document");
+    // Without the preferences folder nothing is kept or read.
+    let mut third = State::new();
+    assert!(third.open_project_path(project), "{}", third.status);
+    assert_ne!(third.ui_target, UiTarget::Operation("Contour1".into()));
+}
