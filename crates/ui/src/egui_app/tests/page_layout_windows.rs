@@ -199,10 +199,14 @@ fn layout_window_dxf_units() {
 }
 
 fn assert_fixture_modal(cmd: CommandKind, who: &str, anchors: &[&str]) {
+    assert_opened(|s| s.pending.push_back(cmd), who, anchors);
+}
+
+fn assert_opened(open: impl FnOnce(&mut crate::state::State), who: &str, anchors: &[&str]) {
     let mut h = shell_harness();
     let dir = std::env::temp_dir().join(format!("camcraft-layout-fixlib-{}", std::process::id()));
     h.state_mut().state.fixture_lib_dir = Some(dir.clone());
-    h.state_mut().state.pending.push_back(cmd);
+    open(&mut h.state_mut().state);
     h.run_steps(3);
     // #5958: the kit window; the fit rule at 1280 x 720 (#6191), no pixel pins.
     super::fit_rule::reachable_at_min_window(&mut h, who, super::fit_rule::Room::Screen, anchors);
@@ -217,8 +221,14 @@ fn layout_window_fixture_library() {
         "Fixture library save modal",
         &["Save fixture to library", "Placed by", "Bottom centre", "Note", "Cancel"],
     );
+    // Slice 42b: the Workholding window; the old dialog is "Place by position…".
     assert_fixture_modal(
         CommandKind::FixtureLibraryInsertDialog(String::new()),
+        "Workholding window",
+        &["Search workholding", "Vise 3 in", "Add to the setup", "New...", "More"],
+    );
+    assert_opened(
+        |s| s.open_fixture_library_insert(String::new()),
         "Fixture library insert modal",
         &["Insert from library", "Datum at (into the setup)", "Turn about Z (yaw)", "Delete from library…"],
     );

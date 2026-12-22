@@ -1,0 +1,286 @@
+//! Workholding library slice 42b: the catalogue of the Workholding window
+//! (the shipped entries, then the user's library file) and its rows,
+//! searched, filtered by source, sorted and grouped by kind, with each
+//! cell's words ready to draw. Built when an input changes, never on a
+//! still frame (the frame-cost rule). A row carries its index into the
+//! catalogue, so an action always reads the entry that the row shows.
+//! Provenance: our own view over `camcraft_app::fixture_library` (flow v2
+//! 2.1, workholding DESIGN 3); no HSMWorks material involved.
+
+use std::sync::Arc;
+
+use camcraft_app::fixture_library::{ItemKind, Library, LibraryItem};
+use camcraft_app::units::{Unit, len};
+use camcraft_app::vise::ViseStyle;
+use solidcraft_ui_kit::natural_cmp;
+
+use crate::egui_app::library_view::{Browse, list::ListRow, matches, sort};
+
+/// The source segments, in the order of `Browse::source`.
+pub(crate) const SOURCES: [&str; 4] = ["All", "Shipped", "My fixtures", "In project"];
+pub(crate) const SHIPPED: usize = 1;
+pub(crate) const MINE: usize = 2;
+pub(crate) const IN_PROJECT: usize = 3;
+
+/// The group rows, in their order (set-ups first: a whole stack is the
+/// shortest way to a held part).
+pub(crate) const GROUPS: [&str; 5] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes"];
+pub(crate) const VISES: usize = 1;
+pub(crate) const PLATES: usize = 2;
+pub(crate) const ACCESSORIES: usize = 3;
+pub(crate) const OWN: usize = 4;
+
+/// The columns: the place of a cell's text in [`Row::cells`].
+pub(crate) const NAME: usize = 0;
+pub(crate) const JAW: usize = 1;
+pub(crate) const OPENS: usize = 2;
+pub(crate) const FIT: usize = 3;
+pub(crate) const STATE: usize = 4;
+/// The star column (slice 42c); a sort puts the starred first.
+pub(crate) const STAR: usize = 5;
+
+/// What an entry builds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    /// A parameter entry (a vise, a plate, an accessory).
+    Item(ItemKind),
+    /// A saved mesh: its facet count and the size of its box (mm).
+    Mesh { facets: usize, size: [f64; 3] },
+}
+
+/// One entry of the catalogue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub name: String,
+    pub note: Option<String>,
+    /// A shipped entry is read-only and is not in the file.
+    pub shipped: bool,
+    pub what: What,
+}
+
+impl Entry {
+    fn item(e: LibraryItem, shipped: bool) -> Self {
+        Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind) }
+    }
+
+    /// Its id in the favourites: the source and the name.
+    #[must_use]
+    pub fn id(&self) -> String {
+        format!("{}:{}", if self.shipped { "shipped" } else { "mine" }, self.name)
+    }
+
+    /// Its group's place in [`GROUPS`].
+    #[must_use]
+    pub fn slot(&self) -> usize {
+        match &self.what {
+            What::Item(ItemKind::Vise(_)) => VISES,
+            What::Item(ItemKind::Plate(_)) => PLATES,
+            What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
+            What::Mesh { .. } => OWN,
+        }
+    }
+
+    /// The kind in a word, for the about line.
+    #[must_use]
+    pub fn kind_word(&self) -> &'static str {
+        match &self.what {
+            What::Item(ItemKind::Vise(p)) if matches!(p.style, ViseStyle::SelfCentering(_)) => "Self-centering vise",
+            What::Item(ItemKind::Vise(_)) => "Vise",
+            What::Item(ItemKind::Plate(_)) => "Fixture plate",
+            What::Item(ItemKind::Accessory(a)) => a.label(),
+            What::Mesh { .. } => "Own shape",
+        }
+    }
+
+    /// The key that ties a fixture of the document to this entry: the vise
+    /// or plate size, the accessory kind, the mesh's name.
+    #[must_use]
+    pub fn key(&self) -> String {
+        match &self.what {
+            What::Item(ItemKind::Vise(p)) => format!("vise:{}", p.size),
+            What::Item(ItemKind::Plate(p)) => format!("plate:{}", p.size),
+            What::Item(ItemKind::Accessory(a)) => format!("accessory:{}", a.kind()),
+            What::Mesh { .. } => format!("mesh:{}", self.name),
+        }
+    }
+}
+
+/// The key of fixture `name` (entity `e`) of the document, as
+/// [`Entry::key`] names the entry it came from.
+#[must_use]
+pub fn fixture_key(world: &flecs_ecs::prelude::World, name: &str, e: &flecs_ecs::prelude::Entity) -> String {
+    let d = camcraft_app::fixture::def_of(world, e);
+    match d.as_ref().map(|d| (&d.vise, &d.plate.plate, &d.accessory)) {
+        Some((Some(v), _, _)) => format!("vise:{}", v.size),
+        Some((_, Some(p), _)) => p.params.as_ref().map_or_else(|| format!("mesh:{name}"), |p| format!("plate:{}", p.size)),
+        Some((_, _, Some(a))) => format!("accessory:{}", a.kind()),
+        _ => format!("mesh:{name}"),
+    }
+}
+
+/// The catalogue: the shipped entries, then the file's parameter entries,
+/// then its meshes.
+#[must_use]
+pub fn catalogue(lib: Library) -> Vec<Entry> {
+    let shipped = camcraft_app::fixture_library::shipped().into_iter().map(|e| Entry::item(e, true));
+    let items = lib.items.into_iter().map(|e| Entry::item(e, false));
+    let meshes = lib.fixtures.into_iter().map(|e| {
+        let (lo, hi) = e.facets.iter().flat_map(|t| [t.a, t.b, t.c]).fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), p| {
+            ([lo[0].min(p.x), lo[1].min(p.y), lo[2].min(p.z)], [hi[0].max(p.x), hi[1].max(p.y), hi[2].max(p.z)])
+        });
+        let size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(0.0));
+        Entry { name: e.name, note: e.note, shipped: false, what: What::Mesh { facets: e.facets.len(), size } }
+    });
+    shipped.chain(items).chain(meshes).collect()
+}
+
+/// One entry of the list.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub index: usize,
+    pub key: String,
+    pub cells: [String; 6],
+    pub id: String,
+    pub favorite: bool,
+    pub from: String,
+}
+
+impl ListRow for Row {
+    fn index(&self) -> usize {
+        self.index
+    }
+    fn key(&self) -> &str {
+        &self.key
+    }
+    fn cell(&self, column: usize) -> &str {
+        self.cells.get(column).map_or("", String::as_str)
+    }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn favorite(&self) -> bool {
+        self.favorite
+    }
+    fn refused(&self) -> bool {
+        false
+    }
+    fn hover(&self) -> &str {
+        &self.from
+    }
+}
+
+/// One kind's rows.
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub slot: usize,
+    pub rows: Vec<Row>,
+}
+
+/// What the list draws.
+#[derive(Clone, Debug, Default)]
+pub struct View {
+    pub groups: Vec<Group>,
+    /// The line under the list.
+    pub count: String,
+}
+
+impl View {
+    /// The row of catalogue entry `index`, with its group, if it shows.
+    pub fn row(&self, index: usize) -> Option<(usize, &Row)> {
+        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.index == index).map(|r| (g.slot, r)))
+    }
+}
+
+/// Everything the view is built from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inputs {
+    /// The keys of the fixtures in the document (`Entry::key`).
+    pub used: Vec<String>,
+    pub unit: Unit,
+}
+
+/// The view for `list` under `browse`.
+#[must_use]
+pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
+    let query = browse.query.to_lowercase();
+    let mut rows: Vec<(usize, Row)> = Vec::new();
+    for (index, e) in list.iter().enumerate() {
+        let in_use = inputs.used.contains(&e.key());
+        let shown = match browse.source {
+            SHIPPED => e.shipped,
+            MINE => !e.shipped,
+            IN_PROJECT => in_use,
+            _ => true,
+        };
+        if !shown {
+            continue;
+        }
+        let row = row(index, e, in_use, inputs.unit);
+        let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
+        if matches(&text.to_lowercase(), &query) {
+            rows.push((e.slot(), row));
+        }
+    }
+    rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
+    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    let shown = rows.len();
+    let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
+    for (slot, row) in rows {
+        if let Some(g) = groups.get_mut(slot) {
+            g.rows.push(row);
+        }
+    }
+    groups.retain(|g| !g.rows.is_empty());
+    let count = if browse.filters() { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
+    View { groups, count }
+}
+
+fn row(index: usize, e: &Entry, in_use: bool, unit: Unit) -> Row {
+    let (jaw, opens) = match &e.what {
+        What::Item(ItemKind::Vise(p)) => (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)),
+        _ => (String::new(), String::new()),
+    };
+    let state = if in_use { "in project" } else { "" };
+    Row {
+        index,
+        key: e.name.clone(),
+        cells: [e.name.clone(), jaw, opens, String::new(), state.to_owned(), String::new()],
+        id: e.id(),
+        favorite: false,
+        from: if e.shipped { "Shipped with CamCraft".to_owned() } else { "My fixtures".to_owned() },
+    }
+}
+
+/// What a view was built from: the catalogue, the inputs, the search, the
+/// source and the order.
+type Key = (Arc<Vec<Entry>>, Inputs, String, usize, sort::Order);
+
+/// The view as last built, replaced when an input changes.
+#[derive(Debug, Default)]
+pub struct Cache {
+    key: Option<Key>,
+    view: Arc<View>,
+    /// How many times the view was built (the frame-cost test reads it).
+    pub builds: u64,
+}
+
+impl Cache {
+    /// The view that the last frame drew.
+    #[cfg(test)]
+    pub(crate) fn view_now(&self) -> Arc<View> {
+        Arc::clone(&self.view)
+    }
+
+    /// The view for these inputs: the cached one when nothing changed.
+    pub fn view(&mut self, list: &Arc<Vec<Entry>>, inputs: Inputs, browse: &Browse) -> Arc<View> {
+        let same = self.key.as_ref().is_some_and(|(l, i, q, s, o)| {
+            Arc::ptr_eq(l, list) && *i == inputs && *q == browse.query && *s == browse.source && *o == browse.order
+        });
+        if !same {
+            self.view = Arc::new(build(list, &inputs, browse));
+            self.builds = self.builds.saturating_add(1);
+            self.key = Some((Arc::clone(list), inputs, browse.query.clone(), browse.source, browse.order));
+        }
+        Arc::clone(&self.view)
+    }
+}

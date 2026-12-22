@@ -1,0 +1,92 @@
+//! Workholding library slice 42b: the primary action of the Workholding
+//! window, "Add to <setup>". It queues the command that the dialog of the
+//! entry's kind queues with its first figures (a vise fitted to the stock
+//! when the setup has one, a plate on the table, an accessory placed as its
+//! dialog places it, a saved mesh at its datum), so the window adds nothing
+//! that the dialogs would not. One undo step each.
+//! Provenance: our own glue over this repo's fixture commands; no HSMWorks
+//! material involved.
+
+use camcraft_app::fixture_library::ItemKind;
+use camcraft_app::{fixture, vise_fit};
+
+use super::rows::{Entry, What};
+use crate::state::{CommandKind, FixtureLibDialog, State};
+
+/// The primary's words with no entry picked.
+pub(crate) const PICK_FIRST: &str = "Select an item first";
+
+/// What the primary says, and why it cannot run, if it cannot.
+#[derive(Debug, Default)]
+pub(crate) struct Gate {
+    pub label: String,
+    pub why: Option<String>,
+}
+
+impl Gate {
+    /// The hover words of the primary.
+    pub(crate) fn hint(&self) -> String {
+        self.why.clone().unwrap_or_else(|| "Add it to the setup and close (Undo takes it back)".to_owned())
+    }
+}
+
+/// The words "Add to Setup1" ("Add to the setup" for the implicit one).
+#[must_use]
+pub(crate) fn label(setup: &str) -> String {
+    if setup.is_empty() { "Add to the setup".to_owned() } else { format!("Add to {setup}") }
+}
+
+/// The selected entry.
+pub(crate) fn selected(state: &State) -> Option<&Entry> {
+    let p = &state.workholding;
+    p.selected.and_then(|i| p.list.as_ref()?.get(i))
+}
+
+/// The primary now.
+pub(crate) fn gate(state: &State, setup: &str) -> Gate {
+    let why = selected(state).is_none().then(|| PICK_FIRST.to_owned());
+    Gate { label: label(setup), why }
+}
+
+/// The command that adds `e` to `setup`, as its dialog would with its
+/// first figures. `None` when the kind's dialog refuses (it says why).
+pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<CommandKind> {
+    let declared = (!setup.is_empty()).then(|| setup.to_owned());
+    match &e.what {
+        What::Mesh { .. } => Some(CommandKind::InsertFixtureFromLibrary { entry: e.name.clone(), setup: declared, pos: [0.0; 3], rpy_deg: [0.0; 3] }),
+        What::Item(ItemKind::Vise(params)) => {
+            let fit_stock = vise_fit::has_stock(&state.world, declared.as_deref());
+            Some(CommandKind::InsertBuiltinVise { setup: declared, params: params.clone(), fit_stock, pos: [0.0; 3], yaw_deg: 0.0 })
+        }
+        What::Item(ItemKind::Plate(params)) => {
+            let on_table = fixture::table_box(&state.world, declared.as_deref()).is_some();
+            Some(CommandKind::InsertFixturePlate { setup: declared, params: params.clone(), on_table, pos: [0.0; 3], yaw_deg: 0.0 })
+        }
+        What::Item(ItemKind::Accessory(params)) => {
+            // The accessory dialog's own first draft: where it places the
+            // kind (parallels in the setup's vise, a chuck on round stock).
+            let open = state.fixture_lib.take();
+            state.open_accessory_dialog_on(params.kind(), setup.to_owned());
+            let draft = state.fixture_lib.take();
+            state.fixture_lib = open;
+            let FixtureLibDialog::Accessory(mut d) = draft? else { return None };
+            d.params = params.clone();
+            match super::super::fixture_accessory_dialog::place_command(&d) {
+                Ok(c) => Some(c),
+                Err(why) => {
+                    state.refuse(crate::state::ErrorScope::Setup, why);
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// The primary: queue the command for the selected entry. Returns whether
+/// it was queued (the window then closes).
+pub(crate) fn add(state: &mut State, setup: &str) -> bool {
+    let Some(e) = selected(state).cloned() else { return false };
+    let Some(cmd) = command(state, setup, &e) else { return false };
+    state.pending.push_back(cmd);
+    true
+}
