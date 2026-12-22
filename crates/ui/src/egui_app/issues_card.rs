@@ -138,15 +138,23 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
     if scrolled {
         state.issues_view.scroll = false;
     }
-    match asked {
+    if let Some(fix) = asked {
+        run_fix(ui.ctx(), state, fix);
+    }
+}
+
+/// Run a row's fix from any place that draws the row (the card, the Post
+/// window's readiness list, flow slice 27): the view-state fixes here, the
+/// rest through [`apply`].
+pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
+    match fix {
         // #6238: the tab is view state in egui's memory, so the card opens it.
-        Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
+        Fix::ShowChecks => CardTab::Checks.set_open(ctx),
         // #6442: the field request is view state too, so the card runs it.
-        Some(Fix::Field(name, key)) => refusal_field::open(state, ui.ctx(), &name, key),
+        Fix::Field(name, key) => refusal_field::open(state, ctx, &name, key),
         // The same button on a blocked row lands on the same field.
-        Some(Fix::ChooseTool(name)) => refusal_field::open(state, ui.ctx(), &name, causes::TOOL_FIELD),
-        Some(fix) => apply(state, fix),
-        None => {}
+        Fix::ChooseTool(name) => refusal_field::open(state, ctx, &name, causes::TOOL_FIELD),
+        fix => apply(state, fix),
     }
 }
 
@@ -158,7 +166,7 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
 /// The opened row lists the findings of the operation, one line for each
 /// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
+pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {

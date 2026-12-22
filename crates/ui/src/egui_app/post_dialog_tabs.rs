@@ -15,6 +15,7 @@ use crate::operation_state::OperationState;
 use crate::state::State;
 
 pub(crate) mod post_verdict;
+pub(crate) mod readiness;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).
@@ -104,7 +105,8 @@ fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
 
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
-        prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
+        let number_hint = format!("O0001 when blank (1 to 9999). {}", lands_line(None));
+        prop_row_hint(ui, "Program number", &number_hint, |ui| {
             fields::named(
                 text_field(
                     ui,
@@ -115,8 +117,10 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 "Program number",
             );
         });
+        // Flow walk of 23 Dec: what lands on the control is behind the info icon.
         if let Some(name) = klartext_name_text(dlg) {
-            prop_row_hint(ui, "Program name on control", NAME_HINT, |ui| {
+            let hint = format!("{NAME_HINT}\n\n{}", lands_line(Some(&name)));
+            prop_row_hint(ui, "Program name on control", &hint, |ui| {
                 fields::named(ui.label(RichText::new(name).monospace()), "Program name on control");
             });
         }
@@ -136,7 +140,6 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 );
             },
         );
-        ui.label(RichText::new(lands_line(klartext_name_text(dlg).as_deref())).weak());
         prop_row(ui, "Output", |ui| {
             let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
             kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);

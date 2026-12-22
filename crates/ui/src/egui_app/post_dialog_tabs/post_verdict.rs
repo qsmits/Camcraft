@@ -187,7 +187,7 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
         (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
-            (Level::Failed, format!("The post refuses this program: {}.", why.trim_end_matches('.')))
+            (Level::Failed, format!("The post refuses this program: {}.", shop_reason(why).trim_end_matches('.')))
         }
         (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
             (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))
@@ -208,6 +208,26 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         None => Fix::ChoosePost(setup),
     };
     Some(IssueRow { level, cause, fix, op: None, say })
+}
+
+/// The reason that a post script wrote, without the engine's own words: the
+/// prefix "post engine: post script: Error: ", the script's place and its call
+/// stack say nothing to the user of the window (the report keeps them).
+fn shop_reason(why: &str) -> &str {
+    let Some((_, said)) = why.split_once("post script: ") else { return why };
+    let said = said.strip_prefix("Error: ").unwrap_or(said).lines().next().unwrap_or(said).trim_end();
+    match said.rsplit_once(" (") {
+        Some((words, place)) if place.contains(".cps:") => words,
+        _ => said,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_script_refusal_reads_without_its_call_stack() {
+    let why = "post engine: post script: Error: Klartext: one setup (and one preset) - choose One file per setup (user.cps:31:9)\n    at refuse (user.cps:31:9)";
+    assert_eq!(shop_reason(why), "Klartext: one setup (and one preset) - choose One file per setup");
+    assert_eq!(shop_reason("post blocked - 2 warning(s): a (b)"), "post blocked - 2 warning(s): a (b)");
 }
 
 /// The operation that a hold's reason starts with ("Drill1: ..."), if the
