@@ -18,12 +18,12 @@ mod shots;
 /// Contour2 is a third of a second long and runs a second time at the end.
 const JOB: [&str; 4] = ["Face1", "Contour2", "Pocket3", "Contour2"];
 /// What the tip says of each run of [`job`], in program order. The four
-/// times are 62 + 0 + 121 + 37 = 220 seconds, the card's 03:40.
+/// times are 62 + 0 + 121 + 37 = 220 seconds, the card's 3:40.
 const TIPS: [(&str, &str); 4] = [
-    ("Face1", "Time 01:02, from 00:00 to 01:02"),
-    ("Contour2 (run 1 of 2)", "Time under 00:01, from 01:02 to 01:02"),
-    ("Pocket3", "Time 02:01, from 01:02 to 03:03"),
-    ("Contour2 (run 2 of 2)", "Time 00:37, from 03:03 to 03:40"),
+    ("Face1", "Time 1:02, from 0:00 to 1:02"),
+    ("Contour2 (run 1 of 2)", "Time under 0:01, from 1:02 to 1:02"),
+    ("Pocket3", "Time 2:01, from 1:02 to 3:03"),
+    ("Contour2 (run 2 of 2)", "Time 0:37, from 3:03 to 3:40"),
 ];
 
 /// Four runs of 62.6 s (2 s of it a dwell), 0.3 s, 120.5 s and 36.8 s.
@@ -65,10 +65,10 @@ fn the_times_of_the_operations_add_up_to_the_total_on_the_card() {
         let shown = hover::run_time(s.start, s.end);
         sum += if shown.starts_with("under") { 0 } else { secs(&shown) };
     }
-    assert_eq!(timeline::clock(sc.total), "03:40", "the total on the card");
-    assert_eq!(sum, secs("03:40"), "the times in the tips add up to it");
+    assert_eq!(timeline::clock(sc.total), "3:40", "the total on the card");
+    assert_eq!(sum, secs("3:40"), "the times in the tips add up to it");
     // Past the longest time of the clock a run still reads its own time.
-    assert_eq!(hover::run_time(359_990.0, 360_100.0), "01:50");
+    assert_eq!(hover::run_time(359_990.0, 360_100.0), "1:50");
 }
 
 /// On a script from real paths: nothing of the total is outside the spans,
@@ -171,6 +171,12 @@ fn a_hover_on_a_name_gives_the_time_too() {
 
 /// The change marks of #7968 stand on the bar, and one tip shows at a time:
 /// on a mark the tip has the operation, its time and the tool change.
+/// The tips that name a tool change and its time ("... at 1:02"); the marks
+/// themselves carry no time.
+fn tips_of_changes(h: &Harness<'static, Line>) -> usize {
+    h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Tool change to") && l.contains(" at "))).count()
+}
+
 #[test]
 fn a_hover_on_a_tool_change_mark_gives_the_operation_and_the_change() {
     let sc = job();
@@ -181,17 +187,17 @@ fn a_hover_on_a_tool_change_mark_gives_the_operation_and_the_change() {
     // Contour2 is less than a point wide: its mark and the next one overlap.
     // At 62.85 s the mark of Pocket3 (62.9 s) is nearer, but the tip names
     // Contour2, so it gives Contour2's own change.
-    let marks = [(62.75, 1, "Tool change to T2 B at 01:02"), (62.85, 1, "Tool change to T2 B at 01:02"), (0.5, 0, "Tool change to T1 A at 00:00")];
+    let marks = [(62.75, 1, "Tool change to T2 B at 1:02"), (62.85, 1, "Tool change to T2 B at 1:02"), (0.5, 0, "Tool change to T1 A at 0:00")];
     for (t, run, change) in marks {
         h.hover_at(egui::pos2(timeline::x_of(t, 220.2, 20.0, 560.0), 23.0));
         h.run_steps(3);
         assert!(h.query_by_label(TIPS[run].1).is_some(), "the operation at {t} s keeps its time");
         assert_eq!(h.query_all_by_label(change).count(), 1, "the change is in the tip: {change}");
-        assert_eq!(h.query_all_by_label_contains(" at 0").count(), 1, "and no other change");
+        assert_eq!(tips_of_changes(&h), 1, "and no other change");
     }
     h.hover_at(egui::pos2(timeline::x_of(120.0, 220.2, 20.0, 560.0), 23.0));
     h.run_steps(3);
-    assert!(h.query_by_label(TIPS[2].1).is_some() && h.query_by_label_contains(" at 0").is_none(), "no change away from a mark");
+    assert!(h.query_by_label(TIPS[2].1).is_some() && tips_of_changes(&h) == 0, "no change away from a mark");
 }
 
 /// The shell with a second setup that has an operation of its own.
