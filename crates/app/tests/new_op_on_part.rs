@@ -297,3 +297,33 @@ fn a_drill_that_fits_no_hole_says_which_drill_would() {
     }
     assert!(msg.contains("a drill of Ø") || msg.contains("of the job fit"), "names what would fit: {msg}");
 }
+
+/// Owner test 22 Dec (6), stage-3 leftover: a new Contour on its outline
+/// pick, a new Bore and a new Thread start at the stock that stands there,
+/// as the Drill does: over a 22 stock top on a 20 part, the Contour's top is
+/// Z22 (it cuts the skin, it is not refused for a top over the model) and
+/// the R planes stand 2 over it; after a Face to the model top, at Z20.
+#[test]
+fn contour_bore_and_thread_start_at_the_standing_stock() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    let z = |world: &World, kind: OpType| {
+        let (_, params) = new_op(world, kind);
+        let top = match params {
+            OpParams::Contour { top_z, .. } | OpParams::Bore { top_z, .. } | OpParams::Thread { top_z, .. } => top_z,
+            other => panic!("{other:?}"),
+        };
+        camcraft_app::operation::resolve_height(world, None, None, top).expect("top")
+    };
+    for (kind, want) in [(OpType::Contour, 22.0), (OpType::Bore, 24.0), (OpType::Thread, 24.0)] {
+        assert!((z(&world, kind) - want).abs() < 1e-6, "{kind:?} before the Face: want {want}, got {}", z(&world, kind));
+    }
+    let (_, contour) = new_op(&world, OpType::Contour);
+    let OpParams::Contour { stepdown, .. } = contour else { panic!("contour") };
+    let path = create_and_generate(&world, &mut h, "Contour1", OpType::Contour).unwrap_or_else(|e| panic!("{e}"));
+    let top = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
+    assert!(top < 22.0 && top >= 22.0 - stepdown - 1e-6, "the first level is one step under the Z22 stock top, got {top}");
+    create_and_generate(&world, &mut h, "Face1", OpType::Face).unwrap_or_else(|e| panic!("{e}"));
+    for (kind, want) in [(OpType::Contour, 20.0), (OpType::Bore, 22.0), (OpType::Thread, 22.0)] {
+        assert!((z(&world, kind) - want).abs() < 1e-6, "{kind:?} after the Face: want {want}, got {}", z(&world, kind));
+    }
+}
