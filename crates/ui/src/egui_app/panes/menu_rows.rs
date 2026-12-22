@@ -22,7 +22,7 @@ use super::table::{self, Menu};
 use super::view_menus;
 
 /// What a picked row does.
-pub(super) enum Act {
+pub(in crate::egui_app) enum Act {
     /// A table command, through `run_cmd`.
     Run(Cmd),
     /// A View > Panels row: its layout request.
@@ -61,7 +61,7 @@ const BRANCH_ID: &str = "camcraft-menu-branch:";
 /// names that differ from a row's text. Built each frame in the same order,
 /// so the ids stay the same while the menu is open.
 #[derive(Default)]
-pub(super) struct Rows {
+pub(in crate::egui_app) struct Rows {
     acts: Vec<Act>,
     branches: usize,
     names: Vec<(String, &'static str)>,
@@ -69,14 +69,14 @@ pub(super) struct Rows {
 
 impl Rows {
     /// A row that runs `act`.
-    pub(super) fn item(&mut self, label: &str, act: Act) -> Item {
+    pub(in crate::egui_app) fn item(&mut self, label: &str, act: Act) -> Item {
         let id = format!("{ROW_ID}{}", self.acts.len());
         self.acts.push(act);
         Item::action(&id, label, "")
     }
 
     /// A submenu row: `label` opens `children`.
-    pub(super) fn submenu(&mut self, label: &str, children: Vec<Item>) -> Item {
+    pub(in crate::egui_app) fn submenu(&mut self, label: &str, children: Vec<Item>) -> Item {
         let id = format!("{BRANCH_ID}{}", self.branches);
         self.branches += 1;
         Item::submenu(&id, label, "", children)
@@ -84,7 +84,7 @@ impl Rows {
 
     /// The menu was drawn (`out`): name the rows whose AccessKit name is not
     /// their text, then run the picked row.
-    pub(super) fn run(mut self, ui: &Ui, state: &mut State, out: &MenuOutput) {
+    pub(in crate::egui_app) fn run(mut self, ui: &Ui, state: &mut State, out: &MenuOutput) {
         for (item, resp) in &out.rows {
             if let Some((_, name)) = self.names.iter().find(|(id, _)| *id == item.id) {
                 ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(*name));

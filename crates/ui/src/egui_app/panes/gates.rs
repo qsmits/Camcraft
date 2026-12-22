@@ -2,7 +2,6 @@
 //! and its route, and the cell glyphs, split from panes.rs (#4393); our own design notes.
 
 use camcraft_app::model;
-use camcraft_app::operation;
 
 use crate::actions;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
