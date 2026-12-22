@@ -155,7 +155,9 @@ fn the_time_table_breaks_each_tool_down_by_operation() {
 /// page and the library's Document list run T1 first, not newest first.
 #[test]
 fn the_jobs_tools_show_on_the_setup_page_and_in_the_library_t1_first() {
-    let mut harness = shell_harness();
+    let mut harness = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
     open_tools(&mut harness);
     let st = &mut harness.state_mut().state;
     for (name, tool) in camcraft_app::tools::catalog().into_iter().take(3) {
