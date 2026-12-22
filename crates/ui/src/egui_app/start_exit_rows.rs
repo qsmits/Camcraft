@@ -145,7 +145,10 @@ pub(super) fn typed_group(ui: &mut Ui, u: Unit, words: &Words<'_>, list: &mut Ve
 /// The title row: the word on the left, the buttons on the right. One row
 /// high: `with_layout` alone would take the whole space below.
 fn head(ui: &mut Ui, title: &str, buttons: impl FnOnce(&mut Ui)) {
-    let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    // F1: wide hole rows above widen the ui past the pane; the buttons
+    // stay inside what the pane shows.
+    let seen = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
+    let row = egui::vec2(ui.available_width().min(seen), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
         buttons(ui);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| list_row(ui, RichText::new(title).strong()));
