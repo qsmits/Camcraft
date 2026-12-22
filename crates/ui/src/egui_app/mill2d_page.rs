@@ -8,6 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+use super::op_tabs::adv;
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -118,8 +119,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
                 check_row(ui, "Climb milling", climb);
+            }
+            if tab == adv(SEC_FEEDS) {
+                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
             }
         }
         OpParams::Contour {
@@ -170,18 +173,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 let ctx = op_ctx.as_deref();
                 orientation_editor(ui, u, tilt);
                 super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
-                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
-                retract_note(ui, world, ctx, retract_z, clearance_z);
                 super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
                 super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
             }
+            if tab == adv(SEC_HEIGHTS) {
+                let ctx = op_ctx.as_deref();
+                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
+                retract_note(ui, world, ctx, retract_z, clearance_z);
+            }
             if tab == SEC_PASSES {
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
-                // M11.1 B: air-side corners round on one arc where it
-                // is legal; the status line names every corner left
-                // sharp and the corner rest the rounding leaves.
-                super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners", blend_turns, blend_radius);
                 super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
                 // #5502: the tabs are a pass choice on the Contour.
                 let mut tabs = f64::from(*tab_count);
@@ -189,6 +191,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
                 prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
                 prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));
+            }
+            if tab == adv(SEC_PASSES) {
+                // M11.1 B: air-side corners round on one arc where it
+                // is legal; the status line names every corner left
+                // sharp and the corner rest the rounding leaves.
+                super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners", blend_turns, blend_radius);
             }
             if tab == SEC_LEADS {
                 let mut l_idx = match lead {
@@ -228,8 +236,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
                 super::contour_finish_rows::feed_rows(ui, u, *feed, finish_feed); // #4310
+            }
+            if tab == adv(SEC_FEEDS) {
+                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
             }
             if tab == SEC_ACCURACY {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
