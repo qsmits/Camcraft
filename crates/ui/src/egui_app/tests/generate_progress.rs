@@ -45,8 +45,9 @@ fn the_overlay_names_the_running_operation_and_goes_when_it_lands() {
     h.run_steps(2);
     let (text, at) = overlay(&h).expect("the overlay shows while the job runs");
     assert!(text.starts_with("Generating Contour1 - "), "{text}");
-    let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
-    assert!(at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1, "it lies over the viewport: {at:?}");
+    // Flow slice 22 (D8): the meter stands in the status strip, under the view.
+    let (_, [_, y1]) = h.state().state.viewport_rect;
+    assert!(at.y > y1, "it lies in the status strip: {at:?}");
     assert!(h.query_by_label(CANCEL).is_some(), "the Cancel button is there");
     let _ = tx.send(Ok(done));
     h.run_steps(2);

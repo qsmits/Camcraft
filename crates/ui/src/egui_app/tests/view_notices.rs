@@ -39,9 +39,10 @@ fn a_running_import_shows_its_progress_row_and_cancel_changes_nothing() {
     h.run_steps(2);
     let row = import_row(&h).expect("the progress row shows while the import runs");
     assert_eq!(row, "Importing bracket.step");
-    let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
+    // Flow slice 22 (D8): the meter stands in the status strip, under the view.
+    let (_, [_, y1]) = h.state().state.viewport_rect;
     let at = h.get_by_label(CANCEL_IMPORT).rect().center();
-    assert!(at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1, "it lies over the view: {at:?}");
+    assert!(at.y > y1, "it lies in the status strip under the view: {at:?}");
     h.get_by_label(CANCEL_IMPORT).click();
     h.run_steps(2);
     assert!(import_row(&h).is_none(), "Cancel ends the row");
@@ -313,4 +314,22 @@ fn the_same_words_written_twice_with_a_drop_between_show_again() {
     *h.state_mut().state.status = said.to_owned();
     h.run_steps(2);
     assert!(shows(&h, said), "a second write of the same words is a new message");
+}
+
+/// Flow slice 22: the strip says the last command at its left, one line;
+/// while a generation runs, the meter and its Cancel stand there instead,
+/// under the view, not over it.
+#[test]
+fn the_strip_says_the_last_command_and_holds_the_meter_while_work_runs() {
+    let mut h = shell_harness();
+    h.run();
+    *h.state_mut().state.status = "saved part.camproj".to_owned();
+    h.run_steps(2);
+    assert!(shows(&h, "Last: saved part.camproj"), "the last command at the strip's left");
+    let (_tx, rx) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(3);
+    let (_, [_, y1]) = h.state().state.viewport_rect;
+    assert!(h.get_by_label(CANCEL).rect().center().y > y1, "the meter is in the strip");
+    assert!(!shows(&h, "Last: saved part.camproj"), "the meter takes the line's place while work runs");
 }

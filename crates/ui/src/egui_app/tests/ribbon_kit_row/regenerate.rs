@@ -8,6 +8,7 @@ use crate::egui_app::issues_card::{jobs, rows};
 
 const STALE: &str = "Regenerate stale";
 const ALL: &str = "Regenerate all";
+/// The strip's old button: gone since flow slice 22 (it is in the ribbon).
 const BAR: &str = "Regenerate all stale (1)";
 const TAB: WorkTab = WorkTab::Ops(Section::Mill2D);
 
@@ -101,8 +102,9 @@ fn add_second_contour(st: &mut State) {
 }
 
 #[test]
-fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
-    for label in [STALE, BAR] {
+fn the_ribbon_queues_the_stale_only_command_and_the_strip_has_no_button() {
+    {
+        let label = STALE;
         let mut shell = ShellUi::seeded();
         let st = &mut shell.state;
         add_second_contour(st);
