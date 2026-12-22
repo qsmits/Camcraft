@@ -206,3 +206,7 @@ fn each_field_of_a_thread_has_a_control() {
     assert_eq!(at(k, "passes.finish"), Some((GroupId::Passes, "Finishing pass depth")));
     assert_eq!(at(k, "picks.start"), Some((GroupId::Geometry, "Start")), "no Entry and exit group: the start sits on Geometry");
 }
+
+// The 3D Pocket and the marking kinds (flow slice 18b; the 400-line law).
+#[path = "table_tests_marks.rs"]
+mod marks;
