@@ -149,3 +149,31 @@ fn the_time_table_breaks_each_tool_down_by_operation() {
     assert!(between(&harness, "Contour1"), "an operation row under its tool");
     assert!(between(&harness, "tool change(s)"), "the allowance line");
 }
+
+/// The walk of 22 Dec: three tools added in the Tool library while no
+/// operation uses one show on the setup page at once, and both the setup
+/// page and the library's Document list run T1 first, not newest first.
+#[test]
+fn the_jobs_tools_show_on_the_setup_page_and_in_the_library_t1_first() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    let st = &mut harness.state_mut().state;
+    for (name, tool) in camcraft_app::tools::catalog().into_iter().take(3) {
+        let world = &st.world;
+        st.history.execute(world, camcraft_app::commands::AddTool::new(world, name, tool).expect("tool"));
+    }
+    let numbers = camcraft_app::tool_numbers::numbers(&st.world).expect("numbers");
+    let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map(|(_, n)| *n);
+    let page: Vec<Option<u32>> = crate::egui_app::tool_list_page::table_rows(st, Some("Setup1")).iter().map(|(t, ops)| {
+        assert_eq!(*ops, 0, "no operation uses {t} yet");
+        number(t)
+    }).collect();
+    assert_eq!(page.len(), 3, "every tool of the job is listed: {page:?}");
+    assert!(page.windows(2).all(|w| w[0] < w[1]), "the setup page runs T1 first: {page:?}");
+    let hits = st.tool_hits(crate::state::ToolSource::Document, "");
+    let listed: Vec<Option<u32>> = hits.rows.iter().map(|r| r.number).collect();
+    assert!(listed.windows(2).all(|w| w[0] < w[1]), "the library's Document list runs T1 first: {listed:?}");
+    harness.run_steps(2);
+    let first = camcraft_app::tools::catalog().into_iter().next().map(|(n, _)| n.to_owned()).unwrap_or_default();
+    assert!(harness.query_all_by_label(&first).next().is_some(), "the page shows {first} before any operation uses it");
+}

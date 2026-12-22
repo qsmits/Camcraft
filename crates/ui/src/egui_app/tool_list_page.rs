@@ -175,12 +175,17 @@ fn op_cells(state: &State, op: &str) -> [String; 8] {
 /// #5960: the SolidCraft kit's table; Edit (and Enter on a row) opens
 /// the tool in Properties, as before.
 pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    let used = tools_of(state, ctx);
+    let used = table_rows(state, ctx);
     if used.is_empty() {
         ui.label("No operation in this setup uses a tool yet.");
         return;
     }
-    ui.label(RichText::new("Tools live in the document's tool library: editing one here edits it in every setup that uses it.").small().weak());
+    let note = if used.iter().all(|(_, n)| *n == 0) {
+        "No operation uses these tools yet: they are the job's tools, from the Tool library."
+    } else {
+        "Tools live in the document's tool library: editing one here edits it in every setup that uses it."
+    };
+    ui.label(RichText::new(note).small().weak());
     let rows: Vec<[String; 4]> = used
         .iter()
         .map(|(tool, ops)| {
@@ -235,6 +240,20 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if let Some(tool) = open {
         crate::actions::target(state, crate::state::UiTarget::Tool(tool));
     }
+}
+
+/// The rows of the tools table, T1 first (the walk of 22 Dec): the tools
+/// the setup's operations use, or, while none uses one, every tool of the
+/// job with no operation (a tool added in the Tool library shows at once).
+pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+    let mut rows = tools_of(state, ctx);
+    if rows.is_empty() {
+        rows = state.tool_names().into_iter().map(|t| (t, 0)).collect();
+    }
+    let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
+    let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);
+    rows.sort_by_key(|(t, _)| number(t));
+    rows
 }
 
 /// (tool, operation count) for the setup's operations, in program order.

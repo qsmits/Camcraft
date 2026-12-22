@@ -41,7 +41,8 @@ impl State {
         match source {
             ToolSource::Document => {
                 let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
-                self.tool_names()
+                let mut rows: Vec<ToolRow> = self
+                    .tool_names()
                     .into_iter()
                     .filter_map(|name| {
                         let e = model::find_by_name(&self.world, &name)?;
@@ -50,7 +51,11 @@ impl State {
                         let holder = tool_body::body_of(&self.world, &e).and_then(|b| b.library).map(|r| (r.entry, r.gauge_len + r.projection));
                         Some(row(name, tool, number, holder, true))
                     })
-                    .collect()
+                    .collect();
+                // The walk of 22 Dec: the job's tools are listed T1 first,
+                // not newest first; a tool with no number goes last.
+                rows.sort_by_key(|r| r.number.unwrap_or(u32::MAX));
+                rows
             }
             ToolSource::Catalog => tools::catalog()
                 .into_iter()
