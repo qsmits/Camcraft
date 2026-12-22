@@ -203,7 +203,9 @@ pub(super) fn pocket_passes(state: &State) -> String {
     let name = match strategy {
         PocketStrategy::Zigzag => "Zigzag",
         PocketStrategy::Waterline => "Waterline",
-        PocketStrategy::Auto | PocketStrategy::Adaptive => "Auto",
+        PocketStrategy::Auto => "Auto",
+        // F3: a value from a file or an agent reads by its own name.
+        PocketStrategy::Adaptive => "Adaptive",
         PocketStrategy::OffsetRings => "Offset rings",
     };
     let rest = if rest.is_some() { format!("{DOT}rest") } else { String::new() };
