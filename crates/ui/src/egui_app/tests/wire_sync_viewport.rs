@@ -47,6 +47,8 @@ fn two_clicked_corners_state_a_sync_pair_and_a_flat_one_is_refused() {
         w.four_axis = Some(WireFourAxis { pairing: WirePairingRule::SyncPoints, ..WireFourAxis::default() });
         crate::wire_sync_pick::arm(st);
         assert_eq!(st.geo_pick, GeoPick::Vertex, "arming sets Vertex mode");
+        // Flow slice 23 frames tighter; step back so the corners stay clear of the view's bar.
+        st.cam.dist *= 1.3;
     }
     let geo_before = harness.state().state.op_ui.geo.clone();
     let px = pixel(harness.state(), [0.0, 0.0, 30.0]);

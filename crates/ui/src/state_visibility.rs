@@ -121,14 +121,14 @@ impl State {
         }
         let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
         let half: [f64; 3] = std::array::from_fn(|i| (max[i] - min[i]) * 0.5);
-        let radius = half
-            .iter()
-            .fold(0.0f64, |acc, r| acc.max(*r))
-            .max(f64::EPSILON)
-            * 3.0f64.sqrt();
+        // Flow slice 23: the box's own sphere (half its diagonal), filling
+        // 60 % of the smaller side of the view as it is drawn now.
+        let radius = half.iter().map(|h| h * h).sum::<f64>().sqrt().max(f64::EPSILON);
+        let ([x0, y0], [x1, y1]) = self.viewport_rect;
+        let aspect = f64::from(x1 - x0) / f64::from(y1 - y0);
         self.cam = Camera {
             projection: self.cam.projection,
-            ..Camera::frame(center, radius).with_frame(self.cam.frame)
+            ..Camera::fit(center, radius, aspect).with_frame(self.cam.frame)
         };
     }
 }

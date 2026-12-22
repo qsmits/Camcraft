@@ -25,6 +25,9 @@ pub enum ProjectionMode {
     Orthographic,
 }
 
+/// The share of the smaller side of the view a fitted part fills (flow v1 2.1).
+pub const FIT_FILL: f64 = 0.6;
+
 /// Orbit camera around a target point, Z-up (the CAM convention).
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {
@@ -88,6 +91,18 @@ impl Camera {
         }
     }
 
+
+    /// Flow slice 23 (the fit law, flow v1 2.1): the camera on the sphere
+    /// of `radius` round `center`, from as far that the sphere fills
+    /// [`FIT_FILL`] of the smaller side of a view `aspect` wide for 1 high
+    /// (the half-height at the target is `dist * tan 30`, in both
+    /// projections). A view with no usable aspect reads as square.
+    #[must_use]
+    pub fn fit(center: [f64; 3], radius: f64, aspect: f64) -> Camera {
+        let aspect = if aspect.is_finite() && aspect > 0.0 { aspect.min(1.0) } else { 1.0 };
+        let dist = radius / (FIT_FILL * std::f64::consts::FRAC_PI_6.tan() * aspect);
+        Camera { dist: if dist.is_finite() { dist.clamp(1.0, 50_000.0) } else { 80.0 }, ..Camera::frame(center, radius) }
+    }
 
     /// Center the camera on a bounding sphere.
     #[must_use]
@@ -248,4 +263,26 @@ fn normalize(v: [f64; 3]) -> (f64, f64, f64) {
     }
     let l = l.sqrt();
     (v[0] / l, v[1] / l, v[2] / l)
+}
+
+/// Flow slice 23: the fit law.
+#[cfg(test)]
+mod fit_law {
+    use super::{Camera, FIT_FILL};
+
+    /// The share of the view's height the sphere's diameter takes at the target.
+    fn fill_of_height(cam: &Camera, radius: f64) -> f64 {
+        radius / cam.ortho_half_height()
+    }
+
+    #[test]
+    fn a_fit_fills_sixty_percent_of_the_smaller_side() {
+        let wide = Camera::fit([0.0; 3], 50.0, 796.0 / 603.0);
+        assert!((fill_of_height(&wide, 50.0) - FIT_FILL).abs() < 1e-9, "a wide view: of its height");
+        let tall = Camera::fit([0.0; 3], 50.0, 0.5);
+        // Its half-width is half its half-height: the sphere takes 60 % of the width.
+        assert!((fill_of_height(&tall, 50.0) / 0.5 - FIT_FILL).abs() < 1e-9, "a tall view: of its width");
+        let unknown = Camera::fit([0.0; 3], 50.0, f64::NAN);
+        assert!((fill_of_height(&unknown, 50.0) - FIT_FILL).abs() < 1e-9, "no aspect reads as square");
+    }
 }

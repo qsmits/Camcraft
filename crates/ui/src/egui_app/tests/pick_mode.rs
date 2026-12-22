@@ -264,8 +264,9 @@ fn an_armed_boundary_row_keeps_the_picking_on_line() {
 fn drag_ends(h: &Harness<'static, ShellUi>) -> (egui::Pos2, egui::Pos2) {
     // Use the live viewport bounds, not fixed screen coordinates.
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
-    let a = egui::pos2(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25);
-    let b = egui::pos2(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
+    // Flow slice 23: a fit fills 60 % of the view, so the box spans nearly all of it.
+    let a = egui::pos2(x0 + (x1 - x0) * 0.05, y0 + (y1 - y0) * 0.05);
+    let b = egui::pos2(x0 + (x1 - x0) * 0.95, y0 + (y1 - y0) * 0.95);
     (a, b)
 }
 
