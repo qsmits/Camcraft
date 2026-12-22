@@ -136,7 +136,7 @@ fn in_setup(ui: &mut Ui, state: &State, setup: &str, e: &Entry) {
     let w = &state.world;
     let n = camcraft_app::fixture::tagged(w, declared)
         .iter()
-        .filter(|(name, ent)| super::rows::fixture_key(w, name, ent) == key)
+        .filter(|(name, ent)| super::rows::fixture_key(name, camcraft_app::fixture::def_of(w, ent).as_ref()) == key)
         .count();
     section(ui, ("workholding-sheet", "In this setup"), "In this setup", true, |ui| {
         let words = if n == 0 { "Not in the setup yet".to_owned() } else { format!("{n} in the setup") };
