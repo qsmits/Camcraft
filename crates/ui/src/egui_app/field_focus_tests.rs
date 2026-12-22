@@ -68,16 +68,16 @@ fn is_field(h: &H, number: &str) -> bool {
 fn tab_and_shift_tab_walk_the_value_fields_and_wrap() {
     // Heights: Clearance 25, Top 12, Bottom 9, stepdown 1 and floor stock 0.
     let mut h = on_tab(super::op_tabs::SEC_HEIGHTS);
-    click_field(&mut h, "25.0 mm");
-    assert!(is_field(&h, "25.0"), "the click focuses the field: {:?}", focused(&h));
-    for next in ["12.0", "9.0", "1.0", "0.0", "25.0"] {
+    click_field(&mut h, "25.000 mm");
+    assert!(is_field(&h, "25.000"), "the click focuses the field: {:?}", focused(&h));
+    for next in ["12.000", "9.000", "1.000", "0.000", "25.000"] {
         key(&mut h, Key::Tab, Modifiers::NONE);
         assert!(is_field(&h, next), "Tab moves to the {next} field, past the combos and headers: {:?}", focused(&h));
     }
     key(&mut h, Key::Tab, Modifiers::SHIFT);
-    assert!(is_field(&h, "0.0"), "Shift+Tab from the first field wraps to the last: {:?}", focused(&h));
+    assert!(is_field(&h, "0.000"), "Shift+Tab from the first field wraps to the last: {:?}", focused(&h));
     key(&mut h, Key::Tab, Modifiers::SHIFT);
-    assert!(is_field(&h, "1.0"), "Shift+Tab moves back: {:?}", focused(&h));
+    assert!(is_field(&h, "1.000"), "Shift+Tab moves back: {:?}", focused(&h));
     assert!(h.state().pending.is_empty(), "a focus move queues no command");
 }
 
@@ -85,7 +85,7 @@ fn tab_and_shift_tab_walk_the_value_fields_and_wrap() {
 fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
     // Feeds: the feed and the plunge feed share one group.
     let mut h = on_tab(super::op_tabs::SEC_FEEDS);
-    click_field(&mut h, "800.0 mm/min");
+    click_field(&mut h, "800 mm/min");
     h.query_all_by(|n| n.is_focused()).next().expect("the feed field").type_text("750");
     h.run();
     key(&mut h, Key::Enter, Modifiers::NONE);
@@ -94,7 +94,7 @@ fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
         _ => f64::NAN,
     };
     assert!((draft - 750.0).abs() < 1e-9, "Enter commits the typed feed to the draft ({draft})");
-    assert!(is_field(&h, "200.0"), "and moves to the plunge feed: {:?}", focused(&h));
+    assert!(is_field(&h, "200"), "and moves to the plunge feed: {:?}", focused(&h));
     let live = model::find_by_name(&h.state().world, "Op").and_then(|e| model::operation_of(&h.state().world, &e)).map(|o| o.params);
     assert!(matches!(live, Some(OpParams::Pocket { feed, .. }) if feed == 800.0), "the document waits for Apply's command");
     assert!(h.state().pending.is_empty(), "the focus move queues no command");

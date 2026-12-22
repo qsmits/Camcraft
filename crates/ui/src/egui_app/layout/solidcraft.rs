@@ -18,7 +18,7 @@ pub(crate) fn solidcraft_check_row(ui: &mut Ui, label: &str, value: &mut bool) -
     // Card grammar R2: in a grammar card the box sits at the left of the
     // field column with its words after it (a long label is never cut).
     if super::grammar::label_column().is_some() {
-        return super::prop_row(ui, "", |ui| solidcraft_ui_kit::checkbox(ui, label, value));
+        return super::grammar::check(ui, label, value);
     }
     check_row_with(ui, label, value, |ui, value| solidcraft_ui_kit::checkbox(ui, "", value))
 }

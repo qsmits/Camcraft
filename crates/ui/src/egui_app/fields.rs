@@ -325,7 +325,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     }
     let mut pick = *idx;
     // Card grammar R2: in a grammar card a dropdown fills the field column.
-    let w = if super::layout::grammar::label_column().is_some() { ui.available_width().max(CTRL_W) } else { CTRL_W };
+    let w = if super::layout::grammar::fills() { ui.available_width().max(CTRL_W) } else { CTRL_W };
     let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, w);
     super::layout::grammar::note_field(r.rect, false);
     if pick != *idx && pick < names.len() {

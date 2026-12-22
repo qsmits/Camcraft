@@ -30,7 +30,7 @@ fn live(st: &State) -> camcraft_app::schema::Operation {
 
 #[test]
 fn numeric_text_keeps_each_key_and_commits_only_on_enter() {
-    text_keeps_each_key(Unit::Millimeters, 1.5, "1.5 mm");
+    text_keeps_each_key(Unit::Millimeters, 1.5, "1.500 mm");
 }
 
 #[test]

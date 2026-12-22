@@ -62,9 +62,9 @@ fn the_level_end_group_shows_the_lift() {
     h.get_by_role_and_label(Role::Label, "Lead-out");
     let texts = painted_texts(&h);
     // The group sits between Entry and Linking, with the lift chosen.
-    let at = |t: &str| texts.iter().position(|x| x == t).unwrap_or_else(|| panic!("{t} not painted: {texts:?}"));
-    assert!(at("ENTRY") < at("LEVEL END") && at("LEVEL END") < at("LINKING"), "{texts:?}");
-    assert!(at("LEVEL END") < at("Straight lift"), "{texts:?}");
+    let at = |t: &str| texts.iter().position(|x| x.eq_ignore_ascii_case(t)).unwrap_or_else(|| panic!("{t} not painted: {texts:?}"));
+    assert!(at("Entry") < at("Level end") && at("Level end") < at("Linking"), "{texts:?}");
+    assert!(at("Level end") < at("Straight lift"), "{texts:?}");
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn the_arc_is_chosen_on_the_same_row() {
     let mut h = page(opened(Entry3D::Ramp, true));
     h.run();
     let texts = painted_texts(&h);
-    let end = texts.iter().position(|x| x == "LEVEL END").expect("group");
+    let end = texts.iter().position(|x| x.eq_ignore_ascii_case("Level end")).expect("group");
     assert_eq!(texts.get(end + 2).map(String::as_str), Some("Arc"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "zig-zag at the level-to-level ramp angle"), "an unset angle is not one chord here: {texts:?}");
 }
@@ -95,8 +95,8 @@ fn another_ladder_has_no_level_end_group() {
     let mut h = page(state);
     h.run();
     let texts = painted_texts(&h);
-    assert!(texts.iter().any(|t| t == "ENTRY"), "the Lead in / Lead out tab drew: {texts:?}");
-    assert!(!texts.iter().any(|t| t == "LEVEL END"), "{texts:?}");
+    assert!(texts.iter().any(|t| t.eq_ignore_ascii_case("Entry")), "the Lead in / Lead out tab drew: {texts:?}");
+    assert!(!texts.iter().any(|t| t.eq_ignore_ascii_case("Level end")), "{texts:?}");
 }
 
 /// #7479 evidence for the PR body: the Lead in / Lead out tab with Helix

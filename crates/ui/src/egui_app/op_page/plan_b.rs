@@ -146,7 +146,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             };
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
-                (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal });
+                // The card grammar (ui/card-layout) on every group of every kind.
+                super::super::layout::grammar::form(ui, |ui| (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal }));
                 ui.add_space(super::super::layout::grammar::group_gap(4.0));
             }
         }

@@ -59,7 +59,7 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
 /// row. Every control `add` draws is named by the label, as in `prop_row`.
 pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0).min(super::grammar::label_column().unwrap_or(f32::MAX));
-    kit_row::row(ui, label, w, None, add).0
+    super::grammar::shared_row(|| kit_row::row(ui, label, w, None, add).0)
 }
 
 /// A small result line under a [`prop_row_wide`] row, at the indent of its

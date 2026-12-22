@@ -77,7 +77,7 @@ fn enter_on_stepdown_opens_heights_focuses_it_and_changes_nothing() {
     search_enter(&mut h, "Stepdown");
     let st = &h.state().state;
     assert_eq!(st.op_tab, SEC_HEIGHTS);
-    assert_eq!(focused(&h), Some((Role::SpinButton, "1.0".to_owned())), "the Stepdown field has the focus");
+    assert_eq!(focused(&h), Some((Role::SpinButton, "1.000".to_owned())), "the Stepdown field has the focus");
     assert_eq!(draft(&h), before, "the draft is as it was");
     let live = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("the op");
     assert_eq!(format!("{:?}", live.params), draft(&h), "the draft equals the stored operation");

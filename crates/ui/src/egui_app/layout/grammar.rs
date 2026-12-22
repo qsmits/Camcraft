@@ -236,5 +236,43 @@ pub fn sub_group<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, 
     open.then(|| add(ui))
 }
 
+/// A check box in a grammar card (R2): at the left of the field column,
+/// its words after it, named by them.
+pub fn check(ui: &mut Ui, label: &str, value: &mut bool) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.set_min_height(row_height().unwrap_or_else(solidcraft_ui_kit::row_height));
+        ui.add_space(field_left());
+        let mut r = solidcraft_ui_kit::checkbox(ui, "", value);
+        r.ctx.accesskit_node_builder(r.id, |b| b.set_label(label));
+        // The words toggle the box, as a check box's caption does.
+        if ui.add(egui::Label::new(label).selectable(false).sense(egui::Sense::click())).clicked() {
+            *value = !*value;
+            r.mark_changed();
+        }
+        r
+    })
+    .inner
+}
+
+thread_local! {
+    /// Inside a row of several controls (a height's reference and offset):
+    /// a dropdown keeps its own width there.
+    static SHARED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Draw `add` as a row of several controls: its dropdowns keep their width.
+pub fn shared_row<R>(add: impl FnOnce() -> R) -> R {
+    let outer = SHARED.replace(true);
+    let r = add();
+    SHARED.set(outer);
+    r
+}
+
+/// Whether a dropdown drawn now fills the field column (R2).
+#[must_use]
+pub fn fills() -> bool {
+    label_column().is_some() && !SHARED.get()
+}
+
 /// The fold's words.
 pub const ADVANCED: &str = "Advanced";
