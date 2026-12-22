@@ -38,6 +38,13 @@ impl Refusal {
     }
 }
 
+impl Refusal {
+    /// The setup `name` cannot take what the setup before it leaves.
+    pub(crate) fn about(&self, name: &str) -> bool {
+        self.setup == name
+    }
+}
+
 /// What a setup's carry reads of its record: pick, alignment, relative-to.
 type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
 
@@ -167,6 +174,20 @@ fn misfits(state: &State) -> Vec<IssueRow> {
         .collect()
 }
 
+/// Flow v2 4.3: a setup takes what the setup before it leaves, and that one has
+/// toolpaths to regenerate. The post is held by those toolpaths themselves.
+fn older(state: &State) -> Vec<IssueRow> {
+    crate::carried_stock::out_of_date(state)
+        .into_iter()
+        .map(|(name, prev)| {
+            let title = format!("{name}: the stock is older than {prev}.");
+            let say = Say { title: Some(title.clone()), facts: format!("regenerate {prev}, then {name}"), ..Say::default() };
+            let cause = format!("{title} It starts from what {prev} leaves, and {prev} has toolpaths that are older than their inputs.");
+            IssueRow { level: Level::Review, cause, fix: Fix::RegenerateSetup(prev), op: None, say }
+        })
+        .collect()
+}
+
 /// The reasons of the setups that take the carried stock: the stock
 /// simulation says the same reason, and does not say it again.
 pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
@@ -180,6 +201,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
     let mut out = proposals(state);
     out.extend(misfits(state));
+    out.extend(older(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());
@@ -189,10 +211,13 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
                  To go on, choose \"Its own stock\" for this setup. \
                  You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works."
             );
-            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say: Default::default() });
+            let title = format!("{name}: the stock simulation cannot take over the stock that {prev} leaves.");
+            let say = Say { title: Some(title), facts: "choose its own stock, or a machine and a hold that can take it over".to_owned(), ..Say::default() };
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say });
         } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
-            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
+            let say = Say { title: Some(format!("{name}: the cuts of {prev} are not in its stock.")), facts: "it starts from the raw block; open the row for the reason".to_owned(), ..Say::default() };
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say });
         }
     }
     out

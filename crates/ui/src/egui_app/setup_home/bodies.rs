@@ -12,7 +12,7 @@ use super::super::issues_card::rows::{Fix, MODEL_ORIGIN_RIGHT};
 use super::super::layout::{self, group, group_open};
 use super::super::{
     fixtures_page, machine_grid, setup_orient_pick, setup_part_in_spindle_row, setup_relative_pick, setup_settings_page, setup_sheet_job_row,
-    setup_stock_pick, setup_wcs_pick, setup_workholding_row, stock_page, tool_list_page, wcs_footer, wcs_page, wcs_pick_row,
+    setup_stock_pick, setup_wcs_pick, setup_workholding_row, stock_material_row, stock_page, tool_list_page, wcs_footer, wcs_page, wcs_pick_row,
 };
 
 /// The button of a setup that has no machine yet.
@@ -58,7 +58,13 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if let Some(name) = ctx.filter(|n| setup_stock::previous(&state.world, n).is_some()) {
         setup_stock_pick::picker(ui, state, name);
     }
-    stock_page::stock_body(ui, state);
+    // The setup's own block is not cut while it takes the carried stock: no
+    // field of it stands here.
+    if crate::carried_stock::taken(state, ctx) {
+        stock_material_row::stock_material_row(ui, state);
+    } else {
+        stock_page::stock_body(ui, state);
+    }
     // Owner test 10: the part's turn, before any vise.
     if let Some(name) = ctx {
         super::part_turn::row(ui, state, name);
