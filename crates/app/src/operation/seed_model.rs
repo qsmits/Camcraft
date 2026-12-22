@@ -287,6 +287,23 @@ fn from_holes(world: &World, setup: Option<&str>, part: &str, tool: &Tool, param
 /// choose a tool that fits". `None` for a Drill with holes (or cross holes) and every other
 /// kind; such a Drill reached "nothing to machine: no holes to drill"
 /// before, so no path changes.
+/// Walk 4 (c): which tools of the job fit a hole of the part, or which
+/// drill sizes would, so the user knows what to choose.
+fn fitting_words(world: &World, groups: &[crate::drilling::HoleGroup]) -> String {
+    let fit: Vec<String> = model::named_entities(world)
+        .into_iter()
+        .filter_map(|(n, e)| model::tool_of(world, &e).map(|t| (n, t)))
+        .filter(|(_, t)| groups.iter().any(|g| hole_fits(t, g.diameter)))
+        .map(|(n, _)| n)
+        .collect();
+    if fit.is_empty() {
+        let sizes: Vec<String> = groups.iter().map(|g| format!("Ø{:.3}", g.diameter)).collect();
+        format!("no tool of the job fits them: a drill of {} would", sizes.join(" or "))
+    } else {
+        format!("{} of the job fit{}", fit.join(", "), if fit.len() == 1 { "s" } else { "" })
+    }
+}
+
 pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Option<crate::machining2d::GenError> {
     let OpParams::Drill { holes, cross, .. } = &op.params else { return None };
     if !holes.is_empty() || !cross.is_empty() {
@@ -308,10 +325,13 @@ pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Optio
         Some(t) if groups.iter().any(|g| hole_fits(t, g.diameter)) => {
             format!("no holes to drill yet: {has}, and {} fits. Detect holes, or pick them", op.tool)
         }
-        Some(t) => format!(
-            "no holes to drill yet: no hole of the part fits {} (Ø{:.3}); {has}. Pick holes, or choose a tool that fits",
-            op.tool, t.diameter
-        ),
+        Some(t) => {
+            let fits = if groups.is_empty() { String::new() } else { format!(" {}.", fitting_words(world, &groups)) };
+            format!(
+                "no holes to drill yet: no hole of the part fits {} (Ø{:.3}); {has}.{fits} Pick holes, or choose a tool that fits",
+                op.tool, t.diameter
+            )
+        }
         None => format!("no holes to drill yet: {has}. Pick holes"),
     };
     Some(crate::machining2d::GenError::invalid_field(msg, "Source"))

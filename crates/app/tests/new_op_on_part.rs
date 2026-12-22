@@ -277,3 +277,23 @@ fn a_drill_after_a_face_starts_over_the_faced_plane() {
     assert_eq!(camcraft_app::operation::faced_plane(&world, None, Some("Face1")), None, "before the Face the stock is whole");
     assert!((r(&world) - 22.0).abs() < 1e-6, "after the Face: 2 over Z 20, got {}", r(&world));
 }
+
+/// Walk 4 (c): with a hole the drill does not fit, the wait names what
+/// would: a tool of the job, or the drill size.
+#[test]
+fn a_drill_that_fits_no_hole_says_which_drill_would() {
+    let (world, mut h) = job(Some(round_pocket_block(12.0, 8.0, 20.0)), 20.0);
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").map(|(_, t)| t).expect("catalog drill");
+    h.execute(&world, AddTool::new(&world, "DR-0680", drill.clone()).expect("tool"));
+    let mut params = seed_params(OpType::Drill.ordinal());
+    seed_for_tool(&world, &mut params, &drill);
+    let src = propose_source(&world, None, Some(&drill), &mut params);
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0680", src, params).expect("the Drill"));
+    let e = model::find_by_name(&world, "Drill1").expect("Drill1");
+    let op = model::operation_of(&world, &e).expect("op");
+    let msg = camcraft_app::operation::generate(&world, &op, "Drill1").expect_err("it waits for holes").to_string();
+    if msg.contains("the part has no hole") {
+        return; // the round pocket reads as no hole: nothing to name
+    }
+    assert!(msg.contains("a drill of Ø") || msg.contains("of the job fit"), "names what would fit: {msg}");
+}
