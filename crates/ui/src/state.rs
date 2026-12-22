@@ -1699,9 +1699,9 @@ pub struct State {
     pub post_last_dir: Option<PathBuf>,
     /// Remembered Post dialog output file name (#258).
     pub post_last_name: Option<String>,
-    /// The Machines pane's view state (#287): the cached catalogue and the selected row.
-    /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
+    /// The Machines pane's (#287) and the Workholding window's (slice 42b) view state: never a command, never saved.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
+    pub workholding: crate::egui_app::workholding_window::Pane,
     /// M6.1 C's resolution furniture (never a command, never saved -
     /// the camera's law): the parse cache for `File` themes, the
     /// discovered theme files behind the switcher's rows, and the last
@@ -2718,7 +2718,7 @@ impl State {
                 }
             }
             CommandKind::FixtureLibrarySaveDialog(setup) => self.open_fixture_library_save(setup),
-            CommandKind::FixtureLibraryInsertDialog(setup) => self.open_fixture_library_insert(setup),
+            CommandKind::FixtureLibraryInsertDialog(setup) => self.open_workholding_window(setup),
             CommandKind::InsertFixtureFromLibrary { entry, setup, pos, rpy_deg } => {
                 self.insert_fixture_from_library(&entry, setup, pos, rpy_deg);
             }
