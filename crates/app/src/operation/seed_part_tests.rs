@@ -107,9 +107,10 @@ fn a_face_without_a_model_or_under_its_top_stays_at_the_stock_top() {
 fn only_a_face_is_seeded_and_what_it_states_stays() {
     let (world, _) = world_with(true, Some(22.0));
     // O11: the marking kinds take their own depth (their own test below);
-    // owner test 6: a Drill's R plane stands over the standing stock
-    // (new_op_on_part pins it).
-    let own = [OpType::Face, OpType::Engrave, OpType::Trace, OpType::Drill];
+    // owner test 6: a Drill's, a Bore's and a Thread's R plane follows the
+    // standing stock - each feed opens there, so their top is seeded from
+    // the stock that stands (new_op_on_part pins it).
+    let own = [OpType::Face, OpType::Engrave, OpType::Trace, OpType::Drill, OpType::Bore, OpType::Thread];
     for kind in crate::operation::KindInfo::ALL.iter().map(|k| k.ty).filter(|k| !own.contains(k)) {
         let mut params = seed_params(kind.ordinal());
         seed_for_part(&world, None, &mut params);

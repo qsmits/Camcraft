@@ -83,7 +83,8 @@ fn the_page_and_mcp_give_the_same_operation_for_a_new_tool() {
         quick_add(&mut h, label);
         let (ui_name, tool, by_page) = selected_of(&h);
         assert_eq!(ui_name, format!("{label}1"), "the quick-add names by the M9.1 law: {label}");
-        let out = mcp_add(&mut h, json!({ "kind": label, "tool": tool, "name": "ByMcp" }));
+        // The page proposes the source ("auto"), so the same request names it.
+        let out = mcp_add(&mut h, json!({ "kind": label, "tool": tool, "name": "ByMcp", "source": "auto" }));
         assert_eq!(out["operation"].as_str(), Some("ByMcp"), "MCP made the operation: {label}");
         assert_eq!(op_of(&h, "ByMcp"), by_page, "the same request gives the same params: {label}");
     }

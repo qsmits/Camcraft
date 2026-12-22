@@ -69,21 +69,23 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
             Some(SrcRef::Entity(part))
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
-        OpType::Contour => super::seed_contour::from_outline(world, &part),
+        OpType::Contour => super::seed_contour::from_outline(world, &part).inspect(|_| stock_top(world, setup, params)),
         _ => None,
     };
     src.unwrap_or(unpicked)
 }
 
-/// Owner test 22 Dec (6): a new Drill's R plane stands over the stock that
-/// stands there (an earlier whole-top Face's plane, else the stock top).
-/// Called by `seed_for_part`, so the window's New and MCP `add_operation`
-/// agree. The pocket kinds take the same plane in `from_pocket` (O10). A
-/// Contour, Slot, Bore or Thread keeps its top: the Contour's generator
-/// slices its source at Top and refuses a Top over the model ("no material
-/// at z"), and the others are not checked yet.
+/// Owner test 22 Dec (6): a new Drill's, Bore's or Thread's R plane (the
+/// `top_z` where each feed opens) stands over the stock that stands there
+/// (an earlier whole-top Face's plane, else the stock top). Called by
+/// `seed_for_part`, so the window's New and MCP `add_operation` agree. The
+/// pocket kinds and the Slot take the same plane as their top in
+/// `from_pocket` (O10), a Contour on its outline pick in `propose_source`.
+/// A Contour on a whole model keeps its top: its generator slices the model
+/// at Top, and a Top over the model has no section ("no material at z").
+/// A Chamfer keeps its top: it is the edge the cone rides, not a start.
 pub(super) fn standing_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
-    if params.kind() == OpType::Drill {
+    if matches!(params.kind(), OpType::Drill | OpType::Bore | OpType::Thread) {
         r_plane(world, setup, params);
     }
 }
@@ -95,7 +97,7 @@ pub(super) fn standing_top(world: &World, setup: Option<&str>, params: &mut OpPa
 /// stood there: in the air after a Face, or under a stock that stands
 /// higher than the clearance.
 fn r_plane(world: &World, setup: Option<&str>, params: &mut OpParams) {
-    let OpParams::Drill { top_z, .. } = params else { return };
+    let (OpParams::Drill { top_z, .. } | OpParams::Bore { top_z, .. } | OpParams::Thread { top_z, .. }) = params else { return };
     let z = |r| resolve_height(world, setup, None, Height::of(r, 0.0));
     let (Some(model), Some(stock)) = (z(HeightReference::TopOfModel), z(HeightReference::TopOfStock)) else { return };
     let standing = faced_z(world, setup).filter(|&f| f < stock - Z_TOL).unwrap_or(stock).max(model);
@@ -170,6 +172,7 @@ fn from_pocket(world: &World, setup: Option<&str>, part: &str, d: f64, params: &
         if let OpParams::Slot { .. } = params {
             let (src, slot) = recognize::operation_for(p, params).ok()?;
             *params = slot;
+            stock_top(world, setup, params);
             return Some(src);
         }
         let floor = Height::of(HeightReference::BottomOfSelection, 0.0);
@@ -235,6 +238,8 @@ fn stock_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
     | OpParams::Adaptive2D { top_z, .. }
     | OpParams::Offset2D { top_z, .. }
     | OpParams::Circular { top_z, .. }
+    | OpParams::Slot { top_z, .. }
+    | OpParams::Contour { top_z, .. }
     | OpParams::Pocket3D { top_z, .. }) = params
     else {
         return;
