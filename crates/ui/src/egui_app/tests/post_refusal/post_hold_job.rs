@@ -41,6 +41,8 @@ fn background(h: &mut Shell, debounce: Duration) {
 fn open(h: &mut Shell) {
     h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
     h.run_steps(3);
+    // Flow slice 27a: the verification line stands on the Operations page.
+    tab(h, PostDialogTab::Operations);
 }
 
 fn tab(h: &mut Shell, tab: PostDialogTab) {
@@ -180,7 +182,7 @@ fn checking_is_never_ready() {
     assert_eq!(line(&h), "Verification: checking", "{:?}", texts(&h));
     assert!(!ready(&h), "{:?}", texts(&h));
     tab(&mut h, PostDialogTab::Settings);
-    assert_eq!(line(&h), "Verification: checking");
+    assert!(has(&h, "Checking the program\u{2026}"), "flow slice 27a: the footer says it: {:?}", texts(&h));
     assert!(!ready(&h), "{:?}", texts(&h));
     assert!(!Verdict::Checking.passed() && Verdict::Checking.count().is_none());
 }

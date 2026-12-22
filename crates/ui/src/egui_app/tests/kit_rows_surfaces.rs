@@ -10,6 +10,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 mod post_verdict;
+mod readiness;
 
 use super::tool_library_components::{lib_dir, open_library, pick, shell};
 use super::tool_library_editor::{H, library_window};
