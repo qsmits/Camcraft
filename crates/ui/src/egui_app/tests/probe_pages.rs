@@ -8,6 +8,7 @@ use crate::egui_app::op_tabs::has_section;
 use camcraft_app::operation::OpType;
 use camcraft_app::units::Unit;
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 use serde_json::{Value, json};
 
 type H = Harness<'static, ShellUi>;
@@ -165,10 +166,11 @@ fn probe_kind(tag: &str, project: &str, name: &str, kind: OpType, inch: bool) {
                     let after = snap(&h, name);
                     println!("PROBE sec={sec} SPIN '{label}' shown {value} typed {t} -> {:?} | status: {}", diff(&before, &after), *h.state().state.status);
                 } else {
-                    if let Some(n) = h.query_all_by_role_and_label(Role::CheckBox, &label).next() {
+                    let found = h.query_all_by_role_and_label(Role::CheckBox, &label).next();
+                    if let Some(n) = found {
                         n.scroll_to_me();
-                        h.run_steps(1);
                     }
+                    h.run_steps(1);
                     h.query_all_by_role_and_label(Role::CheckBox, &label).next().expect("check box").click();
                     h.run_steps(3);
                     apply(&mut h);
