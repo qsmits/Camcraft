@@ -57,8 +57,10 @@ impl EditOperationLinks {
                     } else if let Some(rpm) = next.spindle_rpm {
                         validate_spindle_rpm(world, tool, &next.params, rpm)?;
                     }
+                    let old = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e));
                     if let Some(p) = crate::cutting_rows::retargeted_params(
                         &next.params,
+                        old.as_ref(),
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
                         crate::cutting::material_of(world),
