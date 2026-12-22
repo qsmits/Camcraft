@@ -95,6 +95,13 @@ pub fn dialog_target(state: &crate::state::State) -> PostTarget {
     PostTarget { dir, file_name }
 }
 
+
+/// Flow slice 28: whether a post opens the G-code window too. Off: the post
+/// selects the program row and its page; the window (with Trace) opens by
+/// the page's "Open in window". An owner decision is pending (walk of 23
+/// Dec, the window covered the Browser); this is the one switch.
+pub(crate) const OPEN_WINDOW_AFTER_POST: bool = false;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +174,7 @@ mod tests {
             blocks: Vec::new(),
             trace: false,
             not_judged: None,
+            record: None,
         });
         assert_eq!(
             for_document(&state),
