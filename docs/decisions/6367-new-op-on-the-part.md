@@ -52,3 +52,16 @@ changed for stored parameters: `GENERATOR_OUTPUT_VERSION` is not bumped.
 one pocket per operation, as detection creates them today. Taking the stock
 for a kind that finds nothing on a part (it cut the band around the part or
 fixed coordinates into the part, the audit's C1 and C2).
+
+**Walk 2 (22 Dec).** O10 now reads the stock that stands when the
+operation starts: an unsuppressed whole-stock Face (no pick, no area
+control, no tilt) of the same setup leaves its Cut Z plus its allowance,
+and a new pocket kind starts there (Top = Model top + offset), else at the
+stock top. A Face whose Cut Z does not resolve without a pick is not read
+(the stock top stands: air, never a first bite under the material). The
+walk's Bottom Z0 on the D25 bore is its real floor: pocket detection only
+proposes a pocket with a floor face, so a through bore is never proposed
+there. A Drill with no holes (none fits its tool) waits on its Source row,
+as a Contour waits for its picks, and names the part's holes and the tool;
+it reads "Failed" on the screen as a Contour without picks does (slice 12's
+state word); a separate "waits" word is a UI question left open.
