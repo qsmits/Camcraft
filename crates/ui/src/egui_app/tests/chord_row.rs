@@ -1,4 +1,5 @@
-//! #4627 review F2: the Chord tolerance row must show only for the 3D
+//! #4627 review F2: the chord tolerance row (the 3D Finish page's
+//! Tolerance since flow slice 17) must show only for the 3D
 //! Finish patterns whose fit or march reads `chord_budget` (the ring
 //! fits, the shadow march and its drape, the raster, the polar family,
 //! morph and flow). Pencil, Corner and Geodesic never read the field,
@@ -36,7 +37,8 @@ fn the_chord_tolerance_row_shows_only_for_the_patterns_that_read_it() {
         &mut harness.state_mut().state,
         camcraft_app::operation::OpType::Finish3D as usize,
     );
-    harness.state_mut().state.op_tab = 2; // Passes - the row's own tab
+    // Flow slice 17: the row is the page's Tolerance, in Accuracy and output.
+    harness.state_mut().state.op_tab = crate::egui_app::op_tabs::SEC_ACCURACY;
     harness.run_steps(2);
     for pat in [
         FinishPattern::Waterline,
@@ -63,7 +65,7 @@ fn the_chord_tolerance_row_shows_only_for_the_patterns_that_read_it() {
         }
         harness.run();
         assert_eq!(
-            harness.query_by_label("Chord tolerance").is_some(),
+            harness.query_by_label("Tolerance").is_some(),
             reads_chord(pat),
             "{pat:?}: the row must show iff the pattern reads the field"
         );
