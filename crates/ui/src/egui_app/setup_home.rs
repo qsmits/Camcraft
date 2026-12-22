@@ -145,6 +145,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
 
 fn body(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group) {
     let _span = crate::frame_cost::span("ui/properties.setup.group");
+    // The card grammar (ui/card-layout): one label column, fields that fill
+    // it, fixed decimals, in every group of the Setup home.
+    super::layout::grammar::form(ui, |ui| body_rows(ui, state, ctx, group));
+}
+
+fn body_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group) {
     (group.body)(ui, state, ctx);
     let Some(more) = group.more else { return };
     let open = state.setup_groups.more_open(group.id);

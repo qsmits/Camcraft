@@ -64,7 +64,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fi
     // R8 with section 4's short form for a read-only value: trailing zeros
     // dropped, so the three coordinates fit one line of the field column.
     let mm = |v: f64| {
-        let t = units::len(v, u, 3);
+        // In the pages' 0.01 mm steps: float noise (21.7195) reads 21.72.
+        let t = units::len(super::stock_info::snap_len(v), u, 3);
         let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_owned() } else { t };
         t.replace('-', "\u{2212}")
     };
