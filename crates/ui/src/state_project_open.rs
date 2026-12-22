@@ -30,6 +30,7 @@ impl State {
                 // The loaded document is the new clean point (#107).
                 self.history.mark_clean();
                 self.doc_version += 1;
+                self.restore_place(&path); // flow slice 30b: where it was saved
                 // #342: what a migration changed is said, never silent.
                 *self.status = if notes.is_empty() {
                     format!("opened {}", path.display())
