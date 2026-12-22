@@ -3,7 +3,8 @@
 //! stock outline. A pocket kind takes the first pocket of the part that its
 //! tool fits; a Slot the first slot it fits; a Circular the first round
 //! pocket; a Drill the holes that fit its tool; the 3D kinds, the chamfer
-//! and the deburr the whole part. A kind that needs a place and finds none
+//! and the deburr the whole part; a Contour the outside outline (O4,
+//! `seed_contour`). A kind that needs a place and finds none
 //! gets no fixed coordinates: it waits for one pick and says which
 //! (`seed_part::nothing_picked`). Face keeps the stock.
 //!
@@ -68,6 +69,7 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
             Some(SrcRef::Entity(part))
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
+        OpType::Contour => super::seed_contour::from_outline(world, &part),
         _ => None,
     };
     src.unwrap_or(unpicked)

@@ -3,7 +3,7 @@
 //! that its tool fits, a Circular the round pocket, a 3D Pocket the whole
 //! part from the stock top; a kind that needs a place the part does not
 //! offer waits for one pick and says which, with no fixed coordinates; a
-//! Face keeps the stock; with no part the stock stays.
+//! Contour takes the outside outline (O4); a Face keeps the stock; with no part the stock stays.
 //!
 //! Gate map: covers app::operation (seed_model, seed_part, job), the MCP
 //! `add_operation` door.
@@ -105,6 +105,22 @@ fn a_new_circular_takes_the_round_pocket() {
     let path = create_and_generate(&world, &mut h, "Circular1", OpType::Circular).unwrap_or_else(|e| panic!("{e}"));
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         assert!(m.to.x.hypot(m.to.y) <= 12.0 + 1e-6, "outside the round pocket: {:?}", m.to);
+    }
+}
+
+/// O4 (provisional): a new Contour takes the outside outline of the part by
+/// itself - its bottom face, one ring - and never cuts into its pocket.
+#[test]
+fn a_new_contour_takes_the_outside_outline_of_the_part() {
+    let (world, mut h) = job(Some(pocket_part()), 20.0);
+    let (src, _) = new_op(&world, OpType::Contour);
+    let SrcRef::Selection(items) = &src else { panic!("a pick of the outline: {src:?}") };
+    assert!(matches!(items.as_slice(), [g] if g.entity == "part" && matches!(g.feature, FeatureSel::Face(_))), "{items:?}");
+    let path = create_and_generate(&world, &mut h, "Contour1", OpType::Contour).unwrap_or_else(|e| panic!("{e}"));
+    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    assert!(!feeds.is_empty());
+    for m in &feeds {
+        assert!(m.to.x.abs().max(m.to.y.abs()) >= 25.0 - 1e-6, "inside the outline: {:?}", m.to);
     }
 }
 

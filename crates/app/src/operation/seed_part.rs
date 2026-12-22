@@ -1,7 +1,7 @@
 //! What a new operation starts from (flow slice 12; slice 12e: the part's own
-//! pockets, slots, circles and holes in `seed_model`). A new 2D Contour has no
-//! geometry until the user picks it: the outline of the stock is a cut that
-//! nobody asked for. A new Face cuts the stock away down to the model, not a skim at the stock
+//! pockets, slots, circles and holes in `seed_model`). A new 2D Contour never
+//! takes the outline of the stock, a cut that nobody asked for: it takes the
+//! outline of the one part (O4, `seed_contour`), else it waits for a pick. A new Face cuts the stock away down to the model, not a skim at the stock
 //! top that leaves the material on the part.
 //!
 //! The cut goes from the stock top to the model top (#7910, F5): in one pass
