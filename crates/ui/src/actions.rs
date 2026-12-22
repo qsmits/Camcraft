@@ -421,15 +421,15 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     // the command refuses with a helpful message if none match; M11.3,
     // #3475, #1531 and #890: each seed acts only on the kinds it speaks
     // to.)
-    if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
-        .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
-    {
-        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
+    let found = camcraft_app::model::find_by_name(&state.world, &tool).and_then(|e| camcraft_app::model::tool_of(&state.world, &e));
+    if let Some(t) = &found {
+        camcraft_app::operation::seed_for_tool(&state.world, &mut params, t);
     }
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     let setup = camcraft_app::setup::active(&state.world);
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
-    let src = camcraft_app::operation::unpicked_source(params.kind());
+    // Flow slice 12e (O1): the part's own geometry, not the stock outline.
+    let src = camcraft_app::operation::propose_source(&state.world, setup.as_deref(), found.as_ref(), &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

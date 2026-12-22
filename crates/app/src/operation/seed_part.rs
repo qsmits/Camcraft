@@ -1,4 +1,5 @@
-//! What a new operation starts from (flow slice 12). A new 2D Contour has no
+//! What a new operation starts from (flow slice 12; slice 12e: the part's own
+//! pockets, slots, circles and holes in `seed_model`). A new 2D Contour has no
 //! geometry until the user picks it: the outline of the stock is a cut that
 //! nobody asked for. A new Face cuts the stock away down to the model, not a skim at the stock
 //! top that leaves the material on the part.
@@ -21,18 +22,34 @@ use super::{Height, HeightReference, OpParams, OpType, SrcRef, resolve_height, s
 /// The source of an operation of `kind` on which nothing is picked: a new one,
 /// or one whose last pick was taken out.
 #[must_use]
+/// Flow slice 12e (O1, O2): a kind that needs a place on the part (a pocket,
+/// a slot, a circle) waits for one pick when the part offers none; it never
+/// cuts the stock outline or fixed coordinates.
 pub fn unpicked_source(kind: OpType) -> SrcRef {
     match kind {
-        OpType::Contour => SrcRef::Selection(Vec::new()),
+        OpType::Contour | OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D | OpType::Slot | OpType::Circular => {
+            SrcRef::Selection(Vec::new())
+        }
         _ => SrcRef::Stock,
     }
 }
 
 /// The refusal of an operation that waits for its picks, on the field that
-/// takes them.
+/// takes them: one line that says what to pick.
 pub(super) fn nothing_picked(op: &Operation) -> Option<GenError> {
-    let waits = matches!(op.params, OpParams::Contour { .. }) && matches!(&op.src, SrcRef::Selection(items) if items.is_empty());
-    waits.then(|| GenError::invalid_field("no geometry is picked yet: pick the edges or the faces to cut, or choose a whole model as the source", SOURCE_FIELD))
+    if !matches!(&op.src, SrcRef::Selection(items) if items.is_empty()) {
+        return None;
+    }
+    let what = match op.params {
+        OpParams::Contour { .. } => "no geometry is picked yet: pick the edges or the faces to cut, or choose a whole model as the source",
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } => {
+            "no pocket is picked yet: pick the floor of the pocket, or the edges of the area to clear"
+        }
+        OpParams::Slot { .. } => "no slot is picked yet: pick the floor or the walls of the slot",
+        OpParams::Circular { .. } => "no circle is picked yet: pick a round edge or a round floor",
+        _ => return None,
+    };
+    Some(GenError::invalid_field(what, SOURCE_FIELD))
 }
 
 /// The row of the operation page that says what an operation cuts.
