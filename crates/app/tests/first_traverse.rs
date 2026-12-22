@@ -276,7 +276,8 @@ fn carried_stock_still_blocks_first_traverse_when_a_clamp_is_lowered_without_reg
     model::set_rev(&world, &clamp, 1);
     h.execute(&world, TagFixture::new(&world, "Clamp1", Some("Setup2")).expect("tag Clamp1"));
 
-    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(25.0, None, 10.0)).expect("create Face2"));
+    // Face2 machines the part inside Setup2's declared block (0..10), beside Setup1's carried Z40 tower (30..40).
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Entity("part".into()), face(25.0, None, 10.0)).expect("create Face2"));
     h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     let face2 = model::find_by_name(&world, "Face2").expect("Face2");
     let cached = model::toolpath_of(&world, &face2).expect("cached Face2");
