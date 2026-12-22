@@ -53,7 +53,7 @@ fn desktop_post_command_opens_dialog_and_applies_declared_script_options_undoabl
     assert!(h.query_by_role_and_label(Role::Button, "Cancel").is_some());
 
     // Switching to Operations tab renders the operations view inside the Post dialog, then return to Settings.
-    h.get_by_label("Operations").click();
+    h.get_by_role_and_label(Role::Button, "Operations").click(); // flow slice 27a: also a readiness line
     h.run();
     assert!(h.query_by_label_contains("No operations").is_some());
     h.get_by_label("Settings").click();
