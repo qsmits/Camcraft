@@ -258,3 +258,7 @@ fn each_field_of_an_adaptive_has_a_control() {
     assert_eq!(at("troch.return_feed"), Some((GroupId::Tool, "Return feed")), "the return feed is a feed");
     assert_eq!(at("picks.start"), Some((GroupId::Leads, "Start")), "the entry point sits in Entry and exit");
 }
+
+// The kinds after the 2D Adaptive (flow slices 17 and 18; the 400-line law).
+#[path = "table_tests_kinds.rs"]
+mod kinds;

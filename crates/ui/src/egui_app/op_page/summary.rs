@@ -15,6 +15,10 @@ use super::super::heights_row::Reading;
 
 const DOT: &str = " \u{b7} ";
 
+// The kinds after the 2D Adaptive (the 400-line law).
+#[path = "summary_kinds.rs"]
+pub(super) mod kinds;
+
 /// The tool, the feed and the coolant.
 pub(super) fn contour_tool(state: &State) -> String {
     let OpParams::Contour { feed, .. } = &state.op_ui.params else { return String::new() };
