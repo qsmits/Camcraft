@@ -21,6 +21,9 @@ use super::super::theme::Tokens;
 /// The accessible name and hover of the menu button.
 pub(in crate::egui_app) const MENU_NAME: &str = "Setup actions";
 
+/// The item that asks where the next clamping stands (flow v2 4.1).
+pub(in crate::egui_app) const NEW_SETUP: &str = "New setup\u{2026}";
+
 const ACTIVATE: &str = "setup-activate";
 const NEW: &str = "setup-new";
 const NEW_HERE: &str = "setup-new-here";
@@ -108,7 +111,7 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
         out.push(Item::action(ACTIVATE, "Make active", ""));
         out.push(Item::sep());
     }
-    out.push(Item::action(NEW, "New setup", ""));
+    out.push(Item::action(NEW, NEW_SETUP, ""));
     out.push(Item::action(NEW_HERE, "New setup with this stock and work zero", ""));
     out.push(Item::action(GUIDE, super::super::guided_setup::ENTRY, ""));
     out.push(Item::sep());
@@ -164,7 +167,7 @@ pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Op
             state.pending.push_back(CommandKind::DeleteByName(zero));
         }
         ACTIVATE => state.pending.push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
-        NEW => state.pending.push_back(CommandKind::AddSetup(NewSetup::Plain)),
+        NEW => state.machines_pane.ask_new_setup = true,
         NEW_HERE => {
             // The copy is of the active setup, so this one becomes active first.
             super::super::browser_pane::focus(state, ctx.unwrap_or_default());

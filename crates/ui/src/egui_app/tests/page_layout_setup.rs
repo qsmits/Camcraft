@@ -19,7 +19,7 @@ fn layout_page_setup_menu() {
     h.run_steps(3);
     let screen = h.ctx.content_rect();
     let mut last = f32::MIN;
-    for item in ["New setup", "New setup with this stock and work zero", "Guided setup…", "Regenerate stale", "Post the program…", "Export setup sheets…", "Machine…", "Add to the program", "Workholding", "Stock and work zero", "Delete setup"] {
+    for item in ["New setup\u{2026}", "New setup with this stock and work zero", "Guided setup…", "Regenerate stale", "Post the program…", "Export setup sheets…", "Machine…", "Add to the program", "Workholding", "Stock and work zero", "Delete setup"] {
         let r = h.query_all_by_label(item).map(|n| n.rect()).filter(|r| r.top() > last).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{item} under the one before it"));
         assert!(screen.contains_rect(r), "{item} is on screen: {r:?}");
         last = r.top();

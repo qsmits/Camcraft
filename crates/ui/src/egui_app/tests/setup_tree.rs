@@ -291,10 +291,10 @@ fn the_tip_of_a_setup_has_its_facts() {
     let (rows, leaves) = panes::browser_rows(&shell.state);
     let ix = leaves.iter().position(|l| matches!(l, Leaf::Setup(_))).expect("the setup");
     let tip = super::super::browser_kit::row_tip(&rows[ix], &leaves[ix]);
-    for fact in ["Stock: ", "Work zero: G54", "1 tool"] {
+    for fact in ["Stock: ", "Work zero: G54", "1 tool", "Post: "] {
         assert!(tip.contains(fact), "{fact}: {tip}");
     }
-    assert!(!rows[ix].subtitle.is_empty(), "the machine and the post stand under the name");
+    assert!(!rows[ix].subtitle.is_empty(), "the machine stands under the name");
     assert!(!rows.iter().any(|r| r.label == "Project tools" || r.label == "Tools in this setup"));
 }
 

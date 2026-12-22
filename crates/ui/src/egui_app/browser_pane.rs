@@ -160,7 +160,13 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
             }
         }
         Act::ShowIssues(ix) => {
-            if let Some(Leaf::Op(name)) = leaf(ix) {
+            let name = match leaf(ix) {
+                Some(Leaf::Op(name)) => Some(name),
+                // A folded setup shows the state of its worst operation.
+                Some(Leaf::Setup(setup)) => super::browser_tree::setup_state::refused_op(state, &setup),
+                _ => None,
+            };
+            if let Some(name) = name {
                 click(state, Leaf::Op(name.clone()));
                 state.issues_view.ask(&name);
             }
@@ -190,6 +196,10 @@ fn focus_owner(state: &mut State, name: &str) {
 /// The View door's contents: the same switches the inline block used to
 /// show, now one click behind the header.
 fn view_menu(ui: &mut Ui, state: &mut State) {
+    if button(ui, super::setup_home::menu::NEW_SETUP).on_hover_text("The next clamping of the part: on this machine or on another one").clicked() {
+        state.machines_pane.ask_new_setup = true;
+        close_view_door(ui);
+    }
     if button(ui, "Tool library…").clicked() {
         actions::target(state, UiTarget::Tool(String::new()));
         close_view_door(ui);
