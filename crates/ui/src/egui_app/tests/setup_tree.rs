@@ -235,6 +235,7 @@ fn the_machine_and_post_pages_render_for_a_setup() {
         assert!(harness.query_by_label(heading).is_some(), "{heading}");
     }
     harness.state_mut().state.post_window = None;
+    harness.state_mut().state.post_dialog = None; // the Post window holds that page (flow slice 27b)
     harness.run_steps(3);
     assert!(harness.query_by_label_contains("A post for this setup only").is_none(), "settings page shows no mount radio");
 }

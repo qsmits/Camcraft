@@ -100,8 +100,9 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
         state.pending.push_back(CommandKind::SetPerOpOutput(pick));
     }
     super::super::post_options::explain_switch(ui, state);
-    // #258: the program's number and comment, each one undoable command.
-    super::super::program_info::program_rows(ui, state);
+    // #258: the program's number and comment; flow slice 27b: typed on the
+    // Post window's Settings page, shown here read-only.
+    super::super::program_info::program_rows(ui, state, false);
     super::super::post_options::threading_picker(ui, state);
     super::super::post_options::smoothing_switch(ui, state);
     super::super::post_options::end_units_picker(ui, state);

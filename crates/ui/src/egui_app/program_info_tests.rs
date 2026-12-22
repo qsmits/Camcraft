@@ -22,7 +22,7 @@ fn run(state: &mut State, k: CommandKind) {
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
-    super::program_info::program_rows(ui, st);
+    super::program_info::program_rows(ui, st, true);
 }
 
 fn key(h: &mut Harness<'static, State>, k: Key, modifiers: Modifiers) {
@@ -156,4 +156,20 @@ fn a_split_job_past_9999_shows_the_refusal_not_a_number() {
     let k = Some(posting::KLARTEXT_POST);
     assert!(posting::posted_program_names(&split_job([k, k], "9999").world).is_err());
     assert!(shows_text(split_job([k, k], "9999"), "refused"), "the row says refused");
+}
+
+/// Flow slice 27b (card grammar R3): on the Post window's Post process page
+/// the number and the comment are text, set on its Settings page.
+#[test]
+fn the_post_process_page_shows_the_program_read_only() {
+    fn read_only(ui: &mut egui::Ui, st: &mut State) {
+        super::program_info::program_rows(ui, st, false);
+    }
+    let mut state = State::new();
+    run(&mut state, CommandKind::SetProgramNumber("1234".into()));
+    let mut h = Harness::builder().with_size(Vec2::new(500.0, 200.0)).build_ui_state(read_only, state);
+    h.run();
+    assert_eq!(h.query_all_by(|n| n.role() == Role::TextInput).count(), 0, "no field to type in");
+    assert!(h.query_by_label("1234").is_some(), "the document's number");
+    assert!(h.query_by_label(super::program_info::SET_ON_SETTINGS).is_some(), "where it is set");
 }
