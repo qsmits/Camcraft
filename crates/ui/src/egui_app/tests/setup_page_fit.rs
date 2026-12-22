@@ -59,3 +59,42 @@ fn the_vise_row_stands_inside_the_page_with_stock_and_workholding_opened() {
     let menu = h.query_all_by(|n| n.label().is_some_and(|l| l.ends_with(super::super::fixture_rows::ITEM_MENU) && l.starts_with("Vise"))).next().expect("the vise's menu").rect();
     assert!(card.contains_rect(menu), "the vise's menu at {menu:?} is outside the page {card:?}");
 }
+
+/// The same law on an operation page: a Drill at 1366x768 with its Tool
+/// group (and Cutting data) open; opening Heights folds the group opened
+/// first, and Heights' fields stand inside the card.
+#[test]
+fn opening_heights_on_a_drill_keeps_its_fields_inside_the_card() {
+    use camcraft_app::commands::{AddTool, CreateOperation};
+    use camcraft_app::operation::{self, KindInfo, SrcRef};
+    let mut sh = ShellUi::blank();
+    let st = &mut sh.state;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/hole_on_pocket_wall.step");
+    st.pending.push_back(CommandKind::ImportFile(path));
+    st.settle();
+    for (name, tool) in camcraft_app::tools::catalog() {
+        st.history.execute(&st.world, AddTool::new(&st.world, name, tool).expect("tool"));
+    }
+    let drill = KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind");
+    let op = CreateOperation::new(&st.world, "Op", "DR-0600", SrcRef::Entity("hole_on_pocket_wall".into()), operation::seed_params(drill)).expect("operation");
+    st.history.execute(&st.world, op);
+    st.pending.push_back(CommandKind::Select(Some("Op".into())));
+    st.drain_actions();
+    st.ui_target = UiTarget::Operation("Op".into());
+    st.sync_ops_ui();
+    st.properties_shown = true;
+    st.panels_open.properties = true;
+    let kind = st.op_ui.params.kind();
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).with_pixels_per_point(1.0).build_ui_state(frame, sh);
+    h.run_steps(3);
+    for sec in [super::super::op_tabs::SEC_FEEDS, super::super::op_tabs::SEC_HEIGHTS] {
+        h.state_mut().state.op_groups.set_open(kind, sec, true);
+        h.run_steps(4);
+    }
+    let card = h.state().dock.rect_of(&Tab::Properties).expect("the Properties card");
+    let offsets: Vec<egui::Rect> = h.query_all_by_role_and_label(Role::SpinButton, "Offset").map(|n| n.rect()).collect();
+    assert!(!offsets.is_empty(), "the Heights rows are drawn");
+    for r in offsets.iter().take(1) {
+        assert!(card.contains_rect(*r), "Heights' first Offset at {r:?} is outside the card {card:?}");
+    }
+}

@@ -28,13 +28,15 @@ pub fn plan_b(kind: OpType) -> bool {
 pub struct OpGroups {
     open: Vec<(OpType, usize)>,
     seen: Option<(OpType, usize)>,
+    /// The group that stays open after a fold to fit: the page scrolls to it once.
+    pub reveal: Option<(OpType, usize)>,
 }
 
 impl Default for OpGroups {
     /// Geometry is open on first show: viewport picking is locked while it is
     /// folded, and picking is the first step.
     fn default() -> Self {
-        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None }
+        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None, reveal: None }
     }
 }
 
@@ -71,6 +73,20 @@ impl OpGroups {
     /// opened it).
     pub fn mark_seen(&mut self, kind: OpType, tab: usize) {
         self.seen = Some((kind, tab));
+    }
+
+    /// Flow v1 design 2.4 (a page never scrolls at the default sizes): fold
+    /// the group of `kind` opened first when another one is open - never
+    /// `keep` (the one that holds the focus). Gives back the group opened
+    /// last, for the page to scroll to.
+    pub fn fold_first_opened(&mut self, kind: OpType, keep: Option<usize>) -> Option<usize> {
+        let mine: Vec<usize> = self.open.iter().filter(|(k, _)| *k == kind).map(|(_, s)| *s).collect();
+        let (&first, &last) = (mine.first()?, mine.last()?);
+        if mine.len() < 2 || keep == Some(first) {
+            return None;
+        }
+        self.open.retain(|k| *k != (kind, first));
+        Some(last)
     }
 
     /// Open only the group `sec` of `kind` (tests, and a reader that needs

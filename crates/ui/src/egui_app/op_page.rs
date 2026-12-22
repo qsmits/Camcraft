@@ -31,7 +31,7 @@ pub(super) mod groups;
 mod header;
 pub(super) mod keys;
 mod menu;
-mod plan_b;
+mod page_fit; mod plan_b;
 mod summary;
 pub(crate) mod table;
 #[cfg(test)]
