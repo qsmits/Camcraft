@@ -52,7 +52,7 @@ fn the_operation_menu_has_the_daily_actions_in_order() {
     assert_eq!((by("Edit").shortcut.as_str(), by("Rename").shortcut.as_str()), ("Enter", "F2"));
     assert_eq!(by("Generate").shortcut, panes::table::key_hint(Cmd::Run).expect("a key"));
     assert_eq!(by("Delete").shortcut, panes::table::key_hint(Cmd::Delete).expect("a key"));
-    assert!(by("Duplicate").shortcut.is_empty(), "no key does it, so none is shown");
+    assert!(!by("Duplicate").shortcut.is_empty(), "flow slice 30a: Ctrl+D duplicates, so the menu shows it");
     assert!(by("Delete").enabled && by("Delete").danger && by("Delete").children.is_empty());
     for one in ["Move up", "Move down"] {
         assert!(!by(one).enabled && by(one).tip.is_some(), "the only operation has no place to go, and says so");
