@@ -43,6 +43,8 @@ pub struct SetupGroups {
     seen: UiTarget,
     /// The setup whose missing machine opened the Machine group.
     asked_machine: Option<String>,
+    /// The setup whose missing workholding opened its group (walk 4).
+    asked_holding: Option<String>,
     /// Tests of a body: draw each group / each "Advanced" part.
     #[cfg(test)]
     pub(crate) all: bool,
@@ -58,6 +60,7 @@ impl Default for SetupGroups {
             more: Vec::new(),
             seen: UiTarget::None,
             asked_machine: None,
+            asked_holding: None,
             #[cfg(test)]
             all: false,
             #[cfg(test)]
@@ -125,6 +128,16 @@ impl SetupGroups {
         if self.asked_machine.as_deref() != Some(setup) {
             self.asked_machine = Some(setup.to_owned());
             self.set_open(HomeGroup::Machine, true);
+        }
+    }
+
+    /// Open the Workholding group of a setup that holds nothing yet, once
+    /// (walk 4: the owner looked for the vise in a folded group); a fold by
+    /// the user stands.
+    pub fn ask_holding(&mut self, setup: &str) {
+        if self.asked_holding.as_deref() != Some(setup) {
+            self.asked_holding = Some(setup.to_owned());
+            self.set_open(HomeGroup::Workholding, true);
         }
     }
 

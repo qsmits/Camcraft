@@ -81,7 +81,8 @@ fn rect(h: &Harness<'static, ShellUi>, l: &str) -> egui::Rect {
     h.get_by_label(l).rect()
 }
 
-const ADDS: [&str; 4] = ["Import fixture…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"];
+// Walk 4: the built-in vise first.
+const ADDS: [&str; 4] = ["Add built-in vise…", "Import fixture…", "Add accessory…", "Add fixture plate…"];
 
 /// The four adds stand one to a row in order, all under the Add
 /// workholding title. #6191: the "one left edge" and "equal width" pixel
