@@ -6,7 +6,7 @@
 //! Provenance: CamCraft's own design notes (flow v2 4.2); no outside source.
 
 use camcraft_app::commands::ActivateSetup;
-use camcraft_app::{machine, machine_modes, setup, setup_mount};
+use camcraft_app::{machine, machine_modes, model, program_entry, setup, setup_mount};
 
 use crate::state::{ErrorScope, State};
 
@@ -22,12 +22,24 @@ impl State {
         match ActivateSetup::new(&self.world, name.as_deref()) {
             Ok(follow) => {
                 follow.follow(&self.world);
+                self.drop_foreign_operation();
                 // The view, the Heights key, the stock and the ribbon read
                 // the active setup: draw them again.
                 self.doc_version += 1;
                 *self.status = active_line(&self.world, name.as_deref(), before);
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("setup not activated: {err}")),
+        }
+    }
+
+    /// A selected operation of a setup that is not the active one any more is
+    /// not selected any more: its heights, its stock and the commands on "the
+    /// selected operation" would act on the setup that was left.
+    pub(crate) fn drop_foreign_operation(&mut self) {
+        let Some(name) = self.selected_operation() else { return };
+        let of = model::find_by_name(&self.world, &name).and_then(|e| program_entry::effective_setup(&self.world, &e));
+        if of != setup::active(&self.world) {
+            self.select(None);
         }
     }
 }

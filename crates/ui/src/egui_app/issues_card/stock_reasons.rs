@@ -215,8 +215,15 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             let say = Say { title: Some(title), facts: "choose its own stock, or a machine and a hold that can take it over".to_owned(), ..Say::default() };
             out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say });
         } else if matches!(state.pane_target(), UiTarget::SetupNode(n, SetupPage::Settings) if n == *name) {
+            let w = &state.world;
+            let on = |n: &str| setup_mount::machine_of(w, Some(n));
+            let facts = if on(name).0 == on(prev).0 {
+                format!("the stock of {prev} cannot be taken over here")
+            } else {
+                format!("the stock of {prev} cannot be taken over to another machine")
+            };
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
-            let say = Say { title: Some(format!("{name}: the cuts of {prev} are not in its stock.")), facts: "it starts from the raw block; open the row for the reason".to_owned(), ..Say::default() };
+            let say = Say { title: Some(format!("{name} starts from the raw block.")), facts, ..Say::default() };
             out.push(IssueRow { level: Level::Note, cause, fix, op: None, say });
         }
     }

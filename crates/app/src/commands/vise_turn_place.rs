@@ -142,6 +142,24 @@ pub fn part_turn(world: &World, setup: &str) -> Option<u16> {
     ((z - q * 90.0).abs() < 1e-6).then(|| (q.rem_euclid(4.0) as u16) * 90)
 }
 
+/// How the part of `setup` lies on the table: upside down or not, and turned
+/// about Z in whole quarter turns as degrees (0, 90, 180 or 270); a part that
+/// was flipped over X and not turned reads (true, 0). `None` for each other
+/// tilt or angle.
+#[must_use]
+pub fn part_lies(world: &World, setup: &str) -> Option<(bool, u16)> {
+    use crate::geometry::{IDENTITY_Q, Point3, transform_point};
+    let rot = crate::setup_align::stored(world, setup).map_or(IDENTITY_Q, |l| l.rot);
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let (side, up) = (transform_point(Point3::new(1.0, 0.0, 0.0), origin, rot), transform_point(Point3::new(0.0, 0.0, 1.0), origin, rot));
+    if (up.z.abs() - 1.0).abs() > 1e-9 {
+        return None;
+    }
+    let turned = side.y.atan2(side.x).to_degrees();
+    let quarter = (turned / 90.0).round();
+    ((turned - quarter * 90.0).abs() < 1e-6).then(|| (up.z < 0.0, (quarter.rem_euclid(4.0) as u16) * 90))
+}
+
 #[cfg(test)]
 #[path = "vise_turn_place_tests.rs"]
 mod tests;
