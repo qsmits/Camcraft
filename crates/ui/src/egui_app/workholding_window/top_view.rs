@@ -1,5 +1,5 @@
 //! Workholding library slice 42b: the top view of the detail card, to
-//! scale: a vise's body and its two jaws at half the opening (the jaws lie
+//! scale: a vise's body (also a saved set-up's vise, 42e) and its two jaws at half the opening (the jaws lie
 //! along X, the screw along Y, the fixed jaw at the back), a plate with its
 //! hole grid, a saved shape's box. Drawn from the entry's figures with the
 //! painter (rectangles and dots); nothing is derived from a mesh on a frame.
@@ -39,8 +39,8 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
         let ink = t.text_dim;
         let steel = Stroke::new(1.0, ink);
         let fill = t.panel_header;
-        let caption = match &e.what {
-            What::Item(ItemKind::Vise(v)) => {
+        let caption = match (e.vise(), &e.what) {
+            (Some(v), _) => {
                 // X: across the jaws (the body width); Y: along the screw.
                 let at = scale(rect, v.width, v.length);
                 at.rect(0.0, 0.0, v.width, v.length, &p, fill, steel);
@@ -60,7 +60,7 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                 }
                 if held.is_some_and(|h| h.turned) { "Top view · part turned 90°" } else { "Top view · fixed jaw at the back" }
             }
-            What::Item(ItemKind::Plate(pl)) => {
+            (None, What::Item(ItemKind::Plate(pl))) => {
                 let at = scale(rect, pl.length, pl.width);
                 at.rect(0.0, 0.0, pl.length, pl.width, &p, fill, steel);
                 let nx = holes(pl.length, pl.offset_x, pl.pitch_x);
@@ -72,12 +72,12 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                 }
                 "Top view · hole A1 at the front left"
             }
-            What::Mesh { size, .. } => {
+            (None, What::Mesh { size, .. }) => {
                 let at = scale(rect, size[0], size[1]);
                 at.rect(0.0, 0.0, size[0], size[1], &p, fill, steel);
                 "Top view · its box"
             }
-            What::Item(ItemKind::Accessory(_)) => "No top view for an accessory",
+            (None, What::Item(_)) => "No top view for an accessory",
         };
         text(ui, caption, Text::Note("workholding-top-view"));
     });
