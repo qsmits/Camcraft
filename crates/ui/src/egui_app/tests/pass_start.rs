@@ -29,6 +29,11 @@ fn passes_of(ty: OpType) -> Harness<'static, ShellUi> {
     // A kind on the group page shows Passes alone, as its tab did.
     st.op_groups.show_only(ty, st.op_tab);
     harness.run();
+    // Ops proposal 3.1: the pass order of a Pocket waits behind Advanced.
+    if harness.query_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).count() > 0 {
+        harness.get_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).for_each(|n| n.click());
+        harness.run();
+    }
     harness
 }
 

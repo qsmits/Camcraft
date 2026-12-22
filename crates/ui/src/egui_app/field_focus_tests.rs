@@ -46,6 +46,7 @@ fn on_tab(tab: usize) -> H {
     // Flow slice 14: the Pocket is on the group page; one group open, as its tab was.
     state.op_groups.show_only(state.op_ui.params.kind(), tab);
     let mut h = page(state);
+    crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
     h.run();
     h
 }

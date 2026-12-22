@@ -23,6 +23,7 @@ use crate::state::{CommandKind, State};
 
 use super::colorvision::text_inks;
 mod actions;
+pub(super) mod advanced; // ops proposal 3.1
 mod band;
 mod bodies;
 pub(super) mod groups;

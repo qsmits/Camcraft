@@ -112,7 +112,13 @@ fn pocket_auto_note(
     }
 }
 
+/// The rows of section `tab`, then its "Advanced" fold (ops proposal 3.1).
 pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
+    fields_at(ui, state, tab);
+    super::op_page::advanced::fold(ui, state, tab, fields_at);
+}
+
+fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let u = state.units();
     let mut side_note: Option<String> = None;
     let mut auto_note: Option<String> = None;

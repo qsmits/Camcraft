@@ -28,6 +28,8 @@ const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::C
 pub(super) fn contour() -> H {
     let mut h = seeded();
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    // Ops proposal 3.1: these tests read every row, the Advanced ones too.
+    crate::egui_app::op_page::advanced::open_all(&h.ctx);
     h.run_steps(3);
     h
 }
@@ -412,7 +414,8 @@ fn a_click_on_the_first_group_header_opens_it() {
     h.run();
     let st = &h.state().state;
     assert!(st.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_FEEDS), "{:?}", pane_labels(&h));
-    assert!(h.query_by_role_and_label(Role::SpinButton, "Plunge feed").is_some(), "{:?}", pane_labels(&h));
+    // The plunge feed waits behind Advanced (ops proposal 3.1); the feed shows.
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Feed").is_some(), "{:?}", pane_labels(&h));
 }
 
 // #6441: the heights key's cached-path label.

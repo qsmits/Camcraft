@@ -40,6 +40,11 @@ pub(super) const SEC_MACHINE: usize = 5;
 /// The Contour page's "Accuracy and output" group (Tolerance, Cutter
 /// compensation) is guarded by it.
 pub(crate) const SEC_ACCURACY: usize = 6;
+/// The Advanced level of section `sec` (ops proposal 3.1): its rows draw
+/// only inside that group's "Advanced" fold (`op_page::advanced`).
+pub(crate) const fn adv(sec: usize) -> usize {
+    100 + sec
+}
 
 /// Which sections an operation kind actually has fields (or the pick law)
 /// for: Geometry/Heights/Feeds always; Passes except the single-pass rides

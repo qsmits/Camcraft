@@ -43,6 +43,7 @@ fn assert_native_plunge_feed(unit: Unit, entered: &str, expected_mm_per_min: f64
     h.run();
     assert_eq!(h.state().state.units(), unit);
 
+    crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
     h.get_by_label("Tool group").click(); // #5502: the group
     h.run();
     h.get_by_role_and_label(Role::SpinButton, FIELD)
@@ -167,6 +168,7 @@ fn assert_untouched_field_keeps_bits(
         let st = &mut h.state_mut().state;
         st.op_groups.show_only(camcraft_app::operation::OpType::Contour, sec);
         st.op_tab = sec;
+        crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
         h.run();
         h.get_by_role_and_label(Role::SpinButton, field)
             .scroll_to_me();
