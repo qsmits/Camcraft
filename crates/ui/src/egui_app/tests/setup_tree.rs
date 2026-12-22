@@ -197,14 +197,14 @@ fn the_machine_and_post_pages_render_for_a_setup() {
         if page == SetupPage::Machine {
             // #6570: the machine page is the Machines window's left column.
             assert_eq!(harness.state().state.machines_pane.window.as_deref(), Some("Setup1"));
-            assert!(super::machines_window::has_left(&harness, "This setup has its own machine"), "{heading}");
+            assert!(super::machines_window::has_left(&harness, "A machine for this setup only"), "{heading}");
             continue;
         }
         assert!(harness.query_by_label(heading).is_some(), "{heading}");
     }
     harness.state_mut().state.post_window = None;
     harness.run_steps(3);
-    assert!(harness.query_by_label_contains("This setup has its own post").is_none(), "settings page shows no mount radio");
+    assert!(harness.query_by_label_contains("A post for this setup only").is_none(), "settings page shows no mount radio");
 }
 
 #[test]
