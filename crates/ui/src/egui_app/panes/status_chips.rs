@@ -24,10 +24,20 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     ]
 }
 
+/// The post chip before a machine or a post is chosen.
+pub(crate) const NO_POST: &str = "no post yet";
+
 /// The post chip: the post's name, and (#5489) a mismatch flag when that
 /// post does not serve the document's machine, so a mode switch never
 /// leaves a mill post looking right on an EDM.
 fn post_chip(state: &State, label: &str) -> String {
+    // The walk of 22 Dec: a new document with no machine named the default
+    // post as if it were chosen. Until a machine or a post is chosen, say so.
+    let active = setup::active(&state.world);
+    let (path, machine) = camcraft_app::setup_mount::machine_of(&state.world, active.as_deref());
+    if machine.is_none() && path.is_empty() && posting::post_of(&state.world) == camcraft_app::schema::PostRef::Builtin {
+        return NO_POST.to_owned();
+    }
     let text = post_text(label);
     match crate::machine_modes::post_mismatch(&state.world) {
         Some((_, kind)) => format!("{text} - not for {}", kind.label()),
@@ -134,11 +144,23 @@ mod tests {
     fn the_post_chip_flags_a_post_that_does_not_serve_the_machine() {
         // #5489: a mill post on a wire EDM says so on the chip.
         let mut state = State::new();
-        assert_eq!(texts(&state)[2].0, "Fanuc");
         run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
         assert_eq!(texts(&state)[2].0, "Fanuc - not for wire EDM");
         run(&mut state, CommandKind::Undo);
-        assert_eq!(texts(&state)[2].0, "Fanuc", "undo: the mill again, no flag");
+        assert_eq!(texts(&state)[2].0, super::NO_POST, "undo: no machine, and no post chosen");
+    }
+
+    /// The walk of 22 Dec: a new document with no machine names no post;
+    /// a chosen post or a machine names its post.
+    #[test]
+    fn the_post_chip_names_no_post_before_a_machine_or_a_post_is_chosen() {
+        let mut state = State::new();
+        assert_eq!(texts(&state)[2].0, super::NO_POST);
+        run(&mut state, CommandKind::SelectPostNamed("Fanuc".into()));
+        assert_eq!(texts(&state)[2].0, "Fanuc", "a post chosen by name is named");
+        run(&mut state, CommandKind::Undo);
+        run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+        assert!(texts(&state)[2].0.starts_with("Fanuc"), "a machine: its post is named");
     }
 
     #[test]
