@@ -18,6 +18,9 @@ pub(crate) struct Say {
     pub(crate) facts: String,
     /// The post is refused while this row stands.
     pub(crate) stops: bool,
+    /// The setup that the row is about, when the document has more than one
+    /// and the title does not name it (`of_setup`).
+    pub(crate) setup: Option<String>,
     /// The findings grouped by cause, listed in the opened row.
     pub(crate) groups: Arc<Vec<Group>>,
 }
@@ -30,6 +33,6 @@ impl Say {
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
         let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Waiting | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, groups: Arc::default() }
+        Self { title: Some(title), state: Some(word), facts, stops, ..Self::default() }
     }
 }

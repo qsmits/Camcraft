@@ -26,7 +26,7 @@ mod post_mismatch; // #6132: machine/post mismatch persists in Issues after post
 pub(super) mod pill;
 // #6185: state words and setup refusals, reasons in the card.
 mod state_words;
-mod same_offset;
+mod same_offset; mod of_setup;
 mod setup_refusals;
 mod stale_reason_frame_cost;
 mod stale_reason_lifecycle;
