@@ -9,6 +9,7 @@ use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::{posting, project, setup, setup_mount, tools};
 
+use crate::op_elsewhere::NewSetup;
 use crate::state::{CommandKind, State};
 
 const MACHINE: &str = "grblHAL 3-axis";
@@ -163,12 +164,12 @@ fn the_only_setup_of_an_older_project_can_go() {
 #[test]
 fn a_new_setup_beside_the_unnamed_one_is_one_step() {
     let mut state = state_with_default(None);
-    state.add_setup(false);
+    state.add_setup(&NewSetup::Plain);
     assert_eq!(setup::names(&state.world), ["Setup1", "Setup2"]);
     assert_eq!(setup::active(&state.world).as_deref(), Some("Setup2"));
     state.run(CommandKind::Undo);
     assert!(setup::names(&state.world).is_empty());
     state.run(CommandKind::NewDocument);
-    state.add_setup(false);
+    state.add_setup(&NewSetup::Plain);
     assert_eq!(setup::names(&state.world), ["Setup1", "Setup2"]);
 }

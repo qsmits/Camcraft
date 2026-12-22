@@ -41,6 +41,7 @@
 use flecs_ecs::prelude::World;
 
 pub mod guide;
+pub mod next;
 pub use super::setup_delete::DeleteSetup;
 #[path = "setup_op.rs"]
 mod setup_op;

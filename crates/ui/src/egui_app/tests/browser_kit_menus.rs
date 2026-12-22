@@ -386,7 +386,7 @@ fn the_menu_of_a_setup_acts_on_that_setup() {
     super::pane_fold::make_stale(&mut h);
     let state = &mut h.state_mut().state;
     let first = camcraft_app::setup::active(&state.world);
-    state.run(CommandKind::AddSetup { carry: true });
+    state.run(CommandKind::AddSetup(crate::op_elsewhere::NewSetup::Copy));
     let names = camcraft_app::setup::names(&state.world);
     let (one, two) = (first.unwrap_or_else(|| names[0].clone()), names[names.len() - 1].clone());
     assert_ne!(one, two);

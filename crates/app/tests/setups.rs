@@ -18,7 +18,7 @@ mod trunnion_mount;
 mod wcs_from_pivot;
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
-mod finite_placement;
+mod finite_placement; #[path = "setups/next.rs"] mod next; // flow v2 4.1
 
 use flecs_ecs::prelude::World;
 
