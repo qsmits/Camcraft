@@ -143,14 +143,18 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         settings: button("settings", "settings", settings_drop::TIP),
         report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
         pills,
-        search: false,
-        search_shortcut: None,
+        // Flow slice 26: the command search stands in the bar (key S).
+        search: true,
+        search_shortcut: Some(super::ribbon_search_ui::SEARCH_KEY),
         assistant: false,
         version: None,
         handles: HANDLES,
     };
     let out = app_bar::show(ui, &data, rect, rect);
     name_kit_widgets(ui);
+    if let Some(field) = out.search {
+        super::ribbon_search_ui::search_field(ui, state, pal, icons, field);
+    }
     // The app's part of the start zone runs from the kit's File button to
     // the first item right of it (the Donate pill included).
     let right = out

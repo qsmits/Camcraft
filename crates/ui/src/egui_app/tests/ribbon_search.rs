@@ -204,11 +204,12 @@ fn the_search_and_fold_stand_at_the_right_of_the_tab_row_at_1366_and_1024() {
             assert!(t.right() <= fold.left(), "{w}: the tabs end before Fold");
             assert!((t.center().y - fold.center().y).abs() < 8.0, "{w}: one row");
         }
-        // The search field is left of Fold and clear of the tabs.
+        // Flow slice 26: the search field stands in the application bar,
+        // above the tab row.
         let field = super::structural::painted(&h);
         assert!(field.iter().any(|(t, _)| t == "Search commands"), "{w}: the hint stands in the field");
         let hint = field.iter().find(|(t, _)| t == "Search commands").map(|(_, p)| *p).expect("hint");
-        assert!(hint.x < fold.left() && hint.x > tabs[1].right(), "{w}: the field is between the tabs and Fold ({hint:?})");
+        assert!(hint.y < tabs[1].top(), "{w}: the field is in the application bar, above the tabs ({hint:?})");
         // The open list at the right edge stays in the window.
         search_for(&mut h, "p");
         let row = h.get_all_by_role(Role::Button).find(|b| b.accesskit_node().description().is_some_and(|d| d.contains('›')));
@@ -226,11 +227,13 @@ fn the_tabs_overflow_door_stays_left_of_the_search_and_fold_in_a_narrow_window()
         .build_ui_state(frame, ShellUi::seeded());
     h.run();
     let fold = h.get_by_role_and_label(Role::Button, panes::FOLD_NAME).rect();
-    let door = h.get_by_role_and_label(Role::Button, panes::OVERFLOW_NAME).rect();
+    // Flow slice 26: with the search in the application bar the tabs may fit.
+    let Some(door) = h.query_by_role_and_label(Role::Button, panes::OVERFLOW_NAME).map(|n| n.rect()) else { return };
     assert!(door.right() <= fold.left(), "the \"»\" door ends before Fold: {door:?} {fold:?}");
+    // Flow slice 26: the field is in the application bar, above the door.
     let hint = super::structural::painted(&h).into_iter().find(|(t, _)| t == "Search commands").map(|(_, p)| p);
     if let Some(p) = hint {
-        assert!(p.x > door.right() && p.x < fold.left(), "the field stands between the door and Fold ({p:?})");
+        assert!(p.y < door.top(), "the field stands in the application bar ({p:?})");
     }
 }
 
