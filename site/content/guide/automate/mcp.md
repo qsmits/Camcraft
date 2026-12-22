@@ -273,7 +273,7 @@ time. The current, authoritative tool list is whatever the client's
 
 | Area | Tools |
 |---|---|
-| Document and history | `open_project`, `new_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
+| Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
 | Help | `list_tips` |
 | Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
@@ -296,6 +296,12 @@ time. The current, authoritative tool list is whatever the client's
 | Generate, verify, post | `generate`, `verify`, `get_sheet_report`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post`, `get_readback` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 | Probe measurement import | `import_probe_results` |
+
+The document tab tools work only in an attached live window. `list_documents`
+returns stable IDs and identifies the active tab. `activate_document` and
+`close_document` refuse while a post runs or stops. Other MCP tools address
+the active tab; GUI tab switches are not communicated to the agent. Parked
+work waits until its tab is active again.
 
 A shared geometry is a named pick list that operations will be able to
 share; operations cannot link to one yet. `create_shared_geometry` takes

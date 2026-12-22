@@ -16,6 +16,7 @@ pub mod program;
 pub mod report;
 mod sat;
 mod stock;
+mod stopped;
 pub mod urdf;
 
 use crate::{die, EXIT_OK};
@@ -49,14 +50,25 @@ pub fn run(raw: &[String]) -> u8 {
 /// The hint of a compensation refusal with no `--comp` (#4784).
 const COMP_HINT: &str = " (state what the D register holds with --comp radius or --comp wear)";
 
-/// Read the inputs and run each check. An `Err` is bad input; the
-/// findings of the run are [`Report::findings`] (#2587), and `run` prints
-/// [`Report::text`].
+/// The inputs of a run, read and checked (#2587): the files that `judge`
+/// judges and that the play seed (`crate::play_seed`) plays.
+#[derive(Clone, Debug)]
+pub struct Inputs {
+    pub post: Option<PostManifest>,
+    pub machine: Option<MachineFile>,
+    /// The name of the dialect the program was read in.
+    pub dialect: String,
+    pub program: Program,
+}
+
+/// Read the post, the machine file and the program of `a`, and refuse what
+/// no reading of them can judge: a post that does not serve the machine,
+/// a T that `--tools` does not state.
 ///
 /// # Errors
 /// The named bad input: a file that does not read or parse, a post that
 /// does not serve the machine, a tool that `--tools` does not state.
-pub fn judge(a: &Args) -> Result<Report, String> {
+pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     let post = a.post.as_deref().map(inputs::read_post).transpose()?;
     let machine = a.machine.as_deref().map(inputs::read_machine).transpose()?;
     if let (Some(p), Some(m)) = (&post, &machine)
@@ -86,6 +98,17 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             return Err(format!("{}: line {line}: the program uses T{n}, and --tools does not state it", a.program));
         }
     }
+    Ok(Inputs { post, machine, dialect: dialect_name, program })
+}
+
+/// Read the inputs and run each check. An `Err` is bad input; the
+/// findings of the run are [`Report::findings`] (#2587), and `run` prints
+/// [`Report::text`].
+///
+/// # Errors
+/// The bad input of [`read_inputs`].
+pub fn judge(a: &Args) -> Result<Report, String> {
+    let Inputs { post, machine, dialect: dialect_name, program } = read_inputs(a)?;
 
     let mut r = Report::default();
     r.note(&format!("program: {} ({} sections, dialect {dialect_name})", a.program, program.sections.len()));
@@ -180,3 +203,7 @@ fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "spindle_tests.rs"]
+mod spindle_tests;

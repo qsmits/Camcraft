@@ -17,16 +17,16 @@ pub const SLOW_BINARIES: &[&str] = &[
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint",
 ];
 pub const ALL_CRATES: &[&str] = &[
     "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "i18n", "ui",
+    "i18n", "nclint", "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "ui",
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint", "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
@@ -46,6 +46,8 @@ pub struct Step {
     pub site: Option<crate::site_step::Missing>,
     /// An xtask check run in-process, not a cargo command (#6886: the boundary ratchet, `boundary::not_cargo`).
     pub internal: bool,
+    /// Per-step environment variables applied to cargo or direct execution (#7825).
+    pub env: Vec<(&'static str, String)>,
 }
 
 impl Step {
@@ -57,11 +59,20 @@ impl Step {
             expect_fail: None,
             site: None,
             internal: false,
+            env: Vec::new(),
         }
     }
     pub fn with(mut self, more: &[String]) -> Step {
         self.args.extend(more.iter().cloned());
         self
+    }
+    pub fn with_env(mut self, key: &'static str, value: impl Into<String>) -> Step {
+        self.env.push((key, value.into()));
+        self
+    }
+    /// Leading `KEY=VALUE ` prefix for dry-run and command logs; empty when `env` is empty.
+    pub fn env_prefix(&self) -> String {
+        self.env.iter().map(|(k, v)| format!("{k}={v} ")).collect()
     }
 }
 
@@ -362,11 +373,15 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
         "ui",
     ));
     // The docs-picture goldens (#525, #854) live in the gpu_render integration binary, which `--lib`
-    // above does not reach: run its `--ignored snapshot` test(s) here too.
-    plan.steps.push(Step::new(
-        "ui gpu_render snapshot lane (debug --ignored)",
-        &["test", "-j", J, "-p", &p, "--test", "gpu_render", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
-        "ui",
-    ));
+    // above does not reach: run its `--ignored snapshot` test(s) here too. Require a GPU adapter
+    // (#7825) so a host without one fails the lane instead of reporting a skipped pass.
+    plan.steps.push(
+        Step::new(
+            "ui gpu_render snapshot lane (debug --ignored)",
+            &["test", "-j", J, "-p", &p, "--test", "gpu_render", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
+            "ui",
+        )
+        .with_env("CAMCRAFT_REQUIRE_GPU", "1"),
+    );
     plan
 }

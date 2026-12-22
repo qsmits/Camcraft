@@ -964,7 +964,7 @@ fn viewport_panel(
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
         crate::frame_cost::time("ui/viewport.height_labels", || {
-            let labels = interact::height_plane_labels(state, aspect)
+            let labels = crate::radial_view::height_labels(state, aspect)
                 .into_iter()
                 .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);

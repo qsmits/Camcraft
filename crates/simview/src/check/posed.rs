@@ -61,6 +61,39 @@ pub fn ring_disc(stock: &Stock, c: Point3, (u, v): (Vec3, Vec3), r: f64, thr: f6
     Ok(false)
 }
 
+/// The least stock distance that the points of [`ring_disc`] read on the disc of radius `r`
+/// about `c`: over the whole disc, and over its part within `core` of `c`. A distance that
+/// is not a number reads as 0: on the surface, so neither clear of material nor deep in it.
+pub fn ring_least(stock: &Stock, c: Point3, (u, v): (Vec3, Vec3), r: f64, core: f64, reads: &mut usize) -> Result<(f64, f64), ()> {
+    let (mut all, mut inner) = (f64::INFINITY, f64::INFINITY);
+    let mut read = |a: f64, b: f64, radius: f64| {
+        let p = Point3::new(c.x + a * u[0] + b * v[0], c.y + a * u[1] + b * v[1], c.z + a * u[2] + b * v[2]);
+        let d = stock.distance(p);
+        let d = if d.is_nan() { 0.0 } else { d };
+        all = all.min(d);
+        if radius <= core {
+            inner = inner.min(d);
+        }
+    };
+    *reads = reads.checked_sub(1).ok_or(())?;
+    read(0.0, 0.0, 0.0);
+    let radius_cells = r / stock.cell();
+    if !radius_cells.is_finite() || std::f64::consts::PI * radius_cells.powi(2) > *reads as f64 {
+        return Err(());
+    }
+    let rings = radius_cells.ceil() as usize;
+    for ring in 1..=rings {
+        let radius = r * (ring as f64 / rings as f64);
+        let points = (std::f64::consts::TAU * radius / stock.cell()).ceil() as usize;
+        *reads = reads.checked_sub(points).ok_or(())?;
+        for k in 0..points {
+            let a = std::f64::consts::TAU * (k as f64 / points as f64);
+            read(radius * a.cos(), radius * a.sin(), radius);
+        }
+    }
+    Ok((all, inner))
+}
+
 /// A unit frame `(u, v)` square to the unit axis `w`, with `u × v = w`. For `w` = +Z it is
 /// (X, Y): the upright disc.
 #[must_use]
@@ -134,6 +167,26 @@ impl Column {
             }
         }
         Ok(false)
+    }
+
+    /// [`ring_least`] over the planes of the column that [`Column::in_material`] reads:
+    /// the least distance over the whole body, and over its part within `core` of the axis.
+    pub fn least(&self, stock: &Stock, tip: Point3, (from, to): (f64, f64), r: f64, core: f64, reads: &mut usize) -> Result<(f64, f64), ()> {
+        let p = [tip.x, tip.y, tip.z];
+        let mut out = (f64::INFINITY, f64::INFINITY);
+        let Some((a, b)) = clip(self.lo, self.hi, p, self.w, r, (from, to)) else { return Ok(out) };
+        let n = ((b - a) / stock.cell()).ceil();
+        if !n.is_finite() || n > *reads as f64 {
+            return Err(());
+        }
+        let n = n as usize;
+        for j in 0..=n {
+            let t = if n == 0 { a } else { a + (b - a) * (j as f64 / n as f64) };
+            let c = Point3::new(p[0] + t * self.w[0], p[1] + t * self.w[1], p[2] + t * self.w[2]);
+            let (all, inner) = ring_least(stock, c, self.uv, r, core, reads)?;
+            out = (out.0.min(all), out.1.min(inner));
+        }
+        Ok(out)
     }
 }
 

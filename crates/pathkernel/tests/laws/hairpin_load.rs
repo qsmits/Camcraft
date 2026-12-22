@@ -15,7 +15,7 @@ const CUT_LIMIT: f64 = 2.0;
 const TURN_LIMIT: f64 = 3.2;
 
 /// The distance (mm) of the point `q` to the arc `a`.
-fn to_arc(a: &Arc2, q: Point2) -> f64 {
+pub(super) fn to_arc(a: &Arc2, q: Point2) -> f64 {
     let (c, ends) = (a.centre(), dist(q, a.point(0.0)).min(dist(q, a.point(1.0))));
     let ang = (q.y - c.y).atan2(q.x - c.x);
     let delta = if a.sweep() >= 0.0 { (ang - a.start()).rem_euclid(TAU) } else { (a.start() - ang).rem_euclid(TAU) };

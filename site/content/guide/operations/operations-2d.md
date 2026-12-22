@@ -139,6 +139,13 @@ a region inside the part.
 **Picks:** none needed. It faces the whole stock outline by default; picks
 bound it to a smaller area.
 
+When you pick a face, the heights key in the viewport shows a **Picked
+face** row under **Cut**: the height of the face and the stock above it.
+The row changes no height. If the pick gives no plane, the row says why and
+what to pick instead. For example, an "open body" has a hole in its mesh:
+repair the mesh, or pick a face of a closed body. In a narrow view the row
+uses two lines, or shows only the height or the cause.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Cut Z | stock top + 0 |

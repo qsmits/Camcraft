@@ -80,13 +80,20 @@ pub(super) fn seg_clearance(
 /// - never posted. `kind` names the planning kind in the refusal.
 ///
 /// The refusal states the demanded clearance and its parts (#7169).
-pub(super) fn prove_path(
+pub(super) fn prove_path(kind: &str, path: &Toolpath, facets: &[Triangle], boxes: &[[f64; 6]], r: f64, tol: f64) -> Result<(), GenError> {
+    prove_within(kind, path, facets, boxes, r, tol, 0.0)
+}
+
+/// [`prove_path`] allowing each move `slack` mm under the ball: a plan
+/// held only within its tolerance (Rotary Parallel's raster, #7472).
+pub(super) fn prove_within(
     kind: &str,
     path: &Toolpath,
     facets: &[Triangle],
     boxes: &[[f64; 6]],
     r: f64,
     tol: f64,
+    slack: f64,
 ) -> Result<(), GenError> {
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
@@ -113,7 +120,7 @@ pub(super) fn prove_path(
             let pivot = pa.is_none() || pb.is_none();
             let (pa, pb) = (pa.unwrap_or(p1), pb.unwrap_or(p1));
             let drift = if turns && !pivot { piece_drift(p0, p1, t0, t1, r) } else { axis_drift(pa, pb, r) };
-            let mut need = r - TOUCH + drift + dev;
+            let mut need = r - TOUCH - slack + drift + dev;
             if pivot {
                 need += r;
             }

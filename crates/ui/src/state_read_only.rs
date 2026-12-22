@@ -17,8 +17,7 @@ impl State {
     /// Open `path` as File > Open does, then mark it read-only when it
     /// opened. A refused open keeps the old document and says why.
     pub(crate) fn open_project_read_only(&mut self, path: PathBuf) {
-        self.open_project_path(path.clone());
-        if self.project_path.as_deref() == Some(path.as_path()) {
+        if self.open_project_path(path) {
             self.project_read_only = true;
             self.status.push_str(" (read-only; Save As writes your own copy)");
         }

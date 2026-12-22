@@ -183,9 +183,7 @@ impl Run {
             self.run_lanes(plan)?;
         } else if !self.run_quick(plan)? {
             for (i, s) in plan.steps.iter().enumerate() {
-                if self.check(&format!("before {}", s.name)) {
-                    break;
-                }
+                if self.check(&format!("before {}", s.name)) { break; }
                 self.step(s)?;
                 // A failed build (the whole-gate one or a quick per-crate one, #3601) fails every later step
                 // with the same error: stop (as release does) and list the later steps as not run.
@@ -198,20 +196,14 @@ impl Run {
                 }
             }
         }
-        if self.void.is_none() {
-            self.check("at the end");
-        }
+        if self.void.is_none() { self.check("at the end"); }
         Ok(())
     }
 
     /// Compares the checkout with the start reading. Returns true (and prints VOID) once it has moved.
     pub(crate) fn check(&mut self, at: &str) -> bool {
-        if self.void.is_some() {
-            return true;
-        }
-        if self.dry {
-            return false; // a dry run runs nothing, so the checkout cannot void it (one git call per step)
-        }
+        if self.void.is_some() { return true; }
+        if self.dry { return false; } // a dry run runs nothing, so the checkout cannot void it (one git call per step)
         match moved(&self.root, &self.guard, at) {
             Some(m) => {
                 println!("{m}");
@@ -242,17 +234,14 @@ impl Run {
         let args = crate::roots::rewrite(root, &gpu_report::output_args(&crate::budget::scale(&s.args, jobs)))?;
         let log = log_dir.join(log_name(n, &s.name));
         let dir = if s.in_ui { root.join("crates").join("ui") } else { root.to_path_buf() };
-        let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
         let direct = crate::direct::chosen(s, &args, built, &cargo()).map(crate::quick::run::rayon_direct); // #7764: lane threads
         println!("[{n:02}] {}", s.name);
-        match &direct {
-            Some(d) => println!("     (cwd {}) {}", leaf(&d.cwd), crate::direct::describe(d, root)),
-            None => println!("     (cwd {}) cargo {}", leaf(&dir), crate::shard::shown(&args)),
-        }
+        println!("{}", step_command(s, &dir, &args, direct.as_ref(), root));
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });
         }
-        let cache = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
+        let gate = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
+        let cache = crate::cache_probe::step_cargo_env(gate, s);
         if cache.iter().any(|(k, v)| *k == "RUSTC_WRAPPER" && !v.is_empty()) {
             println!("     (compile cache: sccache on)");
             if std::env::var_os("CARGO_TARGET_DIR").is_some() {
@@ -332,6 +321,16 @@ impl Run {
     }
 }
 
+/// Command line printed for a step in dry-run and real execution, including any per-step env prefix.
+pub(crate) fn step_command(s: &Step, dir: &Path, args: &[String], direct: Option<&crate::direct::Direct>, root: &Path) -> String {
+    let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+    let env_prefix = s.env_prefix();
+    match direct {
+        Some(d) => format!("     (cwd {}) {env_prefix}{}", leaf(&d.cwd), crate::direct::describe(d, root)),
+        None => format!("     (cwd {}) {env_prefix}cargo {}", leaf(dir), crate::shard::shown(args)),
+    }
+}
+
 /// The word of a step row: `ok`, `FAIL`, or `STALL` (the watchdog killed it, #3303).
 pub fn row(ok: bool, stall: bool) -> &'static str {
     if stall { "STALL" } else if ok { "ok" } else { "FAIL" }
@@ -375,9 +374,7 @@ pub fn read_log(text: &str, code: i32) -> Result<String, String> {
         crate::exit_status::compile_note(text, code)
     } else if !fails.is_empty() && code != 0 {
         let mut n = format!("failed: {}", fails.join(", "));
-        if !tests.is_empty() {
-            n.push_str(&format!(" [tests: {}]", tests.join(", ")));
-        }
+        if !tests.is_empty() { n.push_str(&format!(" [tests: {}]", tests.join(", "))); }
         n
     } else if code != 0 {
         crate::exit_status::note(code, text)
@@ -385,9 +382,7 @@ pub fn read_log(text: &str, code: i32) -> Result<String, String> {
         String::new()
     };
     if !slow.is_empty() {
-        if !note.is_empty() {
-            note.push(' ');
-        }
+        if !note.is_empty() { note.push(' '); }
         note.push_str(&format!("slow: {}", slow.join(", ")));
     }
     let gpu = gpu_report::notes(text);

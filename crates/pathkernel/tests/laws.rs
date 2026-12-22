@@ -78,6 +78,8 @@ mod hairpin_cover;
 mod hairpin_kit;
 #[path = "laws/hairpin_load.rs"]
 mod hairpin_load;
+#[path = "laws/hairpin_load_between.rs"]
+mod hairpin_load_between;
 #[path = "laws/hairpin_refusals.rs"]
 mod hairpin_refusals;
 #[path = "laws/hairpin_turns.rs"]

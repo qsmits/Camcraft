@@ -4,13 +4,27 @@
 use super::*;
 
 impl State {
-    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
+    pub(crate) fn open_project_path(&mut self, path: PathBuf) -> bool {
+        if let Some(id) = self.document_for_path(&path) {
+            let cancelled = id != self.document_id() && self.post_jobs.busy() && self.post_jobs.stop();
+            if self.activate_document(id) {
+                self.clear_reason("Open");
+                *self.status = if cancelled {
+                    format!("project is already open: {} (post cancelled)", path.display())
+                } else {
+                    format!("project is already open: {}", path.display())
+                };
+            }
+            return false;
+        }
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);
         match project::load_noted(&loaded, &path) {
             Ok(notes) => {
-                self.reset_for_open(loaded);
+                if !self.adopt_loaded_document(loaded) {
+                    return false;
+                }
                 self.project_path = Some(path.clone());
                 self.save_guard.stamp = stamp;
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
@@ -23,8 +37,12 @@ impl State {
                 } else {
                     format!("opened {} - {}", path.display(), notes.join("; "))
                 };
+                true
             }
-            Err(err) => self.fail("Open", "open failed", format!("{}: {err}", path.display())),
+            Err(err) => {
+                self.fail("Open", "open failed", format!("{}: {err}", path.display()));
+                false
+            }
         }
     }
 
@@ -49,6 +67,7 @@ impl State {
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
+        self.post_window = None; // nor a window for a setup of the old document
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
         self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds

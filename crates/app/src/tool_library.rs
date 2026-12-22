@@ -281,6 +281,9 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| format!("tool #{n} has no name"))?;
+        if let Some(why) = camcraft_tools::tool_name::refusal(name) {
+            return Err(why);
+        }
         if out.iter().any(|t| t.name == name) {
             return Err(format!("tool '{name}' appears twice in the library"));
         }

@@ -209,11 +209,12 @@ fn check_fails_a_tool_body_through_the_stock_when_the_tip_is_under_the_bottom() 
 
 #[test]
 fn check_passes_a_rapid_under_the_bottom_along_a_through_cut() {
-    // Line 7 cuts a slot through the 1 mm sheet. Line 8 rapids back in
+    // Line 8 cuts a slot through the 1 mm sheet. Line 9 rapids back in
     // that slot with the tip under the bottom: no material is left there.
+    // `S8000 M3` keeps the cut a running-spindle cut (#7966).
     let nc = tmp(
         "through-cut.nc",
-        "%\nO0100\nG21 G90 G54\nT1 M6\nG0 X-30. Y0. Z5.\nG0 Z-2.\nG1 X30. F600.\nG0 X-30.\nG0 Z5.\nM30\n%\n",
+        "%\nO0100\nG21 G90 G54\nT1 M6\nS8000 M3\nG0 X-30. Y0. Z5.\nG0 Z-2.\nG1 X30. F600.\nG0 X-30.\nG0 Z5.\nM30\n%\n",
     );
     let o = check(&[&nc, "--dialect", "fanuc", "--stock", "-20,-20,-1,20,20,0", "--tools", "T1=6:flute=20:holder=10x5"]);
     let out = text(&o);

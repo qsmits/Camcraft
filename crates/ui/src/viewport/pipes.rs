@@ -148,7 +148,7 @@ pub(super) fn build(
         // never writing depth (models stay pickable-and-visible through it).
         stock_pipeline: make(solid("viewport3d-stock", "fs_stock", false, Some(OVER), all)),
         // Cut-region fill: the stock blend's shape (last, translucent, no
-        // depth write) with a constant color.
+        // depth write); `fs_region` picks the colour from the class.
         region_pipeline: make(solid("viewport3d-region", "fs_region", false, Some(OVER), all)),
         // The overlay (toolpaths, height planes, outlines, triads, grid):
         // depth-tested, never writing depth, blended by its coverage.

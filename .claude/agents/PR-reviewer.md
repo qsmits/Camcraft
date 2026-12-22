@@ -103,7 +103,7 @@ role. A review counts by its evidence and by the independence of its agent
    cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
+   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), AGENTS.md **Probe row for pool reviews**, or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
    marker of each account counts (AGENTS.md "Only collaborators' reviews
    count", condition 1, the maintainer's order of 2026-12-10). A review without the `Agent:` line counts only when it
@@ -397,6 +397,10 @@ role. A review counts by its evidence and by the independence of its agent
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
      | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 5) |
+
+     A review by the pool reviewer of the account `qsmits` also needs a
+     named probe row at every level (AGENTS.md **Probe row for pool
+     reviews**). Without it, the review is a pre-check and does not count.
 
      A `P1` PR needs two counted reviews by different agents on the same
      head at the merge (merge loop condition 4). Each of the two counts on

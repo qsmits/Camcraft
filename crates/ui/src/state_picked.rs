@@ -29,11 +29,15 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Model, self.picker_in_click);
-            crate::file_pick::open(&super::mesh_dialog(), PickFor::Model);
+            crate::file_pick::open(
+                &super::mesh_dialog(),
+                PickFor::Model,
+                self.document_id(),
+            );
         }
     }
 
-    /// File > Open project, after the unsaved-changes prompt: as above.
+    /// File > Open project: successful opens create or activate a tab.
     pub(crate) fn open_project_dialog(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = super::project_dialog().pick_file() {
@@ -42,7 +46,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Project, self.picker_in_click);
-            crate::file_pick::open(&super::project_dialog(), PickFor::Project);
+            crate::file_pick::open(
+                &super::project_dialog(),
+                PickFor::Project,
+                self.document_id(),
+            );
         }
     }
 
@@ -87,7 +95,17 @@ impl State {
 
     /// Land one picked file, or refuse it by name.
     pub(crate) fn open_picked(&mut self, file: PickedFile) {
-        let PickedFile { purpose, name, bytes } = file;
+        let PickedFile { purpose, owner, name, bytes } = file;
+        if matches!(purpose, PickFor::Model | PickFor::Project)
+            && let Some(owner) = owner
+            && owner != self.document_id()
+            && !self.activate_document(owner)
+        {
+            if !self.document_summaries().iter().any(|document| document.id == owner) {
+                self.fail("Open", "file result refused", format!("{name} belongs to a closed document"));
+            }
+            return;
+        }
         if purpose == PickFor::Folder {
             self.add_setup_files(vec![(name, bytes)]);
             return;
@@ -153,7 +171,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Machine, self.picker_in_click);
-            crate::file_pick::open(&machine_dialog(), PickFor::Machine);
+            crate::file_pick::open(
+                &machine_dialog(),
+                PickFor::Machine,
+                self.document_id(),
+            );
         }
     }
 
@@ -166,7 +188,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Post, self.picker_in_click);
-            crate::file_pick::open(&post_dialog(), PickFor::Post);
+            crate::file_pick::open(
+                &post_dialog(),
+                PickFor::Post,
+                self.document_id(),
+            );
         }
     }
 
@@ -180,7 +206,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Folder, self.picker_in_click);
-            crate::file_pick::open(&setup_folder_dialog(), PickFor::Folder);
+            crate::file_pick::open(
+                &setup_folder_dialog(),
+                PickFor::Folder,
+                self.document_id(),
+            );
         }
     }
 
@@ -237,7 +267,9 @@ impl State {
         let loaded = camcraft_app::world::new_world();
         match project::open_noted(&loaded, text) {
             Ok(notes) => {
-                self.reset_for_open(loaded);
+                if !self.adopt_loaded_document(loaded) {
+                    return;
+                }
                 self.history.mark_clean();
                 self.doc_version += 1;
                 *self.status = if notes.is_empty() {
@@ -297,9 +329,8 @@ fn setup_folder_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("Machines and posts", SETUP_EXTENSIONS)
 }
 
-/// The actions that may open the browser's file chooser: the Open and
-/// Load dialogs, and the unsaved-changes answer that lets a held Open
-/// project go on. They must run inside the click that asked for them.
+/// The actions that may open a browser file chooser or its Save prompt.
+/// They must run inside the click that asked for them.
 #[must_use]
 pub(crate) fn opens_a_chooser(action: &CommandKind) -> bool {
     matches!(

@@ -14,8 +14,9 @@ use crate::geometry::{quat_from_axis_angle, quat_from_euler};
 
 /// Roll, pitch, yaw in degrees as the world quaternion
 /// `R = Rz(yaw) * Ry(pitch) * Rx(roll)`, refused when an angle is not
-/// finite. The refusal text is the one the pages already show after their
-/// own verb: "WCS not set: rotation angles must be finite".
+/// finite. Each page puts its own verb before the refusal, and
+/// `CommandError::Invalid` its prefix: "WCS not set: invalid parameters:
+/// rotation angles must be finite".
 pub fn from_euler_degrees(rpy_deg: [f64; 3]) -> Result<[f64; 4], CommandError> {
     let [roll, pitch, yaw] = rpy_deg;
     if !(roll.is_finite() && pitch.is_finite() && yaw.is_finite()) {

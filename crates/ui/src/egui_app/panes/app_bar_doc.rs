@@ -119,11 +119,11 @@ pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, ski
     }
 }
 
-/// The × of the one tab. With one document per window, closing it is the
-/// New command: a clean document becomes a new empty one, and a document
-/// with unsaved changes first gets the Discard prompt (`hold_if_unsaved`).
+/// The × of the one tab: close its document through the lifecycle guard.
+/// A clean last tab leaves a blank document and opens Home; a dirty tab asks first.
 pub(in crate::egui_app) fn close_document(state: &mut State) {
-    run_direct(Cmd::New, state);
+    let id = state.document_id();
+    crate::actions::close_document(state, id);
 }
 
 /// The one document tab (one project is open at a time) and its ×. The

@@ -49,6 +49,10 @@ mod nc_body_law;
 #[path = "stock_sim_document/off_part.rs"]
 mod off_part;
 
+// #7966: a cut with the spindle stopped.
+#[path = "stock_sim_document/nc_spindle.rs"]
+mod nc_spindle;
+
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
         .into_iter()

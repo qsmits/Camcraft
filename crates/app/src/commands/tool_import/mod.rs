@@ -150,7 +150,7 @@ impl ImportTools {
             let entry_renumber = entry_renumber || renumber_on_clash;
             // #3645: holders off leaves the stack out with the body.
             let assembly = assembly.filter(|_| holders);
-            if let Some(err) = reserved(world, &name) {
+            if let Some(err) = reserved(world, &name).or_else(|| camcraft_tools::tool_name::refusal(&name).map(CommandError::Invalid)) {
                 return Err(err);
             }
             // #7153: a controller table without a pitch column lands its

@@ -8,6 +8,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::machine::Kind;
+use crate::schema::PostRef;
 
 /// One workspace mode: the kind the document switches to, the Title-case
 /// caption it wears on the ribbon, and the built-in library machine the
@@ -94,7 +95,8 @@ impl SwitchFindings {
 /// `load_machine` both report it. The unfit reading is the post's own law
 /// (`crate::posting_family::misfit`): a part-in-spindle setup answers
 /// through its own door and is not flagged here (#5489, #3406). A `target`
-/// of `None` takes the operations that follow the document's machine.
+/// of `None` takes the operations that follow the document's machine, and the
+/// active setup's post.
 #[must_use]
 pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> SwitchFindings {
     let mut affected = 0usize;
@@ -118,25 +120,30 @@ pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> Switc
             unfit.push(op_name);
         }
     }
-    SwitchFindings { kind, target: target.map(str::to_owned), affected, unfit, post: post_unfit_for(world, kind) }
+    // #7917: the post of the setup that the switch edits, which is not always
+    // the active one (MCP `load_machine` takes any setup).
+    let post = match target {
+        Some(t) => crate::posting::post_of_setup(world, Some(t)),
+        None => crate::posting::post_of(world),
+    };
+    SwitchFindings { kind, target: target.map(str::to_owned), affected, unfit, post: post_unfit_for(&post, kind) }
 }
 
-/// The active setup's post name when it does not serve a machine of
-/// `kind` (the post's own law, `crate::posting::post_serves`). A user's own
-/// post file is not judged here: its dialect is not known before the post.
+/// The name of `post` when it does not serve a machine of `kind` (the post's
+/// own law, `crate::posting::post_serves`). A user's own post file is not
+/// judged here: its dialect is not known before the post.
 #[must_use]
-pub fn post_unfit_for(world: &World, kind: Kind) -> Option<String> {
-    let post = crate::posting::post_of(world);
-    let name = crate::posting::post_name(&post)?;
+pub fn post_unfit_for(post: &PostRef, kind: Kind) -> Option<String> {
+    let name = crate::posting::post_name(post)?;
     (!crate::posting::post_serves(name, kind)).then(|| name.to_owned())
 }
 
-/// The post that does not serve the document's own machine now, with the
-/// machine kind: the status chip flags it (#5489).
+/// The active setup's post when it does not serve the active setup's machine,
+/// with the machine kind: the status chip flags it (#5489).
 #[must_use]
 pub fn post_mismatch(world: &World) -> Option<(String, Kind)> {
     let kind = crate::machine::kind_of(world);
-    post_unfit_for(world, kind).map(|p| (p, kind))
+    post_unfit_for(&crate::posting::post_of(world), kind).map(|p| (p, kind))
 }
 
 #[cfg(test)]

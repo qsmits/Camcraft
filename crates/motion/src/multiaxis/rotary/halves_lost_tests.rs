@@ -118,3 +118,22 @@ fn a_reach_note_is_lost_coverage_and_the_full_turn_note_is_not() {
     assert_eq!(whole.notes, [UNDER.to_owned()]);
     assert!(whole.lost.is_empty(), "{:?}", whole.lost);
 }
+
+/// #7472 with #7207: the stepdown ladder lays down the same raster, so a
+/// sample it refuses is lost coverage in the laddered program too, not
+/// only text in its notes.
+#[test]
+fn a_dovetail_groove_marks_the_rotary_parallel_ladder_incomplete() {
+    use crate::multiaxis::{axis, rotary_parallel_ladder, Ladder, ParallelJob, RadialHeights};
+    let bar = turned_bar(&[(0.0, 0.0), (0.0, 10.0), (22.0, 10.0), (17.0, 5.0), (43.0, 5.0), (38.0, 10.0), (60.0, 10.0), (60.0, 0.0)]);
+    let blank = turned_bar(&[(0.0, 0.0), (0.0, 11.0), (60.0, 11.0), (60.0, 0.0)]);
+    let ax = axis::fit(&bar).expect("the bar's axis");
+    let p = params();
+    let job = ParallelJob { facets: &bar, stock: Some(&blank), picked: None, ax, p: &p, c: &STILL, radial: RadialHeights::default(), leave: 0.0 };
+    let path = rotary_parallel_ladder(&job, &Ladder { stepdown: 8.0, max_passes: None }).expect("the one-level ladder plans");
+    let refused: Vec<&String> = path.notes.iter().filter(|n| n.contains("reported not cut")).collect();
+    assert!(!refused.is_empty(), "the fixture refuses samples: {:?}", path.notes);
+    for n in refused {
+        assert!(path.lost.contains(n), "a refused note reads as information: {n}; lost {:?}", path.lost);
+    }
+}

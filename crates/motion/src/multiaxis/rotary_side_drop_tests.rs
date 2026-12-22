@@ -314,3 +314,62 @@ fn a_column_the_proof_cannot_finish_is_refused_not_trusted() {
     assert!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-6).is_ok());
     assert_eq!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-9), Err(SideRefusal::Unproved));
 }
+
+/// #7857: a gap that lies under the ball's equator is read, not folded
+/// to 0.0. Two ridges stand 1.0 and 3.25 mm up the tool (R 3.175, so the
+/// first column read, at 3.274, is already past both) with a valley
+/// about 10 mm deep between them; the second ridge is raised so that the
+/// ball touches it too.
+#[test]
+fn a_gap_under_the_ball_equator_is_read_not_zero() {
+    let z1 = z_left();
+    let sec = vec![(-20.0, -10.0), (20.0, -10.0), (20.0, 0.0), (3.25, 12.0), (2.125, 2.0), (1.0, z1), (-20.0, 0.0)];
+    let mesh = prism(&sec);
+    let d = side_drop(&mesh, &line(), &station(p(0.0, 1.0, 0.0), 0.0, Side::Plus), &tool(30.0), TOL).expect("the ridges are touched");
+    let SideContact::Bridged { touches, gap_depth } = &d.contact else { panic!("bridged: {:?}", d.contact) };
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    assert!((touches[0].0 - 1.0).abs() <= STEP && (touches[1].1 - 3.25).abs() <= STEP, "{touches:?}");
+    // The valley's bottom (Z 2) stands about 10 mm under the flank.
+    assert!(*gap_depth > 9.5 && *gap_depth < 10.5, "gap depth {gap_depth}");
+}
+
+/// The ridges of the #7857 fixtures: the left one raised so that the
+/// ball, which reaches it 2.175 mm off its centre, touches it too.
+fn z_left() -> f64 {
+    12.0 + R - (R * R - 2.175 * 2.175).sqrt()
+}
+
+/// The ball's profile under the equator counts (review of #8017): a
+/// flat floor at Z 2 between the ridges (1.0 and 3.25 mm up the tool)
+/// stands 13.175 mm under the ball centre. A read at height h under the
+/// equator is cut by the ball, whose radius there is
+/// `sqrt(R^2 - (R - h)^2)`, not R; the deepest read is the one nearest
+/// the low ridge. Its value lies within 0.09 mm: between the profile at
+/// the ridge (h 1.0) and one read step above it. With the full radius
+/// the value would be 10.0, 0.77 mm under.
+#[test]
+fn the_ball_profile_under_the_equator_sets_the_gap_depth() {
+    let sec = vec![(-20.0, -10.0), (20.0, -10.0), (20.0, 0.0), (3.25, 12.0), (3.25, 2.0), (1.0, 2.0), (1.0, z_left()), (-20.0, 0.0)];
+    let d = side_drop(&prism(&sec), &line(), &station(p(0.0, 1.0, 0.0), 0.0, Side::Plus), &tool(30.0), TOL).expect("the ridges are touched");
+    let SideContact::Bridged { touches, gap_depth } = &d.contact else { panic!("bridged: {:?}", d.contact) };
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    let floor = 12.0 + R - 2.0;
+    let rad = |h: f64| (R * R - (R - h) * (R - h)).sqrt();
+    let (lo, hi) = (floor - rad(1.0), floor - rad(1.0 + STEP));
+    assert!(*gap_depth >= hi - 1e-9 && *gap_depth <= lo + 1e-9, "gap depth {gap_depth} not in {hi}..{lo}");
+}
+
+/// A valley with nothing under it reads infinite, never 0.0 (review of
+/// #8017): two bars, the left one ending at the low ridge and the right
+/// one starting at the high ridge, leave no facet under the gap.
+#[test]
+fn a_gap_with_no_surface_under_it_reads_infinite() {
+    let left = [(-20.0, -10.0), (1.0, -10.0), (1.0, z_left()), (-20.0, 0.0)];
+    let right = [(3.25, -10.0), (20.0, -10.0), (20.0, 0.0), (3.25, 12.0)];
+    let mut mesh = prism(&left);
+    mesh.extend(prism(&right));
+    let d = side_drop(&mesh, &line(), &station(p(0.0, 1.0, 0.0), 0.0, Side::Plus), &tool(30.0), TOL).expect("the ridges are touched");
+    let SideContact::Bridged { touches, gap_depth } = &d.contact else { panic!("bridged: {:?}", d.contact) };
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    assert!(gap_depth.is_infinite(), "gap depth {gap_depth}");
+}

@@ -2,9 +2,12 @@
 //! tool's name and the rule it breaks, in plain words - never a debug
 //! dump of the whole definition. Driven through the real loader
 //! (`project::open`) on a saved file with one field broken.
+//! #8000: a control character in a tool name, at the load and at each
+//! other door a name enters by (`control_chars`).
 //!
 //! Gate map (#1186): covers app::project (validate: the tool arm),
-//! tools::tool_sanity.
+//! tools::tool_sanity, tools::tool_name, app::tool_library,
+//! app::commands (tool, tool_import, tool_rename).
 //! Lane shape (M4.4): runs in seconds.
 //!
 //! Provenance: our own fixtures over our own load law.
@@ -15,6 +18,9 @@ use camcraft_app::commands::{AddTool, History};
 use camcraft_app::project::{self, ProjectError};
 use camcraft_app::tools::{ToolKind, catalog};
 use camcraft_app::world::new_world;
+
+#[path = "project_tool_refusal/control_chars.rs"]
+mod control_chars;
 
 /// A saved project with one catalog end mill named "T1", as JSON.
 fn saved() -> Value {

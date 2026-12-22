@@ -218,6 +218,26 @@ pub fn rotary_guided_leave_avoiding(
     with_leave(KIND, s, || super::rotary_guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref())))
 }
 
+/// Rotary Parallel's params for the ball grown by `s` (above 0).
+pub(super) fn grown_finish(p: &Finish3DParams, s: f64) -> Result<Finish3DParams, GenError> {
+    // #7409 review: the pass spacing is the REAL ball's. A stated
+    // stepover at or past its diameter (or a tolerance at or past half
+    // its radius) leaves uncut ground under it, however wide the grown
+    // ball is - refused before growth, as at 0.
+    crate::finishing3d::scallop_ceiling(p)?;
+    // The raster's own spacing law is `√(8·r·tol)` scaled by the
+    // slope, read off `tool_diameter`: with no stated stepover the
+    // budget shrinks by `r / (r + s)`, so the grown ball spaces its
+    // passes as the real ball does (the cusp is the real ball's). A
+    // tighter budget only plans finer.
+    let r = p.tool_diameter * 0.5;
+    let tolerance = match p.stepover {
+        None if r > 0.0 => p.tolerance * r / (r + s),
+        _ => p.tolerance,
+    };
+    Ok(Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p })
+}
+
 /// [`super::rotary_parallel_over_stated`] leaving `s` mm on the part
 /// (#7409).
 #[allow(clippy::too_many_arguments)]
@@ -252,24 +272,10 @@ pub fn rotary_parallel_leave_avoiding(
     if s == 0.0 {
         return super::rotary_parallel_over_stated_avoiding(facets, stock, picked, ax, p, c, radial, avoid);
     }
-    // #7409 review: the pass spacing is the REAL ball's. A stated
-    // stepover at or past its diameter (or a tolerance at or past half
-    // its radius) leaves uncut ground under it, however wide the grown
-    // ball is - refused before growth, as at 0.
-    crate::finishing3d::scallop_ceiling(p)?;
+    let q = grown_finish(p, s)?;
     // The stated band, read as at 0 (its own refusals by name).
     let band = super::radial_band::band_window(&radial, KIND)?;
-    // The raster's own spacing law is `√(8·r·tol)` scaled by the
-    // slope, read off `tool_diameter`: with no stated stepover the
-    // budget shrinks by `r / (r + s)`, so the grown ball spaces its
-    // passes as the real ball does (the cusp is the real ball's). A
-    // tighter budget only plans finer.
     let r = p.tool_diameter * 0.5;
-    let tolerance = match p.stepover {
-        None if r > 0.0 => p.tolerance * r / (r + s),
-        _ => p.tolerance,
-    };
-    let q = Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p };
     // The band trim reads the grown tip, `s` under the real one: the
     // band it is handed stands `s` lower, so the real tips keep to the
     // stated band. The emitted cut is then judged against that band.

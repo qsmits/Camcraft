@@ -121,9 +121,22 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
 // outlined. A constant translucent warning orange (REGION_RGB in the app
 // layer, alpha 0.22 - our own display choice) with no lighting: the fill
 // marks a level, it is not a surface.
+// Any class but 0 is the wall of a height cylinder (#8007): the class packs
+// its colour (`radial_cylinder::fill_class`). The wall is nearly clear where
+// it faces the eye and denser where it turns away, as glass is, so a tube
+// reads round and the part inside it stays readable.
 @fragment
 fn fs_region(in: VSOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(0.95, 0.58, 0.15, 0.22);
+    let cr = cross(dpdx(in.world), dpdy(in.world));
+    if (in.cls < 0.5) {
+        return vec4<f32>(0.95, 0.58, 0.15, 0.22);
+    }
+    let packed = u32(in.cls - 0.5);
+    let six = vec3<u32>((packed >> 12u) & 63u, (packed >> 6u) & 63u, packed & 63u);
+    let len = length(cr);
+    let n = select(vec3<f32>(0.0, 0.0, 1.0), cr / len, len > 1e-12);
+    let away = 1.0 - abs(dot(n, normalize(u.eye - in.world)));
+    return vec4<f32>(vec3<f32>(six) / 63.0, 0.05 + 0.16 * away * away);
 }
 
 ";

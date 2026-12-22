@@ -189,8 +189,11 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   the mouse actions. A touchscreen gesture shows tap, one-finger orbit,
   two-finger pan and pinch zoom. A precision-trackpad gesture shows pan and
   pinch zoom. The line also names the camera mode while a drag runs.
-- **The heights key** at the top left lists the height planes of the open
-  operation, each with its colour and value.
+- **The heights key** at the top left lists the heights of the open
+  operation, each with its colour and value. A Z height shows in the view as
+  a flat plane. On a rotary operation, a height that is a radius shows as a
+  see-through cylinder about the rotation axis, and its value starts with
+  "R".
 - **The Move types key** at the top left lists the kinds of move of the
   toolpaths that the view shows (Feed, Plunge, Rapid), each with its path
   colour. It shows when paths show, and on the Simulate tab. It gives way to

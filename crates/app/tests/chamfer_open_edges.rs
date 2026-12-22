@@ -35,6 +35,9 @@ mod exact_ride_plate;
 mod exact_ride_arcs;
 #[path = "chamfer_open_edges/exact_ride_machines.rs"]
 mod exact_ride_machines;
+// #7888: the note of a ride in a program of several files.
+#[path = "chamfer_open_edges/exact_ride_files.rs"]
+mod exact_ride_files;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

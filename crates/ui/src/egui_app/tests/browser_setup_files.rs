@@ -64,7 +64,7 @@ fn machine_path(h: &Harness<'static, ShellUi>) -> String {
 }
 
 fn picked(purpose: PickFor, name: &str, bytes: Result<Vec<u8>, String>) -> CommandKind {
-    CommandKind::OpenPicked(PickedFile { purpose, name: name.into(), bytes })
+    CommandKind::OpenPicked(PickedFile { purpose, owner: None, name: name.into(), bytes })
 }
 
 #[test]

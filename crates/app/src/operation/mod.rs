@@ -67,7 +67,7 @@ pub(crate) use floor_stock::floor_stock_depth_refusal;
 mod heights;
 pub use heights::*;
 mod radial_heights;
-pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
+pub use radial_heights::{RadialContext, ResolvedRadial, ball_center_fields, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;

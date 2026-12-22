@@ -152,7 +152,12 @@ fn asset(rel: &str) -> Vec<u8> {
 }
 
 fn pick(purpose: crate::file_pick::PickFor, name: &str, bytes: Vec<u8>) -> CommandKind {
-    CommandKind::OpenPicked(crate::file_pick::PickedFile { purpose, name: name.into(), bytes: Ok(bytes) })
+    CommandKind::OpenPicked(crate::file_pick::PickedFile {
+        purpose,
+        owner: None,
+        name: name.into(),
+        bytes: Ok(bytes),
+    })
 }
 
 /// Each area that has no pin of its own: a failure, then the same area

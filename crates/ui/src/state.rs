@@ -42,6 +42,11 @@ use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, w
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
+#[path = "state_documents.rs"]
+mod documents_ui;
+#[cfg(test)]
+#[path = "state_documents_tests.rs"]
+mod documents_tests;
 #[path = "state_duplicate_model.rs"]
 mod duplicate_model_ui;
 #[path = "state_linked_import.rs"]
@@ -62,6 +67,7 @@ mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
+pub use documents_ui::{DocumentId, DocumentSummary, Documents};
 #[path = "state_stock_pose.rs"]
 mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
@@ -241,7 +247,7 @@ use file_dialogs::{mesh_dialog, pick_machine_file, pick_mesh_file, pick_post_fil
 pub use step_budget_ui::StepBudgetUi;
 pub use step_units_ui::StepUnitsAsk;
 pub use tool_profile_ui::{ToolColumn, ToolProfileUi, is_spun_kind, parametric_points};
-use flecs_ecs::prelude::World;
+pub(crate) use flecs_ecs::prelude::World;
 
 use crate::egui_app::{theme, theme_files};
 use crate::viewport::Camera;
@@ -251,6 +257,8 @@ pub enum CommandKind {
     OpenModelDialog,
     ImportFile(PathBuf),
     NewDocument,
+    ActivateDocument(DocumentId),
+    CloseDocument(DocumentId),
     OpenProjectDialog,
     OpenProjectFile(PathBuf),
     /// `camcraft-ui --read-only job.camproj` (#3609): the same open, then a
@@ -290,8 +298,8 @@ pub enum CommandKind {
     ModelGroup(ModelGroupAction),
     FrameAll,
     Quit,
-    /// The answer to the unsaved-changes prompt (#107): New, Open or Quit
-    /// over a dirty document is held in `unsaved_prompt` until this lands.
+    /// The answer to the unsaved-changes prompt (#107): Close or Quit over
+    /// a dirty document is held in `unsaved_prompt` until this lands.
     ResolveUnsaved(crate::unsaved::UnsavedChoice),
     /// The answer to the machine-mode prompt (#5489): `true` mounts the
     /// held mode's machine, `false` keeps the document's machine.
@@ -1081,6 +1089,7 @@ mod view_types;
 pub use view_types::{DisplayMode, ErrorScope, HoverHit, LayoutRequest, OperationClipboard, Panel, PanelSetupAsk, PanelsOpen, PostView, SetupPage, Sim, TreeMenuTarget, UiTarget};
 
 pub struct State {
+    pub(crate) documents: Documents,
     pub world: World,
     pub history: History,
     /// The status message; each write bumps its serial (#5955).
@@ -1459,7 +1468,7 @@ pub struct State {
     /// In-process AI chat MCP inbox drained alongside `mcp` inside `mcp_host::pump`.
     pub ai_mcp_inbox: Option<camcraft_app::mcp::Inbox>,
     pub request_quit: bool,
-    /// #107: a New / Open / Quit held back because the document has
+    /// #107: a Close / Quit held back because the document has
     /// unsaved changes; while Some, the shell shows the Save / Don't Save
     /// / Cancel prompt. Ephemeral UI state - never on the history.
     pub unsaved_prompt: Option<CommandKind>,
@@ -1961,12 +1970,26 @@ impl State {
     }
 
     fn run_action(&mut self, action: CommandKind) {
-        // Whatever ran, the banner shows only the newest outcome: a later
-        // command (even a successful one) retires an old refusal.
+        // Whatever ran, the banner shows only the newest outcome.
         self.feedback = None;
         self.feedback_ctx = None;
         self.feedback_at = None;
         self.feedback_ghost = None;
+        match &action {
+            CommandKind::ActivateDocument(id) => {
+                self.activate_document(*id);
+                return;
+            }
+            CommandKind::CloseDocument(id) => {
+                self.request_close_document(*id);
+                return;
+            }
+            CommandKind::Quit => {
+                self.request_quit_documents();
+                return;
+            }
+            _ => {}
+        }
         // #107: New, Open and Quit over unsaved changes wait for the
         // prompt's answer instead of discarding the document.
         // #1431: a file command the browser cannot run says why instead
@@ -1980,18 +2003,9 @@ impl State {
         match action {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
-            CommandKind::NewDocument => {
-                // #6880: the blank is one app function - a fresh world, so no
-                // document singleton can outlive the last document by a missed
-                // line here. MCP's new_document calls it too. The window's own
-                // state (#6893: theme, colour vision) retires as on Open.
-                let blank = camcraft_app::world::blank_document();
-                self.reset_for_open(blank);
-                self.doc_version += 1;
-                *self.status = String::from("new document");
-            }
+            CommandKind::NewDocument => self.new_document(),
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
-            CommandKind::OpenProjectFile(path) => self.open_project_path(path),
+            CommandKind::OpenProjectFile(path) => { self.open_project_path(path); }
             CommandKind::OpenProjectReadOnly(path) => self.open_project_read_only(path),
             CommandKind::OpenPicked(file) => self.open_picked(file),
             CommandKind::SaveProjectDialog if self.browser_build => {
@@ -2043,7 +2057,9 @@ impl State {
             CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.accept_quit(),
+            CommandKind::ActivateDocument(_)
+            | CommandKind::CloseDocument(_)
+            | CommandKind::Quit => {}
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),

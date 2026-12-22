@@ -3,8 +3,8 @@ use super::{Arc2, HairpinInput, Move, MoveKind, Stroke};
 use crate::Point2;
 use std::f64::consts::TAU;
 
-/// The most length (mm) between two points of a move at which the depth is read.
-const SAMPLE: f64 = 0.1;
+/// The least room below the depth limit, as a share of the step (0.001 mm at the step 1.6): a point with less room is over the limit. It is also the least advance of the reading along a move.
+const LEAST_ROOM: f64 = 1.0 / 1600.0;
 
 /// The distance of `q` to the arc: to its circle where the angle of `q` is in the sweep, else to the nearer end.
 fn distance(a: &Arc2, q: Point2) -> f64 {
@@ -18,7 +18,26 @@ fn distance(a: &Arc2, q: Point2) -> f64 {
     (q.x - p0.x).hypot(q.y - p0.y).min((q.x - p1.x).hypot(q.y - p1.y))
 }
 
-/// The first point of the moves of a stroke of the front `front` that is farther than the depth limit of its kind of move from each path cut before it: the moves of the strokes of the earlier fronts, and the earlier moves of this stroke. None for the first front (the entry cuts what is before it). The strokes of the same front are not counted: the stroke order inside a front is not fixed.
+/// The first point of the arc `a` with less than `least` of room, the limit less the distance `nearest` of the point to a path. The distance to a path changes at most as fast as the length along the arc. Thus no point is over the limit from a point up to its room farther along, and the reading advances by that room (#8005: points at a fixed distance miss a load above the limit between two of them).
+fn first_over(a: &Arc2, limit: f64, least: f64, nearest: impl Fn(Point2) -> f64) -> Option<Point2> {
+    let len = a.len();
+    let mut s = 0.0;
+    loop {
+        let q = a.point(if len > 0.0 { s / len } else { 0.0 });
+        let room = limit - nearest(q);
+        let next = s + room;
+        // A room that is not a number, or too small to advance, is not a pass.
+        if !(room >= least && next > s) {
+            return Some(q);
+        }
+        if s >= len {
+            return None;
+        }
+        s = next.min(len);
+    }
+}
+
+/// The first point of the moves of a stroke of the front `front` that is farther than the depth limit of its kind of move (less [`LEAST_ROOM`]) from each path cut before it: the moves of the strokes of the earlier fronts, and the earlier moves of this stroke. None for the first front (the entry cuts what is before it). The strokes of the same front are not counted: the stroke order inside a front is not fixed.
 pub(super) fn over(before: &[Stroke], front: usize, moves: &[Move], input: &HairpinInput) -> Option<Point2> {
     if front == 0 {
         return None;
@@ -29,15 +48,13 @@ pub(super) fn over(before: &[Stroke], front: usize, moves: &[Move], input: &Hair
             MoveKind::Cut | MoveKind::Return => input.depth_limit(),
             MoveKind::Turn | MoveKind::Biarc => input.turn_depth_limit(),
         };
-        let n = ((a.len() / SAMPLE).ceil() as usize).max(1);
-        for k in 0..=n {
-            let q = a.point(k as f64 / n as f64);
-            let near = |b: &Move| distance(b.arc(), q) <= limit;
-            // The newest strokes first: the path of the front before is found soon.
-            let cut = moves.iter().take(i).any(near) || before.iter().rev().filter(|s| s.front < front).any(|s| s.moves.iter().any(near));
-            if !cut {
-                return Some(q);
-            }
+        let nearest = |q: Point2| {
+            let earlier = before.iter().filter(|s| s.front < front).flat_map(|s| &s.moves);
+            moves.iter().take(i).chain(earlier).map(|b| distance(b.arc(), q)).fold(f64::INFINITY, f64::min)
+        };
+        let found = first_over(a, limit, LEAST_ROOM * input.step(), nearest);
+        if found.is_some() {
+            return found;
         }
     }
     None
@@ -55,6 +72,34 @@ mod tests {
 
     fn stroke(moves: Vec<Move>) -> Stroke {
         Stroke { front: 0, branch: 0, rank: 0, rho: 12.0, diameter: 5.0, moves, join: Some((1, 0)) }
+    }
+
+    /// The reading of an almost straight move of 10 mm along Y, where the distance has one peak `top` at `at` and falls on its two sides as fast as a distance can (limit 1, least room 0.001): the Y of the point it finds.
+    fn peak(top: f64, at: f64) -> Option<f64> {
+        let a = Arc2::new(Point2::new(-1.0e6, 0.0), 1.0e6, 0.0, 1.0e-5);
+        first_over(&a, 1.0, 1.0e-3, |q| top - (q.y - at).abs()).map(|q| q.y)
+    }
+
+    /// A peak between two points of a fixed grid is found, also when only 0.002 mm of it is above the limit; a peak that keeps the least room passes.
+    #[test]
+    fn a_peak_above_the_limit_is_found_at_each_place_of_the_move() {
+        for i in 0..200 {
+            let at = 3.0 + 0.001 * f64::from(i);
+            let found = peak(1.002, at).unwrap();
+            assert!((found - at).abs() < 0.01, "the peak at {at} was read at {found}");
+            assert_eq!(peak(0.998, at), None, "the peak at {at} is below the limit");
+        }
+    }
+
+    /// A distance that is not a number, and no path at all, are over the limit. An arc with no length has one point.
+    #[test]
+    fn a_distance_that_cannot_be_read_is_never_a_pass() {
+        let a = arc(0.0, 0.0, 0.0, 0.5);
+        assert!(first_over(&a, 1.0, 1.0e-3, |_| f64::NAN).is_some());
+        assert!(first_over(&a, 1.0, 1.0e-3, |_| f64::INFINITY).is_some());
+        let point = arc(0.0, 0.0, 0.3, 0.0);
+        assert!(first_over(&point, 1.0, 1.0e-3, |_| 0.5).is_none());
+        assert!(first_over(&point, 1.0, 1.0e-3, |_| 1.5).is_some());
     }
 
     /// The retry reads new material against the strokes it is given. The stroke at `prev` ends with a biarc that the retry drops when it succeeds, so a point that lies only on that biarc is new material.

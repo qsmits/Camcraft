@@ -2,12 +2,14 @@
 //! writes, when two of its output names are links to one file, and the
 //! old file keeps its program.
 //! Provenance: our own fixtures over our own commands; no vendor material.
+//! The file is unix-only: each test makes a link through `std::os::unix`
+//! or a hard link.
+#![cfg(unix)]
 
 use super::{choose, doc, tmp};
 use camcraft_app::posting;
 use camcraft_app::schema::BetweenSetups;
 
-#[cfg(unix)]
 fn assert_file_per_setup_refuses_links(tag: &str, link: impl Fn(&std::path::Path, &std::path::Path)) {
     let (world, mut h) = doc();
     choose(&world, &mut h, BetweenSetups::FilePerSetup);
@@ -25,7 +27,6 @@ fn assert_file_per_setup_refuses_links(tag: &str, link: impl Fn(&std::path::Path
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn one_file_per_setup_refuses_two_outputs_that_are_links_to_one_file() {
     assert_file_per_setup_refuses_links("shared-file", |src, dst| {
@@ -33,7 +34,6 @@ fn one_file_per_setup_refuses_two_outputs_that_are_links_to_one_file() {
     });
 }
 
-#[cfg(unix)]
 #[test]
 fn one_file_per_setup_refuses_two_hard_linked_outputs() {
     assert_file_per_setup_refuses_links("shared-hard-link", |src, dst| {

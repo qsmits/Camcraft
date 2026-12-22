@@ -172,8 +172,8 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     dto.name
                 )));
             }
-            if dto.name.is_empty() {
-                return Err(corrupt("a tool entity must be named"));
+            if let Some(why) = camcraft_tools::tool_name::stored_refusal(&dto.name) {
+                return Err(corrupt(why));
             }
             if dto.facets.is_some()
                 || dto.stock.is_some()

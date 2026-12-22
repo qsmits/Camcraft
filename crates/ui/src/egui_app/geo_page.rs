@@ -41,15 +41,15 @@ pub fn click_selects_hint() -> String {
     )
 }
 
-/// #1514: the plain "picking on / off" line under the tab bar. On: viewport
-/// clicks edit this operation's picks (the Geometry tab, or a boundary row
-/// armed). Off: every other tab - the selection is locked, clicks do nothing.
+/// #1514 / #7628: the plain "picking on" line under the tab bar, and only
+/// when a viewport click can edit the selection (the Geometry tab, or a
+/// pick row armed). A tab with no pick control draws nothing. The
+/// selection stays locked (`op_pick_locked`); only the line is gone.
 pub(super) fn pick_mode_line(ui: &mut Ui, state: &State) {
     if crate::interact::op_pick_locked(state) {
-        list_row(ui, RichText::new("Picking off - selection locked").weak());
-    } else {
-        list_row(ui, RichText::new("Picking on - clicks edit the selection").strong());
+        return;
     }
+    list_row(ui, RichText::new("Picking on - clicks edit the selection").strong());
 }
 
 pub(super) fn pick_block(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {

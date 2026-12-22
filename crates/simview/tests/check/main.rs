@@ -75,3 +75,6 @@ mod indexed_judge;
 
 // #4784: the `--comp` flag (the stated D reading of a G41/G42 program).
 mod comp_reading;
+
+// #2587: the play seed of a posted program (no world, no UI).
+mod play_seed;

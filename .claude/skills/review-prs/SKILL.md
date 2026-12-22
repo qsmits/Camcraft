@@ -97,7 +97,7 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level, AGENTS.md **Probe row for pool reviews** included), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 
@@ -439,6 +439,9 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
 
 - The safety floor level asks for more evidence from each model. No model
   gets a shorter list, and no model is refused.
+- A review by the pool reviewer of the account `qsmits` also requires a
+  named probe row at every level (AGENTS.md **Probe row for pool reviews**).
+  Without it, the review is a pre-check and does not count.
 - The second review of a `P1` PR is a second dispatch with a different
   agent id, after the first review is posted. Its brief names the exception.
 - Two records are from different agents when their agent ids differ. A pool
@@ -448,7 +451,8 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
 - **Review audit.** When the merger asks for it, one counted review of a
   merge batch is read again by a different agent against this table. That
   agent runs one row of the table again (a pinning test; on the safety
-  floor the named mutation) and posts its own table. For a PR under the
+  floor the named mutation; on a review under AGENTS.md **Probe row for
+  pool reviews**, the named probe) and posts its own table. For a PR under the
   safety floor the audit comes before the merge. A PR under the safety
   floor that does not wait for the maintainer's word (each such PR
   that loosens no rule, the fix of a red main) gets its audit from an agent that wrote no

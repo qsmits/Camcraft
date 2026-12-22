@@ -142,7 +142,7 @@ pub(crate) mod op_tabs;
 mod painted;
 mod sim_steps;
 // #5506: the Simulate playback card at the bottom of the view.
-mod playback_card;
+pub(crate) mod playback_card;
 pub(crate) mod tree_state;
 mod pages;
 // #739: the WCS page, split out of pages.rs.

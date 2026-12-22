@@ -2,7 +2,7 @@
 //! Gate map: covers app::commands::import_dwg.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use camcraft_app::commands::{DxfOptions, History, ImportDwg, SetStock};
 use camcraft_app::model;
@@ -209,7 +209,7 @@ fn dwg_import_does_not_wait_for_a_background_child() {
         RECT_DXF,
     );
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
-    let start = Instant::now();
+    let start = std::time::Instant::now();
     let cmd = ImportDwg::with_timeout(&world, None, &dwg, Some(&bg), &opts, Duration::from_millis(500))
         .expect("a background child must not hold the import");
     let elapsed = start.elapsed();

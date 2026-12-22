@@ -91,7 +91,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     if let Some(role) = state.op_ui.start_exit_pick.filter(|_| collecting) {
         list_row(ui, RichText::new(format!("Picking {} - click on the part or stock in the viewport", role.label())).strong());
     } else {
-        // Picking on or off: it reads whatever group is open.
+        // Picking on, or no line: a group with no pick control draws none (#7628).
         super::super::geo_page::pick_mode_line(ui, state);
     }
 

@@ -143,11 +143,30 @@ skill and this layer disagree, this layer is correct.
     day. The merger that finds a later review without a row of its level
     posts one comment that names the row. The reviewer's account adds the
     row or removes `clean-head` (and `merge-ready` in the same step).
+  - **Probe row for pool reviews** (#7970; maintainer's decision of
+    2026-12-21, after audits found missed defects in reviews by the pool
+    reviewer of the account `qsmits` on #7333, #7952 and #7957). A review
+    by the pool reviewer of the account `qsmits` counts only when its
+    evidence table has a named probe row, at both the normal level and the
+    safety floor.
+    - The probe row names a check that the reviewer ran on the head (the
+      input or case, what ran, and the observed result) and that an audit
+      can repeat. At the safety floor, a mutation alone does not replace
+      the named probe row. "Not run" is never a pass.
+    - Without the named probe row, the review is a pre-check: it does not
+      count, sets no review label, and permits no merge (**Only
+      collaborators' reviews count**).
+    - Every other row of the review's level stays required. On the safety
+      floor, the named probe row adds to the level and removes no other
+      check.
+    - This rule stays in force until audits stop finding misses, and ends
+      only when the maintainer says so (**The maintainer's word**).
 - **Review audit.** Quality is checked by audit, not by a model name. For
   each merge batch the merger gives one counted review of the batch to a
   different agent. That agent reads the review against the standard and
-  runs one row of its table again: a pinning test, and on the safety floor
-  the named mutation. It posts its own table.
+  runs one row of its table again: a pinning test, on the safety floor the
+  named mutation, and on a review under **Probe row for pool reviews** the
+  named probe. It posts its own table.
   - The audit does not hold a batch of the normal level. For a PR under the
     safety floor the audit comes before the merge, and before the
     maintainer gets a question about it.
