@@ -280,12 +280,11 @@ impl Workspace {
 
     /// #5506 (`docs/decisions/5506-playback-card.md`; the pill is
     /// `docs/decisions/5503-issues-card.md`): the Issues card folds to its pill
-    /// when the Simulate tab opens, so the playback card has the bottom of
+    /// when a simulation starts, so the playback card has the bottom of
     /// the view. Only on the switch: a click on the pill brings the card
-    /// back on the Simulate tab, and the counts stay on the pill.
+    /// back during the simulation, and the counts stay on the pill.
     fn fold_issues_on_simulate(&mut self, state: &State) {
-        let machine = camcraft_app::machine::kind_of(&state.world);
-        let on = state.ribbon_view.active(machine) == crate::ribbon_tabs::WorkTab::Simulate;
+        let on = state.sim.is_some();
         if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
             // Fold, not close: the card keeps its place and size for the pill.
             self.fold(&Tab::Issues);

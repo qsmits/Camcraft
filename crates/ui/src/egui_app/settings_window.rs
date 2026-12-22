@@ -119,9 +119,6 @@ impl Section {
 pub(crate) fn open(state: &mut State) {
     state.settings.open = true;
     state.ribbon_more = None;
-    state.ribbon_view_open = false;
-    state.ribbon_theme_open = false;
-    state.ribbon_recent_open = None;
 }
 
 /// Open the window on one section (#4494: the links of the moved rows).

@@ -1357,18 +1357,12 @@ pub struct State {
     pub field_mode: Option<(bool, bool, u64)>,
     /// M7.2 D: the machined stock's mesh, one extraction per field view.
     pub stock_mesh: camcraft_app::stock_export::MeshCache,
-    /// The open ribbon section dropdown (M6.2): while `Some`, that
-    /// section's overflow button stands pressed and its folded kinds
-    /// draw as a popup column. View state like the sim's playhead -
+    /// The open menu of an operation family on the ribbon (M6.2): its
+    /// "More" button and its caption open it. View state like the sim's playhead -
     /// not undoable, not saved; the ribbon's draw retires it when a
     /// machine or document change takes the section away.
     pub ribbon_more: Option<camcraft_app::operation::Section>,
-    /// The View door's open flag. At most one ribbon dropdown is open.
-    pub ribbon_view_open: bool,
-    /// The Theme door's open flag (#441): the same dropdown law as
-    /// `ribbon_view_open` - a frame fact, one door open at a time.
-    pub ribbon_theme_open: bool,
-    /// #5500: the ribbon's workflow tab and mode list (view state).
+    /// #5500: the ribbon's fold, search and machine type list (view state).
     pub ribbon_view: crate::ribbon_tabs::RibbonView,
     /// #2384: the start page is up, opened over this `doc_version`; a
     /// changed document closes it (`egui_app::home::is_open`). View state.
@@ -1380,9 +1374,6 @@ pub struct State {
     pub show_start_tip: bool,
     /// #7552: reopen the last open saved project at startup.
     pub reopen_last_project: bool,
-    /// The open recent-files drop-down (#662) under the Open (projects)
-    /// or Model (models) button - the same door law, one open at a time.
-    pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
     /// The recent projects and models (#662): user preference state,
     /// never document state and never on the history.
     pub recent: camcraft_app::recent::RecentFiles,

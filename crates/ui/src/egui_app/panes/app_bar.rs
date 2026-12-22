@@ -7,7 +7,7 @@
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
-//! it used before: the menus and the quick actions run `run_direct` (the
+//! it used before: the menus and the quick actions run `run_cmd` (the
 //! keyboard's path into `crate::actions`), Home and Settings toggle their
 //! view state, and Donate and Help open a browser tab. The bar adds no
 //! state change of its own (AGENTS.md "Everything Is a Command").
@@ -218,7 +218,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 }
 
 /// The File menu under the kit's File button, on the kit's menu popup
-/// (#5959): the same rows, and the same `run_direct` path, as the other
+/// (#5959): the same rows, and the same `run_cmd` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
