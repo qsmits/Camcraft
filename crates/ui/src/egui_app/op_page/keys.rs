@@ -33,10 +33,7 @@ pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<Ne
     let taken = state.display_menu_open
         || state.tree_menu.is_some()
         || state.ribbon_more.is_some()
-        || state.ribbon_recent_open.is_some()
-        || state.ribbon_view_open
-        || state.ribbon_theme_open
-        || super::super::panes::ribbon_row::any_fixed_open(ctx)
+        || super::super::panes::ribbon_menus::any_fixed_open(ctx)
         || egui::Popup::is_any_open(ctx)
         || solidcraft_ui_kit::Menu::any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some());

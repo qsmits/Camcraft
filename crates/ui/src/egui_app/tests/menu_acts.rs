@@ -47,7 +47,7 @@ fn pick_new(h: &mut H, role: Role, label: &str, before: &[i32]) {
 
 /// Open the bar menu `title`, then click its row `row` (through the
 /// flyout `via`, when it is in one).
-fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
+pub(super) fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
     let before_via = via.map(|v| tops(h, Role::Button, v)).unwrap_or_default();
     let before = tops(h, Role::Button, row);
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
@@ -55,6 +55,34 @@ fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
         pick_new(h, Role::Button, v, &before_via);
     }
     pick_new(h, Role::Button, row, &before);
+}
+
+/// Click the node `label` that is not a button of the ribbon: the names of
+/// the operation kinds are always in the row, also while a list shows them.
+pub(super) fn click_off_ribbon(h: &mut H, label: &str) {
+    let row: Vec<egui::Rect> = super::ribbon_kit_row::drawn(h).cells.iter().map(|c| c.rect).collect();
+    let in_row = |r: egui::Rect| row.iter().any(|c| (c.min - r.min).length() < 0.5 && (c.width() - r.width()).abs() < 0.5);
+    let shows = |h: &H| h.query_all_by_label(label).any(|n| !in_row(n.rect()));
+    assert!(run_until(h, shows), "{label:?} shows outside the ribbon");
+    if let Some(n) = h.query_all_by_label(label).find(|n| !in_row(n.rect())) {
+        n.click();
+    }
+}
+
+/// Open the flyout `via` of the bar menu `title`, and wait for its row `row`
+/// of `role`.
+pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role, &str)) {
+    let before = tops(h, Role::Button, via);
+    h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
+    pick_new(h, Role::Button, via, &before);
+    assert!(run_until(h, |h| h.query_by_role_and_label(role, row).is_some()), "{title} > {via} shows {row:?}");
+}
+
+/// Click the check row `row` of View > Panels, as the user does.
+pub(super) fn pick_panel(h: &mut H, row: &str) {
+    open_flyout(h, "View", "Panels", (Role::CheckBox, row));
+    h.get_by_role_and_label(Role::CheckBox, row).click();
+    h.run_steps(3);
 }
 
 #[test]
@@ -67,6 +95,11 @@ fn help_menu_rows_open_tips_and_the_shortcuts_window() {
     h.run();
     pick(&mut h, "Help", None, "Keyboard shortcuts");
     assert!(run_until(&mut h, |h| h.state().state.shortcuts_open), "Help > Keyboard shortcuts opens its window");
+    h.state_mut().state.shortcuts_open = false;
+    h.run();
+    // Flow slice 21: the version, the build time and the commit are here.
+    pick(&mut h, "Help", None, panes::ABOUT);
+    assert!(run_until(&mut h, |h| h.query_by_label("Source commit").is_some()), "Help > About CamCraft opens the About page");
 }
 
 /// The kit Help button's User guide row opens the guide; in the browser
@@ -92,7 +125,7 @@ fn view_panels_rows_open_panel_setups_and_reset_the_layout() {
     pick(&mut h, "View", Some("Panels"), "Panel setups\u{2026}");
     assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "View > Panels > Panel setups… opens the window");
     h.state_mut().state.panel_setups_open = false;
-    // Reset layout files the View door's reset request: the AI Chat pane,
+    // Reset layout files the reset request: the AI Chat pane,
     // closed by default, stays closed after a reset.
     h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::AiChat)), "the AI Chat pane opens");
