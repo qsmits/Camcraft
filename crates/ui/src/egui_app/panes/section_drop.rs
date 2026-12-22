@@ -48,7 +48,7 @@ pub(in crate::egui_app) fn drop_of(group: &GroupDrawn, strip: Rect, pal: &Tokens
 
 /// The text of a menu row: the full name of a kind, the name of a setup, or
 /// the command's label.
-pub(super) fn row_text(c: Cmd, state: &State) -> String {
+pub(in crate::egui_app) fn row_text(c: Cmd, state: &State) -> String {
     match c {
         Cmd::Create(i) => TYPES.get(i).copied().unwrap_or("op").to_owned(),
         Cmd::Activate(n) => setup_named(state, n).unwrap_or_default(),

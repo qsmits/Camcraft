@@ -101,7 +101,7 @@ pub(super) use ribbon_menus::{DROP_KEY, MenuKey};
 #[cfg(test)]
 pub(super) use ribbon_row::{GENERATE_MENU_NAME, GroupDrawn, KIT_HANDLES, RowDrawn, group_name};
 #[cfg(test)]
-pub(super) use section_drop::drop_of;
+pub(super) use section_drop::{drop_of, row_text};
 #[cfg(test)]
 pub(super) use run::toggle_pin;
 #[cfg(test)]

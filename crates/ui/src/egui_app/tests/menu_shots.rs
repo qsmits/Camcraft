@@ -76,7 +76,7 @@ fn render_app_bar_menu_evidence_5959b() {
         theme.click();
     }
     shot(&mut h, &out, "view_theme_menu.png");
-    // The recent-projects list under Open.
+    // File > Open recent.
     let mut h = fresh();
     let dir = std::env::temp_dir().join(format!("camcraft-5959b-shots-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
@@ -84,7 +84,7 @@ fn render_app_bar_menu_evidence_5959b() {
     h.state_mut().state.save_project_path(kept.clone());
     h.state_mut().state.recent.add(camcraft_app::recent::RecentKind::Project, &dir.join("gone.camproj"));
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Open").click();
+    super::menu_acts::open_flyout(&mut h, "File", super::super::recent_drop::OPEN_RECENT, (Role::Button, super::super::recent_drop::CLEAR));
     shot(&mut h, &out, "recent_list.png");
     let _ = std::fs::remove_dir_all(&dir);
 }

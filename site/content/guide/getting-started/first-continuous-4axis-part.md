@@ -87,7 +87,7 @@ other values, edit a copy of the machine file: see
 
 ## Model, stock and work offset
 
-1. **Import the model.** Click {{ <icon name="folder-open" /> }} **Model** and pick
+1. **Import the model.** Choose **File** > **Import model…** and pick
    `examples/models/first-continuous-4axis-part.obj`. An OBJ file has no
    unit and CamCraft reads its numbers as millimetres. The model's axis is
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
@@ -145,7 +145,7 @@ goes down the free end face to the A centreline. See
 
 ## The operation
 
-Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** workflow tab. Set its
+Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** group of the ribbon. Set its
 **Tool** to `BN 1/8`, the ball-nose end mill, and its **Source** to the model,
 `first-continuous-4axis-part`. Click **Rename**, type `Journal` and choose
 **Apply name**. Then set these values:

@@ -71,26 +71,15 @@ fn assert_whole(h: &H, want: &str, what: &str) {
 #[test]
 fn layout_shell_ribbon_captions_at_1366() {
     let _g = snapshot_guard();
-    let mut h = laptop();
-    // #5500: the 2D tab's groups, their names whole under the buttons.
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
-    // Flow slice 20: Generate, Simulate and Post are the pinned Run group.
-    for caption in ["Create", "Toolpath", "Inspect", "Run"] {
+    let h = laptop();
+    for caption in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
         assert_whole(&h, caption, "ribbon at 1366x768");
     }
-    // The group label names its group: Create stands under the kinds.
+    // The group label names its group: 2D stands under the kinds.
     let face = h.get_by_role_and_label(Role::Button, "Face").rect();
-    let pocket = h.get_by_role_and_label(Role::Button, "Pocket").rect();
     let all = texts(&h);
-    let (_, cap, ..) = all
-        .iter()
-        .find(|(t, ..)| t == "Create")
-        .expect("Create painted");
-    assert!(
-        cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left() && cap.center().x > pocket.left(),
-        "Create {cap:?} stands under the kinds from {face:?}"
-    );
+    let (_, cap, ..) = all.iter().find(|(t, ..)| t == "2D").expect("2D painted");
+    assert!(cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left(), "2D {cap:?} stands under the kinds from {face:?}");
 }
 
 /// A new 2D Pocket on the seeded part carries the pocket-fit note under

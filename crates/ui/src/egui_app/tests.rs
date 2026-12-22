@@ -592,13 +592,11 @@ fn shell_harness() -> Harness<'static, ShellUi> {
         .build_ui_state(frame, ShellUi::seeded())
 }
 
-/// #5500: a 1024-point shell on its 2D tab, where the tab is too narrow
-/// for every kind (#5889: the Create group's label opens all of them).
-fn narrow_2d_harness(sh: ShellUi) -> Harness<'static, ShellUi> {
+/// A 1024-point shell, where the 2D family has no room for every kind
+/// (#5889: the group's label opens all of them).
+fn narrow_harness(sh: ShellUi) -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1024.0, 720.0)).build_ui_state(frame, sh);
     h.run();
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
     h
 }
 
@@ -914,8 +912,6 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame_undrained, ShellUi::seeded());
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Post);
-    harness.run_steps(2);
     harness
         .get_by_role_and_label(egui::accesskit::Role::Button, "Post")
         .click();
@@ -2503,17 +2499,15 @@ fn bare_p_flips_projection_without_a_command() {
     );
 }
 
-/// Save As has its own ribbon command, so it can ask for a fresh filename
+/// Save As is its own command, so it can ask for a fresh filename
 /// even after an ordinary Save has established the current project path.
 #[test]
-fn save_as_ribbon_cell_queues_its_own_dialog() {
+fn save_as_queues_its_own_dialog() {
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame_undrained, ShellUi::seeded());
     harness.run();
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, "Save As")
-        .click();
+    menu_acts::pick(&mut harness, "File", None, "Save As\u{2026}");
     harness.run_steps(2);
     let pending = &harness.state().state.pending;
     assert_eq!(pending.len(), 1, "Save As queued {pending:?}");
@@ -2535,8 +2529,6 @@ fn ribbon_click_creates_through_the_actions_law() {
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[2]);
     harness.run();
     // #5500: the kind stands on its section's tab.
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    harness.run_steps(2);
     harness
         .get_by_role_and_label(egui::accesskit::Role::Button, "Pocket")
         .click();
@@ -2572,9 +2564,9 @@ fn op_count(state: &State) -> usize {
 fn the_dropdown_reaches_a_folded_kind() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
-    let mut harness = narrow_2d_harness(ShellUi::seeded());
+    let mut harness = narrow_harness(ShellUi::seeded());
     let ops_before = op_count(&harness.state().state);
-    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
+    harness.get_by_role_and_label(Role::Button, &panes::group_name("2D")).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2638,8 +2630,8 @@ fn the_dropdown_reaches_a_folded_kind() {
 #[test]
 fn a_gated_dropdown_row_click_answers_and_closes() {
     use egui::accesskit::Role;
-    let mut harness = narrow_2d_harness(ShellUi::blank());
-    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
+    let mut harness = narrow_harness(ShellUi::blank());
+    harness.get_by_role_and_label(Role::Button, &panes::group_name("2D")).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2674,8 +2666,6 @@ fn right_click_pins_and_undo_takes_the_pin_back() {
     harness.run();
     // Cut first, through the 2D tab's inline cell (#5500: the kinds stand
     // on their tab), so there is history to replay under the pin.
-    crate::egui_app::panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    harness.run_steps(2);
     harness.get_by_role_and_label(Role::Button, "Pocket").click();
     harness.run_steps(2);
     assert!(
@@ -2798,10 +2788,10 @@ fn the_pinned_group_leads_and_respects_the_machine() {
 fn changing_the_machine_heals_a_stale_door() {
     use camcraft_app::machine::Kind;
     use camcraft_app::operation::Section;
-    let mut harness = narrow_2d_harness(ShellUi::seeded());
+    let mut harness = narrow_harness(ShellUi::seeded());
     let section = Section::Mill2D;
     harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, &panes::group_name(panes::CREATE))
+        .get_by_role_and_label(egui::accesskit::Role::Button, &panes::group_name("2D"))
         .click();
     harness.run_steps(2);
     assert_eq!(
@@ -3319,8 +3309,6 @@ fn ribbon_drill_cell_creates_a_drill_operation() {
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     rack(&mut harness.state_mut().state, &["DR-0400"]);
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Drilling));
-    harness.run_steps(2);
     harness
         .get_all_by_role_and_label(Role::Button, "Drill")
         .find(|n| {
@@ -3356,8 +3344,6 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     let kind = camcraft_app::operation::OpType::Drill as usize;
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Drilling));
-    harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
         "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
@@ -3619,8 +3605,6 @@ fn ribbon_pocket3d_cell_creates_a_3d_pocket_operation() {
     // default-parameter proof rides the live cell.
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill3D));
-    harness.run_steps(2);
     harness
         .get_by_role_and_label(egui::accesskit::Role::Button, "3D Pocket")
         .click();
@@ -3659,8 +3643,6 @@ fn ribbon_finish3d_cell_creates_a_3d_finish_operation() {
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     rack(&mut harness.state_mut().state, &["BN-0600"]);
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill3D));
-    harness.run_steps(2);
     harness
         .get_by_role_and_label(egui::accesskit::Role::Button, "3D Finish")
         .click();
@@ -4437,8 +4419,6 @@ fn playhead_advance_law() {
 fn simulate_cell_arms_transport_and_stop_disarms() {
     let mut harness = shell_harness();
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Simulate);
-    harness.run_steps(2);
     assert!(
         panes::enabled(Cmd::Simulate, &harness.state().state),
         "the seeded doc has a generated op - the cell must be live"
@@ -4591,8 +4571,6 @@ fn deviate_readout_rides_the_units_lens() {
 fn deviate_cell_stores_the_verdict_as_view_state() {
     let mut harness = shell_harness();
     harness.run();
-    panes::select_tab(&mut harness.state_mut().state, crate::ribbon_tabs::WorkTab::Simulate);
-    harness.run_steps(2);
     assert!(
         panes::enabled(Cmd::Deviate, &harness.state().state),
         "the seeded doc has a generated op - the cell must be live"
@@ -4601,9 +4579,7 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
         !panes::enabled(Cmd::Deviate, &State::new()),
         "nothing to judge on an empty document"
     );
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, "Deviate")
-        .click();
+    menu_acts::pick(&mut harness, "Operations", None, "Deviate");
     harness.run_steps(2);
     {
         let st = &harness.state().state;
@@ -4614,9 +4590,7 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
         // The command law: judging the program writes no world state.
         assert!(st.pending.is_empty());
     }
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, "Deviate")
-        .click();
+    menu_acts::pick(&mut harness, "Operations", None, "Deviate");
     harness.run_steps(2);
     let st = &harness.state().state;
     assert!(st.program_sim.is_none(), "the second click disarms");

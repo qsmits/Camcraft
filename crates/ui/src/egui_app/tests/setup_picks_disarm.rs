@@ -234,7 +234,7 @@ fn a_plane_face_pick_disarms_when_its_page_is_left() {
 // a Properties pane closed, or behind another tab in its leaf, disarms
 // its picks before the viewport can route a click into them.
 
-/// Press the ribbon's View door, then its `panel` row - the user's way
+/// Press the `panel` row of View > Panels - the user's way
 /// to close or reopen a pane.
 fn view_door_toggle(harness: &mut Harness<'static, ShellUi>, panel: crate::state::Panel) {
     let label = match panel {
@@ -243,10 +243,7 @@ fn view_door_toggle(harness: &mut Harness<'static, ShellUi>, panel: crate::state
         crate::state::Panel::AiChat => "AI Chat",
         crate::state::Panel::OperationGraph => crate::egui_app::operation_graph::ROW,
     };
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    harness.run_steps(2);
-    harness.get_by_role_and_label(egui::accesskit::Role::MenuItem, label).click();
-    harness.run_steps(2);
+    super::menu_acts::pick_panel(harness, label);
 }
 
 fn properties_shown(harness: &Harness<'static, ShellUi>) -> bool {

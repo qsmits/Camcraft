@@ -243,9 +243,6 @@ fn file_and_edit_menus_list_their_groups_in_order() {
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
     let mut h = shell_harness();
     h.run();
-    // #5500: Generate stands on the operation tabs.
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    h.run_steps(2);
     assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
     assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
     assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
@@ -266,8 +263,7 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
 }
 
 /// #1953: the menu bar's coarse layout. The six menus sit in one row at
-/// the top of the window, in bar order, and the ribbon (its workspace tabs
-/// and its cells) starts below them. Since #5232 the row is in the kit's
+/// the top of the window, in bar order, and the ribbon starts below them. Since #5232 the row is in the kit's
 /// application bar (`app_bar::layout_window_app_bar` has the whole bar).
 #[test]
 fn layout_window_menu_bar() {
@@ -295,10 +291,8 @@ fn layout_window_menu_bar() {
         last_x = r.left();
         bottom = bottom.max(r.bottom());
     }
-    for cell in ["New", "Save", "Undo", "Tools"] {
+    for cell in ["Setup", "Tools", "Face", "Post"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
         assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }
-    let tab = h.get_by_role_and_label(Role::Tab, "Setup").rect();
-    assert!(tab.top() >= bottom - 1.0, "the workspace tabs {tab:?} sit under the menu bar");
 }

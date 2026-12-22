@@ -30,15 +30,15 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 #[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
-        // One tab line with 4 px clear above and below.
-        assert!(t.ribbon_tab_h >= line_h(t.font_label) + 8.0, "{name}: tab text does not fit its row");
+        // One line of the folded row with 4 px clear above and below.
+        assert!(t.ribbon_tab_h >= line_h(t.font_label) + 8.0, "{name}: the folded row does not fit its text");
         // One caption line with 2 px clear above and below.
         assert!(t.ribbon_caption_row_h >= line_h(t.font_caption) + 4.0, "{name}: caption text does not fit its row");
         // The caption row starts clear of the button label under the glyph.
         let label_bottom = t.glyph_px + 2.0 + line_h(t.font_label);
         assert!(t.cell_h + t.ribbon_caption_gap >= label_bottom + 2.0, "{name}: caption touches the button label");
-        // The rows stack inside the strip: the sum is the ribbon height.
-        let rows_end = t.ribbon_tab_h + t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
+        // The rows stack inside the open ribbon: the sum is its height.
+        let rows_end = t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
         assert!((ribbon_h(&t) - (rows_end + t.ribbon_bottom_gap)).abs() < f32::EPSILON, "{name}: stray ribbon space");
     }
 }

@@ -198,8 +198,8 @@ list stay in reach.
 
 These have no keyboard or mouse binding in the app today:
 
-- A shortcut for the ribbon's Paths and Deviate, or for the Setup
-  groups (Setups, Stock, Origin, Tools).
+- A shortcut for Paths and Deviate, or for the commands of the Setup
+  group (Setup, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
 - In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
   the middle button alone. Other mappings have these.

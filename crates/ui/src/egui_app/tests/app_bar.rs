@@ -1,6 +1,6 @@
 //! #5232 (revD slice 6): the application bar. It draws with the kit's bar,
 //! names the document in one tab and the menus by their AccessKit names,
-//! and its quick actions run the same commands as the ribbon cells. Its
+//! and its quick actions run the same commands as the menus. Its
 //! named layout test is `layout_window_app_bar`. The revD order, the menu
 //! type and spacing, the tab's close button and fill have a test each.
 //! Gate map: covers ui::egui_app::panes, ui::egui_app::shell.
@@ -59,11 +59,11 @@ fn the_kit_file_button_opens_the_file_menu() {
     assert!(h.query_by_role_and_label(Role::Button, "Quit").is_some(), "the File menu is open with its Quit row");
 }
 
-/// Each quick action follows its ribbon cell's enabled rule, and a click
-/// runs the same command: Quick Undo takes back what the ribbon's Undo
-/// takes back.
+/// Each quick action follows its command's enabled rule, and a click
+/// runs the same command: Quick Undo takes back what Edit > Undo takes
+/// back.
 #[test]
-fn a_quick_action_runs_the_same_command_as_the_ribbon() {
+fn a_quick_action_runs_the_same_command_as_the_menu() {
     let mut h = shell_harness();
     h.run_steps(3);
     let names: Vec<&str> = panes::QUICK.iter().map(|q| q.name).collect();
@@ -71,26 +71,26 @@ fn a_quick_action_runs_the_same_command_as_the_ribbon() {
     for q in &panes::QUICK {
         let live = panes::enabled(q.cmd, &h.state().state);
         let node = h.get_by_role_and_label(Role::Button, q.name);
-        assert_eq!(node.accesskit_node().is_disabled(), !live, "{} follows the ribbon's enabled rule", q.name);
+        assert_eq!(node.accesskit_node().is_disabled(), !live, "{} follows the command's enabled rule", q.name);
     }
-    let mut ribbon = shell_harness();
-    ribbon.run_steps(3);
+    let mut menu = shell_harness();
+    menu.run_steps(3);
     let before = h.state().state.history.done_entry_ids();
-    let ribbon_before = ribbon.state().state.history.done_entry_ids();
-    assert_eq!(before.len(), ribbon_before.len(), "the two shells start with the same history");
-    for x in [&mut h, &mut ribbon] {
+    let menu_before = menu.state().state.history.done_entry_ids();
+    assert_eq!(before.len(), menu_before.len(), "the two shells start with the same history");
+    for x in [&mut h, &mut menu] {
         create_setup(x);
         assert!(x.state().state.history.can_undo(), "the setup is one undoable command");
     }
     h.get_by_role_and_label(Role::Button, "Quick Undo").click();
     h.run();
-    ribbon.get_by_role_and_label(Role::Button, "Undo").click();
-    ribbon.run();
+    super::menu_acts::pick(&mut menu, "Edit", None, "Undo");
+    menu.run();
     let quick = &h.state().state;
     assert_eq!(quick.history.done_entry_ids(), before, "Quick Undo took the setup back");
     assert!(quick.history.can_redo(), "the setup waits for a redo");
-    assert_eq!(ribbon.state().state.history.done_entry_ids(), ribbon_before, "the ribbon's Undo took the setup back");
-    assert!(ribbon.state().state.history.can_redo(), "the ribbon's Undo leaves the same redo");
+    assert_eq!(menu.state().state.history.done_entry_ids(), menu_before, "Edit > Undo took the setup back");
+    assert!(menu.state().state.history.can_redo(), "Edit > Undo leaves the same redo");
 }
 
 /// #1953: the bar's coarse layout at the smallest supported window. The
