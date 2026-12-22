@@ -400,7 +400,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     // #532: a kind that mounts no library tool (the wire EDM's) is
     // created naming none - its door then asks for what it does need.
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
-    let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
+    let picked = if toolless { Some(String::new()) } else { camcraft_app::operation::proposed_tool(&state.world, camcraft_app::setup::active(&state.world).as_deref(), kind, &fitting).or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
@@ -421,15 +421,15 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     // the command refuses with a helpful message if none match; M11.3,
     // #3475, #1531 and #890: each seed acts only on the kinds it speaks
     // to.)
-    if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
-        .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
-    {
-        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
+    let found = camcraft_app::model::find_by_name(&state.world, &tool).and_then(|e| camcraft_app::model::tool_of(&state.world, &e));
+    if let Some(t) = &found {
+        camcraft_app::operation::seed_for_tool(&state.world, &mut params, t);
     }
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     let setup = camcraft_app::setup::active(&state.world);
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
-    let src = camcraft_app::operation::unpicked_source(params.kind());
+    // Flow slice 12e (O1): the part's own geometry, not the stock outline.
+    let src = camcraft_app::operation::propose_source(&state.world, setup.as_deref(), found.as_ref(), &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,
