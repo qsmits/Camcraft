@@ -5362,7 +5362,7 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         &mut harness.state_mut().state,
         UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post),
     );
-    harness.run();
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
     assert!(
         harness.query_by_label_contains("the current post serves").is_none(),
         "a mill document with its mill post is served - no offer"
@@ -5372,8 +5372,8 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         .state
         .pending
         .push_back(CommandKind::LoadBuiltinMachine("Lathe".to_owned()));
-    harness.run();
-    harness.run();
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
     assert_eq!(
         posting::post_of(&harness.state().state.world),
         PostRef::Builtin,
@@ -5388,10 +5388,10 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
     // Bring the button into the scroll area's view before the press,
     // as the pane's other deep rows are pressed.
     harness.get_by_label("Switch post").scroll_to_me();
-    harness.run();
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
     harness.get_by_label("Switch post").click();
-    harness.run();
-    harness.run();
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
     assert_eq!(
         posting::post_of(&harness.state().state.world),
         PostRef::Named("Fanuc Lathe".to_owned()),
@@ -5403,8 +5403,8 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         "a served machine retires the offer"
     );
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    harness.run();
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
+    harness.run_steps(8); // flow slice 27b: the Post window checks the program on its job
     assert_eq!(
         posting::post_of(&harness.state().state.world),
         PostRef::Builtin,

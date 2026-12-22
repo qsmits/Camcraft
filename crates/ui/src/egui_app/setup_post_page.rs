@@ -37,7 +37,7 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
     }
     // #1526: say by name where an option changed on this page lands (one
     // line, in shop words: the walk of 22 Dec).
-    ui.label(RichText::new(options_target_line(name, state.post_options_target().as_deref() == Some(name))).weak());
+    ui.add(egui::Label::new(RichText::new(options_target_line(name, state.post_options_target().as_deref() == Some(name))).weak()).wrap());
 }
 
 /// Where a post option changed on setup `name`'s page lands (#1526, the
