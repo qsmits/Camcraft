@@ -240,6 +240,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
             let kept = if moves > 0 { format!(" \u{b7} {moves} moves from an earlier run, not current") } else { String::new() };
             (format!("{word} \u{b7} see Issues{kept}"), Tone::Error)
         }
+        // Flow slice 43w: a wait is attention, not an error; the pick button is in Issues.
+        Some(Word::Waiting) => (format!("{word} \u{b7} see Issues"), Tone::Warn),
         Some(Word::PostRefused) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Error),
         Some(Word::Incomplete) => {
             let line = os.as_ref().and_then(OperationState::incomplete_line).unwrap_or_default();

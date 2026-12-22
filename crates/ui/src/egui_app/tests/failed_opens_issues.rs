@@ -11,6 +11,8 @@ use super::*;
 use crate::egui_app::tree_state::Tone;
 
 mod blocked;
+// Flow slice 43w: an operation that waits for its picks.
+mod waiting;
 // #6123: one post hold for every surface, computed once per change.
 mod post_hold;
 

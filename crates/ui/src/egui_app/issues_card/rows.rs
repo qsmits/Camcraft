@@ -7,14 +7,13 @@
 //! "failed" stays until the gate passes.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use std::sync::Arc;
-
 use camcraft_app::machining2d::GenError;
 use camcraft_app::{model, program_entry, setup, setup_mount};
 
-use super::causes::{Group, TOOL_FIELD};
+use super::causes::TOOL_FIELD;
 pub(crate) use super::counts::Counts;
 use super::op_rows::operation_row;
+pub(crate) use super::say::Say;
 
 use crate::operation_state::Word;
 use crate::state::State;
@@ -26,6 +25,9 @@ pub(crate) enum Level {
     Failed,
     /// The toolpath is older than its inputs.
     Stale,
+    /// The operation waits for its picks (flow slice 43w): it holds the post,
+    /// and the pick button is its fix.
+    Waiting,
     /// Current, with warnings to read before the post.
     Review,
     /// Information: a check that cannot run, an entry note.
@@ -39,6 +41,7 @@ impl Level {
         match self {
             Level::Failed => Word::Failed.text(),
             Level::Stale => Word::Stale.text(),
+            Level::Waiting => Word::Waiting.text(),
             Level::Review => Word::Review.text(),
             Level::Note => "Note",
         }
@@ -147,36 +150,9 @@ fn field_label(key: &str) -> &'static str {
         GenError::STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
         "Source" => "Pick geometry",
+        super::refusal_field::HOLES_FIELD => crate::hole_pick::PICK_HOLES,
         GenError::CLEARANCE_FIELD | GenError::RETRACT_FIELD | GenError::BOTTOM_FIELD => "Open Heights",
         _ => "Open field",
-    }
-}
-
-/// What a row says besides its cause (flow design 2.7).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Say {
-    /// The title: the operation and its first cause, one sentence in shop
-    /// words. `None`: the cause is the title.
-    pub(crate) title: Option<String>,
-    /// The state word of the operation the row is about.
-    pub(crate) state: Option<Word>,
-    /// After the state word: how many moves, what to do.
-    pub(crate) facts: String,
-    /// The post is refused while this row stands.
-    pub(crate) stops: bool,
-    /// The findings grouped by cause, listed in the opened row.
-    pub(crate) groups: Arc<Vec<Group>>,
-}
-
-impl Say {
-    /// A row of the post's own refusal.
-    pub(crate) fn stops() -> Self {
-        Self { stops: true, state: Some(Word::PostRefused), ..Self::default() }
-    }
-
-    pub(super) fn state(word: Word, title: String, facts: String) -> Self {
-        let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, groups: Arc::default() }
     }
 }
 
@@ -210,7 +186,7 @@ impl IssueRow {
     fn rank(&self) -> u8 {
         match self.level {
             _ if self.say.stops => 0,
-            Level::Failed | Level::Stale => 1,
+            Level::Failed | Level::Stale | Level::Waiting => 1,
             Level::Review => 2,
             Level::Note => 3,
         }

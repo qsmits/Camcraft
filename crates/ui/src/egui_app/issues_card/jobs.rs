@@ -97,7 +97,8 @@ fn standing_of(st: OperationState) -> Option<Standing> {
         Word::PostRefused => (JobEnd::Refused, format!("the post refuses its toolpath: {}", st.refusal_line().unwrap_or_default())),
         Word::Blocked => (JobEnd::Refused, st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned())),
         // #5942: an incomplete path is current and posts; it is no failed job.
-        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed => return None,
+        // Flow slice 43w: a wait is no failed job; the Issues tab has its row.
+        Word::Never | Word::Waiting | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed => return None,
     };
     Some(Standing { end, why, in_issues: true })
 }

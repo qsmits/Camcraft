@@ -238,7 +238,7 @@ impl GenJobs {
 /// row from the state, as the Issues tab does.
 pub(super) fn job_end(os: Option<&OperationState>) -> Option<JobEnd> {
     match os.map(|o| o.word) {
-        Some(Word::Blocked | Word::PostRefused | Word::Failed) => None,
+        Some(Word::Blocked | Word::PostRefused | Word::Failed | Word::Waiting) => None,
         _ => Some(JobEnd::Generated),
     }
 }
@@ -304,7 +304,7 @@ mod tests {
         for word in [Word::UpToDate, Word::Review, Word::Incomplete, Word::Suppressed] {
             assert_eq!(job_end(Some(&state(word))), Some(JobEnd::Generated), "{word:?}");
         }
-        for word in [Word::PostRefused, Word::Blocked, Word::Failed] {
+        for word in [Word::PostRefused, Word::Blocked, Word::Failed, Word::Waiting] {
             assert_eq!(job_end(Some(&state(word))), None, "{word:?} stands from the state");
         }
     }

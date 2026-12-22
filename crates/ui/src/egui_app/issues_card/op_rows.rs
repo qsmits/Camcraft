@@ -101,6 +101,16 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             let say = Say::state(st.word, format!("{name}: {}.", plain(&name, &why)), String::new());
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix, say)
         }
+        // Flow slice 43w: it waits for its picks. Not a failure: the post still
+        // holds it (`Say::stops`), and the pick button is the fix.
+        Word::Waiting => {
+            let why = st.failure.unwrap_or_else(|| "it has nothing picked yet".to_owned());
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref(), false);
+            let what = if model::operation_of(w, e).is_some_and(|op| crate::hole_pick::takes(&op.params)) { "holes" } else { "picks" };
+            let line = format!("{name} waits for its {what}: {}.", plain(&name, &why));
+            let say = Say::state(st.word, line.clone(), String::new());
+            op_row(Level::Waiting, name, line, fix, say)
+        }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
             let count = st.warning_count_text();

@@ -16,6 +16,8 @@ pub(crate) struct Counts {
     /// failed operation, and it is never left out of the pill.
     pub(crate) refused: usize,
     pub(crate) stale: usize,
+    /// Operations that wait for their picks (flow slice 43w); they hold the post.
+    pub(crate) waiting: usize,
     pub(crate) review: usize,
     pub(crate) notes: usize,
     /// The rows that stop the post (failed, refused or stale operations and
@@ -32,6 +34,7 @@ impl Counts {
                 Level::Failed if r.fix == Fix::ShowRefusal => c.refused += 1,
                 Level::Failed => c.failed += 1,
                 Level::Stale => c.stale += 1,
+                Level::Waiting => c.waiting += 1,
                 Level::Review => c.review += 1,
                 Level::Note => c.notes += 1,
             }
@@ -46,7 +49,7 @@ impl Counts {
     }
 
     pub(crate) fn total(self) -> usize {
-        self.failed + self.refused + self.stale + self.review + self.notes
+        self.failed + self.refused + self.stale + self.waiting + self.review + self.notes
     }
 
     /// "2 stop the post · 1 failed · 2 to review · 1 note", or empty with no
@@ -54,7 +57,7 @@ impl Counts {
     pub(crate) fn text(self) -> String {
         let note = if self.notes == 1 { "note" } else { "notes" };
         let stops = if self.stops == 1 { "stops the post" } else { "stop the post" };
-        let other = (self.failed + self.refused + self.stale).saturating_sub(self.stops);
+        let other = (self.failed + self.refused + self.stale + self.waiting).saturating_sub(self.stops);
         [(self.stops, stops), (other, "failed"), (self.review, "to review"), (self.notes, note)]
             .iter()
             .filter(|(n, _)| *n > 0)

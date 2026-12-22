@@ -27,7 +27,21 @@ use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
-const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO), ("Source", OpType::Contour, SEC_GEO)];
+const FIELDS: &[(&str, OpType, usize)] = &[
+    ("Side", OpType::Chamfer2D, SEC_GEO),
+    ("Side", OpType::Contour, SEC_GEO),
+    ("Source", OpType::Contour, SEC_GEO),
+    // Flow slice 43w: the kinds that wait for a pick land on their Source row.
+    ("Source", OpType::Pocket, SEC_GEO),
+    ("Source", OpType::Adaptive2D, SEC_GEO),
+    ("Source", OpType::Offset2D, SEC_GEO),
+    ("Source", OpType::Slot, SEC_GEO),
+    ("Source", OpType::Circular, SEC_GEO),
+];
+
+/// The hole row of the kinds that take a hole pick (flow slice 43w): a
+/// refusal on "Source" lands there, where the Pick holes button is.
+pub(crate) const HOLES_FIELD: &str = "Holes";
 
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
@@ -46,6 +60,7 @@ pub(crate) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         GenError::RETRACT_FIELD => RETRACT_KINDS.contains(&kind).then_some((GenError::RETRACT_FIELD, SEC_HEIGHTS)),
         GenError::BOTTOM_FIELD => BOTTOM_KINDS.contains(&kind).then_some((GenError::BOTTOM_FIELD, SEC_HEIGHTS)),
         GenError::STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((GenError::STEPDOWN_FIELD, SEC_HEIGHTS)),
+        "Source" | HOLES_FIELD if matches!(kind, OpType::Drill | OpType::Bore | OpType::Thread) => Some((HOLES_FIELD, SEC_GEO)),
         _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
     }
 }

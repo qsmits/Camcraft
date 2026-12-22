@@ -24,6 +24,12 @@ pub enum Word {
     /// The last generation failed for these inputs (#4480; reason in
     /// `failure`). An old toolpath may stay, but it is not current.
     Failed,
+    /// The operation waits for its picks (flow v1, walk 3 note): a Drill
+    /// whose tool fits no hole, or a Contour, Pocket, Slot or Circular with
+    /// nothing picked. The generation door refuses it on the `Source` row
+    /// (an `OpStatus::Failed` record), so the post stays held; it is not a
+    /// failure for the user. The reason is in `failure`.
+    Waiting,
     /// Current, and the post refuses it: a warning that stops the post
     /// (`Warning::blocks_post`) or review notes (#6123: the same predicate
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
@@ -57,6 +63,7 @@ impl Word {
             Word::PostRefused | Word::Blocked => "Refused",
             Word::Incomplete => "Incomplete",
             Word::Failed => "Failed",
+            Word::Waiting => "Waiting for picks",
             Word::Suppressed => "Suppressed",
         }
     }
@@ -76,7 +83,7 @@ pub struct OperationState {
     /// The setup's machine cannot run the operation's kind (#5489): the
     /// post refuses it by the same law (`posting_family::misfit`).
     pub misfit: bool,
-    /// Why the last generation failed, when `word` is `Failed`.
+    /// Why the last generation failed, when `word` is `Failed` (or the wait, when `Waiting`).
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
     pub failure_field: Option<std::sync::Arc<str>>,
@@ -150,7 +157,11 @@ impl OperationState {
                         failure_field = f.field;
                         failure_ahead = f.ahead;
                     }
-                    Word::Failed
+                    // The stored refusal is only a wait while the operation
+                    // still waits (live): the post gate keeps holding it.
+                    let waits = failure_field.as_deref() == Some("Source")
+                        && model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(w, &op));
+                    if waits { Word::Waiting } else { Word::Failed }
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
                 OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,

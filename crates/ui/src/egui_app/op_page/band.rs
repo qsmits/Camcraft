@@ -56,6 +56,8 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         // #5887, #6006: the failure or refusal reason is in the Issues card.
         Word::Failed if moves > 0 => format!("{moves} moves from an earlier run, not current"),
         Word::Failed | Word::PostRefused | Word::Blocked => String::new(),
+        // Flow slice 43w: it holds the post until it is picked; the pick button is in Issues.
+        Word::Waiting => "Nothing to cut yet. The post holds it until it is picked.".to_owned(),
         Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
     };
     let stale = os.word == Word::Stale;
@@ -72,7 +74,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
     // The word is about the toolpath. A gouge that only the stock simulation
     // finds stops the post of a path that is up to date (flow v2, 10.2).
-    let told = matches!(os.word, Word::Failed | Word::Blocked | Word::PostRefused | Word::Incomplete)
+    let told = matches!(os.word, Word::Failed | Word::Waiting | Word::Blocked | Word::PostRefused | Word::Incomplete)
         || (os.word == Word::Review && os.warnings > 0);
     let see_issues = told || super::super::issues_card::sim_rows::held_operation(state).as_deref() == Some(target);
     Band { word, state: os.word, sub, tone, details, busy, est, see_issues }
@@ -157,7 +159,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, ground, vision_ink, page_text, pal.accent);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // The Issues card holds the reason for a failed or refused run (#5887).
-    let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
+    let failed = matches!(b.state, Word::Failed | Word::Waiting | Word::Blocked | Word::PostRefused);
     let mut see_issues = false;
     // #5962 slice 6: the kit's notice band draws the fill, border and margins; the tone picks its fill.
     solidcraft_ui_kit::banner(ui, kit_tone(b.tone), |ui| {

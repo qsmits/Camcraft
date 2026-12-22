@@ -254,6 +254,7 @@ fn a_new_drill_with_no_fitting_hole_waits_and_says_what_the_part_has() {
     let op = model::operation_of(&world, &e).expect("op");
     let err = camcraft_app::operation::generate(&world, &op, "Drill1").expect_err("it waits for holes");
     assert_eq!(err.field(), Some("Source"), "{err}");
+    assert!(camcraft_app::operation::waits_for_picks(&world, &op), "the UI reads this as waiting for picks, not failed");
     let msg = err.to_string();
     assert!(msg.contains("no hole of the part fits DR-0680 (Ø6.800)"), "{msg}");
     assert!(msg.contains("the part has no hole") && msg.contains("Pick holes, or choose a tool that fits"), "{msg}");

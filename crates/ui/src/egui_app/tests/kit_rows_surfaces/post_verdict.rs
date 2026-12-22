@@ -287,6 +287,7 @@ fn each_status_word_is_pinned() {
         (Word::Never, "Never generated"),
         (Word::Stale, "Needs regenerate"),
         (Word::Failed, "Failed"),
+        (Word::Waiting, "Waiting for picks"),
         (Word::UpToDate, "Up to date"),
         (Word::Review, "Review"),
         (Word::Incomplete, "Incomplete"),

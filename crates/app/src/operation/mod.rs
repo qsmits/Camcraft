@@ -77,7 +77,7 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed; pub mod tool_seed; // flow slice 12d
 mod seed_part;
-pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool}; // flow slice 12e, O4
+pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod waits; pub use waits::waits_for_picks; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool}; // flow slice 12e, O4
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;

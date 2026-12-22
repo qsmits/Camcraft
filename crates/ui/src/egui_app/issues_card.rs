@@ -23,6 +23,7 @@ pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 mod op_rows;
+mod say;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
@@ -161,7 +162,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
         Level::Failed => inks.error,
-        Level::Stale | Level::Review => inks.warn,
+        Level::Stale | Level::Waiting | Level::Review => inks.warn,
         Level::Note => ui.visuals().weak_text_color(),
     };
     let key = row.key();

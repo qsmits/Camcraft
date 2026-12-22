@@ -37,10 +37,26 @@ impl IssuesView {
 /// (the inputs moved while it ran) has no row, so the bar keeps its text.
 pub(crate) fn tell_in_issues(state: &mut crate::state::State, name: &str) {
     use crate::operation_state::{OperationState, Word};
-    let stands = camcraft_app::model::find_by_name(&state.world, name)
-        .is_some_and(|e| OperationState::read(state, &e).path == Word::Failed);
-    if stands {
-        *state.status = format!("generation of {name} failed - see Issues");
-        state.issues_view.ask(name);
+    let path = camcraft_app::model::find_by_name(&state.world, name).map(|e| OperationState::read(state, &e).path);
+    match path {
+        Some(Word::Failed) => {
+            *state.status = format!("generation of {name} failed - see Issues");
+            state.issues_view.ask(name);
+        }
+        // Flow slice 43w: an operation that waits for its picks failed at nothing.
+        Some(Word::Waiting) => {
+            *state.status = waiting_line(state, name);
+            state.issues_view.ask(name);
+        }
+        _ => {}
     }
+}
+
+/// The status line of an operation that waits for its picks.
+fn waiting_line(state: &crate::state::State, name: &str) -> String {
+    let holes = camcraft_app::model::find_by_name(&state.world, name)
+        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e))
+        .is_some_and(|op| crate::hole_pick::takes(&op.params));
+    let what = if holes { "holes" } else { "picks" };
+    format!("{name} waits for its {what} - pick them on its page")
 }
