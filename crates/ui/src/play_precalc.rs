@@ -147,7 +147,7 @@ pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
     for (name, e) in camcraft_app::setup::operation_order(w) {
         let Some(op) = camcraft_app::model::operation_of(w, &e) else { continue };
         let mine = active.as_deref().is_none_or(|a| camcraft_app::setup::belongs(w, op.setup.as_deref(), a));
-        if op.suppressed || !mine || sc.ops.iter().any(|o| *o == name) {
+        if op.suppressed || !mine || sc.ops.contains(&name) {
             continue;
         }
         let word = crate::operation_state::OperationState::read(state, &e).word;
