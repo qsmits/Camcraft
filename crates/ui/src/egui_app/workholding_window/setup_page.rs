@@ -1,72 +1,170 @@
-//! Workholding library slice 42b: the "This setup" page of the Workholding
-//! window: the workholding that the setup holds, one kit value row each
-//! (its name and its kind), and the way to the library. It reads the
-//! document and queues nothing; the items are edited on the setup's
-//! Workholding group, as before.
-//! Provenance: our own page over the SolidCraft kit's sections and value
-//! rows (flow v2 2.1, workholding DESIGN 3); no HSMWorks material involved.
+//! Workholding library slices 42b and 42e: the "This setup" page of the
+//! Workholding window, on the shared library scaffold: the workholding that
+//! the setup holds as a kit table at the left (name, kind, facts), the
+//! selected item's detail card at the right, and in the footer "Add from
+//! the library…" and "Save set-up…". It reads the document and queues
+//! nothing; the items are edited on the setup's Workholding group.
+//! Provenance: our own page over the shared library scaffold (flow v2 2.1,
+//! workholding DESIGN 3); no HSMWorks material involved.
 
-use egui::Ui;
-use solidcraft_ui_kit::{Text, section, text, value_row};
+use egui::{Rect, Ui, pos2};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::{Column, Text, catalog_footer, scope, section, text, value_row};
 
 use camcraft_app::fixture;
+use camcraft_app::schema::FixtureDef;
+use camcraft_app::units::Unit;
 
 use super::Page;
-use crate::egui_app::layout::button;
+use crate::egui_app::layout::{button, button_enabled};
+use crate::egui_app::library_view::list::{self, ListGroup, ListRow, Marks};
+use crate::egui_app::library_view::{self, Head};
 use crate::state::State;
 
 /// What the page says when the setup holds nothing.
 pub(crate) const EMPTY: &str = "The setup holds no workholding yet.";
+/// The words of the footer's way to the Library page.
+pub(crate) const TO_LIBRARY: &str = "Add from the library…";
 
-/// What a placed fixture is, with its main facts.
-fn facts(d: Option<camcraft_app::schema::FixtureDef>, u: camcraft_app::units::Unit) -> String {
-    let mm = |v: f64| format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix());
-    let Some(d) = d else { return "Fixture".to_owned() };
-    if let Some(v) = &d.vise {
-        return format!("Built-in vise {} · jaws {} apart", v.size, mm(v.opening));
-    }
-    if let Some(p) = d.plate.plate.as_ref().and_then(|p| p.params.as_ref()) {
-        return format!("Fixture plate {}", p.size);
-    }
-    if let Some(a) = &d.accessory {
-        return a.label().to_owned();
-    }
-    "Own shape".to_owned()
+/// One item of the setup: its name, its kind and its facts.
+#[derive(Clone, Debug)]
+pub(super) struct Item {
+    index: usize,
+    cells: [String; 3],
 }
 
-/// Draw the page for `setup`.
-pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
+impl ListRow for Item {
+    fn index(&self) -> usize {
+        self.index
+    }
+    fn key(&self) -> &str {
+        &self.cells[0]
+    }
+    fn cell(&self, column: usize) -> &str {
+        self.cells.get(column).map_or("", String::as_str)
+    }
+    fn id(&self) -> &str {
+        &self.cells[0]
+    }
+    fn favorite(&self) -> bool {
+        false
+    }
+    fn refused(&self) -> bool {
+        false
+    }
+    fn hover(&self) -> &str {
+        &self.cells[2]
+    }
+}
+
+/// The kind and the facts of a placed fixture.
+fn facts(d: Option<FixtureDef>, u: Unit) -> (String, String) {
+    let shown = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
+    let Some(d) = d else { return ("Fixture".to_owned(), String::new()) };
+    if let Some(v) = &d.vise {
+        return ("Built-in vise".to_owned(), format!("{} · jaws {} apart", v.size, shown(v.opening)));
+    }
+    if let Some(p) = d.plate.plate.as_ref().and_then(|p| p.params.as_ref()) {
+        return ("Fixture plate".to_owned(), p.size.clone());
+    }
+    if let Some(a) = &d.accessory {
+        let main = a.dims().first().map(|(_, l, v)| format!("{l} {}", shown(*v))).unwrap_or_default();
+        return (a.label().to_owned(), main);
+    }
+    ("Own shape".to_owned(), String::new())
+}
+
+/// The items of `setup`.
+fn items(state: &State, setup: &str) -> Vec<Item> {
     let declared = (!setup.is_empty()).then_some(setup);
     let u = state.units();
-    let items: Vec<(String, String)> = fixture::tagged(&state.world, declared).into_iter().map(|(n, e)| {
-        let kind = facts(fixture::def_of(&state.world, &e), u);
-        (n, kind)
-    }).collect();
+    fixture::tagged(&state.world, declared)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (n, e))| {
+            let (kind, facts) = facts(fixture::def_of(&state.world, &e), u);
+            Item { index, cells: [n, kind, facts] }
+        })
+        .collect()
+}
+
+/// Draw the page for `setup` in the room `ui` has.
+pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
+    let items = items(state, setup);
+    let room = ui.available_rect_before_wrap();
+    let parts = library_view::split(ui, Rect::from_min_max(pos2(room.left(), room.top() + Tokens::get().space_4), room.max));
+    let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
+    let heads = vec![
+        head(0, "Name", Column::new("Name", 1.0).flex().min_content_width(140.0)),
+        head(1, "Kind", Column::new("Kind", 0.0).min_content_width(110.0)),
+        head(2, "Facts", Column::new("Facts", 1.2).flex().min_content_width(140.0)),
+    ];
     let title = if setup.is_empty() { "The setup".to_owned() } else { setup.to_owned() };
-    section(ui, ("workholding-this-setup", "items"), &title, true, |ui| {
-        if items.is_empty() {
-            text(ui, EMPTY, Text::Note("workholding-empty"));
-        }
-        for (name, kind) in &items {
-            value_row(ui, name, kind);
-        }
+    let p = &mut state.workholding;
+    let mut order = p.setup_browse.order;
+    let selected = p.setup_selected.filter(|i| *i < items.len());
+    let browse = &mut p.setup_browse;
+    let mut hit = list::Hit::default();
+    let marks = Marks { star: usize::MAX, name: 0, state: usize::MAX };
+    library_view::place(ui, "workholding-setup-list", parts.list, |ui| {
+        scope(ui, |ui| {
+            library_view::table(ui, ("workholding-setup", parts.list), heads, &mut order, (!items.is_empty(), EMPTY), |ui, table| {
+                let groups = std::iter::once(ListGroup { slot: 0, label: title.as_str(), rows: items.as_slice() });
+                hit = list::rows(ui, table, groups, (browse, 0), (&[0, 1, 2], marks), (selected, None));
+            });
+        });
     });
-    ui.horizontal(|ui| {
-        if button(ui, "Add from the library…").on_hover_text("Open the Library page").clicked() {
-            state.workholding.page = Page::Library;
-        }
-        // Slice 42e: the stack of this setup as one library row.
-        let why = camcraft_app::fixture_library::capture(&state.world, declared).err();
-        let r = crate::egui_app::layout::button_enabled(ui, why.is_none(), SAVE)
-            .on_hover_text("Save the vise, the parallels and the stock's seat as one set-up in My fixtures");
-        let r = match &why {
-            Some(w) => r.on_disabled_hover_text(w.as_str()),
-            None => r,
-        };
-        if r.clicked() {
-            save_setup(state, declared);
-        }
+    let p = &mut state.workholding;
+    p.setup_browse.order = order;
+    if let Some(i) = hit.chose.or(hit.assign) {
+        p.setup_selected = Some(i);
+    }
+    let count = match items.len() {
+        1 => "1 item".to_owned(),
+        n => format!("{n} items"),
+    };
+    library_view::place(ui, "workholding-setup-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &count)));
+    let picked = state.workholding.setup_selected.and_then(|i| items.get(i)).cloned();
+    library_view::place(ui, "workholding-setup-detail", parts.detail, |ui| {
+        scope(ui, |ui| {
+            library_view::card::detail(ui, "workholding-setup-detail", None, |ui| match &picked {
+                Some(it) => {
+                    text(ui, &it.cells[0], Text::Heading("workholding-item"));
+                    section(ui, ("workholding-item", "facts"), "In this setup", true, |ui| {
+                        value_row(ui, "Kind", &it.cells[1]);
+                        if !it.cells[2].is_empty() {
+                            value_row(ui, "Facts", &it.cells[2]);
+                        }
+                    });
+                    text(ui, "Its figures and place are edited on the setup's Workholding group.", Text::Note("workholding-item-note"));
+                }
+                None if items.is_empty() => {
+                    text(ui, EMPTY, Text::Note("workholding-empty"));
+                }
+                None => {
+                    text(ui, "Select an item to see its facts.", Text::Note("workholding-pick"));
+                }
+            });
+        });
     });
+}
+
+/// The footer's left slot on this page: the way to the library and "Save
+/// set-up…" (the stack of the setup as one library row, 42e).
+pub(super) fn actions(ui: &mut Ui, state: &mut State, setup: &str) {
+    let declared = (!setup.is_empty()).then_some(setup);
+    if button(ui, TO_LIBRARY).on_hover_text("Open the Library page").clicked() {
+        state.workholding.page = Page::Library;
+    }
+    let why = camcraft_app::fixture_library::capture(&state.world, declared).err();
+    let r = button_enabled(ui, why.is_none(), SAVE).on_hover_text("Save the vise, the parallels and the stock's seat as one set-up in My fixtures");
+    let r = match &why {
+        Some(w) => r.on_disabled_hover_text(w.as_str()),
+        None => r,
+    };
+    if r.clicked() {
+        save_setup(state, declared);
+    }
 }
 
 /// The words of the button that saves the stack.
