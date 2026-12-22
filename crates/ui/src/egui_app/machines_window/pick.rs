@@ -11,23 +11,23 @@ use camcraft_app::operation::KindInfo;
 
 use super::rows::{ALL, GROUPS, View};
 use super::{Page, TITLE, library};
-use crate::op_elsewhere::NewSetup;
-use crate::state::{CommandKind, State};
+use crate::op_elsewhere::{Cargo, NewSetup};
+use crate::state::State;
 
 /// The label of the primary button.
 pub(crate) const CREATE: &str = "Create setup";
 
 /// What the window chooses a machine for. View state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewSetupPick {
-    /// The kind of the first operation of the new setup.
-    pub first: Option<usize>,
+    /// The first operation of the new setup.
+    pub first: Option<Cargo>,
 }
 
 impl State {
     /// Open the window to choose the machine of a new setup, which gets the
-    /// operation kind `first`.
-    pub(crate) fn choose_machine_for_new_setup(&mut self, first: Option<usize>) {
+    /// operation `first`.
+    pub(crate) fn choose_machine_for_new_setup(&mut self, first: Option<Cargo>) {
         let p = &mut self.machines_pane;
         p.pick = Some(NewSetupPick { first });
         p.page = Page::Library;
@@ -49,17 +49,17 @@ impl State {
 }
 
 /// The window's title.
-pub(super) fn title(pick: NewSetupPick) -> String {
-    match pick.first.and_then(|i| KindInfo::ALL.get(i)) {
-        Some(kind) => format!("{TITLE} - new setup for {}", kind.label),
+pub(super) fn title(pick: &NewSetupPick) -> String {
+    match &pick.first {
+        Some(cargo) => format!("{TITLE} - new setup for {}", cargo.label()),
         None => format!("{TITLE} - new setup"),
     }
 }
 
 /// The hover words of the primary button.
-pub(super) fn hint(pick: NewSetupPick) -> String {
-    match pick.first.and_then(|i| KindInfo::ALL.get(i)) {
-        Some(kind) => format!("Make a new setup on this machine, with {} in it", kind.label),
+pub(super) fn hint(pick: &NewSetupPick) -> String {
+    match &pick.first {
+        Some(cargo) => format!("Make a new setup on this machine, with {} in it", cargo.label()),
         None => "Make a new setup on this machine".to_owned(),
     }
 }
@@ -84,14 +84,14 @@ pub(super) fn use_machine(state: &mut State, source: MachineSource) {
             state.machines_pane.window = None;
             NewSetup::On(Box::new(source), pick.first).queue(state);
         }
-        None => state.pending.push_back(CommandKind::UseCatalogueMachine(source)),
+        None => crate::machine_modes::mount_chosen(state, source),
     }
 }
 
 /// The view that the page draws now, filtered for a pick.
-pub(super) fn filtered(view: View, pick: Option<NewSetupPick>, list: &[MachineEntry]) -> Arc<View> {
-    Arc::new(match pick.and_then(|p| p.first) {
-        Some(first) => only_fitting(view, first, list),
+pub(super) fn filtered(view: View, pick: Option<&NewSetupPick>, list: &[MachineEntry]) -> Arc<View> {
+    Arc::new(match pick.and_then(|p| p.first.as_ref()) {
+        Some(first) => only_fitting(view, first.kind(), list),
         None => view,
     })
 }
