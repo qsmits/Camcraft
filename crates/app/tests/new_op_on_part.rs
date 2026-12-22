@@ -186,3 +186,56 @@ fn a_new_pocket_takes_the_tool_that_fits_the_pocket() {
     let face = camcraft_app::operation::proposed_tool(&world, None, OpType::Face.ordinal(), &fitting);
     assert_eq!(face.as_deref(), Some("Surfacer"));
 }
+
+/// A whole-stock Face of the setup to `cut` over the model top, as the user made it.
+fn face_to(world: &World, h: &mut History, cut: f64) {
+    let mut params = seed_params(OpType::Face.ordinal());
+    if let OpParams::Face { cut_z, .. } = &mut params {
+        *cut_z = camcraft_app::operation::Height::of(HeightReference::TopOfModel, cut);
+    }
+    h.execute(world, CreateOperation::new(world, "Face1", TOOL, SrcRef::Stock, params).expect("the Face"));
+}
+
+/// #7910 walk (O10): a new Pocket starts at the stock that stands when it
+/// starts. Face1 already took the stock top (Z22) down to the model top
+/// (Z20): the pocket starts at its own walls' top, not 2 mm of air higher.
+/// A Face that leaves 1 mm (Z21): the pocket starts there.
+#[test]
+fn a_new_pocket_starts_where_an_earlier_face_left_the_stock() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    face_to(&world, &mut h, 0.0);
+    let (_, params) = new_op(&world, OpType::Pocket);
+    let OpParams::Pocket { top_z, .. } = params else { panic!("pocket") };
+    assert_eq!(top_z.reference, HeightReference::BottomOfSelection, "the walls' top, Z20: {top_z:?}");
+    let path = create_and_generate(&world, &mut h, "Pocket1", OpType::Pocket).unwrap_or_else(|e| panic!("{e}"));
+    let top = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
+    assert!(top <= 20.0 + 1e-6, "no level over the faced top: {top}");
+
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    face_to(&world, &mut h, 1.0);
+    let (_, params) = new_op(&world, OpType::Pocket);
+    let OpParams::Pocket { top_z, .. } = params else { panic!("pocket") };
+    assert_eq!(top_z.reference, HeightReference::TopOfModel, "{top_z:?}");
+    assert!((top_z.offset - 1.0).abs() < 1e-9, "{top_z:?}");
+}
+
+/// #7910 walk: a new Drill whose tool fits no hole of the part waits for
+/// holes on its Source row, as a Contour waits for its picks, and says what
+/// the part has - never "nothing to machine" with no way on.
+#[test]
+fn a_new_drill_with_no_fitting_hole_waits_and_says_what_the_part_has() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").map(|(_, t)| t).expect("catalog drill");
+    h.execute(&world, AddTool::new(&world, "DR-0680", drill.clone()).expect("tool"));
+    let mut params = seed_params(OpType::Drill.ordinal());
+    seed_for_tool(&world, &mut params, &drill);
+    let src = propose_source(&world, None, Some(&drill), &mut params);
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0680", src, params).expect("the Drill"));
+    let e = model::find_by_name(&world, "Drill1").expect("Drill1");
+    let op = model::operation_of(&world, &e).expect("op");
+    let err = camcraft_app::operation::generate(&world, &op, "Drill1").expect_err("it waits for holes");
+    assert_eq!(err.field(), Some("Source"), "{err}");
+    let msg = err.to_string();
+    assert!(msg.contains("no hole of the part fits DR-0680 (Ø6.800)"), "{msg}");
+    assert!(msg.contains("the part has no hole") && msg.contains("Pick holes, or choose a tool that fits"), "{msg}");
+}

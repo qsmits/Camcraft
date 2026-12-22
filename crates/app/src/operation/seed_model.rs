@@ -160,12 +160,39 @@ fn from_pocket(world: &World, setup: Option<&str>, part: &str, d: f64, params: &
     None
 }
 
-/// O10: the top of a cut is the stock that stands there. Where the stock
-/// top stands over the top of `params`, the top becomes the stock top, so
-/// the skin above is cut in the same steps; else nothing moves.
+/// The lowest plane a whole-stock Face of `setup` leaves (its Cut Z plus
+/// its floor allowance), `None` with no such Face. A suppressed Face, a
+/// Face with a pick or an area control, a tilted Face, and a height that
+/// does not resolve without a pick are not read: the stock top then stands
+/// for it (a cut that starts in the air, never one that starts under the
+/// material).
+fn faced_z(world: &World, setup: Option<&str>) -> Option<f64> {
+    let here = crate::setup::effective(world, setup);
+    crate::setup::operation_order(world)
+        .iter()
+        .filter_map(|(_, e)| model::operation_of(world, e))
+        .filter(|op| !op.suppressed && op.src == SrcRef::Stock && op.area == Default::default())
+        .filter(|op| crate::setup::effective(world, op.setup.as_deref()) == here)
+        .filter_map(|op| match &op.params {
+            OpParams::Face { cut_z, floor_stock, tilt: None, .. } => {
+                resolve_height(world, setup, None, *cut_z).map(|z| z + floor_stock).filter(|z| z.is_finite())
+            }
+            _ => None,
+        })
+        .reduce(f64::min)
+}
+
+/// O10: the top of a cut is the stock that stands there when it starts:
+/// the stock top, or, where a whole-stock Face of the same setup comes
+/// first, the plane that Face leaves (#7910 walk: Face1 to Z20, so a new
+/// Pocket starts at Z20, not at the Z22 stock top). Where that stands over
+/// the top of `params`, the top becomes it, so the skin above is cut in the
+/// same steps; else nothing moves.
 fn stock_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
-    let stock = Height::of(HeightReference::TopOfStock, 0.0);
-    let Some(stock_z) = resolve_height(world, setup, None, stock) else { return };
+    let top_of_stock = Height::of(HeightReference::TopOfStock, 0.0);
+    let Some(raw_stock_z) = resolve_height(world, setup, None, top_of_stock) else { return };
+    let faced = faced_z(world, setup).filter(|&f| f < raw_stock_z - Z_TOL);
+    let stock_z = faced.unwrap_or(raw_stock_z);
     let (OpParams::Pocket { top_z, .. }
     | OpParams::Adaptive2D { top_z, .. }
     | OpParams::Offset2D { top_z, .. }
@@ -178,8 +205,11 @@ fn stock_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
     // model top stands for it here, the highest a pocket of the part reaches.
     let model = resolve_height(world, setup, None, Height::of(HeightReference::TopOfModel, 0.0));
     let now = if top_z.reference.is_selection() { model } else { resolve_height(world, setup, None, *top_z) };
-    if now.is_some_and(|z| stock_z > z + Z_TOL) && model.is_some_and(|m| stock_z > m + Z_TOL) {
-        *top_z = stock;
+    let Some(m) = model else { return };
+    if now.is_some_and(|z| stock_z > z + Z_TOL) && stock_z > m + Z_TOL {
+        // The faced plane is read off the model top, the reference a Face
+        // cuts to; the stock top keeps its own reference.
+        *top_z = if faced.is_some() { Height::of(HeightReference::TopOfModel, stock_z - m) } else { top_of_stock };
     }
 }
 
@@ -211,3 +241,40 @@ fn from_holes(world: &World, setup: Option<&str>, part: &str, tool: &Tool, param
     Some(src)
 }
 
+
+/// The refusal of a Drill that has no hole to drill (#7910 walk): it waits
+/// for holes, on the Source row, as a Contour waits for its picks, and the
+/// line names what the part has - "no holes to drill yet: no hole of the
+/// part fits DR-0680 (Ø6.800); the part has 1 hole Ø25.000. Pick holes, or
+/// choose a tool that fits". `None` for a Drill with holes (or cross holes) and every other
+/// kind; such a Drill reached "nothing to machine: no holes to drill"
+/// before, so no path changes.
+pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Option<crate::machining2d::GenError> {
+    let OpParams::Drill { holes, cross, .. } = &op.params else { return None };
+    if !holes.is_empty() || !cross.is_empty() {
+        return None;
+    }
+    let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
+    let groups = the_part(world)
+        .and_then(|part| detect_hole_groups(world, op.setup.as_deref(), &SrcRef::Entity(part)).ok())
+        .unwrap_or_default();
+    let has = match groups.as_slice() {
+        [] => "the part has no hole".to_owned(),
+        gs => {
+            let n: usize = gs.iter().map(|g| g.holes.len()).sum();
+            let sizes: Vec<String> = gs.iter().map(|g| format!("Ø{:.3}", g.diameter)).collect();
+            format!("the part has {n} hole{} {}", if n == 1 { "" } else { "s" }, sizes.join(", "))
+        }
+    };
+    let msg = match &tool {
+        Some(t) if groups.iter().any(|g| hole_fits(t, g.diameter)) => {
+            format!("no holes to drill yet: {has}, and {} fits. Detect holes, or pick them", op.tool)
+        }
+        Some(t) => format!(
+            "no holes to drill yet: no hole of the part fits {} (Ø{:.3}); {has}. Pick holes, or choose a tool that fits",
+            op.tool, t.diameter
+        ),
+        None => format!("no holes to drill yet: {has}. Pick holes"),
+    };
+    Some(crate::machining2d::GenError::invalid_field(msg, "Source"))
+}
