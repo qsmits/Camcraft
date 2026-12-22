@@ -129,7 +129,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             }
             if state.setup_groups.is_open(group.id) {
                 ui.push_id(group.title, |ui| body(ui, state, ctx, group));
-                ui.add_space(6.0);
+                ui.add_space(super::layout::grammar::group_gap(6.0));
             }
         }
     });

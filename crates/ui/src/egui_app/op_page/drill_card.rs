@@ -99,6 +99,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         let layout = egui::Layout::centered_and_justified(ui.layout().main_dir()).with_main_align(egui::Align::Min).with_cross_align(egui::Align::Min);
         let field = super::super::fields::numeric::Field { suffix: " rpm", max_decimals: Some(0), ..super::super::fields::numeric::Field::new(10.0) };
         let r = ui.allocate_ui_with_layout(egui::vec2(width, h), layout, |ui| super::super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field)).inner;
+        grammar::note_field(r.rect, true);
         super::super::layout::name_by_row(ui, r)
     });
     if typed.is_some() {
@@ -125,7 +126,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let vc = super::super::spindle_row::surface_speed(state.op_ui.spindle_rpm.unwrap_or(t.rpm), t.diameter, u);
     let unit = if u == Unit::Inches { "SFM" } else { "m/min" };
     let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation" } else { "from the tool" };
-    grammar::result(ui, &format!("Vc {vc:.0} {unit} · {from}"));
+    grammar::result_as(ui, &format!("Vc {vc:.0} {unit} · {from}"), &format!("Vc {vc:.0}"));
 }
 
 /// The words of the field menu item that gives a typed value back.
@@ -135,6 +136,8 @@ fn grammar_back() -> &'static str {
 
 fn feed(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let rpm = state.op_ui.spindle_rpm.unwrap_or(t.rpm);
+    // The feed keeps its own row in both densities: a machinist checks a
+    // drill by its feed per revolution, which stands in the field.
     let OpParams::Drill { feed, .. } = &mut state.op_ui.params else { return };
     prop_row(ui, FEED, |ui| num_feed(ui, u, feed));
     if rpm > 0.0 && feed.is_finite() {

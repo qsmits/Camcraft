@@ -82,7 +82,8 @@ fn a_typed_opening_is_the_users_and_a_height_above_the_jaws_raises_the_stock() {
     let jaws = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");
     let top = camcraft_app::model::stock_world_aabb_for(&h.state().world, None).expect("stock").max.z;
     assert!((top - jaws - 5.0).abs() < 1e-6, "the stock top stands 5 mm over the jaws: {top} {jaws}");
-    assert!(h.query_by_label_contains("on parallels of").is_some(), "the parallels are the row's result");
+    // Compact (the default): the short form "16 mm parallels" in the field.
+    assert!(h.query_by_label_contains("mm parallels").is_some(), "the parallels are the row's result");
     // The field stays editable over the parallels: a new height refits them.
     type_into(&mut h, super::vise_card::ABOVE, "8");
     let jaws = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");
@@ -153,6 +154,46 @@ fn a_typed_spindle_speed_is_this_operations_own() {
     let mut h = drill_card();
     type_into(&mut h, SPINDLE, "2500");
     assert_eq!(h.state().op_ui.spindle_rpm, Some(2500.0), "the page draft holds the operation's own speed");
-    assert!(h.query_by_label_contains("typed for this operation").is_some(), "the result line says so");
+    // Compact shows "Vc …" in the field; Comfortable's line says where it comes from.
+    assert!(h.query_by_label_contains("Vc ").is_some(), "the surface speed stands in the field");
+    super::layout::grammar::set_compact(false);
+    h.run_steps(3);
+    let said = h.query_by_label_contains("typed for this operation").is_some();
+    super::layout::grammar::set_compact(true);
+    assert!(said, "the result line says so");
     assert!(matches!(h.state().op_ui.params, OpParams::Drill { .. }));
+}
+
+/// The controls a card shows, by role and name.
+fn controls<S>(h: &Harness<'static, S>) -> std::collections::BTreeSet<String> {
+    use egui_kittest::kittest::NodeT;
+    let roles = [Role::SpinButton, Role::Button, Role::ComboBox, Role::CheckBox, Role::Link, Role::TextInput];
+    h.root()
+        .children_recursive()
+        .filter(|n| roles.contains(&n.accesskit_node().role()) && !n.accesskit_node().is_hidden())
+        .map(|n| format!("{:?} {}", n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default()))
+        .collect()
+}
+
+/// Owner request 22 Dec evening, coordinator review: a density never
+/// removes a control - Compact and Comfortable show the same controls on
+/// the Workholding card and the Drill's Tool and Cutting data cards.
+#[test]
+fn both_densities_show_the_same_controls() {
+    use super::layout::grammar::set_compact;
+    let mut vise = vise_card();
+    let mut drill = drill_card();
+    set_compact(true);
+    vise.run_steps(3);
+    drill.run_steps(3);
+    let (v_compact, d_compact) = (controls(&vise), controls(&drill));
+    set_compact(false);
+    vise.run_steps(3);
+    drill.run_steps(3);
+    let (v_comfy, d_comfy) = (controls(&vise), controls(&drill));
+    set_compact(true);
+    assert!(v_compact.contains(&format!("{:?} {}", Role::SpinButton, super::vise_card::ABOVE)), "{v_compact:?}");
+    assert_eq!(v_compact, v_comfy, "the Workholding card");
+    assert!(d_compact.iter().any(|c| c.ends_with(super::layout::grammar::ADVANCED)), "{d_compact:?}");
+    assert_eq!(d_compact, d_comfy, "the Drill's Tool and Cutting data cards");
 }

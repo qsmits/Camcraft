@@ -58,7 +58,7 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
 /// a height row's reference and offset): the label takes the rest of the
 /// row. Every control `add` draws is named by the label, as in `prop_row`.
 pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
+    let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0).min(super::grammar::label_column().unwrap_or(f32::MAX));
     kit_row::row(ui, label, w, None, add).0
 }
 
@@ -253,6 +253,9 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = group_id(ui, title);
+    if enabled.is_none() && super::grammar::compact() {
+        return GroupOut { toggled: false, inner: super::grammar::sub_group(ui, id, title, fold_open(ui.ctx(), id, default_open), |ui| super::field_ring::in_group(ui, id, add)) };
+    }
     // #5962: a group without a header switch is the kit's section. The kit
     // has no header checkbox yet, so a switched group keeps the drawing
     // below (a gap to propose to SolidCraft). Where the kit's semibold face

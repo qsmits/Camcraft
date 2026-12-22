@@ -52,6 +52,10 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
 }
 
 pub(super) fn heights(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    // The card grammar's density trial (owner request 22 Dec evening) on the Drill Heights group.
+    if matches!(state.op_ui.params, camcraft_app::operation::OpParams::Drill { .. }) {
+        return super::super::layout::grammar::form(ui, |ui| params_fields(ui, state, GroupId::Heights.section()));
+    }
     params_fields(ui, state, GroupId::Heights.section());
 }
 

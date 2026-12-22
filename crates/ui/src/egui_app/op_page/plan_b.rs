@@ -147,7 +147,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
                 (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal });
-                ui.add_space(4.0);
+                ui.add_space(super::super::layout::grammar::group_gap(4.0));
             }
         }
         // #4674: the Pick buttons sit in the groups above, so the act is

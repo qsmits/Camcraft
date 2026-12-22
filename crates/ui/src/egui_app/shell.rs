@@ -302,6 +302,7 @@ impl PaneBody for ShellTabs<'_> {
             }
             Tab::Properties => {
                 let _s = crate::frame_cost::span("ui/properties");
+                super::layout::grammar::set_compact(!self.state.session_prefs.library.comfortable_rows);
                 let pal = theme::current();
                 pages::properties(ui, self.state, &pal);
             }

@@ -149,10 +149,13 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         // Card grammar C3: in a grammar card a field shows fixed decimals -
         // 3 for a length, 0 for a feed (section 4).
         let decimals = super::layout::grammar::label_column().map(|_| if suffix.contains("/min") { 0 } else { 3 });
-        ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, decimals, ..numeric::Field::new(0.1) })
-        })
-        .inner
+        let r = ui
+            .allocate_ui_with_layout([width, h].into(), layout, |ui| {
+                numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, decimals, ..numeric::Field::new(0.1) })
+            })
+            .inner;
+        super::layout::grammar::note_field(r.rect, true);
+        r
     } else {
         let mut d = units::to_display(*v, u);
         let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
@@ -163,6 +166,7 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         if resp.changed() {
             *v = units::from_display(d, u);
         }
+        super::layout::grammar::note_field(resp.rect, true);
         resp
     }
 }
@@ -323,6 +327,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     // Card grammar R2: in a grammar card a dropdown fills the field column.
     let w = if super::layout::grammar::label_column().is_some() { ui.available_width().max(CTRL_W) } else { CTRL_W };
     let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, w);
+    super::layout::grammar::note_field(r.rect, false);
     if pick != *idx && pick < names.len() {
         *idx = pick;
     }

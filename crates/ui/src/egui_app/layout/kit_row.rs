@@ -204,7 +204,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
     let start = layer_len(ui);
-    let line = kit::row_height();
+    let line = super::grammar::row_height().unwrap_or_else(kit::row_height);
     let height = line.max(tall);
     // The kit copies the hover text each time it gets one, so it gets one
     // only while the pointer is on the row (the tooltip needs it) or while

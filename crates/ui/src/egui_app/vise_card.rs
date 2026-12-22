@@ -80,11 +80,12 @@ fn jaw_opening(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, u: Un
     if let Some((params, from_stock)) = set {
         state.pending.push_back(CommandKind::SetVise { name: name.to_owned(), params, from_stock });
     }
-    grammar::result(ui, &match (typed, auto) {
-        (false, Some(_)) => "automatic · from the stock".to_owned(),
-        (true, Some(a)) => format!("typed · automatic {}", units::len(a, u, 3)),
-        (_, None) => "no stock to open to".to_owned(),
-    });
+    let (text, short) = match (typed, auto) {
+        (false, Some(_)) => ("automatic · from the stock".to_owned(), "automatic"),
+        (true, Some(a)) => (format!("typed · automatic {}", units::len(a, u, 3)), "typed"),
+        (_, None) => ("no stock to open to".to_owned(), "no stock"),
+    };
+    grammar::result_as(ui, &text, short);
 }
 
 fn part_turned(ui: &mut Ui, state: &mut State, setup: &str) {
@@ -134,7 +135,11 @@ fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>,
     // Typing a height raises the stock on parallels, or refits the
     // parallels that stand there (owner point 4; one undo step).
     match under {
-        Some(h) => grammar::result(ui, &format!("on parallels of {} {}", units::len(h, u, 3), u.suffix())),
-        None => grammar::result(ui, "on the vise floor · type a height"),
+        Some(h) => {
+            let mm = units::len(h, u, 3);
+            let short = format!("{} {} parallels", mm.trim_end_matches('0').trim_end_matches('.'), u.suffix());
+            grammar::result_as(ui, &format!("on parallels of {mm} {}", u.suffix()), &short);
+        }
+        None => grammar::result_as(ui, "on the vise floor · type a height", "on the floor"),
     }
 }

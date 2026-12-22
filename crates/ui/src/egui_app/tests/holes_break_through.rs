@@ -52,6 +52,8 @@ fn hole_break_through_default_controls_and_document_units() {
             (Unit::Millimeters, "1.000 mm", "1.0 mm"),
             (Unit::Inches, "0.03937 in", "0.0394 in"),
         ] {
+            // The Drill's Heights group is a grammar card: fixed decimals (C3).
+            let entered = if kind == "Drill" && unit == Unit::Millimeters { "1.000 mm" } else { entered };
             let mut h = page(kind, unit);
             assert_eq!(
                 h.query_all_by_label("Break-through").count(),

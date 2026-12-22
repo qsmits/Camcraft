@@ -33,6 +33,9 @@ pub struct LibraryPrefs {
     /// Owner test 22 Dec (7): the view draws the raw stock box, not the
     /// stock as left before the selected operation. Off by default.
     pub raw_stock: bool,
+    /// Owner request 22 Dec evening (D2): the Properties cards keep the
+    /// taller Comfortable rows. Off by default: the cards are Compact.
+    pub comfortable_rows: bool,
 }
 
 /// The keys of the file, each written only when it holds something.
@@ -55,6 +58,8 @@ pub(crate) struct LibraryDisk {
     show_machine_type: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     raw_stock: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    comfortable_rows: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -79,6 +84,7 @@ impl LibraryPrefs {
             new_project_inch: self.new_project_inch,
             show_machine_type: self.show_machine_type,
             raw_stock: self.raw_stock,
+            comfortable_rows: self.comfortable_rows,
         }
     }
 
@@ -94,6 +100,7 @@ impl LibraryPrefs {
             new_project_inch: d.new_project_inch,
             show_machine_type: d.show_machine_type,
             raw_stock: d.raw_stock,
+            comfortable_rows: d.comfortable_rows,
         }
     }
 

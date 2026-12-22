@@ -19,18 +19,81 @@ use egui::{Rect, RichText, Ui};
 /// from the card edge less the card's 12 pt inset (R1).
 pub const LABEL_W: f32 = 100.0;
 
+/// The row height of the Compact density (D2, owner request of 22 Dec
+/// evening): 22 pt where the kit's rows are 28.
+pub const COMPACT_ROW_H: f32 = 22.0;
+
 thread_local! {
     /// Whether the rows drawn now belong to a grammar card.
     static ON: Cell<bool> = const { Cell::new(false) };
+    /// The density this frame: Compact (the default) or Comfortable (the
+    /// preference "Comfortable rows").
+    static COMPACT: Cell<bool> = const { Cell::new(true) };
+    /// The last value field of a grammar row: its rect, and whether it is a
+    /// number field (a derived value can stand inside it, D1).
+    static LAST: Cell<Option<(Rect, bool)>> = const { Cell::new(None) };
+}
+
+/// The density of the grammar cards drawn from now on (the "Comfortable
+/// rows" preference, read once a frame before the Properties pane).
+pub fn set_compact(compact: bool) {
+    COMPACT.set(compact);
+}
+
+/// Whether the Compact density is on (outside a card too: the band).
+#[must_use]
+pub fn compact_density() -> bool {
+    COMPACT.get()
+}
+
+/// Whether the rows drawn now belong to a Compact grammar card.
+#[must_use]
+pub fn compact() -> bool {
+    ON.get() && COMPACT.get()
 }
 
 /// Draw `add` as a grammar card: every row inside has the label column
-/// [`LABEL_W`].
+/// [`LABEL_W`]. Compact: 22 pt rows, a 2 pt gap between them (D2).
 pub fn form<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let outer = ON.replace(true);
-    let r = add(ui);
+    LAST.set(None);
+    let r = if COMPACT.get() {
+        // The kit's controls take the row's height too: a field's text sits
+        // in the middle of its 22 pt box, on the derived value's line.
+        let mut t = solidcraft_theme::Tokens::get();
+        t.control_height = COMPACT_ROW_H;
+        let _tokens = solidcraft_theme::scoped_tokens(t);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().interact_size.y = COMPACT_ROW_H;
+            add(ui)
+        })
+        .inner
+    } else {
+        add(ui)
+    };
     ON.set(outer);
     r
+}
+
+/// The row height of a grammar row drawn now, when it differs from the kit's.
+#[must_use]
+pub fn row_height() -> Option<f32> {
+    compact().then_some(COMPACT_ROW_H)
+}
+
+/// The gap after a group of a card: smaller in Compact (D2).
+#[must_use]
+pub fn group_gap(comfortable: f32) -> f32 {
+    if COMPACT.get() { 1.0 } else { comfortable }
+}
+
+/// Note the value field a grammar row just drew (`number`: a number field),
+/// for the derived value after it (D1).
+pub fn note_field(rect: Rect, number: bool) {
+    if ON.get() {
+        LAST.set(Some((rect, number)));
+    }
 }
 
 /// The label column of a row drawn now, when it is in a grammar card.
@@ -47,11 +110,51 @@ fn field_left() -> f32 {
 /// A result line (G3): one dim line in the field column, under the field
 /// above it. A fact, not help.
 pub fn result(ui: &mut Ui, text: &str) {
+    result_as(ui, text, text);
+}
+
+/// [`result`] with the short form a Compact row shows in its field
+/// (`short`: the fact alone, "Vc 259"); the whole line goes in the row's
+/// hover. Comfortable shows `text`.
+pub fn result_as(ui: &mut Ui, text: &str, short: &str) {
+    if compact() && same_row(ui, short) {
+        if short != text {
+            super::hint(ui, text);
+        }
+        return;
+    }
     ui.horizontal(|ui| {
         ui.add_space(field_left());
         let t = solidcraft_theme::Tokens::get();
         ui.add(egui::Label::new(RichText::new(format!("= {text}")).size(t.font_small).color(t.form_dim)).truncate());
     });
+}
+
+/// D1 (Compact): the derived value on the row of its field - dim and
+/// right-aligned inside a number field (cut short with the whole text in
+/// its hover when it is long), in the row's hover after any other field.
+/// False when the row above has no field: the line stands under it.
+fn same_row(ui: &mut Ui, text: &str) -> bool {
+    let Some((field, number)) = LAST.take() else { return false };
+    // Only the row just above: a field further up is another row's.
+    if ui.cursor().top() - field.bottom() > 8.0 {
+        return false;
+    }
+    // After a dropdown the line stays under it (a dropdown has no room).
+    if !number {
+        return false;
+    }
+    let editing = ui.ctx().memory(|m| m.focused()).is_some_and(|f| ui.ctx().read_response(f).is_some_and(|r| r.rect == field));
+    if editing {
+        super::hint(ui, text);
+        return true;
+    }
+    let t = solidcraft_theme::Tokens::get();
+    let room = Rect::from_min_max(egui::pos2(field.center().x - 6.0, field.top()), egui::pos2(field.right() - 6.0, field.bottom()));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    // Hover only: a click on the field's right half still reaches the field.
+    child.add(egui::Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).truncate().selectable(false).sense(egui::Sense::hover()));
+    true
 }
 
 /// The value dot of a typed value (R3, C4), inside the left edge of the
@@ -107,6 +210,30 @@ pub fn fold(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, rows: &[&s
     if open {
         add(ui);
     }
+}
+
+/// A titled part of a group in a Compact card ("Clearance Z", "Levels"):
+/// one tight sentence-case heading with the kit's chevron that folds it,
+/// open by default; the fold is kept under `id` as the kit section keeps
+/// it, so both densities fold the same part.
+pub fn sub_group<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let mut open = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id, default_open));
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), COMPACT_ROW_H - 4.0), egui::Sense::click());
+    let t = solidcraft_theme::Tokens::get();
+    let ink = if resp.hovered() { t.form_ink } else { t.form_dim };
+    crate::egui_app::icons::ensure_kit_icons();
+    let painter = ui.painter_at(rect);
+    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + 6.0, rect.center().y), open, ink);
+    let face = egui::FontId::new(t.font_label, egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into()));
+    let face = if ui.ctx().fonts(|f| f.definitions().families.contains_key(&face.family)) { face } else { egui::FontId::proportional(t.font_label) };
+    painter.text(egui::pos2(rect.left() + 16.0, rect.center().y), egui::Align2::LEFT_CENTER, title, face, ink);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
+    if resp.clicked() {
+        open = !open;
+        ui.ctx().data_mut(|d| d.insert_persisted(id, open));
+    }
+    open.then(|| add(ui))
 }
 
 /// The fold's words.

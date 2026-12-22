@@ -23,6 +23,7 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         new_project_inch: true,
         show_machine_type: true,
         raw_stock: true,
+        comfortable_rows: true,
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");

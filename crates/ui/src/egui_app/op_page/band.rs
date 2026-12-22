@@ -144,6 +144,7 @@ pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color3
 /// open, and whether the "See Issues" link was clicked.
 pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui::Id, sub_max: f32) -> (bool, bool) {
     let inks = text_inks(ui, &state.session_prefs);
+    let inline = super::super::layout::grammar::compact_density() && matches!(b.state, Word::UpToDate) && !b.see_issues && b.details.is_empty();
     let vision_ink = match b.tone {
         Tone::Ok => pal.accent,
         Tone::Warn => inks.warn,
@@ -180,8 +181,12 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             if let Some(est) = &b.est {
                 ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
             }
+            // Compact: an up-to-date band is one line ("Up to date · est 0:03 · 4 moves").
+            if inline {
+                ui.label(RichText::new(format!("\u{b7} {}", b.sub)).color(body));
+            }
         });
-        if failed || b.see_issues || !b.sub.is_empty() {
+        if !inline && (failed || b.see_issues || !b.sub.is_empty()) {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
             // The text wraps and scrolls only past `sub_max`.
             ScrollArea::vertical()

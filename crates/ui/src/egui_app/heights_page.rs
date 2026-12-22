@@ -286,7 +286,16 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
             field_mark::paint(ui, key, field);
         }
     });
-    row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
+    // Compact card (D1): the resolved height stands inside its offset field.
+    // The short form ("Z +47.000") in the field, the whole line in the row's hover.
+    if super::layout::grammar::compact() {
+        let short = echo.trim_start_matches('(').trim_start_matches("= ");
+        let short = short.split(" in ").next().unwrap_or(short).trim_end_matches(')');
+        super::layout::grammar::result(ui, short);
+        super::layout::hint(ui, &echo);
+    } else {
+        row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
+    }
 }
 
 /// The width of the line under a height's field: "(= Z +25.000 in G54)".

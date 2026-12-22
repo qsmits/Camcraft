@@ -206,6 +206,10 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     if checkbox(ui, &mut state.session_prefs.library.raw_stock, "Show the raw stock").changed() {
         state.persist_prefs();
     }
+    // Owner request 22 Dec evening (D2): the cards are Compact; this keeps the taller rows.
+    if checkbox(ui, &mut state.session_prefs.library.comfortable_rows, "Comfortable rows").changed() {
+        state.persist_prefs();
+    }
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
