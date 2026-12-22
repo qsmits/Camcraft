@@ -315,8 +315,10 @@ machine it starts with a copy of the raw block, without the cuts before it.
 new setup from a copy of the active setup's stock and work-offset placement;
 re-place the copy to describe how the part is re-clamped.
 
-In the **Stock** group of any setup after the first, the stock source can
-instead be what the setup before it leaves behind. Verification, rest
+In the **Stock** group of any setup after the first, **Stock** is **As Setup1
+leaves it** (what the setup before it leaves) or **Its own stock**. For the
+first one, **Size** and **State** say what comes in and if it is up to date;
+**Regenerate** makes the stale operations before it current again. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on

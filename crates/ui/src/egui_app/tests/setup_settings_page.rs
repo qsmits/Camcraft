@@ -114,8 +114,8 @@ fn menu(h: &mut H, item: &str) {
 fn a_later_setup_has_its_stock_source_and_its_part_orientation() {
     let mut h = setups(2, "Setup2");
     open(&mut h, "Setup2");
-    assert!(top(&h, "Its own stock") < top(&h, "What Setup1 leaves behind"));
-    assert!(top(&h, "What Setup1 leaves behind") < top(&h, ORIENTATION), "the stock is above the work zero");
+    let source = h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Stock");
+    assert!(source.rect().top() < top(&h, ORIENTATION), "the stock is above the work zero");
     // #771: the two dropdowns head the group; Axes (the default) shows its rows.
     assert_group(
         &h,
@@ -151,7 +151,7 @@ fn a_later_setup_has_its_stock_source_and_its_part_orientation() {
 fn the_first_setups_page_has_no_previous_setup_rows() {
     let mut h = setups(1, "Setup1");
     open(&mut h, "Setup1");
-    for absent in [RELATIVE, TURN_PREV, "What Setup1 leaves behind", "Its own stock"] {
+    for absent in [RELATIVE, TURN_PREV, "As Setup1 leaves it", "Its own stock"] {
         gone(&h, absent);
     }
     assert_eq!(h.query_all_by_label("Apply").count(), 1, "the features' Apply: Axes waits for a pick, the relative row is absent");
