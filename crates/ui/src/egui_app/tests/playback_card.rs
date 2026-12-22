@@ -29,7 +29,7 @@ mod hover;
 mod keys;
 mod readout;
 mod reveal_order;
-mod tools;
+mod tools; #[path = "simulation_card.rs"] mod simulation_card; // flow slice 29
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
@@ -123,10 +123,10 @@ fn a_press_on_the_bar_moves_the_playback_to_that_time() {
 
 #[test]
 fn the_time_reads_as_a_clock_and_the_speed_as_a_factor() {
-    assert_eq!(timeline::time_text(82.4, 279.9), "01:22 / 04:39");
+    assert_eq!(timeline::time_text(82.4, 279.9), "1:22 / 4:39");
     assert_eq!(timeline::clock(3723.0), "1:02:03");
-    assert_eq!(timeline::clock(f64::NAN), "00:00");
-    assert_eq!(timeline::clock(-5.0), "00:00");
+    assert_eq!(timeline::clock(f64::NAN), "0:00");
+    assert_eq!(timeline::clock(-5.0), "0:00");
     assert_eq!(speed_text(4.0), "4\u{d7}");
     assert_eq!(timeline::t_of(50.0, 100.0, 0.0, 0.0), 0.0, "a bar with no width gives the start");
     assert_eq!(timeline::x_of(f64::NAN, 100.0, 10.0, 50.0), 10.0);

@@ -113,12 +113,12 @@ pub(crate) fn assist_seek(t: f64, total: f64, requests: &[(egui::accesskit::Acti
     Some(seek_by(set.unwrap_or(t), steps, total))
 }
 
-/// Seconds as a clock: `mm:ss`, or `h:mm:ss` from one hour.
+/// Seconds as a clock: `m:ss`, or `h:mm:ss` from one hour (card grammar 4).
 #[must_use]
 pub(crate) fn clock(secs: f64) -> String {
     let s = if secs.is_finite() { secs.clamp(0.0, CLOCK_MAX).floor() as u64 } else { 0 };
     let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 /// The card's time: the playhead over the program's length.
