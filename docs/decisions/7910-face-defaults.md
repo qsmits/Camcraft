@@ -58,8 +58,11 @@ section 6 refinement of F7, and O13 of the operations proposal. Refs #6367.
 
 - **Even rows and a rapid entry (walk 2, 22 Dec).** The first-five-minutes
   walk saw a new Face's rows at Y -19.30, -0.25, +9.02 (a thin last row) and
-  a 27 mm plunge through air at the plunge feed. A Face made now carries
-  `picks.fitted` (file key `fitted`, absent on every earlier file): its rows
+  a 27 mm plunge through air at the plunge feed. A Face seeded on its part
+  (`seed_for_part`: ribbon New, MCP `add_operation` without stated depths)
+  carries `picks.fitted` (file key `fitted`, absent on every earlier file;
+  a script or request that states its depths keeps the plain law, so the
+  committed example programs stay byte-identical): its rows
   are spaced evenly at the ladder's own row count (the stepover only goes
   down: 14.16 / 14.16 under the set 19.05), and its entry rapids down to
   2 mm over the stock that stands (`seed::FACE_FEED_GAP`, over the Top when
