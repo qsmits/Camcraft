@@ -22,7 +22,7 @@ pub(crate) struct StockDims {
 }
 
 /// One size as the row shows it: the unit's decimals, trailing zeros cut.
-fn dim(v_mm: f64, u: Unit) -> String {
+pub(super) fn dim(v_mm: f64, u: Unit) -> String {
     let raw = units::len(v_mm, u, 2);
     let t = if raw.contains('.') { raw.trim_end_matches('0').trim_end_matches('.') } else { raw.as_str() };
     if t.is_empty() || t == "-0" { "0".to_owned() } else { t.to_owned() }
@@ -49,6 +49,11 @@ pub(super) fn stock_row_text(state: &State, ctx: Option<&str>) -> String {
         return t.clone();
     }
     cache.builds.set(cache.builds.get().saturating_add(1));
+    if let Some(words) = ctx.filter(|n| crate::carried_stock::taken(state, Some(n))).and_then(|n| crate::carried_stock::words(state, n)) {
+        // Its own block is not cut: the size of it would be a wrong fact.
+        cache.rows.borrow_mut().insert(slot.to_owned(), words.clone());
+        return words;
+    }
     let t = model::stock_world_aabb_for(&state.world, ctx).and_then(|b| text(&b, u)).unwrap_or_else(|| "not set".to_owned());
     cache.rows.borrow_mut().insert(slot.to_owned(), t.clone());
     t

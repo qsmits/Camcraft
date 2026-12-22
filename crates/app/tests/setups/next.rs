@@ -92,3 +92,25 @@ fn a_document_without_a_setup_names_its_first_one_in_the_same_step() {
     history.undo(&world);
     assert!(setup::names(&world).is_empty());
 }
+
+/// A copy of a proposed block asks for no second confirmation while the setup
+/// takes what the one before leaves; on another machine the copy is cut, so
+/// the question stays.
+#[test]
+fn a_carried_setup_does_not_ask_for_its_unused_copy_of_a_proposed_block() {
+    use camcraft_app::stock_proposal;
+    let (world, mut history) = (new_world(), History::default());
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let cube = camcraft_app::geometry::cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 10.0));
+    history.execute(&world, camcraft_app::commands::ImportModel::from_mesh("part", cube));
+    history.execute(&world, stock_proposal::propose(&world, 2.0).expect("a block around the part"));
+    assert!(stock_proposal::of_setup(&world, Some("Setup1")));
+    let second = add_next(&world, &mut history, None).expect("Setup2");
+    assert!(!stock_proposal::of_setup(&world, Some(&second.name)));
+    let third = add_next(&world, &mut history, Some(shipped("Sodick ALC400G"))).expect("Setup3");
+    assert_eq!(third.from, "Setup2");
+    history.undo(&world);
+    history.undo(&world);
+    let other = add_next(&world, &mut history, Some(shipped("Sodick ALC400G"))).expect("Setup2 on the wire machine");
+    assert!(stock_proposal::of_setup(&world, Some(&other.name)), "nobody confirmed the block that it cuts");
+}

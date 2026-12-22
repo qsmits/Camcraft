@@ -8,6 +8,7 @@ use camcraft_app::machine::Kind;
 use camcraft_app::stock::StockShape;
 use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_origin, setup_stock, stock_fit, stock_proposal, tool_numbers, units};
 
+use crate::carried_stock;
 use crate::state::State;
 
 use super::super::browser_tree::count;
@@ -45,7 +46,9 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
     });
     if let Some(prev) = taken {
         let refused = stock_reasons::refusals(state).iter().any(|r| r.stops(ctx.unwrap_or_default()));
-        return (if refused { Check::Issue } else { Check::Set }, format!("As {prev} leaves it"));
+        let old = ctx.and_then(|n| carried_stock::carry(state, n)).is_some_and(|c| matches!(c, carried_stock::Carry::OutOfDate(_)));
+        let summary = carried_stock::as_left(&prev);
+        return if refused || old { (Check::Issue, if old { format!("{summary} \u{b7} out of date") } else { summary }) } else { (Check::Set, summary) };
     }
     let Some(shape) = setup::stock_entity(w, ctx).and_then(|e| model::stock_def_of(w, &e)) else {
         return (Check::Open, "Not set".to_owned());
@@ -65,6 +68,10 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
     }
     if stock_reasons::outside(state).iter().any(|n| n == ctx.unwrap_or_default()) {
         return (Check::Issue, format!("{size} \u{b7} the model is not inside"));
+    }
+    // The block of a setup that cannot take what the one before it leaves.
+    if ctx.is_some_and(|n| setup_stock::previous(w, n).is_some()) && stock_reasons::refusals(state).iter().any(|r| r.about(ctx.unwrap_or_default())) {
+        return (Check::Set, format!("raw block \u{b7} {size}"));
     }
     let around = stock_fit::sides(w, ctx).is_some();
     (Check::Set, if around { format!("{size} \u{b7} around the model") } else { size })

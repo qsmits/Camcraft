@@ -2529,7 +2529,7 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        let words = camcraft_app::setup_stock::describe(&self.world, &setup).unwrap_or_default();
+                        let words = crate::carried_stock::words(self, &setup).unwrap_or_default();
                         *self.status = format!("{setup} stock: {words}");
                     }
                     Err(err) => {
