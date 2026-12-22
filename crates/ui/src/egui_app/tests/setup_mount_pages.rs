@@ -22,7 +22,7 @@ pub(super) fn two_setups(h: &mut Harness<'static, ShellUi>, page: SetupPage) {
 fn the_setup_machine_page_takes_its_own_machine() {
     let mut h = shell_harness();
     two_setups(&mut h, SetupPage::Machine);
-    h.get_by_label("This setup has its own machine").click();
+    h.get_by_label("A machine for this setup only").click();
     h.run_steps(3);
     let st = &h.state().state;
     assert!(camcraft_app::setup_mount::own_machine(&st.world, Some("Setup2")).is_some(), "status: {}", st.status);
@@ -47,7 +47,7 @@ pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
 fn the_setup_post_page_takes_its_own_post_through_the_picker() {
     let mut h = shell_harness();
     two_setups(&mut h, SetupPage::Post);
-    h.get_by_label("This setup has its own post").click();
+    h.get_by_label("A post for this setup only").click();
     h.run_steps(3);
     pick(&mut h, "Fanuc", "Haas");
     let st = &h.state().state;
@@ -87,7 +87,7 @@ pub(super) fn pick_machine(h: &mut Harness<'static, ShellUi>, name: &str) {
 fn the_setup_machine_page_picks_its_own_machine_from_the_library() {
     let mut h = shell_harness();
     two_setups(&mut h, SetupPage::Machine);
-    h.get_by_label("This setup has its own machine").click();
+    h.get_by_label("A machine for this setup only").click();
     h.run_steps(3);
     pick_machine(&mut h, "Lathe");
     let st = &h.state().state;
@@ -163,14 +163,14 @@ fn each_setup_picks_its_own_machine_and_post_and_posts_one_file_per_mount() {
     // Setup2 (active) takes its own machine and post on its own pages.
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Machine));
     h.run_steps(2);
-    h.get_by_label("This setup has its own machine").click();
+    h.get_by_label("A machine for this setup only").click();
     h.run_steps(3);
     pick_machine(&mut h, "Tilt-head 5-axis");
     // #6570: the machine page is in its window; close it before the Post page.
     super::machines_window::close_window(&mut h);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Post));
     h.run_steps(2);
-    h.get_by_label("This setup has its own post").click();
+    h.get_by_label("A post for this setup only").click();
     h.run_steps(3);
     pick(&mut h, "Fanuc", "Haas");
     // Generate after the picks: a mount change clears the cached toolpath.
