@@ -134,13 +134,35 @@ pub fn ribbon(
     let tab = state.ribbon_view.active(machine);
     let plan = tab_plan(tab, machine, &camcraft_app::ribbon::pinned_of(&state.world));
     let was_open = (state.ribbon_more.map(MenuKey::Section), open_fixed(ui, base).map(MenuKey::Fixed));
-    let drawn = super::ribbon_row::row(ui, state, pal, icons, base, body, &plan, tab, labels);
+    let (drawn, run_left) = rows(ui, state, (pal, icons, base), body, &plan, tab, labels);
     #[cfg(test)]
     ui.data_mut(|d| d.insert_temp(egui::Id::unique(DRAWN_KEY), drawn.clone()));
     group_menus(ui, state, pal, base, &drawn, panel, was_open);
     doors(ui, state, pal, base, &drawn, body);
-    badge(ui, pal, base, body, drawn.right);
+    badge(ui, pal, base, Rect::from_min_max(body.min, egui::pos2(run_left, body.bottom())), drawn.right);
     ui.allocate_rect(panel, Sense::hover());
+}
+
+/// Flow slice 20: the plan's last group, Run, at a fixed place at the right
+/// of `body` (a second kit row, as flow v1 2.2 says the kit allows); the
+/// other groups fit in the room left of it. One `RowDrawn` for both, so
+/// the group menus, doors and tests see one row.
+fn rows(ui: &mut Ui, state: &mut State, (pal, icons, base): (&Tokens, Option<&IconSet>, egui::Id), body: Rect, plan: &[super::cmd::Group], tab: crate::ribbon_tabs::WorkTab, labels: bool) -> (RowDrawn, f32) {
+    let Some((run, rest)) = plan.split_last().filter(|(g, _)| g.title == super::workflow::RUN) else {
+        return (super::ribbon_row::row(ui, state, pal, icons, base, body, plan, tab, labels), body.right());
+    };
+    let painter = ui.painter().clone();
+    let widths: Vec<f32> = run.cells.iter().map(|c| if labels { kit::button_width(&painter, &super::cmd::text_of(*c)) } else { super::ribbon_row::COMPACT.width }).collect();
+    let run_w = kit::panel_width(&widths) + kit::PANEL_GAP;
+    let split = (body.right() - run_w).max(body.left());
+    let left = Rect::from_min_max(body.min, egui::pos2(split, body.bottom()));
+    let right = Rect::from_min_max(egui::pos2(split, body.top()), body.max);
+    let mut drawn = super::ribbon_row::row(ui, state, pal, icons, base, left, rest, tab, labels);
+    let pinned = ui.push_id("ribbon-run", |ui| super::ribbon_row::row(ui, state, pal, icons, base, right, std::slice::from_ref(run), tab, labels)).inner;
+    drawn.cells.extend(pinned.cells);
+    drawn.anchors.extend(pinned.anchors);
+    drawn.groups.extend(pinned.groups);
+    (drawn, split)
 }
 
 /// The egui memory key of the last drawn row (tests read it).

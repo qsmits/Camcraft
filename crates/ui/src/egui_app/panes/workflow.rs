@@ -14,10 +14,16 @@ use super::table;
 /// anchor for. The kit row draws them as written (#5889, sentence case).
 pub(in crate::egui_app) const CREATE: &str = "Create";
 pub(in crate::egui_app) const TOOLPATH: &str = "Toolpath";
-pub(in crate::egui_app) const OUTPUT: &str = "Output";
-pub(in crate::egui_app) const PLAYBACK: &str = "Playback";
 pub(in crate::egui_app) const STOCK: &str = "Stock";
 pub(in crate::egui_app) const EDIT: &str = "Edit";
+/// Flow slice 20: the group pinned at the right of the ribbon on every tab.
+pub(in crate::egui_app) const RUN: &str = "Run";
+
+/// Flow slice 20 (flow v1 2.2): Generate, Simulate and Post, the last group
+/// of every tab's plan; the strip draws it at a fixed place at the right.
+fn run_group() -> Group {
+    fixed(RUN, &[Cmd::Run, Cmd::Simulate, Cmd::Post])
+}
 
 /// One group of fixed commands.
 fn fixed(title: &'static str, cells: &[Cmd]) -> Group {
@@ -27,11 +33,18 @@ fn fixed(title: &'static str, cells: &[Cmd]) -> Group {
 /// The groups of one workflow tab for a document on `machine` with the
 /// user's `pinned` kinds. Every command of the old ribbon (`ribbon_plan`)
 /// is on one tab: the file, setup, edit and view commands on Setup, the
-/// kinds of a section on its tab (pinned kinds first) with Generate,
-/// Delete, the inspect commands and Post, the simulation commands on
-/// Simulate, and Post with Save on Post.
+/// kinds of a section on its tab (pinned kinds first) with the toolpath
+/// and inspect commands, the simulation commands on Simulate, Save on
+/// Post; and on every tab, last, the Run group (Generate, Simulate, Post).
 #[must_use]
 pub(in crate::egui_app) fn tab_plan(tab: WorkTab, machine: Kind, pinned: &[usize]) -> Vec<Group> {
+    let mut plan = tab_groups(tab, machine, pinned);
+    plan.push(run_group());
+    plan
+}
+
+/// The groups of `tab` before the pinned Run group.
+fn tab_groups(tab: WorkTab, machine: Kind, pinned: &[usize]) -> Vec<Group> {
     match tab {
         WorkTab::Setup => vec![
             fixed(table::FILE, &[Cmd::New, Cmd::Project, Cmd::Model, Cmd::Save, Cmd::SaveAs]),
@@ -52,20 +65,12 @@ pub(in crate::egui_app) fn tab_plan(tab: WorkTab, machine: Kind, pinned: &[usize
             cells.extend(kinds.iter().copied().filter(|i| !pinned.contains(i)).map(Cmd::Create));
             vec![
                 Group { title: CREATE, cells, section: Some(section) },
-                fixed(TOOLPATH, &[Cmd::Run, Cmd::RegenerateStale, Cmd::RegenerateAll, Cmd::Delete]),
-                fixed(table::INSPECT, &[Cmd::Paths, Cmd::Simulate, Cmd::Frame]),
-                fixed(OUTPUT, &[Cmd::Post]),
+                fixed(TOOLPATH, &[Cmd::RegenerateStale, Cmd::RegenerateAll, Cmd::Delete]),
+                fixed(table::INSPECT, &[Cmd::Paths, Cmd::Frame]),
             ]
         }
-        WorkTab::Simulate => vec![
-            fixed(PLAYBACK, &[Cmd::Simulate]),
-            fixed(STOCK, &[Cmd::Deviate, Cmd::Paths]),
-            fixed(table::VIEW, &[Cmd::Frame]),
-        ],
-        WorkTab::Post => vec![
-            fixed(OUTPUT, &[Cmd::Post]),
-            fixed(table::FILE, &[Cmd::Save, Cmd::SaveAs]),
-        ],
+        WorkTab::Simulate => vec![fixed(STOCK, &[Cmd::Deviate, Cmd::Paths]), fixed(table::VIEW, &[Cmd::Frame])],
+        WorkTab::Post => vec![fixed(table::FILE, &[Cmd::Save, Cmd::SaveAs])],
     }
 }
 
