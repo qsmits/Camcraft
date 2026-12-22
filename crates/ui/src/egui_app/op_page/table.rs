@@ -142,11 +142,14 @@ pub(crate) static PAGES: &[Page] = &[
     Page { kind: OpType::Pocket, set: MILLING, groups: kinds::POCKET },
     Page { kind: OpType::Drill, set: MILLING, groups: kinds::DRILL },
     Page { kind: OpType::Adaptive2D, set: MILLING, groups: kinds::ADAPTIVE },
+    Page { kind: OpType::Finish3D, set: MILLING, groups: kinds3d::FINISH3D },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).
 #[path = "table_kinds.rs"]
 mod kinds;
+#[path = "table_kinds_3d.rs"]
+mod kinds3d;
 
 static CONTOUR: &[Group] = &[
     Group {

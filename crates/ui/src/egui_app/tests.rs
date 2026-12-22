@@ -4001,10 +4001,12 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
     let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
     assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
-    harness.get_by_label_contains(&line).scroll_to_me();
+    // Flow slice 17: the 3D Finish is on the operation page; the band's
+    // details link opens the warning.
+    harness.get_by_label_contains("details").scroll_to_me();
     harness.run();
     let before = harness.query_all_by_label_contains(off).count();
-    harness.get_by_label_contains(&line).click();
+    harness.get_by_label_contains("details").click();
     harness.run();
     assert!(
         !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
@@ -4073,10 +4075,18 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
-        harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).scroll_to_me();
-        harness.run();
-        harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).click();
-        harness.run_steps(2);
+        if target_pat == FinishPattern::Waterline {
+            harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).scroll_to_me();
+            harness.run();
+            harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Parallel")).click();
+            harness.run_steps(2);
+        } else if harness.query_by_label(pat_label).is_none() {
+            // Flow slice 17: Blend and Morph sit under "More patterns".
+            harness.get_by_label("More patterns").scroll_to_me();
+            harness.run();
+            harness.get_by_label("More patterns").click();
+            harness.run_steps(2);
+        }
         harness.get_by_label(pat_label).scroll_to_me();
         harness.run();
         harness.get_by_label(pat_label).click();
