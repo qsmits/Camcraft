@@ -106,6 +106,15 @@ fn layout_page_operation_pocket_at_1366() {
     assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "Pocket").is_some()), "the flyout shows");
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
+    // Flow slice 12e: New proposes the part's pocket and the tool that fits
+    // it. This layout pin measures the long fit note of the stock-band Pocket
+    // with the newest fitting tool, so the fixture puts that one back.
+    let st = &mut h.state_mut().state;
+    let name = st.selected_operation().expect("the new Pocket");
+    let pocket = camcraft_app::operation::KindInfo::ALL.get(camcraft_app::operation::OpType::Pocket as usize).expect("the Pocket kind");
+    let tool = camcraft_app::operation::tool_gate::fitting_tools(&st.world, pocket).last().cloned();
+    st.pending.push_back(crate::state::CommandKind::EditOperationLinks { name, tool, src: Some(camcraft_app::operation::SrcRef::Stock) });
+    h.run_steps(4);
     let all = texts(&h);
     assert!(
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
