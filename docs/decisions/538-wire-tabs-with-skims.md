@@ -109,3 +109,74 @@ reversed tabbed pass, and the Agie native job.
 
 **Cost to change later.** Small: the post's tabbed sections and the
 sim's pass ranges are one module each.
+
+## #538 - Wire EDM: a punch held by one tab cuts its passes back and forth (flow slice 53c-1)
+
+Owner decision of 22 Dec (the sketch "punch back and forth"): the start hole
+beside the tab; the rough once round from one edge of the tab to the other;
+skim 1 the other way; skim 2 forward again; the wire is not cut between
+passes; the tab is cut last. Slice 53c-1 is the motion plan only. It replaces
+53a's punch plan (every skim round the same tabs from the threading point),
+which a finished skim would have sparked a second time on the way back.
+
+**What was decided.** A punch with skims and tabs is cut by
+`shuttle::punch_shuttle`: a lead to the nearest point of the stretch between
+the tab's two edges on the rough ring; the rough round to the far edge (if
+the lead lands mid-stretch, first to the nearer edge and back along its own
+kerf); each skim from the edge the pass before ended at, down a 45 degree
+connector to its own offset (the connector cut under the smaller offset) and
+round the other way; the last pass's connector climbs to the rough line under
+its own offset; the tab cut crosses the gap on the rough line as one move,
+last. The program ends in the kerf at the tab. Laws: the kerf law per pass at
+its own offset, and a new tab law (`laws::tab_clear`): no move before the tab
+cut brings its kerf onto the tab's bridge.
+
+Provisional answers (coordinator, 23 Dec), listed for the owner to confirm:
+
+- **Q-a (reversed by the coordinator, put to the owner):** a stop before the
+  tab cut, always, with the wire kept in (power off; the wire neither cut nor
+  threaded again), and a line in the program that says to secure the punch.
+  A stop that cuts the wire is a property of today's post words, not a law.
+  Slice 53c-2 must prove, from our own public sources and post definitions,
+  for the generic ISO post and for Sodick, that a plain program stop at that
+  point keeps the wire and switches the power off; a post where this cannot
+  be proven refuses the cut by name, and the stop is never left out. The
+  main-cut stop with cut and re-thread stays as it is. 53c-1 leaves room for
+  it: the path marks where the tab cut begins (the last pass mark).
+- **Q-b:** a start hole not beside the tab is allowed; the rough retraces the
+  shorter side on its own line (powered, in its own kerf) before it goes
+  round. A tie goes to the tab's high edge first, always.
+- **Q-c:** the program ends in the kerf at the tab; the post's section end
+  cuts the wire there; no return to the start hole.
+- **Q-d:** Sodick flushing for the tab cut is the rough's (53c-2).
+- **Q-e:** two or more tabs with skims on a punch are refused by name (R1); a
+  serpentine plan for more tabs is a later slice (53d).
+- **Q-f:** the pass marks ride a fixed-prefix note (`PASS_NOTE`) in the
+  existing notes, no schema change; `plan_split` reads a punch with skims
+  from it and reads `None` (regenerate) on any mark out of form.
+- **Q-g:** only the generic wire ISO and the Sodick posts will declare the tab
+  cut (53c-2); every other post refuses it by name until its own slice.
+
+**Why.** The punch is the product: no pass may cross a finished surface, and
+the tab must hold the punch until every pass has cut its profile. Back and
+forth from one tab gives both with one threading. With a second tab, reaching
+the next stretch needs a cutting return over a finished surface, crossing a
+holding tab or a rethread in the kerf; none is provable, so it is refused.
+
+**Considered and dropped.** 53a's punch plan (each skim round the same tabs,
+returning to the threading point: retraces finished skims); a normal-then-
+tangent connector pair (its tangent piece would be retraced); the up
+connector under the rough's offset (it would reach into the finished punch);
+an additive `pass_starts` key in the path (needs a schema change and the
+split of two files over 400 lines first).
+
+**Safety.** Unreachable for the user: the operation door (`skims_refusal`),
+the post and the simulation verify still refuse a tabbed punch with skims (slice 53b). Refusals
+added: R1 (more than one tab), R2 (a reversed skim), R3 (the tab law: lead,
+main cut, skim or connector), R4 (a lead that would cross the punch). Kept:
+the tab cut-off offset law, a tab that does not fit at a skim's offset (names
+the skim), a closing overlap with tabs, tabs on an open run, and every die
+refusal of 53a. Tabbed cuts without skims and every die plan are unchanged.
+
+**Cost to change later.** Small: the plan is one module (`shuttle.rs`); a
+schema key for the marks would replace only `marks` and `split`.
