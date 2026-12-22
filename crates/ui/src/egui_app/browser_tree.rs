@@ -207,7 +207,7 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let hidden = ctx.is_some_and(|n| !state.setup_displayed(n));
     let ops = setup_ops(state, ctx);
     let mount = setup_mount::machine_of(w, ctx);
-    let post = camcraft_app::posting::post_ref_label(&setup_mount::post_of(w, ctx));
+    let post = super::panes::status_chips::setup_post_words(w, ctx);
     push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(Icon::Setup), selected, hidden, 0, Leaf::Setup(name.to_owned()));
     if let Some(row) = rows.last_mut() {
         row.subtitle = format!("{} \u{b7} {post}", setup_mount::machine_label(&mount));
