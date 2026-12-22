@@ -101,6 +101,7 @@ pub(crate) fn transport_row(ui: &mut egui::Ui, state: &State, sc: &Script) {
     // #5741: before everything - the replay is cut short whether or not
     // the stock is shown or calculated.
     truncated_row(ui, sc);
+    skipped_row(ui, state, sc);
     // #3315: before the worker check - a hidden stock is said whether
     // or not the stock removal is being calculated.
     if let Some(note) = stock_hidden_note(state) {
@@ -131,4 +132,49 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
             && ui.button(CANCEL).on_hover_text("Stop the calculation and calculate the stock during playback").clicked()
     })
     .inner
+}
+
+/// The line that names what the run leaves out (the walk of 22 Dec: Simulate
+/// played Face1 alone and said nothing of the two failed operations):
+/// `Simulating Face1; not in the run: Pocket1 (failed), Drill1 (failed).`
+/// `None` when every operation of the active setup plays. A suppressed
+/// operation is the user's choice and is not named.
+#[must_use]
+pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
+    let w = &state.world;
+    let active = camcraft_app::setup::active(w);
+    let mut out = Vec::new();
+    for (name, e) in camcraft_app::setup::operation_order(w) {
+        let Some(op) = camcraft_app::model::operation_of(w, &e) else { continue };
+        let mine = active.as_deref().is_none_or(|a| camcraft_app::setup::belongs(w, op.setup.as_deref(), a));
+        if op.suppressed || !mine || sc.ops.iter().any(|o| *o == name) {
+            continue;
+        }
+        let word = crate::operation_state::OperationState::read(state, &e).word;
+        out.push(format!("{name} ({})", word.text().to_lowercase()));
+    }
+    if out.is_empty() {
+        return None;
+    }
+    let playing = if sc.ops.is_empty() { "nothing".to_owned() } else { sc.ops.join(", ") };
+    Some(format!("Simulating {playing}; not in the run, no toolpath: {}.", out.join(", ")))
+}
+
+/// Draw `skipped_note` as its own line. The text is kept per script and
+/// document version, so a still frame builds nothing.
+fn skipped_row(ui: &mut egui::Ui, state: &State, sc: &Script) {
+    let id = egui::Id::new("sim_skipped_note");
+    let key = (std::ptr::from_ref(sc) as usize, state.doc_version, sc.ops.len());
+    let kept: Option<((usize, u64, usize), Option<String>)> = ui.ctx().data(|d| d.get_temp(id));
+    let note = match kept {
+        Some((k, note)) if k == key => note,
+        _ => {
+            let note = skipped_note(state, sc);
+            ui.ctx().data_mut(|d| d.insert_temp(id, (key, note.clone())));
+            note
+        }
+    };
+    if let Some(note) = note {
+        ui.add(egui::Label::new(note).wrap());
+    }
 }
