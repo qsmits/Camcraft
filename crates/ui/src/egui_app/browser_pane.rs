@@ -323,5 +323,11 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             focus_owner(state, &n);
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
+        // D2 fallback: a setup's row opens the matching group of its page.
+        Leaf::Prop(setup, p) => {
+            focus(state, &setup);
+            actions::target(state, p.target(&setup));
+        }
+        Leaf::Tool(n) => actions::target(state, UiTarget::Tool(n)),
     }
 }

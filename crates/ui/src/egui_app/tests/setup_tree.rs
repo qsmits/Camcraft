@@ -38,12 +38,15 @@ fn children(state: &State, setup: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_setup_is_a_node_with_its_operations_and_nothing_else() {
+fn a_setup_is_a_node_with_its_four_rows_and_its_operations() {
     let mut state = State::new();
     // No setups: one node for the implicit setup, with no radio.
     let labels = |s: &State| tree(s).into_iter().map(|(n, d, _)| (n, d)).collect::<Vec<_>>();
     let row = |n: &str, d: usize| (n.to_owned(), d);
-    assert_eq!(labels(&state), [row("Setup", 0), row("(no operations yet)", 1), row("MODELS", 0), row("(no models yet)", 1)]);
+    // Owner, 22 Dec (D2 fallback): Stock, Work zero, Tools, Fixtures, then the operations.
+    let props = [row("Stock", 1), row("Work zero", 1), row("Tools", 1), row("Fixtures", 1)];
+    let want: Vec<(String, usize)> = std::iter::once(row("Setup", 0)).chain(props).chain([row("(no operations yet)", 1), row("MODELS", 0), row("(no models yet)", 1)]).collect();
+    assert_eq!(labels(&state), want);
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     let node = |s: &State, n: &str| {
         let (rows, leaves) = panes::browser_rows(s);
@@ -53,7 +56,7 @@ fn a_setup_is_a_node_with_its_operations_and_nothing_else() {
     assert_eq!(node(&state, "Setup1"), (tree_rows::Kind::Setup { radio: None, open: true }, true), "one setup: no choice, and its page is open");
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     for s in ["Setup1", "Setup2"] {
-        assert_eq!(children(&state, s), ["(no operations yet)"], "{s} has no other rows");
+        assert_eq!(children(&state, s), ["Stock", "Work zero", "Tools", "Fixtures", "(no operations yet)"], "{s} has no other rows");
     }
     assert_eq!(node(&state, "Setup2"), (tree_rows::Kind::Setup { radio: Some(true), open: true }, true), "the last created is active");
     assert_eq!(node(&state, "Setup1"), (tree_rows::Kind::Setup { radio: Some(false), open: true }, false));
@@ -89,14 +92,19 @@ fn operations_and_fixtures_sit_under_their_own_setup() {
     assert!(node("Setup1") < op("Contour1") && op("Contour1") < node("Setup2"), "Contour1 is Setup1's");
     assert!(op("Contour2") > node("Setup2"), "Contour2 joined the active Setup2");
     assert_eq!(rows[op("Contour1")].1, 1, "a direct child of its setup");
-    // Setup1's facts count the seed's tool; a fixture is a model row.
+    // Setup1's facts count the seed's tool; a fixture stands under its setup's
+    // Fixtures row, never among the Models (D39).
     let (r, _) = panes::browser_rows(state);
     assert!(r[node("Setup1")].suffix.lines().any(|l| l == "1 tool"), "{}", r[node("Setup1")].suffix);
     run(state, CommandKind::TagFixture { name: "Block".into(), setup: Some("Setup1".into()) });
     let (r, l) = panes::browser_rows(state);
     let at: Vec<usize> = (0..l.len()).filter(|i| l[*i] == Leaf::Model("Block".into())).collect();
     assert_eq!(at.len(), 1, "it stands in the tree one time");
-    assert!(r[at[0]].suffix.starts_with("(fixture)") && r[at[0]].suffix.ends_with("Setup1"), "and says whose it is: {}", r[at[0]].suffix);
+    assert!(r[at[0]].suffix.starts_with("(fixture)"), "it says what it is: {}", r[at[0]].suffix);
+    let fixtures = l.iter().position(|x| *x == Leaf::Prop("Setup1".into(), super::super::browser_setup_props::Prop::Fixtures)).expect("Fixtures row");
+    let setup2 = l.iter().position(|x| *x == Leaf::Setup("Setup2".into())).expect("Setup2");
+    let models = l.iter().position(|x| matches!(x, Leaf::Parent(_))).expect("MODELS");
+    assert!(fixtures < at[0] && at[0] < setup2 && at[0] < models, "under Setup1's Fixtures row, not among the Models");
 }
 
 #[test]
@@ -288,4 +296,25 @@ fn the_tip_of_a_setup_has_its_facts() {
     }
     assert!(!rows[ix].subtitle.is_empty(), "the machine and the post stand under the name");
     assert!(!rows.iter().any(|r| r.label == "Project tools" || r.label == "Tools in this setup"));
+}
+
+/// Owner, 22 Dec (D2 fallback): a setup's row opens the matching group of
+/// its page; a tool under Tools opens the tool.
+#[test]
+fn a_setup_row_opens_its_group_and_a_tool_row_its_tool() {
+    use super::super::browser_setup_props::Prop;
+    let mut shell = ShellUi::seeded();
+    let state = &mut shell.state;
+    run(state, CommandKind::CreateSetup { name: None, datum_from: None });
+    browser_pane::click(state, Leaf::Prop("Setup1".into(), Prop::Tools));
+    state.drain_actions();
+    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup1".into(), SetupPage::Tools));
+    browser_pane::click(state, Leaf::Prop("Setup1".into(), Prop::Stock));
+    state.drain_actions();
+    assert_eq!(state.pane_target(), UiTarget::Stock);
+    let (_, leaves) = panes::browser_rows(state);
+    let tool = leaves.iter().find_map(|l| match l { Leaf::Tool(n) => Some(n.clone()), _ => None }).expect("the seed's tool under Tools");
+    browser_pane::click(state, Leaf::Tool(tool.clone()));
+    state.drain_actions();
+    assert_eq!(state.pane_target(), UiTarget::Tool(tool));
 }

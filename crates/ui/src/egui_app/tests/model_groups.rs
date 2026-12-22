@@ -104,8 +104,8 @@ fn model_rows_put_groups_then_stored_members_then_ungrouped_models() {
             ("Second".into(), 1, Leaf::ModelGroup(second)),
             ("A".into(), 2, Leaf::Model("A".into())),
             ("C".into(), 1, Leaf::Model("C".into())),
-            ("Fixture".into(), 1, Leaf::Model("Fixture".into())),
         ],
+        "D39 (owner, 22 Dec): a fixture is never among the Models",
     );
     let (rows, leaves) = browser_rows(&state);
     let fixture = leaves

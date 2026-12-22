@@ -4,10 +4,10 @@
 //! active setup) shows when there is a choice. A document that names no setup
 //! has one node "Setup" for its implicit one. The machine, the stock, the work
 //! zero, the tools and the workholding of a setup are the groups of its page
-//! (`setup_home`), not rows. Models follow, with the fixtures and the placed
-//! profiles among them: each body stands in the tree one time. #7697: the
-//! document's tools have no section either - the tool library window is their
-//! one door to open, edit and delete.
+//! (`setup_home`); since the owner's test of 22 Dec (D2 to its fallback,
+//! D39) each also has a short row under the setup that opens its group, the
+//! tools and the fixtures as children (`browser_setup_props`). Models follow,
+//! with the placed profiles among them; a fixture is never among them.
 //! Rows are pure data (`tree_rows::Row` plus a parallel `Leaf`), so the
 //! tree's shape is testable without a harness; the kit's Browser draws
 //! them (`browser_kit`) and the click law is `browser_pane`.
@@ -57,6 +57,10 @@ pub(crate) enum Leaf {
     Op(String),
     /// A Pause / Home entry of the operation list (#155).
     Entry(String),
+    /// A setup's Stock, Work zero, Tools or Fixtures row (D2 fallback).
+    Prop(String, super::browser_setup_props::Prop),
+    /// A tool under a setup's Tools row: opens it in the tool library.
+    Tool(String),
 }
 
 /// Append one tree row and its parallel leaf. `icon` is the bundled glyph
@@ -224,6 +228,8 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     if !open {
         return;
     }
+    // Owner, 22 Dec (D2 fallback, D39): Stock, Work zero, Tools, Fixtures.
+    super::browser_setup_props::rows(state, t, name, rows, leaves);
     if ops.is_empty() {
         push_row(rows, leaves, "(no operations yet)".into(), String::new(), tree_rows::Kind::Section, None, false, true, 1, Leaf::Section);
     }

@@ -87,7 +87,8 @@ pub(super) fn rows(
             }
         }
     }
-    for (name, entity) in ungrouped {
+    // D39 (owner, 22 Dec): a fixture stands under its setup's Fixtures row only.
+    for (name, entity) in ungrouped.into_iter().filter(|(_, e)| !model::is_fixture(&state.world, e)) {
         let selected = state.selection.is_selected(&state.world, &entity);
         let hidden = state.model_hidden_in_view(&name);
         let is_fixture = model::is_fixture(&state.world, &entity);
