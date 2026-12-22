@@ -439,6 +439,14 @@ mounted machine states before it posts. A machine file is not a guarantee
 that a real machine is safe to run: check its numbers against your
 machine's manual.
 
+## An operation that needs another machine
+
+The ribbon shows the operations that the machine of the active setup can run.
+The command search and the **Operations** menu list all of them; one that
+needs another machine says so, for example "needs a lathe". Click it to choose
+where it goes: into a setup that can run it, or into a new setup on another
+machine. **Cancel** changes nothing, and one undo takes the whole answer back.
+
 ## Setups on different machines
 
 Setups can sit on different machines or posts. Each such group generates on

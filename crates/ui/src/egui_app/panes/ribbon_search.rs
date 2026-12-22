@@ -4,11 +4,12 @@
 //! Provenance: our own design notes and the revD mockups of 2026-11-29;
 //! no HSMWorks material involved.
 
+use crate::op_elsewhere;
 use crate::state::State;
 
 use super::cmd::{Cmd, text_of, tip_of};
 use super::op_field_search::{self, FieldRef};
-use super::gates::{browser_refusal, disabled_reason, enabled};
+use super::gates::{browser_refusal, disabled_reason, enabled, follow_gate};
 use super::run::run_cmd;
 use super::table;
 use super::row_plan::{RowFacts, left_groups, run_group};
@@ -39,6 +40,8 @@ struct Entry {
     cmd: Cmd,
     name: String,
     path: String,
+    /// The machine of the active setup cannot run it (D30).
+    away: bool,
     /// Lower case; the name, the group and the table's words.
     words: String,
 }
@@ -71,7 +74,7 @@ fn entries(state: &State) -> Vec<Entry> {
                     }
                 }
             }
-            out.push(Entry { cmd: c, name, path, words: words.to_lowercase() });
+            out.push(Entry { cmd: c, name, path, away: false, words: words.to_lowercase() });
         }
     }
     for r in table::TABLE {
@@ -88,7 +91,7 @@ fn entries(state: &State) -> Vec<Entry> {
             r.menu_label.unwrap_or(""),
             r.id.replace(['.', '_'], " ")
         );
-        out.push(Entry { cmd: r.cmd, name, path, words: words.to_lowercase() });
+        out.push(Entry { cmd: r.cmd, name, path, away: false, words: words.to_lowercase() });
     }
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     for (section, kinds) in super::menu_rows::sections(machine) {
@@ -99,8 +102,16 @@ fn entries(state: &State) -> Vec<Entry> {
             let Cmd::Create(i) = c else { continue };
             let name = text_of(c);
             let words = format!("{name} operations{}", kind_words(i));
-            out.push(Entry { cmd: c, name, path: format!("Operations › {}", section.label()), words: words.to_lowercase() });
+            out.push(Entry { cmd: c, name, path: format!("Operations › {}", section.label()), away: false, words: words.to_lowercase() });
         }
+    }
+    // D30: the kinds that need another machine come after those of this one.
+    // The second line of such a row says what it needs.
+    for (i, k) in camcraft_app::operation::KindInfo::ALL.iter().enumerate() {
+        let Some(need) = op_elsewhere::need_on(machine, i) else { continue };
+        let name = text_of(Cmd::Create(i));
+        let words = format!("{name} {} {} {need}", k.label, k.section.label());
+        out.push(Entry { cmd: Cmd::Create(i), name, path: need, away: true, words: words.to_lowercase() });
     }
     out
 }
@@ -110,9 +121,25 @@ fn kind_words(i: usize) -> String {
     camcraft_app::operation::KindInfo::ALL.get(i).map_or_else(String::new, |k| format!(" {} {}", k.label, k.section.label()))
 }
 
+/// The kind of a row that needs another machine: a click asks where it goes.
+fn elsewhere(c: Cmd, state: &State) -> Option<usize> {
+    let Cmd::Create(i) = c else { return None };
+    op_elsewhere::need(state, i).map(|_| i)
+}
+
+/// [`follow_gate`] of the Create cell `i`. `true` when the cell is dark, so
+/// that the caller adds nothing.
+pub(crate) fn follow_create_gate(state: &mut State, i: usize) -> bool {
+    let dark = !enabled(Cmd::Create(i), state);
+    if dark {
+        follow_gate(Cmd::Create(i), state);
+    }
+    dark
+}
+
 /// Why a command cannot run now: the reason that its button gives.
 fn why_of(c: Cmd, state: &State) -> Option<String> {
-    if enabled(c, state) {
+    if enabled(c, state) || elsewhere(c, state).is_some() {
         return None;
     }
     let why = match (disabled_reason(c, state), browser_refusal(c, state)) {
@@ -124,20 +151,24 @@ fn why_of(c: Cmd, state: &State) -> Option<String> {
 }
 
 /// The rank of an entry for `query` (lower is better); `None` when a word
-/// of the query is not in the entry at all.
+/// of the query is not in the entry at all. A kind that needs another machine
+/// comes after each command that runs here and is found by its name.
 fn rank(e: &Entry, query: &str) -> Option<u8> {
     let name = e.name.to_lowercase();
     if !query.split_whitespace().all(|w| e.words.contains(w)) {
         return None;
     }
-    Some(if name.starts_with(query) {
+    let by_name = name.split_whitespace().any(|w| w.starts_with(query));
+    Some(if e.away {
+        if by_name { 3 } else { 5 }
+    } else if name.starts_with(query) {
         0
     } else if name.split_whitespace().any(|w| w.starts_with(query)) {
         1
     } else if name.contains(query) {
         2
     } else {
-        3
+        4
     })
 }
 
@@ -198,6 +229,9 @@ pub(in crate::egui_app) fn run(state: &mut State, hit: &Hit) -> bool {
         *state.status = format!("{}: {why}", hit.name);
         return false;
     }
-    run_cmd(hit.cmd, state);
+    match elsewhere(hit.cmd, state) {
+        Some(i) => op_elsewhere::ask(state, i),
+        None => run_cmd(hit.cmd, state),
+    }
     true
 }

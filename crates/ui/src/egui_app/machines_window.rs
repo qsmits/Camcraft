@@ -13,7 +13,7 @@
 //! the kit's `PageSwitch`;
 //! no HSMWorks material involved.
 
-use egui::{Id, Rect, ScrollArea, Ui, pos2};
+use egui::{Id, Rect, ScrollArea, Ui, pos2, vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::Action;
 
@@ -25,6 +25,7 @@ pub(super) mod actions;
 pub(super) mod detail;
 pub(crate) mod library;
 pub(super) mod marks;
+pub(super) mod pick;
 pub(super) mod rows;
 mod rows_filter;
 
@@ -54,7 +55,7 @@ impl State {
     /// context) on its "This setup" page. A second call retargets the open
     /// window and keeps its page.
     pub(crate) fn open_machines_window(&mut self, name: &str) {
-        if self.machines_pane.window.is_none() {
+        if self.machines_pane.window.is_none() || self.machines_pane.pick.take().is_some() {
             self.machines_pane.page = Page::Setup;
         }
         self.machines_pane.window = Some(name.to_owned());
@@ -84,7 +85,11 @@ fn window_id() -> Id {
 /// Library page.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.machines_pane.window.clone() else { return };
-    let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
+    let title = match state.machines_pane.pick {
+        Some(p) => pick::title(p),
+        None if setup.is_empty() => TITLE.to_owned(),
+        None => format!("{TITLE} - {setup}"),
+    };
     let on_library = state.machines_pane.page == Page::Library;
     let gate = if on_library { library::gate(state) } else { Default::default() };
     let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready() };
@@ -102,6 +107,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     );
     if closed || action == Action::Cancel {
         state.machines_pane.window = None;
+        state.machines_pane.pick = None;
     } else if action == Action::Ok && on_library {
         library::assign(state);
     }
@@ -110,6 +116,10 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 /// The page switch, then the page, in a block `height` tall.
 fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let t = Tokens::get();
+    if state.machines_pane.pick.is_some() {
+        let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+        return place(ui, "machines-library", room, |ui| library::page(ui, state, HOST, 0.0));
+    }
     let mut page = state.machines_pane.page as usize;
     let (changed, under) = frame::pages(ui, ("machines-pages", "machines_page"), &PAGES, &mut page, height);
     if changed {
