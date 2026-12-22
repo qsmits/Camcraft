@@ -116,7 +116,8 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     if let UiTarget::Tool(n) = &t {
-        super::tool_settings::page(ui, state, n);
+        // The card grammar (ui/card-layout) on the Tool page too.
+        super::layout::grammar::form(ui, |ui| super::tool_settings::page(ui, state, n));
         return;
     }
     // The Setup home owns its scroll and has no footer: each field applies.
@@ -139,11 +140,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             UiTarget::None | UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => {}
             UiTarget::Model(n) => {
                 state.sync_setup_ui();
-                pages_model::model_page(ui, state, n);
+                super::layout::grammar::form(ui, |ui| pages_model::model_page(ui, state, n));
                 setup_error(ui, state);
             }
             UiTarget::ModelGroup(key) => {
-                super::model_group_page::page(ui, state, key, pal);
+                super::layout::grammar::form(ui, |ui| super::model_group_page::page(ui, state, key, pal));
                 setup_error(ui, state);
             }
             }
