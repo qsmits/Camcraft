@@ -227,8 +227,7 @@ pub(crate) fn fit_line(full: &str, fits: impl Fn(&str) -> bool) -> String {
         return full.to_owned();
     }
     let parts: Vec<&str> = full.split(" \u{b7} ").collect();
-    let bare = |p: &&str| if p.starts_with("Fixture ") { p.split(" (").next().unwrap_or(p) } else { p };
-    let short: Vec<&str> = parts.iter().map(bare).collect();
+    let short: Vec<&str> = parts.iter().map(|&p| if p.starts_with("Fixture ") { p.split(" (").next().unwrap_or(p) } else { p }).collect();
     let line = short.join(" \u{b7} ");
     if fits(&line) {
         return line;

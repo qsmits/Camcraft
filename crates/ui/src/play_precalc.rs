@@ -163,7 +163,7 @@ pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
 /// Draw `skipped_note` as its own line. The text is kept per script and
 /// document version, so a still frame builds nothing.
 fn skipped_row(ui: &mut egui::Ui, state: &State, sc: &Script) {
-    let id = egui::Id::new("sim_skipped_note");
+    let id = egui::Id::unique("sim_skipped_note");
     let key = (std::ptr::from_ref(sc) as usize, state.doc_version, sc.ops.len());
     let kept: Option<((usize, u64, usize), Option<String>)> = ui.ctx().data(|d| d.get_temp(id));
     let note = match kept {
