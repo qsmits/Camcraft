@@ -61,6 +61,8 @@ pub(crate) enum Leaf {
     Prop(String, super::browser_setup_props::Prop),
     /// A tool under a setup's Tools row: opens it in the tool library.
     Tool(String),
+    /// Flow slice 28: the program of the last post; opens the Program page.
+    Program,
 }
 
 /// Append one tree row and its parallel leaf. `icon` is the bundled glyph
@@ -164,6 +166,8 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
         let radio = (names.len() > 1 || !is_active).then_some(is_active);
         setup_rows(state, &t, name, radio, &mut rows, &mut leaves);
     }
+    // Flow slice 28: after a post, its program at the setups' level.
+    super::program_page::row(state, &t, &mut rows, &mut leaves);
 
     let models_open = state.section_open(BrowserSection::Models);
     push_row(&mut rows, &mut leaves, "MODELS".into(), String::new(), tree_rows::Kind::Parent(models_open), None, false, false, 0, Leaf::Parent(BrowserSection::Models));

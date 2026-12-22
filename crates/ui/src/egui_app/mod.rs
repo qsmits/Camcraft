@@ -39,7 +39,7 @@ pub use camcraft_ui_kit::contrast;
 mod boundary;
 mod pick_button;
 mod gcode_highlight;
-mod gcode_view;
+mod gcode_view; mod program_page; // flow slice 28: the program row's page.
 mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
 // #1696: the Report door - the new-issue form window and its screenshot.

@@ -103,7 +103,7 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
-        Leaf::Entry(name) => format!("entry:{name}"), Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()), Leaf::Tool(name) => format!("tool:{name}"),
+        Leaf::Entry(name) => format!("entry:{name}"), Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()), Leaf::Tool(name) => format!("tool:{name}"), Leaf::Program => "program".to_owned(),
     }
 }
 

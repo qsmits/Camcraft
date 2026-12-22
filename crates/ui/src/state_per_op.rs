@@ -128,12 +128,14 @@ impl State {
                         path: first.path,
                         program: p.program,
                         line_pos: p.line_pos,
-                        open: true,
+                        open: crate::post_file::OPEN_WINDOW_AFTER_POST,
                         line: 0,
                         blocks: p.blocks,
                         trace: false,
                         not_judged: p.not_judged,
+                        record: Some(crate::state::PostRecord::now(self)),
                     });
+                    self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
                 }
             }
             Err(err) => {
@@ -163,12 +165,14 @@ impl State {
                 path: first.path,
                 program: p.program,
                 line_pos: p.line_pos,
-                open: true,
+                open: crate::post_file::OPEN_WINDOW_AFTER_POST,
                 line: 0,
                 blocks: p.blocks,
                 trace: false,
                 not_judged: p.not_judged,
+                record: Some(crate::state::PostRecord::now(self)),
             });
+            self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
         }
     }
 
