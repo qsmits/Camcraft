@@ -18,7 +18,18 @@ use super::rows::{Entry, What};
 const MAX_DOTS: usize = 400;
 
 /// Draw the top view of `e` in a column `width` wide.
-pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32) {
+/// The stock as the fit holds it (slice 42d): its side along the jaws, its
+/// side between them, whether the part is turned, and its size in words.
+pub(super) struct Held {
+    pub along: f64,
+    pub across: f64,
+    pub turned: bool,
+    pub words: String,
+}
+
+/// Draw the top view of `e` in a column `width` wide; a vise shows `held`
+/// between its jaws when the stock fits.
+pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
     let t = Tokens::get();
     ui.vertical(|ui| {
         ui.set_width(width);
@@ -33,12 +44,21 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32) {
                 // X: across the jaws (the body width); Y: along the screw.
                 let at = scale(rect, v.width, v.length);
                 at.rect(0.0, 0.0, v.width, v.length, &p, fill, steel);
-                let open = 0.5 * v.max_opening;
+                // The jaws close on the held stock, else stand half open.
+                let held = held.filter(|h| h.across <= v.max_opening && h.across > 0.0);
+                let open = held.map_or(0.5 * v.max_opening, |h| h.across);
                 let x0 = 0.5 * (v.width - v.jaw_width);
                 let back = 0.5 * v.length - 0.5 * open - v.jaw_thickness;
                 at.rect(x0, back, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
                 at.rect(x0, back + v.jaw_thickness + open, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
-                "Top view · fixed jaw at the back"
+                if let Some(h) = held {
+                    let along = h.along.min(v.length.max(v.width) * 1.5);
+                    let sx = 0.5 * (v.width - along);
+                    at.rect(sx, back + v.jaw_thickness, along, open, &p, t.accent_soft, Stroke::new(1.0, t.accent));
+                    let c = at.point(0.5 * v.width, back + v.jaw_thickness + 0.5 * open);
+                    p.text(c, egui::Align2::CENTER_CENTER, &h.words, egui::FontId::proportional(11.0), t.text);
+                }
+                if held.is_some_and(|h| h.turned) { "Top view · part turned 90°" } else { "Top view · fixed jaw at the back" }
             }
             What::Item(ItemKind::Plate(pl)) => {
                 let at = scale(rect, pl.length, pl.width);
