@@ -172,20 +172,22 @@ fn corrected_contour_call_preserves_nested_fields_and_null_removal() {
 
 #[test]
 fn add_contour_lead_shape_refusal_names_retained_shapes() {
+    // Flow slice 12d: a new Contour's lead is an arc of half the tool, so a
+    // linear patch is the other shape.
     let mut client = Client::new();
     client.refused(
         "add_operation",
         json!({
             "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "Contour",
-            "params": { "lead": { "arc": { "radius": 3.0 } } }
+            "params": { "lead": { "linear": { "length": 3.0 } } }
         }),
         "lead",
     );
     assert_eq!(client.ok("get_job", json!({}))["operations"], json!([]));
-    client.contour(json!({ "lead": { "linear": null, "arc": { "radius": 3.0 } } }));
+    client.contour(json!({ "lead": { "arc": null, "linear": { "length": 3.0 } } }));
     assert_eq!(
         client.params()["contour"]["lead"],
-        json!({ "arc": { "radius": 3.0 } })
+        json!({ "linear": { "length": 3.0 } })
     );
 }
 
@@ -197,7 +199,7 @@ fn edit_contour_lead_shape_refusal_preserves_parameters_and_undo() {
     client.refused(
         "edit_operation",
         json!({
-            "name": "Contour", "params": { "lead": { "arc": { "radius": 3.0 } } }
+            "name": "Contour", "params": { "lead": { "linear": { "length": 3.0 } } }
         }),
         "lead",
     );
@@ -208,22 +210,22 @@ fn edit_contour_lead_shape_refusal_preserves_parameters_and_undo() {
     client.ok(
         "edit_operation",
         json!({
-            "name": "Contour", "params": { "lead": { "linear": null, "arc": { "radius": 3.0 } } }
+            "name": "Contour", "params": { "lead": { "arc": null, "linear": { "length": 3.0 } } }
         }),
     );
     assert_eq!(
         client.params()["contour"]["lead"],
-        json!({ "arc": { "radius": 3.0 } })
+        json!({ "linear": { "length": 3.0 } })
     );
     client.ok(
         "edit_operation",
         json!({
-            "name": "Contour", "params": { "lead": { "arc": { "radius": 4.0 } } }
+            "name": "Contour", "params": { "lead": { "linear": { "length": 4.0 } } }
         }),
     );
     assert_eq!(
         client.params()["contour"]["lead"],
-        json!({ "arc": { "radius": 4.0 } })
+        json!({ "linear": { "length": 4.0 } })
     );
 }
 
