@@ -61,7 +61,9 @@ pub fn wanted(state: &State) -> Option<String> {
         UiTarget::SetupNode(name, SetupPage::Settings) => name,
         // The Stock group of the active setup shows the source too.
         UiTarget::Stock => camcraft_app::setup::active(&state.world)?,
-        _ => return None,
+        // An operation of a carried setup selected or open: the view starts
+        // from the stock the setups before it leave (`stock_as_left`).
+        _ => return crate::stock_as_left::carried_setup(state),
     };
     (setup_stock::effective(&state.world, &name) == Some(StockSource::FromPrevious)).then_some(name)
 }

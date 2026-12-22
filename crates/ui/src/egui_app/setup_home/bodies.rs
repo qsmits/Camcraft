@@ -57,6 +57,10 @@ pub(super) fn machine_more(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if let Some(name) = ctx.filter(|n| setup_stock::previous(&state.world, n).is_some()) {
         setup_stock_pick::picker(ui, state, name);
+        // The carried stock that the simulation view cannot draw, said once.
+        if let Some(words) = crate::stock_as_left::carried_note(state, Some(name)) {
+            layout::note(ui, &words);
+        }
     }
     stock_page::stock_body(ui, state);
     // Owner test 10: the part's turn, before any vise.

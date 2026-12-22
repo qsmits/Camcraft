@@ -160,7 +160,7 @@ pub(crate) fn ensure_field_view(state: &mut State) {
         return;
     }
     if let Err(err) = follow_playhead(state, judged) {
-        state.say_once(&format!("simulation shows the uncut stock: {err}"));
+        state.say_once(&crate::stock_as_left::sim_words(state, &err));
         state.field_play = None;
         state.field_view = Some(Err(err));
     }
@@ -178,7 +178,7 @@ fn walk_whole_program(state: &mut State) {
             crate::machined::prime(state);
         }
         Err(err) => {
-            state.say_once(&format!("simulation shows the uncut stock: {err}"));
+            state.say_once(&crate::stock_as_left::sim_words(state, &err));
             state.field_view = Some(Err(err));
         }
     }

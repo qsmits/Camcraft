@@ -165,6 +165,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let fixture = if sc.is_empty() { None } else { state.fixture_read() };
     let covered = state.checks_cache.cover.clone();
     let op_tools = state.sim_readout_cache.tools.of(&state.world, sc, &starts);
+    // The carried stock that the simulation view cannot draw (several setups).
+    let carried = crate::stock_as_left::carried_note(state, camcraft_app::setup::active(&state.world).as_deref());
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -233,6 +235,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     } else {
         "nothing to run".to_owned()
     };
+    if let Some(c) = carried {
+        readout = if readout.is_empty() { c } else { format!("{c} \u{b7} {readout}") };
+    }
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
         ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
         if !readout.is_empty() {
