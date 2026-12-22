@@ -115,6 +115,13 @@ fn save(state: &mut State) {
     match done {
         Ok(()) => {
             state.workholding.editor = None;
+            // Slice 42c: a renamed item keeps its star.
+            let (was, now) = (format!("mine:{}", d.was), format!("mine:{name}"));
+            if was != now && state.session_prefs.library.fixture_is_favorite(&was) {
+                state.session_prefs.library.toggle_fixture(&was);
+                state.session_prefs.library.star_fixture(&now);
+                state.persist_prefs();
+            }
             super::actions::finish(state, Ok(format!("Saved {name}")), Some(&name));
         }
         Err(why) => {

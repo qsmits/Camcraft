@@ -114,6 +114,9 @@ fn duplicate(state: &mut State, e: &Entry) {
         };
         r.map_err(|err| err.to_string())
     });
+    if done.is_ok() {
+        super::star_added(state, std::slice::from_ref(&name));
+    }
     finish(state, done.map(|()| format!("Duplicated as {name}")), Some(&name));
 }
 
@@ -124,16 +127,20 @@ fn import_file(state: &mut State) {
     let done = state.fixture_library_path().and_then(|path| {
         let other = fixture_library::load_library(&file).map_err(|e| e.to_string())?;
         let mine = fixture_library::load_library(&path).map_err(|e| e.to_string())?;
-        let (mut added, mut kept) = (0_usize, 0_usize);
+        let (mut added, mut kept) = (Vec::new(), 0_usize);
         let mut lib = mine;
         for f in other.fixtures {
-            if lib.has(&f.name) { kept += 1 } else { lib.fixtures.push(f); added += 1 }
+            if lib.has(&f.name) { kept += 1 } else { added.push(f.name.clone()); lib.fixtures.push(f) }
         }
         for i in other.items {
-            if lib.has(&i.name) { kept += 1 } else { lib.items.push(i); added += 1 }
+            if lib.has(&i.name) { kept += 1 } else { added.push(i.name.clone()); lib.items.push(i) }
         }
         fixture_library::save_library(&path, &lib).map_err(|e| e.to_string())?;
-        Ok(format!("Imported {added} items; {kept} kept their name in the library already"))
+        Ok((added, kept))
+    });
+    let done = done.map(|(added, kept)| {
+        super::star_added(state, &added);
+        format!("Imported {} items; {kept} kept their name in the library already", added.len())
     });
     finish(state, done, None);
 }
@@ -162,6 +169,9 @@ pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
         Some(Action::Ok) => {
             state.workholding.remove = None;
             let done = state.fixture_library_path().and_then(|p| fixture_library::delete_entry(&p, &name).map_err(|e| e.to_string()));
+            if done.is_ok() && state.session_prefs.library.fixture_is_favorite(&format!("mine:{name}")) {
+                super::library::toggle(state, &format!("mine:{name}"));
+            }
             finish(state, done.map(|()| format!("Removed {name}")), None);
         }
         Some(_) => state.workholding.remove = None,
