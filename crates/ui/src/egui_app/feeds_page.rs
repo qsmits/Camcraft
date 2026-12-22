@@ -1,7 +1,7 @@
 //! The operation page's "Cutting data" group on the Feeds tab (M13.2):
 //! the document's workpiece material, the op tool's edge material and
 //! flute count, and the "Suggest feeds & speeds" readout with its one
-//! explicit Apply. Every write is a command - `SetWorkMaterial`,
+//! explicit Apply. Every write is a command - (the material is read-only here, owner test 22 Dec),
 //! `ChangeTool`, `ApplyCuttingData` - so undo puts each back; nothing
 //! here overwrites a number on its own, and the Apply waits until the
 //! page's own draft is applied (a suggestion never clobbers typing).
@@ -14,7 +14,7 @@ use egui::Ui;
 
 use camcraft_app::cutting;
 use camcraft_app::model;
-use camcraft_app::tools::{ToolMaterial, WorkMaterial};
+use camcraft_app::tools::ToolMaterial;
 use camcraft_app::units;
 
 use super::fields::combo;
@@ -42,17 +42,21 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     let shown = state.drafted_operation(name, op.clone());
     let op = &shown;
     let u = state.units();
-    // The document's material: index 0 is "not stated".
-    let mut names: Vec<&str> = vec!["Not stated"];
-    names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let now = cutting::material_of(&state.world);
-    let mut idx = now.map_or(0, |m| m as usize + 1);
-    prop_row_hint(ui, "Workpiece material", "the document's material - every operation reads it", |ui| {
-        combo(ui, "cut.material", &mut idx, &names)
+    // Owner test 22 Dec (5): the material is the stock's (else the
+    // document's), never an operation's own: read-only here, with the way
+    // to the Stock page where it is set.
+    let setup = model::find_by_name(&state.world, name).and_then(|e| camcraft_app::program_entry::effective_setup(&state.world, &e));
+    let in_force = camcraft_app::stock_material::in_force(&state.world, setup.as_deref());
+    let words = in_force.map_or("Not stated", |m| m.label());
+    prop_row_hint(ui, "Material", "the stock's material, else the document's: set it on the Stock page", |ui| {
+        super::layout::readout(ui, words);
     });
-    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
-    if picked != now {
-        state.pending.push_back(CommandKind::SetWorkMaterial(picked));
+    let open_stock = super::layout::small_button(ui, "Open the Stock page").on_hover_text("Open the Stock page of this setup").clicked();
+    if open_stock {
+        if let Some(s) = setup.filter(|s| !s.is_empty()) {
+            state.pending.push_back(CommandKind::ActivateSetup(Some(s)));
+        }
+        crate::actions::target(state, crate::state::UiTarget::Stock);
     }
 
     // The op's tool: edge material and flutes, edited through ChangeTool
@@ -104,6 +108,14 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     // The suggestion readout, then the one explicit Apply.
     match cutting::suggest(&state.world, name) {
         Err(why) => {
+            // Walk 4: until the suggestion reads the stock's material
+            // (#8143), "pick one first" under a stated stock material points
+            // at a choice this page no longer has: say what is true.
+            let why = if in_force.is_some() && why.starts_with("no workpiece material is stated") {
+                "the suggestion still reads the document's material, not the stock's (a fix is on its way)".to_owned()
+            } else {
+                why.to_string()
+            };
             list_row(ui, egui::RichText::new(format!("No suggestion: {why}")).weak());
         }
         Ok(s) => {
