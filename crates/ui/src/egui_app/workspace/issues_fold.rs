@@ -105,6 +105,18 @@ fn paint_stop(ctx: &egui::Context) {
     }
 }
 
+/// The walk of 22 Dec: the kit's status row writes its setting in the mono
+/// face on a ghost button, so the counts read like a text field. They are
+/// painted over in the pill's own face and fill (a kit gap, as `paint_stop`);
+/// the button stays under them for the click, the focus and its name.
+fn paint_plain(ctx: &egui::Context, text: &str) {
+    let Some(slot) = solidcraft_ui_registry::rect_of("viewport_status:issues:setting") else { return };
+    let t = solidcraft_theme::Tokens::get();
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("viewport_status_row")));
+    painter.rect_filled(slot.expand(1.0), 0.0, t.overlay.to_opaque());
+    painter.text(egui::pos2(slot.left(), slot.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(t.font_label), t.text);
+}
+
 /// Draw the Issues pill at the lower left of the view body while the card
 /// is folded, and unfold the card on a click. Returns whether a pill was
 /// drawn (false when the card is open or the view has no room).
@@ -163,6 +175,7 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
     if counts.stops > 0 {
         paint_stop(&ctx);
     }
+    paint_plain(&ctx, &item.setting);
     if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
         issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
     }
