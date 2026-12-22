@@ -184,3 +184,24 @@ fn the_pill_is_red_while_a_row_stops_the_post() {
     assert_eq!(crate::egui_app::issues_card::rows::Counts::of(&h.state().state).stops, 0);
     assert!(!is_red(&h), "nothing stops it now");
 }
+
+/// The walk of 22 Dec: a long cause wraps whole inside its row (it is not
+/// cut), the fix button comes first and Report after it, both inside the
+/// row's box, and the row has no delete button with no words.
+#[test]
+fn a_long_cause_wraps_whole_and_the_fix_comes_first_inside_the_row() {
+    let mut h = seeded();
+    let long = "the stock band around the part is narrower than the tool, so no cutter position fits; use a smaller tool or a wider stock, then generate again";
+    refuse(&mut h, long);
+    open_card(&mut h);
+    let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("row");
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t == row.title()), "the whole cause is painted, wrapped, not cut: {texts:?}");
+    let summary = h.get_by_role_and_label(Role::DisclosureTriangle, row.title()).rect();
+    let fix = h.get_by_label("Show refusal").rect();
+    let reports: Vec<egui::Rect> = h.query_all_by_label("Report").map(|n| n.rect()).collect();
+    let report = reports.iter().find(|r| r.center().y >= summary.top() && r.center().y <= summary.bottom()).expect("the row's Report");
+    assert!(summary.right() <= fix.left() + 1.0 && fix.right() <= report.left() + 1.0, "cause, fix, then Report: {summary:?} {fix:?} {report:?}");
+    assert!(fix.center().y >= summary.top() && fix.center().y <= summary.bottom(), "the fix sits in the row: {fix:?} {summary:?}");
+    assert!(h.query_by_label("Delete - not available for issues").is_none(), "no word-less delete in an Issues row");
+}

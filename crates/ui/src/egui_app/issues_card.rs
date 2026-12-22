@@ -29,6 +29,7 @@ pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
 pub(crate) mod rows;
+mod row_card;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
@@ -147,13 +148,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     }
 }
 
-/// One row, drawn by the kit's report card (#5953): the level and the
-/// cause as its summary, the fix button at its right. The card's own
-/// Report button opens the Report door; its Delete button cannot delete a
-/// derived issue, so it says how the issue goes (a deviation, see
-/// `docs/decisions/5953-kit-issues-card.md`).
-/// A row that asks a question has its second answer beside the fix; it goes to
-/// `show`, as the opened row's buttons do.
+/// One row (`row_card`, the walk of 22 Dec): the level and the cause, wrapped,
+/// then the fix button first and Report, all inside the row's box. A
+/// derived issue cannot be deleted, so the row has no delete. A row that
+/// asks a question has its second answer beside the fix; it goes to `show`,
+/// as the opened row's buttons do.
 /// The opened row lists the findings of the operation, one line for each
 /// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
@@ -171,45 +170,23 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let was_open = expanded;
     let subject = row.subject().unwrap_or_default().to_owned();
     let subtitle = row.subtitle();
-    let word = row.say.state.map_or(row.level.word(), crate::operation_state::Word::text);
     let icon = if row.say.stops || row.level == Level::Failed { "error" } else { "warning" };
-    let fields = [("level", "State", word), ("subject", "Operation", subject.as_str())];
-    let mut asked = None;
+    let summary = row_card::Summary { title: row.title(), subtitle: &subtitle, icon, ink, cause: &row.cause };
+    let name = (!subject.is_empty()).then_some("Copy the operation name");
     let mut clicked = false;
-    let mut card = egui::Rect::NOTHING;
-    // The fix button first at the right, so a long cause never pushes it
-    // out of the card; the kit's card takes the room that is left.
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // The tooltip is built only while hovered: no text on a still frame.
-            let button = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
-                ui.label(hover(&row.fix));
-            });
-            clicked = button.clicked();
-            if let Some(other) = row.fix.or_else()
-                && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
-                    ui.label(hover(&other));
-                }).clicked()
-            {
-                *show = Some(other);
-            }
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                card = solidcraft_ui_kit::report_card(
-                    ui,
-                    &key,
-                    solidcraft_ui_kit::ReportCardSummary { title: row.title(), subtitle: &subtitle, icon, ink },
-                    solidcraft_ui_kit::ReportCardDetails { fields: &fields, code: &row.cause },
-                    &mut expanded,
-                    "Copy the operation name",
-                    |action, response| {
-                        if response.clicked() {
-                            asked = Some(action);
-                        }
-                    },
-                )
-                .rect;
-            });
-        });
+    let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
+        // Right to left: the second answer, then the fix, so the fix reads first.
+        if let Some(other) = row.fix.or_else()
+            && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
+                ui.label(hover(&other));
+            }).clicked()
+        {
+            *show = Some(other);
+        }
+        // The tooltip is built only while hovered: no text on a still frame.
+        clicked = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
+            ui.label(hover(&row.fix));
+        }).clicked();
     });
     ui.data_mut(|d| d.insert_temp(open_id, expanded));
     if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
@@ -231,13 +208,11 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
             ui.scroll_to_rect(egui::Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())), None);
         }
     }
-    match asked {
-        Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
-        Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
-        Some(solidcraft_ui_kit::ReportCardAction::Delete) => {
-            *state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
-        }
-        None => {}
+    if asked.report {
+        state.report_open = true;
+    }
+    if asked.copy_name {
+        ui.ctx().copy_text(subject);
     }
     (clicked, card)
 }
