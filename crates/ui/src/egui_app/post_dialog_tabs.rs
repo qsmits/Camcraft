@@ -168,7 +168,9 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
 
         labeled_check(ui, "Skip pauses and homes", &mut dlg.options.skip_stops);
         labeled_check(ui, "Smoothing", &mut dlg.options.smoothing);
-        labeled_check(ui, "Explain G-code", &mut dlg.options.explain);
+        if dlg.options.explain || !super::post_options::cannot_explain(&dlg.post) {
+            labeled_check(ui, "Explain the program", &mut dlg.options.explain);
+        }
     });
 }
 

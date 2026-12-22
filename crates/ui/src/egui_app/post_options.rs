@@ -26,15 +26,28 @@ const COMBO_W: f32 = 140.0;
 /// post-options routing; unsupported posts retain the engine's refusal.
 pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
+    // The walk of 22 Dec: a post that writes no explanation comments is not
+    // offered the switch (one that is on still shows, so it can go off).
+    if !now.explain && cannot_explain(&posting::post_of(&state.world)) {
+        super::layout::note(ui, "This post writes no explanation comments.");
+        return;
+    }
     let mut want = now.explain;
-    let label = "Explain G-code (add a comment to each block)";
+    let label = "Explain the program (a comment on each line)";
     let response = super::layout::check_row(ui, label, &mut want);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
-    super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
+    super::layout::hint(ui, "Explain the program adds a comment to each line, in the post's own comment form. The program gets longer.");
     super::layout::consequence(ui, "The program gets longer.");
     if want != now.explain {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { explain: want, ..now }));
     }
+}
+
+/// A built-in post whose script declares no `explains` comment form: the
+/// engine refuses Explain on it. A post file of the user's own is read only
+/// when it posts, so it is offered the switch.
+pub(super) fn cannot_explain(post: &PostRef) -> bool {
+    posting::post_name(post).and_then(|n| posting::builtin_post_text(n).ok()).is_some_and(|text| !text.contains("explains ="))
 }
 
 /// The pass word a lathe post writes when it does not write the cycle:
