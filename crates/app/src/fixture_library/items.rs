@@ -24,6 +24,8 @@ pub const MESH: &str = "mesh";
 pub const VISE: &str = "vise";
 pub const PLATE: &str = "plate";
 pub const ACCESSORY: &str = "accessory";
+/// Slice 42e: a saved set-up (a stack).
+pub const SETUP: &str = "setup";
 
 /// What a parameter entry builds.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +36,8 @@ pub enum ItemKind {
     Plate(PlateParams),
     /// An accessory (parallels, a block, a chuck...) with these figures.
     Accessory(Accessory),
+    /// Slice 42e: a saved set-up: a vise, parallels in it, the stock seat.
+    Setup(Box<super::SetupStack>),
 }
 
 impl ItemKind {
@@ -44,6 +48,7 @@ impl ItemKind {
             ItemKind::Vise(_) => VISE,
             ItemKind::Plate(_) => PLATE,
             ItemKind::Accessory(_) => ACCESSORY,
+            ItemKind::Setup(_) => SETUP,
         }
     }
 
@@ -53,6 +58,7 @@ impl ItemKind {
             ItemKind::Vise(p) => p.check(),
             ItemKind::Plate(p) => p.check(),
             ItemKind::Accessory(a) => a.check(),
+            ItemKind::Setup(st) => st.check(),
         }
     }
 }
@@ -104,6 +110,7 @@ pub(super) fn item_text(e: &LibraryItem) -> Result<String, String> {
         ItemKind::Vise(p) => serde_json::to_value(ViseDto::from_params(p)),
         ItemKind::Plate(p) => serde_json::to_value(p),
         ItemKind::Accessory(a) => serde_json::to_value(a),
+        ItemKind::Setup(st) => serde_json::to_value(st.to_disk()),
     }
     .map_err(|err| format!("fixture library not written: {err}"))?;
     let mut v = json!({ "name": e.name, "kind": e.kind.key() });
@@ -122,7 +129,7 @@ pub(super) fn read_item(row: &Value, name: String, kind: &str) -> Result<Library
         None | Some(Value::Null) => None,
         Some(v) => Some(v.as_str().ok_or_else(|| format!("fixture '{name}': the note is not text"))?.to_owned()),
     };
-    if ![VISE, PLATE, ACCESSORY].contains(&kind) {
+    if ![VISE, PLATE, ACCESSORY, SETUP].contains(&kind) {
         return Err(format!("fixture '{name}': the kind '{kind}' is not known"));
     }
     let params = row.get(kind).ok_or_else(|| format!("fixture '{name}': a {kind} entry has no \"{kind}\" key"))?;
@@ -131,6 +138,7 @@ pub(super) fn read_item(row: &Value, name: String, kind: &str) -> Result<Library
         VISE => ItemKind::Vise(serde_json::from_value::<ViseDto>(params.clone()).map_err(bad)?.to_params()),
         PLATE => ItemKind::Plate(serde_json::from_value(params.clone()).map_err(bad)?),
         ACCESSORY => ItemKind::Accessory(serde_json::from_value(params.clone()).map_err(bad)?),
+        SETUP => ItemKind::Setup(Box::new(super::SetupStack::from_disk(serde_json::from_value(params.clone()).map_err(bad)?))),
         other => return Err(format!("fixture '{name}': the kind '{other}' is not known")),
     };
     let item = LibraryItem { name, note, kind };
