@@ -167,6 +167,7 @@ mod tests {
             blocks: Vec::new(),
             trace: false,
             not_judged: None,
+            record: None,
         });
         assert_eq!(
             for_document(&state),

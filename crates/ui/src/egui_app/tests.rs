@@ -133,7 +133,7 @@ mod post_refusal;
 #[cfg(not(target_arch = "wasm32"))]
 mod agie_post;
 mod program_units;
-mod gcode_viewer;
+mod gcode_viewer; mod program_page;
 mod first_setup; mod setup_checklist;
 mod guided_setup;
 mod guided_setup_layout;
@@ -4714,7 +4714,7 @@ fn gcode_segment_highlights_the_move_the_scroll_line_posts() {
             line,
             blocks: Vec::new(),
             trace: false,
-            not_judged: None,
+            not_judged: None, record: None,
         });
         super::shell::gcode_segment(&st)
     };
@@ -4832,7 +4832,7 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
         line: 0,
         blocks: Vec::new(),
         trace: false,
-        not_judged: None,
+        not_judged: None, record: None,
     });
     harness.run();
     {

@@ -89,7 +89,10 @@ impl State {
                     blocks: posted.blocks,
                     trace: false,
                     not_judged: posted.not_judged,
+                    record: Some(crate::state::PostRecord::now(self)),
                 });
+                // Flow slice 28 (flow v1 2.8): the post selects the program row.
+                self.ui_target = crate::state::UiTarget::Program;
             }
             // A refused post leaves any previous program (file and viewer)
             // exactly as it was - the gate writes nothing on refusal. The

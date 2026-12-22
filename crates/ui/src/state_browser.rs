@@ -121,6 +121,7 @@ impl State {
                     blocks: posted.blocks,
                     trace: false,
                     not_judged: posted.not_judged,
+                    record: Some(crate::state::PostRecord::now(self)),
                 });
             }
             Err(reason) => {

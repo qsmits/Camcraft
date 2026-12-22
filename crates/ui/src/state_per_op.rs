@@ -133,6 +133,7 @@ impl State {
                         blocks: p.blocks,
                         trace: false,
                         not_judged: p.not_judged,
+                        record: Some(crate::state::PostRecord::now(self)),
                     });
                 }
             }
@@ -168,6 +169,7 @@ impl State {
                 blocks: p.blocks,
                 trace: false,
                 not_judged: p.not_judged,
+                record: Some(crate::state::PostRecord::now(self)),
             });
         }
     }
