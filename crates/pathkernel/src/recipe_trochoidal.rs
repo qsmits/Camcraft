@@ -12,7 +12,7 @@
 //! is the default, and no caller outside the kernel laws runs it.
 
 use crate::boundary::{BoundaryField, FieldInput, boundary_field};
-use crate::distance::{DistInput, DistanceField, distance_field};
+use crate::distance::{DistInput, DistanceField, MAX_DIST_COORD, distance_field};
 use crate::entry::{Entry, EntryChoice, EntryPlanner, EntryStage, Seed, seed};
 use crate::guide::STEP_ABOVE_DIAMETER;
 use crate::guide::spiral::{MorphSpiral, SpiralInput, spiral_guide};
@@ -27,8 +27,8 @@ pub use crate::recipe_spiral::RecipeRefusal;
 
 /// Refusal reason: the recipe was asked on the old planner.
 pub const RECIPE_PLANNER_OLD: &str = "the kernel recipe of 2D Adaptive (Trochoidal) runs only on the new planner; the old planner is the default";
-/// Refusal reason: the cap of the opening spiral is not a positive finite number.
-pub const RECIPE_BAD_CAP: &str = "the cap of the opening spiral must be a positive finite number";
+/// Refusal reason: the cap of the opening spiral is not a finite number above the helix radius, or the first front (the cap plus the step) is out of the coordinate range ([`MAX_DIST_COORD`]).
+pub const RECIPE_BAD_CAP: &str = "the cap of the opening spiral must be a finite number larger than the helix radius, and the cap plus one step must be below 1e12 mm";
 
 /// The rays of the boundary field of the opening spiral (design 4.1: the count of the "Pass criteria").
 pub const OPENING_RAYS: usize = 3600;
@@ -75,10 +75,18 @@ pub struct TrochoidalPlan {
     pub strokes: HairpinPlan,
 }
 
-/// The cap in use: the input, or 2.5 x the tool diameter.
+/// The cap in use: the input, or 2.5 x the tool diameter. Refused
+/// ([`RECIPE_BAD_CAP`]) at or below the helix radius of the entry (none
+/// typed is half the tool radius, as in the seed stage), and where the first
+/// front is out of range. A step that is not a number is refused by the
+/// spiral, not here.
 fn cap_of(rc: &TrochoidalRecipe<'_>) -> Result<f64, Refusal> {
     let cap = rc.cap.unwrap_or(CAP_DIAMETERS * 2.0 * rc.tool.radius());
-    if cap.is_finite() && cap > 0.0 { Ok(cap) } else { Err(Refusal::new(Stage::Recipe, RECIPE_BAD_CAP)) }
+    let helix = rc.entry.material().helix_radius().unwrap_or(0.5 * rc.tool.radius());
+    if !cap.is_finite() || cap <= helix || cap + rc.step >= MAX_DIST_COORD {
+        return Err(Refusal::new(Stage::Recipe, RECIPE_BAD_CAP).fix("use a cap larger than the helix radius (2.5 x the tool diameter is the default), or type a smaller helix diameter"));
+    }
+    Ok(cap)
 }
 
 /// The recipe of 2D Adaptive (Trochoidal): pure in its inputs. Each input

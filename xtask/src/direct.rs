@@ -90,6 +90,7 @@ pub fn of(s: &Step, args: &[String], built: &Built, cargo: &str) -> Option<Direc
     }
     let mut env: Vec<(String, OsString)> = vec![("CARGO".into(), cargo.into())];
     env.extend(p.env.iter().map(|(k, v)| (k.clone(), OsString::from(v))));
+    env.extend(s.env.iter().map(|(k, v)| ((*k).to_string(), OsString::from(v))));
     if let Some(v) = lib_path(&p.lib_paths, std::env::var_os(LIB_PATH_VAR), std::env::var_os("HOME")) {
         env.push((LIB_PATH_VAR.into(), v));
     }

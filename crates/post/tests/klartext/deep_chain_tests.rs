@@ -34,7 +34,11 @@ fn a_marked_section_still_refuses_an_upward_feed_and_a_lateral_one() {
     let up = "Plunge X 105000 Y 30000 Z 5000 F 100000\nFeed X 105000 Y 30000 Z 9000 F 100000\n";
     let why = post(MCH, &stream(true, up), &Value::Null).expect_err("upward feed");
     assert!(why.contains("a drill tool cuts only inside its drilling cycle (feed)"), "{why}");
-    let side = "Feed X 106000 Y 30000 Z 9000 F 100000\n";
-    let why = post(MCH, &stream(true, side), &Value::Null).expect_err("lateral feed");
-    assert!(why.contains("a drill tool cuts only inside its drilling cycle (feed)"), "{why}");
+    // A lateral feed is refused whether it goes down, stays level or goes up, in X and in Y (one
+    // axis check alone must not carry the refusal).
+    for (x, y, z) in [(106000, 30000, 9000), (105000, 31000, 9000), (106000, 30000, 11000), (105000, 31000, 11000), (106000, 31000, 9000)] {
+        let side = format!("Feed X {x} Y {y} Z {z} F 100000\n");
+        let why = post(MCH, &stream(true, &side), &Value::Null).expect_err("lateral feed");
+        assert!(why.contains("a drill tool cuts only inside its drilling cycle (feed)"), "X{x} Y{y} Z{z}: {why}");
+    }
 }

@@ -1,7 +1,7 @@
 //! Tests of #7417: a set of NC files in which two names reach one file
 //! is refused by name before any file is written, and the old files stay.
 
-use super::{write_all, write_all_with};
+use super::write_all;
 use std::path::Path;
 
 fn read(path: &Path) -> String {
@@ -46,7 +46,8 @@ fn one_old_file_given_twice_keeps_its_text() {
 
 #[cfg(unix)]
 mod unix {
-    use super::{listing, read, write_all, write_all_with};
+    use super::super::write_all_with;
+    use super::{listing, read, write_all};
     use std::os::unix::fs::symlink;
     use std::path::Path;
 

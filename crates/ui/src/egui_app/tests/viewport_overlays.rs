@@ -131,3 +131,44 @@ fn the_move_key_draws_in_the_shell_when_paths_show_and_no_operation_is_open() {
         "the card paints its capital title"
     );
 }
+
+/// #6367: the open Face over a picked top face, in the live shell.
+fn picked_face_shell(theme: &str) -> Harness<'static, ShellUi> {
+    use crate::egui_app::heights_key::heights_key_pick::tests::{face_of, shown};
+    let mut sh = ShellUi::blank();
+    sh.state = shown(|s| Some(face_of(s, 2)));
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("F1".into()));
+    h.run_steps(6);
+    h
+}
+
+/// #6367: the key card of a Face over a picked face paints the picked face
+/// beside the Cut row, with the stock over it.
+#[test]
+fn the_key_card_paints_the_picked_face_beside_the_cut() {
+    use crate::egui_app::heights_key::heights_key_pick::PICKED_FACE;
+    let h = picked_face_shell("dark");
+    let texts = painted(&h);
+    assert!(texts.iter().any(|(t, _)| t == PICKED_FACE), "the key paints {PICKED_FACE:?}");
+    assert!(texts.iter().any(|(t, _)| t.ends_with("(2.00 mm under the stock top)")), "the key paints the removal");
+    assert_overlay_layout(&h);
+}
+
+/// #6367 evidence for the PR body: the shell with the Face over a picked
+/// face, dark and light, as `<tag>_<theme>_key.png`. Run with the row's
+/// insertion removed for "before". Opt-in: writes PNGs only when
+/// `CAMCRAFT_6367_SHOTS_OUT` names a folder.
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_6367_SHOTS_OUT"]
+fn render_picked_face_key_evidence_6367() {
+    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
+    let Some(out) = std::env::var_os("CAMCRAFT_6367_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let tag = std::env::var("CAMCRAFT_6367_SHOTS_TAG").unwrap_or_else(|_| "after".into());
+    let _ = std::fs::create_dir_all(&out);
+    for theme in ["dark", "light"] {
+        let mut h = picked_face_shell(theme);
+        h.render().expect("render").save(out.join(format!("{tag}_{theme}_key.png"))).expect("save image");
+    }
+}

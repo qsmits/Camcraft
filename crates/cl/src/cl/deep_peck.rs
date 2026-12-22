@@ -33,6 +33,11 @@ pub struct DeepPeck {
     pub preposition_feed: Option<f64>,
 }
 
+/// The smallest length the group may state (mm): the resolution of the CL
+/// text and of the posted coordinates. A smaller length is written as zero,
+/// so the move it makes lands on the cut face (an advance stop) or is lost.
+pub const MIN_LENGTH: f64 = super::text::TEXT_SCALE;
+
 impl DeepPeck {
     /// Every number is finite (a cached or typed value that is not is not used).
     #[must_use]
@@ -82,6 +87,14 @@ impl DeepPeck {
         ];
         if let Some((name, v)) = lengths.iter().find(|(_, v)| *v < 0.0) {
             return Some(format!("deep-hole pecking: the {name} {} must be zero or more", l(*v)));
+        }
+        // The posted resolution: a length above zero and under it is refused (zero = off).
+        let all = [("peck depth", peck), ("advance stop", self.advance_stop)];
+        if let Some((name, v)) = lengths.iter().chain(all.iter()).find(|(_, v)| *v > 0.0 && *v < MIN_LENGTH) {
+            let (shown, floor) = (format!("{} {}", units::len(*v, unit, 6), unit.suffix()), l(MIN_LENGTH));
+            return Some(format!(
+                "deep-hole pecking: the {name} {shown} is under the posted resolution {floor}: state zero (off) or at least {floor}"
+            ));
         }
         if self.preposition_feed.is_some_and(|f| f <= 0.0) {
             return Some("deep-hole pecking: the pre-positioning feed must be above zero (leave it empty for the plunge feed)".into());

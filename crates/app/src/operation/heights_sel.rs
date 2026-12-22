@@ -74,6 +74,10 @@ pub fn selection_z_range(
     }
 }
 
+// #6367: a picked planar face as the Face finish plane (data only).
+#[path = "face_plane.rs"]
+pub mod face_plane;
+
 #[path = "heights_sel_memo.rs"]
 mod memo;
 pub(crate) use memo::{holds as picks_z_memo_holds, prune as prune_picks_z_memo};

@@ -61,13 +61,13 @@
 | `helix_radius` | irrelevant with a plunge |
 | `blend_turns` | false only; else refused |
 | `blend_radius` | irrelevant without blends |
-| `tilt`, rotated WCS | refused |
+| `tilt`, rotated WCS | a rotated WCS planned; a tilt refused (#7781, `7781-v2-contour-links.md`) |
 | `chain_overrides` | refused when not empty |
 | `finish`, `finish_feed` | refused when set |
 | `picks` | refused when not empty |
-| `links.level` | Clearance, Auto; else refused |
-| `links.pass` | Clearance, Retract; else refused |
-| `links.transition` | none only; else refused |
+| `links.level` | Clearance, Auto, Retract, Keep down, each link proved (#7781) |
+| `links.pass` | Clearance, Retract, Keep down, each link proved (#7781) |
+| `links.transition` | none or Plunge; Ramp, Helix, Arc refused (#7781) |
 | `links.ramp_angle`, `helix_pitch`, `max_stay_down` | irrelevant with the above |
 | `links.approach.compensation` | In computer; In control and Wear with the Perpendicular lead (#7779, `7779-v2-contour-comp.md`) |
 | `links.approach.equal_steps` | supported (the level ladder) |

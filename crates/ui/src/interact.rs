@@ -99,8 +99,8 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// tab shows (`op_tab == 0`) or a pick collector collects (a boundary
 /// entry, a Start/Exit pick, the setup-page drafts: each is its own mode
 /// and owns the click, `pick_collectors`, #5866). On any other tab the
-/// click does nothing: the picked geometry stays and the dialog says
-/// "Picking off". Ephemeral view state derived each time from the tab and
+/// click does nothing: the picked geometry stays, and that tab draws no
+/// picking line (#7628). Ephemeral view state derived each time from the tab and
 /// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};

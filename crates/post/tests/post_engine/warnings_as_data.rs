@@ -124,3 +124,34 @@ fn the_data_reads_as_the_verify_tool_finding() {
     assert_eq!(rows[3]["move"], Value::Null, "a finding with no move: {}", rows[3]);
     assert_eq!(rows[5], json!({ "op": null, "move": null, "kind": null, "message": SCRIPT, "blocks_post": true }));
 }
+
+/// #7927: a `WARN` text with a line break and `WARN` reads back as two
+/// warnings. The counts differ, so no warning gets data.
+#[test]
+fn a_warn_text_with_a_line_break_gives_no_warning_data() {
+    let records = vec![
+        found("A", "first\nWARN second", "gouge", Some(1)),
+        found("B", "third", "crossing", Some(2)),
+        Record::Section { begin: true },
+        linear(1.0),
+        Record::Section { begin: false },
+    ];
+    let out = engine::run_program_with(CPS, &Value::Null, &records, &Value::Null, &Default::default()).expect("the post runs");
+    let warnings: Vec<&str> = out.warnings.iter().map(String::as_str).collect();
+    assert_eq!(
+        warnings,
+        vec!["A: first", "second", "B: third", SCRIPT],
+        "the line break splits the first record into two warnings"
+    );
+    let texts: Vec<&str> = out.findings.iter().map(|f| f.text.as_str()).collect();
+    assert_eq!(texts, warnings, "one finding text for each warning, in order");
+    assert!(
+        out.findings.iter().all(|f| f.info.is_none()),
+        "the counts differ, so no warning gets data: {:#?}",
+        out.findings
+    );
+
+    let text = cnc::serialize(&records);
+    let by_text = engine::run_program_with(CPS, &Value::Null, text.as_str(), &Value::Null, &Default::default()).expect("text posts");
+    assert_eq!(out.warnings, by_text.warnings, "the same counted warnings");
+}

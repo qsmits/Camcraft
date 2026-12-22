@@ -126,7 +126,7 @@ pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
 pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
-// #4095: the deep-hole pecking group and its step (v105).
+// #4095: the deep-hole pecking group and its step (v108).
 mod deep_peck_dto;
 pub use deep_peck_dto::DeepPeckDto;
 mod deep_peck_version;

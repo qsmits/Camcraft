@@ -17,6 +17,7 @@
 
 pub(crate) mod glyphs;
 pub(crate) mod timeline;
+pub(crate) mod tools;
 
 use egui::{Align, FontId, Layout, Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 
@@ -162,6 +163,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     // rest of the readout is cached in `sim_readout` (nothing is cloned).
     let fixture = if sc.is_empty() { None } else { state.fixture_read() };
     let covered = state.checks_cache.cover.clone();
+    let op_tools = state.sim_readout_cache.tools.of(&state.world, sc, &starts);
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -220,9 +222,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let text = if total > 0.0 && !parts.bar {
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
-        timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
+        timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
         readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
-        sim_place(sc, sim.t, unit)
+        tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools)
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
         // on its own line (`play_precalc::TRUNCATED_NOTE`).

@@ -559,7 +559,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             (region, path)
         }
         // #7774: 2D Contour on the V2 path planner (`v2::contour`); it joins the checks of the old arms after the match.
-        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yawed: was_yaw, sketch: sketch_contour.is_some(), boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()), avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, contour_sel.take(), &planner.wall_passes)?,
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: sketch_contour.is_some(), boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()), avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
             stock_to_leave,
             stepdown,
@@ -3877,7 +3877,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // #5180, #4990: a tap cuts only the thread form, a pilot nothing - each hole must be drilled ahead, or refused by name.
                     let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
                     super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial, &drills_ahead)?;
-                    if let Some(dp) = deep_peck { let n = super::deep_start_note::notes(&t, holes, dp, d, stock, &mut verify_prior, lathe_axial, &drills_ahead, unit); t.notes.extend(n); }
+                    if let Some(dp) = deep_peck { let n = super::deep_start_note::notes(&t, holes, dp, d, stock, &mut verify_prior, lathe_axial, &drills_ahead, unit, *plunge_feed)?; t.notes.extend(n); }
                     Ok(t)
                 })?
             };

@@ -186,7 +186,7 @@ pub struct CycleDto {
     pub peck: f64,
     pub dwell: f64,
     pub first_move: u64,
-    /// #4095 (v104): the deep-hole pecking numbers that made this chain; absent for every other cycle.
+    /// #4095 (v108): the deep-hole pecking numbers that made this chain; absent for every other cycle.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 

@@ -18,7 +18,8 @@ pub enum NcFindingKind {
     Fixture,
     /// A machine limit: travel, feed, spindle speed, tool size.
     Machine,
+    /// A feed, an arc or a cycle that cuts stock while the spindle is stopped (#7966).
+    SpindleStopped,
     /// Any other path law.
     Path,
 }
-

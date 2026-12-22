@@ -15,6 +15,10 @@ impl State {
         if self.refuse_read_only_save(&path) {
             return;
         }
+        if self.document_for_path(&path).is_some_and(|id| id != self.document_id()) {
+            self.fail("Save", "save refused", format!("{} is open in another document", path.display()));
+            return;
+        }
         // #3608: when the file on disk changed after the open or the last
         // save, the save waits for the Overwrite prompt; nothing is written.
         if !self.may_save_over(&path) {

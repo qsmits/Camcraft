@@ -5,7 +5,7 @@
 //! here on a roughed round pocket against its wall.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777, #7779): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -112,6 +112,9 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
         assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
     }
 }
+
+#[path = "planner_compare_frames.rs"]
+mod frames;
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 const POCKET_R: f64 = 15.0;

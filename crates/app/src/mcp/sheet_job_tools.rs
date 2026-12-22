@@ -73,7 +73,8 @@ fn set_sheet_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
             thickness: need(a, "thickness")?,
             z_zero,
             xy_zero,
-            allowance: need(a, "allowance")?,
+            // #6877: the shared app rule - the allowance is never assumed.
+            allowance: crate::sheet_job::stated_allowance(num(a, "allowance")?).map_err(|e| format!("\"allowance\": {e}"))?,
             clamp_clearance: num(a, "clamp_clearance")?.unwrap_or(0.0),
         };
         SetSheetJob::new(&env.world, job).map_err(cmd_err)?

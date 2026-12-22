@@ -229,6 +229,13 @@ pub fn run_cargo_with_retry(
     on_retry: impl FnOnce(&str),
 ) -> Result<CargoOutcome, String> {
     let create = |p: &Path| File::create(p).map_err(|e| format!("create {}: {e}", p.display()));
+    let mut retry_env: Vec<(&'static str, String)> = call
+        .env
+        .iter()
+        .filter(|(k, _)| !matches!(*k, "RUSTC_WRAPPER" | "SCCACHE_CACHE_SIZE"))
+        .cloned()
+        .collect();
+    retry_env.extend(off());
     let (code, json, stalled) = crate::direct::cargo(
         call.cargo_bin,
         call.env,
@@ -254,7 +261,7 @@ pub fn run_cargo_with_retry(
     );
     let (code, json, stalled) = crate::direct::cargo(
         call.cargo_bin,
-        off(),
+        retry_env,
         call.args,
         call.dir,
         retry_file,

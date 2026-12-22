@@ -322,7 +322,7 @@ impl Shell {
         // `state` (and its world) drops after all GPU objects.
         // #183: the MCP listener stops (and its thread is joined) first,
         // so no wake-up reaches a closing loop.
-        self.state.ai_chat.shutdown();
+        self.state.shutdown_documents();
         self.state.update_watcher.clear();
         self.state.ai_mcp_inbox = None;
         self.state.mcp = None;

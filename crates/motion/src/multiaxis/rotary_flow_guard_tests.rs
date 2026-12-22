@@ -13,7 +13,7 @@
 //! Provenance: our own hand-built facet (the sweep suite's overhang
 //! over the first flow station); nothing of vendor binaries.
 
-use super::rotary_flow_guard::prove_path;
+use super::rotary_flow_guard::{prove_path, prove_within};
 use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::{TOUCH, boxes_of};
 use crate::cl::{Move, MoveKind, Toolpath};
@@ -36,14 +36,14 @@ fn plunge(end: f64) -> Toolpath {
     }
 }
 
+/// The facet floating at radius 13.5 over the station at radius 11.
+fn overhang() -> Vec<Triangle> {
+    vec![Triangle::new(p3(13.5, -0.5, -0.5), p3(13.5, 0.5, -0.5), p3(13.5, 0.0, 0.5))]
+}
+
 #[test]
 fn a_radial_plunge_through_an_overhang_is_refused_as_a_plunge() {
-    // The facet floats at radius 13.5 over the station at radius 11.
-    let facets = vec![Triangle::new(
-        p3(13.5, -0.5, -0.5),
-        p3(13.5, 0.5, -0.5),
-        p3(13.5, 0.0, 0.5),
-    )];
+    let facets = overhang();
     let boxes = boxes_of(&facets);
     // Control: the same plunge stopped 1.5 mm short of the facet is
     // proved - the refusal below is the facet's, not the move's.
@@ -58,6 +58,20 @@ fn a_radial_plunge_through_an_overhang_is_refused_as_a_plunge() {
         at.x < 13.5 && at.y.abs() < 0.5 && at.z.abs() < 0.5,
         "the refusal stands at {at:?}, not under the overhang"
     );
+}
+
+/// #7472: `prove_within` lets a move come `slack` mm under the ball and
+/// no more (Rotary Parallel's ladder passes its tolerance). The plunge
+/// stops `depth` mm past touching the facet (centre at 14.5 - depth).
+#[test]
+fn the_guard_allows_its_slack_under_the_ball_and_no_more() {
+    let facets = overhang();
+    let boxes = boxes_of(&facets);
+    let at = |depth: f64, slack: f64| prove_within("Rotary Parallel", &plunge(14.5 - depth), &facets, &boxes, 1.0, 0.01, slack);
+    at(0.0499, 0.05).expect("a plunge 0.0499 mm under the ball is within a 0.05 mm slack");
+    let msg = at(0.0501, 0.05).expect_err("a plunge 0.0501 mm under the ball is past a 0.05 mm slack").to_string();
+    assert!(msg.contains("(a plunge)") && msg.contains("sweeps the ball"), "{msg}");
+    at(0.0499, 0.0).expect_err("with no slack the same plunge is refused");
 }
 
 /// A wall plane `y = -off`, wide enough to face every move below.

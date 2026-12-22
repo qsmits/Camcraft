@@ -417,7 +417,7 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let geometry = if shared > coarse { shared } else { coarse };
     super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    ))) // #4095: v105 last
+    ))) // #4095: v108 last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

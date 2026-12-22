@@ -186,3 +186,54 @@ fn a_deepened_start_below_one_holes_bottom_names_that_hole() {
     let e = refused(&params(&tool, &hs, 5.0, Some(DeepPeck { start_depth: 4.0, ..dp() })));
     assert!(e.contains("hole 2") && e.contains("deepened start"), "{e}");
 }
+
+#[test]
+fn every_length_of_the_group_has_a_floor_at_the_posted_resolution() {
+    let tool = drill_tool(6.0);
+    let hs = [hole(10.0, FLOOR)];
+    let bad = |d: DeepPeck, peck: f64| refused(&params(&tool, &hs, peck, Some(d)));
+    let tiny = 0.0005;
+    let cases = [
+        (DeepPeck { decrement: tiny, min_peck: 1.0, ..dp() }, 5.0, "decrement per peck"),
+        (DeepPeck { min_peck: tiny, ..dp() }, 5.0, "minimum peck"),
+        (DeepPeck { chip_break_depth: tiny, chip_break_retract: 0.0002, ..dp() }, 5.0, "chip-break depth"),
+        (DeepPeck { chip_break_depth: 2.0, chip_break_retract: 0.0002, ..dp() }, 5.0, "chip-break retract"),
+        (DeepPeck { advance_stop: tiny, ..dp() }, 5.0, "advance stop"),
+        (DeepPeck { start_depth: tiny, ..dp() }, 5.0, "deepened start"),
+        (dp(), tiny, "peck depth"),
+    ];
+    for (d, peck, name) in cases {
+        let e = bad(d, peck);
+        assert!(e.contains(name) && e.contains("posted resolution"), "{name}: {e}");
+    }
+    // At the floor the same values make a chain.
+    let t = chain(5.0, DeepPeck { advance_stop: 0.001, ..dp() }, FLOOR);
+    assert_eq!(plunges(&t).last(), Some(&FLOOR));
+}
+
+#[test]
+fn a_chain_of_millions_of_moves_from_tiny_values_is_refused_by_name_with_the_numbers() {
+    // Peck 0.05, chip-break depth 0.002, retract at the floor 0.001, hole 50 deep: about 100 000 moves for one hole.
+    let tool = drill_tool(6.0);
+    let hs = [hole(10.0, -50.0)];
+    let deep = DeepPeck { chip_break_depth: 0.002, chip_break_retract: 0.001, advance_stop: 0.01, ..dp() };
+    let e = refused(&params(&tool, &hs, 0.05, Some(deep)));
+    assert!(e.contains("more than 8192 moves") && e.contains("so far"), "{e}");
+    // A chain under the cap is kept: 20 mm in pecks of 1 with breaks of 0.1 is about 400 moves.
+    let t = chain(1.0, DeepPeck { chip_break_depth: 0.1, chip_break_retract: 0.05, advance_stop: 0.2, ..dp() }, FLOOR);
+    assert!(t.moves.len() > 300 && t.moves.len() < 8192, "{}", t.moves.len());
+}
+
+#[test]
+fn many_holes_of_modest_chains_pass_the_operation_cap_only_while_the_total_is_under_it() {
+    let tool = drill_tool(6.0);
+    let deep = DeepPeck { chip_break_depth: 0.01, chip_break_retract: 0.005, advance_stop: 0.2, ..dp() };
+    let holes = |n: usize| (0..n).map(|i| hole(10.0 + 10.0 * i as f64, FLOOR)).collect::<Vec<_>>();
+    // About 4 000 moves for each hole: five holes are fine, thirty are not.
+    let hs = holes(5);
+    let t = drill(&params(&tool, &hs, 1.0, Some(deep))).expect("five holes");
+    assert!(t.moves.len() > 15_000 && t.moves.len() < 100_000, "{}", t.moves.len());
+    let hs = holes(30);
+    let e = refused(&params(&tool, &hs, 1.0, Some(deep)));
+    assert!(e.contains("operation has more than 100000 moves") && e.contains("so far"), "{e}");
+}

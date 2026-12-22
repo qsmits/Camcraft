@@ -95,7 +95,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let chip = super::max_chip_load_version::written(manual, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
     let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
-    // #4095: the deep-hole pecking group steps above every other step (v105).
+    // #4095: the deep-hole pecking group steps above every other step (v108).
     super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities))
 }
 

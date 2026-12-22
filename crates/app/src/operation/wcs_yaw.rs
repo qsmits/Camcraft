@@ -244,6 +244,13 @@ impl WcsYaw {
         Rot2::new(self.origin, -self.yaw_rad).p2(p)
     }
 
+    /// Moves of Setup `S` carried into `W_gen` the way [`Self::enter`]
+    /// carries the picks (#7781: the wall passes of a V2 2D Contour).
+    pub(super) fn enter_moves(self, moves: &[Move]) -> Vec<Move> {
+        let r = Rot2::new(self.origin, -self.yaw_rad);
+        moves.iter().map(|m| r.mv_xy(m)).collect()
+    }
+
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and
     /// return the unmodified `S` copies for post-generation checks.
     #[allow(clippy::too_many_arguments)]

@@ -37,8 +37,14 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::units::{self, Unit};
 
-/// More plunging depths or moves than this is not a plan.
+/// More plunging depths than this is not a plan.
 const MAX_DEPTHS: usize = 4096;
+/// The most moves one hole's chain may make: the old Deep cycle refuses above
+/// 4096 pecks of one plunge and one retract each. The chip breaks and the
+/// pecks together are bounded here, not each alone.
+pub const MAX_CHAIN_MOVES: usize = 8192;
+/// The most moves the whole operation may hold while a chain is made.
+pub const MAX_OPERATION_MOVES: usize = 100_000;
 /// A depth within this of the bottom or of the cut face is on it (mm).
 const EPS: f64 = 1e-9;
 
@@ -51,6 +57,24 @@ pub(super) struct Hole1 {
     pub n: usize,
     /// The hole's mouth, where a refusal points.
     pub mouth: Point3,
+}
+
+/// Refuse by name, with the numbers, a chain or an operation that has grown
+/// past its cap. Counted while the moves are pushed, so a tiny value never
+/// builds the millions of moves first.
+fn within_caps(b: &PathBuilder, first: usize, fail: &dyn Fn(String) -> GenError) -> Result<(), GenError> {
+    let (chain, all) = (b.moves_len().saturating_sub(first), b.moves_len());
+    if chain > MAX_CHAIN_MOVES {
+        return Err(fail(format!(
+            "peck plan unusable: the chain of this hole has more than {MAX_CHAIN_MOVES} moves (it has made {chain} so far) - use a larger peck or chip-break depth"
+        )));
+    }
+    if all > MAX_OPERATION_MOVES {
+        return Err(fail(format!(
+            "peck plan unusable: the operation has more than {MAX_OPERATION_MOVES} moves ({all} so far) - use a larger peck or chip-break depth, or fewer holes in one operation"
+        )));
+    }
+    Ok(())
 }
 
 /// Push the chain of `h` onto `b`, which stands over the hole at R. Returns
@@ -72,6 +96,7 @@ pub(super) fn chain(
         return Err(GenError::invalid_at(why, h.mouth));
     }
     let p0 = entered_peck;
+    let first = b.moves_len();
     let (x, y) = (h.xy.x, h.xy.y);
     let at = |z: f64| Point3::new(x, y, z);
     let z_start = h.r_z - dp.start_depth;
@@ -109,14 +134,17 @@ pub(super) fn chain(
                 cut -= c;
                 b.push(MoveKind::Plunge, at(cut), Some(plunge_feed));
                 b.push(MoveKind::Rapid, at((cut + hop).min(h.r_z)), None);
+                within_caps(b, first, &fail)?;
             }
         }
         b.push(MoveKind::Plunge, at(target), Some(plunge_feed));
+        within_caps(b, first, &fail)?;
         if target <= h.bottom + EPS {
             return Ok(p0);
         }
         b.push(MoveKind::Rapid, at(h.r_z), None);
         b.push(MoveKind::Rapid, at(target + dp.advance_stop), None);
+        within_caps(b, first, &fail)?;
         prev = target;
     }
     Err(fail("peck plan unusable: more than 4096 plunging depths".into()))

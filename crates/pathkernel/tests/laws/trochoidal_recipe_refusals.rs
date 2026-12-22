@@ -4,14 +4,14 @@
 //! `docs/decisions/4895-b5-trochoidal-recipe.md`). The pocket is a slot
 //! 100 x 40 with S at its centre (a convex pocket: the fronts run fast).
 
-use super::boundary_field::{p, poly};
-use super::trochoidal_recipe::{Setup, recipe, refused, run_of, setup};
+use super::boundary_field::{STEP, p, poly};
+use super::trochoidal_recipe::{Setup, clean, recipe, refused, run_of, setup};
 use camcraft_pathkernel::boundary::BAD_FIELD_INPUT;
-use camcraft_pathkernel::distance::BAD_DIST_INPUT;
-use camcraft_pathkernel::entry::SEED_OUTSIDE;
+use camcraft_pathkernel::distance::{BAD_DIST_INPUT, MAX_DIST_COORD};
+use camcraft_pathkernel::entry::{MaterialChoice, SEED_OUTSIDE};
 use camcraft_pathkernel::guide::STEP_ABOVE_DIAMETER;
 use camcraft_pathkernel::guide::spiral::BAD_SPIRAL_INPUT;
-use camcraft_pathkernel::recipe_trochoidal::{NOT_PLANNED, RECIPE_BAD_CAP, RECIPE_PLANNER_OLD, TrochoidalRecipe};
+use camcraft_pathkernel::recipe_trochoidal::{NOT_PLANNED, RECIPE_BAD_CAP, RECIPE_PLANNER_OLD, TrochoidalRecipe, trochoidal_recipe};
 use camcraft_pathkernel::{PlannerEngine, Stage, engine_from_switch};
 
 fn slot(half: f64, at: (f64, f64)) -> Setup {
@@ -55,6 +55,38 @@ fn trochoidal_recipe_refuses_a_bad_input_before_any_stage_runs() {
     rc = recipe(&s, 0.0);
     rc.tol = 2.0;
     assert_eq!((refused(&rc).stage(), refused(&rc).reason()), (Stage::Distance, BAD_DIST_INPUT));
+}
+
+/// The recipe refuses the cap `cap` for the helix radius `helix` (none is the default of the entry) by its own check.
+fn cap_refused(cap: Option<f64>, helix: Option<f64>) -> bool {
+    let mut s = slot(20.0, (0.0, 0.0));
+    s.entry = s.entry.with_material(MaterialChoice::new(3.0, helix).unwrap());
+    let mut rc = recipe(&s, 0.0);
+    rc.cap = cap;
+    let Err(e) = trochoidal_recipe(&rc) else { return false };
+    clean(&e);
+    let bad = (e.stage(), e.reason()) == (Stage::Recipe, RECIPE_BAD_CAP);
+    assert!(!bad || e.refusal().fix_text().is_some(), "the refusal of the cap has a fix");
+    bad
+}
+
+/// #7942: a cap that is not above the helix radius is a bad cap, not a wall near the entry point (`FIELD_TOO_SMALL`).
+#[test]
+fn trochoidal_recipe_refuses_a_cap_that_is_not_above_the_helix_radius() {
+    assert!(cap_refused(Some(2.0), Some(3.0)) && cap_refused(Some(3.0), Some(3.0)), "at most the radius 3");
+    assert!(!cap_refused(Some(3.5), Some(3.0)), "above the radius 3");
+    // With no typed radius the entry takes half the tool radius (2 for D8): the check follows the seed stage.
+    assert!(cap_refused(Some(2.0), None) && !cap_refused(Some(2.5), None), "the default radius 2");
+    // The default cap (20 for D8) has the same check.
+    assert!(cap_refused(None, Some(20.0)), "a helix radius of the default cap");
+}
+
+/// #7942: a cap out of the coordinate range is a bad cap, not a bad input of the distance field (`BAD_DIST_INPUT`).
+#[test]
+fn trochoidal_recipe_refuses_a_cap_whose_first_front_is_out_of_range() {
+    for cap in [1e300, f64::MAX, MAX_DIST_COORD, MAX_DIST_COORD - STEP] {
+        assert!(cap_refused(Some(cap), Some(3.0)), "cap {cap}");
+    }
 }
 
 #[test]

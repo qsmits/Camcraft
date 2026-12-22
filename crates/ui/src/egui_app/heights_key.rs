@@ -77,13 +77,13 @@ impl Shown {
 fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let u = state.units();
     let Shown { setup, tilted } = shown;
-    interact::height_planes(state)
+    let program = |z: f64| if *tilted { z } else { super::heights_row::program_z(&state.world, setup.as_deref(), z).unwrap_or(z) };
+    let mut rows: Vec<Row> = interact::height_planes(state)
         .iter()
         .map(|p| {
             // #7909: the program Z of the page's rows; a tilted value keeps
             // its distance along the tool axis.
-            let z = if *tilted { p.z } else { super::heights_row::program_z(&state.world, setup.as_deref(), p.z).unwrap_or(p.z) };
-            let mut value = crate::height_display::value_with_unit(state, z);
+            let mut value = crate::height_display::value_with_unit(state, program(p.z));
             if matches!(p.name, "Bottom" | "Cut")
                 && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
             {
@@ -93,7 +93,14 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
             }
             Row { rgb: p.rgb, name: p.name.to_string(), value }
         })
-        .collect()
+        .collect();
+    // #6367: the picked face beside the cut reference, under the Cut row.
+    if let Some(at) = rows.iter().position(|r| r.name == "Cut")
+        && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), program)
+    {
+        rows.insert(at + 1, pick);
+    }
+    rows
 }
 
 /// #7909: the frame of the values, as the title names it: the setup's work
@@ -239,6 +246,10 @@ pub(crate) fn paint(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, KEY_LABEL));
     Some(card)
 }
+
+// #6367: the picked-face row beside the Cut row.
+#[path = "heights_key_pick.rs"]
+pub(crate) mod heights_key_pick;
 
 #[cfg(test)]
 #[path = "heights_key_tests.rs"]

@@ -312,9 +312,15 @@ camcraft-sim check part.nc --stock -50,-50,-20,50,50,0 --tools T1=6 \
 
 `--stock` and each `--fixture` take a box `x0,y0,z0,x1,y1,z1` in mm, in the
 frame of the program's first work offset. `--tools` maps each tool number
-to its diameter in mm, with optional words: `ball`, `flute=<length>`,
+to its diameter in mm, with optional words: `ball`, `probe`, `flute=<length>`,
 `shank=<diameter>x<length>` and `holder=<diameter>x<length>`, for example
-`T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30`. `--wcs G54=x,y,z`
+`T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe`. The
+spindle check fails each feed, arc or cycle move that cuts stock while the
+spindle is stopped (no `M3` or `M4` since the start, an `M5` or a tool
+change); `probe` marks a touch probe, which removes no stock, and exempts
+that tool. A move with the spindle stopped that runs within about two stock
+cells of material without a cut that the stock grid can show is named as not
+judged. `--wcs G54=x,y,z`
 gives the machine position of a work offset, one for each offset from G54
 to G59. A check that needs the machine position of an offset that no
 `--wcs` gives is named as not judged. `--cell <mm>` sets the cell of the
