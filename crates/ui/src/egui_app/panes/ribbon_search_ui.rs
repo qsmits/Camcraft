@@ -53,32 +53,21 @@ pub(in crate::egui_app) fn take_key(ui: &mut Ui, state: &mut State) {
 
 /// The room that the tab row leaves free at the band's right end: the
 /// Fold / Open button (the wider of its two words, so that the tabs do
-/// not jump when it toggles) and the narrowest search field. The tab
-/// row fits its tabs, and its "»" door, left of this room.
-pub(super) fn reserved_width(ui: &Ui, pal: &Tokens, band: Rect) -> f32 {
-    let kt = KitTokens::get();
-    let h = kt.control_height.min((band.height() - 2.0 * kit::CARD_INSET).max(0.0));
+/// not jump when it toggles). Flow slice 26: the search field moved to the
+/// application bar. The tab row fits its tabs, and its "»" door, left of it.
+pub(super) fn reserved_width(ui: &Ui, pal: &Tokens, _band: Rect) -> f32 {
     let gap = pal.item_spacing_x;
     let font = egui::FontId::proportional(pal.font_label);
     let word_w = [FOLD_NAME, OPEN_NAME]
         .into_iter()
         .map(|w| ui.painter().layout_no_wrap(w.to_owned(), font.clone(), pal.text).size().x)
         .fold(0.0_f32, f32::max);
-    let fold_w = word_w + pal.font_label * 0.6 + 3.0 * pal.ribbon_tab_pad_x * 0.5;
-    2.0 * gap + fold_w + CommandSearch::compact_width(h)
+    gap + word_w + pal.font_label * 0.6 + 3.0 * pal.ribbon_tab_pad_x * 0.5
 }
 
-/// The room that the right end takes: the search field and the Fold
-/// button, from the band's right edge. Returns the left edge of the
-/// cluster.
-pub(super) fn right_end(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    icons: Option<&IconSet>,
-    band: Rect,
-    min_left: f32,
-) -> f32 {
+/// The Fold button at the band's right edge (the search field is in the
+/// application bar since flow slice 26). Returns its left edge.
+pub(super) fn right_end(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) -> f32 {
     let kt = KitTokens::get();
     let inset = kit::CARD_INSET;
     let h = kt.control_height.min((band.height() - 2.0 * inset).max(0.0));
@@ -94,13 +83,7 @@ pub(super) fn right_end(
     let fold_w = galley.size().x + mark + 3.0 * pad;
     let fold = Rect::from_min_size(Pos2::new(band.right() - gap - fold_w, top), Vec2::new(fold_w, h));
     fold_button(ui, state, pal, fold, word, galley);
-    // The search field left of it: its closed width, or less on a narrow bar.
-    let want = CommandSearch::closed_width(ui.ctx(), Some(SEARCH_KEY));
-    let room = (fold.left() - gap - min_left).max(0.0);
-    let w = want.min(room).max(CommandSearch::compact_width(h).min(room));
-    let field = Rect::from_min_size(Pos2::new(fold.left() - gap - w, top), Vec2::new(w, h));
-    search_field(ui, state, pal, icons, field);
-    field.left()
+    fold.left()
 }
 
 fn fold_button(ui: &mut Ui, state: &mut State, pal: &Tokens, r: Rect, word: &str, galley: std::sync::Arc<egui::Galley>) {
@@ -142,7 +125,7 @@ fn fold_button(ui: &mut Ui, state: &mut State, pal: &Tokens, r: Rect, word: &str
 }
 
 /// The search field in `field` and, while it holds text, its result list.
-fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, field: Rect) {
+pub(super) fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, field: Rect) {
     let view = &mut state.ribbon_view;
     // Esc clears the field and closes it.
     if view.search_open && ui.input(|i| i.key_pressed(Key::Escape)) {

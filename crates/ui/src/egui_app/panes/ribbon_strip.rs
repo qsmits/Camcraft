@@ -114,9 +114,10 @@ pub fn ribbon(
     super::ribbon_search_ui::take_key(ui, state);
     // The tabs and their "»" door stop left of the search field and Fold.
     let right = band.right() - super::ribbon_search_ui::reserved_width(ui, pal, band);
-    let tabs_right = tab_row(ui, state, pal, band, right);
-    // #5499: the command search and Fold / Open stand at the band's right.
-    super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
+    tab_row(ui, state, pal, band, right);
+    // #5499: Fold / Open stands at the band's right; the command search is
+    // in the application bar (flow slice 26).
+    super::ribbon_search_ui::right_end(ui, state, pal, band);
     // #5232: Settings, Home and Donate moved to the application bar.
     // #5955: the update notice is a kit toast over the view.
     // A folded ribbon is its tab row (#5499): no buttons, menus or doors.
