@@ -4,7 +4,7 @@
 //!
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::machining2d::{FaceHoles, Lead, PocketStrategy, Side};
+use camcraft_app::machining2d::{AdaptiveMethod, FaceHoles, Lead, PocketStrategy, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, Tilt};
 use camcraft_app::units;
@@ -257,4 +257,43 @@ pub(super) fn drill_passes(state: &State) -> String {
         }
         _ => "Cycle Auto: from the tool and each hole's depth".to_owned(),
     }
+}
+
+/// The 2D Adaptive's tool, feed and coolant.
+pub(super) fn adaptive_tool(state: &State) -> String {
+    let OpParams::Adaptive2D { feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, *feed)
+}
+
+/// What the 2D Adaptive clears, and its direction.
+pub(super) fn adaptive_geometry(state: &State) -> String {
+    let OpParams::Adaptive2D { climb, .. } = &state.op_ui.params else { return String::new() };
+    let dir = if *climb { "Climb" } else { "Conventional" };
+    format!("{}{DOT}{dir}", source_text(state, "whole stock (default)"))
+}
+
+/// The 2D Adaptive's heights as program Z.
+pub(super) fn adaptive_heights(state: &State) -> String {
+    let OpParams::Adaptive2D { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+    program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
+}
+
+/// The 2D Adaptive's method, its load, the depth per pass and the stock it
+/// leaves.
+pub(super) fn adaptive_passes(state: &State) -> String {
+    let OpParams::Adaptive2D { method, optimal_load, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
+    let u = state.units();
+    let len = |v: f64| units::len(v, u, 3);
+    let method = match method {
+        AdaptiveMethod::Spiral => "Spiral",
+        AdaptiveMethod::Trochoidal => "Trochoidal",
+    };
+    format!("{method}{DOT}load {:.0} %{DOT}depth {}{DOT}leave {}", optimal_load * 100.0, len(*stepdown), len(*stock_to_leave))
+}
+
+/// The 2D Adaptive's entry, and its start (automatic or picked).
+pub(super) fn adaptive_leads(state: &State) -> String {
+    let OpParams::Adaptive2D { entry, picks, .. } = &state.op_ui.params else { return String::new() };
+    let start = if picks.start.is_empty() { "automatic" } else { "picked" };
+    format!("{} entry{DOT}start {start}", super::super::lead_page::entry_name(*entry))
 }
