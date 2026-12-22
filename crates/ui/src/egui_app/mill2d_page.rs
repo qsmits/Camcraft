@@ -244,3 +244,18 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 
 #[path = "mill2d_pocket_page.rs"]
 mod pocket_page;
+
+/// A Face floor allowance needs a Top Z (`face_floor_stock_refusal`): the
+/// refusal stands under the field with its one-click fix, which stages the
+/// Face from the stock top in equal steps (review of 22 Dec, F4).
+pub(super) fn face_floor_stock_fix(ui: &mut Ui, params: &mut OpParams) {
+    let Some(why) = params.face_floor_stock_refusal() else { return };
+    super::layout::consequence(ui, why);
+    if super::layout::small_button(ui, "Cut in steps from the stock top").clicked()
+        && let OpParams::Face { top_z, stepdown, picks, .. } = params
+    {
+        *top_z = Some(Height::of(camcraft_app::operation::HeightReference::TopOfStock, 0.0));
+        stepdown.get_or_insert(1.0);
+        picks.equal_steps = true;
+    }
+}
