@@ -23,9 +23,11 @@ use crate::model;
 use crate::schema::Location;
 
 pub mod items;
+mod stack;
 mod store;
 
 pub use items::{ItemKind, Library, LibraryItem, check_item, shipped};
+pub use stack::{SetupStack, capture};
 pub use store::{
     BACKUP_FILE, ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, add_item, backup_path, delete_entry, library_path,
     load, load_library, save, save_library, user_dir, user_dir_for,
