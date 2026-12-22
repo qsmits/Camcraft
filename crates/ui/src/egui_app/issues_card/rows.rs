@@ -183,15 +183,16 @@ impl IssueRow {
         self.say.title.as_deref().unwrap_or(&self.cause)
     }
 
-    /// The second line: the state word, then the count and the remedy.
+    /// The second line: the setup, the state word, the count and the remedy.
     pub(crate) fn subtitle(&self) -> String {
         let word = self.say.state.map_or(self.level.word(), Word::text);
-        if self.say.facts.is_empty() { word.to_owned() } else { format!("{word} \u{b7} {}", self.say.facts) }
+        let facts = Some(self.say.facts.as_str()).filter(|f| !f.is_empty());
+        self.say.setup.as_deref().into_iter().chain([word]).chain(facts).collect::<Vec<_>>().join(" \u{b7} ")
     }
 
     /// The row's place in the list: what stops the post first, then the
     /// failed actions, the reviews and the notes.
-    fn rank(&self) -> u8 {
+    pub(super) fn rank(&self) -> u8 {
         match self.level {
             _ if self.say.stops => 0,
             Level::Failed | Level::Stale | Level::Waiting => 1,
@@ -349,7 +350,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     rest_pocket_draft_rows(state, &mut out);
     super::apply_reasons::collect(state, &mut out);
     out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
-    out.sort_by_key(IssueRow::rank);
+    super::of_setup::name_and_order(state, &mut out);
     out
 }
 
