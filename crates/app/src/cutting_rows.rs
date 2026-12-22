@@ -173,22 +173,26 @@ pub fn seed_feed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     crate::operation::feed_rating::seed_into(params, tool, material, cutting::material_of(world));
 }
 
-/// `params` with `tool` set in its place (`EditOperationLinks`): the
-/// rows' seed of [`reseeded_params`], then a Drill or Thread op's feed
+/// `params` with `tool` set in its place (`EditOperationLinks`): each
+/// number that still is what the `previous` tool proposed follows `tool`
+/// (flow slice 12d, O7: `operation::tool_seed::follow_tool`; a typed
+/// number stays), the rows' seed of [`reseeded_params`], then a Drill or Thread op's feed
 /// from the new tool's stated feed (#2598; `document` is the document's
 /// material, which the running feed follows, #2724). `None` when nothing
 /// moves.
 #[must_use]
 pub fn retargeted_params(
     params: &OpParams,
+    previous: Option<&Tool>,
     tool: &Tool,
     material: Option<WorkMaterial>,
     document: Option<WorkMaterial>,
 ) -> Option<OpParams> {
     let mut next = params.clone();
+    let followed = previous.is_some_and(|old| crate::operation::tool_seed::follow_tool(&mut next, old, tool, material));
     let rows = seed_into(&mut next, tool, material);
     let rated = crate::operation::feed_rating::seed_into(&mut next, tool, material, document);
-    (rows || rated).then_some(next)
+    (followed || rows || rated).then_some(next)
 }
 
 /// `params` seeded from `tool`'s rows for `material` (see
