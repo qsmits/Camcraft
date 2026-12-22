@@ -486,7 +486,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         (
             WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
             &["Face", "Contour", "Pocket", "Generate", "Regenerate stale", "Regenerate all", "Delete", "Frame", "Paths"],
-            &["Create", "Toolpath", "Inspect", "Output"],
+            &["Create", "Toolpath", "Inspect", "Run"],
         ),
     ];
     for (tab, words, captions) in tabs {

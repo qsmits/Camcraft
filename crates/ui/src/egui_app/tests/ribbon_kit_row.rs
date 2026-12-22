@@ -277,3 +277,26 @@ fn an_empty_kit_icon_paints_nothing_and_a_compact_row_no_label() {
         assert_eq!(painted, labels, "the label paints only on the labelled row");
     }
 }
+
+/// Flow slice 20: Generate, Simulate and Post stand in the Run group at the
+/// same place at the right of the ribbon on every tab, right of every other
+/// group, in the labelled and in the compact row.
+#[test]
+fn the_run_group_stands_at_one_place_at_the_right_on_every_tab() {
+    for (w, h) in [(1366.0, 768.0), (1920.0, 1080.0)] {
+        let mut hs = shell_on(w, h, Kind::Mill, WorkTab::Setup);
+        let mut at = None;
+        for tab in tabs_for(Kind::Mill) {
+            panes::select_tab(&mut hs.state_mut().state, tab);
+            hs.run_steps(2);
+            let row = drawn(&hs);
+            let run = row.groups.iter().find(|g| g.title == "Run").expect("the Run group");
+            assert_eq!(run.cmds, vec![Cmd::Run, Cmd::Simulate, Cmd::Post], "{tab:?}");
+            let rect = run.rect.expect("the Run group is drawn, never in the » menu");
+            for g in row.groups.iter().filter(|g| g.title != "Run") {
+                assert!(g.rect.is_none_or(|r| r.right() <= rect.left() + 0.5), "{tab:?} at {w}: {} stands left of Run", g.title);
+            }
+            assert_eq!(*at.get_or_insert(rect), rect, "{tab:?} at {w}: the same place on every tab");
+        }
+    }
+}

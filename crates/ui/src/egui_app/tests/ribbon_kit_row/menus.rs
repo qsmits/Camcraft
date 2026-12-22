@@ -136,7 +136,8 @@ fn the_more_menu_lists_every_hidden_group() {
     let row = drawn(&h);
     assert!(row.more, "a group is in the » menu at 240 points");
     let hidden: Vec<(&str, Vec<Cmd>)> = row.groups.iter().filter(|g| g.rect.is_none()).map(|g| (g.title, g.cmds.clone())).collect();
-    assert!(hidden.iter().any(|(_, c)| c.contains(&Cmd::Post)), "the Output group is in the » menu: {hidden:?}");
+    // Flow slice 20: the pinned Run group (with Post) is never in the » menu.
+    assert!(hidden.iter().all(|(_, c)| !c.contains(&Cmd::Post)), "Post stays on the row: {hidden:?}");
     for (title, cmds) in &hidden {
         h.get_by_role_and_label(Role::Button, "\u{bb}").click();
         h.run_steps(2);

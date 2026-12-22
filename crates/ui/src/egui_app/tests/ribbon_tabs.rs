@@ -63,12 +63,13 @@ fn the_group_name_is_under_its_buttons() {
     let find = |want: &str| texts.iter().find(|(t, _)| t == want).map(|(_, p)| *p);
     let create = find("Create").expect("the Create group label is painted");
     let toolpath = find("Toolpath").expect("the Toolpath group label is painted");
-    let output = find("Output").expect("the Output group label is painted");
-    // The Toolpath caption centres under the whole group, now four buttons wide.
+    let output = find("Run").expect("the Run group label is painted");
+    // The Toolpath caption centres under its group; flow slice 20 moved
+    // Generate into the pinned Run group with Simulate and Post.
     let cell = |name: &str| h.get_by_role_and_label(Role::Button, name).rect();
     for (label, caption, bounds) in [
-        ("Toolpath", toolpath, cell(panes::GENERATE_NAME).union(cell("Delete"))),
-        ("Post", output, cell("Post")),
+        ("Toolpath", toolpath, cell("Regenerate stale").union(cell("Delete"))),
+        ("Run", output, cell(panes::GENERATE_NAME).union(cell("Post"))),
     ] {
         assert!(caption.y >= bounds.bottom() - 1.0, "{label}: the group name stands under the buttons");
         assert!((caption.x - bounds.center().x).abs() <= 60.0, "{label}: under its own group");

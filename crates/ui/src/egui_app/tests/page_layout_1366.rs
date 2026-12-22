@@ -75,7 +75,8 @@ fn layout_shell_ribbon_captions_at_1366() {
     // #5500: the 2D tab's groups, their names whole under the buttons.
     panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
     h.run_steps(2);
-    for caption in ["Create", "Toolpath", "Inspect", "Output"] {
+    // Flow slice 20: Generate, Simulate and Post are the pinned Run group.
+    for caption in ["Create", "Toolpath", "Inspect", "Run"] {
         assert_whole(&h, caption, "ribbon at 1366x768");
     }
     // The group label names its group: Create stands under the kinds.
