@@ -324,7 +324,7 @@ fn s_add_op() -> Value {
             "kind": { "type": "string", "description": "Operation kind: label or key from list_operation_types." },
             "tool": { "type": "string", "description": "A document tool name (add_tool first). Required, except for a kind that mounts no tool (list_operation_types says \"mounts_tool\": false): omit it there; naming one is refused." },
             "name": { "type": "string", "description": "Operation name; defaults to the kind's label plus a number." },
-            "source": { "type": "string", "description": "\"stock\" (default), a model name, or a placed DXF profile's name." },
+            "source": { "type": "string", "description": "\"stock\" (default), a model name, a placed DXF profile's name, or \"auto\": what the window's New proposes (the part's pocket, slot, round pocket or holes that fit the tool, or the whole part; a kind that needs a place the part lacks waits for one pick)." },
             "params": { "type": "object", "description": "Fields to change from the kind's defaults, plus optional spindle_rpm (positive number or null) to override the tool's spindle speed. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top." },
             "after": { "type": "string", "enum": ["none", "optional-stop", "program-stop", "go-home"], "description": "Optional post-operation stop or home action." }
         }),

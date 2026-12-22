@@ -131,8 +131,9 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // explicit params patch below still wins. The two front ends state
     // their tool default here too: an agent names its tool, the ribbon
     // picks the newest that fits the kind.
-    if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
-        operation::seed_for_tool(&env.world, &mut params, &t);
+    let found = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e));
+    if let Some(t) = &found {
+        operation::seed_for_tool(&env.world, &mut params, t);
     }
     operation::seed_condition(&env.world, tool, &mut params);
     // The heights of a new Face from its part, as the UI quick-add; a request
@@ -141,6 +142,14 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     if !states_depth {
         operation::seed_for_part(&env.world, crate::setup::active(&env.world).as_deref(), &mut params);
     }
+    // Flow slice 12e (O1): source "auto" is what the quick-add proposes, the
+    // part's own geometry (`propose_source`). No source stays the stock.
+    let auto = opt_str(a, "source")?.is_some_and(|s| s.eq_ignore_ascii_case("auto"));
+    let src = if auto {
+        operation::propose_source(&env.world, crate::setup::active(&env.world).as_deref(), found.as_ref(), &mut params)
+    } else {
+        src
+    };
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
