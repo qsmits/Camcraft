@@ -260,8 +260,8 @@ fn kinds_without_a_picked_start_say_so_by_name() {
         }
         let said = harness.query_all_by_label_contains(super::NOT_TAKEN).count();
         assert_eq!(said, 2, "{label}: the start and the exit say they are not taken");
-        let why = harness.query_all_by_label_contains(camcraft_app::operation::PICK_OWED).count();
-        assert_eq!(why, 2, "{label}: each says why, by name");
+        let why = (harness.query_all_by_label_contains(super::OWN).count(), harness.query_all_by_label_contains("#1448").count());
+        assert_eq!(why, (2, 0), "{label}: each says so in shop words, with no tracker text");
         assert_eq!(draft(&harness), (None, None), "drawing the tab writes no point");
     }
 }
@@ -275,7 +275,7 @@ fn the_face_geometry_tab_states_and_clears_its_start_and_exit() {
     state.op_tab = SEC_GEO;
     let mut harness = page(state);
     harness.run();
-    for label in [START_GROUP, EXIT_GROUP] {
+    for label in [START_GROUP, EXIT_GROUP, super::ENDS_HEADING] {
         assert!(harness.query_by_label(label).is_some(), "Face has {label} on Geometry");
     }
     assert_eq!(automatic_rows(&harness), 2, "both start automatic");

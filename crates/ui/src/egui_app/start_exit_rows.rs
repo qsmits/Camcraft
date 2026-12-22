@@ -29,6 +29,8 @@ pub(super) const START_GROUP: &str = "Start";
 pub(super) const EXIT_GROUP: &str = "Exit";
 /// The one word for "the app decides", and the button that goes back to it.
 pub(super) const AUTOMATIC: &str = "Automatic";
+/// The heading of the Face's start and exit rows, apart from its picks.
+pub(super) const ENDS_HEADING: &str = "Where the cut starts and ends";
 /// The button that seeds a point to type.
 pub(super) const TYPE: &str = "Type X Y";
 
@@ -117,6 +119,10 @@ pub(super) fn hole_order_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
 
 /// #3326: the Face's Start and Exit rows, in model X and Y.
 pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
+    // F6: under the selection on the same group, the rows have their own
+    // heading so the two read as two things.
+    ui.separator();
+    list_row(ui, RichText::new(ENDS_HEADING).strong());
     let help = "click the part or the stock in the viewport; the raster snaps to the corner of the face nearest the click";
     let s = start("the raster's own first corner", "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner", Some(help));
     let e = exit("where the last row ends", "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some(help));
@@ -177,7 +183,10 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
     });
     match list.first_mut() {
         None => {
-            note(ui, format!("{AUTOMATIC}{AUTO_DOT}{}", w.auto));
+            // F2: the planner's words describe a way, not a point the page
+            // can show, so the row says "Automatic" plainly; the way is the hover.
+            let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
+            note(ui, format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}")).on_hover_text(w.auto);
         }
         Some(p) => {
             prop_row(ui, w.x, |ui| num(ui, u, &mut p.xy.x));
@@ -206,7 +215,9 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
 }
 
 /// The words between "Automatic" and what the planner does.
-pub(super) const AUTO_DOT: &str = " \u{b7} ";
+pub(super) const AUTO_DOT: &str = ": ";
+/// What an automatic or a not-taken row says: no point is claimed.
+pub(super) const OWN: &str = "this operation picks its own";
 
 /// #3324: the Start and Exit rows of a kind that does not take that pick.
 /// Each says so by name, with the registry's reason (`KindInfo::pick`), so
@@ -217,9 +228,12 @@ pub(super) fn not_taken_groups(ui: &mut Ui, kind: OpType) {
         if cap.takes(role) {
             continue;
         }
+        let which = if role == PickRole::Start { "start" } else { "exit" };
+        // F2: a reason that names a tracker slice is no words for the shop.
         let why = match cap {
-            PickCapability::NotTaken(why) => why,
-            _ => "this kind takes a start point only",
+            PickCapability::NotTaken(why) if why == camcraft_app::operation::PICK_OWED => format!("{OWN} {which}"),
+            PickCapability::NotTaken(why) => why.to_owned(),
+            _ => "this kind takes a start point only".to_owned(),
         };
         head(ui, title, |_| {});
         note(ui, format!("{NOT_TAKEN}{why}"));
