@@ -24,6 +24,9 @@ mod exit_pick;
 // #3218: an empty `skims` list over edit_operation.
 #[path = "mcp_wire_contour/empty_skims.rs"]
 mod empty_skims;
+// Flow slice 53b: a die's tabs with skims over MCP.
+#[path = "mcp_wire_contour/tabs_skims.rs"]
+mod tabs_skims;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;

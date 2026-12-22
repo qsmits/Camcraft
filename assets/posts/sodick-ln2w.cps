@@ -383,6 +383,12 @@ function onParameter(name, value) {
     if (inSection && threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  // Flow 53b: a die's skims after its tab cut-off open their own
+  // section; this post does not number and select a skim that opens a
+  // section yet - refused by name, never posted as a rough pass.
+  else if (name === "WireSkimSection") {
+    refuse("skimsection" + opName, who() + "cuts its skims in a section of their own after the tab cut-off - the Sodick LN2W wire post does not post a section that opens on a skim yet; post with the Generic ISO or the Sodick Mark 21 wire post, or remove the tabs or the skims");
+  }
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper") taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);

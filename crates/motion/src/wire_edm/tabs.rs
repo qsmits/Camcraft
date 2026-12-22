@@ -17,11 +17,12 @@
 //! is entered from the threading point by its own straight lead through
 //! the waste, cut both ways from its foot to the tab gaps at its ends,
 //! and left by retracing the wire's own kerf back to the threading
-//! point - the wire passes without cutting where it has already cut, so
-//! it is never cut or rethreaded mid-program. The tab cut-off follows:
-//! for each tab, the wire travels in the kerf from the threading point
-//! to the tab's gap, cuts across it on the main path's own line, and
-//! retraces home. The path returns to the threading point exactly once
+//! point - the return runs along the kerf the pass has just cut, as a
+//! cutting move (a feed) at the pass's own condition, so the wire is
+//! never cut or rethreaded mid-program. The tab cut-off follows: for
+//! each tab, the wire feeds along the kerf from the threading point to
+//! the tab's gap, cuts across it on the main path's own line, and feeds
+//! home along the kerf, all at the cut-off's condition. The path returns to the threading point exactly once
 //! per run and once per tab; `cutoff_split` reads the cut-off's first
 //! move from that law.
 //!

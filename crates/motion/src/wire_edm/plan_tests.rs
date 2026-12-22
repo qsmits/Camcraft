@@ -139,6 +139,7 @@ fn a_punch_keeps_its_tabs_through_every_skim_and_cuts_them_last() {
 fn a_reversed_skim_is_refused_on_a_tabbed_punch_and_cut_on_a_die() {
     let e = wire_passes(&rect(), &[], &punch(), &two_skims(true)).unwrap_err().to_string();
     assert!(e.contains("skim 2 (condition S2) is stated reversed on a tabbed punch"), "{e}");
+    assert!(e.contains("cuts every skim in the main cut's direction and returns along its kerf; back-and-forth passes from tab edge to tab edge are not built yet"), "{e}");
     assert!(wire_passes(&rect(), &[], &die(), &[skim("S1", 0.02, true)]).is_ok());
 }
 
@@ -226,7 +227,7 @@ fn tabs_with_skims_stay_refused_beside_every_other_setting() {
     // The rough pass's own neighbours: a reversed tabbed pass and tabs
     // on an open run.
     let e = cut_pass(&rect(), &[], &die(), true).unwrap_err().to_string();
-    assert!(e.contains("a reversed pass is stated with tabs"), "{e}");
+    assert!(e.contains("a reversed pass is stated with tabs") && e.contains("back-and-forth passes from tab edge to tab edge are not built yet"), "{e}");
     let e = wire_contour(&[], &[vec![Point2::new(-30.0, 0.0), Point2::new(30.0, 0.0)]], &die()).unwrap_err().to_string();
     assert!(e.contains("tabs are stated on an open run"), "{e}");
 }
