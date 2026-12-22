@@ -302,3 +302,43 @@ fn merge_plan_parse_rejects_incompatible_reviewed_heads_flags() {
         .expect_err("must reject > 1 PR");
     assert!(err2.contains("at most one"), "{err2}");
 }
+
+fn probe_rec(author: &str, edited: Option<&str>, ts: &str, agent: &str) -> ReviewRecord {
+    ReviewRecord {
+        author: author.into(),
+        editor: edited.map(|_| author.to_string()),
+        last_edited_at: edited.map(str::to_string),
+        timestamp: ts.into(),
+        body: good_body(agent, "normal").replace("mkinney", &format!("{}", author)),
+    }
+}
+
+fn probe_count(push: Option<&str>, r: ReviewRecord) -> usize {
+    let mut p = pr("Agent: worker-1 · paulsvc\nFixes #100", &["crates/app/src/lib.rs"], vec![r]);
+    p.head_committed_date = push.map(str::to_string);
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    println!("PROBE push={push:?} -> have={} agents={:?}", c.have, c.agents);
+    c.have
+}
+
+#[test]
+fn probe_8198_rows() {
+    // P1: commit date older than a genuine, never edited review (pushed later): counts
+    assert_eq!(probe_count(Some("2026-12-01T00:00:00Z"), probe_rec("mkinney", None, "2026-12-05T01:00:00Z", "a1")), 1);
+    // P2: edit exactly at the commit date: counts (not after)
+    assert_eq!(probe_count(Some("2026-12-05T02:00:00Z"), probe_rec("mkinney", Some("2026-12-05T02:00:00Z"), "2026-12-05T01:00:00Z", "a2")), 1);
+    // P3: edit one second after the commit date: refused
+    assert_eq!(probe_count(Some("2026-12-05T02:00:00Z"), probe_rec("mkinney", Some("2026-12-05T02:00:01Z"), "2026-12-05T01:00:00Z", "a3")), 0);
+    // P4: edit before the commit date: counts
+    assert_eq!(probe_count(Some("2026-12-05T02:00:00Z"), probe_rec("mkinney", Some("2026-12-05T01:30:00Z"), "2026-12-05T01:00:00Z", "a4")), 1);
+    // P5: hostile author sets a FUTURE committer date; forged edit after real push passes
+    assert_eq!(probe_count(Some("2027-12-31T00:00:00Z"), probe_rec("mkinney", Some("2026-12-22T09:00:00Z"), "2026-12-04T01:00:00Z", "a5")), 1);
+    // P6: date missing: the edited review counts (editor == author)
+    assert_eq!(probe_count(None, probe_rec("mkinney", Some("2026-12-22T09:00:00Z"), "2026-12-04T01:00:00Z", "a6")), 1);
+    // P7: empty edit string with a date: counts
+    assert_eq!(probe_count(Some("2026-12-05T02:00:00Z"), probe_rec("mkinney", Some(""), "2026-12-05T01:00:00Z", "a7")), 1);
+    // P8: PR author account with a different agent id: refused
+    assert_eq!(probe_count(None, probe_rec("paulsvc", None, "2026-12-05T01:00:00Z", "a8")), 0);
+    // P9: contributor account (not a collaborator) on a contributor PR: counts
+    assert_eq!(probe_count(None, probe_rec("someone-outside", None, "2026-12-05T01:00:00Z", "a9")), 1);
+}
