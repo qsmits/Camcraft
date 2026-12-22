@@ -119,6 +119,9 @@ pub(in crate::egui_app) struct Row {
     /// The menu that lists the command, if any.
     pub menu: Option<Menu>,
     pub key: Option<Shortcut>,
+    /// Flow slice 30a: a second key for the same command (the menus show
+    /// only `key`).
+    pub also: Option<Shortcut>,
     /// #4498: the menu row's own text, where it differs from the ribbon's
     /// short caption. A row that opens a dialog ends with "…" (the desktop
     /// menu convention); a row that acts at once does not.
@@ -146,6 +149,16 @@ impl Row {
     const fn group(self, g: u8) -> Row {
         Row { group: g, ..self }
     }
+
+    /// The row with a second key for its command.
+    const fn also(self, k: Shortcut) -> Row {
+        Row { also: Some(k), ..self }
+    }
+
+    /// The row's keys: the shown one first.
+    pub(in crate::egui_app) fn keys(&self) -> impl Iterator<Item = Shortcut> {
+        self.key.into_iter().chain(self.also)
+    }
 }
 
 const fn ctrl(key: Key, shift: Option<bool>, text: &'static str) -> Option<Shortcut> {
@@ -164,7 +177,7 @@ const fn row(
     menu: Option<Menu>,
     key: Option<Shortcut>,
 ) -> Row {
-    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0, order: 0 }
+    Row { cmd, id, label, ribbon, menu, key, also: None, menu_label: None, group: 0, order: 0 }
 }
 
 /// The table. Row order is ribbon order inside a group and menu order
@@ -200,7 +213,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Z, command: Some(true), shift: Some(false), alt: Some(false), typing: true, text: "Z" }),
     ),
-    // Ctrl+Y and Ctrl+Shift+Y both redo (imgui law).
+    // Ctrl+Y and Ctrl+Shift+Y both redo (imgui law); slice 30a: Ctrl+Shift+Z too.
     row(
         Cmd::Redo,
         "edit.redo",
@@ -208,7 +221,8 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(MODIFY),
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
-    ),
+    )
+    .also(Shortcut { key: Key::Z, command: Some(true), shift: Some(true), alt: Some(false), typing: true, text: "Shift+Z" }),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
     row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
     row(Cmd::RegenerateStale, "operation.regenerate_stale", "Regenerate stale", Some(MODIFY), Some(Menu::Operation), None).group(1),
@@ -228,6 +242,8 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Delete, command: None, shift: None, alt: None, typing: false, text: "Del" }),
     )
+    // Slice 30a: Backspace deletes too (the laptop key), never while typing.
+    .also(Shortcut { key: Key::Backspace, command: None, shift: None, alt: None, typing: false, text: "Backspace" })
     .group(1),
     // #4498: Frame fits the view, so it is a View row (group 1).
     row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
