@@ -1,5 +1,5 @@
 //! #322's frame test: a new document has its first setup (flow slice 5),
-//! reaches the Setups page from the browser and from the ribbon, and
+//! reaches the setup's page from the browser and from the ribbon, and
 //! "New setup" makes a second one that undo takes away again.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
@@ -30,8 +30,8 @@ fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     let (_, leaves) = panes::browser_rows(&harness.state().state);
     assert_eq!(leaves.first(), Some(&panes::Leaf::Setup("Setup1".into())), "the tree starts with it");
 
-    // The ribbon: a real click on the Setups cell opens its page.
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setups").click();
+    // The ribbon: a real click on Setup opens its page.
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").click();
     harness.run_steps(2);
     assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
     assert!(harness.query_by_label("Create first setup").is_none());

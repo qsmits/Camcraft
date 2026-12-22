@@ -32,9 +32,8 @@ use super::theme;
 use super::viewport_hud;
 
 pub(crate) const VIEW3D_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// Ribbon strip height: the rows and gaps of the theme plus its cell box
-/// (`theme::ribbon_h`) - 88 at the dark defaults. The panel sizes it live
-/// from `theme::current()`; this const is the test fixture's number.
+/// The ribbon row's height in the theme's terms (`theme::ribbon_h`): 86 at
+/// the dark defaults, the kit's labelled group. A test fixture's number.
 #[cfg(test)]
 pub(crate) const RIBBON_H: f32 = theme::ribbon_h(&theme::Tokens::DARK);
 
@@ -112,10 +111,10 @@ pub(crate) fn shell_layout(
     }
     // The live theme, read once per pass: the strips and every pane below
     // share one token table, so the widget path and the painted ink cannot
-    // disagree on a retheme (M6.1 A). `ribbon_h` tracks the cell box.
+    // disagree on a retheme (M6.1 A).
     let pal = theme::current();
-    // The View door's checkmarks read the dock as it stands; a toggle the
-    // door files lands right after the ribbon, before the dock lays out.
+    // The checkmarks of View > Panels read the dock as it stands; a toggle
+    // lands right after the ribbon, before the dock lays out.
     dock.settle(state);
     // The menus, ribbon and status strip share the same operation counts.
     state.refresh_generation_counts();
@@ -123,14 +122,12 @@ pub(crate) fn shell_layout(
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
-    // #5889: one window height decides the panel and the labels.
-    let window_h = ui.max_rect().height();
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h_for(&pal, window_h, state.ribbon_view.folded))
+        .exact_size(panes::ribbon_panel_h(&pal, state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
-            panes::ribbon(ui, &mut *state, &pal, icons, panes::ribbon_labels(window_h));
+            panes::ribbon(ui, &mut *state, &pal, icons);
         });
     dock.settle(state);
     egui::Panel::bottom("status")
