@@ -12,6 +12,7 @@
 
 use egui::{RichText, Ui};
 
+use camcraft_app::commands::vise_turn_place::TurnAdvice;
 use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::{self, ViseStyle};
 use camcraft_app::vise_fit::VisePreview;
@@ -42,10 +43,63 @@ fn fitting(d: &ViseDraft) -> bool {
     d.fit_stock && !matches!(d.fit, Some(VisePreview::NoStock))
 }
 
+/// What a click under a refused fit asks for (owner test 9).
+enum FitAct {
+    /// Turn the part 90 degrees and place this vise, one undo step.
+    TurnAndPlace,
+    /// Choose the listed vise of this index, which holds the stock.
+    Choose(usize),
+}
+
+/// The words when Fit is refused because the stock is too wide across the
+/// jaws (owner test 9): the three widths, and the way out - turn the part,
+/// or a listed vise that holds it.
+fn too_wide(ui: &mut Ui, u: Unit, d: &ViseDraft, advice: &TurnAdvice) -> Option<FitAct> {
+    let l = |v: f64| format!("{} {}", len(v, u, 1), u.suffix());
+    let err = ui.visuals().error_fg_color;
+    let mut act = None;
+    match advice {
+        TurnAdvice::FitsTurned(w) => {
+            ui.colored_label(err, format!("This vise cannot be fitted to the stock as it stands: the stock is {} across the jaws; this vise opens to {}; turned 90° it is {}.", l(w.across), l(w.opens), l(w.turned)));
+            ui.label("Turn the part 90° about Z: the vise then holds it in the usual placement, jaws along X and the fixed jaw at the back.");
+            if d.setup.is_empty() {
+                ui.label("Turn the part in the Stock group of the Setup page (Part turned), then add the vise.");
+            } else if super::layout::button(ui, "Turn the part 90° and place").on_hover_text("One undo step: the part and its stock turn a quarter about Z, then the vise closes on them").clicked() {
+                act = Some(FitAct::TurnAndPlace);
+            }
+        }
+        TurnAdvice::FitsNeither { widths: w, other } => {
+            // The fit's own refusal first (it names a self-centering vise's
+            // clamping range), then the turned width.
+            let why = match &d.fit {
+                Some(VisePreview::Refused(why)) => why.clone(),
+                _ => format!("the stock is {} across the jaws; this vise opens to {}", l(w.across), l(w.opens)),
+            };
+            ui.colored_label(err, format!("This vise cannot be fitted to the stock: {why}."));
+            ui.label(format!("Turned 90° the stock is {} across the jaws: still too wide.", l(w.turned)));
+            match other.and_then(|k| vise::preset(k).map(|s| (k, s))) {
+                Some((k, s)) => {
+                    ui.label(format!("The {} vise opens to {} and holds it.", s.label, l(s.max_opening)));
+                    if super::layout::button(ui, format!("Choose {}", s.label)).clicked() {
+                        act = Some(FitAct::Choose(k));
+                    }
+                }
+                None => {
+                    ui.label("No listed vise opens that far: type the figures of a larger vise above, or place it by position.");
+                }
+            }
+        }
+    }
+    act
+}
+
 /// The plain lines under the Fit checkbox: what the vise grips, and where
 /// it lands with a stock (all from `vise_fit::preview`, the command's own
 /// derivation).
-fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) {
+fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<FitAct> {
+    if let (Some(VisePreview::Refused(_)), Some(advice), true) = (&d.fit, &d.advice, d.fit_stock) {
+        return too_wide(ui, u, d, advice);
+    }
     match &d.fit {
         Some(VisePreview::NoStock) => {
             ui.label(
@@ -89,6 +143,7 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) {
             ui.label(RichText::new("The vise grips the stock (set on the Stock page), not the imported model.").small());
         }
     }
+    None
 }
 
 /// The setup has no stock: the footer offers the Stock page (the refusal's
@@ -98,7 +153,8 @@ pub(crate) fn no_stock(d: &ViseDraft) -> bool {
     matches!(d.fit, Some(VisePreview::NoStock))
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
+/// The dialog body; `Some` is the command a click under a refused fit asks for.
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<CommandKind> {
     ui.label(RichText::new("A generic vise built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
@@ -158,7 +214,14 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
     } else {
         ui.checkbox(&mut d.fit_stock, fit);
     }
-    fit_lines(ui, u, d);
+    let mut queued = None;
+    match fit_lines(ui, u, d) {
+        Some(FitAct::TurnAndPlace) => {
+            queued = Some(CommandKind::TurnPartPlaceVise { setup: d.setup.clone(), params: d.params.clone(), yaw_deg: d.yaw_deg });
+        }
+        Some(FitAct::Choose(k)) => d.pick(k),
+        None => {}
+    }
     let fit_on = fitting(d);
     if !fit_on {
         prop_row(ui, "Jaw opening", |ui| num_row(ui, u, &mut d.params.opening));
@@ -177,4 +240,5 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
+    queued
 }

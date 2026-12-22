@@ -57,6 +57,10 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         setup_stock_pick::picker(ui, state, name);
     }
     stock_page::stock_body(ui, state);
+    // Owner test 10: the part's turn, before any vise.
+    if let Some(name) = ctx {
+        super::part_turn::row(ui, state, name);
+    }
 }
 
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
