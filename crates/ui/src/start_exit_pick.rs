@@ -340,6 +340,8 @@ mod tests {
     fn a_trochoidal_slot_takes_both_viewport_picks_and_shows_their_marks() {
         let mut st = contour_state();
         st.op_ui.params = crate::operations::retype(&st.op_ui.params, operation::OpType::TrochoidalSlot.ordinal());
+        // Flow slice 18c: the page opens its Entry and exit group.
+        st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
         let OpParams::TrochoidalSlot { a, b, .. } = &st.op_ui.params else {
             panic!("expected a Trochoidal Slot");
         };
