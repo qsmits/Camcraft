@@ -106,7 +106,9 @@ fn a_face_without_a_model_or_under_its_top_stays_at_the_stock_top() {
 #[test]
 fn only_a_face_is_seeded_and_what_it_states_stays() {
     let (world, _) = world_with(true, Some(22.0));
-    for kind in crate::operation::KindInfo::ALL.iter().map(|k| k.ty).filter(|k| *k != OpType::Face) {
+    // O11: the marking kinds take their own depth (their own test below).
+    let own = [OpType::Face, OpType::Engrave, OpType::Trace];
+    for kind in crate::operation::KindInfo::ALL.iter().map(|k| k.ty).filter(|k| !own.contains(k)) {
         let mut params = seed_params(kind.ordinal());
         seed_for_part(&world, None, &mut params);
         assert_eq!(params, seed_params(kind.ordinal()), "{kind:?}");
@@ -179,4 +181,18 @@ fn a_new_face_on_a_long_plate_runs_one_row_along_its_long_side() {
     assert_eq!(before.kind, crate::cl::MoveKind::Rapid, "{before:?}");
     assert!((before.to.z - 19.0).abs() < 1e-6, "rapid to the feed height: {before:?}");
     assert!(path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Rapid).all(|m| m.to.z >= 17.0), "no rapid into the stock");
+}
+
+/// O11 (provisional): a new Engrave and a new Trace cut a shallow depth below
+/// the top they run on, read as one reference less the depth.
+#[test]
+fn a_new_marking_operation_cuts_a_depth_below_its_top() {
+    let (world, _) = world_with(true, Some(12.0));
+    for (kind, depth) in [(OpType::Engrave, ENGRAVE_DEPTH), (OpType::Trace, TRACE_DEPTH)] {
+        let mut params = seed_params(kind.ordinal());
+        seed_for_part(&world, None, &mut params);
+        let (OpParams::Engrave { top_z, bottom_z, .. } | OpParams::Trace { top_z, bottom_z, .. }) = params else { panic!("{kind:?}") };
+        assert_eq!(bottom_z.reference, top_z.reference, "{kind:?}");
+        assert!((top_z.offset - bottom_z.offset - depth).abs() < 1e-9, "{kind:?}: {top_z:?} {bottom_z:?}");
+    }
 }

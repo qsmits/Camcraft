@@ -1,5 +1,5 @@
 //! The operation page: the V-Carve kind's fields (#1443) - the heights
-//! (Top Z is the start depth, Bottom Z the maximum depth), the level
+//! (the Top and the maximum Depth of the tip, O11), the level
 //! ladder, the flat clearing choice and the feeds. Each value edits the
 //! page draft, and Apply rides the command history.
 //!
@@ -32,9 +32,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     if tab == SEC_HEIGHTS {
         orientation_editor(ui, u, tilt);
         height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "vcarve.clearance");
-        height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "vcarve.top");
-        height_editor(ui, "Bottom Z", world, op_ctx.as_deref(), bottom_z, "vcarve.bottom");
-        hint(ui, "Top Z is the start depth. Bottom Z is the maximum depth of the tip.");
+        super::marking_depth::rows(ui, world, cx, (top_z, bottom_z), "vcarve", 1.0);
+        hint(ui, "the Depth is the deepest the tip goes; each place is cut as deep as it is wide, up to it");
         group(ui, LEVELS, None, |ui| {
             retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "vcarve.retract");
             prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));

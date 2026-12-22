@@ -29,12 +29,13 @@ const TOOL_NO_DIRECTION: &[Control] = &[
     param("plunge_feed", "Plunge feed"),
 ];
 
-/// The Heights of the chain-following kinds (Trace, Engrave, V-Carve).
+/// The Heights of the chain-following kinds (Trace, Engrave, V-Carve): the
+/// top they run on and a Depth below it (O11, `marking_depth`).
 const LADDER: &[Control] = &[
     param("tilt", "Tilted plane (3+2)"),
     param("clearance_z", "Clearance Z"),
-    param("top_z", "Top Z"),
-    param("bottom_z", "Bottom Z"),
+    param("top_z", "Top"),
+    param("bottom_z", "Depth"),
     param("retract_z", "Hop below clearance"),
     param("stepdown", "Stepdown"),
     param("picks.equal_steps", "Equal depth steps"),

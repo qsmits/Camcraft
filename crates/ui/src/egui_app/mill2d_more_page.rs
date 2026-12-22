@@ -139,15 +139,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     &format!("{tg}.clearance"),
                 );
-                height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "trace.top");
-                height_editor(
-                    ui,
-                    "Bottom Z",
-                    world,
-                    op_ctx.as_deref(),
-                    bottom_z,
-                    "trace.bottom",
-                );
+                let fallback = if engrave { camcraft_app::operation::ENGRAVE_DEPTH } else { camcraft_app::operation::TRACE_DEPTH };
+                super::marking_depth::rows(ui, world, cx, (top_z, bottom_z), "trace", fallback);
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trace.retract");
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));

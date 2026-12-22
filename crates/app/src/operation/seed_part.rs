@@ -65,6 +65,7 @@ const FACE_STEPDOWN: f64 = 5.0;
 /// No other kind changes, and a Face that has a Top keeps its heights. Its
 /// stepdown is the most per pass; the equal-steps ladder lays the levels.
 pub fn seed_for_part(world: &World, setup: Option<&str>, params: &mut OpParams) {
+    marking_depth(params);
     let start = Height::of(HeightReference::TopOfStock, 0.0);
     let finish = Height::of(HeightReference::TopOfModel, 0.0);
     let z = |h| resolve_height(world, setup, None, h);
@@ -81,6 +82,24 @@ pub fn seed_for_part(world: &World, setup: Option<&str>, params: &mut OpParams) 
         picks.fitted = true;
     }
 }
+
+/// O11 (provisional): a new Engrave cuts 0.200 deep and a new Trace 0.300
+/// below the top it runs on, not down to the bottom of the model: the
+/// bottom is the top's own reference less the depth, so the page reads it
+/// as a Depth.
+fn marking_depth(params: &mut OpParams) {
+    let (top, bottom, depth) = match params {
+        OpParams::Engrave { top_z, bottom_z, .. } => (*top_z, bottom_z, ENGRAVE_DEPTH),
+        OpParams::Trace { top_z, bottom_z, .. } => (*top_z, bottom_z, TRACE_DEPTH),
+        _ => return,
+    };
+    *bottom = Height::of(top.reference, top.offset - depth);
+}
+
+/// The depth (mm) of a new Engrave (ops proposal 3.2).
+pub const ENGRAVE_DEPTH: f64 = 0.2;
+/// The depth (mm) of a new Trace (ops proposal 3.2).
+pub const TRACE_DEPTH: f64 = 0.3;
 
 #[cfg(test)]
 #[path = "seed_part_tests.rs"]
