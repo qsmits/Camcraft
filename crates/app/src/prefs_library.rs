@@ -19,6 +19,9 @@ pub struct LibraryPrefs {
     pub default_machine: Option<String>,
     /// Post ids that carry a star.
     pub favorite_posts: Vec<String>,
+    /// Workholding ids that carry a star (slice 42c: "shipped:<name>" or
+    /// "mine:<name>").
+    pub favorite_fixtures: Vec<String>,
     /// The post the person made the default, if any.
     pub default_post: Option<String>,
     /// Whether the one-time migration ran that stars the machine files that
@@ -47,6 +50,8 @@ pub(crate) struct LibraryDisk {
     favorite_posts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_post: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    favorite_fixtures: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     machine_stars_seeded: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -75,6 +80,7 @@ impl LibraryPrefs {
             default_machine: self.default_machine.clone(),
             favorite_posts: self.favorite_posts.clone(),
             default_post: self.default_post.clone(),
+            favorite_fixtures: self.favorite_fixtures.clone(),
             machine_stars_seeded: self.machine_stars_seeded,
             new_project_inch: self.new_project_inch,
             show_machine_type: self.show_machine_type,
@@ -90,6 +96,7 @@ impl LibraryPrefs {
             default_machine: d.default_machine.filter(|i| !i.trim().is_empty()),
             favorite_posts: clean(d.favorite_posts),
             default_post: d.default_post.filter(|i| !i.trim().is_empty()),
+            favorite_fixtures: clean(d.favorite_fixtures),
             machine_stars_seeded: d.machine_stars_seeded,
             new_project_inch: d.new_project_inch,
             show_machine_type: d.show_machine_type,
@@ -125,6 +132,22 @@ impl LibraryPrefs {
     /// Star or unstar post `id`. Returns whether it is starred now.
     pub fn toggle_post(&mut self, id: &str) -> bool {
         toggle(&mut self.favorite_posts, id)
+    }
+
+    /// Star or unstar workholding `id` (slice 42c). Returns whether it is starred now.
+    pub fn toggle_fixture(&mut self, id: &str) -> bool {
+        toggle(&mut self.favorite_fixtures, id)
+    }
+
+    /// Star workholding `id` if it is not starred yet (an item the user adds
+    /// is starred). Returns whether the marks changed.
+    pub fn star_fixture(&mut self, id: &str) -> bool {
+        !self.fixture_is_favorite(id) && toggle(&mut self.favorite_fixtures, id)
+    }
+
+    #[must_use]
+    pub fn fixture_is_favorite(&self, id: &str) -> bool {
+        self.favorite_fixtures.iter().any(|i| i == id)
     }
 
     #[must_use]
