@@ -195,8 +195,29 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         _ => return None,
     };
     let say = if level == Level::Failed { Say::stops() } else { Say::default() };
-    Some(IssueRow { level, cause, fix: Fix::ChoosePost(setup), op: None, say })
+    // The walk of 22 Dec: a refusal whose cause is an operation ("Drill1:
+    // its last generation failed") opens that operation, not the post.
+    let why = match &r.hold {
+        Err(why) => why.as_str(),
+        Ok(Some(note)) => note.as_str(),
+        Ok(None) => "",
+    };
+    let is_op = |n: &str| model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e)).is_some();
+    let fix = match cause_op(why, is_op) {
+        Some(op) => Fix::Open(op.to_owned()),
+        None => Fix::ChoosePost(setup),
+    };
+    Some(IssueRow { level, cause, fix, op: None, say })
 }
+
+/// The operation that a hold's reason starts with ("Drill1: ..."), if the
+/// name before the first colon is one.
+fn cause_op(why: &str, is_op: impl Fn(&str) -> bool) -> Option<&str> {
+    let (name, _) = why.split_once(':')?;
+    let name = name.trim();
+    (!name.is_empty() && is_op(name)).then_some(name)
+}
+
 
 /// The line, on both tabs: the word and a count. The reasons are in the
 /// Issues card; "See Issues" opens it.
@@ -223,4 +244,20 @@ pub(crate) fn show(ui: &mut Ui, state: &mut State, v: &Verdict) {
         }
     });
     ui.separator();
+}
+
+#[cfg(test)]
+mod cause_op_tests {
+    use super::cause_op;
+
+    /// The walk of 22 Dec: the post-refused row of a failed operation
+    /// offers that operation, and any other reason keeps the post's button.
+    #[test]
+    fn a_reason_that_starts_with_an_operation_names_it() {
+        let ops = |n: &str| n == "Drill1";
+        assert_eq!(cause_op("Drill1: its last generation failed (nothing to machine)", ops), Some("Drill1"));
+        assert_eq!(cause_op("no post: choose one for Setup1", ops), None);
+        assert_eq!(cause_op("Setup1: no machine", ops), None);
+        assert_eq!(cause_op("", ops), None);
+    }
 }
