@@ -56,6 +56,20 @@ section 6 refinement of F7, and O13 of the operations proposal. Refs #6367.
   unreachable exit was refused, now it is cut): its digest gets its own byte,
   so such a cache reads Stale once and never posts as current.
 
+- **Even rows and a rapid entry (walk 2, 22 Dec).** The first-five-minutes
+  walk saw a new Face's rows at Y -19.30, -0.25, +9.02 (a thin last row) and
+  a 27 mm plunge through air at the plunge feed. A Face made now carries
+  `picks.fitted` (file key `fitted`, absent on every earlier file): its rows
+  are spaced evenly at the ladder's own row count (the stepover only goes
+  down: 14.16 / 14.16 under the set 19.05), and its entry rapids down to
+  2 mm over the stock that stands (`seed::FACE_FEED_GAP`, over the Top when
+  that is higher) and feeds only from there. A feed height at or under the
+  cut, or at or over the clearance plane, or no known stock top: the old
+  plunge from clearance. Saved Faces keep their path and digest; a fitted
+  Face writes its own digest byte. Dropped: a feed height field on the page
+  (no Face field holds one; the 47 `FaceParams` literals stay), gating on
+  `rows = auto` (switching the rows would have dropped the even spacing).
+
 **Considered and dropped**
 
 - A new `rows` field on `OpParams::Face`: about 320 struct literals across
