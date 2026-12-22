@@ -32,6 +32,8 @@ pub mod finish;
 pub mod fit;
 pub mod frame;
 pub mod hairpin;
+pub mod hairpin_base;
+pub mod hairpin_both;
 pub mod guide;
 pub mod link;
 pub mod load;
