@@ -38,6 +38,8 @@ pub(crate) enum Prompt {
     DxfUnits,
     Overwrite,
     MachineMode,
+    /// D30: where an operation goes that the active machine cannot run.
+    OpElsewhere,
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
     FixtureLibrary,
@@ -54,7 +56,7 @@ pub(crate) enum Prompt {
 }
 
 // The order of `shell_layout`'s draw calls: a change there changes this.
-const ORDER: [Prompt; 9] = [
+const ORDER: [Prompt; 10] = [
     Prompt::ToolLibraryDelete,
     Prompt::ToolLibraryToolDelete,
     Prompt::FixtureLibrary,
@@ -62,6 +64,7 @@ const ORDER: [Prompt; 9] = [
     Prompt::DxfUnits,
     Prompt::Overwrite,
     Prompt::MachineMode,
+    Prompt::OpElsewhere,
     Prompt::LiveApproval,
     Prompt::Unsaved,
 ];
@@ -72,6 +75,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
+        Prompt::OpElsewhere => state.machines_pane.elsewhere.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
         Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),
