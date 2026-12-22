@@ -97,7 +97,7 @@ fn a_wire_cut_from_a_mill_gets_its_own_setup_in_one_step() {
     assert!(!names.contains(&made));
     assert_eq!(setup_mount::kind_of_setup(&state.world, Some(&made)), Kind::WireEdm);
     assert_eq!(ops_of(state, &made).len(), 1, "the operation is in it: {}", *state.status);
-    assert!(state.status.contains("its stock is a copy of the raw block of"), "what it could not take over is said: {}", *state.status);
+    assert!(state.status.contains("Its stock is the raw block: the cuts of"), "what it could not take over is said: {}", *state.status);
     assert!(state.machines_pane.window.is_none() && state.machines_pane.pick.is_none(), "the window closed");
     h.state_mut().state.run(CommandKind::Undo);
     assert_eq!(setup::names(&h.state().state.world), names, "one undo takes the whole answer back");
@@ -268,4 +268,42 @@ fn move_to_another_setup_takes_the_operation_to_a_machine_that_runs_it() {
     let world = &h.state().state.world;
     let e = model::find_by_name(world, "Contour1").expect("the operation");
     assert_eq!(camcraft_app::program_entry::effective_setup(world, &e).as_deref(), Some("Setup1"), "and it stands in Setup1 again");
+}
+
+/// The heights planes and the commands on "the selected operation" belong to
+/// the active setup: a new setup, or a click on another one, leaves no
+/// operation of the old one selected and none of its planes in the view.
+#[test]
+fn the_heights_of_an_operation_stay_with_its_setup() {
+    use crate::interact::height_planes;
+    use crate::state::{SetupPage, UiTarget};
+    let mut h = shell();
+    let state = &mut h.state_mut().state;
+    state.run(CommandKind::CreateSetup { name: None, datum_from: None });
+    let open = |h: &mut H| {
+        let state = &mut h.state_mut().state;
+        state.run(CommandKind::ActivateSetup(Some("Setup1".into())));
+        state.run(CommandKind::Select(Some("Contour1".into())));
+        crate::actions::target(state, UiTarget::Operation("Contour1".into()));
+        h.run_steps(3);
+        assert!(!height_planes(&h.state().state).is_empty(), "its own setup shows them");
+    };
+    open(&mut h);
+    h.state_mut().state.run(CommandKind::AddSetup(crate::op_elsewhere::NewSetup::SameMachine));
+    h.run_steps(3);
+    let state = &h.state().state;
+    assert_eq!(setup::active(&state.world).as_deref(), Some("Setup2"), "{}", *state.status);
+    assert_eq!(state.selected_operation(), None, "the old selection is gone");
+    assert!(height_planes(state).is_empty(), "no planes of Setup1 on Setup2");
+    open(&mut h);
+    let state = &mut h.state_mut().state;
+    state.run(CommandKind::ActivateSetup(Some("Setup2".into())));
+    crate::actions::target(state, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+    h.run_steps(3);
+    let state = &mut h.state_mut().state;
+    assert!(state.selected_operation().is_none() && height_planes(state).is_empty(), "nor after a click on the setup");
+    state.run(CommandKind::ActivateSetup(Some("Setup1".into())));
+    crate::actions::target(state, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.run_steps(3);
+    assert!(height_planes(&h.state().state).is_empty(), "with no operation selected there are none");
 }
