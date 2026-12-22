@@ -19,9 +19,9 @@ use crate::state::State;
 pub(crate) const EMPTY: &str = "The setup holds no workholding yet.";
 
 /// What a placed fixture is, with its main facts.
-fn facts(world: &flecs_ecs::prelude::World, e: &flecs_ecs::prelude::Entity, u: camcraft_app::units::Unit) -> String {
+fn facts(d: Option<camcraft_app::schema::FixtureDef>, u: camcraft_app::units::Unit) -> String {
     let mm = |v: f64| format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix());
-    let Some(d) = fixture::def_of(world, e) else { return "Fixture".to_owned() };
+    let Some(d) = d else { return "Fixture".to_owned() };
     if let Some(v) = &d.vise {
         return format!("Built-in vise {} · jaws {} apart", v.size, mm(v.opening));
     }
@@ -39,7 +39,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
     let declared = (!setup.is_empty()).then_some(setup);
     let u = state.units();
     let items: Vec<(String, String)> = fixture::tagged(&state.world, declared).into_iter().map(|(n, e)| {
-        let kind = facts(&state.world, &e, u);
+        let kind = facts(fixture::def_of(&state.world, &e), u);
         (n, kind)
     }).collect();
     let title = if setup.is_empty() { "The setup".to_owned() } else { setup.to_owned() };

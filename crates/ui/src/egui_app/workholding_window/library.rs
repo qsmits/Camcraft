@@ -28,7 +28,7 @@ fn used(state: &State) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
     for setup in std::iter::once(None).chain(camcraft_app::setup::names(w).into_iter().map(Some)) {
         for (name, e) in fixture::tagged(w, setup.as_deref()) {
-            let key = rows::fixture_key(w, &name, &e);
+            let key = rows::fixture_key(&name, fixture::def_of(w, &e).as_ref());
             if !keys.contains(&key) {
                 keys.push(key);
             }
