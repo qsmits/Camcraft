@@ -357,3 +357,6 @@ mod stable;
 
 #[path = "tool_numbers/machines.rs"]
 mod machines;
+
+#[path = "tool_numbers/on_machine.rs"]
+mod on_machine;

@@ -281,11 +281,12 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
 /// #3667: the compare uses the number `AddTool` gives, which skips the
 /// machine's reserved pockets.
 pub(super) fn push_number_if_changed(state: &mut State, name: &str) {
-    let command = number_if_changed(state, name);
-    state.pending.extend(command);
+    let commands = number_if_changed(state, name);
+    state.pending.extend(commands);
 }
 
-pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind> {
+/// D17: the numbers on the machines come with it, each as its own command.
+pub(super) fn number_if_changed(state: &State, name: &str) -> Vec<CommandKind> {
     let want = (state.tool_ui.number > 0).then_some(state.tool_ui.number);
     let have = model::find_by_name(&state.world, name)
         .and_then(|e| model::tool_number_of(&state.world, &e));
@@ -294,8 +295,6 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind
     } else {
         want.is_some() && want != camcraft_app::tool_numbers::next_free_for(&state.world, name, state.tool_ui.tool_kind())
     };
-    changed.then(|| CommandKind::SetToolNumber {
-        name: name.to_owned(),
-        number: want,
-    })
+    let own = changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want });
+    own.into_iter().chain(state.tool_ui.number_on_changes(&state.world, name)).collect()
 }

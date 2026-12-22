@@ -19,7 +19,8 @@
 use crate::egui_app::layout::button;
 use egui::{RichText, Ui};
 
-use super::super::layout::{hint, text_row};
+use super::super::fields::int_range_row;
+use super::super::layout::{hint, prop_row_hint, text_row};
 use super::super::tool_settings_grid as grid;
 use crate::state::State;
 
@@ -39,6 +40,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> bool {
     name_row(ui, state);
     grid::type_row(ui, state);
     grid::number_row(ui, state);
+    number_on_rows(ui, state);
     section(ui, CUTTER, "the diameter, the flute length and the corner radius shape the cut; the flute count and the tool material feed the recipes");
     super::help::show(ui, super::help::CUTTER_HELP);
     cutter(ui, state);
@@ -50,6 +52,17 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> bool {
     button(ui, "Edit tool shape")
         .on_hover_text("open the drawn holder profile, the cutter and the body in their own window")
         .clicked()
+}
+
+/// D17: the number of the tool on each machine of the document, while it has
+/// more than one: each control has its own tool table.
+fn number_on_rows(ui: &mut Ui, state: &mut State) {
+    let mut rows = std::mem::take(&mut state.tool_ui.numbers_on);
+    for on in &mut rows {
+        let help = format!("T and H words on {}; 0 is the tool number above", on.machine);
+        prop_row_hint(ui, &format!("On {}", on.machine), &help, |ui| int_range_row(ui, &mut on.number, 0..=camcraft_app::tool_numbers::MAX));
+    }
+    state.tool_ui.numbers_on = rows;
 }
 
 /// #4370: the Name row is a text field. The typed name is a draft of

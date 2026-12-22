@@ -234,7 +234,7 @@ pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
 pub use tool_import::{ImportMode, ImportReport, ImportTools, NumberAssignment};
 pub use electrode::ElectrodeFromFaces;
-pub use tool_number::SetToolNumber;
+pub use tool_number::SetToolNumber; mod tool_number_on; pub use tool_number_on::SetToolNumberOn;
 pub use update_model::UpdateModel;
 
 #[derive(Debug, thiserror::Error)]

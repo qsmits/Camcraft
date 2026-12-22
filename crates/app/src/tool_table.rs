@@ -15,7 +15,7 @@ pub use camcraft_tools::tool_table::{RowGauge, ToolTableEntry, ToolTableExportRo
 use crate::model;
 use crate::tool_body;
 use crate::tool_library::{self, LibraryTool};
-use crate::tool_numbers;
+use crate::tool_numbers_on;
 use crate::tools::Tool;
 use crate::units::Unit;
 
@@ -119,7 +119,7 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         }
         return tool_library::export_tool_library(world);
     }
-    let assigned = tool_numbers::numbers(world)?;
+    let assigned = tool_numbers_on::numbers(world, &crate::machine::of(world).0)?;
     if assigned.is_empty() {
         return Err("the document has no tools to export".into());
     }

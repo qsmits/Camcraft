@@ -13,6 +13,8 @@ pub struct ToolUi {
     /// The tool's controller number (#221) as the editor shows it: 0 = not
     /// set, and the tool posts as its position in the tool list.
     pub number: u32,
+    /// D17: its number on each machine of the document (`state_tool_numbers`).
+    pub numbers_on: Vec<super::NumberOn>,
     /// 0 end mill, 1 ball nose, 2 bull nose, 3 drill, 4 tap, 5 bore,
     /// 6 turning insert, 7 grooving blade, 8 threading insert,
     /// 9 form gauge, 10 chamfer mill.
@@ -105,6 +107,7 @@ impl ToolUi {
             name: name.to_string(),
             exists,
             number: 0,
+            numbers_on: Vec::new(),
             kind: match t.kind {
                 ToolKind::EndMill => 0,
                 ToolKind::BallNose => 1,

@@ -34,6 +34,8 @@ pub(crate) fn for_tool(world: &World, name: &str, kind: ToolKind, number: u32) -
 /// name `name` (a rename asks the machines of those operations about the
 /// new name).
 pub(crate) fn for_tool_as(world: &World, users: &str, name: &str, kind: ToolKind, number: u32) -> Result<(), String> {
+    // D17: a number that the tool has on one machine only is judged there.
+    let own = model::find_by_name(world, users).map(|e| crate::tool_numbers_on::stated(world, &e)).unwrap_or_default();
     let mut machines = Vec::new();
     for (_, entity) in model::named_entities(world) {
         if let Some(op) = model::operation_of(world, &entity).filter(|op| op.tool == users) {
@@ -46,8 +48,9 @@ pub(crate) fn for_tool_as(world: &World, users: &str, name: &str, kind: ToolKind
     if machines.is_empty() {
         machines.push(crate::machine::of(world));
     }
-    for (_, machine) in machines {
+    for (path, machine) in machines {
         if let Some(machine) = machine {
+            let number = own.iter().find(|(p, _)| *p == path).map_or(number, |(_, n)| *n);
             on_machine(&machine, name, kind, number)?;
         }
     }
@@ -103,9 +106,9 @@ pub(crate) fn program_refusal(world: &World, ops: &[(String, Entity)]) -> Option
         let Some(op) = model::operation_of(world, entity) else { continue };
         let Some(tool) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else { continue };
         let Some(machine) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
-        let number = match crate::tool_numbers::number_of(world, &op.tool) {
-            Some(n) => n,
-            None => return Some(format!("{name}: tool '{}' has no tool number", op.tool)),
+        let number = match crate::tool_numbers_on::in_setup(world, op.setup.as_deref(), &op.tool) {
+            Ok(Some(n)) => n,
+            Err(_) | Ok(None) => return Some(format!("{name}: tool '{}' has no tool number", op.tool)),
         };
         if let Err(why) = on_machine(&machine, &op.tool, tool.kind, number) {
             return Some(format!("{name}: {why}"));

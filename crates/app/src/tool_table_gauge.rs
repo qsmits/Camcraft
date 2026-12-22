@@ -14,7 +14,7 @@ use super::RowGauge;
 use crate::model;
 use crate::schema::ToolBody;
 use crate::tool_body::BodyFrame;
-use crate::tool_numbers;
+use crate::tool_numbers_on;
 
 /// The gauge a tool table row of a tool with the body `body` states.
 pub(super) fn row_gauge(body: &ToolBody) -> RowGauge {
@@ -29,7 +29,7 @@ pub(super) fn row_gauge(body: &ToolBody) -> RowGauge {
 /// holder states no gauge length: the Hurco file writes none for it.
 pub(super) fn unknown_gauge_warnings(world: &World) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
-    for (name, number) in tool_numbers::numbers(world)? {
+    for (name, number) in tool_numbers_on::numbers(world, &crate::machine::of(world).0)? {
         let Some(entity) = model::find_by_name(world, &name) else { continue };
         let Some(body) = crate::tool_body::body_of(world, &entity) else { continue };
         if row_gauge(&body) != RowGauge::Unknown {

@@ -107,7 +107,7 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
         let text = if in_job == 0 { "None yet".to_owned() } else { format!("{}, none used yet", count(in_job, "tool")) };
         return (Check::Open, text);
     }
-    let clash = tool_numbers::clash(&state.world, &used).is_some();
+    let clash = tool_numbers::clash(&state.world, &setup_mount::machine_of(&state.world, ctx).0, &used).is_some();
     (if clash { Check::Issue } else { Check::Set }, count(used.len(), "tool"))
 }
 

@@ -20,6 +20,8 @@ pub(crate) struct ToolRecords {
     tool: Tool,
     /// #221: the tool's number.
     number: Option<u32>,
+    /// D17: its numbers on machines.
+    numbers_on: Vec<(String, u32)>,
     /// #368: its modelled body.
     body: Option<ToolBody>,
     /// #93: its drawn cutter.
@@ -34,6 +36,7 @@ impl ToolRecords {
         Some(ToolRecords {
             tool: model::tool_of(world, entity)?,
             number: model::tool_number_of(world, entity),
+            numbers_on: crate::tool_numbers_on::stated(world, entity),
             body: crate::tool_body::body_of(world, entity),
             cutter: crate::tool_cutter::cutter_of(world, entity),
             assembly: crate::tool_assembly::assembly_of(world, entity),
@@ -67,6 +70,7 @@ impl ToolRecords {
     /// The same records under another tool number (#4340: a copy's own).
     pub(crate) fn renumbered(mut self, number: u32) -> Self {
         self.number = Some(number);
+        self.numbers_on.clear();
         self
     }
 
@@ -75,6 +79,7 @@ impl ToolRecords {
         entity
             .entity_view(world)
             .set(ToolDef { tool: self.tool.clone(), number: self.number });
+        crate::tool_numbers_on::land(world, entity, self.numbers_on.clone());
         crate::tool_body::set_body(world, entity, self.body.as_ref());
         crate::tool_cutter::set_cutter(world, entity, self.cutter.as_ref());
         crate::tool_assembly::set_assembly(world, entity, self.assembly.as_ref());

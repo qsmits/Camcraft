@@ -1151,9 +1151,10 @@ pub(crate) fn op_streams_through(
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
     // command gives one; a fixture without one takes the lowest free number,
-    // and none free refuses by name, #2517) - and two tools of one machine
+    // and none free refuses by name, #2517), or the one that the user stated
+    // for the machine of the setup (D17) - and two tools of one machine
     // posting the same number refuse by name.
-    let tool_numbers = crate::tool_numbers::numbers(world)?;
+    crate::tool_numbers::numbers(world)?;
     // Judged per machine (#438): two machines are two tool tables.
     if let Some(msg) = crate::tool_numbers::clash_per_machine(world, &ops) {
         return Err(msg);
@@ -1193,10 +1194,7 @@ pub(crate) fn op_streams_through(
         let setup = op.setup.as_deref();
         let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params)
             .map_err(|err| format!("{name}: {err}"))?;
-        let tool_number = tool_numbers
-            .iter()
-            .find(|(n, _)| *n == op.tool)
-            .map_or(0, |(_, t)| *t);
+        let tool_number = crate::tool_numbers_on::in_setup(world, setup, &op.tool)?.unwrap_or(0);
         let (wcs, origin) = wcs_context(world, setup);
         // #4486: in a part-in-spindle setup the op posts at its tool's
         // table station (the station's own work offset); no station refuses.

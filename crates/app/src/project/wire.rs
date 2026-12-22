@@ -70,6 +70,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 .map_or((None, None), |b| super::tool_body_wire::body_to_dto(&b));
             let tool = model::tool_of(world, &entity).map(|t| ToolDto {
                 number: model::tool_number_of(world, &entity),
+                numbers_on: crate::tool_numbers_on::stated(world, &entity).into_iter().map(|(machine, number)| super::NumberOnDto { machine, number }).collect(),
                 body,
                 holder,
                 cutter: crate::tool_cutter::cutter_of(world, &entity)
