@@ -1071,17 +1071,15 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
         assert_eq!(camcraft_app::operation::status_of(&st.world, &e), camcraft_app::operation::OpStatus::Stale);
     }
 
-    harness.get_by_label("Regenerate all stale (1)").click();
+    // Flow slice 22: the strip has no button; the ribbon's command stays.
+    assert!(harness.query_by_label("Regenerate all stale (1)").is_none(), "no strip button");
+    crate::regenerate_actions::regenerate_stale(&mut harness.state_mut().state);
     harness.run();
     assert_eq!(harness.state().state.status, "regenerated 1 operation(s)");
     let st = &harness.state().state;
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(&st.world, &e), camcraft_app::operation::OpStatus::Ok);
-    // The affordance follows the state: no stale rows, no button.
-    assert!(
-        harness.query_by_label("Regenerate all stale (1)").is_none(),
-        "the button outlived its staleness"
-    );
+    assert_eq!(harness.state().state.gen_jobs.counts.stale, 0, "nothing stale is left");
 }
 
 /// The Contour pane's "Stock to leave" DragValue (on the Passes tab, which

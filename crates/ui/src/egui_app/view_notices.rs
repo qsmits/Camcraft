@@ -1,6 +1,5 @@
-//! #5955: what the shell tells over the view, on SolidCraft's kit. At the
-//! top centre, the progress card: one kit `progress_action` row for a
-//! running generation and one for a running import, each with its Cancel.
+//! #5955: what the shell tells over the view, on SolidCraft's kit. The
+//! running work's meter moved to the status strip (flow slice 22, D8).
 //! Along the bottom, the card of a post that is checked (#7054).
 //! At the bottom right, the kit toasts in one column: a refused post (no
 //! lifetime, no close), the status message (a few seconds, or until closed
@@ -15,7 +14,7 @@ use egui::{Id, Pos2, Rect, Ui};
 use crate::state::State;
 
 pub(super) mod post_card;
-mod progress_card;
+pub(super) mod progress_card;
 mod toasts;
 
 #[cfg(test)]
@@ -42,7 +41,6 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, hud_bar: Option<Rect>, tools: usize
     let free_bottom = hud_bar.unwrap_or_else(|| super::viewport_bar::bar_rect_for(view, tools)).top();
     let _span = crate::frame_cost::span("ui/view_notices");
     let mut rects = Vec::new();
-    rects.extend(progress_card::paint(ui, view, state));
     let bottom = if free_bottom.is_finite() { free_bottom.clamp(view.top(), view.bottom()) } else { view.bottom() };
     let mut free = Rect::from_min_max(view.min, egui::pos2(view.right(), bottom - GAP)).shrink2(egui::vec2(GAP, 0.0));
     // The post's card is along the bottom; the toasts go above it.
