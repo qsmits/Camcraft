@@ -52,6 +52,7 @@ pub mod fixture_struck;
 pub mod fixture_view;
 pub mod vise;
 pub mod vise_fit;
+pub mod vise_jaws;
 pub mod accessory;
 pub mod plate;
 pub mod modvise;

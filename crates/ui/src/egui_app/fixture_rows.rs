@@ -106,12 +106,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fi
 /// A built-in vise's jaw opening (#788): a draft field, Set (one
 /// `SetVise`) and "To stock" (the opening from the setup's stock).
 fn vise_opening(ui: &mut Ui, state: &mut State, name: &str) {
-    let Some(params) = model::find_by_name(&state.world, name)
-        .and_then(|e| fixture::def_of(&state.world, &e))
-        .and_then(|d| d.vise)
-    else {
-        return;
-    };
+    let Some(def) = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)) else { return };
+    let Some(params) = def.vise else { return };
     let u = state.units();
     ui.label(format!(
         "Built-in vise {} - opens {} at most",
@@ -136,8 +132,27 @@ fn vise_opening(ui: &mut Ui, state: &mut State, name: &str) {
             set = Some((params.clone(), true));
         }
     });
+    // Owner test 22 Dec: the part turns to fit the vise, not the vise.
+    if let Some(setup) = def.setup.clone().or_else(|| camcraft_app::setup::active(&state.world)) {
+        turn_part_button(ui, state, setup);
+    }
     if let Some((params, from_stock)) = set {
         state.pending.push_back(CommandKind::SetVise { name: name.to_owned(), params, from_stock });
+    }
+    super::fixture_vise_raise::row(ui, state, name, def.setup.clone());
+}
+
+/// The words of the quarter turn of the part in its vise.
+pub(crate) const TURN_PART: &str = "Turn the part 90°";
+
+/// "Turn the part 90°": the part (and the stock that follows it) turns a
+/// quarter about Z in `setup`, and the vise closes on it again, as it
+/// stands (`vise_refit`). One undo step.
+fn turn_part_button(ui: &mut Ui, state: &mut State, setup: String) {
+    let hover = "Turn the part a quarter turn about Z in the vise; the vise stays and closes on it again";
+    if super::layout::small_button(ui, TURN_PART).on_hover_text(hover).clicked() {
+        let pivot = camcraft_app::setup_turn::TurnPivot::PartCentre;
+        state.pending.push_back(CommandKind::TurnPart { setup, angles: [0.0, 0.0, 90.0], pivot });
     }
 }
 

@@ -176,7 +176,11 @@ fn the_mates_read_in_plain_words_and_stay_drawn() {
     h.get_by_label("Locate part…").click();
     h.run();
     // No mate yet: the why stands on the page, and the hint offers no Apply.
-    assert!(h.query_by_label_contains("Not yet: pick at least one mate").is_some(), "the zero-mate reason is visible");
+    // Owner test 22 Dec: the first line says what to pick, and Apply says
+    // what it waits for; the fields wait for the first mate.
+    assert!(h.query_by_label_contains("Pick a face of").is_some(), "the first line says what to pick");
+    assert!(h.query_by_label_contains("Apply waits for the first mate").is_some(), "the zero-mate reason is visible");
+    assert!(h.query_by_label("Offset X").is_none(), "no field before the first mate");
     // A fixture hit while a part face is wanted: how to reach one hidden in the steel.
     let top = face(h.state(), "vise", [50.0, 30.0, 0.0]);
     crate::locate_pick::take(h.state_mut(), top.clone());

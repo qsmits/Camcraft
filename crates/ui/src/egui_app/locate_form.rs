@@ -63,6 +63,13 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
         LocateBody::Stock => format!("Locate the stock of {part} in {}", d.fixture),
     };
     ui.label(RichText::new(title).strong());
+    // Owner test 22 Dec: the first line says what to pick; the fields wait
+    // for the first mate, as Apply does.
+    let none = d.mates.is_empty() && d.half.is_none();
+    let what = if d.body == LocateBody::Stock { "the stock" } else { "the part" };
+    if none {
+        ui.add(Label::new(format!("Pick a face of {what} in the view, then the face of {} it sits on.", d.fixture)).wrap());
+    }
     // #2173: which body the first pick of each mate is on. A vise holds
     // the stock, so the stock is the default when the setup has one.
     let mut body = d.body;
@@ -89,6 +96,7 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     // under Apply say why instead of offering Apply.
     let check = locate_pick::check(state, &d);
     ui.add(Label::new(RichText::new(format!("  Next: {}", locate_pick::next_hint(&d, &check))).weak()).wrap());
+    if !none {
     choice_line(ui, true, |ui| {
         ui.label("Who moves").on_hover_text(MOVER_HINT);
         let opts = [Seg::new(Mover::Part, "Move the part"), Seg::new(Mover::Fixture, "Move the fixture")];
@@ -104,6 +112,7 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     };
     ui.add(Label::new(RichText::new(about).weak()).wrap());
     prop_row(ui, "Turn (deg)", |ui| num_plain(ui, &mut off.turn_deg));
+    }
     if let Some(live) = state.locate_pick.as_mut() {
         live.mover = mover;
         live.offset = off;
@@ -132,8 +141,10 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     });
     if locate_pick::is_located(&draft, &check) {
         ui.add(Label::new(RichText::new("  Located. Edit Offset or Turn to adjust, then Apply locate again.").weak()).wrap());
+    } else if none {
+        ui.add(Label::new(format!("  Apply waits for the first mate: a face of {what}, then the {} face it sits on.", draft.fixture)).wrap());
     } else if let Err(why) = &check {
-        ui.add(Label::new(RichText::new(format!("  Not yet: {why}")).weak()).wrap());
+        ui.add(Label::new(format!("  Apply waits for: {why}")).wrap());
     }
 }
 

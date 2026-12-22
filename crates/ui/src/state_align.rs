@@ -7,7 +7,7 @@
 //! itself on the status line and writes nothing.
 //! Provenance: our own routing over our own commands; no vendor material.
 
-use camcraft_app::commands::AlignPartToSetup;
+use camcraft_app::commands::{AlignPartToSetup, BatchCommand, Command};
 use camcraft_app::setup_align;
 
 use super::{CommandKind, ErrorScope, State};
@@ -25,6 +25,10 @@ impl State {
     /// One alignment verb (the arms `drain_actions` hands over).
     pub(super) fn dispatch_align(&mut self, kind: CommandKind) {
         let w = &self.world;
+        let kind_copy = match &kind {
+            CommandKind::TurnPart { angles, .. } => Some(*angles),
+            _ => None,
+        };
         let (setup, built, done, refused, draft) = match kind {
             CommandKind::AlignPart { setup, angles, pivot } => {
                 let c = AlignPartToSetup::turn(w, &setup, angles, pivot);
@@ -61,7 +65,21 @@ impl State {
                 return;
             }
         };
-        self.history.execute(&self.world, command);
+        // Owner test 22 Dec: a quarter turn of the part about Z refits each
+        // built-in vise of the setup on the turned stock, in the same step.
+        let z_only = matches!(&kind_copy, Some([x, y, _]) if *x == 0.0 && *y == 0.0);
+        let refits = if z_only { camcraft_app::commands::vise_refit::refits_after(&self.world, Some(&setup), &command) } else { Ok(Vec::new()) };
+        match refits {
+            Ok(refits) if refits.is_empty() => self.history.execute(&self.world, command),
+            Ok(mut refits) => {
+                refits.insert(0, Box::new(command) as Box<dyn Command>);
+                self.history.execute(&self.world, BatchCommand::new("turn the part in the vise", refits));
+            }
+            Err(err) => {
+                self.refuse(ErrorScope::Setup, format!("{refused}: {err}"));
+                return;
+            }
+        }
         self.doc_version += 1;
         match draft {
             Draft::Plane => self.plane_pick = None,

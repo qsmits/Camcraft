@@ -110,15 +110,19 @@ fn the_locate_tools_sit_on_the_fixtures_page_and_the_model_page() {
     h.get_by_label("Locate part…").click();
     h.run_steps(2);
     assert!(h.state().state.locate_pick.as_ref().is_some_and(|d| d.fixture == "cube"), "the row arms the mates");
-    for label in ["Move the part", "Move the fixture", "Offset X", "Offset Y", "Offset Z", "Turn (deg)", "Apply locate", "Remove last"] {
+    for label in ["Apply locate", "Remove last"] {
         assert_inside(&h, rect, label);
     }
     assert!(h.get_by_label("Apply locate").accesskit_node().is_disabled(), "no mate yet");
     // #561 review: with no mate the reason stands on the page, not only
-    // in the disabled button's tooltip, and the offset names its frame.
-    assert!(h.query_by_label_contains("Not yet: ").is_some(), "the why is visible");
-    assert!(h.query_by_label_contains("Offset (setup X / Y / Z)").is_some(), "the offset's frame is named");
-    assert!(h.query_by_label_contains("Turn about setup +Z (+ = counter-clockwise").is_some(), "the turn's axis and sense");
+    // in the disabled button's tooltip. Owner test 22 Dec: the first line
+    // says what to pick, and the fields (who moves, the offset in its
+    // frame, the turn) wait for the first mate, as Apply does.
+    assert!(h.query_by_label_contains("Pick a face of").is_some(), "the first line says what to pick");
+    assert!(h.query_by_label_contains("Apply waits for the first mate").is_some(), "the why is visible");
+    for gone in ["Move the part", "Move the fixture", "Offset X", "Offset Y", "Offset Z", "Turn (deg)", "Offset (setup X / Y / Z)"] {
+        assert!(h.query_by_label_contains(gone).is_none(), "{gone} waits for the first mate");
+    }
     assert!(h.state().state.pending.is_empty(), "{:?}", h.state().state.pending);
     // The Model page of the fixture offers the same verb.
     crate::actions::target(&mut h.state_mut().state, UiTarget::Model("cube".into()));

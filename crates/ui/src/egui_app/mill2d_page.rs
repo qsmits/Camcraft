@@ -43,6 +43,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "face.clearance",
                 );
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
+                super::fixture_vise_raise::face_jaw_note(ui, world, op_ctx.as_deref(), *cut_z);
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
                     let mut staged = top_z.is_some();

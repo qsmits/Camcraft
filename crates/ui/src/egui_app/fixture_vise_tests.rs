@@ -190,3 +190,40 @@ fn two_vise_rows_keep_their_own_opening_drafts() {
     assert!(!h.state().vise_opening.contains_key(a), "a deleted vise's draft retires with it");
     assert!(h.state().vise_opening.contains_key(b), "the other row keeps its own");
 }
+
+/// Owner test 22 Dec, point 4: the vise's own row raises the stock on
+/// parallels ("Stock above the jaws", one InsertAccessory through the
+/// parallels fit), and a Face whose cut reaches the jaw top says so.
+#[test]
+fn the_vise_row_raises_the_stock_and_a_deep_face_names_the_jaws() {
+    use camcraft_app::operation::Height;
+    let mut state = with_stock();
+    state.pending.push_back(CommandKind::BuiltinViseDialog(String::new()));
+    state.drain_actions();
+    let Some(FixtureLibDialog::Vise(d)) = &state.fixture_lib else { panic!("open") };
+    let cmd = super::fixture_vise_dialog::place_command(d);
+    state.pending.push_back(cmd);
+    state.drain_actions();
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(&state.world, None).expect("a vise");
+    let words = |st: &State, z: f64| super::fixture_vise_raise::jaw_words(&st.world, None, Height::fixed(z));
+    assert!(words(&state, jaws - 1.0).is_some_and(|w| w.contains("reaches the vise jaws")), "a cut under the jaw top is named");
+    assert!(words(&state, jaws + 1.0).is_none(), "a cut over the jaws says nothing");
+    let mut h = Harness::builder().with_size(Vec2::new(600.0, 700.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            super::fixtures_page::fixtures_section(ui, st, None);
+        },
+        state,
+    );
+    h.run();
+    assert!(h.query_by_label(super::fixture_vise_raise::ABOVE).is_some(), "the row offers the height over the jaws");
+    h.get_by_label(super::fixture_vise_raise::RAISE).click();
+    h.run();
+    h.run();
+    let raised = camcraft_app::vise_jaws::jaw_top_z(&h.state().world, None).expect("a vise");
+    let top = camcraft_app::model::stock_world_aabb_for(&h.state().world, None).expect("stock").max.z;
+    assert!((top - raised - 5.0).abs() < 1e-6, "the stock top stands 5 mm over the jaws: top {top}, jaws {raised}");
+    assert!(words(h.state(), top - 1.0).is_none(), "a 1 mm face stays over the jaws now");
+    let st = h.state_mut();
+    assert!(st.history.undo(&st.world), "one undo step");
+}

@@ -168,7 +168,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
         }
     }
     if fit_on {
-        prop_row_hint(ui, "Turn about Z (yaw)", "Quarter turn (0, 90, 180 or 270 degrees) while Fit to the stock is on.", |ui| {
+        prop_row_hint(ui, "Turn about Z (yaw)", "Quarter turn (0, 90, 180 or 270 degrees) while Fit to the stock is on. 0 is the usual placement: jaws along X, the fixed jaw at the back; to hold the part the other way, turn the part on the vise row after Place.", |ui| {
             num_plain_row(ui, &mut d.yaw_deg)
         });
     } else {
