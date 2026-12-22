@@ -158,7 +158,8 @@ fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<(
 /// - the viewport pass draws what this resolves, nothing more.
 pub(crate) fn gcode_segment(state: &State) -> Option<([f64; 3], [f64; 3])> {
     let view = state.post_view.as_ref()?;
-    if !view.open {
+    // Flow slice 28: the Program page marks its line with the window closed.
+    if !view.open && !matches!(state.ui_target, crate::state::UiTarget::Program) {
         return None;
     }
     let cursor = view.line.min(view.line_pos.len().saturating_sub(1));

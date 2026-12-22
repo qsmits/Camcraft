@@ -116,12 +116,14 @@ impl State {
                     path: PathBuf::from(name),
                     program: posted.program,
                     line_pos: posted.line_pos,
-                    open: true,
+                    open: crate::post_file::OPEN_WINDOW_AFTER_POST,
                     line: 0,
                     blocks: posted.blocks,
                     trace: false,
                     not_judged: posted.not_judged,
+                    record: Some(crate::state::PostRecord::now(self)),
                 });
+                self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
             }
             Err(reason) => {
                 *self.status = camcraft_app::post_refusal_note::status_line(&reason);

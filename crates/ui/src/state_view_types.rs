@@ -123,6 +123,38 @@ pub struct PostView {
     /// (`posting::Posted::not_judged`), shown in the viewer's header
     /// row; `None` when the sim judged it.
     pub not_judged: Option<String>,
+    /// Flow slice 28: what the Program page and the Browser's program row
+    /// read of this post; `None` for a viewer that no post filled.
+    pub(crate) record: Option<PostRecord>,
+}
+
+/// When a post landed and the document it was made of (flow v2 4.4, the
+/// smallest record: in memory only, a New or an Open drops it with the
+/// viewer). "Out of date" is: the document's stamp moved since.
+#[derive(Clone, Debug)]
+pub struct PostRecord {
+    /// When the post landed (the wasm-safe clock seam; the UI crate has
+    /// no local time zone, so the band says how long ago).
+    pub(crate) at: camcraft_app::clock::Instant,
+    /// `State::post_stamp` when the post landed.
+    pub(crate) stamp: crate::post_job::Stamp,
+}
+
+impl PostRecord {
+    /// The record of a post that lands now.
+    pub(crate) fn now(state: &State) -> Self {
+        Self { at: camcraft_app::clock::Instant::now(), stamp: state.post_stamp() }
+    }
+
+    /// How long ago the post landed: "just now", "12 min ago", "2 h 5 min ago".
+    pub(crate) fn ago(&self) -> String {
+        let min = self.at.elapsed().as_secs() / 60;
+        match min {
+            0 => "just now".to_owned(),
+            1..60 => format!("{min} min ago"),
+            _ => format!("{} h {} min ago", min / 60, min % 60),
+        }
+    }
 }
 
 /// A dock panel that View > Panels can close and reopen. The
@@ -260,6 +292,8 @@ pub enum UiTarget {
     /// settings, machine, post, fixtures or tool list. The empty name is
     /// the implicit context of a document without setups.
     SetupNode(String, SetupPage),
+    /// Flow slice 28: the program row's page (the last post's listing).
+    Program,
 }
 
 /// Which of a setup's browser nodes a [`UiTarget::SetupNode`] opens (#343).
@@ -295,6 +329,8 @@ impl UiTarget {
             UiTarget::Operation(name) => {
                 model::find_by_name(world, name).is_some_and(|e| model::is_operation(world, &e))
             }
+            // The page falls back to the Setup home when no post is shown.
+            UiTarget::Program => true,
             UiTarget::SetupNode(name, _) => {
                 if name.is_empty() {
                     camcraft_app::setup::names(world).is_empty()
