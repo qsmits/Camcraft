@@ -57,9 +57,6 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         ui.colored_label(text_inks(ui, &state.session_prefs).warn, crate::feedback::APPLY_REFUSED);
     }
     inspection(ui, state, target, live, edited);
-    super::super::layout::pane_row(ui, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(state.esc_line()).small().weak()).truncate());
-    });
     let generate = "Compute the toolpath (applies the edits first)";
     let apply = format!("Apply the edits of this page ({} undoes)", chord("Z"));
     let picked = super::super::layout::pane_row(ui, |ui| {
@@ -80,6 +77,10 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
             let close = if edited { "Apply the edits and close this page" } else { "Close this page" };
             if kit_button(ui, true, false, "Close").on_hover_text(close).clicked() {
                 picked = Some(Verb::Close);
+            }
+            // D34: the quiet line beside the buttons, only when it says something.
+            if let Some(line) = state.esc_footer() {
+                ui.add(egui::Label::new(egui::RichText::new(line).small().weak()).truncate());
             }
             picked
         })

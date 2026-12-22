@@ -244,8 +244,10 @@ fn a_refused_edit_keeps_the_page_and_stops_the_run() {
 fn esc_drops_the_edits_then_closes_and_undo_brings_them_back() {
     let mut state = two_pockets();
     assert_eq!(state.esc_line(), "Esc closes this page");
+    assert_eq!(state.esc_footer(), None, "nothing pending: the footer says nothing");
     type_depth(&mut state, -25.0);
     assert_eq!(state.esc_line(), "1 edit not applied \u{b7} Esc discards it");
+    assert_eq!(state.esc_footer().as_deref(), Some("1 edit not applied \u{b7} Esc discards it"), "an edit: the footer says it");
     type_stepdown(&mut state, 1.5);
     assert_eq!(state.esc_line(), "2 edits not applied \u{b7} Esc discards them");
     state.op_page.typing = true;

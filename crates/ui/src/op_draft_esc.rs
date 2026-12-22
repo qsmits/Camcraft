@@ -109,6 +109,15 @@ impl State {
         }
     }
 
+    /// The quiet line beside the page's buttons (D34): only when there is
+    /// something to say, an edit, a field or a pick; a page with nothing
+    /// pending says nothing (the walk of 22 Dec: "Esc closes this page" read
+    /// as developer text).
+    pub(crate) fn esc_footer(&self) -> Option<String> {
+        let quiet = !self.has_page_edits() && matches!(self.next_esc(), NextEsc::Close | NextEsc::Above(_));
+        (!quiet).then(|| self.esc_line())
+    }
+
     /// The line in the footer of the page: what is not applied, and what the
     /// next Esc does.
     pub(crate) fn esc_line(&self) -> String {

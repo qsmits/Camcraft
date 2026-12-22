@@ -98,15 +98,19 @@ fn the_footer_has_the_kit_order_and_says_what_is_not_applied() {
     assert!(close.right() <= apply.left() && apply.right() <= generate.left(), "{close:?} {apply:?} {generate:?}");
     assert!(pane.right() - generate.right() < 24.0, "the primary button is at the right edge: {generate:?} in {pane:?}");
     assert!(h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
-    assert!(says(&h, "Esc closes this page"));
+    // The walk of 22 Dec: a page with nothing pending says nothing.
+    assert!(!says(&h, "Esc closes this page"));
     type_and_enter(&mut h, "0.7");
     esc(&mut h); // the field gives the keys back
     assert!(!h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
     assert!(says(&h, "1 edit not applied \u{b7} Esc discards it"));
+    // D34: the line stands beside the buttons, on their row.
+    let line = h.get_by_label("1 edit not applied \u{b7} Esc discards it").rect();
+    assert!(line.right() <= close.left() + 1.0 && close.y_range().contains(line.center().y), "{line:?} beside {close:?}");
     h.get_by_role_and_label(Role::Button, "Apply").click();
     h.run_steps(3);
     assert_eq!(stored(&h), 0.7);
-    assert!(says(&h, "Esc closes this page"));
+    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
 }
 
 /// D34 with the real key: the field, the edits, the page. Undo brings a
@@ -124,7 +128,7 @@ fn esc_takes_the_field_then_the_edits_then_the_page() {
     esc(&mut h);
     assert_eq!((draft(&h), stored(&h)), (before, before));
     assert_eq!(h.state().state.pane_target(), UiTarget::Operation(OP.into()), "it stays on the page");
-    assert!(says(&h, "Esc closes this page"));
+    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert_eq!(draft(&h), 0.7, "{}", *h.state().state.status);
@@ -239,5 +243,5 @@ fn the_geometry_group_holds_the_picks_with_no_second_header() {
     let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t == "Click selects:"), "the picks are on the page: {texts:?}");
     assert!(!texts.iter().any(|t| t == "SELECTION"), "no second group header: {texts:?}");
-    assert!(says(&h, "Esc closes this page"));
+    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
 }
