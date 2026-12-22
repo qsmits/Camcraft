@@ -17,7 +17,7 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict, readiness};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict, process, readiness};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -25,6 +25,8 @@ use crate::state::{CommandKind, State};
 pub enum PostDialogTab {
     Settings,
     Operations,
+    /// Flow slice 27b: the post of the setup (the old Post process window).
+    Process,
 }
 
 #[derive(Debug, Clone)]
@@ -44,6 +46,8 @@ pub struct PostDialogState {
     pub reset_script: bool,
     pub wcs_bake_warnings: Vec<String>,
     pub error: Option<String>,
+    /// Flow slice 27b: the draft before a pick on the Process page.
+    pub reload: Option<Box<PostDialogState>>,
 }
 
 impl PostDialogState {
@@ -113,6 +117,7 @@ impl PostDialogState {
             reset_script: false,
             wcs_bake_warnings,
             error: None,
+            reload: None,
         }
     }
 
@@ -187,6 +192,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     });
 
     if closed || answer == Action::Cancel {
+        state.post_window = None;
         return;
     }
     let clicked_action = match answer {
@@ -334,10 +340,12 @@ fn queue_post_after_apply(
 /// The window's content: the tabs and the scope line, then the active tab
 /// (the error stands in the footer). The kit window scrolls it and keeps its footer in place.
 fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdict, ready): (&post_verdict::Verdict, &[readiness::Line])) {
+    process::follow(state, dlg);
     ui.set_max_width(ui.available_width() - readiness::SCROLL_ROOM); // flow slice 27a: nothing under the bar
     ui.horizontal(|ui| {
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Settings, "Settings");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Operations, "Operations");
+        ui.selectable_value(&mut dlg.tab, PostDialogTab::Process, process::PAGE);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // #2292: show the shipped post script's name in the scope
             // line, with its full path on hover. The header row must
@@ -386,5 +394,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdic
             }
         }
         PostDialogTab::Operations => draw_operations_tab(ui, state, verdict),
+        PostDialogTab::Process => process::draw(ui, state, dlg),
     }
 }

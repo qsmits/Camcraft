@@ -34,11 +34,27 @@ fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) 
     }
 }
 
-/// The two rows, under the post's Output choice.
-pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
+/// Flow slice 27b (card grammar R3: one row for one concept): the Post
+/// window's Post process page shows the number and the comment read-only;
+/// they are typed on its Settings page.
+pub(crate) const SET_ON_SETTINGS: &str = "set on the Settings page";
+
+/// The two rows, under the post's Output choice. Not `editable`: the
+/// document's values as text, with where they are set.
+pub(super) fn program_rows(ui: &mut Ui, state: &mut State, editable: bool) {
     let info = posting::program_info(&state.world);
     let shown_number = number_text(info.number);
     let shown_comment = info.comment.clone().unwrap_or_default();
+    if !editable {
+        let number = if shown_number.is_empty() { "1".to_owned() } else { shown_number };
+        let comment = if shown_comment.is_empty() { String::new() } else { format!(" \u{b7} {shown_comment}") };
+        ui.horizontal(|ui| {
+            let lab = ui.label("Program");
+            ui.label(format!("{number}{comment}")).labelled_by(lab.id);
+            ui.label(egui::RichText::new(SET_ON_SETTINGS).weak());
+        });
+        return;
+    }
     ui.horizontal(|ui| {
         let lab = ui.label("Program number");
         if let Some(text) = field(ui, lab.id, "program_number", &shown_number, 60.0, "1", "O0001 when blank (1 to 9999)") {

@@ -1,28 +1,37 @@
-//! #6571: the Post process window. Post selection and setup are not a tab
-//! of Properties: a non-modal in-app window, like the Machines window,
-//! holds the post of one setup (the own / document choice, the post
-//! picker, the output and program options, the post's own options). Every
-//! change is the command that the Properties page queued before; the
-//! window itself is view state, never saved, never undoable. The
-//! Browser's Post node, the Browser's View menu and the Issues card open it
-//! through `actions::target` / `open_post_window`.
+//! #6571: the Post process window: the post of one setup (the own /
+//! document choice, the post picker, the output and program options, the
+//! post's own options). Flow slice 27b: it is the "Post process" page of
+//! the Post window now (`post_dialog_tabs::process`), so one window posts
+//! and holds the post's settings. `State::post_window` names the setup that
+//! the page edits while the Post window is open. Every change is the
+//! command that the Properties page queued before; the window itself is
+//! view state, never saved, never undoable. The Browser's Post node, the
+//! Browser's View menu and the Issues card open it through
+//! `actions::target` / `open_post_window`.
 //! Provenance: our own window over the kit `Window` glue (`kit_window`);
 //! no HSMWorks material involved.
 
-use egui::Id;
-
+use crate::egui_app::post_dialog::{PostDialogState, PostDialogTab};
 use crate::state::{SetupPage, State, UiTarget};
 
-/// The window's title.
-pub(crate) const TITLE: &str = "Post process";
-/// The window's width in points.
-const WIDTH: f32 = 520.0;
+/// The page's title (the old window's title); the tests find the page by it.
+#[cfg(test)]
+pub(crate) const TITLE: &str = super::post_dialog_tabs::process::PAGE;
 
 impl State {
-    /// Open the Post process window for setup `name` (`""` - the implicit
-    /// context). A second call retargets the open window.
+    /// Open the Post window at its Post process page for setup `name` (`""`:
+    /// the implicit context). A second call retargets the open window.
     pub(crate) fn open_post_window(&mut self, name: &str) {
         self.post_window = Some(name.to_owned());
+        let mut dlg = match self.post_dialog.take() {
+            Some(d) => d,
+            None => {
+                self.post_jobs.hold.forget();
+                PostDialogState::open(self)
+            }
+        };
+        dlg.tab = PostDialogTab::Process;
+        self.post_dialog = Some(dlg);
     }
 
     /// The door of `actions::target`: a setup's Post node opens the window
@@ -34,27 +43,10 @@ impl State {
     }
 }
 
-/// Draw the window when it is open. The title row's close, the footer's
-/// Close, or Escape while it is the top window, closes it; nothing is queued
-/// then. "Post..." closes it and opens the Post dialog, as the ribbon's Post.
-pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(setup) = state.post_window.clone() else { return };
-    let ctx_name = (!setup.is_empty()).then_some(setup.as_str());
-    let title = ctx_name.map_or_else(|| TITLE.to_owned(), |n| format!("{TITLE} - {n}"));
-    // The settings of the post, and the way to post with them (the walk of
-    // 22 Dec: a window named "Post process" had no way to post).
-    let footer = ("Post\u{2026}", "Close", None);
-    let (closed, action) = super::kit_window::dialog(ctx, Id::unique("post-process-window"), ("settings", &title), WIDTH, footer, true, |ui| {
-        egui::ScrollArea::vertical().id_salt("post_process_window").show(ui, |ui| {
-            // #3390: keep the gap that the scroll bar needs on the right.
-            super::layout::keep_scroll_gutter(ui, 120.0);
-            super::setup_pages::post_body(ui, state, ctx_name);
-        });
-    });
-    if closed || action == solidcraft_ui_kit::Action::Cancel {
+/// The page's setup lives only while the Post window is open: a closed
+/// window (Post, Cancel, Escape, a new document) forgets it.
+pub(crate) fn window(_ctx: &egui::Context, state: &mut State) {
+    if state.post_dialog.is_none() {
         state.post_window = None;
-    } else if action == solidcraft_ui_kit::Action::Ok {
-        state.post_window = None;
-        crate::actions::post_program(state);
     }
 }
