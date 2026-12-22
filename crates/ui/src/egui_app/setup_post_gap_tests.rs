@@ -14,8 +14,9 @@ use crate::state::{CommandKind, State};
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
-    // #6571: the post options live in the Post process window.
-    super::post_process_window::window(ui.ctx(), st);
+    // #6571: the post options live in the Post process window, a page of
+    // the Post window since flow slice 27b.
+    super::post_dialog::window(ui.ctx(), st);
 }
 
 /// A real click on "Write tool list" of the Setup -> Post page, in a window
