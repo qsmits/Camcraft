@@ -111,7 +111,7 @@ fn layout_page_operation_pocket_at_1366() {
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
-    for anchor in ["SELECTION", "BOUNDARY"] {
+    for anchor in ["Click selects:", "BOUNDARY"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
     }
 }

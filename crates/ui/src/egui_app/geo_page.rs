@@ -41,6 +41,9 @@ pub fn click_selects_hint() -> String {
     )
 }
 
+/// The line while a click in the view picks geometry for the operation.
+pub(super) const PICKING_ON: &str = "Click the model to add or remove geometry";
+
 /// #1514 / #7628: the plain "picking on" line under the tab bar, and only
 /// when a viewport click can edit the selection (the Geometry tab, or a
 /// pick row armed). A tab with no pick control draws nothing. The
@@ -49,11 +52,18 @@ pub(super) fn pick_mode_line(ui: &mut Ui, state: &State) {
     if crate::interact::op_pick_locked(state) {
         return;
     }
-    list_row(ui, RichText::new("Picking on - clicks edit the selection").strong());
+    list_row(ui, RichText::new(PICKING_ON).strong());
 }
 
 pub(super) fn pick_block(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {
     group(ui, "Selection", None, |ui| body(ui, state, target, live_setup, pal));
+}
+
+/// The picks inside the operation page's Geometry group, with no header of
+/// their own (the walk of 22 Dec: a fresh page opened Geometry and Selection
+/// both; the owner wants one group open).
+pub(super) fn pick_rows(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {
+    body(ui, state, target, live_setup, pal);
 }
 
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {

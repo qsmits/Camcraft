@@ -24,7 +24,7 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
 pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, rows.target, rows.live));
     engrave_text::text_group(ui, state, rows.target, rows.live);
-    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_block(ui, state, rows.target, rows.setup, rows.pal));
+    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
     if let Some(note) = rows.live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op)) {
         consequence_wide(ui, &note);
     }
