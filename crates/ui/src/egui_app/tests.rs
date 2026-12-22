@@ -133,7 +133,7 @@ mod post_refusal;
 #[cfg(not(target_arch = "wasm32"))]
 mod agie_post;
 mod program_units;
-mod gcode_viewer;
+mod gcode_viewer; mod program_page;
 mod first_setup; mod setup_checklist;
 mod guided_setup;
 mod guided_setup_layout;
@@ -4714,7 +4714,7 @@ fn gcode_segment_highlights_the_move_the_scroll_line_posts() {
             line,
             blocks: Vec::new(),
             trace: false,
-            not_judged: None,
+            not_judged: None, record: None,
         });
         super::shell::gcode_segment(&st)
     };
@@ -4785,7 +4785,7 @@ fn a_successful_post_opens_the_viewer_and_new_document_retires_it() {
         let st = &harness.state().state;
         assert!(st.status.starts_with("posted"), "skim post: {}", st.status);
         let v = st.post_view.as_ref().expect("a successful post carries the viewer");
-        assert!(v.open, "the post opens the window");
+        assert!(!v.open && st.ui_target == UiTarget::Program, "flow slice 28: the post shows the program row's page");
         assert_eq!(
             v.program.lines().count(),
             v.line_pos.len(),
@@ -4832,7 +4832,7 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
         line: 0,
         blocks: Vec::new(),
         trace: false,
-        not_judged: None,
+        not_judged: None, record: None,
     });
     harness.run();
     {

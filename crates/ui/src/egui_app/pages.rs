@@ -119,6 +119,14 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         super::tool_settings::page(ui, state, n);
         return;
     }
+    // Flow slice 28: the program row's page owns its scroll and its footer;
+    // with no post shown it is the Setup home.
+    if matches!(t, UiTarget::Program) {
+        if !super::program_page::page(ui, state) {
+            super::setup_home::page(ui, state, &UiTarget::None, pal);
+        }
+        return;
+    }
     // The Setup home owns its scroll and has no footer: each field applies.
     if matches!(t, UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..)) {
         super::setup_home::page(ui, state, &t, pal);
@@ -136,7 +144,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             // #3390: keep the gap that the scroll bar needs on the right.
             super::layout::keep_scroll_gutter(ui, 120.0);
             match t {
-            UiTarget::None | UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => {}
+            UiTarget::None | UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) | UiTarget::Program => {}
             UiTarget::Model(n) => {
                 state.sync_setup_ui();
                 pages_model::model_page(ui, state, n);
