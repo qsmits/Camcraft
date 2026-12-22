@@ -7,7 +7,7 @@
 
 use camcraft_app::cl::ThreadHand;
 use camcraft_app::finishing3d::FinishPattern;
-use camcraft_app::machining2d::BoreStrategy;
+use camcraft_app::machining2d::{BoreStrategy, PocketStrategy};
 use camcraft_app::operation::{Height, OpParams, Tilt};
 use camcraft_app::units;
 
@@ -22,23 +22,47 @@ fn feed_of(p: &OpParams) -> Option<f64> {
         | OpParams::Slot { feed, .. }
         | OpParams::Circular { feed, .. }
         | OpParams::Bore { feed, .. }
-        | OpParams::Thread { feed, .. } => Some(*feed),
+        | OpParams::Thread { feed, .. }
+        | OpParams::Pocket3D { feed, .. }
+        | OpParams::Chamfer2D { feed, .. }
+        | OpParams::Deburr { feed, .. }
+        | OpParams::Trace { feed, .. }
+        | OpParams::Engrave { feed, .. }
+        | OpParams::VCarve { feed, .. } => Some(*feed),
         _ => None,
     }
 }
 
+/// Where a draft of these kinds stops.
+enum Bottom<'a> {
+    At(&'a Height),
+    /// A hole kind with no override: each hole's own floor.
+    HoleFloors,
+    /// A kind whose depth follows from other values (the chamfer's).
+    Derived(&'static str),
+}
+
 /// The clearance, the top and the bottom of a draft of these kinds, its
 /// tilted plane, and the word for its top (a hole's is the feed height).
-type Heights<'a> = (&'a Height, &'a Height, Option<&'a Height>, Option<Tilt>, &'static str);
+type Heights<'a> = (&'a Height, (&'static str, &'a Height), Bottom<'a>, Option<Tilt>);
 
 fn heights_of(p: &OpParams) -> Option<Heights<'_>> {
+    let at = Bottom::At;
     match p {
-        OpParams::Finish3D { clearance_z, top_z, bottom_z, .. } => Some((clearance_z, top_z, Some(bottom_z), None, "Top")),
-        OpParams::Slot { clearance_z, top_z, bottom_z, tilt, .. } | OpParams::Circular { clearance_z, top_z, bottom_z, tilt, .. } => {
-            Some((clearance_z, top_z, Some(bottom_z), *tilt, "Top"))
+        OpParams::Finish3D { clearance_z, top_z, bottom_z, .. } | OpParams::Pocket3D { clearance_z, top_z, bottom_z, .. } => {
+            Some((clearance_z, ("Top", top_z), at(bottom_z), None))
+        }
+        OpParams::Deburr { clearance_z, top_z, bottom_z, .. } => Some((clearance_z, ("Window top", top_z), at(bottom_z), None)),
+        OpParams::Slot { clearance_z, top_z, bottom_z, tilt, .. }
+        | OpParams::Circular { clearance_z, top_z, bottom_z, tilt, .. }
+        | OpParams::Trace { clearance_z, top_z, bottom_z, tilt, .. }
+        | OpParams::Engrave { clearance_z, top_z, bottom_z, tilt, .. }
+        | OpParams::VCarve { clearance_z, top_z, bottom_z, tilt, .. } => Some((clearance_z, ("Top", top_z), at(bottom_z), *tilt)),
+        OpParams::Chamfer2D { clearance_z, top_z, tilt, .. } => {
+            Some((clearance_z, ("Top", top_z), Bottom::Derived("depth from the width and the angle"), *tilt))
         }
         OpParams::Bore { clearance_z, top_z, bottom_z, .. } | OpParams::Thread { clearance_z, top_z, bottom_z, .. } => {
-            Some((clearance_z, top_z, bottom_z.as_ref(), None, "Feed height"))
+            Some((clearance_z, ("Feed height", top_z), bottom_z.as_ref().map_or(Bottom::HoleFloors, at), None))
         }
         _ => None,
     }
@@ -51,7 +75,11 @@ fn climb_of(p: &OpParams) -> Option<bool> {
         | OpParams::Slot { climb, .. }
         | OpParams::Circular { climb, .. }
         | OpParams::Bore { climb, .. }
-        | OpParams::Thread { climb, .. } => Some(*climb),
+        | OpParams::Thread { climb, .. }
+        | OpParams::Pocket3D { climb, .. }
+        | OpParams::Chamfer2D { climb, .. }
+        | OpParams::Trace { climb, .. }
+        | OpParams::Engrave { climb, .. } => Some(*climb),
         _ => None,
     }
 }
@@ -62,6 +90,8 @@ fn default_source(p: &OpParams) -> &'static str {
         OpParams::Finish3D { .. } => "whole model (default)",
         OpParams::Slot { .. } => "typed ends A and B",
         OpParams::Circular { .. } => "typed circle",
+        OpParams::Pocket3D { .. } => "whole model (default)",
+        OpParams::Deburr { .. } => "every exposed edge (default)",
         _ => "no picks",
     }
 }
@@ -80,6 +110,10 @@ pub(in super::super) fn geometry(state: &State) -> String {
             1 => "1 hole".to_owned(),
             n => format!("{n} holes"),
         },
+        OpParams::Chamfer2D { width, angle_deg, .. } => {
+            format!("{}{DOT}width {}{DOT}{angle_deg:.1}\u{b0}", source_text(state, default_source(p)), units::len(*width, state.units(), 3))
+        }
+        OpParams::Deburr { width, .. } => format!("{}{DOT}break {}", source_text(state, default_source(p)), units::len(*width, state.units(), 3)),
         _ => source_text(state, default_source(p)),
     };
     match climb_of(p) {
@@ -91,11 +125,13 @@ pub(in super::super) fn geometry(state: &State) -> String {
 
 /// The heights as program Z.
 pub(in super::super) fn heights(state: &State) -> String {
-    let Some((clearance, top, bottom, tilt, word)) = heights_of(&state.op_ui.params) else { return String::new() };
-    match bottom {
-        Some(b) => program_z(state, tilt, &[("Clearance", clearance), (word, top), ("Bottom", b)]),
-        None => format!("{}{DOT}to each hole's floor", program_z(state, tilt, &[("Clearance", clearance), (word, top)])),
-    }
+    let Some((clearance, (word, top), bottom, tilt)) = heights_of(&state.op_ui.params) else { return String::new() };
+    let tail = match bottom {
+        Bottom::At(b) => return program_z(state, tilt, &[("Clearance", clearance), (word, top), ("Bottom", b)]),
+        Bottom::HoleFloors => "to each hole's floor",
+        Bottom::Derived(why) => why,
+    };
+    format!("{}{DOT}{tail}", program_z(state, tilt, &[("Clearance", clearance), (word, top)]))
 }
 
 /// The entry into material, and the start: automatic until picked.
@@ -103,6 +139,7 @@ pub(in super::super) fn leads(state: &State) -> String {
     let (entry, picked) = match &state.op_ui.params {
         OpParams::Slot { entry, picks, .. } | OpParams::Circular { entry, picks, .. } => (*entry, !picks.start.is_empty()),
         OpParams::Bore { entry, picks, .. } => (*entry, !picks.start.is_empty()),
+        OpParams::Pocket3D { entry, picks, .. } => (*entry, !picks.start.is_empty()),
         _ => return String::new(),
     };
     let start = if picked { "picked" } else { "automatic" };
@@ -146,6 +183,28 @@ pub(in super::super) fn thread_passes(state: &State) -> String {
     let hand = if matches!(hand, ThreadHand::Left) { "left hand" } else { "right hand" };
     let side = if *external { "external" } else { "internal" };
     format!("{side}{DOT}{pitch}{DOT}{hand}{DOT}infeed {}", len(*infeed))
+}
+
+/// The 3D Pocket's strategy, its step, the depth per pass and the stock it
+/// leaves.
+pub(in super::super) fn pocket3d_passes(state: &State) -> String {
+    let OpParams::Pocket3D { strategy, stepover, optimal_load, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
+    let len = |v: f64| units::len(v, state.units(), 3);
+    let step = if strategy.steps_by_load() { format!("load {:.0} %", optimal_load * 100.0) } else { format!("stepover {}", len(*stepover)) };
+    let name = match strategy {
+        PocketStrategy::Zigzag => "Zigzag",
+        PocketStrategy::Waterline => "Waterline",
+        PocketStrategy::Adaptive => "Adaptive",
+        PocketStrategy::Auto => "Auto",
+        PocketStrategy::OffsetRings => "Offset rings",
+    };
+    format!("{name}{DOT}{step}{DOT}depth {}{DOT}leave {}", len(*stepdown), len(*stock_to_leave))
+}
+
+/// The V-Carve's floor clearing.
+pub(in super::super) fn vcarve_passes(state: &State) -> String {
+    let OpParams::VCarve { flat_clear, flat_stepover, .. } = &state.op_ui.params else { return String::new() };
+    if *flat_clear { format!("flat clearing{DOT}floor stepover {}", units::len(*flat_stepover, state.units(), 3)) } else { "no flat clearing".to_owned() }
 }
 
 /// The 3D Finish's pattern, its cusp height and its stepover.
