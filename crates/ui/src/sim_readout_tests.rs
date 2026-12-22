@@ -143,8 +143,8 @@ fn the_tail_states_each_field_in_order_and_leaves_out_what_it_does_not_know() {
 fn a_narrow_card_keeps_the_fixture_verdict_whole() {
     let full = "Tip Z 20.000 mm \u{b7} WCS preset 1 \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run (0 of 1 body checked)";
     assert_eq!(fit_line(full, |_| true), full);
-    let short = fit_line(full, |l| l.len() <= 80);
-    assert_eq!(short, "Tip Z 20.000 mm \u{b7} WCS preset 1 \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run");
-    let shorter = fit_line(full, |l| l.len() <= 60);
-    assert_eq!(shorter, "Tip Z 20.000 mm \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run");
+    let short = "Tip Z 20.000 mm \u{b7} WCS preset 1 \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run";
+    assert_eq!(fit_line(full, |l| l.len() <= short.len()), short);
+    let shorter = "Tip Z 20.000 mm \u{b7} Deepest cut Z 20.000 mm \u{b7} Fixture did not run";
+    assert_eq!(fit_line(full, |l| l.len() <= shorter.len()), shorter);
 }
