@@ -203,3 +203,20 @@ fn the_shell_says_a_truncated_timeline_one_time_above_the_card() {
         assert!(h.query_by_label(crate::egui_app::playback_card::STOP).is_some(), "{case}: the card draws");
     }
 }
+
+/// The walk of 22 Dec: Simulate names what it plays and each operation of
+/// the setup that it leaves out, with that operation's state word; a run
+/// that plays every operation says nothing.
+#[test]
+fn the_run_names_the_operations_it_leaves_out() {
+    use crate::play_precalc::skipped_note;
+    let h = super::pane_fold::seeded();
+    let st = &h.state().state;
+    let names: Vec<String> = camcraft_app::setup::operation_order(&st.world).into_iter().map(|(n, _)| n).collect();
+    assert!(names.iter().any(|n| n == "Contour1"), "the seed has Contour1: {names:?}");
+    let none = camcraft_app::sim::Script::default();
+    let note = skipped_note(st, &none).expect("an empty run leaves the operations out");
+    assert!(note.starts_with("Simulating nothing; not in the run, no toolpath: Contour1 ("), "{note}");
+    let all = camcraft_app::sim::Script { ops: names, ..Default::default() };
+    assert_eq!(skipped_note(st, &all), None, "every operation plays: no line");
+}
