@@ -141,6 +141,7 @@ pub(crate) static PAGES: &[Page] = &[
     Page { kind: OpType::Face, set: MILLING, groups: kinds::FACE },
     Page { kind: OpType::Pocket, set: MILLING, groups: kinds::POCKET },
     Page { kind: OpType::Drill, set: MILLING, groups: kinds::DRILL },
+    Page { kind: OpType::Adaptive2D, set: MILLING, groups: kinds::ADAPTIVE },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).

@@ -173,3 +173,78 @@ pub(super) static DRILL: &[Group] = &[
         rows: bodies::passes,
     },
 ];
+
+/// The 2D Adaptive (flow slice 16): the Pocket's groups; it steps by its
+/// load, and its method (spiral or trochoidal) is a pass choice.
+pub(super) static ADAPTIVE: &[Group] = &[
+    Group {
+        id: GroupId::Tool,
+        controls: &[
+            on(Field::Tool, "Tool"),
+            on(Field::Coolant, "Coolant"),
+            on(Field::Spindle, "Operation spindle speed"),
+            param("feed", "Feed"),
+            param("plunge_feed", "Plunge feed"),
+            param("climb", "Climb milling"),
+            param("return_feed", "Return feed"),
+            param("troch.return_feed", "Return feed"),
+        ],
+        summary: summary::adaptive_tool,
+        rows: bodies::tool,
+    },
+    Group {
+        id: GroupId::Geometry,
+        controls: &[on(Field::Source, "Source"), on(Field::Area, "Boundaries")],
+        summary: summary::adaptive_geometry,
+        rows: bodies::geometry,
+    },
+    Group {
+        id: GroupId::Heights,
+        controls: &[
+            param("tilt", "Tilted plane (3+2)"),
+            param("clearance_z", "Clearance Z"),
+            param("retract_z", "Hop below clearance"),
+            param("top_z", "Top Z"),
+            param("bottom_z", "Bottom Z"),
+            param("stepdown", "Stepdown"),
+        ],
+        summary: summary::adaptive_heights,
+        rows: bodies::heights,
+    },
+    Group {
+        id: GroupId::Passes,
+        controls: &[
+            param("method", "Method"),
+            param("stepover", "Optimal load (% of D)"),
+            param("optimal_load", "Optimal load (% of D)"),
+            param("pass_start", "Pass starts at"),
+            param("stock_to_leave", "Stock to leave"),
+            param("blend_turns", "Arc turns at corners"),
+            param("blend_radius", "Arc turns at corners"),
+            param("corner_relief", "Corner relief"),
+            param("troch", "Max engagement"),
+            param("max_engagement", "Max engagement"),
+            param("loop_width", "Loop width"),
+            param("return", "Return"),
+            param("lift", "Microlift height"),
+            // No row yet (#1446): the draft keeps the value.
+            param("rest", "Stock to leave"),
+        ],
+        summary: summary::adaptive_passes,
+        rows: bodies::passes,
+    },
+    Group {
+        id: GroupId::Leads,
+        controls: &[
+            param("entry", "Type"),
+            param("helix_radius", "Helix radius"),
+            param("links", "Linking"),
+            param("links.pass", "Between passes"),
+            param("links.level", "Between levels"),
+            param("links.ramp_angle", "Max ramp angle"),
+            param("picks", "Start"),
+        ],
+        summary: summary::adaptive_leads,
+        rows: bodies::leads,
+    },
+];
