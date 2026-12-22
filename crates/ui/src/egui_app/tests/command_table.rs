@@ -15,6 +15,10 @@ use super::*;
 
 type H = Harness<'static, ShellUi>;
 
+// Flow slice 30a: the second keys and the Browser's operation keys.
+#[path = "keyboard_set.rs"]
+mod keyboard_set;
+
 fn kinds() -> Vec<camcraft_app::machine::Kind> {
     crate::machine_modes::MACHINE_MODES.iter().map(|(k, _, _)| *k).collect()
 }
@@ -83,10 +87,20 @@ fn no_two_commands_share_a_shortcut() {
     let state = &h.state().state;
     let keyed: Vec<_> = panes::TABLE.iter().filter_map(|r| r.key.map(|k| (r, k))).collect();
     assert!(keyed.len() >= 10, "the keyboard layer reads the table");
-    for (i, (a, ka)) in keyed.iter().enumerate() {
-        for (b, kb) in &keyed[i + 1..] {
-            assert!(!ka.overlaps(kb), "{} and {} share the shortcut {}", a.id, b.id, ka.hint());
+    // Slice 30a: the second keys and the Browser's operation keys share no
+    // press with any other command either.
+    let every: Vec<(String, panes::table::Shortcut)> = panes::TABLE
+        .iter()
+        .flat_map(|r| r.keys().map(move |k| (r.id.to_owned(), k)))
+        .chain(panes::tree_keys::KEYS.iter().map(|(v, k)| (format!("tree {v:?}"), *k)))
+        .collect();
+    assert_eq!(every.len(), keyed.len() + 2 + 4, "two second keys and four tree keys");
+    for (i, (a, ka)) in every.iter().enumerate() {
+        for (b, kb) in &every[i + 1..] {
+            assert!(!ka.overlaps(kb), "{a} and {b} share the shortcut {}", ka.hint());
         }
+    }
+    for (a, ka) in &keyed {
         assert!(
             panes::tip_of(a.cmd, state).ends_with(&format!("\t{}", ka.hint())),
             "{}: the tip names the key {}",

@@ -55,6 +55,7 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 pub(super) mod table;
+pub(super) mod tree_keys;
 mod view_menus;
 
 pub use app_bar::app_bar;
@@ -132,13 +133,15 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
+            .filter(|r| r.keys().any(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .map(|r| r.cmd)
             .collect()
     });
     for c in fired {
         run::run_cmd(c, state);
     }
+    // Flow slice 30a: F2, Cmd/Ctrl+D, Alt+Up and Alt+Down on the selected operation.
+    tree_keys::run(ui, state, typing);
 }
 
 // ------------------------------------------------------------------ browser
