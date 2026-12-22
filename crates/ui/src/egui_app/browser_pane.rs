@@ -1,8 +1,8 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup` (undoable); its row opens the setup's page, and activates
-//! the setup first (the same undoable command) when it is not the active one:
+//! `ActivateSetup` (view state since slice 43, no undo step); its row, an
+//! operation row and an entry row activate their setup the same way first:
 //! the bodies of the page edit the active setup's stock, zero and mount, so
 //! they never edit a setup that the clicked node does not belong to.
 //! Provenance: our own port of the imgui browser (our code) and the
@@ -168,13 +168,23 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
     }
 }
 
-/// Make `setup` the active setup (one undoable `ActivateSetup`) unless it
-/// already is, or it is the implicit setup of a setup-free document.
+/// Make `setup` the active setup unless it already is, or it is the
+/// implicit setup of a setup-free document. Since slice 43 activation is
+/// view state (`state_active_setup`): no undo step, no dirty flag.
 pub(super) fn focus(state: &mut State, name: &str) {
     if name.is_empty() || setup::active(&state.world).as_deref() == Some(name) {
         return;
     }
     state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
+}
+
+/// Activate the setup of the operation or program entry `name` (slice 43).
+fn focus_owner(state: &mut State, name: &str) {
+    let owner = model::find_by_name(&state.world, name)
+        .and_then(|e| camcraft_app::program_entry::effective_setup(&state.world, &e));
+    if let Some(setup) = owner {
+        focus(state, &setup);
+    }
 }
 
 /// The View door's contents: the same switches the inline block used to
@@ -298,11 +308,16 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             actions::target(state, UiTarget::Stock);
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
+        // Slice 43 (flow v2 4.2): the active setup follows the selection.
         Leaf::Op(n) => {
+            focus_owner(state, &n);
             actions::target(state, UiTarget::Operation(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
         // #155: selected, so Del deletes it (undoable); no page of its own.
-        Leaf::Entry(n) => state.pending.push_back(CommandKind::Select(Some(n))),
+        Leaf::Entry(n) => {
+            focus_owner(state, &n);
+            state.pending.push_back(CommandKind::Select(Some(n)));
+        }
     }
 }

@@ -1,7 +1,8 @@
 //! #343 in the browser, flow slice 9: each setup is a node with a radio (when
 //! there is a choice) and its machine and post under its name; its operations
 //! are its direct children. A document without setups has one node for its
-//! implicit setup. The radio activates undoably; the row opens the setup's page
+//! implicit setup. The radio and a click on a row activate as view state
+//! (slice 43); the row opens the setup's page
 //! and activates it first, so no editor ever edits a setup the node does not
 //! belong to; the machine and post verbs land on the active setup's own mount
 //! when it has one.
@@ -99,18 +100,41 @@ fn operations_and_fixtures_sit_under_their_own_setup() {
 }
 
 #[test]
-fn the_radio_activates_a_setup_undoably() {
+fn the_radio_activates_a_setup_as_view_state() {
     let mut state = State::new();
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
+    let (top, dirty) = (state.history.top_id(), state.history.is_dirty());
     browser_pane::focus(&mut state, "Setup1");
     state.drain_actions();
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"));
+    // Slice 43 (flow v2 4.2): activation follows the selection, so it is
+    // view state - no undo step, no dirty flag.
+    assert_eq!((state.history.top_id(), state.history.is_dirty()), (top, dirty), "no step, no dirty flag");
+    assert!(state.status.contains("Setup1 is active"), "the status line names it: {}", state.status);
     browser_pane::focus(&mut state, "Setup1");
     assert!(state.pending.is_empty(), "the active setup's radio queues nothing");
     run(&mut state, CommandKind::Undo);
-    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"), "undo restores");
+    assert_eq!(camcraft_app::setup::names(&state.world), ["Setup1"], "undo takes back the last edit, Setup2's creation");
+}
+
+/// Slice 43: a click on an operation (or its entry) activates its setup.
+#[test]
+fn a_click_on_an_operation_activates_its_setup() {
+    let mut shell = ShellUi::seeded();
+    let state = &mut shell.state;
+    run(state, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(state, CommandKind::CreateSetup { name: None, datum_from: None });
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
+    let (top, dirty) = (state.history.top_id(), state.history.is_dirty());
+    browser_pane::click(state, Leaf::Op("Contour1".into()));
+    state.drain_actions();
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "Contour1 is Setup1's");
+    assert_eq!(state.pane_target(), UiTarget::Operation("Contour1".into()));
+    assert_eq!((state.history.top_id(), state.history.is_dirty()), (top, dirty), "no step, no dirty flag");
+    let chip = &crate::egui_app::panes::status_chips::texts(state)[1].0;
+    assert!(chip.starts_with("Setup1 \u{b7} "), "the chip names the active setup: {chip}");
 }
 
 #[test]
