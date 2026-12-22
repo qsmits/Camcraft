@@ -140,7 +140,7 @@ mod turning_start_exit_rows;
 mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
-mod sim_steps;
+mod sim_steps; pub(crate) mod sim_card; // flow slice 29: the Simulation card in Properties.
 // #5506: the Simulate playback card at the bottom of the view.
 pub(crate) mod playback_card;
 pub(crate) mod tree_state;

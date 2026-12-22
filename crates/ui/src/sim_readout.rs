@@ -45,6 +45,8 @@ pub(crate) struct ReadoutCache {
     tail: Option<(Tail, String)>,
     /// #7968: the tool of each operation, keyed on the same script.
     pub(crate) tools: crate::egui_app::playback_card::tools::ToolsCache,
+    /// Flow slice 29: the Simulation card's Program rows, on the same script.
+    pub(crate) program: crate::egui_app::sim_card::ProgramCache,
     /// How many times the depths and the tail were built (counter tests).
     #[cfg(test)]
     pub(crate) built: (usize, usize),

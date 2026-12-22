@@ -131,7 +131,10 @@ fn the_shell_transport_has_the_steps_and_names_the_operation() {
     let _ = h.get_by_role_and_label(Role::Button, NEXT_OP);
     let first = crate::egui_app::shell::cached_script(&mut h.state_mut().state).ops.first().cloned().unwrap_or_default();
     assert!(!first.is_empty(), "the seeded document has an operation on the timeline");
-    assert!(h.query_by_label_contains(&format!("{first} · ")).is_some(), "the readout names the current operation");
+    // Flow slice 29: the Simulation card's band names it too ("Paused · ...").
+    let place = |l: &str| !l.starts_with("Paused") && !l.starts_with("Playing");
+    let named = h.query_all_by_label_contains(&format!("{first} · ")).any(|n| n.accesskit_node().label().is_none_or(|l| place(&l)));
+    assert!(named, "the readout names the current operation");
 }
 
 /// #5018: the scrub and the speed of the shell transport have no visible

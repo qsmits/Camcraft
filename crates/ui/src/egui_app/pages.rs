@@ -111,6 +111,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if !matches!(t, UiTarget::Operation(_)) {
         state.boundary_pick = None;
     }
+    // Flow slice 29 (v1 2.9): while a simulation runs, the Simulation card.
+    if state.sim.is_some() {
+        super::sim_card::draw(ui, state, pal);
+        return;
+    }
     if let UiTarget::Operation(n) = &t {
         super::op_page::operation_page(ui, state, n.as_str(), pal);
         return;
