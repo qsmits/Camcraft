@@ -85,7 +85,8 @@ fn a_bad_library_is_refused_whole_by_name() {
         assert!(err.contains(says), "{err:?} should say {says:?}");
     };
     refuse(&good.replace("camcraft-fixtures", "camcraft-tools"), "format is 'camcraft-tools'");
-    refuse(&good.replace("\"version\": 1", "\"version\": 2"), "version 2 is not supported");
+    refuse(&good.replace("\"version\": 1", "\"version\": 3"), "version 3 is not supported");
+    refuse(&good.replace("\"version\": 1", "\"version\": 2"), "fixture #1 has no \"kind\"");
     refuse(&good.replace("\"units\": \"mm\"", "\"units\": \"in\""), "units 'in'");
     refuse("[1, 2]", "expected an object");
     refuse("{", "bad JSON");
