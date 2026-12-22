@@ -16,7 +16,6 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
-use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::{harness, two_setups};
 use crate::egui_app::issues_card::rows::{Counts, Fix, IssueRow, Level, collect};
@@ -163,14 +162,10 @@ fn the_note_shows_only_for_the_setup_whose_page_is_open() {
 }
 
 #[test]
-fn the_enabled_option_has_no_refusal_hover() {
+fn a_carry_that_works_is_offered_first() {
     let mut h = harness(two_setups());
     h.run();
-    let carried = h.get_by(|n| n.label().as_deref() == Some("What Setup1 leaves behind"));
-    assert!(!carried.accesskit_node().is_disabled());
-    carried.hover();
-    h.run_steps(4);
-    assert!(h.query_by_label("Refused - see Issues").is_none());
+    assert_eq!(super::choices(&mut h), ["As Setup1 leaves it", "Its own stock"]);
 }
 
 #[test]
