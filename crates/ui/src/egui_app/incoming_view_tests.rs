@@ -95,7 +95,7 @@ fn the_incoming_stock_shows_while_the_carried_setups_page_is_open() {
     state.ui_target = UiTarget::SetupNode("Setup2".into(), SetupPage::Settings);
     let mut h = Harness::builder().with_size(Vec2::new(700.0, 900.0)).build_ui_state(frame, state);
     h.run();
-    assert!(h.query_by_label_contains("Incoming from Setup1").is_some(), "the page measured the incoming stock");
+    assert!(h.query_by_label("Up to date with Setup1").is_some() && h.query_by_label("Not known yet").is_none(), "the page measured the incoming stock");
     let parts = incoming_parts(h.state());
     assert_eq!(parts.len(), 1, "one incoming sheet in the scene");
     let verts = &parts[0];

@@ -53,6 +53,7 @@ pub mod align_pick_viz;
 pub mod avoid_viz;
 pub(crate) mod machine_modes;
 pub(crate) mod op_elsewhere;
+pub(crate) mod carried_stock;
 pub(crate) mod ribbon_tabs;
 mod axis_note;
 mod build_info;
