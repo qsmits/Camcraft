@@ -1,5 +1,5 @@
 //! The browser tree's rows (#343, split from `panes`; flow slice 9): each
-//! setup is a node with its machine and its post under its name, and its
+//! setup is a node with its machine under its name (flow v2 D26), and its
 //! operations are its direct children, in machining order. The radio (the
 //! active setup) shows when there is a choice. A document that names no setup
 //! has one node "Setup" for its implicit one. The machine, the stock, the work
@@ -25,6 +25,9 @@ use super::op_icons::op_icon;
 use super::tree_rows;
 pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
+
+#[path = "browser_setup_state.rs"]
+pub(crate) mod setup_state;
 
 /// The tree's collapsible top-level sections (a setup folds by its name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,12 +218,14 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let hidden = ctx.is_some_and(|n| !state.setup_displayed(n));
     let ops = setup_ops(state, ctx);
     let mount = setup_mount::machine_of(w, ctx);
-    let post = super::panes::status_chips::setup_post_words(w, ctx);
-    push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(Icon::Setup), selected, hidden, 0, Leaf::Setup(name.to_owned()));
+    let icon = if machine_missing(&mount) { Icon::Setup } else { setup_state::kind_icon(camcraft_app::machine::kind(mount.1.as_ref())) };
+    push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
     if let Some(row) = rows.last_mut() {
-        row.subtitle = format!("{} \u{b7} {post}", setup_mount::machine_label(&mount));
+        // D26: the machine alone. The post belongs to the program row.
+        row.subtitle = setup_mount::machine_label(&mount);
+        row.state = (!open).then(|| setup_state::folded(state, &ops)).flatten();
         // revD (#5498): a setup without a machine has a warning mark.
-        if machine_missing(&mount) {
+        if machine_missing(&mount) && row.state.as_ref().is_none_or(|s| s.tone == Tone::Quiet) {
             row.state = Some(RowState {
                 word: "no machine",
                 tone: Tone::Warn,
@@ -253,6 +258,7 @@ fn facts(state: &State, ctx: Option<&str>, ops: &[(String, camcraft_app::world::
     let mut lines = vec![
         format!("Stock: {}", super::browser_stock_dims::stock_row_text(state, ctx)),
         format!("Work zero: {}", setup::wcs_name(w, ctx)),
+        format!("Post: {}", super::panes::status_chips::setup_post_words(w, ctx)),
     ];
     for (n, word) in [(distinct_tools(state, ops), "tool"), (camcraft_app::fixture::tagged(w, ctx).len(), "fixture")] {
         lines.extend(Some(count(n, word)).filter(|line| !line.is_empty()));
