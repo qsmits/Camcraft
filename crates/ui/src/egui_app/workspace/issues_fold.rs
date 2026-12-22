@@ -180,7 +180,7 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
         issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
     }
     if unfold {
-        places::show(engine, &Tab::Issues)?;
+        super::issues_height::show_fitted(engine, rows.len(), super::issues_height::view_height(state))?;
         ctx.request_repaint();
     }
     Ok(true)
