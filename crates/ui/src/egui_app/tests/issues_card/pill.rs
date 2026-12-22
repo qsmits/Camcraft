@@ -39,6 +39,32 @@ fn the_inert_delete_says_so_in_its_name_and_on_the_status_line() {
     assert_eq!(h.state().state.history.done_len(), done, "no command ran");
 }
 
+/// The walk of 22 Dec: the pill's counts are written in the pill's own face,
+/// not the mono face of a text field.
+#[test]
+fn the_pill_counts_are_not_drawn_like_a_text_field() {
+    let h = seeded();
+    let pill = issues_pill(&h).expect("the folded pill");
+    let want = { let c = Counts::of(&h.state().state); if c.total() == 0 { "No issues".to_owned() } else { c.text() } };
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::FontFamily, egui::Pos2)>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                let family = t.galley.job.sections.first().map_or(egui::FontFamily::Proportional, |s| s.format.font_id.family.clone());
+                out.push((t.galley.text().to_owned(), family, t.pos));
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut texts = Vec::new();
+    for s in &h.output().shapes {
+        walk(&s.shape, &mut texts);
+    }
+    // The last paint of the counts inside the pill is the one on top.
+    let top = texts.iter().rev().find(|(t, _, p)| *t == want && pill.expand(1.0).contains(*p)).expect("the counts on the pill");
+    assert_ne!(top.1, egui::FontFamily::Monospace, "the counts on top are in the pill's face: {top:?}");
+}
+
 /// The pill's close cannot clear an issue: named so, and a click says so.
 #[test]
 fn the_inert_pill_close_says_so_in_its_name_and_on_the_status_line() {
