@@ -129,6 +129,8 @@ fn machine_and_post_stay_editable_on_their_setup_nodes() {
     assert!(harness.query_by_label("Change...").is_some(), "the machine node carries the machine library");
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     harness.run_steps(2);
+    // The walk of 22 Dec: the post's name is the picker's, not a second line.
     let post = camcraft_app::posting::post_label(&harness.state().state.world);
-    assert!(harness.query_by_label(&post).is_some(), "the post node carries the post choice");
+    assert!(harness.query_all_by_label(crate::egui_app::pages::REFRESH_POSTS).count() >= 1, "the post node carries the post choice");
+    assert!(harness.query_by_label(&post).is_none(), "the post is not named twice");
 }

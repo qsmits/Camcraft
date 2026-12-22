@@ -80,7 +80,11 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
 /// The Post pane's name row: the post's label, and the state word beside it while the chosen post
 /// would refuse the job for its separation. The reason is the Issues row, not this pane.
 pub(crate) fn post_row(ui: &mut egui::Ui, state: &State) {
-    ui.label(camcraft_app::posting::post_label(&state.world));
+    // The walk of 22 Dec: a shipped post's name is the picker's below, not
+    // a second line above it; a file post still shows its path here.
+    if let camcraft_app::schema::PostRef::File(path) = camcraft_app::posting::post_of(&state.world) {
+        ui.label(path);
+    }
     if gap(state).is_some() {
         let warn = crate::egui_app::colorvision::text_inks(ui, &state.session_prefs).warn;
         ui.label(egui::RichText::new(NEEDS_SEPARATION).color(warn));
