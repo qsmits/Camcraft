@@ -233,7 +233,7 @@ an air cut, below. See [Checks](@/guide/multi-axis/checks.md).
 Click {{ <icon name="act-post" /> }} **Post** and save `first-4axis-part.nc`. The status line reports
 the five operations and repeats the "did not judge" warning. To get a
 comment on each block, tick
-**Explain G-code (add a comment to each block)** on the Post page first.
+**Explain the program (a comment on each line)** on the Post page first.
 
 The program starts in inches, changes to T1 and makes the first index:
 

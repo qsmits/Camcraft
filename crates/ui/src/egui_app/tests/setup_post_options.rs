@@ -7,7 +7,7 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 use crate::state::SetupPage;
-use camcraft_app::schema::PostOptions;
+use camcraft_app::schema::{PostOptions, PostRef};
 use camcraft_app::setup_post_options;
 
 fn run(state: &mut State, k: CommandKind) {
@@ -136,7 +136,7 @@ function onOpen() {
 fn assert_explain_checked(h: &Harness<'static, ShellUi>, checked: bool) {
     let node = h.get_by(|n| {
         n.role() == egui::accesskit::Role::CheckBox
-            && n.label().as_deref() == Some("Explain G-code (add a comment to each block)")
+            && n.label().as_deref() == Some("Explain the program (a comment on each line)")
     });
     let expected = if checked { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False };
     assert_eq!(node.accesskit_node().toggled(), Some(expected));
@@ -150,7 +150,7 @@ fn explain_on_the_document_post_page_is_undoable() {
         .build_ui_state(frame, ShellUi::seeded());
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
     h.run_steps(3);
-    let label = "Explain G-code (add a comment to each block)";
+    let label = "Explain the program (a comment on each line)";
     assert!(h.query_by(|n| n.role() == egui::accesskit::Role::CheckBox && n.label().as_deref() == Some(label)).is_some(), "the document post page offers Explain");
     assert!(h.query_by_label("The program gets longer.").is_some(), "the page states the size cost");
     let before = setup_post_options::document(&h.state().state.world);
@@ -184,7 +184,7 @@ fn explain_on_the_setup_post_page_leaves_other_setups_unchanged() {
         .with_size(Vec2::new(1280.0, 1100.0))
         .build_ui_state(frame, ShellUi::seeded());
     super::setup_mount_pages::two_setups(&mut h, SetupPage::Post);
-    let label = "Explain G-code (add a comment to each block)";
+    let label = "Explain the program (a comment on each line)";
     assert!(h.query_by(|n| n.role() == egui::accesskit::Role::CheckBox && n.label().as_deref() == Some(label)).is_some(), "the setup post page offers Explain");
     assert!(h.query_by_label("The program gets longer.").is_some(), "the page states the size cost");
     let before = setup_post_options::of(&h.state().state.world, Some("Setup2"));
@@ -247,4 +247,25 @@ fn output_and_between_setups_on_the_document_post_page_pick_through_the_kit() {
     let to = BetweenSetups::ALL.into_iter().find(|b| *b != now).expect("a second choice");
     super::setup_mount_pages::pick(&mut h, now.label(), to.label());
     assert_eq!(setup_post_options::document(&h.state().state.world).between_setups, to);
+}
+
+/// The walk of 22 Dec: the switch is named for the program, not for G-code,
+/// and a built-in post that writes no explanation comments (a Klartext
+/// post) is not offered it; a post that explains, and a post file of the
+/// user's own, are.
+#[test]
+fn explain_is_offered_only_where_the_post_writes_comments() {
+    use crate::egui_app::post_options::cannot_explain;
+    assert!(cannot_explain(&PostRef::Named("Heidenhain Klartext".into())), "Klartext writes no explanations");
+    assert!(!cannot_explain(&PostRef::Named("Fanuc".into())), "Fanuc explains");
+    assert!(!cannot_explain(&PostRef::Builtin), "the default post explains");
+    assert!(!cannot_explain(&PostRef::File("mine.cps".into())), "a post file is read only when it posts");
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 1100.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    run(&mut h.state_mut().state, CommandKind::SelectPostNamed("Heidenhain Klartext".into()));
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
+    h.run_steps(3);
+    assert!(h.query_by_label("Explain the program (a comment on each line)").is_none(), "no switch on a Klartext post");
+    assert!(h.query_by_label("This post writes no explanation comments.").is_some(), "the page says why");
 }

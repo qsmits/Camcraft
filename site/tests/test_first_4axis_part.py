@@ -94,7 +94,7 @@ UI_STRINGS = {
     "From": UI + "heights_page.rs",
     "Top of stock": "crates/app/src/operation/types/height.rs",
     "Offset": "crates/ui/src/operations.rs",
-    "Explain G-code (add a comment to each block)": UI + "post_options.rs",
+    "Explain the program (a comment on each line)": UI + "post_options.rs",
 }
 # Bold text that is not a UI label: product names and lead-in phrases.
 NOT_UI = {
