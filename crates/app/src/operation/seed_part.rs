@@ -66,6 +66,7 @@ const FACE_STEPDOWN: f64 = 5.0;
 /// stepdown is the most per pass; the equal-steps ladder lays the levels.
 pub fn seed_for_part(world: &World, setup: Option<&str>, params: &mut OpParams) {
     marking_depth(params);
+    super::seed_model::standing_top(world, setup, params);
     let start = Height::of(HeightReference::TopOfStock, 0.0);
     let finish = Height::of(HeightReference::TopOfModel, 0.0);
     let z = |h| resolve_height(world, setup, None, h);

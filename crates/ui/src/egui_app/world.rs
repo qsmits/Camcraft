@@ -276,7 +276,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     let src = model_src(state, &entity, [0.0; 3]);
                     let verts = match &src {
                         Some(s) => {
-                            let turned = turned_cached(state, &s.verts, work_view.as_ref());
+                            let turned = turned_cached(state, &crate::stock_as_left::verts(state, &s.verts), work_view.as_ref()); // owner test 22 Dec (7)
                             let verts = turned.as_ref().clone();
                             sources.push((parts.len(), turned));
                             verts

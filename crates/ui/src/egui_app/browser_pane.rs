@@ -202,6 +202,10 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     }
     ui.separator();
     checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
+    // Owner test 22 Dec (7): the stock is drawn as left before the selected operation.
+    if checkbox(ui, &mut state.session_prefs.library.raw_stock, "Show the raw stock").changed() {
+        state.persist_prefs();
+    }
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {

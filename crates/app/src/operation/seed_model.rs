@@ -75,6 +75,33 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
     src.unwrap_or(unpicked)
 }
 
+/// Owner test 22 Dec (6): a new Drill's R plane stands over the stock that
+/// stands there (an earlier whole-top Face's plane, else the stock top).
+/// Called by `seed_for_part`, so the window's New and MCP `add_operation`
+/// agree. The pocket kinds take the same plane in `from_pocket` (O10). A
+/// Contour, Slot, Bore or Thread keeps its top: the Contour's generator
+/// slices its source at Top and refuses a Top over the model ("no material
+/// at z"), and the others are not checked yet.
+pub(super) fn standing_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
+    if params.kind() == OpType::Drill {
+        r_plane(world, setup, params);
+    }
+}
+
+/// Owner test 22 Dec (6): a new Drill's R plane (its `top_z`) stands the
+/// usual clearance over the stock that stands at the holes: the plane an
+/// earlier whole-top Face of the setup leaves, else the stock top - never
+/// under the model top. Before, it stood over the model top whatever stock
+/// stood there: in the air after a Face, or under a stock that stands
+/// higher than the clearance.
+fn r_plane(world: &World, setup: Option<&str>, params: &mut OpParams) {
+    let OpParams::Drill { top_z, .. } = params else { return };
+    let z = |r| resolve_height(world, setup, None, Height::of(r, 0.0));
+    let (Some(model), Some(stock)) = (z(HeightReference::TopOfModel), z(HeightReference::TopOfStock)) else { return };
+    let standing = faced_z(world, setup).filter(|&f| f < stock - Z_TOL).unwrap_or(stock).max(model);
+    *top_z = Height::of(HeightReference::TopOfModel, standing - model + crate::drilling::DEFAULT_R_CLEARANCE);
+}
+
 /// The tool a NEW operation of kind `kind` (an index into `KindInfo::ALL`)
 /// proposes among the `fitting` tools, newest last: the newest one for which
 /// the part offers the kind its geometry ([`propose_source`] finds a pocket,
@@ -169,9 +196,18 @@ fn from_pocket(world: &World, setup: Option<&str>, part: &str, d: f64, params: &
 /// for it (a cut that starts in the air, never one that starts under the
 /// material).
 fn faced_z(world: &World, setup: Option<&str>) -> Option<f64> {
+    faced_plane(world, setup, None)
+}
+
+/// [`faced_z`] over the operations that come before operation `before`
+/// (all of them with `None`): the plane the stock stands at when `before`
+/// starts (owner test 22 Dec, 7: the view draws the stock so).
+#[must_use]
+pub fn faced_plane(world: &World, setup: Option<&str>, before: Option<&str>) -> Option<f64> {
     let here = crate::setup::effective(world, setup);
     crate::setup::operation_order(world)
         .iter()
+        .take_while(|(name, _)| before != Some(name.as_str()))
         .filter_map(|(_, e)| model::operation_of(world, e))
         .filter(|op| !op.suppressed && op.src == SrcRef::Stock && op.area == Default::default())
         .filter(|op| crate::setup::effective(world, op.setup.as_deref()) == here)

@@ -50,6 +50,7 @@ fn pocket_part() -> camcraft_app::geometry::Mesh {
 fn new_op(world: &World, kind: OpType) -> (SrcRef, OpParams) {
     let mut params = seed_params(kind.ordinal());
     seed_for_tool(world, &mut params, &tool());
+    camcraft_app::operation::seed_for_part(world, None, &mut params);
     let src = propose_source(world, None, Some(&tool()), &mut params);
     (src, params)
 }
@@ -256,4 +257,22 @@ fn a_new_drill_with_no_fitting_hole_waits_and_says_what_the_part_has() {
     let msg = err.to_string();
     assert!(msg.contains("no hole of the part fits DR-0680 (Ø6.800)"), "{msg}");
     assert!(msg.contains("the part has no hole") && msg.contains("Pick holes, or choose a tool that fits"), "{msg}");
+}
+
+/// Owner test 22 Dec (6, 7): after a whole-top Face, a new Drill's R plane
+/// stands the clearance over the faced plane, not over the raw stock top;
+/// the faced plane is what the stock stands at after the Face, never before it.
+#[test]
+fn a_drill_after_a_face_starts_over_the_faced_plane() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    let r = |world: &World| {
+        let (_, params) = new_op(world, OpType::Drill);
+        let OpParams::Drill { top_z, .. } = params else { panic!("drill") };
+        camcraft_app::operation::resolve_height(world, None, None, top_z).expect("R plane")
+    };
+    assert!((r(&world) - 24.0).abs() < 1e-6, "no Face: 2 over the 22 stock top, got {}", r(&world));
+    create_and_generate(&world, &mut h, "Face1", OpType::Face).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(camcraft_app::operation::faced_plane(&world, None, None), Some(20.0), "the Face cuts to the model top");
+    assert_eq!(camcraft_app::operation::faced_plane(&world, None, Some("Face1")), None, "before the Face the stock is whole");
+    assert!((r(&world) - 22.0).abs() < 1e-6, "after the Face: 2 over Z 20, got {}", r(&world));
 }

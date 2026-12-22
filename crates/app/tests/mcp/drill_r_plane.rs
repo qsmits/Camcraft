@@ -250,7 +250,9 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     write_four_hole_block_stl(&stl);
 
     // Raw stock stands 2 mm above the model top (z = 22): without a Face op,
-    // default top_z (TopOfModel + 2 = 22) sits right on the raw stock top.
+    // an R plane stated at TopOfModel + 2 = 22 sits right on the raw stock
+    // top. (A new Drill's own R plane now stands over the standing stock,
+    // owner test 22 Dec: the plane is stated here to keep this law pinned.)
     let mut raw = Client::new();
     raw.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     raw.ok("import_model", json!({ "path": stl.display().to_string() }));
@@ -258,7 +260,7 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     raw.ok("add_tool", json!({ "catalog": "DR-0500" }));
     raw.ok("add_operation", json!({
         "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
-        "params": { "cycle": "drill", "bottom_z": { "reference": "top_of_model", "offset": -10.0 } }
+        "params": { "cycle": "drill", "top_z": { "reference": "top_of_model", "offset": 2.0 }, "bottom_z": { "reference": "top_of_model", "offset": -10.0 } }
     }));
     raw.ok("detect_holes", json!({ "name": "TapDrill" }));
     let raw_gen = raw.ok("generate", json!({}));
@@ -281,7 +283,7 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     }));
     faced.ok("add_operation", json!({
         "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
-        "params": { "cycle": "drill", "bottom_z": { "reference": "top_of_model", "offset": -10.0 } }
+        "params": { "cycle": "drill", "top_z": { "reference": "top_of_model", "offset": 2.0 }, "bottom_z": { "reference": "top_of_model", "offset": -10.0 } }
     }));
     faced.ok("detect_holes", json!({ "name": "TapDrill" }));
     let faced_gen = faced.ok("generate", json!({}));
