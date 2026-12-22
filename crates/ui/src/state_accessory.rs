@@ -138,17 +138,28 @@ impl State {
     /// `CommandKind::InsertAccessory`: one `InsertAccessory`. Closes the
     /// dialog on success; a refusal is named in it and in the status.
     pub(super) fn insert_accessory(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement) {
+        use camcraft_app::commands::{BatchCommand, Command, DeleteFixture};
         // Card grammar (owner point 4): a new height above the jaws where
         // parallels already stand refits them - the old pair goes and the new
-        // one is fitted, one undo step.
-        if let AccessoryPlacement::UnderStockInVise { .. } = &placement
-            && let Some(old) = self.parallels_in(setup.as_deref())
-        {
-            return self.refit_parallels(setup, params, placement, &old);
-        }
-        match InsertAccessory::new(&self.world, params, setup.as_deref(), placement) {
-            Ok(command) => {
-                let name = command.name().to_owned();
+        // one is fitted, one undo step. The fit reads the vise and the stock
+        // only, so both are planned against the world as it stands.
+        let old = match &placement {
+            AccessoryPlacement::UnderStockInVise { .. } => self.parallels_in(setup.as_deref()),
+            _ => None,
+        };
+        let planned = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(|e| e.to_string()).and_then(|insert| {
+            let name = insert.name().to_owned();
+            let command = match &old {
+                Some(old) => {
+                    let delete = DeleteFixture::new(&self.world, old).map_err(|e| e.to_string())?;
+                    BatchCommand::new("raise the stock on parallels", vec![Box::new(delete) as Box<dyn Command>, Box::new(insert)])
+                }
+                None => BatchCommand::new("place an accessory", vec![Box::new(insert) as Box<dyn Command>]),
+            };
+            Ok((command, name))
+        });
+        match planned {
+            Ok((command, name)) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 *self.status = format!("placed {name}");
@@ -169,27 +180,6 @@ impl State {
         fixture::tagged(&self.world, setup).into_iter().find_map(|(name, e)| {
             matches!(fixture::def_of(&self.world, &e)?.accessory?, Accessory::Parallels { .. }).then_some(name)
         })
-    }
-
-    /// The old parallels out and new ones fitted for the new height, one batch.
-    fn refit_parallels(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement, old: &str) {
-        use camcraft_app::commands::{BatchCommand, Command, DeleteFixture};
-        let planned = DeleteFixture::new(&self.world, old).map_err(|e| e.to_string()).and_then(|delete| {
-            delete.apply(&self.world);
-            let insert = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(|e| e.to_string());
-            delete.invert(&self.world);
-            let insert = insert?;
-            let name = insert.name().to_owned();
-            Ok((BatchCommand::new("raise the stock on parallels", vec![Box::new(delete) as Box<dyn Command>, Box::new(insert)]), name))
-        });
-        match planned {
-            Ok((batch, name)) => {
-                self.history.execute(&self.world, batch);
-                self.doc_version += 1;
-                *self.status = format!("placed {name}");
-            }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("accessory not placed: {err}")),
-        }
     }
 
     /// `CommandKind::SetAccessory`: one `SetAccessory`.
