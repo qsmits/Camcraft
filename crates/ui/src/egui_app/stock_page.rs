@@ -14,7 +14,7 @@
 use egui::{RichText, Ui};
 
 use camcraft_app::stock::StockShape;
-use camcraft_app::units::{self, Unit};
+use camcraft_app::units::Unit;
 use camcraft_app::{model, setup, stock_fit, stock_proposal};
 
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
@@ -215,7 +215,7 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
 fn size_line(state: &State, u: Unit) -> Option<String> {
     let active = setup::active(&state.world);
     let e = setup::stock_entity(&state.world, active.as_deref())?;
-    let len = |v: f64| units::len(v, u, 3);
+    let len = |v: f64| super::stock_info::shown_len(v, u);
     Some(match model::stock_def_of(&state.world, &e)? {
         StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
         StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
