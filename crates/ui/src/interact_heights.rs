@@ -6,12 +6,17 @@ use camcraft_app::operation::{self, Height, OpParams};
 use crate::state::State;
 
 /// Whether the open draft's heights draw: its name is a real operation (a
-/// typed name is not) and its eye is on.
+/// typed name is not), its eye is on, and it is the open or selected operation
+/// of the active setup. The draft of an operation that was left stays in the
+/// page's memory, and its planes do not belong to the setup on screen then.
 pub(crate) fn operation_shown(state: &State) -> bool {
     let name = &state.op_ui.name;
+    let w = &state.world;
     !name.is_empty()
         && !state.hidden_paths.contains(name)
-        && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
+        && crate::stock_as_left::operation(state).as_ref() == Some(name)
+        && model::find_by_name(w, name)
+            .is_some_and(|e| model::operation_of(w, &e).is_some() && camcraft_app::program_entry::effective_setup(w, &e) == camcraft_app::setup::active(w))
 }
 
 /// How far a height's shape reaches past the stock: the open tool's radius
