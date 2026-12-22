@@ -148,8 +148,8 @@ pub(crate) const TURN_PART: &str = "Turn the part 90°";
 /// "Turn the part 90°": the part (and the stock that follows it) turns a
 /// quarter about Z in `setup`, and the vise closes on it again, as it
 /// stands (`vise_refit`). One undo step.
-fn turn_part_button(ui: &mut Ui, state: &mut State, setup: String) {
-    let hover = "Turn the part a quarter turn about Z in the vise; the vise stays and closes on it again";
+pub(crate) fn turn_part_button(ui: &mut Ui, state: &mut State, setup: String) {
+    let hover = "Turn the part a quarter turn about Z at its centre; the stock follows, and a vise of the setup closes on it again";
     if super::layout::small_button(ui, TURN_PART).on_hover_text(hover).clicked() {
         let pivot = camcraft_app::setup_turn::TurnPivot::PartCentre;
         state.pending.push_back(CommandKind::TurnPart { setup, angles: [0.0, 0.0, 90.0], pivot });

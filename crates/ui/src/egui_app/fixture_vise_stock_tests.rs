@@ -163,3 +163,43 @@ fn fit_shows_turn_about_z_updates_preview_and_places_turned_vise() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     assert!((pose.rot[2] - s).abs() < 1e-9 && (pose.rot[3] - s).abs() < 1e-9, "90 deg Z rotation: {:?}", pose.rot);
 }
+
+/// Owner test 22 Dec (9): a stock that the 125 mm vise holds only turned.
+/// The dialog names the three widths and "Turn the part 90° and place"
+/// turns the part with its stock and places the vise: one undo step.
+#[test]
+fn a_stock_that_fits_only_turned_offers_turn_and_place() {
+    use camcraft_app::commands::{CreateSetup, ImportModel};
+    use camcraft_app::geometry::{Point3, cube};
+    let mut state = State::new();
+    let w = &state.world;
+    state.history.execute(w, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(100.0, 180.0, 30.0))));
+    state.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
+    state.history.execute(w, SetStock::new(w, StockShape::Box { dx: 100.0, dy: 180.0, dz: 30.0 }, Location::default()).expect("stock"));
+    state.doc_version += 1;
+    state.pending.push_back(CommandKind::BuiltinViseDialog("Setup1".into()));
+    let mut h = Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            window(ui.ctx(), st);
+        },
+        state,
+    );
+    h.run();
+    h.get_by_label("125 mm").click();
+    h.run();
+    h.run();
+    let words = "the stock is 180.0 mm across the jaws; this vise opens to 160.0 mm; turned 90° it is 100.0 mm";
+    assert!(h.query_by_label_contains(words).is_some(), "the three widths");
+    h.get_by_label("Turn the part 90° and place").click();
+    h.run();
+    h.run();
+    let st = h.state();
+    assert!(st.fixture_lib.is_none(), "placed: the dialog closes ({})", *st.status);
+    let b = camcraft_app::model::stock_world_aabb_for(&st.world, Some("Setup1")).expect("stock");
+    assert!((b.max.y - b.min.y - 100.0).abs() < 1e-6, "the stock turned with the part");
+    assert!(camcraft_app::model::find_by_name(&st.world, "Vise 125 mm").is_some(), "the vise is placed");
+    let st = h.state_mut();
+    assert!(st.history.undo(&st.world), "one undo step");
+    assert!(camcraft_app::model::find_by_name(&st.world, "Vise 125 mm").is_none(), "undo takes the vise away");
+}

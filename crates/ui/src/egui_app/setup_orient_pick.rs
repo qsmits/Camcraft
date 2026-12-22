@@ -99,6 +99,7 @@ impl PointMethod {
 /// its method's controls below. Drawn identically wherever a setup's
 /// orientation is edited.
 pub(super) fn section(ui: &mut Ui, state: &mut State, setup: &str) {
+    ui.horizontal(|ui| super::fixture_rows::turn_part_button(ui, state, setup.to_owned())); // owner test 9: before any vise
     plane_side(ui, state, setup);
     ui.add_space(4.0);
     point_side(ui, state, setup);

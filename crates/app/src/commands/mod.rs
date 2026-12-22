@@ -16,7 +16,7 @@ pub mod delete_entity;
 pub mod duplicate_model;
 pub mod fixture;
 pub mod fixture_move;
-pub mod vise_refit;
+pub mod vise_refit; pub mod vise_turn_place; // owner test 9
 pub mod fixture_plate;
 // #2174: a fixture turned about a world axis (quarter turns, typed angles).
 pub mod fixture_turn;
