@@ -68,7 +68,7 @@ pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
     state.op_page.typing = text || numeric::editing(ui);
     state.op_page.drawn = true;
     state.op_page.esc_above = if kit_window::any_open(ctx) {
-        Some("closes the window on top")
+        Some("closes the open window first")
     } else if crate::measure_pick::collecting(state) {
         Some("stops measuring")
     } else {

@@ -243,7 +243,7 @@ fn a_refused_edit_keeps_the_page_and_stops_the_run() {
 #[test]
 fn esc_drops_the_edits_then_closes_and_undo_brings_them_back() {
     let mut state = two_pockets();
-    assert_eq!(state.esc_line(), "Esc closes");
+    assert_eq!(state.esc_line(), "Esc closes this page");
     type_depth(&mut state, -25.0);
     assert_eq!(state.esc_line(), "1 edit not applied \u{b7} Esc discards it");
     type_stepdown(&mut state, 1.5);
@@ -256,7 +256,7 @@ fn esc_drops_the_edits_then_closes_and_undo_brings_them_back() {
     state.drain_actions();
     assert_eq!(depth_of(&state.op_ui.params), -5.0);
     assert_eq!(state.pane_target(), UiTarget::Operation("Rough".into()), "it stays on the page");
-    assert_eq!((state.esc_line().as_str(), state.history.done_len()), ("Esc closes", steps));
+    assert_eq!((state.esc_line().as_str(), state.history.done_len()), ("Esc closes this page", steps));
     run(&mut state, CommandKind::Undo);
     assert_eq!((depth_of(&state.op_ui.params), stepdown_of(&state.op_ui.params)), (-25.0, 1.5), "{}", *state.status);
     assert_eq!(state.history.done_len(), steps, "the document is not touched");

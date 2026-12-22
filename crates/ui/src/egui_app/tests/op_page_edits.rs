@@ -98,7 +98,7 @@ fn the_footer_has_the_kit_order_and_says_what_is_not_applied() {
     assert!(close.right() <= apply.left() && apply.right() <= generate.left(), "{close:?} {apply:?} {generate:?}");
     assert!(pane.right() - generate.right() < 24.0, "the primary button is at the right edge: {generate:?} in {pane:?}");
     assert!(h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
-    assert!(says(&h, "Esc closes"));
+    assert!(says(&h, "Esc closes this page"));
     type_and_enter(&mut h, "0.7");
     esc(&mut h); // the field gives the keys back
     assert!(!h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
@@ -106,7 +106,7 @@ fn the_footer_has_the_kit_order_and_says_what_is_not_applied() {
     h.get_by_role_and_label(Role::Button, "Apply").click();
     h.run_steps(3);
     assert_eq!(stored(&h), 0.7);
-    assert!(says(&h, "Esc closes"));
+    assert!(says(&h, "Esc closes this page"));
 }
 
 /// D34 with the real key: the field, the edits, the page. Undo brings a
@@ -124,7 +124,7 @@ fn esc_takes_the_field_then_the_edits_then_the_page() {
     esc(&mut h);
     assert_eq!((draft(&h), stored(&h)), (before, before));
     assert_eq!(h.state().state.pane_target(), UiTarget::Operation(OP.into()), "it stays on the page");
-    assert!(says(&h, "Esc closes"));
+    assert!(says(&h, "Esc closes this page"));
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert_eq!(draft(&h), 0.7, "{}", *h.state().state.status);
@@ -223,4 +223,21 @@ fn an_agent_neither_skips_nor_drops_the_edits() {
     assert_eq!(reply(&answer)["result"]["isError"], json!(false));
     let OpParams::Contour { stock_to_leave, stepdown, feed, .. } = &h.state().state.op_ui.params else { panic!("a contour") };
     assert_eq!((*stock_to_leave, *stepdown, *feed), (0.7, -1.0, 777.0), "mine stay, the agent's feed comes in");
+}
+
+/// The walk of 22 Dec: the picks sit in the Geometry group with no header of
+/// their own, so a fresh page opens one group, not Geometry and Selection;
+/// the footer and the picking line are in shop words.
+#[test]
+fn the_geometry_group_holds_the_picks_with_no_second_header() {
+    let mut h = shell_harness();
+    let st = &mut h.state_mut().state;
+    crate::actions::target(st, UiTarget::Operation(OP.into()));
+    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, crate::egui_app::op_tabs::SEC_GEO);
+    st.op_tab = crate::egui_app::op_tabs::SEC_GEO;
+    h.run_steps(3);
+    let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t == "Click selects:"), "the picks are on the page: {texts:?}");
+    assert!(!texts.iter().any(|t| t == "SELECTION"), "no second group header: {texts:?}");
+    assert!(says(&h, "Esc closes this page"));
 }

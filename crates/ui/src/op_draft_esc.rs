@@ -119,7 +119,7 @@ impl State {
             NextEsc::Field => format!("{edits}Esc takes back this field"),
             NextEsc::Pick => format!("{edits}Esc stops picking"),
             NextEsc::Edits => format!("{edits}Esc discards {}", if n > 1 { "them" } else { "it" }),
-            NextEsc::Close => "Esc closes".to_owned(),
+            NextEsc::Close => "Esc closes this page".to_owned(),
         }
     }
 }

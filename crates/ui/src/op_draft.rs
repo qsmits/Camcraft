@@ -116,7 +116,7 @@ pub(crate) struct PageState {
     /// The page drew this frame, so Esc is its key.
     pub drawn: bool,
     /// What takes the next Esc in place of the page, as the last frame saw it:
-    /// "closes the window on top".
+    /// "closes the open window first".
     pub esc_above: Option<&'static str>,
 }
 
