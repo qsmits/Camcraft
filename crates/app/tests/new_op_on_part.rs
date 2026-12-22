@@ -209,7 +209,9 @@ fn a_new_pocket_starts_where_an_earlier_face_left_the_stock() {
     assert_eq!(top_z.reference, HeightReference::BottomOfSelection, "the walls' top, Z20: {top_z:?}");
     let path = create_and_generate(&world, &mut h, "Pocket1", OpType::Pocket).unwrap_or_else(|e| panic!("{e}"));
     let top = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
-    assert!(top <= 20.0 + 1e-6, "no level over the faced top: {top}");
+    // The entry starts 2 mm over the top it cuts from: Z22 over the faced
+    // Z20, where it was Z24 over the Z22 stock top.
+    assert!(top <= 22.0 + 1e-6, "the entry starts over the faced top, not the stock top: {top}");
 
     let (world, mut h) = job(Some(pocket_part()), 22.0);
     face_to(&world, &mut h, 1.0);
