@@ -14,7 +14,15 @@ use solidcraft_ui_kit::{Action, Tone};
 
 use crate::state::{CommandKind, State};
 
+#[path = "op_elsewhere_prompt.rs"]
+mod op_elsewhere_prompt;
+
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    mode_window(ctx, state);
+    op_elsewhere_prompt::window(ctx, state);
+}
+
+fn mode_window(ctx: &egui::Context, state: &mut State) {
     let Some(held) = state.mode_prompt.as_ref() else {
         return;
     };

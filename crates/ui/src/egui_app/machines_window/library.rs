@@ -49,6 +49,7 @@ pub(super) fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
 pub(crate) struct Gate {
     pub label: String,
     why: Option<Cow<'static, str>>,
+    pick: Option<super::pick::NewSetupPick>,
 }
 
 impl Gate {
@@ -60,6 +61,7 @@ impl Gate {
     pub(crate) fn hint(&self) -> String {
         match &self.why {
             Some(why) => why.to_string(),
+            None if self.pick.is_some() => super::pick::hint(self.pick.unwrap_or_default()),
             None => format!("Make this the setup's machine ({} undoes it)", chord("Z")),
         }
     }
@@ -68,27 +70,36 @@ impl Gate {
 /// The primary action now: it runs when a machine is selected and
 /// `assign_block` gives no reason.
 pub(crate) fn gate(state: &State) -> Gate {
-    let label = setup::active(&state.world).map_or_else(|| USE_FOR_SETUP.to_owned(), |s| format!("{USE_FOR} {s}"));
+    let pick = state.machines_pane.pick;
+    let label = match setup::active(&state.world) {
+        _ if pick.is_some() => super::pick::CREATE.to_owned(),
+        Some(s) => format!("{USE_FOR} {s}"),
+        None => USE_FOR_SETUP.to_owned(),
+    };
     let why = match selected(&state.machines_pane) {
         Some(e) => blocked(e, state),
         None => Some(Cow::Borrowed(PICK_FIRST)),
     };
-    Gate { label, why }
+    Gate { label, why, pick }
 }
 
 /// Why `e` cannot be assigned, in the window's words. A refused machine says
 /// only that (#6300): its refusals are rows of the Issues card. "Already the
 /// setup's machine" is a state, not a refusal, and stays in words.
 fn blocked(e: &MachineEntry, state: &State) -> Option<Cow<'static, str>> {
+    // A new setup takes the machine of the active one too.
+    if state.machines_pane.pick.is_some() {
+        return (!e.is_valid()).then_some(Cow::Borrowed(CANNOT_ASSIGN));
+    }
     let why = e.assign_block(&state.world)?;
     Some(if e.is_valid() { Cow::Owned(format!("Cannot assign: {why}")) } else { Cow::Borrowed(CANNOT_ASSIGN) })
 }
 
 /// The primary action: the machine that is selected now, judged now.
 pub(crate) fn assign(state: &mut State) {
-    let pick = selected(&state.machines_pane).filter(|e| e.assign_block(&state.world).is_none()).map(|e| e.source.clone());
+    let pick = selected(&state.machines_pane).filter(|e| blocked(e, state).is_none()).map(|e| e.source.clone());
     if let Some(source) = pick {
-        state.pending.push_back(CommandKind::UseCatalogueMachine(source));
+        super::pick::use_machine(state, source);
     }
 }
 
@@ -171,7 +182,7 @@ fn drop_hidden(state: &mut State, view: &View) {
 /// right to left. Returns whether Refresh was clicked.
 fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
     let clicked = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the machine files again").clicked();
-    if let Some(active) = setup::active(&state.world) {
+    if let Some(active) = setup::active(&state.world).filter(|_| state.machines_pane.pick.is_none()) {
         let mut pick = None;
         let r = kit_menu(ui, (host, "use-for"), &active, 150.0, |ui| {
             for name in setup::names(&state.world) {
@@ -253,9 +264,9 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
             p.browse.set_open(slot, true);
         }
     }
-    let assign = hit.assign.and_then(|i| p.list.as_ref()?.get(i)).filter(|e| e.assign_block(&state.world).is_none()).map(|e| e.source.clone());
+    let assign = hit.assign.and_then(|i| state.machines_pane.list.as_ref()?.get(i)).filter(|e| blocked(e, state).is_none()).map(|e| e.source.clone());
     if let Some(source) = assign {
-        state.pending.push_back(CommandKind::UseCatalogueMachine(source));
+        super::pick::use_machine(state, source);
     }
 }
 

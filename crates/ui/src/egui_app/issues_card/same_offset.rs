@@ -7,7 +7,7 @@
 //! Provenance: our own code over `camcraft_app::{setup, setup_offsets}`;
 //! no HSMWorks material.
 
-use camcraft_app::{setup, setup_offsets};
+use camcraft_app::{setup, setup_mount, setup_offsets};
 use flecs_ecs::prelude::World;
 
 use super::rows::{Fix, IssueRow, Level};
@@ -35,18 +35,19 @@ pub(crate) fn phrase_in(table: &camcraft_app::post::work_offset::WorkOffsets, n:
 /// shared offset, naming each setup that posts it.
 pub(crate) fn rows(w: &World) -> Vec<IssueRow> {
     let names = setup::names(w);
-    let mut slots: Vec<(usize, Vec<&str>)> = Vec::new();
+    // The offsets of two machines are two tables: only one machine can mix them up.
+    let mut slots: Vec<((usize, String), Vec<&str>)> = Vec::new();
     for name in &names {
-        let slot = setup::wcs_slot(w, Some(name));
-        match slots.iter_mut().find(|(s, _)| *s == slot) {
+        let key = (setup::wcs_slot(w, Some(name)), setup_mount::machine_of(w, Some(name)).0);
+        match slots.iter_mut().find(|(k, _)| *k == key) {
             Some((_, group)) => group.push(name),
-            None => slots.push((slot, vec![name])),
+            None => slots.push((key, vec![name])),
         }
     }
     slots
         .into_iter()
         .filter(|(_, group)| group.len() > 1)
-        .map(|(slot, group)| {
+        .map(|((slot, _), group)| {
             let n = u32::try_from(slot).unwrap_or(u32::MAX).saturating_add(1);
             let offset = phrase(w, group.first().copied(), n);
             let list = match group.split_last() {
