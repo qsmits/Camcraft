@@ -116,3 +116,19 @@ fn the_footer_close_closes_the_window() {
     h.run_steps(3);
     assert!(h.state().state.post_window.is_none());
 }
+
+/// The walk of 22 Dec: the window of the post's settings also posts. Its
+/// footer "Post..." opens the Post dialog, as the ribbon's Post does.
+#[test]
+fn the_footer_post_opens_the_post_dialog() {
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(TITLE))).map(|n| n.rect()).expect("the window");
+    let post = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Post\u{2026}").find(|n| win.contains_rect(n.rect())).expect("Post... in the footer");
+    post.click();
+    h.run_steps(3);
+    assert!(h.state().state.post_window.is_none(), "the settings window closes");
+    assert!(h.state().state.post_dialog.is_some(), "the Post dialog opens");
+}

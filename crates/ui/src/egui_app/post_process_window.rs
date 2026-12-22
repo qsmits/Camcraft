@@ -36,12 +36,14 @@ impl State {
 
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
-/// then.
+/// then. "Post..." closes it and opens the Post dialog, as the ribbon's Post.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.post_window.clone() else { return };
     let ctx_name = (!setup.is_empty()).then_some(setup.as_str());
     let title = ctx_name.map_or_else(|| TITLE.to_owned(), |n| format!("{TITLE} - {n}"));
-    let footer = ("", "Close", None);
+    // The settings of the post, and the way to post with them (the walk of
+    // 22 Dec: a window named "Post process" had no way to post).
+    let footer = ("Post\u{2026}", "Close", None);
     let (closed, action) = super::kit_window::dialog(ctx, Id::unique("post-process-window"), ("settings", &title), WIDTH, footer, true, |ui| {
         egui::ScrollArea::vertical().id_salt("post_process_window").show(ui, |ui| {
             // #3390: keep the gap that the scroll bar needs on the right.
@@ -51,5 +53,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     });
     if closed || action == solidcraft_ui_kit::Action::Cancel {
         state.post_window = None;
+    } else if action == solidcraft_ui_kit::Action::Ok {
+        state.post_window = None;
+        crate::actions::post_program(state);
     }
 }
