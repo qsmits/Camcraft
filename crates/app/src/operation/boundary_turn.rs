@@ -114,6 +114,22 @@ pub(super) fn face_over_back(
     keep: Option<&machining2d::FaceKeep<'_>>,
     picks: &crate::path_picks::PathPicks,
 ) -> Result<Toolpath, GenError> {
+    face_law_back(laid, p, lead, solid, turn, keep, picks, machining2d::FaceLaw::default())
+}
+
+/// [`face_over_back`] under a new Face's law (#7910 walk): even rows and a
+/// rapid entry down to just over the stock.
+#[allow(clippy::too_many_arguments)] // the facer's flat inputs plus the law
+pub(super) fn face_law_back(
+    laid: &Region,
+    p: &machining2d::FaceParams,
+    lead: f64,
+    solid: Option<&Region>,
+    turn: f64,
+    keep: Option<&machining2d::FaceKeep<'_>>,
+    picks: &crate::path_picks::PathPicks,
+    law: machining2d::FaceLaw,
+) -> Result<Toolpath, GenError> {
     let mut laid_picks = picks.clone();
     if turn != 0.0 {
         let (s, c) = exact_sin_cos(turn);
@@ -121,7 +137,7 @@ pub(super) fn face_over_back(
             k.xy = Point2::new(c * k.xy.x - s * k.xy.y, s * k.xy.x + c * k.xy.y);
         }
     }
-    let path = machining2d::face_picked(laid, p, lead, solid, keep, &laid_picks).map_err(|e| turn_refusal(e, -turn))?;
+    let path = machining2d::face_lawful(laid, p, lead, solid, keep, &laid_picks, law).map_err(|e| turn_refusal(e, -turn))?;
     turn_path(path, -turn)
 }
 

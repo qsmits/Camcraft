@@ -57,3 +57,19 @@ fn the_file_carries_the_row_direction_only_away_from_along_x() {
         assert_eq!(back.to_params(), p);
     }
 }
+
+/// #7910 walk: `fitted` (even rows, the rapid entry) rides the file only
+/// on a new Face; an earlier save has no key and reads back unfitted.
+#[test]
+fn the_file_carries_fitted_only_on_a_new_face() {
+    let s = serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::Lift))).expect("json");
+    assert!(!s.contains("fitted"), "{s}");
+    let mut p = face(FaceHoles::Lift);
+    if let OpParams::Face { picks, .. } = &mut p {
+        picks.fitted = true;
+    }
+    let s = serde_json::to_string(&ParamsDto::from_params(&p)).expect("json");
+    assert!(s.contains("\"fitted\":true"), "{s}");
+    let back: ParamsDto = serde_json::from_str(&s).expect("read");
+    assert_eq!(back.to_params(), p);
+}

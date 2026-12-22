@@ -79,6 +79,10 @@ fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
 /// A new Face's stepover as a share of the cutter diameter (#7910, F3).
 pub const FACE_STEPOVER: f64 = 0.75;
 
+/// How far over the stock that stands a new Face's entry stops its rapid
+/// and starts to feed (#7910 walk), in mm.
+pub const FACE_FEED_GAP: f64 = 2.0;
+
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the
 /// first condition compatible with its mounted wire tool, else the first
 /// stated condition, else the seed's own. One door for the ribbon's

@@ -158,6 +158,7 @@ fn a_new_face_on_a_long_plate_runs_one_row_along_its_long_side() {
     let OpParams::Face { holes, picks, stepover, .. } = &params else { panic!("a Face") };
     assert_eq!(*holes, crate::machining2d::FaceHoles::CutAir);
     assert_eq!(picks.face_rows, crate::machining2d::FaceRows::Auto);
+    assert!(picks.fitted, "a new Face is fitted (#7910 walk)");
     assert!((stepover - 37.5).abs() < 1e-12);
     history.execute(&world, CreateOperation::new(&world, "Face1", TOOL, unpicked_source(OpType::Face), params).expect("the Face"));
     history.execute(&world, GenerateOperation::new(&world, "Face1").unwrap_or_else(|e| panic!("generate: {e}")));
@@ -171,4 +172,11 @@ fn a_new_face_on_a_long_plate_runs_one_row_along_its_long_side() {
     }
     let (lo, hi) = rows.iter().flat_map(|m| [m.from.y, m.to.y]).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(y), b.max(y)));
     assert!(lo <= 0.0 && hi >= 183.0, "the row runs the whole stock top: {lo} .. {hi}");
+    // #7910 walk: the entry rapids down to 2 mm over the stock top (Z17)
+    // and feeds only from there to the cut, never 25 mm of air at feed.
+    let plunge = path.moves.iter().position(|m| m.kind == crate::cl::MoveKind::Plunge).expect("a plunge");
+    let before = &path.moves[plunge - 1];
+    assert_eq!(before.kind, crate::cl::MoveKind::Rapid, "{before:?}");
+    assert!((before.to.z - 19.0).abs() < 1e-6, "rapid to the feed height: {before:?}");
+    assert!(path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Rapid).all(|m| m.to.z >= 17.0), "no rapid into the stock");
 }

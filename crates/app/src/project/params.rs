@@ -97,6 +97,10 @@ pub enum ParamsDto {
         /// default) is `along_x`, the rows of every earlier file.
         #[serde(default, skip_serializing_if = "FaceRowsDto::is_default")]
         rows: FaceRowsDto,
+        /// #7910 walk: a new Face's even rows and rapid entry; absent
+        /// (false) on every earlier file - no version step.
+        #[serde(default, skip_serializing_if = "is_false")]
+        fitted: bool,
         /// Declared at v22-era M5.1 B: absent is no index - the
         /// prismatic op every earlier file held.
         #[serde(default, skip_serializing_if = "Option::is_none")]

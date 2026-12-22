@@ -97,7 +97,7 @@ impl ParamsDto {
                 top_z: (*top_z).map(Into::into),
                 stepdown: *stepdown, equal_steps: picks.equal_steps,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
-                holes: (*holes).into(), rows: picks.face_rows.into(),
+                holes: (*holes).into(), rows: picks.face_rows.into(), fitted: picks.fitted,
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -1602,7 +1602,7 @@ impl ParamsDto {
                 plunge_feed,
                 climb,
                 blend_turns, blend_radius,
-                holes, rows,
+                holes, rows, fitted,
                 tilt,
                 picks,
             } => OpParams::Face {
@@ -1618,7 +1618,7 @@ impl ParamsDto {
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
-                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps, face_rows: (*rows).into() },
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps, face_rows: (*rows).into(), fitted: *fitted },
             },
             ParamsDto::Contour {
                 floor_stock,

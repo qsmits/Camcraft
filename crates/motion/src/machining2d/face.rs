@@ -17,7 +17,7 @@ use super::levels::cut_levels_under;
 pub use super::gen_error::GenError;
 // The row ladder lives in `face_rows`; its callers keep their paths.
 pub use super::face_rows::MAX_PASSES;
-pub(super) use super::face_rows::{band, pass_budget};
+pub(super) use super::face_rows::{band, pass_budget, FaceLaw};
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
@@ -204,6 +204,20 @@ pub fn face_picked(
     keep: Option<&FaceKeep<'_>>,
     picks: &PathPicks,
 ) -> Result<Toolpath, GenError> {
+    face_lawful(region, p, lead, solid, keep, picks, FaceLaw::default())
+}
+
+/// [`face_picked`] under a new Face's [`FaceLaw`] (#7910 walk): even rows
+/// and a rapid entry down to just over the stock.
+pub fn face_lawful(
+    region: &Region,
+    p: &FaceParams,
+    lead: f64,
+    solid: Option<&Region>,
+    keep: Option<&FaceKeep<'_>>,
+    picks: &PathPicks,
+    law: FaceLaw,
+) -> Result<Toolpath, GenError> {
     p.validate()?;
     if !(lead.is_finite() && lead >= 0.0) {
         return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
@@ -215,6 +229,9 @@ pub fn face_picked(
     // One centred pass that covers the widened band is the plain centre row.
     let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
     let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
+    if law.even_rows {
+        ys = super::face_rows::even(lo.y - o0, hi.y + o1, r, ys.len());
+    }
     // #7910 (O13): an exit the row count cannot reach gets one more row,
     // evenly spaced - the stepover goes down, never up, and the path says so.
     let mut refit = None;
@@ -295,6 +312,10 @@ pub fn face_picked(
             b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
+        // #7910 walk: through the air at rapid, only the last bit at feed.
+        if let Some(f) = law.feed_z.filter(|&f| f.is_finite() && f > z && f < p.clearance_z) {
+            b.push(MoveKind::Rapid, Point3::new(ex, ey, f), None);
+        }
         b.push(MoveKind::Plunge, Point3::new(ex, ey, z), Some(p.plunge_feed));
         let (whole, pieces) = (&pieces, lv.pieces.as_ref());
         for (i, y) in ys.iter().enumerate() {

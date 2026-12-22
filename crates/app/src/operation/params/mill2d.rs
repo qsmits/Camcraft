@@ -32,6 +32,10 @@ pub(super) fn write_face_picks(h: &mut std::hash::DefaultHasher, picks: &crate::
         crate::machining2d::FaceRows::AlongY => h.write_u8(0xD8),
         crate::machining2d::FaceRows::Auto => h.write_u8(0xD7),
     }
+    // #7910 walk: even rows and the rapid entry change the path.
+    if picks.fitted {
+        h.write_u8(0xD6);
+    }
 }
 
 impl OpParams {
