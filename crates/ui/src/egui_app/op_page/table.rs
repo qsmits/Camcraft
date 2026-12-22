@@ -143,6 +143,10 @@ pub(crate) static PAGES: &[Page] = &[
     Page { kind: OpType::Drill, set: MILLING, groups: kinds::DRILL },
     Page { kind: OpType::Adaptive2D, set: MILLING, groups: kinds::ADAPTIVE },
     Page { kind: OpType::Finish3D, set: MILLING, groups: kinds3d::FINISH3D },
+    Page { kind: OpType::Slot, set: MILLING, groups: features::SLOT },
+    Page { kind: OpType::Circular, set: MILLING, groups: features::CIRCULAR },
+    Page { kind: OpType::Bore, set: MILLING, groups: features::BORE },
+    Page { kind: OpType::Thread, set: MILLING, groups: features::THREAD },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).
@@ -150,6 +154,8 @@ pub(crate) static PAGES: &[Page] = &[
 mod kinds;
 #[path = "table_kinds_3d.rs"]
 mod kinds3d;
+#[path = "table_kinds_features.rs"]
+mod features;
 
 static CONTOUR: &[Group] = &[
     Group {
