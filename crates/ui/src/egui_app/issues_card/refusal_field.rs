@@ -123,6 +123,7 @@ fn key() -> Id {
 /// Open the operation `name` at its field `key`, and look at the spot of its
 /// stored failure, if it has one.
 pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str) {
+    super::of_setup::follow(state, name);
     actions::target(state, UiTarget::Operation(name.to_owned()));
     state.pending.push_back(CommandKind::Select(Some(name.to_owned())));
     // A folded, closed or hidden Properties pane opens: the field is there.

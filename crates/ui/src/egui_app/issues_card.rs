@@ -32,6 +32,7 @@ pub(crate) mod stock_reasons;
 pub(crate) mod rows;
 mod row_card;
 pub(crate) mod same_offset;
+mod of_setup;
 pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
@@ -199,6 +200,10 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
         }).clicked();
     });
     ui.data_mut(|d| d.insert_temp(open_id, expanded));
+    // Flow v2 4.5: a click on a row selects its operation.
+    if expanded && !was_open && let Some(op) = row.operation() {
+        *show = Some(Fix::Open(op.to_owned()));
+    }
     if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
         let top = ui.cursor().min;
         for g in row.say.groups.iter() {
@@ -263,6 +268,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
         Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {
+            of_setup::follow(state, &name);
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
