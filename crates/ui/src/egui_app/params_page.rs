@@ -139,36 +139,9 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
-    if let OpParams::Drill {
-        cycle: camcraft_app::drilling::CycleChoice::Auto,
-        holes,
-        cross,
-        ..
-    } = &state.op_ui.params
-    {
-        // What Auto answers for, in the tool's and first hole's own
-        // numbers - the same call generation makes (`auto_kind`), never
-        // a panel-side guess that could drift from it. A radial list
-        // keeps its note to generation (M5.2 F2): the kernel's depth
-        // starts at the R standoff, which the panel would only guess.
-        let radial = !cross.is_empty();
-        cycle_note = match (
-            model::find_by_name(&state.world, &state.op_ui.tool)
-                .as_ref()
-                .and_then(|t| model::tool_of(&state.world, t)),
-            if radial { None } else { holes.first() },
-        ) {
-            (Some(t), Some(h)) => {
-                let depth = h.entry_z - h.floor_z;
-                let pick = camcraft_app::drilling::auto_kind(t.kind, depth, t.diameter);
-                let name = crate::operations::cycle_kind_name(pick);
-                Some(format!(
-                    "Auto -> {name} for this tool and a depth of {}",
-                    units::len(depth, units::of(&state.world), 3)
-                ))
-            }
-            _ => Some("Auto picks the cycle from the tool and each hole's depth.".into()),
-        };
+    if let OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. } = &state.op_ui.params {
+        let tool = model::find_by_name(&state.world, &state.op_ui.tool).and_then(|e| model::tool_of(&state.world, &e));
+        cycle_note = Some(format!("Auto: {}", crate::operations::auto_cycle_words(tool.map(|t| t.kind))));
     }
     let op = model::find_by_name(&state.world, &nm)
         .as_ref()

@@ -45,12 +45,27 @@ fn others_on(state: &State, name: &str, tool: &str) -> usize {
         .count()
 }
 
+/// Tapping speed and feed are set on the tool as a synchronised pair.
+pub(super) fn for_page(world: &flecs_ecs::prelude::World, op: &Operation) -> Result<Suggestion, String> {
+    let kind = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)).map(|t| t.kind);
+    if camcraft_app::posting::feed_depends_on_spindle(&op.params, kind) {
+        return Err("tapping feed follows the tool's pitch and speed".to_owned());
+    }
+    cutting::suggest_for(world, op)
+}
+
+/// The suggestion's pair of numbers, in the document units, on both the
+/// group header and the suggestion itself.
+pub(super) fn speed_feed_words(s: &Suggestion, u: units::Unit) -> String {
+    format!("S{:.0} · F{} {}", s.rpm, units::feed(s.feed, u), u.feed_suffix())
+}
+
 /// The suggestion line (G5), "Use suggestion" (G6) and "Save in the tool".
 /// `op` is the page's drafted operation; `id` the status line's id.
 pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, tool: &Tool, id: &str) {
     let dirty = state.has_page_edits();
     let u = state.units();
-    let s = match cutting::suggest_for(&state.world, op) {
+    let s = match for_page(&state.world, op) {
         Ok(s) => s,
         Err(why) => {
             // Shop words (#8143; coordinator, 23 Dec): what is missing.
@@ -67,7 +82,7 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
     let rpm_now = camcraft_app::posting::posted_rpm_in(&state.world, op, tool);
     let turning = s.turning.is_some();
     let same = own == op.params && (turning || (rpm_now - s.rpm).abs() < 1e-9);
-    let words = format!("Suggested S{:.0} · F{} ({})", s.rpm, units::feed(s.feed, u), s.material.label());
+    let words = format!("Suggested {} ({})", speed_feed_words(&s, u), s.material.label());
     let status = if same { solidcraft_ui_kit::CheckStatus::Ok } else { solidcraft_ui_kit::CheckStatus::Warning };
     solidcraft_ui_kit::check_status_line(ui, id, &words, status);
     let why = same.then_some("the operation already runs the suggestion");

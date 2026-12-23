@@ -196,3 +196,58 @@ fn after_use_suggestion_the_drill_card_shows_the_f_its_cycle_posts() {
     eprintln!("after the suggestion: shown {shown}, (feed, plunge feed) {:?}, posted F {fs:?}", feeds(&p));
     assert!(fs.iter().any(|f| (f - shown).abs() < 0.5), "the shown Feed {shown} is the F posted: {fs:?}");
 }
+
+#[test]
+fn review_b10_folded_drill_uses_cycle_feed() {
+    let mut h = page_of(job("DR-0600"), "Drill", "DR-0600");
+    if let OpParams::Drill { feed, plunge_feed, .. } = &mut h.state_mut().op_ui.params {
+        (*feed, *plunge_feed) = (137.0, 620.0);
+    }
+    h.run_steps(3);
+    let shown = h.get_by_role_and_label(Role::SpinButton, "Feed").value().unwrap_or_default();
+    assert!(shown.contains("620"), "{shown}");
+    h.get_by_label("Tool group").click();
+    h.run_steps(3);
+    let desc = h.get_by_label("Tool group").accesskit_node().description().unwrap_or_default();
+    assert!(desc.contains("F 620"), "folded feed: {desc}");
+}
+
+#[test]
+fn review_b11_tap_feed_and_speed_are_read_only() {
+    let h = page_of(job("TAP-M6"), "Drill", "TAP-M6");
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Feed").is_none(), "a tap must not accept an unrelated feed");
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_none(), "the tap speed is set on the tool");
+    let t = model::find_by_name(&h.state().world, "TAP-M6").and_then(|e| model::tool_of(&h.state().world, &e)).expect("tap");
+    let want = format!("{} mm/min", t.pitch * t.rpm);
+    assert!(h.query_by_label_contains(&want).is_some(), "the read-only feed is pitch times rpm: {want}");
+}
+
+#[test]
+fn review_s1_cutting_suggestion_uses_inches_in_header_and_body() {
+    let mut st = job("DR-0600");
+    st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("material"));
+    st.history.execute(&st.world, camcraft_app::commands::SetUnits::new(&st.world, camcraft_app::units::Unit::Inches).expect("inches"));
+    let h = page_of(st, "Drill", "DR-0600");
+    let st = h.state();
+    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
+    let s = camcraft_app::cutting::suggest_for(&st.world, &op).expect("suggestion");
+    let want = format!("F{} in/min", camcraft_app::units::feed(s.feed, st.units()));
+    let desc = h.get_by_label("Cutting data").accesskit_node().description().unwrap_or_default();
+    assert!(desc.contains(&want), "header should show {want}: {desc}");
+    assert!(h.query_by_label_contains(&want).is_some(), "body should show {want}");
+}
+
+#[test]
+fn review_s13_auto_cycle_does_not_claim_original_hole_depth() {
+    let mut h = page_of(job("DR-0600"), "Drill", "DR-0600");
+    if let OpParams::Drill { cycle, holes, bottom_z, .. } = &mut h.state_mut().op_ui.params {
+        *cycle = camcraft_app::drilling::CycleChoice::Auto;
+        holes.clear();
+        holes.push(camcraft_app::drilling::Hole { xy: Default::default(), radius: 3.0, entry_z: 10.0, floor_z: -20.0, through: false, stepped: false });
+        *bottom_z = Some(camcraft_app::operation::Height::fixed(6.5));
+    }
+    h.run_steps(3);
+    let desc = super::super::op_page::group_summary(h.state(), super::super::op_tabs::SEC_PASSES);
+    assert!(!desc.contains("Deep"), "the overridden floor is only 3.5 mm below the mouth: {desc}");
+    assert!(desc.contains("each hole"), "Auto varies with resolved depths: {desc}");
+}
