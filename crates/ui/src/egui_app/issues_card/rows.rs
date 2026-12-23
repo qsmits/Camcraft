@@ -109,6 +109,11 @@ pub(crate) enum Fix {
     /// the tool. `NumberIsRight`: the new number is the one in the table.
     CheckNumber(String, String),
     NumberIsRight(String, String),
+    /// #8305: seat the fixture at the stock again (`SeatFixture`); `true`: the
+    /// row has the other answer too, that the part hangs in it at this height.
+    SeatFixture(String, bool),
+    /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
+    ConfirmHang(String),
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -144,6 +149,8 @@ impl Fix {
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
             Fix::CheckNumber(..) => "Open tool",
             Fix::NumberIsRight(..) => "Number is right",
+            Fix::SeatFixture(..) => "Seat on the stock",
+            Fix::ConfirmHang(_) => "Part hangs here",
         }
     }
 
@@ -151,6 +158,7 @@ impl Fix {
     pub(crate) fn or_else(&self) -> Option<Fix> {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            Fix::SeatFixture(name, true) => Some(Fix::ConfirmHang(name.clone())),
             Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
             Fix::CheckNumber(tool, setup) => Some(Fix::NumberIsRight(tool.clone(), setup.clone())),
             _ => None,
@@ -215,7 +223,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -238,7 +246,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
@@ -344,6 +352,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.causes.retain(|name| out.iter().any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty()));
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
+    out.extend(super::seat_rows::rows(state)); // #8305
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);

@@ -692,7 +692,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::tool_numbers_moved::post_warnings(world, &mount.setups));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::tool_numbers_moved::post_warnings(world, &mount.setups), crate::seat_check::said(world, &mount.setups));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -1001,7 +1001,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
     gate.warnings = plasma.warnings;
-    gate.warnings.extend(belt_range::warnings(world));
+    gate.warnings.extend(belt_range::warnings(world)); crate::seat_check::judge(world, &mut gate); // #8305
     gate.not_judged = not_judged;
     gate
 }

@@ -15,7 +15,6 @@ use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError, Ins
 use crate::geometry::{Aabb, Point3};
 use crate::setup_turn::TurnPivot;
 use crate::vise::{self, ViseParams, ViseStyle};
-use crate::model;
 
 /// The three widths the dialog names (mm).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,7 +55,7 @@ fn holds(params: &ViseParams, stock: &Aabb, turn_deg: f64) -> bool {
 /// not too wide (another cause: the dialog shows the fit's own refusal).
 #[must_use]
 pub fn advice(world: &World, params: &ViseParams, setup: Option<&str>, turn_deg: f64) -> Option<TurnAdvice> {
-    let stock = model::stock_world_aabb_for(world, setup)?;
+    let stock = crate::held_stock::box_to_hold(world, setup, "the vise to").ok()?;
     if holds(params, &stock, turn_deg) {
         return None;
     }
@@ -92,7 +91,7 @@ pub fn plan(world: &World, setup: &str, params: &ViseParams, turn_deg: f64) -> R
     turn.apply(world);
     let insert = InsertVise::new(world, params, Some(setup), VisePlacement::FitStockTurned(turn_deg));
     turn.invert(world);
-    let insert = insert.map_err(|e| CommandError::Invalid(format!("turned 90 degrees the stock still does not fit: {e}")))?;
+    let insert = insert.map_err(|e| CommandError::Invalid(format!("the vise cannot be placed on the turned part: {e}")))?;
     let mut steps: Vec<Box<dyn Command>> = vec![Box::new(turn)];
     steps.extend(refits);
     steps.push(Box::new(insert));

@@ -65,7 +65,7 @@ fn grip_status(ui: &mut Ui, state: &State, ctx: Option<&str>, empty: bool) {
     }
     let u = state.units();
     let jaws = camcraft_app::vise_jaws::jaw_top_z(&state.world, ctx);
-    let stock = model::stock_world_aabb_for(&state.world, ctx);
+    let stock = super::issues_card::seat_rows::box_of(state, ctx);
     if let (Some(top), Some(b)) = (jaws, stock) {
         let grip = (top.min(b.max.z) - b.min.z).max(0.0);
         let mut words = format!("Grips {} {} of stock", units::len(grip, u, 3), u.suffix());
