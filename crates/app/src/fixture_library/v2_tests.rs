@@ -125,3 +125,31 @@ fn the_first_version_2_write_keeps_the_version_1_file_and_edits_keep_the_items()
     assert_eq!(std::fs::read_to_string(backup_path(&path)).expect("backup"), v1, "the first backup stays");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A file says version 3 only for what a reader of version 2 does not know: a
+/// system, a shank holder, a system that an entry fits. Without them it goes
+/// back to the version before, and each version reads.
+#[test]
+fn only_a_new_kind_or_key_makes_version_3() {
+    let all = shipped();
+    let pick = |f: &dyn Fn(&LibraryItem) -> bool| all.iter().find(|e| f(e)).expect("shipped").clone();
+    let system = pick(&|e| matches!(e.kind, ItemKind::System(_)));
+    let holder = pick(&|e| matches!(e.kind, ItemKind::Accessory(crate::accessory::Accessory::ShankHolder(_))));
+    let ItemKind::System(own) = system.kind.clone() else { panic!("a system") };
+    let fits = Some(super::Fits { name: system.name.clone(), system: own });
+    let fitted = LibraryItem { fits: fits.clone(), ..vise("Fitted", 160.0) };
+    let of = |fixtures: Vec<FixtureEntry>, items: Vec<LibraryItem>| {
+        let lib = Library { fixtures, items };
+        let text = library_text(&lib).expect("text");
+        assert_eq!(parse_library(&text).expect("reads"), lib);
+        (1..=3).find(|v| text.contains(&format!("\"version\": {v}"))).expect("a version")
+    };
+    assert_eq!(of(vec![mesh("Jig")], vec![]), 1);
+    assert_eq!(of(vec![mesh("Jig")], vec![vise("My vise", 160.0)]), 2);
+    for new in [system, holder, fitted] {
+        assert_eq!(of(vec![], vec![new.clone()]), 3, "{}", new.name);
+    }
+    assert_eq!(of(vec![FixtureEntry { fits, ..mesh("Jig") }], vec![]), 3);
+    let later = to_text(&[mesh("Jig")]).expect("v1").replace("\"version\": 1", "\"version\": 4");
+    assert!(parse_library(&later).expect_err("a later one").contains("version 4 is not supported"));
+}

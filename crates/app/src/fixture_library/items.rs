@@ -88,11 +88,23 @@ pub struct Library {
 }
 
 impl Library {
-    /// Whether the file needs version 2: a parameter entry, or a mesh that
-    /// states the zero-point system it fits.
+    /// The lowest version whose readers know each entry (`VERSION_3`).
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_) | ItemKind::Accessory(Accessory::ShankHolder(_)));
+        if self.fixtures.iter().any(|e| e.fits.is_some()) || self.items.iter().any(new) {
+            super::VERSION_3
+        } else if self.items.is_empty() {
+            super::VERSION
+        } else {
+            super::VERSION_2
+        }
+    }
+
+    /// Whether each entry of the file names its kind (version 2 and later).
     #[must_use]
     pub fn is_v2(&self) -> bool {
-        !self.items.is_empty() || self.fixtures.iter().any(|e| e.fits.is_some())
+        self.version() >= super::VERSION_2
     }
 
     /// Whether `name` is an entry of either list.

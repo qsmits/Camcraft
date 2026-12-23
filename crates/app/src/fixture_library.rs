@@ -40,8 +40,14 @@ pub const FORMAT: &str = "camcraft-fixtures";
 /// The envelope's `version` of a library of meshes only.
 pub const VERSION: u64 = 1;
 /// The `version` of a library that holds a parameter entry (slice 42a):
-/// each entry names its `kind`. A reader takes 1 and 2 and refuses any other.
+/// each entry names its `kind`.
 pub const VERSION_2: u64 = 2;
+/// The `version` of a library that holds a kind or a key of slices 42j and
+/// 42k: a zero-point system, a shank holder, or an entry that states the
+/// system it fits. A reader of version 2 would refuse the kinds without a
+/// reason that the user can act on, and drop the key in silence. The entries
+/// have the shape of version 2. A reader takes 1 to 3 and refuses any other.
+pub const VERSION_3: u64 = 3;
 /// The extension of a library file.
 pub const EXTENSION: &str = "camfixtures";
 /// A sanity cap on one entry's facets (a library entry is a vise, not
@@ -179,8 +185,8 @@ pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
 
 /// Library text for `lib`: version 1 while it holds meshes only (an older
 /// CamCraft still reads it, byte for byte as before), version 2 with a
-/// parameter entry or a mesh that states the zero-point system it fits
-/// (each entry then names its kind). Sorted by name.
+/// parameter entry (each entry then names its kind), version 3 with a kind or
+/// a key that a reader of version 2 does not know. Sorted by name.
 pub fn library_text(lib: &Library) -> Result<String, String> {
     let v2 = lib.is_v2();
     let mut names: Vec<&str> = lib.fixtures.iter().map(|e| e.name.as_str()).chain(lib.items.iter().map(|e| e.name.as_str())).collect();
@@ -201,7 +207,7 @@ pub fn library_text(lib: &Library) -> Result<String, String> {
     out.push_str(&format!(
         "{{\n  \"format\": {},\n  \"version\": {},\n  \"units\": \"mm\",\n  \"fixtures\": [",
         s(&json!(FORMAT))?,
-        if v2 { VERSION_2 } else { VERSION }
+        lib.version()
     ));
     for (i, e) in sorted.iter().enumerate() {
         check_entry(e)?;
@@ -313,7 +319,7 @@ pub fn parse(text: &str) -> Result<Vec<FixtureEntry>, String> {
     parse_library(text).map(|lib| lib.fixtures)
 }
 
-/// Read a library file's text, each entry of either version.
+/// Read a library file's text, each entry of each version.
 pub fn parse_library(text: &str) -> Result<Library, String> {
     let root: Value = serde_json::from_str(text).map_err(|e| format!("not a fixture library (bad JSON: {e})"))?;
     let o = root.as_object().ok_or("not a fixture library: expected an object")?;
@@ -324,8 +330,8 @@ pub fn parse_library(text: &str) -> Result<Library, String> {
     }
     let v2 = match o.get("version").and_then(Value::as_u64) {
         Some(VERSION) => false,
-        Some(VERSION_2) => true,
-        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} and {VERSION_2})")),
+        Some(VERSION_2 | VERSION_3) => true,
+        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_3})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     };
     if let Some(u) = o.get("units").and_then(Value::as_str)

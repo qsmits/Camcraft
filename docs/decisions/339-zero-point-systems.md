@@ -20,9 +20,11 @@ state the system that it fits; it keeps a copy of the figures.
   where an item goes, not if it goes on.
 - A stud grid permits only the turns that bring it onto itself (1 or 2; 4 for
   a square one). A key permits 1 to 360 positions.
-- The library file stays version 2 (not released yet). A file with own shapes
-  only becomes version 2 when one of them states a system, because an older
-  reader would drop that key. The version 1 file is kept beside it.
+- The library file says version 3 when it holds a system, a shank holder or
+  an entry that states the system it fits, because a reader of version 2 does
+  not know the kinds and would drop the key in silence. A file without them
+  keeps the version it had, so an older CamCraft goes on reading it. The
+  version 1 file is kept beside it.
 - Not in it: nothing places a fixture by a system and nothing takes a work
   zero from it. That needs receivers on the machine (slices 42f to 42i) and
   the owner's answers. The card and the editor say so. The body is not a
