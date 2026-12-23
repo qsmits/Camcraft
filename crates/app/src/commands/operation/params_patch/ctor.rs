@@ -90,7 +90,7 @@ impl CreateOperation {
             summary.tool_taken = take.map(|(key, _)| key);
             summary.tool_note = (!notes.is_empty()).then(|| notes.join(". "));
         }
-        steps.push(Box::new(cmd));
+        steps.push(Box::new(cmd.with_proposed_source(world)));
         Ok((BatchCommand::new(format!("Add {name}"), steps), report))
     }
 

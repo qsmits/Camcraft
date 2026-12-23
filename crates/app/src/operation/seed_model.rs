@@ -80,7 +80,9 @@ pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
             Some(SrcRef::Entity(part))
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
-        OpType::Contour => super::seed_contour::from_outline(world, &part).inspect(|_| stock_top(world, setup, params)),
+        OpType::Contour => super::seed_contour::from_outline(world, &part)
+            .inspect(|_| stock_top(world, setup, params))
+            .or(Some(SrcRef::Entity(part))),
         _ => Some(super::seed_source(world, kind)), // a turning kind cuts the part
     };
     src.unwrap_or(unpicked)

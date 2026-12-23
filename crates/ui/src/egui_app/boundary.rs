@@ -77,7 +77,7 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
         return;
     }
     let u = state.units();
-    let set = !state.op_ui.area.is_default();
+    let set = state.op_ui.area.has_boundary_edits() || !state.op_ui.area.do_not_touch.is_default();
     let r = group_open(ui, "Boundary", None, set, |ui| body(ui, state, u));
     let open = r.inner.is_some();
     state.boundary_view.shown = open;
@@ -221,7 +221,8 @@ fn apply(state: &mut State, act: Act) {
             Ok("boundary added to the draft".to_owned())
         }
         Act::Reset => {
-            state.op_ui.area = AreaControls::default();
+            let outside_outline_only = state.op_ui.area.outside_outline_only;
+            state.op_ui.area = AreaControls { outside_outline_only, ..AreaControls::default() };
             state.boundary_pick = None;
             Ok("Boundary settings reset in the draft".to_owned())
         }

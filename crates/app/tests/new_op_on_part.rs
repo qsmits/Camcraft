@@ -352,3 +352,31 @@ fn a_new_bore_and_thread_read_the_part_and_wait_for_holes() {
         assert!(err.to_string().contains("Detect holes, or pick them"), "{err}");
     }
 }
+
+/// A through-hole leaves two bottom rings. New keeps the part's exterior,
+/// while an explicit whole-model command keeps its existing meaning.
+#[test]
+fn owner_contour_new_plate_preserves_the_outside_choice_across_reload() {
+    let grid = [-25.0, -12.0, 12.0, 25.0];
+    let plate = pocket_support::height_field(&grid, &grid, |i, j| if (i, j) == (1, 1) { 0.0 } else { 15.0 });
+    let (world, mut h) = job(Some(plate), 16.0);
+    let (src, params) = new_op(&world, OpType::Contour);
+    assert_eq!(src, SrcRef::Entity("part".into()));
+    let proposed = CreateOperation::new(&world, "New", TOOL, src.clone(), params.clone()).expect("new");
+    h.execute(&world, proposed.with_proposed_source(&world));
+    h.execute(&world, CreateOperation::new(&world, "Whole", TOOL, src, params).expect("whole"));
+    let file = camcraft_app::project::save_text(&world).expect("save");
+    let reopened = new_world();
+    camcraft_app::project::open(&reopened, &file).expect("open");
+    let mut loaded = History::default();
+    for (name, outside) in [("New", true), ("Whole", false)] {
+        let e = model::find_by_name(&reopened, name).expect("op");
+        let op = model::operation_of(&reopened, &e).expect("operation");
+        assert_eq!(op.area.outside_outline_only, outside);
+        loaded.execute(&reopened, GenerateOperation::new(&reopened, name).expect("generate"));
+        let toolpath = model::toolpath_of(&reopened, &e).expect("path");
+        let feeds: Vec<_> = toolpath.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+        assert!(feeds.iter().any(|m| m.to.z.abs() < 1e-6 && m.to.x.abs().max(m.to.y.abs()) > 25.0));
+        assert_eq!(feeds.iter().any(|m| m.to.x.abs().max(m.to.y.abs()) < 12.0), !outside, "{name}");
+    }
+}

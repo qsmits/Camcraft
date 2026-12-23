@@ -181,7 +181,16 @@ pub(crate) fn live_messages(
         .zip(names.into_iter().zip(saw_move))
         .map(|(hit, (names, saw_move))| match hit {
             Warning::FixtureHit { at, .. } => {
-                let message = hit_message(hit, &names, can_be_joint, saw_move);
+                let mut message = hit_message(hit, &names, can_be_joint, saw_move);
+                if matches!(hit, Warning::FixtureHit { fixture_part: crate::verify::FixturePart::Flute, .. })
+                    && let operation::OpParams::Contour { bottom_z, tilt: None, .. } = &op.params
+                    && names.iter().any(|name| model::find_by_name(world, name)
+                        .and_then(|e| fixture::def_of(world, &e)).is_some_and(|f| f.vise.is_some()))
+                    && let Some(advice) = crate::vise_jaws::contour_advice(world, setup, &op.src, *bottom_z)
+                {
+                    message.push(' ');
+                    message.push_str(&advice);
+                }
                 match picks.as_ref().and_then(|links| links.role(*at)) {
                     Some(role) => format!("{} {} point: {message}", op.params.kind().info().label, role.word()),
                     None => message,

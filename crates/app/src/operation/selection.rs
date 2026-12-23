@@ -353,7 +353,7 @@ pub(super) fn selection_region(
     params: &OpParams,
     area: &AreaControls,
 ) -> Result<Region, GenError> {
-    let (loops, _) = selection_geometry(world, setup, items, params)?;
+    let (loops, _, _) = super::seed_contour::picked_geometry(world, setup, items, params, area)?;
     if loops.is_empty() {
         return Err(GenError::Empty(
             "nothing in the selection bounds an area".into(),

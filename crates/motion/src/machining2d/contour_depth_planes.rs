@@ -8,13 +8,14 @@ use std::ops::Range;
 
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
-use crate::geometry::slice::material_above_of;
+use crate::geometry::slice::{SectionStack, material_above_of};
 
 use super::{section_index::IndexedSection, shadow::ShadowIndex};
 
 /// Work one contour generate may spend reading planes, in facet units. A tip
-/// or clearance read costs one unit per facet. A hull-clear flank read costs
-/// one eighth as much, with a minimum charge of one for either.
+/// or clearance read costs one unit per candidate facet, including interior
+/// walls crossing the plane. A hull-clear flank read costs one eighth as
+/// much, with a minimum charge of one for either.
 pub(super) const MAX_PLANE_WORK: usize = 8_000_000;
 pub(super) const READ_ONLY_DIVISOR: usize = 8;
 #[cfg(test)]
@@ -128,6 +129,7 @@ thread_local! {
 struct Plane {
     section: IndexedSection,
     full: bool,
+    active: usize,
 }
 
 /// The section (or refusal) is cached by plane. The shared shadow index
@@ -141,6 +143,8 @@ pub(super) struct Sections<'a> {
     cache: HashMap<u64, Result<Plane, String>>,
     work: usize,
     budget: usize,
+    stack: Option<SectionStack<'a>>,
+    all_rings: Option<usize>,
     /// The part's fingerprint when a scope holds this generate's readings.
     part: Option<u64>,
 }
@@ -170,6 +174,9 @@ impl<'a> Sections<'a> {
     }
 
     pub(super) fn with_budget(facets: &'a [Triangle], bodies: &'a [Range<usize>], budget: usize) -> Self {
+        // Avoid building an index on small meshes. Either reader uses
+        // the same slice law and the same full-mesh fallback.
+        let stack = if facets.len() >= 4096 { SectionStack::new(facets, bodies) } else { None };
         if SHARED_WORK.with(|c| c.get()).is_some() {
             let part = fingerprint(facets, bodies);
             let kept = SHARED_PLANES.with(|s| {
@@ -177,18 +184,40 @@ impl<'a> Sections<'a> {
                 if slot.as_ref().is_some_and(|store| store.is_part(part, facets, bodies)) { slot.take() } else { None }
             });
             let (shadow, cache) = kept.map_or_else(|| (ShadowIndex::new(facets), HashMap::new()), |k| (k.shadow, k.cache));
-            return Sections { facets, bodies, shadow, cache, work: 0, budget, part: Some(part) };
+            return Sections { facets, bodies, shadow, cache, work: 0, budget, stack, all_rings: None, part: Some(part) };
         }
-        Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new(), work: 0, budget, part: None }
+        Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new(), work: 0, budget, stack, all_rings: None, part: None }
+    }
+
+    /// Probe the original ring set only while it would have fit the
+    /// whole-mesh budget. Every successful plan must keep all its rings.
+    pub(super) fn try_all_rings(&mut self) {
+        self.all_rings = Some(0);
+    }
+
+    /// The caller can re-use already proven planes for an outside-only
+    /// plan. An actual section or shadow failure always takes precedence.
+    pub(super) fn retry_outside(&self) -> bool {
+        self.all_rings.is_some_and(|cost| cost > self.budget)
+            && self.cache.values().all(Result::is_ok)
     }
 
     pub(super) fn read(&mut self, z: f64, full: bool) -> Result<&IndexedSection, &str> {
+        const LIMIT: &str = "the part is too detailed for the section work budget";
         let count = self.facets.len();
-        let full_cost = count.max(1);
-        let flank_cost = (count / READ_ONLY_DIVISOR).max(1);
-        let mut spend = |cost: usize| {
+        let cost = |n: usize, full: bool| (if full { n } else { n / READ_ONLY_DIVISOR }).max(1);
+        let mut reserve = |fee: usize| {
+            if let Some(total) = &mut self.all_rings {
+                *total = total.saturating_add(fee);
+                if *total > self.budget {
+                    return Err(LIMIT);
+                }
+            }
+            Ok(())
+        };
+        let mut spend = |fee: usize| {
             let spent = SHARED_WORK.with(|c| {
-                let spent = c.get().unwrap_or(self.work).saturating_add(cost);
+                let spent = c.get().unwrap_or(self.work).saturating_add(fee);
                 if c.get().is_some() {
                     c.set(Some(spent));
                 } else {
@@ -196,40 +225,39 @@ impl<'a> Sections<'a> {
                 }
                 spent
             });
-            if spent > self.budget {
-                return Err(format!(
-                    "the depth walk read more planes of this {count}-facet part than its work budget allows - \
-                     pick the outline edges, or simplify the model"
-                ));
-            }
-            Ok(())
+            if spent > self.budget { Err(LIMIT) } else { Ok(()) }
         };
-
         let read = match self.cache.entry(z.to_bits()) {
-            Entry::Vacant(entry) => entry.insert((|| {
+            Entry::Vacant(entry) => {
+                reserve(cost(count, full))?;
+                spend(0)?;
                 #[cfg(test)]
                 FRESH_READS.with(|c| c.set(c.get() + 1));
-                spend(if full { full_cost } else { flank_cost })?;
-
-                // Give section errors precedence, even when a shadow also blocks the ring.
-                let section = material_above_of(self.facets, self.bodies, z).map_err(|e| e.to_string())?;
-                #[cfg(test)]
-                if SHADOW_FAULT.with(std::cell::Cell::get) == Some(z) {
-                    return Err("injected shadow failure".into());
-                }
-                self.shadow.validate_plane(z)?;
-                Ok(Plane { section: IndexedSection::new(section), full })
-            })()),
+                let (section, active) = match &self.stack {
+                    Some(stack) => stack.above(z),
+                    None => (material_above_of(self.facets, self.bodies, z), count),
+                };
+                spend(cost(active, full))?;
+                entry.insert((|| {
+                    // A section refusal takes precedence over a shadow stop.
+                    let section = section.map_err(|e| e.to_string())?;
+                    #[cfg(test)]
+                    if SHADOW_FAULT.with(std::cell::Cell::get) == Some(z) {
+                        return Err("injected shadow failure".into());
+                    }
+                    self.shadow.validate_plane(z)?;
+                    Ok(Plane { section: IndexedSection::new(section), full, active })
+                })())
+            }
             Entry::Occupied(entry) => {
                 let cached = entry.into_mut();
                 if let Ok(plane) = cached
                     && full && !plane.full
                 {
                     // Upgrade the allowance for this cached read without slicing twice.
-                    match spend(full_cost - flank_cost) {
-                        Ok(()) => plane.full = true,
-                        Err(why) => *cached = Err(why),
-                    }
+                    reserve(cost(count, true) - cost(count, false))?;
+                    spend(cost(plane.active, true) - cost(plane.active, false))?;
+                    plane.full = true;
                 }
                 cached
             }

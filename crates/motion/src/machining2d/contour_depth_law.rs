@@ -17,6 +17,7 @@ pub(in crate::machining2d) fn unread_error(
     why: &str,
     partial: Option<&Toolpath>,
 ) -> GenError {
+    let msg = format!("Cannot check this outline. Click its wall or a closed edge. {msg}");
     if why.contains("open") || why.contains("non-manifold") || why.contains("hole") {
         return GenError::Model(msg);
     }

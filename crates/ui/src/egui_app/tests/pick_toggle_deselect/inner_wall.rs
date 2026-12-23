@@ -304,3 +304,52 @@ fn owner_contour_select_all_outside_excludes_the_hole_and_the_pocket() {
         assert!(picks(&h, OP).is_empty());
     }
 }
+
+#[test]
+fn owner_contour_the_page_names_the_jaw_top_and_a_higher_bottom() {
+    use camcraft_app::commands::{InsertVise, VisePlacement};
+
+    let mut h = contour_page(false, camcraft_app::machining2d::Side::Outside);
+    let st = &mut h.state_mut().state;
+    let mut vise = camcraft_app::vise::size("5 in").expect("vise").half_open();
+    vise.jaw_height = 4.0;
+    vise.housing_height = 4.0;
+    let cmd = InsertVise::new(&st.world, &vise, None, VisePlacement::FitStock).expect("fit");
+    st.history.execute(&st.world, cmd);
+    assert_eq!(camcraft_app::vise_jaws::jaw_top_z(&st.world, None), Some(4.0));
+    st.op_groups.show_only(OpType::Contour, SEC_HEIGHTS);
+    st.op_tab = SEC_HEIGHTS;
+    h.run_steps(3);
+    let labels: Vec<_> = h
+        .get_all_by_role(Role::Label)
+        .filter_map(|n| n.accesskit_node().value())
+        .collect();
+    assert!(
+        labels.iter().any(|s| s.contains("jaws") && s.contains("4.000") && s.contains("Bottom") && s.contains("4.500")),
+        "state the jaw height and the suggested Bottom on the contour page {labels:?}"
+    );
+    let st = &mut h.state_mut().state;
+    if let Ok(cmd) = GenerateOperation::new(&st.world, OP) {
+        st.history.execute(&st.world, cmd);
+    }
+    camcraft_app::posting::post_setup_unwritten(&st.world).expect_err("the full depth must stay held");
+    st.run(CommandKind::SetWcs {
+        pos: [0.0, 0.0, TOP],
+        roll_deg: 0.0,
+        pitch_deg: 0.0,
+        yaw_deg: 0.0,
+    });
+    h.run_steps(3);
+    let shifted = h.get_all_by_role(Role::Label).any(|n| {
+        n.accesskit_node().value().is_some_and(|s| {
+            s.contains("jaws") && s.contains("-6.000") && s.contains("Bottom") && s.contains("-5.500")
+        })
+    });
+    assert!(shifted, "the notice follows the work zero of the Heights page");
+    let st = &mut h.state_mut().state;
+    if let OpParams::Contour { bottom_z, .. } = &mut st.op_ui.params {
+        *bottom_z = Height::fixed(4.5);
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("jaws reach").is_none());
+}

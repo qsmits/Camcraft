@@ -31,6 +31,11 @@ use crate::geometry::{Point3, Triangle};
 
 #[path = "slice_overhead.rs"]
 mod slice_overhead;
+#[path = "slice_stack.rs"]
+mod slice_stack;
+pub use slice_stack::SectionStack;
+
+const MAX_Z_SNAP: f64 = 1e-8;
 pub use slice_overhead::{material_above, material_overhead, shadow_above};
 pub use super::slice_bodies::{material_above_of, material_overhead_of, slice_of};
 
@@ -145,7 +150,7 @@ fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, Sli
     //    a pure function of vertex Z before the half-open test, so a flat face
     //    at `z` cannot split and emit phantom chords while staying >=100x
     //    below `material_above`'s 1e-6 mm probe and the 1e-6 mm weld grid.
-    let z_snap = (z.abs() * 1e-12).clamp(1e-10, 1e-8);
+    let z_snap = (z.abs() * 1e-12).clamp(1e-10, MAX_Z_SNAP);
     let snap_z = |vz: f64| if (vz - z).abs() <= z_snap { z } else { vz };
     let mut welder = super::slice_weld::Welder::new(tolerant);
     let mut segs: Vec<[u32; 2]> = Vec::new();

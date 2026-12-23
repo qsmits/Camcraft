@@ -49,16 +49,16 @@ enum Read {
     Neither,
 }
 
-fn probe(rings: &Region, band: &Region, facets: &[Triangle], bodies: &[Range<usize>], z: f64) -> Result<Read, GenError> {
-    let Ok(sec) = material_above_of(facets, bodies, z) else {
+fn probe(rings: &Region, band: &Region, section: Option<&Region>) -> Result<Read, GenError> {
+    let Some(sec) = section else {
         return Ok(Read::Neither);
     };
     let (whole, ring_band) = (rings.area().abs(), band.area().abs());
     if whole <= 0.0 || ring_band <= 0.0 || sec.is_empty() {
         return Ok(Read::Neither);
     }
-    let inside = rings.intersect(&sec)?.area().abs() / whole >= HOLDS;
-    let outside = band.intersect(&sec)?.area().abs() / ring_band >= HOLDS;
+    let inside = rings.intersect(sec)?.area().abs() / whole >= HOLDS;
+    let outside = band.intersect(sec)?.area().abs() / ring_band >= HOLDS;
     Ok(match (inside, outside) {
         (true, false) => Read::Outside,
         (false, true) => Read::Inside,
@@ -90,29 +90,60 @@ pub fn auto_side(
     z_lo: f64,
     z_hi: f64,
 ) -> Result<AutoSide, GenError> {
-    if facets.is_empty() || rings.is_empty() || !z_lo.is_finite() || !z_hi.is_finite() {
+    let Some(probes) = SideProbes::new(facets, bodies, z_lo, z_hi) else {
         // No part to read: the ring bounds what it bounds - Outside, the
         // side a contour of a sketch outline always took.
         return Ok(AutoSide::Outside);
-    }
-    let band = rings.offset(AUTO_BAND)?.difference(rings)?;
-    let first = probe(rings, &band, facets, bodies, z_hi - AUTO_PROBE_DZ)?;
-    let second = probe(rings, &band, facets, bodies, z_lo + AUTO_PROBE_DZ)?;
-    let undecided = |why: &str| {
-        AutoSide::Undecided(format!(
-            "Side Auto cannot tell which side of the picked ring holds the material at Z {z_hi:.3}: {why} - set Side to Inside or Outside"
-        ))
     };
-    let decisive = |r: Read| matches!(r, Read::Inside | Read::Outside);
-    Ok(match (first, second) {
-        (a, b) if decisive(a) && decisive(b) && a != b => {
-            undecided("the part stands inside the ring on one side of that level and outside it on the other")
+    probes.read(rings, plan)
+}
+
+/// One material reading for every piece and rim at the same two
+/// heights. Keep separate verdicts for the rings, including mixed sides.
+pub struct SideProbes {
+    first: Option<Region>,
+    second: Option<Region>,
+    z_hi: f64,
+}
+
+impl SideProbes {
+    /// Read the planes used by [`auto_side`], if the picks carry a part and heights.
+    pub fn new(facets: &[Triangle], bodies: &[Range<usize>], z_lo: f64, z_hi: f64) -> Option<Self> {
+        if facets.is_empty() || !z_lo.is_finite() || !z_hi.is_finite() {
+            return None;
         }
-        (Read::Inside, _) | (_, Read::Inside) => AutoSide::Inside,
-        (Read::Outside, _) | (_, Read::Outside) => AutoSide::Outside,
-        (Read::Neither, Read::Neither) => from_plan(rings, plan().as_ref())?,
-        _ => undecided("the part stands on both sides of the ring there"),
-    })
+        Some(Self {
+            first: material_above_of(facets, bodies, z_hi - AUTO_PROBE_DZ).ok(),
+            second: material_above_of(facets, bodies, z_lo + AUTO_PROBE_DZ).ok(),
+            z_hi,
+        })
+    }
+
+    /// Judge one ring set against the shared material.
+    pub fn read(&self, rings: &Region, plan: impl FnOnce() -> Option<Region>) -> Result<AutoSide, GenError> {
+        if rings.is_empty() {
+            return Ok(AutoSide::Outside);
+        }
+        let z_hi = self.z_hi;
+        let band = rings.offset(AUTO_BAND)?.difference(rings)?;
+        let first = probe(rings, &band, self.first.as_ref())?;
+        let second = probe(rings, &band, self.second.as_ref())?;
+        let undecided = |why: &str| {
+            AutoSide::Undecided(format!(
+                "Side Auto cannot tell which side of the picked ring holds the material at Z {z_hi:.3}: {why} - set Side to Inside or Outside"
+            ))
+        };
+        let decisive = |r: Read| matches!(r, Read::Inside | Read::Outside);
+        Ok(match (first, second) {
+            (a, b) if decisive(a) && decisive(b) && a != b => {
+                undecided("the part stands inside the ring on one side of that level and outside it on the other")
+            }
+            (Read::Inside, _) | (_, Read::Inside) => AutoSide::Inside,
+            (Read::Outside, _) | (_, Read::Outside) => AutoSide::Outside,
+            (Read::Neither, Read::Neither) => from_plan(rings, plan().as_ref())?,
+            _ => undecided("the part stands on both sides of the ring there"),
+        })
+    }
 }
 
 /// The outline law for rings with no material at their level: the share

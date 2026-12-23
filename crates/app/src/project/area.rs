@@ -92,6 +92,8 @@ impl DoNotTouchDto {
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct AreaDto {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_outline_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub containment: Option<ContainmentDto>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -177,6 +179,7 @@ impl AreaDto {
     #[must_use]
     pub fn from_controls(a: &AreaControls) -> Self {
         AreaDto {
+            outside_outline_only: a.outside_outline_only,
             containment: a.containment.map(|c| match c {
                 Containment::Inside => ContainmentDto::Inside,
                 Containment::On => ContainmentDto::On,
@@ -224,6 +227,7 @@ impl AreaDto {
     #[must_use]
     pub fn to_controls(&self) -> AreaControls {
         AreaControls {
+            outside_outline_only: self.outside_outline_only,
             containment: self.containment.map(|c| match c {
                 ContainmentDto::Inside => Containment::Inside,
                 ContainmentDto::On => Containment::On,
