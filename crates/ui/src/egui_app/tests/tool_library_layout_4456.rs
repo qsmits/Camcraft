@@ -199,7 +199,8 @@ fn a_jump_shows_the_holder_with_the_drawing_beside_it() {
     library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
     h.run_steps(40);
     let (picker, view) = (combo(&h), library_window(&h).get_by_label(preview::DIMS).rect());
-    let top = library_window(&h).get_by_role_and_label(Role::Tab, "This document").rect().bottom();
+    // The card starts under the search row, and its content under a margin.
+    let top = library_window(&h).get_by_role_and_label(Role::TextInput, "Search tools").rect().bottom() + 20.0;
     assert!(picker.top() > top && picker.bottom() < foot(&h), "the holder is in view: {picker:?}");
     assert!(view.top() > top && view.bottom() < foot(&h), "the drawing went along: {view:?}");
     assert!(picker.right() < view.left(), "beside each other: {picker:?} {view:?}");
@@ -220,7 +221,8 @@ fn a_jump_shows_the_stack_table_with_the_drawing_over_it() {
     let jump = tool_editor::go_to(ToolSection::Holder);
     library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
     h.run_steps(40);
-    let top = library_window(&h).get_by_role_and_label(Role::Tab, "This document").rect().bottom();
+    // The card starts under the search row, and its content under a margin.
+    let top = library_window(&h).get_by_role_and_label(Role::TextInput, "Search tools").rect().bottom() + 20.0;
     let foot = library_window(&h).get_by_role_and_label(Role::Button, "Close editor").rect().top();
     let view = library_window(&h).get_by_label(preview::DIMS).rect();
     let swap = library_window(&h).get_by_label(&stack::swap_label("fly-25")).rect();
