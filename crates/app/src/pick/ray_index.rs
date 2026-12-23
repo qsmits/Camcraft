@@ -131,11 +131,7 @@ pub(super) fn facets(tris: &Arc<[Triangle]>, o: Point3, d: Point3) -> impl Itera
         None
     } else {
         let tree = MESHES.with(|cache| index(cache, tris, || {
-            let mut items: Vec<_> = tris.iter().enumerate()
-                .filter(|(_, t)| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
-                .map(|(i, t)| (i, Bounds::point(t.a).union(Bounds::point(t.b)).union(Bounds::point(t.c))))
-                .collect();
-            Tree::build(&mut items)
+            mesh_tree(tris)
         }));
         Some(tree.candidates(o, d, 0.0))
     };
@@ -172,15 +168,7 @@ pub(super) fn features(
     let norm = body.pose.rot.iter().map(|q| q * q).sum::<f64>();
     let candidates = if n > 64 && (norm - 1.0).abs() < 1e-12 && local.is_finite() && dir.is_finite() {
         let tree = cache.with(|entries| index(entries, g, || {
-            let mut items: Vec<_> = (0..n).filter_map(|i| {
-                let (a, b) = match tier {
-                    0 => { let a = g.points.get(i)?.at; (a, a) }
-                    1 => { let a = g.arcs.get(i)?.centre; (a, a) }
-                    _ => g.edge_ends(*g.edges.get(i)?)?,
-                };
-                Some((i, Bounds::point(p(a)).union(Bounds::point(p(b)))))
-            }).collect();
-            Tree::build(&mut items)
+            feature_tree(g, n, tier)
         }));
         let far = [local.x, local.y, local.z].into_iter().enumerate()
             .map(|(i, v)| (tree.bounds.lo[i] - v).abs().max((tree.bounds.hi[i] - v).abs()))
@@ -192,3 +180,28 @@ pub(super) fn features(
     };
     (0..if candidates.is_some() { 0 } else { n }).chain(candidates.into_iter().flatten())
 }
+
+
+fn mesh_tree(tris: &[Triangle]) -> Tree {
+    let mut items: Vec<_> = tris.iter().enumerate()
+        .filter(|(_, t)| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
+        .map(|(i, t)| (i, Bounds::point(t.a).union(Bounds::point(t.b)).union(Bounds::point(t.c))))
+        .collect();
+    Tree::build(&mut items)
+}
+
+fn feature_tree(g: &FeatureGraph, n: usize, tier: usize) -> Tree {
+    let p = |[x, y, z]: Xyz| Point3::new(x, y, z);
+    let mut items: Vec<_> = (0..n).filter_map(|i| {
+        let (a, b) = match tier {
+            0 => { let a = g.points.get(i)?.at; (a, a) }
+            1 => { let a = g.arcs.get(i)?.centre; (a, a) }
+            _ => g.edge_ends(*g.edges.get(i)?)?,
+        };
+        Some((i, Bounds::point(p(a)).union(Bounds::point(p(b)))))
+    }).collect();
+    Tree::build(&mut items)
+}
+
+#[path = "prepare.rs"]
+pub(super) mod prepare;

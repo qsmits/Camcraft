@@ -30,6 +30,7 @@ pub mod plane;
 pub mod points;
 pub mod roles;
 mod ray_index;
+pub use ray_index::prepare::prepare_picks;
 pub mod sketch_pick;
 pub mod sided_chain;
 pub mod tilt_face;

@@ -48,3 +48,17 @@ pub(super) fn model_src(state: &State, entity: &flecs_ecs::prelude::Entity, by: 
     // them - fixed steel and no-playhead frames keep them).
     Some(ModelSrc { facets: tris, pose, view: crate::work_turn::NO_TURN, verts: cached })
 }
+
+/// Keep the current picture while the new model is indexed. A click
+/// still takes the exact live pick path, never a delayed hover.
+pub(super) fn hover_ready(ctx: &egui::Context, state: &mut State) -> bool {
+    let indexing = state.frame_cache.preparing_picks.load(std::sync::atomic::Ordering::Relaxed);
+    if indexing {
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+    }
+    if indexing {
+        state.hover = None;
+        state.hover_mesh = None;
+    }
+    !indexing
+}

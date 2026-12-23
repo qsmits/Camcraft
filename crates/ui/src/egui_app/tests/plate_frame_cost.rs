@@ -117,6 +117,16 @@ fn show(h: &mut H, page: &str) {
         crate::hole_pick::arm(st);
     }
     h.run_steps(4);
+    // Warm-up is separate from the event series. Do not time a skipped
+    // hover as though it had resolved the wall.
+    let start = std::time::Instant::now();
+    while h.state().state.frame_cache.preparing_picks.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        assert!(start.elapsed().as_secs() < 90, "viewport preparation did not settle");
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        h.step();
+    }
+    println!("PLATE viewport warmup {}us", start.elapsed().as_micros());
     let st = &h.state().state;
     assert_eq!(st.pane_target(), target);
     assert!(!interact::op_pick_locked(st));
