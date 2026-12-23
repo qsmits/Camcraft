@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use flecs_ecs::prelude::World;
 
 use crate::commands::{History, ImportTools};
+use crate::file_change::alone;
 use crate::machine::store::write_atomic;
 use crate::tool_library::{EXTENSION, LibraryTool, export_tool_library, parse_tool_library};
 use crate::tools::Tool;
@@ -85,13 +86,12 @@ fn save(path: &Path, tools: Vec<LibraryTool>) -> Result<(), String> {
 }
 
 /// `name`, or the first "name (2)", "name (3)"... that `tools` does not hold.
-#[must_use]
-pub fn free_name(tools: &[LibraryTool], name: &str) -> String {
+pub fn free_name(tools: &[LibraryTool], name: &str) -> Result<String, String> {
     let taken = |n: &str| tools.iter().any(|t| t.name == n);
     if !taken(name) {
-        return name.to_owned();
+        return Ok(name.to_owned());
     }
-    (2..10_000).map(|k| format!("{name} ({k})")).find(|n| !taken(n)).unwrap_or_else(|| name.to_owned())
+    (2..10_000).map(|k| format!("{name} ({k})")).find(|n| !taken(n)).ok_or_else(|| format!("My tools has no free name for another '{name}'"))
 }
 
 /// Put a copy of the document's tool `name` into the file. A name that the
@@ -110,23 +110,27 @@ pub fn add_tool(name: &str, tool: Tool, path: &Path) -> Result<String, String> {
 
 /// Put `tool` into the file under a free name, as [`add_from`] does.
 pub fn add(mut tool: LibraryTool, path: &Path) -> Result<String, String> {
-    let mut tools = load(path)?;
-    tool.name = free_name(&tools, &tool.name);
-    let name = tool.name.clone();
-    tools.push(tool);
-    save(path, tools)?;
-    Ok(name)
+    alone(path, |why| why, || {
+        let mut tools = load(path)?;
+        tool.name = free_name(&tools, &tool.name)?;
+        let name = tool.name.clone();
+        tools.push(tool);
+        save(path, tools)?;
+        Ok(name)
+    })
 }
 
 /// Take the tool `name` out of the file.
 pub fn remove(path: &Path, name: &str) -> Result<(), String> {
-    let mut tools = load(path)?;
-    let before = tools.len();
-    tools.retain(|t| t.name != name);
-    if tools.len() == before {
-        return Err(format!("My tools holds no tool '{name}'"));
-    }
-    save(path, tools)
+    alone(path, |why| why, || {
+        let mut tools = load(path)?;
+        let before = tools.len();
+        tools.retain(|t| t.name != name);
+        if tools.len() == before {
+            return Err(format!("My tools holds no tool '{name}'"));
+        }
+        save(path, tools)
+    })
 }
 
 #[cfg(test)]
@@ -168,6 +172,61 @@ mod tests {
         assert_eq!(export_tool_library(&w).expect("export"), before, "the document does not change");
         assert!(add_from(&w, "Gone", &path).is_err_and(|why| why.contains("Gone")));
         let _ = std::fs::remove_dir_all(dir("whole"));
+    }
+
+    /// Several windows at once: each tool is kept, whoever writes last.
+    #[test]
+    fn windows_that_add_at_the_same_moment_keep_each_tool() {
+        let folder = dir("at-once");
+        let path = library_path(&folder);
+        std::thread::scope(|s| {
+            for window in 0..3 {
+                let path = &path;
+                s.spawn(move || {
+                    for k in 0..3 {
+                        let name = format!("W{window} {k}");
+                        // A slow machine may refuse one: nothing is lost, so ask again.
+                        while let Err(why) = add_tool(&name, shipped("EM-0600-4FL"), path) {
+                            assert!(why.contains("another CamCraft window"), "{why}");
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(load(&path).expect("reads").len(), 9);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The last tool is removed while another window adds one: the file that
+    /// the other wrote stays.
+    #[test]
+    fn a_remove_of_the_last_tool_keeps_what_another_window_adds() {
+        let folder = dir("last");
+        let path = library_path(&folder);
+        add_tool("Mine", shipped("EM-0600-4FL"), &path).expect("added");
+        std::thread::scope(|s| {
+            let removes = alone(&path, |why| why, || {
+                let mut tools = load(&path)?;
+                let removes = s.spawn(|| remove(&path, "Mine"));
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                tools.push(LibraryTool::bare("Theirs", shipped("BN-0600")));
+                save(&path, tools)?;
+                Ok(removes)
+            });
+            removes.expect("written").join().expect("ends").expect("removed");
+        });
+        assert_eq!(load(&path).expect("reads").iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Theirs"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_name_without_a_free_number_is_refused_not_given_twice() {
+        let one = shipped("EM-0600-4FL");
+        let names = std::iter::once("X".to_owned()).chain((2..10_000).map(|k| format!("X ({k})")));
+        let mut tools: Vec<LibraryTool> = names.map(|n| LibraryTool::bare(&n, one.clone())).collect();
+        assert!(free_name(&tools, "X").is_err_and(|why| why.contains("'X'")));
+        tools.pop();
+        assert_eq!(free_name(&tools, "X").as_deref(), Ok("X (9999)"));
     }
 
     /// Remove takes one tool out; the last one takes the file away; a file
