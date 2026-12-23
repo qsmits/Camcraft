@@ -194,7 +194,9 @@ fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Duplicate");
     assert!(h.state().state.machines_pane.editor.is_some());
-    assert!(off(&h, "Duplicate") && off(&h, "Edit...") && !off(&h, "Use for Setup1"));
+    assert!(off(&h, "Duplicate") && off(&h, "Edit..."));
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_none(), "the footer is the editor's");
+    assert!(h.query_all_by_role_and_label(Role::Button, "Close editor").count() == 1, "one Close editor, in the footer");
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }

@@ -4,7 +4,6 @@
 //! Gate map: covers ui::egui_app::machines_window and ui::egui_app::machines_pane.
 
 use super::*;
-use crate::egui_app::machines_pane::CANNOT_ASSIGN;
 use crate::shortcut_keys::chord;
 
 /// The words that the last frame painted.
@@ -59,29 +58,28 @@ fn the_primary_action_says_its_reason_or_its_undo_on_hover() {
     }
 }
 
-/// While a draft has the detail's place, the reason that shuts the action
-/// stays in view with the name of the machine it is about.
+/// Flow v2 slice 41: while a draft has the detail's place, the footer is the
+/// editor's (Save machine, Save machine as..., Close editor). "Use for" comes
+/// back with the detail card, with the reason that shuts it.
 #[test]
-fn the_reason_stays_in_view_while_a_draft_is_open() {
-    let dir = user_dir("library_reason");
-    std::fs::write(dir.join("broken.mch"), "{}").expect("write");
-    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+fn the_footer_is_the_editors_while_a_draft_is_open() {
+    let mut h = library_at(Vec2::new(1280.0, 720.0), None);
     open_groups(&mut h);
     h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")));
     h.run_steps(3);
     click_machine(&mut h, "Lathe");
     act(&mut h, "Duplicate");
-    h.get_by_label("Close editor");
-    h.get_by_label("Lathe - Setup1 uses this machine");
-    let bad = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().find(|e| !e.is_valid()).cloned()).expect("listed");
-    click_label(&mut h, &row_label(&bad));
-    h.get_by_label(&format!("{} - {CANNOT_ASSIGN}", bad.name));
-    // The folder of a broken file is a machine of the user's own, so the page
-    // opened on "Favourites" (#7699): "All" shows the shipped machines again.
-    act(&mut h, "All");
-    click_machine(&mut h, "Haas DM-1");
-    assert_eq!(h.query_all_by_label_contains("Cannot assign").count() + h.query_all_by_label_contains("uses this machine").count(), 0, "nothing shuts it");
-    let _ = std::fs::remove_dir_all(&dir);
+    for label in ["Save machine", "Save machine as...", "Close editor"] {
+        assert_eq!(h.query_all_by_role_and_label(Role::Button, label).count(), 1, "{label} stands once");
+    }
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_none());
+    act(&mut h, "Close editor");
+    if h.query_by_label("Discard edits").is_some() {
+        act(&mut h, "Discard edits");
+    }
+    assert!(h.state().state.machines_pane.editor.is_none(), "it closes");
+    assert!(off(&h, "Use for Setup1"));
+    h.get_by_label("Setup1 uses this machine");
 }
 
 /// The detail card names where the machine comes from: shipped, or a file.
