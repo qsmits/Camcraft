@@ -4,8 +4,9 @@
 //! the start holes that the operations' Start picks ask for; Tools is the
 //! wire of the setup's Wire Contours and the EDM conditions of the machine
 //! file, each with the offset a cut rides (wire radius + gap); Workholding
-//! counts the clamps. The page only reads and queues the commands of the
-//! stock page: the start holes have their own row (`start_hole_row`), and the wire is changed on the operation.
+//! counts the clamps. The page reads, and queues the commands of the stock
+//! page: the start holes have their own row (`start_hole_row`), with Pick
+//! beside it (`wire_rows`, flow slice 51c).
 //!
 //! Provenance: our own page design over the machine file's condition table
 //! and the wire contour's start pick; no vendor material.
@@ -61,19 +62,56 @@ pub(in crate::egui_app) fn wires(state: &State, ctx: Option<&str>) -> Vec<(Strin
     out
 }
 
-/// How many start holes the setup's Wire Contours ask for: their Start
-/// picks, a point that two operations share counted once.
-pub(in crate::egui_app) fn start_holes(state: &State, ctx: Option<&str>) -> usize {
+/// The start holes of the setup: the ones it states (flow slice 51c, Pick)
+/// and the Start picks of its Wire Contours, a point that two of them
+/// share once.
+pub(in crate::egui_app) fn hole_points(state: &State, ctx: Option<&str>) -> Vec<[f64; 2]> {
+    let stored = ctx.map(|n| camcraft_app::setup_start_holes::of(&state.world, n)).unwrap_or_default();
+    let picks: Vec<[f64; 2]> = wire_ops(state, ctx).into_iter().flat_map(|(_, op)| op.picks.start.into_iter().map(|p| [p.xy.x, p.xy.y])).collect();
     let mut at: Vec<[f64; 2]> = Vec::new();
-    for (_, op) in wire_ops(state, ctx) {
-        for p in &op.picks.start {
-            let xy = [p.xy.x, p.xy.y];
-            if !at.iter().any(|q| (q[0] - xy[0]).abs() < 1e-6 && (q[1] - xy[1]).abs() < 1e-6) {
-                at.push(xy);
+    for xy in stored.into_iter().map(|h| h.at).chain(picks) {
+        if !at.iter().any(|q| (q[0] - xy[0]).hypot(q[1] - xy[1]) <= crate::start_hole_pick::SAME_MM) {
+            at.push(xy);
+        }
+    }
+    at
+}
+
+/// How many start holes the setup has (`hole_points`).
+pub(in crate::egui_app) fn start_holes(state: &State, ctx: Option<&str>) -> usize {
+    hole_points(state, ctx).len()
+}
+
+/// What the cached diameters were read from: the document and the points.
+type HoleSizes = (u64, Vec<[f64; 2]>, Vec<f64>);
+
+/// The diameters of the recognised holes that the start holes `points` sit
+/// in, each once: read once for each edit of the document (egui memory),
+/// not on every frame.
+pub(in crate::egui_app) fn diameters(ui: &Ui, state: &State, ctx: Option<&str>, points: &[[f64; 2]]) -> Vec<f64> {
+    let id = egui::Id::unique(("camcraft.start_hole_sizes", ctx.unwrap_or_default().to_owned()));
+    if let Some((v, p, d)) = ui.data(|m| m.get_temp::<HoleSizes>(id))
+        && v == state.doc_version
+        && p == points
+    {
+        return d;
+    }
+    let w = &state.world;
+    let mut out: Vec<f64> = Vec::new();
+    if !points.is_empty() {
+        for (name, _) in model::model_entities(w).into_iter().filter(|(_, e)| !model::is_fixture(w, e)) {
+            let holes = camcraft_app::operation::holes_of(w, ctx, &camcraft_app::operation::SrcRef::Entity(name)).unwrap_or_default();
+            for h in holes.iter().filter(|h| points.iter().any(|p| (p[0] - h.xy.x).hypot(p[1] - h.xy.y) <= 0.01)) {
+                let d = 2.0 * h.radius;
+                if d.is_finite() && !out.iter().any(|o| (o - d).abs() < 1e-6) {
+                    out.push(d);
+                }
             }
         }
     }
-    at.len()
+    out.sort_by(f64::total_cmp);
+    ui.data_mut(|m| m.insert_temp(id, (state.doc_version, points.to_vec(), out.clone())));
+    out
 }
 
 /// The EDM conditions of the setup's machine file.
@@ -144,10 +182,14 @@ pub(in crate::egui_app) fn workholding_fact(state: &State, ctx: Option<&str>) ->
     }
 }
 
-/// The words of the start holes row: "2 · from the operations".
-pub(in crate::egui_app) fn holes_words(n: usize) -> String {
-    let n = if n == 0 { "none".to_owned() } else { n.to_string() };
-    format!("{n} \u{b7} from the operations")
+/// The words of the start holes row: "2 · Ø 4.400" (the diameters of the
+/// holes they sit in, where the part has one), "none" without any.
+pub(in crate::egui_app) fn holes_words(n: usize, diameters: &[f64], u: units::Unit) -> String {
+    if n == 0 {
+        return "none".to_owned();
+    }
+    let sizes: Vec<String> = diameters.iter().map(|d| format!("\u{d8} {}", units::len(*d, u, 3))).collect();
+    if sizes.is_empty() { n.to_string() } else { format!("{n} \u{b7} {}", sizes.join(", ")) }
 }
 
 /// The Stock group: shape, size, the result line, the start holes and the
@@ -172,11 +214,14 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             }
             None => {}
         }
-        let asked = holes_words(start_holes(state, ctx));
+        let points = hole_points(state, ctx);
+        let asked = holes_words(points.len(), &diameters(ui, state, ctx, &points), u);
         match ctx {
             Some(name) => start_hole_row::row(ui, state, name, &asked),
             None => grammar::value(ui, START_HOLES, &asked),
         }
+        // Flow slice 51c on the joined line: Pick under the row of slice 50.
+        super::wire_rows::start_holes_row(ui, state, ctx);
         stock_material_row::stock_material_row(ui, state);
     });
 }
@@ -188,7 +233,7 @@ pub(super) fn stock_more(ui: &mut Ui, state: &mut State, _ctx: Option<&str>) {
 }
 
 /// The facts of one wire: "Ø 0.250 · brass".
-fn wire_facts(t: &Tool, u: units::Unit) -> String {
+pub(super) fn wire_facts(t: &Tool, u: units::Unit) -> String {
     let d = format!("\u{d8} {}", units::len(t.diameter, u, 3));
     if t.material_group.is_empty() { d } else { format!("{d} \u{b7} {}", t.material_group) }
 }

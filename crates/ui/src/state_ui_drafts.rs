@@ -51,6 +51,9 @@ pub struct StockUi {
     /// `[typed, least]` mm: it stands at the field and in Issues until a
     /// thickness that fits is typed (flow slice 51a fix).
     pub(crate) thin: Option<[f64; 2]>,
+    /// The Start holes row of a wire setup picks in the view (flow slice
+    /// 51c, `start_hole_pick`).
+    pub(crate) hole_pick: bool,
 }
 
 impl Default for StockUi {
@@ -77,6 +80,7 @@ impl Default for StockUi {
             edit: None,
             fit_read: None,
             thin: None,
+            hole_pick: false,
         }
     }
 }
