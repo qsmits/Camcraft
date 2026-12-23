@@ -8,7 +8,13 @@ impl Places {
     /// An empty page can acquire a hole before the document changes.
     #[must_use]
     pub fn page(world: &World, op: &Operation) -> Self {
-        Self { pose: pose(world, op, op.setup.as_deref()), holes: Recognised::read(world, op, true) }
+        let page = super::page_holes::Source::capture(world, op);
+        let holes = if page.is_some() { Recognised::default() } else { Recognised::read(world, op, true) };
+        Self { pose: pose(world, op, op.setup.as_deref()), holes, page }
+    }
+
+    pub(super) fn recognised(&self) -> &Recognised {
+        self.page.as_ref().map_or(&self.holes, |page| page.get())
     }
 
     #[must_use]
@@ -34,7 +40,8 @@ impl Places {
         let mut dropped = false;
         // Never merge a partially moved list, even if the remaining stale
         // coordinates happen to hit good holes on the other side.
-        if !self.holes.carry(mine, delta) || !self.holes.carry(base, delta) {
+        let holes = self.recognised();
+        if !holes.carry(mine, delta) || !holes.carry(base, delta) {
             for p in [&mut *mine, &mut *base] {
                 match (p, now) {
                     (OpParams::Drill { holes, cross, .. }, OpParams::Drill { holes: h, cross: c, .. }) => {
