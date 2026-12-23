@@ -272,6 +272,9 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     }
     let tool_name = op.tool.clone();
     let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) else { return };
+    // Flow v2 slice 40: the row of the tool's table, against the page's values.
+    let shown = state.drafted_operation(name, op.clone());
+    super::super::cutting_record::row(ui, state, &shown, &tool, in_force);
     let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
     let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
     prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| combo(ui, "drill.tool_material", &mut tm_idx, &tm_names));

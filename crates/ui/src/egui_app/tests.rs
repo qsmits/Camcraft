@@ -104,6 +104,7 @@ mod machine_page;
 mod machines_window; mod workholding_window; // slice 42b
 mod setup_user_machines;
 mod tool_list_page;
+mod cutting_record;
 mod op_page_names; mod op_pane_width; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
 mod stock_fit_sides;
 mod raw_stock_row;
