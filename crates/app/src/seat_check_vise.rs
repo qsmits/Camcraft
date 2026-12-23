@@ -9,13 +9,13 @@ use crate::vise::ViseParams;
 use crate::vise_grip::{self, Rails, around};
 
 /// Parallels between the jaws of a vise.
-struct Pair<'a> {
-    steel: &'a Steel,
-    height: f64,
+pub(super) struct Pair<'a> {
+    pub(super) steel: &'a Steel,
+    pub(super) height: f64,
     spacing: f64,
-    rails: Rails,
+    pub(super) rails: Rails,
     /// How far they stand over the vise floor.
-    over: f64,
+    pub(super) over: f64,
     /// Do they run along the jaws?
     along: bool,
 }
@@ -54,14 +54,14 @@ struct Seen<'a> {
     spare: bool,
 }
 
-/// The findings on the vises, and whether one of them has the piece. `other`:
+/// The findings on the vises, and the vises that have the piece. `other`:
 /// other steel can hold it, so a vise with nothing in it is a spare one.
-pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, bool) {
+pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, Vec<&Steel>) {
     let mut seen: Vec<Seen> = s.tagged.iter().filter_map(|v| v.def.vise.as_ref().map(|p| judge(s, v, p))).collect();
     // A spare vise stands on the same table: it goes up with the one that
     // holds the part. Its own height says nothing when another one holds it.
-    let in_vise = seen.iter().any(|v| !v.spare);
-    if in_vise || other {
+    let holders: Vec<&Steel> = seen.iter().filter(|v| !v.spare).map(|v| v.steel).collect();
+    if !holders.is_empty() || other {
         let mut spare: Vec<&Steel> = Vec::new();
         seen.retain_mut(|v| {
             if v.spare {
@@ -79,9 +79,9 @@ pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, bool) {
             }
         }
         notes.extend(seen.into_iter().filter_map(|v| v.finding));
-        return (notes, in_vise);
+        return (notes, holders);
     }
-    (seen.into_iter().filter_map(|v| v.finding).collect(), false)
+    (seen.into_iter().filter_map(|v| v.finding).collect(), holders)
 }
 
 /// The floors of the other vises that have the piece between their jaws: the
@@ -140,6 +140,10 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     }
 
     let pairs = pairs(s, v, p, &plan);
+    let soft = super::soft::in_the_jaws(s, v, p, &plan);
+    if !soft.is_empty() {
+        return seen(super::soft::judge(s, v, p, &plan, &pairs, &soft), false);
+    }
     let tall = pairs.iter().max_by(|a, b| a.height.total_cmp(&b.height));
     let under = tall.map_or(0.0, |t| t.height);
     // Where the vise floor goes: the part comes down on the floor or on the
