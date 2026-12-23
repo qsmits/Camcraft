@@ -167,3 +167,74 @@ fn bars_that_stand_past_the_part_carry_nothing() {
     let found = holds(&world);
     assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("does not lie on it") && !found[0].seats(), "{found:?}");
 }
+
+fn warned(world: &World) -> Vec<String> {
+    seat_check::findings(world).into_iter().filter(|f| f.level == Level::Unchecked).map(|f| f.text()).collect()
+}
+
+#[test]
+fn a_clamp_on_the_part_does_not_end_the_hold_of_a_low_plate() {
+    // Reader's E1: the toe on the part, the foot on the plate beside it.
+    for kind in ["strap_clamp", "soft_jaw"] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        let name = plate_at(&world, &mut h, -2.0);
+        let clamp = Accessory::default_of(kind).expect("kind");
+        accessory(&world, &mut h, &clamp, at(25.0, 0.0, -2.0));
+        let found = holds(&world);
+        assert!(found.len() == 1 && found[0].fixture == name && near(found[0].up, 2.0), "{kind}: {:?}", seat_check::findings(&world));
+        op(&world, &mut h, "Outline", part(), contour(27.0, -1.0));
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{kind}");
+    }
+}
+
+#[test]
+fn a_lower_carrier_beside_the_one_that_touches_is_said() {
+    // Reader's E2: a block touches 1.5 mm of the edge, the plate is 2 mm low.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(at(-280.0, -150.0, -2.0))).expect("plate");
+    let low = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    // The plate ends at X 24.8; the block stands from X 30.5 on.
+    accessory(&world, &mut h, &block(20.0), at(45.5, 0.0, -20.0));
+    assert!(holds(&world).is_empty(), "{:?}", holds(&world));
+    let said = warned(&world);
+    assert!(said.len() == 1 && said[0].contains(&low) && said[0].contains("by 2.000 mm"), "{said:?}");
+}
+
+#[test]
+fn right_stacks_say_nothing() {
+    // Reader's E3: a vise with parallels on a plate, on a block on a plate,
+    // and bars on a block on a plate.
+    let base = low_vise(25.0).base_height;
+    let flat = |height: f64| Accessory::Block { length: 220.0, width: 400.0, height };
+    for block_under in [false, true] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        let cmd = InsertVise::new(&world, &low_vise(25.0), Some("Setup2"), VisePlacement::FitStock).expect("vise");
+        let vise = cmd.name().to_owned();
+        h.execute(&world, cmd);
+        let par = Accessory::default_of("parallels").expect("parallels");
+        let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 8.0 }).expect("bars");
+        h.execute(&world, cmd);
+        let foot = pose(&world, &vise).z - base;
+        let mut top = foot;
+        if block_under {
+            top -= 20.0;
+            accessory(&world, &mut h, &flat(20.0), at(0.0, 0.0, top));
+        }
+        plate_at(&world, &mut h, top);
+        assert!(seat_check::findings(&world).is_empty(), "block {block_under}: {:?}", seat_check::findings(&world));
+    }
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let bars = Accessory::Parallels { height: 10.0, thickness: 3.0, length: 100.0, spacing: 30.0 };
+    accessory(&world, &mut h, &bars, at(0.0, 0.0, -10.0));
+    accessory(&world, &mut h, &flat(20.0), at(0.0, 0.0, -30.0));
+    plate_at(&world, &mut h, -30.0);
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    // One of them 2 mm low is said.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    accessory(&world, &mut h, &bars, at(0.0, 0.0, -10.0));
+    accessory(&world, &mut h, &flat(20.0), at(0.0, 0.0, -32.0));
+    let said = warned(&world);
+    assert!(said.iter().any(|w| w.contains("2.000 mm over")), "{said:?}");
+}

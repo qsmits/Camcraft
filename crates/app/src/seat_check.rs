@@ -301,7 +301,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(&scene, t)
     };
     let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t));
-    let laid = scene.tagged.iter().any(|t| t.def.vise.is_none() && carriers::under_the_piece(&scene, t));
+    let laid = scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(&scene, t));
     let (vises, in_vise) = vise_seat::judge_all(&scene, gripped || laid);
     out.extend(vises);
     for t in &scene.tagged {
