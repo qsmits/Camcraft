@@ -4,7 +4,7 @@
 //! seed's numbers; a number the user typed stays. Each test prints the
 //! numbers before and after.
 //!
-//! Gate map: covers app::cutting_rows (reseeded_params), app::operation
+//! Gate map: covers app::operation::origins (follow), app::operation
 //! (seed_for_tool, tool_seeded), app::commands (SetStockMaterial).
 //!
 //! Provenance: our own tests over our own commands; the tools are catalog
@@ -105,9 +105,6 @@ fn a_tool_seeded_drill_takes_the_steel_row_feed_and_keeps_its_peck() {
 
 #[test]
 fn a_typed_step_stays_when_the_material_moves_the_feed() {
-    // A typed step that no seed proposes stays. (A typed number equal to a
-    // seed cannot be told from the seed: the document stores no mark for
-    // it - docs/decisions/8143-stock-material.md.)
     let (_, after) = steel_after("EM-0600-4FL", kind(|p| matches!(p, OpParams::Pocket { .. })), |p| {
         if let OpParams::Pocket { stepdown, .. } = p {
             *stepdown = 2.2;

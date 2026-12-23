@@ -247,7 +247,7 @@ fn op_entity(world: &World, name: &str, ty: OpType, path: Toolpath) -> Entity {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     };
     world.entity().set(Name(name.into())).set(op).set(Cached::new(path, Vec::new())).id()
 }

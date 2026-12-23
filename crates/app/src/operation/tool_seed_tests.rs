@@ -13,6 +13,15 @@ fn mill(d: f64, flute: f64, feed: f64) -> Tool {
     Tool { diameter: d, flute_len: flute, feed, cutting: Vec::new(), ..base }
 }
 
+/// The numbers of `p` after `tool` took the place of `old`, in a document
+/// that remembers no origin. `true` when anything moved.
+fn follow_tool(p: &mut OpParams, old: &Tool, tool: &Tool, material: Option<WorkMaterial>) -> bool {
+    let next = crate::operation::origins::follow(p, Default::default(), Some((old, material)), (tool, material), material).params;
+    let moved = next != *p;
+    *p = next;
+    moved
+}
+
 fn seeded(kind: OpType, tool: &Tool) -> OpParams {
     let mut p = seed_params(kind as usize);
     seed_from_tool(&mut p, tool, None);

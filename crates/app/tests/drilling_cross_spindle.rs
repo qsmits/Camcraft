@@ -108,7 +108,7 @@ fn op(cross: Vec<CrossHole>) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     }
 }
 

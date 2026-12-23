@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{OpParams, SrcRef, origins::NumberOrigins};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 
@@ -18,7 +18,7 @@ use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_
 /// same lifecycle the tree and status surface are built around.
 pub struct CreateOperation {
     name: String,
-    operation: Operation,
+    pub(super) operation: Operation,
     /// The op's explicit position: the end of its setup's program order
     /// (#167), so the post and the tree run it after every sibling.
     meta: OperationMeta,
@@ -215,11 +215,8 @@ impl CreateOperation {
             meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
             reordered,
             operation: Operation {
-                tool: tool.to_string(),
-                src,
-                params,
-                stamp: None,
-                setup,
+                origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref(), setup.as_deref()),
+                tool: tool.to_string(), src, params, stamp: None, setup,
                 area: Default::default(),
                 coolant,
                 after: Default::default(),

@@ -46,7 +46,7 @@ fn hole() -> CrossHole {
 fn op() -> Operation {
     Operation {
         tool: "DR-0400".into(),
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
         src: SrcRef::Entity("bar".into()),
         params: OpParams::Drill {
             break_through: None,

@@ -89,7 +89,7 @@ fn finish_op(src: SrcRef, top_z: f64, bottom_z: f64) -> Operation {
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
         after: Default::default(),
         suppressed: false,
     }

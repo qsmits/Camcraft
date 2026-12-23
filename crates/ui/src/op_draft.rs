@@ -87,6 +87,7 @@ impl Fields {
             // As the params: the link part calculates a speed for the new tool,
             // and the page's number (also the old one, typed again) goes over it.
             spindle_rpm: (tool.is_some() || self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            origins: None,
             tool,
         }
     }
@@ -153,8 +154,9 @@ impl State {
         if self.op_ui.name != name {
             return op;
         }
+        let origins = tool::origins_of(&self.op_ui, &op);
         let Fields { tool, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        Operation { tool, src, params, area, coolant, spindle_rpm, ..op }
+        Operation { tool, src, params, area, coolant, spindle_rpm, origins, ..op }
     }
 
     /// The document changed under the draft: the edits stay, and each field
@@ -170,10 +172,12 @@ impl State {
         if same && !edited && self.op_ui.base.is_some() && self.has_page_edits_over(&now) {
             *self.status = format!("the edits of {} are dropped: its kind changed", self.op_label(name));
         }
+        let followed = self.op_ui.followed.take();
         self.op_ui = OpUi::from_op(name, op);
         self.op_ui.picks = armed;
         if let Some(kept) = kept {
             self.op_ui.take_fields(kept);
+            self.op_ui.followed = followed;
         }
         // A start or exit pick writes into the draft only, so it goes on while
         // the draft does.
@@ -214,7 +218,8 @@ impl State {
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
-        let edit = target.edit_of(&now);
+        let mut edit = target.edit_of(&now);
+        edit.origins = draft.followed.is_some().then(|| tool::origins_of(draft, &op)).filter(|_| !edit.is_empty());
         (!edit.is_empty()).then(|| (edit, names::changed(&now, &target).len().max(1)))
     }
 
@@ -271,7 +276,7 @@ impl State {
                 let mine = Fields::of_draft(&self.op_ui);
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
-            self.op_ui.base = Some(Box::new(now));
+            (self.op_ui.base, self.op_ui.followed) = (Some(Box::new(now)), None);
         }
         let line = format!("{}: {} applied", self.op_label(name), count(n));
         self.op_page.note = Some(line.clone());

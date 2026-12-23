@@ -134,6 +134,27 @@ fn the_tool_the_source_and_the_coolant_are_edits_of_the_page() {
     assert!(state.status.starts_with("Rough: ") && state.status.ends_with(" applied"), "{}", *state.status);
 }
 
+/// The last review, 23 Dec (B7, B8): what the user typed on the page is
+/// remembered with the operation, also over two changes of tool; the numbers
+/// that came with the tools are not taken for typed ones.
+#[test]
+fn the_page_remembers_what_was_typed_and_not_what_the_tools_brought() {
+    use camcraft_app::operation::origins::{Number, Origin};
+    let mut state = two_pockets();
+    type_stepdown(&mut state, 0.37);
+    state.put_tool_in_draft(OTHER);
+    state.put_tool_in_draft(TOOL);
+    state.put_tool_in_draft(OTHER);
+    assert_eq!(stepdown_of(&state.op_ui.params), 0.37, "the typed depth stays on the page");
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    let op = live(&state, "Rough");
+    assert_eq!((op.tool.as_str(), stepdown_of(&op.params)), (OTHER, 0.37));
+    assert_eq!(op.origins.of(Number::Stepdown), Origin::Typed);
+    assert_eq!(op.origins.of(Number::Feed), Origin::Given, "nobody typed the feed");
+    assert!(state.op_ui.followed.is_none(), "the page has nothing left to send");
+}
+
 /// Each way out of the page or into an output: the document has the number of
 /// the page before anything reads it. This is the gap of the review of 21 Dec
 /// (4c): the page showed -25 and the file got -5.

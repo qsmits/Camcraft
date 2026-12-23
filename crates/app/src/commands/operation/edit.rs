@@ -21,8 +21,8 @@ use super::gates::{
 /// path stays on screen, visibly marked as not matching its definition.
 pub struct EditOperationParams {
     name: String,
-    prev: Operation,
-    next: Operation,
+    pub(super) prev: Operation,
+    pub(super) next: Operation,
 }
 
 impl EditOperationParams {
@@ -270,13 +270,9 @@ impl EditOperationParams {
                 prev.spindle_rpm
             }
         };
-        let next = Operation {
-            params,
-            stamp: None,
-            area,
-            spindle_rpm,
-            ..prev.clone()
-        };
+        // What an edit changes was typed (`by_tool`: or is the tool's).
+        let origins = prev.origins.edited(&prev.params, &params);
+        let next = Operation { params, stamp: None, area, spindle_rpm, origins, ..prev.clone() };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
 }
@@ -379,7 +375,8 @@ impl ChangeOperationKind {
             operation::AreaControls::default()
         };
         super::spindle_gate::kept_override_gate(world, &prev, &params)?;
-        let next = Operation { params, stamp: None, area, ..prev.clone() };
+        let origins = prev.origins.retyped(&prev.params, &params);
+        let next = Operation { params, stamp: None, area, origins, ..prev.clone() };
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }
 }

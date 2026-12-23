@@ -678,9 +678,9 @@ pub struct Operation {
     /// generates, and un-suppressing restores it as it was.
     pub suppressed: bool,
     /// Optional per-operation spindle speed override in rpm (#5172).
-    /// `None` uses the mounted tool's `Tool::rpm` (byte-identical to
-    /// existing documents).
+    /// `None` uses the mounted tool's speed.
     pub spindle_rpm: Option<f64>,
+    pub origins: crate::operation::origins::NumberOrigins, // typed, or the tool's
 }
 
 /// Why the last generation of an operation failed (#4480). Written only by

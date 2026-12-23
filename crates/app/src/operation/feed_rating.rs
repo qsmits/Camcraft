@@ -6,7 +6,7 @@
 //! the user lowered for that material, #2724) is the rating:
 //!
 //! - a new Drill or Thread op, and one given a new tool, takes that feed
-//!   (`cutting_rows::seed_feed_for_tool`, `cutting_rows::retargeted_params`,
+//!   (`cutting_rows::seed_feed_for_tool`, `origins::follow`,
 //!   inside the creating or retargeting command, one undo step);
 //! - a program whose Drill or Thread op feeds above it is refused at the
 //!   post by name ([`problems`]), in the per-move form of the machine's

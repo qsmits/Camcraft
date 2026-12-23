@@ -2059,14 +2059,10 @@ impl State {
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
                     Ok(command) => {
-                        let ops = command.seeded();
+                        let said = command.said();
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        let mut status = format!("stock material: {}", m.map_or("as the document", |m| m.label()));
-                        if ops > 0 {
-                            status.push_str(&format!(" - cutting data seeded on {ops} operation(s)"));
-                        }
-                        *self.status = status;
+                        *self.status = format!("stock material: {}{said}", m.map_or("as the document", |m| m.label()));
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("stock material not set: {err}")),
                 }
@@ -2241,15 +2237,11 @@ impl State {
             }
             CommandKind::SetWorkMaterial(m) => match SetWorkMaterial::new(&self.world, m) {
                 Ok(command) => {
-                    let (tools, ops) = command.seeded();
+                    let said = command.said();
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
-                    let mut status = format!("workpiece material: {}", m.map_or("not stated", |m| m.label()));
                     // #890: say what the tools' material rows moved.
-                    if tools + ops > 0 {
-                        status.push_str(&format!(" - cutting data seeded on {tools} tool(s), {ops} operation(s)"));
-                    }
-                    *self.status = status;
+                    *self.status = format!("workpiece material: {}{said}", m.map_or("not stated", |m| m.label()));
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },

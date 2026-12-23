@@ -75,8 +75,9 @@ pub use kinds::*;
 mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
-mod seed; pub mod tool_seed; // flow slice 12d
+mod seed; pub mod tool_seed; pub mod origins; // flow slice 12d
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
+pub(crate) use seed::tool_seeded;
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;

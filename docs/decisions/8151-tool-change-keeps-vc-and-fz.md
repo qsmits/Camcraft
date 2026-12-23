@@ -8,8 +8,8 @@
   number of flutes and the speed that posts, held to the machine's maximum;
 - when the new tool cannot take that feed per tooth (the chip table of
   #8151), its own is taken, never a higher one;
-- the stepover of a Face is a share of the cutter and keeps that share. A
-  stepover in the new tool's cutting data still wins;
+- the typed stepover of a Face is a share of the cutter and keeps that share;
+  one that nobody typed is the new tool's own;
 - the page and the status line say what stayed: "Vc 120 kept: 6366 rpm".
 
 **Taken unattended, inside that rule:**
@@ -22,7 +22,7 @@
   say "/rev".
 - A tapping cycle (its feed is pitch x speed), turning, and a tool without a
   spindle are not touched by this rule.
-- Typed stepdowns and stepovers of the other kinds go as before.
+- Typed stepdowns and stepovers: `8143-typed-numbers-are-remembered.md`.
 
 **Why:** the same rpm on another diameter is another cut: S3820 of a 10 mm
 end mill is Vc 120, and Vc 72 on 6 mm. The same mm/min with half the flutes
