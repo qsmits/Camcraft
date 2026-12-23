@@ -52,7 +52,9 @@
 11. **Each setup of a mill is judged by the same law.** A setup with its own stock is judged against that stock as it
    is. A vise that fitted once is held when the stock changes, with the same two answers. Nothing follows the stock by
    itself. What cannot be judged there (a chuck on a rotary axis, a stock with no exact faces) is a warning, not a hold:
-   those are normal jobs. A lathe setup is not judged.
+   those are normal jobs. A lathe setup is not judged. An
+   imported fixture is named there only when it has steel under the stock: a clamp beside the part carries nothing. A
+   shank holder is judged on each machine and without a stock too, and a tilted one is held: the part is bolted to it.
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.

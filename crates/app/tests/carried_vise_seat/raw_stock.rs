@@ -172,3 +172,19 @@ fn a_vise_in_a_document_with_no_declared_setup_is_judged_too() {
     assert!(found.len() == 1 && found[0].what.contains("the stock starts 2.000 mm over its floor"), "{found:?}");
     assert!(!found[0].text().contains("''"), "{}", found[0].text());
 }
+
+#[test]
+fn an_imported_fixture_is_named_only_with_steel_under_the_raw_stock() {
+    let p = Point3::new;
+    let clamp = [(p(50.0, -8.0, -20.0), p(70.0, 8.0, 29.0)), (p(27.0, -8.0, 29.0), p(70.0, 8.0, 40.0))];
+    let vise = [(p(-40.0, -60.0, -60.0), p(40.0, 60.0, 0.0))];
+    for (boxes, said) in [(&clamp[..], 0), (&vise[..], 1)] {
+        let (world, mut h) = setup1(boxed(53.72));
+        let tris: Vec<Triangle> = boxes.iter().flat_map(|(a, b)| cube(*a, *b).facets.to_vec()).collect();
+        h.execute(&world, ImportModel::from_mesh("Import", Mesh::from_facets(tris)));
+        h.execute(&world, TagFixture::new(&world, "Import", Some("Setup1")).expect("tag"));
+        let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.setup == "Setup1").collect();
+        assert_eq!(found.len(), said, "{found:?}");
+        assert!(found.iter().all(|f| f.level == Level::Unchecked && f.by_eye()), "{found:?}");
+    }
+}

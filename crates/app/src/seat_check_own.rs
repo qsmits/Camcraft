@@ -2,7 +2,9 @@
 //! carried one, against that stock as it is. The stock, the part or the steel
 //! can change after the steel was placed.
 //!
-//! - A mill: all workholding. What cannot be judged is a warning.
+//! - A mill: all workholding. What cannot be judged is a warning. An imported
+//!   fixture is named only when it has steel under the stock: a clamp beside it
+//!   or on it does not carry the part.
 //! - A shank holder: on each machine, and without a stock too. The part is
 //!   bolted to it, so a gap or a tilt means that nothing holds the part.
 //!
@@ -11,18 +13,26 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, Level, NOT_KNOWN, Scene, Steel, carriers, of_setup};
+use super::{Finding, Level, NOT_CHECKED, NOT_KNOWN, Scene, Steel, carriers, is_plain, of_setup};
 use crate::accessory::{Accessory, ShankHolder};
+use crate::geometry::Aabb;
+use crate::held_stock::TOL;
 use crate::machine::Kind;
 use crate::{fixture, model, part_in_spindle, setup};
 
 /// The findings in setup `name`, which takes over no stock.
 pub(super) fn judge(world: &World, name: &str, out: &mut Vec<Finding>) {
-    let holders: Vec<String> = steel_in(world, name).into_iter().filter(|t| shank_of(t).is_some()).map(|t| t.name).collect();
+    let tagged = steel_in(world, name);
+    let holders: Vec<String> = tagged.iter().filter(|t| shank_of(t).is_some()).map(|t| t.name.clone()).collect();
     let all = part_in_spindle::work_kind(world, declared(name)) == Kind::Mill && setup::stock_entity(world, declared(name)).is_some();
     if !all && holders.is_empty() {
         return;
     }
+    let stock = model::stock_world_aabb_for(world, declared(name));
+    let beside = |f: &Finding| {
+        f.kind == NOT_CHECKED
+            && tagged.iter().any(|t| t.name == f.fixture && is_plain(&t.def) && stock.is_some_and(|b| !steel_under(t, &b)))
+    };
     let mut found = Vec::new();
     of_setup(world, name.to_owned(), name.to_owned(), &mut found);
     for mut f in found {
@@ -30,10 +40,28 @@ pub(super) fn judge(world: &World, name: &str, out: &mut Vec<Finding>) {
         if f.kind == NOT_KNOWN && !holder {
             f.level = Level::Unchecked;
         }
-        if all || holder {
+        if (all && !beside(&f)) || holder {
             out.push(f);
         }
     }
+}
+
+/// Has an imported fixture steel under the underside of the box `b`? One that
+/// cannot be read may have it.
+fn steel_under(t: &Steel, b: &Aabb) -> bool {
+    const STEPS: u32 = 48;
+    let Some(s) = t.solid else { return true };
+    let (x, y) = ((s.min.x.max(b.min.x), s.max.x.min(b.max.x)), (s.min.y.max(b.min.y), s.max.y.min(b.max.y)));
+    if x.1 - x.0 <= TOL || y.1 - y.0 <= TOL || s.min.z >= b.min.z {
+        return false;
+    }
+    let Some(mesh) = &t.mesh else { return true };
+    let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
+    let at = |r: (f64, f64), i: u32| r.0 + (r.1 - r.0) * (f64::from(i) + 0.5) / f64::from(STEPS);
+    (0..STEPS * STEPS).any(|k| {
+        let line = mesh.steel_on_line(at(x, k % STEPS), at(y, k / STEPS), &mut budget);
+        line.is_none_or(|steel| steel.iter().any(|z| z.1 <= b.min.z + TOL))
+    })
 }
 
 /// The fixtures of a setup, as they stand.
