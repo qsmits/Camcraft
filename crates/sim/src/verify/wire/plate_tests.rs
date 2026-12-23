@@ -106,6 +106,14 @@ fn plate_words(v: &WireVerdict, side: &str) -> bool {
         && !s.contains("encloses it")
 }
 
+/// The steel left that the tab finding measured, mm.
+fn left(v: &WireVerdict) -> Option<f64> {
+    v.findings.iter().find_map(|f| match f {
+        WireFinding::TabsDoNotHold { link: Some(l), .. } => Some(l.left),
+        _ => None,
+    })
+}
+
 fn held(v: &WireVerdict) -> bool {
     v.held && v.plate && v.findings.is_empty() && v.slugs.len() == 1 && (v.slugs[0].product_area - 800.0).abs() < 0.01
 }
@@ -142,12 +150,14 @@ fn a_plate_edge_over_part_of_the_tab_holds_by_the_link_left() {
         let v = notched_with(a, 0.25);
         assert!(held(&v), "a link of {:.2} mm > 0.25 mm: {v:?}", 1.0 - a);
     }
-    // 0.24 and 0.05 mm do not, and the finding says how much is left.
-    for (a, left) in [(0.76, "0.240"), (0.95, "0.050")] {
+    // 0.24 and 0.05 mm do not, and the finding says how much is left
+    // (measured within the 5 um arc tolerance of the kerf's round end).
+    for (a, want) in [(0.76, 0.24), (0.95, 0.05)] {
         let v = notched_with(a, 0.25);
-        assert!(refused(&v), "a link of {left} mm < 0.25 mm: {v:?}");
-        let want = format!("{left} mm of steel is left, at least 0.250 mm is needed");
-        assert!(said(&v).contains(&want) && said(&v).contains("the tabs do not hold it"), "{}", said(&v));
+        assert!(refused(&v), "a link of {want} mm < 0.25 mm: {v:?}");
+        assert!(left(&v).is_some_and(|l| (l - want).abs() < 0.005), "{want}: {}", said(&v));
+        let s = said(&v);
+        assert!(s.contains("mm of steel is left, at least 0.250 mm is needed") && s.contains("the tabs do not hold it"), "{s}");
     }
 }
 
@@ -157,7 +167,8 @@ fn a_plate_edge_over_part_of_the_tab_holds_by_the_link_left() {
 fn the_least_link_is_the_cutting_wires_diameter() {
     assert!(held(&notched_with(0.72, 0.25)), "0.28 mm on a 0.25 mm wire");
     let v = notched_with(0.72, 0.30);
-    assert!(refused(&v) && said(&v).contains("0.280 mm of steel is left, at least 0.300 mm is needed"), "{}", said(&v));
+    assert!(refused(&v) && said(&v).contains("mm of steel is left, at least 0.300 mm is needed"), "{}", said(&v));
+    assert!(left(&v).is_some_and(|l| (l - 0.28).abs() < 0.005), "{}", said(&v));
     let (tp, m) = punch_path(0.0);
     let v = run_wire(&tp, Some(m), Some(notched(0.0)), false, None);
     assert!(!v.held && v.findings.iter().any(|f| f.describe().contains("the cutting wire's diameter is not stated")), "{v:?}");
@@ -184,6 +195,7 @@ fn a_tab_narrower_than_the_wire_holds_nothing() {
     let tp = b.finish();
     let v = run(&tp, Some(main.len()), Some(plate(5.0)), false);
     assert!(refused(&v) && said(&v).contains("mm of steel is left, at least 0.250 mm is needed"), "{}", said(&v));
+    assert!(left(&v).is_some_and(|l| (l - 0.1).abs() < 0.005), "{}", said(&v));
 }
 
 #[test]
