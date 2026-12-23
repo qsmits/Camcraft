@@ -3,7 +3,8 @@
 //! name on Heidenhain and SINUMERIK). Each field edits a draft held in
 //! egui's memory (immediate-mode, not undoable) and commits on Enter or
 //! focus loss by queueing `SetProgramNumber` / `SetProgramComment` -
-//! only when the typed value differs from the document's.
+//! only when the typed value differs from the document's. Escape drops
+//! the typed text (#8224).
 //! Provenance: our own panel (issue #258).
 
 use camcraft_app::posting;
@@ -76,5 +77,7 @@ fn field(ui: &mut Ui, salt: &str, shown: &str, width: f32, hint: &str, hover: &s
         return None;
     }
     ui.data_mut(|d| d.remove::<String>(id));
-    (resp.lost_focus() && draft.trim() != shown).then_some(draft)
+    // #8224: Escape takes the focus away too; it drops the typed text.
+    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    (resp.lost_focus() && !escaped && draft.trim() != shown).then_some(draft)
 }

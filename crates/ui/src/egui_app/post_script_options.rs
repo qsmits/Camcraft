@@ -148,7 +148,9 @@ fn draw_option_row(
                     ui.data_mut(|d| d.insert_temp(id, draft.clone()));
                 } else {
                     ui.data_mut(|d| d.remove::<String>(id));
-                    if resp.lost_focus() && draft != shown {
+                    // #8224: Escape takes the focus away too; it drops the typed text.
+                    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    if resp.lost_focus() && !escaped && draft != shown {
                         *val = OptionValue::Str(draft);
                         committed = true;
                     }
