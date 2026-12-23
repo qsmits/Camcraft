@@ -60,21 +60,32 @@ pub(super) fn judge(s: &Scene, name: &str, p: &ViseParams, at: &Location) -> Opt
 
     // The part comes down on the floor or on the parallels; what then stands
     // between the jaws can be another section, so read it once more there.
-    let low = |on: Range| match tall {
-        Some(t) => t.rails.lowest(&s.held, q, on),
-        None => vise_grip::lowest(&s.held, q, along, p.width),
-    };
-    let mut up = low(jaws)? - support;
-    let mut grip = jaws;
-    for _ in 0..2 {
-        grip = vise_grip::between(&s.held, q, along, p.jaw_width, (at.pos.z + up, top + up)).ok()??;
-        up = low(grip)? - support;
-    }
     let own: Vec<&str> = pairs.iter().map(|t| t.name.as_str()).chain([name]).collect();
-    if up > TOL && s.carried_by_other(&own) {
-        up = 0.0;
-        grip = vise_grip::between(&s.held, q, along, p.jaw_width, (at.pos.z, top)).ok()??;
+    let floor = vise_grip::lowest(&s.held, q, along, p.width).unwrap_or(s.all.min.z);
+    let other = floor - support > TOL && s.carried_by_other(&own);
+    let section = |up: f64| vise_grip::between(&s.held, q, along, p.jaw_width, (at.pos.z + up, top + up));
+    let mut up = if other { 0.0 } else { floor - support };
+    let mut grip = section(up);
+    if let (Some(t), false) = (tall, other) {
+        for _ in 0..2 {
+            let Ok(Some(on)) = grip else { break };
+            up = t.rails.lowest(&s.held, q, on).unwrap_or(floor) - support;
+            grip = section(up);
+        }
     }
+    let grip = match grip {
+        Ok(Some(g)) => g,
+        // No stock between the jaws, or it cannot be read: said, never passed over.
+        none => {
+            let mut f = s.finding(name);
+            f.up = if up.abs() > TOL { up } else { 0.0 };
+            if up > TOL && s.at_raw(support, |b| b.min.z) {
+                f.why = Why::RawBlock;
+            }
+            f.refusal = Some(none.err().unwrap_or_else(|| format!("nothing of what '{}' leaves stands between its jaws", s.held.from)));
+            return Some(f);
+        }
+    };
     // Positive: the jaw stands off the stock.
     let gaps = (grip.0 - jaws.0, jaws.1 - grip.1);
     let jaws_move = gaps.0.abs() > TOL || gaps.1.abs() > TOL;

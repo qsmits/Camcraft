@@ -56,6 +56,26 @@ fn a_vise_and_its_parallels_go_up_together() {
 }
 
 #[test]
+fn parallels_that_no_longer_reach_the_milled_part_are_found_and_close_with_the_jaws() {
+    let (world, mut h) = job(true, Some(AlignPreset::FlipX));
+    let vise = vise_on_raw(&world, &mut h, 25.0);
+    // 2 mm bars against the raw faces: outside the 48 mm part altogether.
+    let pair = Accessory::Parallels { height: 5.0, thickness: 2.0, length: 100.0, spacing: 49.72 };
+    h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, &vise, at(0.0, 26.86, -7.0)).expect("drop"));
+    let cmd = InsertAccessory::new(&world, &pair, Some("Setup2"), AccessoryPlacement::At(at(0.0, 0.0, -7.0))).expect("pair");
+    let rails = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let cmd = SeatFixture::new(&world, &vise).expect("seats");
+    assert!(cmd.finding().why == Why::RawBlock && near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
+    h.execute(&world, cmd);
+    assert!(near(opening(&world, &vise), 48.0) && near(pose(&world, &vise).z, -5.0));
+    let def = fixture::def_of(&world, &model::find_by_name(&world, &rails).expect("pair")).and_then(|d| d.accessory);
+    let Some(Accessory::Parallels { height, spacing, .. }) = def else { panic!("{def:?}") };
+    assert!(near(height, 5.0) && near(spacing, 44.0), "real bars keep their height: {height} {spacing}");
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+}
+
+#[test]
 fn facing_after_the_vise_was_placed_is_found() {
     let (world, mut h) = bare(None, Some(AlignPreset::FlipX), RAW);
     let cmd = fit(&world, 0.0).expect("no cut yet: the raw block is the stock");
