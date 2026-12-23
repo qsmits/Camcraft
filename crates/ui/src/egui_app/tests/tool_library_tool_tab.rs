@@ -34,6 +34,7 @@ fn painted(h: &super::tool_library_editor::H) -> Vec<String> {
 #[test]
 fn each_tool_tab_field_lands_through_apply_and_undoes() {
     let mut h = tall_window(TOOL);
+    click_window_button(&mut h, "Tool");
     let win = library_window(&h);
     for label in [tool_tab::NAME, "Type", "Tool number", tool_tab::CUTTER, "Flutes", "Helix angle", "Tool material", tool_tab::SHANK] {
         assert!(win.query_all_by_label(label).next().is_some(), "the Tool tab has {label:?}");
@@ -78,7 +79,7 @@ fn each_tool_tab_field_lands_through_apply_and_undoes() {
 fn the_stick_out_changes_the_gauge_length() {
     let mut h = tall_window(TOOL);
     pick(&mut h, "BT30 ER20");
-    assert!(shows(&h, "Stick-out") && shows(&h, "Holder gauge length"), "the group has the two typed lengths");
+    assert!(shows(&h, "Stick-out (tip to holder)") && shows(&h, "Holder gauge length"), "the group has the two typed lengths");
     assert!(shows(&h, "115 mm"), "60 mm of the holder + 55 mm stick-out = 115 mm: {:?}", painted(&h));
     holder(&mut h).projection = 70.0;
     h.run_steps(2);

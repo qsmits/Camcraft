@@ -80,19 +80,18 @@ fn layout_window_tool_editor() {
             .unwrap_or_else(|| panic!("the editor has no widget labelled {label:?}"))
             .rect()
     };
-    // #4334: the way back heads the window; the name follows it.
-    let heading = frame::BACK.to_owned();
-    let title = node
+    // Flow v2 slice 36: the editor stands right of the list, under a heading
+    // that names the tool; its buttons stand in the window's footer.
+    let heading = node
         .query_all_by_label(&name)
         .map(|n| n.rect())
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
+        .max_by(|a, b| a.left().total_cmp(&b.left()))
         .unwrap_or_else(|| panic!("the window does not name {name}"));
-    let back = rect(frame::BACK);
-    assert!(title.left() > back.right(), "the name {title:?} follows the way back {back:?}");
-    let (apply, cancel, dup) = (rect(frame::APPLY), rect(frame::CANCEL), rect(frame::DUPLICATE));
-    assert!(dup.right() <= cancel.left() + 1.0 && cancel.right() <= apply.left() + 1.0, "Duplicate, Cancel, Apply from left to right");
+    let (apply, close, dup) = (rect(frame::APPLY), rect(frame::CLOSE_EDITOR), rect(frame::DUPLICATE));
+    let revert = rect(frame::REVERT);
+    assert!([close, revert, apply].iter().all(|r| r.left() >= dup.right() - 1.0), "the item actions, then the editor's buttons");
     let mut last: Option<(&str, f32)> = None;
-    for a in [heading.as_str(), "Details", "Diameter", "Apply"] {
+    for a in ["Search tools", "Diameter", "Apply"] {
         let r = rect(a);
         assert!(r.left() >= win.left() - 1.0 && r.right() <= win.right() + 1.0, "{a:?} {r:?} leaves the window {win:?} across");
         if let Some((prev, y)) = last {
@@ -102,7 +101,8 @@ fn layout_window_tool_editor() {
     }
     // #3895: the assembly group follows the geometry rows in the Tool tab
     // (it may stand below the fold of the scroll area).
-    let group = rect(crate::egui_app::tool_library_dialog::assembly_group::HEADING);
+    let heading_of = |l: &str| node.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, l).rect();
+    let group = heading_of(crate::egui_app::tool_library_dialog::assembly_group::HEADING);
     assert!(group.top() > rect("Diameter").top(), "the assembly group {group:?} stands under the geometry rows");
     assert!(group.left() >= win.left() - 1.0 && group.right() <= win.right() + 1.0, "the group {group:?} keeps to the window's width");
     // #3930: the folded Body section follows the assembly group.
@@ -114,7 +114,7 @@ fn layout_window_tool_editor() {
     // the check boxes of those names.
     let toggle = |l: &str| node.get_by_role_and_label(egui::accesskit::Role::CheckBox, l).rect();
     let (view, dims, holder) = (rect("Side"), toggle(preview::DIMS), toggle(preview::HOLDER));
-    assert!(view.top() > rect(&heading).top(), "the preview {view:?} stands under the heading");
+    assert!(view.top() > heading.top(), "the preview {view:?} stands under the heading");
     assert!(view.left() > rect("Diameter").right(), "the preview {view:?} stands right of the rows");
     let three = rect("3D");
     assert!(three.left() > view.left() && dims.left() > three.left() && holder.left() > dims.left(), "Side, 3D, Dimensions, Holder on one row");
@@ -137,28 +137,15 @@ fn layout_window_tool_editor() {
     // #4370: the Name row is a text field (Apply renames the tool).
     let name_field = node.query_all_by_role_and_label(egui::accesskit::Role::TextInput, NAME).next().map(|n| n.rect());
     assert!(name_field.is_some_and(|r| r.right() < view.left()), "the Name row has a text field in the rows: {name_field:?}");
-    assert!(rect(crate::egui_app::tool_library_dialog::assembly_group::HEADING).top() > rect("Shank diameter").top(), "the assembly group follows the SHANK group");
+    assert!(group.top() > rect("Shank diameter").top(), "the assembly group follows the SHANK group");
     // #3908: Flutes follows Holder on its row, or wraps under it.
     let flutes = toggle(preview::FLUTES);
     let beside = flutes.left() > holder.left() && flutes.top() < holder.bottom();
     assert!(beside || flutes.top() >= holder.bottom() - 1.0, "Flutes {flutes:?} follows Holder {holder:?}");
-    let rail = rect("All tools");
-    // #4334: the name shows twice - in the header and as the rail's row.
-    let row = node
-        .query_all_by_label(&name)
-        .map(|n| n.rect())
-        .max_by(|a, b| a.top().total_cmp(&b.top()))
-        .unwrap_or_else(|| panic!("the rail has no row {name}"));
-    assert!(rail.right() < rect("Diameter").left() && row.top() > rect(&heading).bottom(), "the rail {rail:?} stands left of the editor, under the header");
-    // #4457: the rail's groups - Document with the tools, then My library.
-    let (doc, lib) = (rect(crate::egui_app::tool_library_dialog::rail::DOCUMENT), rect(crate::egui_app::tool_library_dialog::rail::LIBRARY));
-    assert!(doc.top() > rail.bottom() && doc.bottom() <= row.top() + 1.0 && row.bottom() <= lib.top() + 1.0, "Document {doc:?} heads the tools {row:?}, then My library {lib:?}");
-    assert!(doc.right() < rect("Diameter").left() && lib.right() < rect("Diameter").left(), "the groups stand in the rail");
-    assert!(node.query_all_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).next().is_none(), "the header row folds away with the list");
-    let (recipes, details) = (rect(TAB), rect("Details"));
-    assert!(recipes.right() <= details.left() + 1.0, "the Recipes tab {recipes:?} stands left of Details {details:?} on the tab row");
+    let (cutting, details) = (rect(TAB), rect("Details"));
+    assert!(cutting.top() > body.top() && details.top() > cutting.top(), "Holder, Cutting data {cutting:?}, Details {details:?}");
     // #6191: the editor's footer and toggles stay reachable in the window.
-    super::fit_rule::assert_reachable(&mut h, "Tool editor", win, &[frame::APPLY, frame::CANCEL, frame::DUPLICATE, preview::HOLDER, preview::FLUTES]);
+    super::fit_rule::assert_reachable(&mut h, "Tool editor", win, &[frame::APPLY, frame::REVERT, frame::CLOSE_EDITOR, frame::DUPLICATE, preview::FLUTES]);
     super::tool_library_editor::click_window_button(&mut h, TAB);
     let node = h
         .query_all_by_role(egui::accesskit::Role::Window)
@@ -177,7 +164,7 @@ fn layout_window_tool_editor() {
             .unwrap_or_else(|| panic!("the Recipes tab has no line with {part:?}"))
             .rect()
     };
-    let (tab, explain, apply) = (rect(TAB), line("One recipe for each work material."), rect("Apply"));
+    let (tab, explain) = (rect(TAB), line("One recipe for each work material."));
     let (material, rpm, stepdown) = (rect("Material"), rect("Spindle rpm"), rect("Stepdown"));
     let (add, suggest, copy, units) = (rect(ADD), rect(SUGGEST), rect(COPY), line("Units: feed"));
     assert!(tab.top() < explain.top() && explain.bottom() <= material.top() + 1.0, "the explanation {explain:?} heads the table {material:?}");
@@ -197,8 +184,7 @@ fn layout_window_tool_editor() {
     assert!(vc.right() <= fz.left(), "the surface speed {vc:?} then the chip load {fz:?}");
     assert!(add.right() <= suggest.left() + 1.0, "Add {add:?} then Suggest {suggest:?}");
     assert!(copy.top() >= suggest.top() - 2.0, "Copy {copy:?} follows Suggest, on its row or under it");
-    assert!(units.top() > copy.top() && units.bottom() < apply.top(), "the units note {units:?} follows the buttons, above Apply");
-    assert!(node.query_all_by_label("Diameter").next().is_none(), "the geometry rows stay on the Tool tab");
+    assert!(units.top() > copy.top(), "the units note {units:?} follows the buttons");
     super::fit_rule::assert_reachable(&mut h, "Tool editor, Recipes tab", win, &[ADD, SUGGEST, COPY, frame::APPLY]);
 }
 

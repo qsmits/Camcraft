@@ -168,40 +168,40 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
 #[test]
 fn tool_settings_form_a_label_left_grid_in_the_window_tabs() {
     let mut h = tall_window(TOOL);
+    click_window_button(&mut h, "Tool");
     let in_win = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
-    for label in ["Type", "Diameter", "Corner radius", "Flute length", "Shank diameter", "Shank length"] {
+    for label in ["Type", "Diameter", "Corner radius", "Flute length", "Shank diameter", "Shank outside the holder"] {
         assert!(in_win(&h, label), "the Tool tab holds the {label:?} row");
     }
-    assert!(!in_win(&h, "Holder diameter"), "a folded Body section hides its rows");
-    open_body(&mut h);
-    for label in ["Holder diameter", "Holder length"] {
-        assert!(in_win(&h, label), "the Body section holds the {label:?} row");
+    // #4336: centre cutting and the tool number moved to the Tool tab.
+    for label in ["Centre cutting", "Tool number"] {
+        assert!(in_win(&h, label), "the first sections hold the {label:?} row");
     }
     // Every row puts the label on the left of its input, on one line.
-    for (label, value) in [
-        ("Diameter", "6.0 mm"),
-        ("Flute length", "15.0 mm"),
-        ("Holder diameter", "44.0 mm"),
-        ("Shank length", "40.0 mm"),
-    ] {
-        let win = library_window(&h).rect();
-        let l = super::structural::at_where(&painted(&h), label, |p| win.contains(p));
-        let input = library_window(&h)
+    let on_one_line = |h: &H, (label, value): (&str, &str)| {
+        let win = library_window(h).rect();
+        let l = super::structural::at_where(&painted(h), label, |p| win.contains(p));
+        let input = library_window(h)
             .query_all_by_role(egui::accesskit::Role::SpinButton)
             .find(|n| n.value().as_deref() == Some(value))
             .unwrap_or_else(|| panic!("{label:?} shows its input {value:?}"))
             .rect();
         assert!(l.x < input.center().x, "{label:?} label must sit left of its input: {l:?} vs {input:?}");
         assert!((l.y - input.center().y).abs() < 15.0, "{label:?} label and input must share a row: {l:?} vs {input:?}");
+    };
+    for row in [("Diameter", "6.0 mm"), ("Flute length", "15.0 mm"), ("Shank outside the holder", "40.0 mm")] {
+        on_one_line(&h, row);
     }
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::assembly_group::HEADING);
+    assert!(!in_win(&h, "Holder diameter"), "a folded Body section hides its rows");
+    open_body(&mut h);
+    for label in ["Holder diameter", "Holder length"] {
+        assert!(in_win(&h, label), "the Body section holds the {label:?} row");
+    }
+    on_one_line(&h, ("Holder diameter", "44.0 mm"));
     // The Body section header folds its rows away again.
     open_body(&mut h);
     assert!(!in_win(&h, "Holder diameter"), "a folded Body section hides its rows again");
-    assert!(in_win(&h, "Diameter"), "the Tool tab's rows stay");
-    // #4336: centre cutting and the tool number moved to the Tool tab.
-    for label in ["Centre cutting (may plunge into solid)", "Tool number"] {
-        assert!(in_win(&h, label), "the Tool tab holds the {label:?} row");
-    }
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::recipes_tab::TAB);
     assert!(in_win(&h, "Spindle rpm"), "the Recipes tab holds the spindle rpm");
     click_window_button(&mut h, "Details");
@@ -218,7 +218,7 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
     let mut h = shell_harness();
     select_tool(&mut h);
     for label in [
-        "Stick-out",
+        "Stick-out (tip to holder)",
         "Holder gauge length",
         "Apply holder",
         "Apply profile",
@@ -250,7 +250,7 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
     for label in ["Body", "Profile"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
-    for label in ["Stick-out", "Holder gauge length", "Apply holder"] {
+    for label in ["Stick-out (tip to holder)", "Holder gauge length", "Apply holder"] {
         assert!(win.query_by_label(label).is_none(), "the holder pick left the shape window: {label:?}");
     }
     // The summary stays on the page behind it.
@@ -264,26 +264,29 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
 /// without scrolling" and "one row within 4 px". Before:
 /// `tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling`.
 #[test]
-fn tool_page_keeps_its_buttons_and_add_tool_beside_close_reachable() {
+fn tool_page_keeps_its_buttons_reachable() {
     use super::fit_rule::{Room, reachable_at_min_window};
     let mut h = shell_harness();
     select_tool(&mut h);
     reachable_at_min_window(&mut h, "Tool page", Room::Leaf(Tab::Properties), &[EDIT_IN_LIBRARY, "Close"]);
     assert!(h.query_by_label("Apply").is_none(), "a summary has nothing to apply");
+}
 
+/// Flow v2 slice 36b: the draft of a new tool stands in the tool library's
+/// editor; Add tool and Cancel are in the window's footer, and a shut Add tool
+/// says why beside it.
+#[test]
+fn the_new_tool_draft_has_its_buttons_in_the_window_at_the_smallest_size() {
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
     crate::actions::begin_new_tool(&mut h.state_mut().state);
+    h.run_steps(4);
+    let win = library_window(&h).rect();
+    super::fit_rule::assert_reachable(&mut h, "New tool", win, &["Add tool", "Cancel", "Tool number"]);
+    assert!(library_window(&h).query_by_label("Tool number (0 = next free)").is_none(), "no raw label on Tool number");
+    super::tool_library_editor::draft(&mut h).name.clear();
     h.run_steps(3);
-    reachable_at_min_window(&mut h, "New tool page", Room::Leaf(Tab::Properties), &["Add tool", "Close"]);
-    let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
-    assert!(add.max.x <= close.min.x, "Add tool sits left of Close: {add:?} vs {close:?}");
-    assert!(h.query_by_label("Tool number (0 = next free)").is_none(), "no raw (0 = next free) label on Tool number");
-    assert!(here(&h, "Tool number"), "Catalog shows plain Tool number");
-
-    h.state_mut().state.tool_ui.name.clear();
-    h.run_steps(3);
-    // The Blocked message is a refusal: it stays reachable with the buttons.
-    reachable_at_min_window(&mut h, "New tool page, blocked", Room::Leaf(Tab::Properties), &["Name the tool first.", "Add tool", "Close"]);
+    super::fit_rule::assert_reachable(&mut h, "New tool, blocked", win, &["Name the tool first.", "Add tool", "Cancel"]);
 }
 
 #[test]
@@ -301,8 +304,8 @@ fn a_new_tool_name_cannot_claim_a_model_group_label() {
         .expect("group");
         state.history.execute(&state.world, command);
         crate::actions::begin_new_tool(state);
-        state.tool_ui.name = GROUP.to_owned();
     }
+    super::tool_library_editor::draft(&mut h).name = GROUP.to_owned();
     h.run_steps(3);
 
     assert!(
@@ -311,10 +314,8 @@ fn a_new_tool_name_cannot_claim_a_model_group_label() {
             .is_disabled(),
         "the add button blocks a group label"
     );
-    let leaf = super::super::layout::leaf_rect(&h.state().dock, &Tab::Properties)
-        .expect("Properties leaf");
     assert!(
-        leaf.expand(1.0).contains_rect(h.get_by_label(REFUSAL).rect()),
+        library_window(&h).rect().contains_rect(h.get_by_label(REFUSAL).rect()),
         "the visible refusal explains the disabled button"
     );
 }

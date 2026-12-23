@@ -16,7 +16,6 @@ impl State {
         if self.has_page_edits() {
             self.op_page.left.push(self.op_ui.clone());
         }
-        self.new_tool_form = false;
         self.pending.push_back(CommandKind::Select(None));
         self.op_ui.name.clear();
         self.op_ui.base = None;

@@ -84,23 +84,35 @@ impl State {
         }
     }
 
-    /// Each successful step remains independently undoable. Stop at the
-    /// first refusal so later steps cannot replace its feedback.
+    /// Every draft of the editor as one undo step (#8275). The first refusal
+    /// takes the earlier steps back, so no half of an edit lands, and each
+    /// draft stays for correction.
     pub(crate) fn run_library_tool_apply(&mut self, name: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
+        // `run` ends an open group (the AI chat's rule): inside this one each
+        // step runs without it, and the caller's `run` applies it once.
+        self.history.begin_group(format!("edit tool {name}"));
         for step in steps {
-            self.run(step);
+            self.run_action(step);
             if self.feedback.is_some() {
-                // If an earlier step landed, keep this draft current so
-                // the next draw does not discard the refused values.
-                if let Some(editor) = self.tool_library.as_mut().and_then(|view| view.editor.as_mut())
-                    && editor.synced.0 == name
-                    && editor.synced.1 == before
-                {
-                    editor.synced.1 = self.doc_version;
-                }
-                break;
+                self.history.rollback_group(&self.world);
+                self.keep_library_drafts(name, before);
+                return;
             }
+        }
+        self.history.commit_group();
+    }
+
+    /// The document is as the drafts of `name` were read, at a new version:
+    /// the next draw must not read them again.
+    pub(super) fn keep_library_drafts(&mut self, name: &str, before: u64) {
+        let now = self.doc_version;
+        let Some(view) = self.tool_library.as_mut() else { return };
+        if let Some(e) = view.editor.as_mut().filter(|e| e.synced == (name.to_owned(), before)) {
+            e.synced.1 = now;
+        }
+        if let Some(d) = view.stack.as_mut().filter(|d| d.tool == name && d.synced == before) {
+            d.synced = now;
         }
     }
 

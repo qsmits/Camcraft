@@ -26,21 +26,6 @@ pub(crate) fn heading(ui: &mut Ui, index: usize, total: usize, name: &str, focus
     }
 }
 
-/// The guide's navigation: the "not yet" reason as a neutral hint (it is
-/// a hint, not a refusal: the error ink stays for a failed Finish), then
-/// the action bar with Next / Finish as the primary action (#4835).
-pub(crate) fn navigation(
-    ui: &mut Ui,
-    first: bool,
-    last: bool,
-    blocked: Option<&str>,
-) -> Option<Direction> {
-    if let Some(why) = blocked {
-        hint(ui, why);
-    }
-    navigation_bar(ui, first, last, blocked)
-}
-
 /// The neutral "not yet" reason above the buttons.
 pub(crate) fn hint(ui: &mut Ui, why: &str) {
     let t = super::super::theme::current();

@@ -275,16 +275,13 @@ mod turn_tests {
         assert_eq!(state.tool_ui.shank_d, tool.shank_d);
         assert_eq!(state.tool_ui.holder_len, tool.holder_len);
         // The new-tool door: "Tool2" - numbered past the one tool the
-        // document now holds, with the starter's plausible numbers, on the
-        // empty Tool target that Properties reads as the draft.
+        // document now holds, with the starter's plausible numbers, in the
+        // tool library's editor.
         actions::begin_new_tool(&mut state);
-        assert_eq!(state.ui_target, UiTarget::Tool(String::new()));
-        assert!(state.new_tool_form);
-        assert_eq!(state.tool_ui.name, "Tool2");
-        assert!(!state.tool_ui.exists);
+        assert!(state.library_draft_is_new());
+        assert_eq!(state.tool_library.as_ref().and_then(|v| v.open_tool()), Some("Tool2"));
         assert!(state.pending.is_empty());
-        // A retarget ends the draft.
-        actions::target(&mut state, UiTarget::Stock);
-        assert!(!state.new_tool_form);
+        state.close_tool_in_library();
+        assert!(!state.library_draft_is_new(), "the draft ends with the editor");
     }
 }

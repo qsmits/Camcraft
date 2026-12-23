@@ -261,7 +261,7 @@ fn a_tool_is_assembled_from_linked_components_in_one_undo_step() {
     }
     h.run_steps(2);
     let before = done(&h);
-    click_window_button(&mut h, stack::APPLY);
+    click_window_button(&mut h, "Apply stack");
     let assembly = |h: &H| {
         let st = &h.state().state;
         model::find_by_name(&st.world, A).and_then(|e| ta::assembly_of(&st.world, &e)).map(|a| a.0)

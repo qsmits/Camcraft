@@ -6,8 +6,7 @@
 use camcraft_app::machine::{Kind as MachineKind, parse_mch};
 use camcraft_app::model;
 use camcraft_app::tools::ToolKind;
-use egui::accesskit::Role;
-
+use super::tool_library_editor::{draft, library_window, open_types};
 use super::*;
 
 const SINKER_MCH: &str = r#"{
@@ -62,14 +61,7 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
 
     super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
-    // #4335: the catalog rows name the kinds too; the form is in Properties.
-    h.state_mut().state.close_tool_library();
-    h.run_steps(2);
-    h.query_all_by_role(Role::ComboBox)
-        .find(|n| n.value().as_deref() == Some("End mill"))
-        .expect("Type combo")
-        .click();
-    h.run_steps(3);
+    open_types(&mut h);
     assert_eq!(
         h.query_by_label("Sinker electrode").is_some(),
         sinker_selectable,
@@ -84,11 +76,11 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
     // and adds a valid Wire tool to the document.
     h.get_by_label("EDM wire").click_accesskit();
     h.run_steps(3);
-    assert_eq!(h.state().state.tool_ui.tool_kind(), ToolKind::Wire);
-    assert!(h.query_all_by_label("Wire diameter").next().is_some(), "Wire diameter label shown");
-    assert!(h.query_by_label("Spindle rpm").is_none(), "wire has no spindle rpm");
-    assert!(h.query_by_label("Corner radius").is_none(), "wire has no corner radius");
-    h.state_mut().state.tool_ui.name = "ShopWire025".into();
+    assert_eq!(draft(&mut h).tool_kind(), ToolKind::Wire);
+    assert!(library_window(&h).query_all_by_label("Wire diameter").next().is_some(), "Wire diameter label shown");
+    assert!(library_window(&h).query_by_label("Spindle rpm").is_none(), "wire has no spindle rpm");
+    assert!(library_window(&h).query_by_label("Corner radius").is_none(), "wire has no corner radius");
+    draft(&mut h).name = "ShopWire025".into();
     h.run_steps(2);
     h.get_by_label("Add tool").click_accesskit();
     h.run_steps(3);
@@ -137,14 +129,7 @@ fn sinker_electrode_is_offered_only_when_sinker_edm_is_selectable_or_mounted() {
     );
     super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
-    // #4335: the catalog rows name the kinds too; the form is in Properties.
-    h.state_mut().state.close_tool_library();
-    h.run_steps(2);
-    h.query_all_by_role(Role::ComboBox)
-        .find(|n| n.value().as_deref() == Some("End mill"))
-        .expect("Type combo")
-        .click();
-    h.run_steps(3);
+    open_types(&mut h);
     assert!(
         h.query_by_label("Sinker electrode").is_some(),
         "mounting a Sinker EDM must offer Sinker electrode in New Tool"

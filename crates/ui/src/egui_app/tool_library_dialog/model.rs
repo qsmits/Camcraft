@@ -10,8 +10,8 @@
 //! projection) is drawn in place of the landed body, built by the same
 //! path as Apply holder (`tool_body::build_library`, then `fits`); a pick
 //! that path refuses keeps the landed body and carries the refusal. The
-//! Apply-holder refusal is judged on the stored tool, as the command
-//! judges it; the draft numbers' own verdict is a separate draft note.
+//! refusal is judged on the draft numbers: the editor's one Apply lands
+//! them first (#8275).
 //! #3897 (U6): the model also keeps the tool without its holder (`bare`)
 //! for the preview's Holder toggle, built with the rest.
 //! #3908: the model also keeps the steel with its helical flutes
@@ -99,12 +99,9 @@ pub(crate) struct ToolModel {
     /// The landed body's source, when the holder is a body.
     pub body: Option<String>,
     pub dims: Dims,
-    /// #3895: why Apply holder refuses the draft's holder pick, by name -
-    /// judged on the stored tool, as the command judges it.
+    /// Why the editor's Apply refuses the holder pick, by name: judged on
+    /// the draft numbers, which the one Apply lands first (#8275).
     pub holder_err: Option<String>,
-    /// What the same checks say of the unapplied draft numbers, when that
-    /// differs from `holder_err` - a draft note, not the command's verdict.
-    pub draft_err: Option<String>,
     /// #4336: the library holder the drawing shows (the draft pick or the
     /// landed reference), for its label.
     pub holder_name: Option<String>,
@@ -256,16 +253,7 @@ fn build(k: &Key) -> ToolModel {
     let judge = |tool: &Tool| k.holder.as_ref().map(|(n, g, p)| draft_body(tool, n, *g, *p));
     let refusal = |r: &Option<Result<ToolBody, String>>| r.as_ref().and_then(|r| r.as_ref().err().cloned());
     let drafted = judge(t);
-    let draft_refusal = refusal(&drafted);
-    // Apply holder (`SetToolBody::library`) judges the STORED tool, not
-    // the unapplied draft numbers: its verdict comes from `k.doc`. The
-    // draft's own verdict is only a separate note (review of #3931).
-    let holder_err = match &k.doc {
-        Some(doc) if doc != t => refusal(&judge(doc)),
-        Some(_) => draft_refusal.clone(),
-        None => None,
-    };
-    let draft_err = draft_refusal.filter(|e| holder_err.as_ref() != Some(e));
+    let holder_err = refusal(&drafted);
     let body = drafted.and_then(Result::ok).or_else(|| k.body.clone());
     let zs = t.flute_len.max(0.0) + t.shank_len.max(0.0);
     let rs = t.shank_d.max(0.0) * 0.5;
@@ -351,7 +339,6 @@ fn build(k: &Key) -> ToolModel {
         body: body.as_ref().map(|b| b.source.clone()),
         dims,
         holder_err,
-        draft_err,
         holder_name: body.as_ref().and_then(|b| b.library.as_ref()).map(|r| r.entry.clone()),
         flute_lines,
     }
