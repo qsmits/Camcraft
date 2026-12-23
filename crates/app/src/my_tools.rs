@@ -54,9 +54,19 @@ pub fn library_path(dir: &Path) -> PathBuf {
 /// The tools of the file. A file that does not exist yet holds none; a file
 /// that does not read is refused by name, and never written over.
 pub fn load(path: &Path) -> Result<Vec<LibraryTool>, String> {
+    read(path, false).map(|(tools, _)| tools)
+}
+
+/// Show each readable tool even if another row is broken. Never use this
+/// partial list for edits. Those reload the entire library strictly.
+pub fn browse(path: &Path) -> Result<(Vec<LibraryTool>, Option<String>), String> {
+    read(path, true)
+}
+
+fn read(path: &Path, recover: bool) -> Result<(Vec<LibraryTool>, Option<String>), String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => parse_tool_library(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(text) => crate::tool_library::read::read(&text, recover).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), None)),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }

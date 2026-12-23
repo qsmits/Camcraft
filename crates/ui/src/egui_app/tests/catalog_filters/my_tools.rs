@@ -165,3 +165,30 @@ fn a_library_file_that_does_not_read_is_said_and_hides_no_shipped_tool() {
     assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("{ not a library"), "it is never written over");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn libs_red_s16_readable_tools_survive_a_bad_row_without_rewriting_the_file() {
+    let dir = folder("one-bad-row");
+    let path = store::library_path(&dir);
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let tool = super::super::tool_library_editor::tool(&h, "EM-0600-4FL");
+    for name in ["Alpha", "Bravo", "Charlie"] {
+        store::add_tool(name, tool.clone(), &path).expect("saved");
+    }
+    let mut file: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("json");
+    file["tools"][1].as_object_mut().expect("row").remove("definition");
+    let damaged = serde_json::to_vec(&file).expect("json");
+    std::fs::write(&path, &damaged).expect("write");
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, MY_TOOLS);
+    assert!(h.state().state.tool_list.mine.error.as_deref().is_some_and(|s| s.contains("Bravo")));
+    assert!(library_window(&h).query_all_by_label_contains("The file is read-only").next().is_some());
+    assert!(store::add_tool("Delta", tool, &path).is_err());
+    assert_eq!(std::fs::read(&path).expect("unchanged"), damaged);
+    assert_eq!(ids(&h), ["mine:Alpha", "mine:Charlie"]);
+    select(&mut h, "mine:Charlie");
+    click_window_button(&mut h, list::ADD);
+    assert!(h.state().state.tool_names().contains(&"Charlie".to_owned()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
