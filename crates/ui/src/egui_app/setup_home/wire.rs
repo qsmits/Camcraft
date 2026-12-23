@@ -5,8 +5,7 @@
 //! wire of the setup's Wire Contours and the EDM conditions of the machine
 //! file, each with the offset a cut rides (wire radius + gap); Workholding
 //! counts the clamps. The page only reads and queues the commands of the
-//! stock page: the start holes are counted, not stored (that is slice 51b),
-//! and the wire is changed on the operation.
+//! stock page: the start holes have their own row (`start_hole_row`), and the wire is changed on the operation.
 //!
 //! Provenance: our own page design over the machine file's condition table
 //! and the wire contour's start pick; no vendor material.
@@ -27,10 +26,9 @@ use super::super::edm_conditions_table as conditions_table;
 use super::super::layout::grammar;
 use super::super::op_page::groups::Check;
 use super::super::{setup_stock_pick, stock_info, stock_material_row, stock_page};
-use super::checklist;
+use super::{checklist, start_hole_row};
 
-/// The row of the start holes.
-pub(in crate::egui_app) const START_HOLES: &str = "Start holes";
+pub(in crate::egui_app) use super::start_hole_row::START_HOLES;
 /// The row of the wire.
 pub(in crate::egui_app) const WIRE: &str = "Wire";
 
@@ -115,7 +113,8 @@ pub(in crate::egui_app) fn stock_fact(state: &State, ctx: Option<&str>) -> (Chec
     let taken = ctx.is_some_and(|n| setup_stock::effective(&state.world, n) == Some(setup_stock::StockSource::FromPrevious));
     let Some(shape) = shape.filter(|_| check == Check::Set && !taken) else { return (check, line) };
     let mut words = stock_words(&shape, state.units(), short);
-    let holes = start_holes(state, ctx);
+    let stated = ctx.map_or(0, |n| camcraft_app::setup_start_holes::of(&state.world, n).len());
+    let holes = if stated > 0 { stated } else { start_holes(state, ctx) };
     if holes > 0 {
         words = format!("{words} \u{b7} {}", count(holes, "start hole"));
     }
@@ -171,7 +170,11 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             }
             None => {}
         }
-        grammar::value(ui, START_HOLES, &holes_words(start_holes(state, ctx)));
+        let asked = holes_words(start_holes(state, ctx));
+        match ctx {
+            Some(name) => start_hole_row::row(ui, state, name, &asked),
+            None => grammar::value(ui, START_HOLES, &asked),
+        }
         stock_material_row::stock_material_row(ui, state);
     });
 }
