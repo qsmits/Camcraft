@@ -159,6 +159,17 @@ fn publish_atomic(
     wrote
 }
 
+/// Delete the user's machine file `path`. Only a `.mch` directly inside the
+/// user machines folder `dir` is the user's to delete here: a shipped file or
+/// a file elsewhere on the disk is refused by name.
+pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
+    let mch = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch"));
+    if path.parent() != Some(dir) || !mch {
+        return Err(format!("{} is not a machine file in {}", path.display(), dir.display()));
+    }
+    std::fs::remove_file(path).map_err(|e| e.to_string())
+}
+
 /// Validate, then write atomically. A refused file is not written.
 pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
     let refusals = validate_text(text);
@@ -166,4 +177,27 @@ pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
         return Err(SaveError::Refused(refusals));
     }
     write_atomic(path, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a `.mch` directly in the user's folder is deleted.
+    #[test]
+    fn remove_deletes_a_machine_file_of_the_users_folder_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("camcraft_store_remove_{}", std::process::id()));
+        let below = dir.join("below");
+        std::fs::create_dir_all(&below).expect("folder");
+        let (mine, other, deep) = (dir.join("shop.mch"), dir.join("notes.txt"), below.join("deep.mch"));
+        for f in [&mine, &other, &deep] {
+            std::fs::write(f, "{}").expect("write");
+        }
+        assert!(remove(&dir, &other).is_err_and(|why| why.contains("notes.txt")), "not a machine file");
+        assert!(remove(&dir, &deep).is_err(), "not directly in the folder");
+        assert!(remove(&dir, &mine).is_ok() && !mine.exists());
+        assert!(other.exists() && deep.exists(), "the refused files stay");
+        assert!(remove(&dir, &mine).is_err(), "a file that is gone is said");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

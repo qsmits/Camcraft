@@ -114,6 +114,7 @@ fn summary_row(ui: &mut Ui, state: &mut State, path: &str) {
     if change {
         state.machines_pane.page = super::machines_window::Page::Library;
         super::machines_window::library::show(state);
+        state.machines_pane.browse.focus = true;
     }
 }
 

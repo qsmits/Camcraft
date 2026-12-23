@@ -82,9 +82,9 @@ fn the_library_never_highlights_two_buttons() {
     h.run_steps(10);
     open_machines(&mut h);
     let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
-    let others = ["New...", "Duplicate", EDIT, "Load other..."];
+    let others = ["New...", "Duplicate", EDIT, "Import...", "More"];
     let fills = |h: &Harness<'static, ShellUi>| -> Vec<(String, egui::Color32)> {
-        let all = [USE_FOR_SETUP, "New...", "Duplicate", EDIT, "Load other..."];
+        let all = [USE_FOR_SETUP, "New...", "Duplicate", EDIT, "Import...", "More"];
         all.iter().map(|l| ((*l).to_owned(), paint_of(h, l).1)).collect()
     };
     h.state_mut().state.machines_pane.selected = Some(lathe);

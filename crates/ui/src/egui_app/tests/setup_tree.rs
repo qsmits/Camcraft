@@ -229,6 +229,7 @@ fn the_machine_and_post_pages_render_for_a_setup() {
         if page == SetupPage::Machine {
             // #6570: the machine page is the Machines window's left column.
             assert_eq!(harness.state().state.machines_pane.window.as_deref(), Some("Setup1"));
+            super::machines_window::to_setup_page(&mut harness);
             assert!(super::machines_window::has_left(&harness, "A machine for this setup only"), "{heading}");
             continue;
         }

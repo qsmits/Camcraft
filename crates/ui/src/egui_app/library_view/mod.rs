@@ -15,6 +15,7 @@ use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, se
 
 pub(crate) mod card;
 pub(crate) mod frame;
+pub(crate) mod item_menu;
 pub(crate) mod list;
 pub(crate) mod sort;
 
@@ -41,6 +42,9 @@ pub struct Browse {
     pub open: Option<BTreeSet<usize>>,
     /// The groups that the user closed while a filter is on.
     pub closed: BTreeSet<usize>,
+    /// The next frame puts the cursor in the search box (the window opened
+    /// on its library).
+    pub focus: bool,
 }
 
 impl Browse {
@@ -109,6 +113,9 @@ pub(crate) fn header(ui: &mut Ui, id: &str, hint: &str, sources: &[&str], browse
 /// that ends a search does not also close the window.
 fn search(ui: &mut Ui, id: &str, hint: &str, browse: &mut Browse) {
     let r = search_field(ui, egui::Id::unique((id, "search")), &mut browse.query, hint);
+    if std::mem::take(&mut browse.focus) {
+        r.request_focus();
+    }
     if (r.has_focus() || r.lost_focus())
         && !browse.query.is_empty()
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

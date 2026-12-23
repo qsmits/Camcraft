@@ -74,9 +74,13 @@ fn the_detail_card_stars_by_button_and_the_default_is_a_mark_not_a_command() {
     assert!(library_prefs(&h).machine_is_favorite(&id));
     assert!(h.query_by_role_and_label(Role::Button, REMOVE).is_some(), "the button now offers the way back");
     assert!(!off(&h, "Use for Setup2"), "the primary action is untouched");
-    act(&mut h, "Set as default");
+    pick_menu(&mut h, "More", "Set as default");
     assert_eq!(library_prefs(&h).default_machine.as_deref(), Some(id.as_str()));
-    assert!(off(&h, "Set as default"), "it is the default already: the button waits");
+    h.get_by_role_and_label(Role::ComboBox, "More").click();
+    h.run_steps(3);
+    assert!(off(&h, "Set as default"), "it is the default already: the entry waits");
+    h.get_by_role_and_label(Role::ComboBox, "More").click();
+    h.run_steps(3);
     assert!(untouched(&h), "no setup changed, no command ran");
     assert_eq!(camcraft_app::prefs::load(&store).0.library.default_machine.as_deref(), Some(id.as_str()));
     let view = h.state().state.machines_pane.rows.view();
