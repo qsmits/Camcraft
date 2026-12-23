@@ -25,6 +25,7 @@ fn job() -> State {
     h.execute(w, ImportModel::from_mesh("plate", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 12.0))));
     h.execute(w, SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 12.0 }, Location::default()).expect("stock"));
     let drill = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0400").expect("the drill").1;
+    let drill = camcraft_app::tools::Tool { flute_len: 20.0, ..drill };
     h.execute(w, AddTool::new(w, "DR-0400", drill).expect("tool"));
     h.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
     let hole = |x: f64| Hole { xy: Point2::new(x, 5.0), radius: 2.0, entry_z: 12.0, floor_z: -2.0, through: true, stepped: false };

@@ -145,6 +145,7 @@ fn a_start_hole_that_is_not_drilled_blocks_the_post() {
     cut(&world, &mut h, "Die1", WireSide::Die, Some([0.0, 0.0]));
     h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
     let drill = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0400").expect("the drill").1;
+    let drill = camcraft_app::tools::Tool { flute_len: 20.0, ..drill };
     h.execute(&world, AddTool::new(&world, "DR-0400", drill).expect("tool"));
     let hole = camcraft_app::drilling::Hole { xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 2.0, entry_z: 12.0, floor_z: -2.0, through: true, stepped: false };
     let params = OpParams::Drill {

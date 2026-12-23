@@ -21,7 +21,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_start_holes::{self as store, HoleTie, StartHole};
 use camcraft_app::start_hole_tie::{made, sources, threading_problem};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 use flecs_ecs::prelude::World;
@@ -56,7 +56,8 @@ fn job() -> (World, History) {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 12.0))));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 12.0 }, Location::default()).expect("stock"));
-    let drill = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("the drill").1;
+    // Flutes that go through the plate.
+    let drill = Tool { flute_len: 20.0, ..catalog().into_iter().find(|(n, _)| *n == TOOL).expect("the drill").1 };
     h.execute(&world, AddTool::new(&world, TOOL, drill).expect("tool"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     drill_op(&world, &mut h, "Drill1", &[[10.0, 5.0], [-10.0, 5.0]], -2.0);
