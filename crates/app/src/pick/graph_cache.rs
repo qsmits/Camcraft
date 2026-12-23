@@ -125,3 +125,68 @@ pub(super) fn install(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>, g:
         cache.push((key, part.cloned(), g.clone()));
     });
 }
+
+/// Immutable input to a bulk edge pick. Only capture and install touch
+/// the document thread. A cold graph and its index can be built elsewhere.
+pub struct EdgeInput {
+    name: String,
+    tris: Arc<[Triangle]>,
+    part: Option<SourcePartition>,
+    features: Option<Arc<feature::Features>>,
+    graph: Option<Arc<FeatureGraph>>,
+    pose: crate::schema::Location,
+}
+
+impl EdgeInput {
+    #[must_use]
+    pub fn visible(world: &flecs_ecs::prelude::World, setup: Option<&str>, skip: impl Fn(&str) -> bool) -> Vec<Self> {
+        use crate::model;
+        model::named_entities(world).into_iter().filter_map(|(name, e)| {
+            if skip(&name) || !model::is_model(world, &e) || model::is_fixture(world, &e) || model::is_stock(world, &e) {
+                return None;
+            }
+            let tris = model::facets_of(world, &e)?;
+            let part = super::source_partition(world, &e);
+            let graph = shared(&tris, part.as_ref());
+            let features = model::geometry::mounted_features(&tris);
+            let pose = crate::setup_align::pose_in(world, &e, setup).unwrap_or_default();
+            Some(Self { name, tris, part, graph, features, pose })
+        }).collect()
+    }
+
+    #[must_use]
+    pub fn facets(&self) -> usize {
+        self.tris.len()
+    }
+
+    #[must_use]
+    pub fn prepare(self) -> PreparedEdges {
+        let graph = self.graph.clone().unwrap_or_else(|| {
+            let f = self.features.clone().unwrap_or_else(|| crate::model::features_of_local(&self.tris));
+            Arc::new(super::feature_graph::graph_of(f, &self.tris, self.part.as_ref()))
+        });
+        let _ = super::names::names_for(&graph, &self.tris);
+        PreparedEdges(self, graph)
+    }
+}
+
+/// A graph can only be installed against its own immutable inputs.
+pub struct PreparedEdges(EdgeInput, Arc<FeatureGraph>);
+
+impl PreparedEdges {
+    #[must_use]
+    pub fn parts(&self) -> (&str, &FeatureGraph, crate::schema::Location) {
+        (&self.0.name, &self.1, self.0.pose)
+    }
+
+    pub fn install(self) {
+        let Self(input, graph) = self;
+        if shared(&input.tris, input.part.as_ref()).is_none() {
+            install(&input.tris, input.part.as_ref(), &graph);
+        }
+        if crate::model::geometry::mounted_features(&input.tris).is_none() {
+            crate::model::geometry::remember_features(&input.tris, &graph.features);
+        }
+        graph.share_chains();
+    }
+}

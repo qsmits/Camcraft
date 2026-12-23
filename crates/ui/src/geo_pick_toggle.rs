@@ -10,6 +10,9 @@
 //! `EditOperationLinks`, conforming to SolidCraft's command-modifier toggle;
 //! no vendor material consulted.
 
+mod edges;
+pub(crate) use edges::{EdgeJob, poll};
+
 use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
 use camcraft_app::pick::{self, PickKinds};
@@ -63,11 +66,15 @@ pub(crate) fn select_all(state: &mut State) {
     }
     let (kinds, what) = match state.geo_pick {
         GeoPick::Face => (PickKinds::FACES, "face"),
-        GeoPick::Edge => (PickKinds::EDGES, "edge"),
+        GeoPick::Edge => return edges::start(state, name),
         GeoPick::Vertex => (PickKinds::POINTS, "vertex"),
         GeoPick::Model => return,
     };
-    let mut found = pick::all_pickable(&state.world, kinds, |entity| state.hidden_in_view(entity));
+    let found = pick::all_pickable(&state.world, kinds, |entity| state.hidden_in_view(entity));
+    apply(state, name, what, found);
+}
+
+fn apply(state: &mut State, name: String, what: &str, mut found: Vec<GeoSel>) {
     if found.is_empty() {
         *state.status = format!("no {what}s to select");
         return;

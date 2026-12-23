@@ -22,6 +22,7 @@ use crate::state::GeoChip;
 /// What a build read, borrowed for the comparison so a hit allocates
 /// nothing.
 pub(crate) struct ChipKey<'a> {
+    pub(crate) count: usize,
     pub(crate) geo: &'a [GeoSel],
     pub(crate) kind: Discriminant<OpParams>,
     pub(crate) unit: Unit,
@@ -84,7 +85,7 @@ impl GeoChipCache {
     fn hit(&self, key: &ChipKey<'_>) -> Option<Vec<GeoChip>> {
         let inner = lock(self);
         let kept = inner.kept.as_ref()?;
-        (kept.geo.as_slice() == key.geo
+        (kept.chips.len() == key.count && kept.geo.as_slice() == key.geo
             && kept.kind == key.kind
             && kept.unit == key.unit
             && kept.geometry == key.geometry

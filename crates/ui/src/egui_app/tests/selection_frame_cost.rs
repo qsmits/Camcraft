@@ -155,7 +155,7 @@ fn a_selection_change_or_a_landing_is_a_new_answer() {
     assert_eq!(outline.len(), 4, "the outline rim is four runs");
     select(&mut h, &name, outline);
     let after = counts();
-    assert!(after.walks > before.walks, "a new selection walks its chains");
+    assert_eq!(after.walks, before.walks, "a new selection reuses the same model index");
     assert!(after.slices > before.slices, "a new selection slices the part");
     assert_ne!(drawn_is_fresh(&h.state().state, &name), cavity, "the region follows the selection");
 
@@ -370,3 +370,5 @@ fn the_chip_list_is_built_on_a_change_and_read_on_a_still_frame() {
     assert!(builds(&h) > after_selection, "a landing changes what a row describes");
     assert_eq!(h.state().state.doc_version, version, "no edit revision moved");
 }
+
+mod owner_contour;

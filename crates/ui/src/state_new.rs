@@ -44,6 +44,7 @@ impl State {
             pick_preview: Default::default(),
             viewport_hot: false,
             geo_pick: GeoPick::Model,
+            edge_job: None,
             boundary_pick: None,
             plane_pick: None,
             model_align: None,

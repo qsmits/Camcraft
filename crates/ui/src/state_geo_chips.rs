@@ -97,6 +97,8 @@ fn fit_circle(pts: &[[f64; 3]]) -> Option<([f64; 2], f64)> {
     (r.is_finite() && r > 0.0).then_some((c, r))
 }
 
+pub(crate) const VISIBLE_PICKS: usize = 10;
+
 impl State {
     /// The Geometry section's list: one row per pick-list entry, in order,
     /// resolved against the model as it stands now. Each row *describes*
@@ -116,7 +118,16 @@ impl State {
     /// six-hundred-pick list walks the world once per pick, which a still
     /// frame must not pay.
     pub fn geo_chips(&self) -> Vec<GeoChip> {
+        self.first_geo_chips(self.op_ui.geo.len())
+    }
+
+    pub(crate) fn visible_geo_chips(&self) -> Vec<GeoChip> {
+        self.first_geo_chips(self.op_ui.geo.len().min(VISIBLE_PICKS))
+    }
+
+    fn first_geo_chips(&self, count: usize) -> Vec<GeoChip> {
         let key = crate::geo_chip_cache::ChipKey {
+            count,
             geo: &self.op_ui.geo,
             kind: std::mem::discriminant(&self.op_ui.params),
             unit: self.units(),
@@ -124,12 +135,12 @@ impl State {
             model: model::model_revision(),
             doc: self.doc_version,
         };
-        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh())
+        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh(count))
     }
 
     /// The chip rows read from the world as it stands: the cache's build
     /// half, never called for a frame that changed nothing.
-    fn geo_chips_fresh(&self) -> Vec<GeoChip> {
+    fn geo_chips_fresh(&self, count: usize) -> Vec<GeoChip> {
         // Open runs are pieces of one loop the user watches get
         // completed: the "2 of 3" in a run's label counts chain picks
         // of the same entity, in pick order.
@@ -143,7 +154,11 @@ impl State {
         // Which stitched ring each pick took part in, from the stitcher's
         // own walk - the same one the region geometry is built through,
         // so a row's `· → ring k` cannot disagree with the preview.
-        let stitched = operation::stitched_rings(&self.world, &self.op_ui.geo);
+        let stitched = if count < self.op_ui.geo.len() && crate::frame_memo::bulk_edges(&self.op_ui.geo) {
+            Vec::new()
+        } else {
+            operation::stitched_rings(&self.world, &self.op_ui.geo)
+        };
         // #6076: the Rotary Flow's guides read as the grouped sides -
         // the same walk generation joins the picks through, so a
         // chip's side name is the side the program cuts with.
@@ -159,6 +174,7 @@ impl State {
         self.op_ui
             .geo
             .iter()
+            .take(count)
             .enumerate()
             .map(|(gi, g)| {
                 let pick_name = camcraft_app::pick::geo_label(&self.world, g);

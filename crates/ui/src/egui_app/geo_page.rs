@@ -92,7 +92,11 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     // stands above them (one row would cut "Vertices").
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
-    if state.geo_pick != GeoPick::Model
+    if state.edge_job.is_some() {
+        ui.ctx().request_repaint();
+        let cancel = small_button(ui, "Cancel edge selection").clicked();
+        crate::geo_pick_toggle::poll(state, cancel);
+    } else if state.geo_pick != GeoPick::Model
         && small_button(ui, "Select all")
             .on_hover_text(format!(
                 "select every visible {} - {}+click one to remove it",
@@ -149,7 +153,11 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo, &state.op_ui.params)
+        if crate::frame_memo::bulk_edges(&state.op_ui.geo) {
+            (vec!["Selected edges shown. Generate to check the full outline.".into()], None)
+        } else {
+            operation::selection_account(&state.world, live_setup, &state.op_ui.geo, &state.op_ui.params)
+        }
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());
@@ -240,7 +248,7 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
 /// falls back to the stock source.
 fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts: bool) {
     let chips: Vec<(String, bool, GeoSel)> =
-        state.geo_chips().into_iter().map(|c| (c.label, c.missing, c.sel)).collect();
+        state.visible_geo_chips().into_iter().map(|c| (c.label, c.missing, c.sel)).collect();
     for (i, (label, missing, sel)) in chips.into_iter().enumerate() {
         let vertex = match &sel.feature {
             FeatureSel::Vertex(id) if !missing && origin_acts => Some((sel.entity.clone(), *id)),
@@ -325,6 +333,10 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 }
             }
         }
+    }
+    let more = state.op_ui.geo.len().saturating_sub(crate::state::VISIBLE_PICKS);
+    if more > 0 {
+        list_row(ui, format!("and {more} more"));
     }
     let after = match unpicked_source(state.op_ui.params.kind()) {
         SrcRef::Stock => "drop every pick - the stock bounds the operation again",

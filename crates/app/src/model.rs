@@ -17,10 +17,10 @@ use crate::schema::{
 };
 use crate::stock::StockShape;
 
-mod chain_memo;
+pub(crate) mod chain_memo;
 mod face_memo;
 mod patch_memo;
-mod geometry;
+pub(crate) mod geometry;
 pub(crate) use geometry::remember_features;
 mod spatial;
 pub(crate) mod tiling;
