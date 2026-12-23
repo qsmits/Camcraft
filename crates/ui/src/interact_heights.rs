@@ -12,6 +12,11 @@ use crate::state::State;
 /// setup drops the operation of the other one (`drop_foreign_operation`).
 pub(crate) fn operation_shown(state: &State) -> bool {
     let name = &state.op_ui.name;
+    // A playback shows the setup of the playing operation: the planes of an
+    // operation of another setup have no place in it.
+    if crate::play_setup::elsewhere(state, name) {
+        return false;
+    }
     !name.is_empty()
         && !state.hidden_paths.contains(name)
         && crate::stock_as_left::operation(state).is_some()

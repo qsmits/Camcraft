@@ -20,9 +20,12 @@ use camcraft_app::{model, program_entry};
 
 use crate::state::{State, UiTarget};
 
-/// The operation whose incoming stock the view shows: the open page's,
-/// else the selected one.
+/// The operation whose incoming stock the view shows: the playing one of a job
+/// with more setups, the open page's, else the selected one.
 pub(crate) fn operation(state: &State) -> Option<String> {
+    if let Some((op, _)) = crate::play_setup::playing(state) {
+        return Some(op);
+    }
     match state.pane_target() {
         UiTarget::Operation(name) => Some(name),
         _ => state.selected_operation(),
@@ -68,6 +71,9 @@ pub(crate) fn carried_setup(state: &State) -> Option<String> {
 /// operations still use the carried stock. `None` when that does not apply.
 #[must_use]
 pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String> {
+    if let Some(note) = crate::play_setup::uncut_note(state) {
+        return Some(note);
+    }
     let w = &state.world;
     let carried = |s: &str| camcraft_app::setup_stock::effective(w, s) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
     let setup = setup.map(str::to_owned).filter(|s| carried(s)).or_else(|| camcraft_app::setup::names(w).into_iter().find(|s| carried(s)))?;
