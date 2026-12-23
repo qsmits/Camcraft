@@ -1,6 +1,7 @@
 //! `SetStartHoles` (flow slice 51b, #3183): state, change or clear a
 //! setup's start holes (an empty list clears them). Construction refuses
-//! an unknown setup, a name that is not a setup, a list that
+//! an unknown setup, a name that is not a setup, a new tie to a hole that no
+//! operation makes ([`crate::start_hole_tie`]), a list that
 //! [`crate::setup_start_holes::invalid`] refuses and a no-op, and
 //! snapshots the previous list; `apply` / `invert` are pure writes, so
 //! undo puts the previous holes back exactly.
@@ -32,6 +33,12 @@ impl SetStartHoles {
             return Err(CommandError::Invalid(format!("'{setup}' is not a setup")));
         }
         let prev = store::of_entity(world, &entity);
+        // A new tie names a hole that is made; one that broke later stays.
+        for (i, hole) in holes.iter().enumerate().filter(|(_, h)| h.made_by.is_some() && !prev.contains(h)) {
+            if let Some(Err(why)) = crate::start_hole_tie::made(world, setup, hole) {
+                return Err(CommandError::Invalid(format!("setup '{setup}': start hole {}: {why}", i.saturating_add(1))));
+            }
+        }
         if prev == holes {
             return Err(CommandError::Invalid(if holes.is_empty() {
                 format!("setup '{setup}' states no start holes")
