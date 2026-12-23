@@ -21,10 +21,15 @@ use super::op_tabs::{SEC_TABS, SEC_TAPER, adv};
 #[cfg(test)]
 #[path = "wire_page_tests.rs"]
 pub(super) mod tests;
+#[cfg(test)]
+#[path = "wire_page_plan_tests.rs"]
+mod plan_tests;
 
 // The groups with many rows (the 400-line law).
 #[path = "wire_page_passes.rs"]
 mod passes;
+#[path = "wire_page_plan.rs"]
+pub(super) mod plan;
 #[path = "wire_page_tabs.rs"]
 mod tabs;
 #[path = "wire_page_taper.rs"]
@@ -51,22 +56,6 @@ fn compensation_field(ui: &mut Ui, p: &mut WireContourOp) {
     // #6300: the state word only; the reason is an Issues row (edm_reasons).
     if operation::wire_comp::refusal(p).is_some() {
         consequence(ui, "Not allowed with these settings - see Issues");
-    }
-}
-
-/// Keep a removed machine condition visible until the user chooses another.
-fn condition_field(ui: &mut Ui, label: &str, condition: &mut String, ids: &[String]) {
-    let mut names = vec!["(none chosen)".to_owned()];
-    names.extend(ids.iter().cloned());
-    let mut idx = ids.iter().position(|i| i == condition).map_or(0, |i| i + 1);
-    if idx == 0 && !condition.is_empty() {
-        names.push(format!("{condition} (not stated by the machine)"));
-        idx = names.len() - 1;
-    }
-    let was = idx;
-    prop_row(ui, label, |ui| combo_owned(ui, label, &mut idx, &names));
-    if idx != was {
-        *condition = idx.checked_sub(1).and_then(|i| ids.get(i)).cloned().unwrap_or_default();
     }
 }
 
