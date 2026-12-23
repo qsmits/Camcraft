@@ -23,7 +23,7 @@ use camcraft_app::units::{self, Unit};
 use crate::state::{State, is_spun_kind};
 
 /// The group's heading, and its AccessKit name.
-pub(crate) const HEADING: &str = "ASSEMBLY: HOW THIS TOOL SITS IN A HOLDER";
+pub(crate) const HEADING: &str = "Holder";
 /// #4336: the read-only total, and the link to the holder view.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const OPEN_HOLDER: &str = "Open holder";
@@ -34,11 +34,7 @@ pub(crate) const REFUSED: &str = "Refused by";
 pub(crate) const BODY: &str = "Body";
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    ui.add_space(8.0);
-    ui.label(egui::RichText::new(HEADING).small().weak())
-        .on_hover_text("the holder, its gauge length and the stick-out; the clamping check and the clearance read them");
     super::help::show(ui, super::help::ASSEMBLY_HELP);
-    ui.separator();
     if !state.tool_ui.exists {
         ui.label("Add the tool first, then choose its holder.");
         return;
@@ -47,7 +43,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if is_spun_kind(state.tool_ui.tool_kind()) {
         super::super::tool_holder_picker::holder_fields(ui, state, u);
         notes(ui, state, u);
-        super::super::tool_holder_picker::apply_holder_button(ui, state);
     } else {
         ui.label("A turning tool takes no library holder: import its holder in the Body section, or build the tool from linked parts in the Component stack.");
     }
@@ -63,7 +58,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 fn body(ui: &mut Ui, state: &mut State, u: Unit) {
     super::super::layout::group_open(ui, BODY, None, false, |ui| {
         super::super::tool_settings_grid::holder(ui, state);
-        super::super::tool_body_page::body_section(ui, state, true, u);
+        super::super::tool_body_page::body_section(ui, state, (true, false), u);
     });
 }
 
@@ -102,11 +97,10 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     }
     if reseeded {
-        let why = format!("The tool length changed: the stick-out follows the new tool ({}). Apply holder to store it.", l(projection));
+        let why = format!("The tool length changed: the stick-out follows the new tool ({}). Apply stores it.", l(projection));
         state.post_tool_reason(false, "reseed", why);
         warned = true;
     }
-    let stored = state.editor_stored_tool();
     // The mount is read out first: the posts below borrow the state again.
     let taper = resolved.as_ref().ok().and_then(|e| e.taper);
     let mount = taper.and_then(|_| camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount));
@@ -117,22 +111,13 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
         state.post_tool_reason(false, "taper", format!("The machine's spindle takes {mount}: this holder has a {} taper.", taper.name));
         warned = true;
     }
-    // The check line names a shank refusal of the draft; this names the
-    // rest of what Apply holder would refuse on the stored tool (another
-    // shank, the lengths, the fit).
-    let same_shank = stored.as_ref().is_some_and(|t| (t.shank_d - shank).abs() < 1e-9);
-    // Both verdicts come from the cached preview model (built when its
-    // inputs change). The refusal is the command's, on the stored tool;
-    // the draft note judges the unapplied tool numbers only.
+    // The check line names a shank refusal; this names what else the one
+    // Apply would refuse: it lands the numbers first, so the holder is judged
+    // against the numbers of the draft (the cached preview model).
     let m = super::model::of(state);
-    if let Some(err) = m.holder_err.clone().filter(|_| !(check.is_err() && same_shank)) {
-        state.post_tool_reason(true, "holder", format!("Apply holder refuses this: {err}"));
+    if let Some(err) = m.holder_err.clone().filter(|_| check.is_ok()) {
+        state.post_tool_reason(true, "holder", format!("Apply refuses this holder: {err}"));
         refused = true;
-    }
-    if let Some(note) = m.draft_err.clone().filter(|_| check.is_ok()) {
-        let why = format!("Draft note: the unapplied tool numbers do not take this holder ({note}). Apply holder checks the stored tool.");
-        state.post_tool_reason(false, "draft", why);
-        warned = true;
     }
     if refused {
         super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);

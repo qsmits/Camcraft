@@ -379,7 +379,6 @@ mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
 mod tool_shape_size;
-mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
 mod recent_door;
@@ -2311,8 +2310,7 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
         harness.state().state.tool_shape_editor.as_deref(),
         Some("EM-0600-4FL")
     );
-    assert!(library_window(&harness).query_by_label("Apply holder").is_some(), "the tool library window holds the holder library");
-    assert!(harness.query_all_by_label("Apply holder").count() == 1, "the shape window has none");
+    assert!(library_window(&harness).query_by_label("Holder gauge length").is_some() || library_window(&harness).query_by_label("Stick-out (tip to holder)").is_some(), "the tool library window holds the holder library");
     assert!(harness.query_all_by_label("Diameter").next().is_some(), "the settings stay in view");
     // Ghost law: deleting the tool from the library closes the shape window.
     let pane_top = harness

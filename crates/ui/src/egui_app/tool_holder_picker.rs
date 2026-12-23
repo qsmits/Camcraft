@@ -1,8 +1,7 @@
 //! The tool editor's holder library picker (#793, #792): choose a
 //! built-in holder (BT30 / BT40 / CAT40 or Tormach TTS, ER chuck or
-//! Weldon, or a standalone ER chuck), set its gauge length and projection, and Apply
-//! holder - which queues the one undoable
-//! `SetToolBody::library`. #2018: one Weldon row for each taper, its
+//! Weldon, or a standalone ER chuck), set its gauge length and projection. The
+//! editor's one Apply lands it (#8275), as `SetToolBody::library`. #2018: one Weldon row for each taper, its
 //! bore the library's standard bore for the tool's shank. #2016: the tool keeps a reference to the
 //! entry; the Profile table above shows its outline, and an edited
 //! point makes it a drawn profile of its own. Provenance: our own
@@ -21,9 +20,9 @@ fn note_ink() -> Color32 {
     crate::egui_app::theme::current().tool_note
 }
 
-/// #3895: the picker without its Apply holder button - the pick, the
+/// #3895: the picker - the pick, the
 /// gauge length, the projection and what the pick is. The tool library
-/// window's assembly group adds its own rows before the button. #3930:
+/// window's assembly group adds its own rows. #3930:
 /// that group is the one place that draws the picker. #4336 (U10): the
 /// rows read as the #3663 mock-up - Holder, Stick-out (the projection),
 /// then the holder's own gauge length; the group shows the total and the
@@ -56,12 +55,28 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     if let Some(n) = choose {
         state.pick_library_holder(&n);
     }
+    let outside = state.tool_ui.flute_len + state.tool_ui.shank_len;
     let Some(n) = state.tool_profile_ui.library.clone() else {
+        // #8277: always shown. Without a library holder it is where the
+        // plain holder, the drawn body or the component stack stands: the
+        // value that the drawing has.
+        let at = super::tool_library_dialog::model::of(state).dims.stick_out;
+        super::layout::prop_row_hint(ui, STICK_OUT, STICK_OUT_HINT, |ui| {
+            super::layout::readout(ui, format!("{} {}", units::len(at, u, 3), u.suffix()))
+        });
+        lengths_note(ui, None);
         return;
     };
-    super::layout::prop_row_hint(ui, STICK_OUT, "from the tool tip to the holder's nose face", |ui| {
+    super::layout::prop_row_hint(ui, STICK_OUT, STICK_OUT_HINT, |ui| {
         super::fields::num_row(ui, u, &mut state.tool_profile_ui.projection)
     });
+    let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
+    let stick = state.tool_profile_ui.projection;
+    let shank = stick - state.tool_ui.flute_len;
+    let differs = ((stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
+        format!("Flutes and shank are {} together, the stick-out is {}: the shank outside the holder is then {}.", l(outside), l(stick), l(shank))
+    });
+    lengths_note(ui, differs);
     super::layout::prop_row_hint(
         ui,
         HOLDER_GAUGE,
@@ -81,18 +96,19 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
 
 /// #4336: the row labels of the picker.
 pub(crate) const HOLDER: &str = "Holder";
-pub(crate) const STICK_OUT: &str = "Stick-out";
+pub(crate) const STICK_OUT: &str = "Stick-out (tip to holder)";
+/// #8277: what to measure, and one example with every length.
+pub(crate) const STICK_OUT_HINT: &str = "Measure from the tip to the face of the holder. Do not include the part in the collet.";
+pub(crate) const EXAMPLE: &str = "Example: a tool of 80 mm overall with 20 mm flutes, clamped 30 mm deep: flute length 20, shank outside the holder 30, stick-out 50.";
 pub(crate) const HOLDER_GAUGE: &str = "Holder gauge length";
 
-/// "Apply holder": queue the one `SetToolBody::library` of the pick.
-pub(super) fn apply_holder_button(ui: &mut Ui, state: &mut State) {
-    let pick = state.tool_profile_ui.library.is_some();
-    if ui
-        .add_enabled(pick, egui::Button::new("Apply holder"))
-        .on_hover_text("set the library holder as the tool's holder (one undo step); the tool keeps the holder by name until its profile is edited")
-        .clicked()
-    {
-        state.queue_apply_tool_holder();
+/// The lines under the stick-out: what to measure, and a word when the three
+/// lengths do not agree (#8277).
+fn lengths_note(ui: &mut Ui, differs: Option<String>) {
+    super::layout::note(ui, STICK_OUT_HINT);
+    super::layout::note(ui, EXAMPLE);
+    if let Some(line) = differs {
+        ui.colored_label(note_ink(), line);
     }
 }
 

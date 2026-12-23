@@ -1,4 +1,4 @@
-//! #7697: the tool library window's Delete is a document tool's one delete
+//! #7697: the tool library window's More > Remove... (flow v2 slice 36) is a document tool's one delete
 //! door now that the Browser lists no tools. The button asks first through
 //! the kit decision prompt (`kit_prompt`); its confirm names the tool and
 //! queues the very `CommandKind::DeleteTool` that Properties' page queues -
@@ -13,9 +13,9 @@
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
-use super::tool_library_editor::{H, click_window_button, library_window, open_in_window};
+use super::tool_library_editor::{H, click_window_button, open_in_window};
 use super::*;
-use crate::egui_app::tool_library_dialog::frame::DELETE;
+use crate::egui_app::tool_library_dialog::item_actions::REMOVE as DELETE;
 
 const TOOL: &str = "EM-0600-4FL";
 /// The prompt's confirm: `kit_prompt::named("Delete", [tool])`.
@@ -32,6 +32,10 @@ fn clicked() -> H {
     open_in_window(&mut h, TOOL);
     click_window_button(&mut h, DELETE);
     h
+}
+
+fn editing(h: &H) -> bool {
+    h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()) == Some(TOOL)
 }
 
 fn queued(h: &H) -> bool {
@@ -67,7 +71,7 @@ fn cancel_keeps_the_tool_and_the_window() {
     h.run_steps(3);
     assert!(!asking(&h) && exists(&h, TOOL));
     assert!(h.state().state.tool_library.is_some(), "the window stays open");
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, DELETE).is_some(), "the editor is still there");
+    assert!(editing(&h), "the editor is still there");
 }
 
 #[test]
@@ -103,7 +107,7 @@ fn escape_drops_only_the_question() {
     assert!(!asking(&h), "Escape drops the question");
     assert!(exists(&h, TOOL));
     assert!(h.state().state.tool_library.is_some(), "the window stays open");
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, DELETE).is_some());
+    assert!(editing(&h));
 }
 
 /// #6301: the kit order (the named confirm, then Cancel); the keys are

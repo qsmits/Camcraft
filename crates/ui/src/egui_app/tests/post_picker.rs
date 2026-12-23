@@ -163,7 +163,7 @@ fn show_all_posts_names_each_reason_and_a_hidden_post_can_be_used() {
     h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
     h.run_steps(3);
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::Named("Mazak".into()));
-    assert!(h.state().state.post_window.is_none(), "the post is set: the window closes");
+    assert!(!h.state().state.post_library_open(), "the post is set: the library page closes");
     h.state_mut().state.open_post_library("Setup1");
     h.run_steps(5);
     // The list hides the others again; the setup's post stays, marked.
