@@ -180,7 +180,11 @@ fn mcp_sets_and_reads_start_holes() {
     c.ok("add_setup", json!({}));
     assert_eq!(c.ok("get_start_holes", json!({})), json!({ "setup": "Setup1", "holes": [], "sources": [] }));
     let set = c.ok("set_start_holes", json!({ "holes": [{ "at": [10.0, 5.5] }, { "at": [60.0, 40.0] }] }));
-    let want = json!([{ "at": [10.0, 5.5], "made_by": null, "problem": null }, { "at": [60.0, 40.0], "made_by": null, "problem": null }]);
+    // B4 (final review): each hole also says where it stands in the setup.
+    let want = json!([
+        { "at": [10.0, 5.5], "in_setup": [10.0, 5.5], "made_by": null, "problem": null },
+        { "at": [60.0, 40.0], "in_setup": [60.0, 40.0], "made_by": null, "problem": null },
+    ]);
     assert_eq!(set["holes"], want);
     assert_eq!(c.ok("get_start_holes", json!({ "setup": "Setup1" }))["holes"], want);
     let why = c.refused("set_start_holes", json!({ "holes": [{ "at": [1.0, 2.0], "made_by": { "op": "Drill1" } }] }));
