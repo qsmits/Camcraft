@@ -194,10 +194,10 @@ fn judge(material: Option<crate::tools::WorkMaterial>, name: &str, op: &Operatio
     Some((
         factor,
         format!(
-            "{name}: {what} {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the {what}, or give the operation its own spindle speed (the speed comes from {} of tool {})",
+            "{name}: {what} {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the {what}, or give the operation its own spindle speed (the speed comes from {}{})",
             material.label(),
-            crate::cutting_rows::speed_source(tool, Some(material)),
-            op.tool
+            crate::cutting_law::speed_from(op, tool, Some(material)),
+            if op.spindle_rpm.is_none() { format!(" of tool {}", op.tool) } else { String::new() },
         ),
     ))
 }

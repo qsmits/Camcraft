@@ -202,6 +202,18 @@ impl AddQuickOp {
         tool: &str,
         params: OpParams,
     ) -> Result<Self, CommandError> {
+        Self::stating(world, recipe, place, (operation, tool), params, &serde_json::Value::Null)
+    }
+
+    /// The same, with the fields that the caller stated (`params` holds them).
+    pub fn stating(
+        world: &World,
+        recipe: SketchRecipe,
+        place: &RecipePlacement,
+        (operation, tool): (&str, &str),
+        params: OpParams,
+        patch: &serde_json::Value,
+    ) -> Result<Self, CommandError> {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
         }
@@ -211,7 +223,7 @@ impl AddQuickOp {
         let profile = CreateSketchRecipe::new(world, None, recipe, place)?;
         let name = profile.name().to_owned();
         profile.apply(world);
-        let op = CreateOperation::new(world, operation, tool, SrcRef::Entity(name.clone()), params);
+        let op = CreateOperation::new(world, operation, tool, SrcRef::Entity(name.clone()), params.clone()).map(|op| op.stating(patch, &params));
         profile.invert(world);
         let op = op?;
         let label = format!("Quick op: {} {name}", recipe.shape());

@@ -144,8 +144,9 @@ fn the_cutting_data_of_the_page_is_that_of_the_tool_it_shows() {
         h.run_steps(4);
     }
     let sees = |h: &H, words: &str| h.query_all_by_label_contains(words).next().is_some();
-    // Shop words (coordinator, 23 Dec): "Values from", the general values.
-    assert!(sees(&h, "This tool has no values for mild steel"), "the seeded tool has none");
+    // Shop words (coordinator, 23 Dec): the seeded tool is a shipped one without
+    // values for steel, so the operation has the suggestion or its numbers.
+    assert!(!sees(&h, "Mild steel (this tool)"), "the seeded tool has none");
     let tool = Tool { flutes: Some(3), ..mill() };
     use_tool(&mut h, ToolUse::Operation("Contour1".into()), CommandKind::AddCatalogTool { name: TOOL.to_owned(), tool });
     assert!(!sees(&h, "This tool has no values for mild steel") && sees(&h, "Mild steel (this tool)"), "the steel row of the new tool");

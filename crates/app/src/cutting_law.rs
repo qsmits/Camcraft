@@ -37,6 +37,8 @@ use crate::{cutting, model, stock_material};
 
 mod gate;
 pub(crate) use gate::execute;
+mod source;
+pub use source::{Source, Sources, speed_from};
 
 /// The suggestion that stands in for the row that a shipped tool does not have.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -253,23 +255,26 @@ pub fn same_number(a: &OpParams, b: &OpParams, n: Number) -> bool {
     origins::same_number(a, b, n)
 }
 
+/// What a build of before gave under `at`, whose files do not say what was
+/// typed: the row's own numbers, per minute, also under a typed speed. So a feed
+/// that only a scaled row would give is no proof: it stays, with a line where it
+/// is a start value.
+fn of_before(params: &OpParams, at: &At) -> OpParams {
+    automatic(params, &At { typed_rpm: None, suggested: None, raised: None, ..at.clone() })
+}
+
 /// Every number that nobody typed is [`automatic`]; the typed ones stay.
 /// `was` is only for a file of before, which does not remember: a number that
 /// is exactly what the tool gave then is the tool's.
 #[must_use]
 pub fn settle(params: &OpParams, mut origins: NumberOrigins, was: Option<&At>, at: &At) -> Settled {
     let to = automatic(params, at);
-    // Such a file has the numbers of the row, also where the suggestion is the
-    // source now, and also unscaled under a typed speed.
-    let gave: Vec<OpParams> = was.map_or_else(Vec::new, |w| {
-        let row = At { suggested: None, raised: None, ..w.clone() };
-        vec![automatic(params, w), automatic(params, &At { typed_rpm: None, ..row.clone() }), automatic(params, &row)]
-    });
+    let gave = was.map(|w| of_before(params, w));
     let start = crate::operation::seed_params(params.kind().ordinal());
     let mut next = params.clone();
     let mut unclear = Vec::new();
     for n in origins::numbers(params) {
-        if origins.of(n) == Origin::Unknown && gave.iter().any(|p| origins::same_number(p, params, n)) {
+        if origins.of(n) == Origin::Unknown && gave.as_ref().is_some_and(|p| origins::same_number(p, params, n)) {
             origins.set(n, Origin::Given);
         }
         match origins.of(n) {
@@ -307,12 +312,26 @@ pub(crate) fn settled_at(op: &Operation, was: Option<&At>, at: &At) -> Operation
     Operation { params: s.params, spindle_rpm: s.spindle_rpm, origins: s.origins, stamp, ..op.clone() }
 }
 
+/// Does `op` run another speed or other numbers when its tool becomes `next`?
+#[must_use]
+pub(crate) fn moves_with(world: &World, op: &Operation, next: &Tool) -> bool {
+    let Some(was) = At::of(world, op) else { return false };
+    let at = At::with(world, op, next.clone());
+    if was.same_as(&at) {
+        return false;
+    }
+    let after = settled_at(op, Some(&was), &at);
+    let posted = |op: &Operation, at: &At| op.spindle_rpm.or_else(|| At { suggested: None, ..at.clone() }.auto_rpm());
+    after.params != op.params || posted(op, &was) != posted(&after, &at)
+}
+
 /// A new operation that a shipped tool without a row for the material makes:
-/// with the suggestion. From each other source its maker has the numbers.
+/// with the suggestion. So does a row that holds a raised suggestion, for its
+/// entry feeds. From each other source its maker has the numbers.
 #[must_use]
 pub(crate) fn made(world: &World, op: Operation) -> Operation {
     match At::of(world, &op) {
-        Some(at) if at.suggested.is_some() || at.typed_rpm.is_some() => settled_at(&op, None, &at),
+        Some(at) if at.suggested.is_some() || at.raised.is_some() || at.typed_rpm.is_some() => settled_at(&op, None, &at),
         _ => op,
     }
 }
@@ -323,9 +342,9 @@ pub(crate) fn made(world: &World, op: Operation) -> Operation {
 pub fn remembered(world: &World, op: &Operation) -> Operation {
     let Some(at) = At::of(world, op) else { return op.clone() };
     let mut out = op.clone();
-    let gave = [automatic(&op.params, &at), automatic(&op.params, &At { suggested: None, raised: None, ..at.clone() })];
+    let gave = of_before(&op.params, &at);
     for n in origins::numbers(&op.params) {
-        if op.origins.of(n) == Origin::Unknown && gave.iter().any(|p| origins::same_number(p, &op.params, n)) {
+        if op.origins.of(n) == Origin::Unknown && origins::same_number(&gave, &op.params, n) {
             out.origins.set(n, Origin::Given);
         }
     }

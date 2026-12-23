@@ -181,6 +181,17 @@ fn run(w: &World, h: &mut History, said: String, may: Option<String>, c: Result<
     Some((said, may))
 }
 
+fn at_tool(w: &World, o: &Operation) -> Option<Tool> {
+    model::find_by_name(w, &o.tool).and_then(|e| model::tool_of(w, &e))
+}
+
+/// (feed, plunge feed) as the file has them.
+fn feed_pair(p: &OpParams) -> (f64, f64) {
+    let v = project::params_to_json(p);
+    let f = v.as_object().and_then(|k| k.values().next()).cloned().unwrap_or_default();
+    (f["feed"].as_f64().unwrap_or(0.0), f["plunge_feed"].as_f64().unwrap_or(0.0))
+}
+
 fn edit_number(p: &mut OpParams, rng: &mut Rng) {
     let k = [0.5, 0.75, 1.25][rng.below(3)];
     match (rng.below(3), p) {
@@ -205,7 +216,7 @@ fn step(w: &World, h: &mut History, rng: &mut Rng, copies: &mut Vec<Operation>, 
     let name = rng.pick(&names(w));
     let o = op(w, &name);
     let speed = [None, Some(700.0), Some(1500.0), Some(2600.0)][rng.below(4)];
-    match rng.below(14) {
+    match rng.below(16) {
         0 => {
             let m = rng.pick(&materials);
             run(w, h, format!("stock {m:?}"), None, SetStockMaterial::new(w, m))
@@ -271,6 +282,49 @@ fn step(w: &World, h: &mut History, rng: &mut Rng, copies: &mut Vec<Operation>, 
             }
             run(w, h, format!("edit {t}"), None, ChangeTool::new(w, t, next))
         }
+        13 => {
+            // A new operation with named numbers: a start value of the kind, the
+            // tool's own number, or another one.
+            let new = format!("N{serial}");
+            let t = at_tool(w, &o)?;
+            let mut p = seed_params(o.params.kind().ordinal());
+            let start = feed_pair(&p);
+            seed_for_tool(w, &mut p, &t);
+            let own = feed_pair(&p);
+            let (f, pl) = [start, own, (333.0, 77.0)][rng.below(3)];
+            let patch = [serde_json::json!({ "feed": f }), serde_json::json!({ "plunge_feed": pl }), serde_json::json!({ "feed": f, "plunge_feed": pl })][rng.below(3)].clone();
+            let c = CreateOperation::with_params_patch(w, &new, &o.tool, SrcRef::Stock, p, Some(&patch)).ok()?;
+            h.execute(w, c);
+            let made = op(w, &new);
+            let now = feed_pair(&made.params);
+            for (key, n, stated, is) in [("feed", Number::Feed, f, now.0), ("plunge_feed", Number::Plunge, pl, now.1)] {
+                if patch.get(key).is_some() {
+                    assert_eq!((is, made.origins.of(n)), (stated, Origin::Typed), "{key} was named at the creation of {new}: {:?}", made.params);
+                }
+            }
+            Some((format!("create {new} with {patch}"), None))
+        }
+        14 => {
+            // Drilled points with a named feed.
+            let t = rng.pick(&["D1", "D2", "ShipDrill", "ShipBare"]);
+            let patch = serde_json::json!({ "plunge_feed": 300.0 });
+            let spec = camcraft_app::hole_pattern_op::HolePatternSpec {
+                kind: camcraft_app::hole_pattern_op::HoleKind::Drill,
+                tool: t.to_owned(),
+                name: format!("H{serial}"),
+                points: vec![camcraft_app::geo2d::Point2::new(5.0, 5.0)],
+                diameter: tool(w, t).diameter,
+                depth: 5.0,
+                top: 20.0,
+                through: false,
+                patch: patch.as_object().expect("an object").clone(),
+                spot: None,
+            };
+            camcraft_app::hole_pattern_op::add(w, h, spec, &camcraft_app::hole_pattern_op::apply_fields).ok()?;
+            let made = op(w, &format!("H{serial}"));
+            assert_eq!((feed_pair(&made.params).1, made.origins.of(Number::Plunge)), (300.0, Origin::Typed), "the named feed of the pattern");
+            Some((format!("pattern on {t}"), None))
+        }
         _ => run(w, h, format!("patch {name}"), Some(name.clone()), EditOperationParams::with_params_patch(w, &name, &serde_json::json!({ "spindle_rpm": speed }))),
     }
 }
@@ -321,6 +375,14 @@ fn no_chain_of_doors_breaks_the_law() {
             told.push(said);
             let mut bad = faults(&w);
             for (name, (was, numbers)) in &typed {
+                // A suggestion shows a speed and a cut feed: a typed plunge feed
+                // stays typed, and is never raised.
+                if ["save", "apply"].iter().any(|k| told.last().is_some_and(|s| s.starts_with(k))) && numbers.contains(&Number::Plunge) && !matches!(was.params, OpParams::Drill { .. }) {
+                    let now = op(&w, name);
+                    if now.origins.of(Number::Plunge) != Origin::Typed || feed_pair(&now.params).1 > feed_pair(&was.params).1 {
+                        bad.push(format!("{name}: the suggestion took the typed plunge feed"));
+                    }
+                }
                 if may.as_ref() == Some(name) {
                     continue;
                 }

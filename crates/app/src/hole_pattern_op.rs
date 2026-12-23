@@ -173,11 +173,13 @@ fn build(world: &World, kind: usize, tool: &str, name: &str, patch: Map<String, 
         operation::seed_for_tool(world, &mut params, &t);
     }
     let named_entry = patch.contains_key("entry");
+    let stated = Value::Object(patch.clone());
     let mut full = stock_heights(&params);
     full.extend(patch);
     full.insert("holes".into(), holes);
     let params = apply(&params, full)?;
-    CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params, named_entry).map_err(|e| e.to_string())
+    let made = CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params.clone(), named_entry).map_err(|e| e.to_string())?;
+    Ok(made.stating(&stated, &params))
 }
 
 fn positive(v: f64, what: &str) -> Result<f64, String> {

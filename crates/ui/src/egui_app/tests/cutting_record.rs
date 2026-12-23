@@ -44,15 +44,15 @@ fn each_value_says_if_it_is_the_records() {
     let brass = Some(WorkMaterial::Brass);
     *camcraft_app::cutting::feed_mut(&mut op.params).expect("a contour has a feed") = 1200.0;
     op.spindle_rpm = Some(8000.0);
-    let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
+    let line = value_words(&op, &t, brass, Unit::Millimeters, None).expect("words");
     assert_eq!(line.matches("value from").count(), 2, "{line}");
     op.spindle_rpm = Some(10_000.0);
-    let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
+    let line = value_words(&op, &t, brass, Unit::Millimeters, None).expect("words");
     assert!(line.contains("Speed: 10000 rpm") && line.contains("has 8000") && line.contains("Feed: value from"), "{line}");
     // #8143: without a speed of its own the operation posts the row's.
     op.spindle_rpm = None;
     assert_eq!(camcraft_app::cutting_rows::row_in(&t, brass).map(|r| r.rpm), Some(8000.0));
-    let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
+    let line = value_words(&op, &t, brass, Unit::Millimeters, None).expect("words");
     assert_eq!(line.matches("value from").count(), 2, "{line}");
 }
 

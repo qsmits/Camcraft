@@ -205,7 +205,7 @@ fn a_typed_drill_plunge_feed_stays_and_the_refusal_names_the_tools_own_speed() {
     eprintln!("drill (feed, plunge) after steel: {pair:?}");
     assert_eq!(pair, (120.0, 100.0), "the seeded feed follows the row; the typed plunge stays");
     // A rowless tool's pair names the tool's own speed, not a row.
-    let rowless = Tool { tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
+    let rowless = Tool { tool_material: Some(ToolMaterial::Carbide), ..own_tool("EM-0600-4FL") };
     let (w, mut h) = doc_with("EM", rowless, "2D Pocket", "Pocket1");
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel document"));
     let mut p = op_of(&w, "Pocket1").params;

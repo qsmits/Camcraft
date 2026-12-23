@@ -68,7 +68,8 @@ fn face_to_size(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         climb,
         num(a, "feed")?.unwrap_or(FEED),
         num(a, "plunge_feed")?.unwrap_or(PLUNGE_FEED),
-    );
+    )
+    .leaving_open(["feed", "plunge_feed"].into_iter().filter(|k| a.get(*k).is_none_or(Value::is_null)).collect());
     let cmd = FaceToSize::new(&env.world, &spec).map_err(cmd_err)?;
     let (operation, stock_set) = (cmd.operation().to_owned(), cmd.stock_set());
     env.history.execute(&env.world, cmd);

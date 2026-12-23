@@ -88,6 +88,17 @@ fn setups_view(env: &Env) -> Vec<Value> {
         .collect()
 }
 
+/// Where the operation's speed and feed come from, in the words of its page
+/// (`cutting_law::Sources`); `None` while no material is stated.
+pub(in crate::mcp) fn values_from(w: &flecs_ecs::prelude::World, op: &crate::schema::Operation) -> Option<Value> {
+    use crate::cutting_law::{At, Sources};
+    // Turning and wire have no milling or drill source.
+    crate::cutting::feed_of(&op.params).or_else(|| crate::cutting_hole::hole_feed(&op.params))?;
+    let at = At::of(w, op).filter(|at| at.material.is_some())?;
+    let from = Sources::of(op, &at);
+    Some(json!({ "speed": from.speed.words(), "feed": from.feed.words() }))
+}
+
 /// One operation with its whole definition: what `edit_operation`
 /// patches is `params[<kind key>]`.
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
@@ -114,6 +125,9 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         // #1862: an operation on a DXF profile says what it is checked against.
         "checks_against": op.as_ref().and_then(|o| crate::sketch_model::checked_against(w, o)),
     });
+    if let Some(from) = op.as_ref().and_then(|o| values_from(w, o)) {
+        v["values_from"] = from;
+    }
     // #4480: why a failed operation failed; the key is absent otherwise.
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;

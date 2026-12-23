@@ -249,6 +249,19 @@ impl ApplyCuttingData {
         Ok(Self { edit, tool, suggestion: s })
     }
 
+    /// The other operations on the tool whose speed or feeds this step moves:
+    /// what the gate of the law will settle, and what posts another speed.
+    #[must_use]
+    pub fn others_moved(&self, world: &World, name: &str) -> usize {
+        let Some(change) = &self.tool else { return 0 };
+        crate::operation_tool_usage::users(world, change.name())
+            .iter()
+            .filter(|n| n.as_str() != name)
+            .filter_map(|n| model::find_by_name(world, n).and_then(|e| model::operation_of(world, &e)))
+            .filter(|op| crate::cutting_law::moves_with(world, op, change.next()))
+            .count()
+    }
+
     /// What was applied, for the status line.
     #[must_use]
     pub fn suggestion(&self) -> &Suggestion {

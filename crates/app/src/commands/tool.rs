@@ -253,6 +253,10 @@ pub struct ChangeTool {
 }
 
 impl ChangeTool {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The tool as it lands.
     pub(crate) fn next(&self) -> &Tool {
         &self.next

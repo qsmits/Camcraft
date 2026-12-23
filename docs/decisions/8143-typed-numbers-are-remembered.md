@@ -12,8 +12,14 @@ the number: 1200 mm/min is both a typed feed and the start value of a kind.
   MCP patch names, also with the value that it had.
 - What a change of tool or material sets is the tool's. So is a suggestion
   that an operation without its own speed takes together with the tool's row.
-- A new operation compares one time, when it is made: a number that its tool
-  or its kind starts with is the tool's, each other one was stated.
+- Each creation says which numbers it was asked for (`CreateOperation::stating`):
+  `add_operation`, a hole pattern, a quick op and face to size name them, a
+  recipe states all. They are typed, also where they equal a start value or the
+  tool's number. For the rest a new operation compares one time: a number that
+  its tool or its kind starts with is the tool's, each other one was stated.
+- "Save in the tool" and "Apply suggestion" show a speed and a cut feed, so only
+  these become the tool's (a drill's feed is the one that its cycle posts). A
+  typed plunge feed is a limit and stays typed.
 
 **One law, one gate** (second read, 23 Dec: seven doors each had a
 calculation of their own, and each was wrong in its own way).
@@ -85,6 +91,21 @@ A project of before has no memory. There a number that is exactly what the
 earlier tool and material gave follows; each other one stays. A number that
 equals the kind's start value stays too, and the command says so in one line:
 "Op1: F1200 kept, the file does not say if it was typed (the tool: F2400)".
+
+**A file of before** is read in one way, at an edit and at a copy: a number that
+is exactly the row's own, per minute, is the tool's, also under a typed speed
+(builds of before did not scale it). A number that only a scaled row would give
+is no proof, so it stays.
+
+**The words of the source** come from one place (`cutting_law::Sources`), from
+what the law wrote and not from the tool: "the suggestion for mild steel", "Mild
+steel (this tool)", "the tool's general values (Aluminium)", "typed", or one for
+the speed and one for the feed where they differ. The page's "Values from", the
+folded Cutting data group, the speed line, the chip-load lines (Issues and Post)
+and MCP (`values_from`, where a material is stated) use it.
+
+**The count before "Save in the tool"** is what the save moves, counted with the
+law itself, under the pointer only.
 
 **One row:** the feed of an operation without a row for its material is that
 of the tool's general values, the row that gives its speed. Before, it could

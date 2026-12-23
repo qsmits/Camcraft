@@ -61,11 +61,18 @@ impl CreateOperation {
         };
         let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params.clone(), rpm.flatten(), names_entry(&rest))?;
-        // A number that the patch names is stated, also where it is the tool's.
-        cmd.operation.origins.name(&rest);
-        cmd.operation.origins.restore_typed(&mut cmd.operation.params, &params);
-        Ok(cmd)
+        Ok(Self::with_spindle_rpm(world, name, tool, src, params.clone(), rpm.flatten(), names_entry(&rest))?.stating(&rest, &params))
+    }
+
+    /// The numbers that `patch` names were stated by whoever asked for the
+    /// operation: typed, with their value in `params`, also where it is the
+    /// tool's number or a start value of the kind. Each creation that takes
+    /// fields from outside says so here: equality with a seed proves nothing.
+    #[must_use]
+    pub fn stating(mut self, patch: &Value, params: &OpParams) -> Self {
+        self.operation.origins.name(patch);
+        self.operation.origins.restore_typed(&mut self.operation.params, params);
+        self
     }
 }
 
