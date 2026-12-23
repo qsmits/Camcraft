@@ -1884,7 +1884,7 @@ impl State {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
-        self.drain_window_commands();
+        crate::frame_cost::time("commands/window", || self.drain_window_commands());
         let s = span("commands/mcp+chat");
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.
@@ -1896,7 +1896,7 @@ impl State {
         // #2463: a linked model whose file changed is imported again.
         crate::model_link_watch::check(self, Instant::now());
         // #2257: a background generation that finished since the last frame.
-        self.poll_generation();
+        crate::frame_cost::time("commands/poll_generation", || self.poll_generation());
         // #31: a file the browser's picker has read since the last frame.
         self.take_picked_files();
         // #2428: non-blocking check for the one-shot startup update result.

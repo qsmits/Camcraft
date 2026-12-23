@@ -168,7 +168,7 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         ui.add_space(8.0);
     }
     super::agie_inspection::section(ui, state, ctx);
-    pages::post_section(ui, state);
+    crate::frame_cost::time("post/section", || pages::post_section(ui, state));
     ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
     super::post_script_options::section(ui, state);

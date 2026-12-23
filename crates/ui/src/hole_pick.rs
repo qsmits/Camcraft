@@ -123,7 +123,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
-    let done = match operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick) {
+    let done = match crate::frame_cost::time("op/pick_hole", || operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick)) {
         Ok(done) => done,
         Err(why) => {
             state.refuse_drop(why);

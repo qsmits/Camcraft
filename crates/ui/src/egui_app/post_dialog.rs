@@ -188,7 +188,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             .fields()
             .cards(cards)
             .actions("Post…", "Cancel", Some("Apply"))
-            .show_with_left(ctx, !readiness::holds(&verdict), |ui| body(ui, state, &mut dlg, (&verdict, &ready)), |ui| match &error {
+            .show_with_left(ctx, !readiness::holds(&verdict), |ui| crate::frame_cost::time("post/body", || body(ui, state, &mut dlg, (&verdict, &ready))), |ui| match &error {
                 Some(err) => {
                     ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
                 }

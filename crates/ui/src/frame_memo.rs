@@ -96,7 +96,7 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
     }
     #[cfg(test)]
     STAMP_CALLS.with(|calls| calls.set(calls.get().saturating_add(1)));
-    let stamp = operation::op_stamp(world, op, name);
+    let stamp = crate::frame_cost::time("region/stamp", || operation::op_stamp(world, op, name));
     let kept = stamp.and_then(|stamp| {
         KEPT.with(|k| {
             k.borrow()
@@ -109,7 +109,7 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
         Some((region, fill_id)) => (region, fill_id),
         None => {
             CALLS.with(|n| n.set(n.get().saturating_add(1)));
-            let region = operation::region_of(world, op);
+            let region = crate::frame_cost::time("region/build", || operation::region_of(world, op));
             let fill_id = stamp.map(|_| IDS.with(|n| {
                 n.set(n.get().saturating_add(1));
                 n.get()
