@@ -146,6 +146,12 @@ fn stock_words(shape: &StockShape, u: units::Unit, len: impl Fn(f64, units::Unit
 /// The Stock summary: "plate 120 × 80 × 20 · 1 start hole". A stock that is
 /// not set, proposed or not around the model keeps the checklist's words.
 pub(in crate::egui_app) fn stock_fact(state: &State, ctx: Option<&str>) -> (Check, String) {
+    // A refused plate (Q3) is not taken: the header carries the issue mark,
+    // as Work zero does, and the line names no size that is not the stock's.
+    if let Some([_, least]) = state.stock_ui.thin.filter(|_| ctx.is_none() || ctx.map(str::to_owned) == setup::active(&state.world)) {
+        let u = state.units();
+        return (Check::Issue, format!("not taken \u{b7} at least {} {} thick", stock_info::shown_len(least, u), u.suffix()));
+    }
     let (check, line) = checklist::stock(state, ctx);
     let shape = setup::stock_entity(&state.world, ctx).and_then(|e| model::stock_def_of(&state.world, &e));
     let taken = ctx.is_some_and(|n| setup_stock::effective(&state.world, n) == Some(setup_stock::StockSource::FromPrevious));
