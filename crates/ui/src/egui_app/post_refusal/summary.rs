@@ -1,9 +1,7 @@
-//! Present cached findings that the post named, without re-running its gate.
-//! Provenance: our own post engine reports and cached verify warnings (#5490).
+//! Present the findings that held the post, without re-running its gate.
+//! Provenance: our own post engine findings and verify warnings (#5490, #5859).
 
-use std::collections::HashMap;
-
-use camcraft_app::{model, setup, verify::Warning};
+use camcraft_app::{model, operation, posting::Refusal, verify::Warning};
 use flecs_ecs::prelude::World;
 
 use crate::egui_app::issues_card::causes::{self, Named};
@@ -16,111 +14,25 @@ pub(super) struct Summary {
     pub(super) findings: Vec<String>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-struct CachedFinding<'a> {
-    operation: &'a str,
-    warning: Warning,
-    flute: Option<Warning>,
-}
-
-const WARNING_SEPARATOR: &str = "; ";
-
-/// Cached diagnostics can themselves contain the post's separator. Match the
-/// complete text at each boundary and use the post's item count to check the
-/// result. Keep the raw report if two boundaries fit or the count disagrees.
-fn warning_lines<'a>(
-    mut remaining: &'a str,
-    count: usize,
-    cache: &HashMap<String, Option<CachedFinding<'_>>>,
-) -> Option<Vec<&'a str>> {
-    let max_parts = cache
-        .keys()
-        .map(|line| line.split(WARNING_SEPARATOR).count())
-        .max()
-        .unwrap_or(1);
-    let mut lines = Vec::new();
-    loop {
-        let mut boundaries = remaining
-            .match_indices(WARNING_SEPARATOR)
-            .map(|(index, _)| index)
-            .chain([remaining.len()])
-            .peekable();
-        let first = *boundaries.peek()?;
-        let mut matches = boundaries
-            .take(max_parts)
-            .filter(|&end| cache.contains_key(&remaining[..end]));
-        let end = matches.next().unwrap_or(first);
-        if matches.next().is_some() {
-            return None;
-        }
-        lines.push(&remaining[..end]);
-        if end == remaining.len() {
-            break;
-        }
-        remaining = &remaining[end + WARNING_SEPARATOR.len()..];
+/// The summary of the findings that held the post (#5859): the findings are
+/// data, and no text of the reason is read. `None` keeps the whole reason on
+/// show: no finding names a move, or the reason already gives its warnings
+/// in groups.
+pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> {
+    if refusal.lists_groups() {
+        return None;
     }
-    (lines.len() == count).then_some(lines)
-}
-
-pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
-    let (header, warnings) = reason
-        .strip_prefix("post blocked - ")?
-        .split_once(" warning(s): ")?;
-    let count = header
-        .rsplit_once(": ")
-        .map_or(header, |(_, count)| count)
-        .parse::<usize>()
-        .ok()?;
-    let operations = setup::operation_order(world);
-    let mut cache = HashMap::new();
-    for (name, entity) in &operations {
-        let Some(warnings) = model::with_toolpath(world, entity, |path| {
-            model::operation_of(world, entity).map_or_else(
-                || path.warnings.clone(),
-                |op| {
-                    camcraft_app::operation::first_traverse_effective_warnings(
-                        world,
-                        name,
-                        &op,
-                        &path.path,
-                        &path.warnings,
-                    )
-                },
-            )
-        }) else {
-            continue;
-        };
-        let flute = warnings.iter().find(|warning| {
-            matches!(warning, Warning::FluteShort { flute_mm, depth_mm, .. }
-                if flute_mm.is_finite() && *flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm)
-        }).copied();
-        for warning in warnings.iter().filter(|warning| warning.blocks_post()) {
-            let finding = CachedFinding {
-                operation: name,
-                warning: *warning,
-                flute,
-            };
-            cache
-                .entry(format!("{name}: {warning}"))
-                .and_modify(|existing| {
-                    if *existing != Some(finding) {
-                        *existing = None;
-                    }
-                })
-                .or_insert(Some(finding));
-        }
-    }
-
     let mut rows = Vec::<Row<'_>>::new();
     let mut cause = None;
     let mut ways_out = None;
     let mut has_moves = false;
-    for line in warning_lines(warnings, count, &cache)? {
-        let Some(finding) = cache.get(line).copied().flatten() else {
+    for finding in &refusal.findings {
+        let line = finding.text.as_str();
+        let Some((operation, warning)) = operation::finding_of(finding) else {
             rows.push(Row::Raw(line));
             continue;
         };
-        let Some((key, at)) = move_key(finding.warning) else {
+        let Some((key, at)) = move_key(warning) else {
             rows.push(Row::Raw(line));
             continue;
         };
@@ -149,28 +61,29 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
         }
         if let Some(moves) = rows.iter_mut().find_map(|row| match row {
             Row::Moves {
-                operation,
+                operation: other_operation,
                 key: other,
                 moves,
                 ..
-            } if *operation == finding.operation && *other == key => Some(moves),
+            } if *other_operation == operation && *other == key => Some(moves),
             _ => None,
         }) {
             moves.push(at);
         } else {
             rows.push(Row::Moves {
-                operation: finding.operation,
+                operation,
                 key,
                 first_line: line,
                 moves: vec![at],
             });
         }
     }
-    has_moves.then(|| Summary {
-        cause,
-        ways_out,
-        findings: rows.into_iter().map(Row::label).collect(),
-    })
+    // Main: the refusal's hint follows the last finding.
+    let mut findings: Vec<String> = rows.into_iter().map(Row::label).collect();
+    if let Some(last) = findings.last_mut() {
+        last.push_str(&refusal.hint);
+    }
+    has_moves.then(|| Summary { cause, ways_out, findings })
 }
 
 enum Row<'a> {

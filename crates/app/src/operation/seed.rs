@@ -1,9 +1,9 @@
 //! The draft every new operation is seeded from (#511, moved out of the
 //! MCP tool surface so the GUI and the agent share one seed): a facing
-//! pass in references (25 above the stock top, skimming the top), carried
-//! into the kind through the registry's retype law. Plus the one seed
-//! chain every "new operation for its tool" site applies (#6882), and a
-//! new Face's stepover and depth per pass from its tool (#7910).
+//! pass in references (25 above the stock top), carried into the kind
+//! through the registry's retype law; a Face itself runs from the stock
+//! top down to the part top in steps (#7910). Plus the one seed
+//! chain every "new operation for its tool" site applies (#6882).
 //!
 //! Provenance: our own defaults over this repo's operation registry.
 
@@ -42,16 +42,33 @@ pub fn seed_params(kind: usize) -> OpParams {
     retype_params(&base, kind)
 }
 
+/// #7910: a new Face finishes at the part top (`kinds::seed_face`). A
+/// document whose `setup` holds no part has no such plane, so there the
+/// Face keeps the stock top: it generates, cuts air, and `FACE_AIR_NOTE`
+/// says so, instead of a refusal for a model that is not wanted. Only the
+/// seeded plane moves; a no-op for every other plane and kind.
+pub fn seed_face_plane(world: &World, setup: Option<&str>, params: &mut OpParams) {
+    let part_top = Height::of(HeightReference::TopOfModel, 0.0);
+    if let OpParams::Face { cut_z, .. } = params
+        && *cut_z == part_top
+        && part_top.z_for(world, setup).is_none()
+    {
+        *cut_z = Height::of(HeightReference::TopOfStock, 0.0);
+    }
+}
+
 /// The one seed chain of a NEW operation made for its tool (#6882): the
-/// helix radius (M11.3), the slot width (#3475), the 3D Finish pattern
-/// (#1531), the tool's own numbers (flow slice 12d, `tool_seed`) and the
-/// cutting feed (#890), each from the tool, in this order. Every seed is a no-op for a kind it does not speak to, so the
+/// finish plane of a Face (#7910, from the active setup, where a new
+/// operation lands), the helix radius (M11.3), the slot width (#3475), the 3D Finish pattern
+/// (#1531) and the cutting feed (#890), each from the tool, in this
+/// order. Every seed is a no-op for a kind it does not speak to, so the
 /// full chain gives every site the same params for the same tool; the
 /// sites that chained a subset before land on the numbers they had.
 /// A retype is not a creation: it keeps its own rule
 /// (`commands::operation::ChangeOperationKind`).
 pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_face_for_tool(params, tool);
+    seed_face_plane(world, crate::setup::active(world).as_deref(), params);
     seed_helix_for_tool(params, tool.diameter);
     seed_slot_for_tool(params, tool.diameter);
     seed_finish3d_for_tool(params, tool.kind);
@@ -79,9 +96,6 @@ fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
 /// A new Face's stepover as a share of the cutter diameter (#7910, F3).
 pub const FACE_STEPOVER: f64 = 0.75;
 
-/// How far over the stock that stands a new Face's entry stops its rapid
-/// and starts to feed (#7910 walk), in mm.
-pub const FACE_FEED_GAP: f64 = 2.0;
 
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the
 /// first condition compatible with its mounted wire tool, else the first

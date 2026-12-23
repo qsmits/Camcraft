@@ -54,6 +54,7 @@ pub(crate) const KIT_GLYPHS: [&str; 24] = [
     "star_filled",
     // Flow slice 10: the menu button of a Browser row.
     "dots",
+    "plus",
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 

@@ -17,6 +17,7 @@ pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod counts;
 mod edit_words;
+mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod fixture_cover;

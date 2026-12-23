@@ -1,10 +1,18 @@
 //! The new material of one stroke (#4895 step b3, design 4.3 invariant and 5.1 "new material of each stroke is at most the step"): the construction reading of the radial depth, as the distance of each point of a move to the nearest path that is cut before it (the parallel-curve distance of the shortest path map; Lee and Preparata 1984).
-use super::{Arc2, HairpinInput, Move, MoveKind, Stroke};
+use super::{Arc2, HAIRPIN_LOAD, HairpinInput, Move, MoveKind, Stroke};
 use crate::Point2;
+use crate::verdict::{Refusal, Stage};
 use std::f64::consts::TAU;
+
+/// The refusal for the point `q` that [`over`] found.
+pub(super) fn refusal(q: Point2) -> Refusal {
+    Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix("take a smaller step or another first front, or plan this pocket with another strategy")
+}
 
 /// The least room below the depth limit, as a share of the step (0.001 mm at the step 1.6): a point with less room is over the limit. It is also the least advance of the reading along a move.
 const LEAST_ROOM: f64 = 1.0 / 1600.0;
+/// Stop at a path this many steps away. One step is inside both depth limits (1.25 steps for a cut, 2 steps for a turn), so the point is inside its limit, and a nearer path would only make the advance longer (#8027).
+const NEAR_SHARE: f64 = 1.0;
 
 /// The distance of `q` to the arc: to its circle where the angle of `q` is in the sweep, else to the nearer end.
 fn distance(a: &Arc2, q: Point2) -> f64 {
@@ -48,9 +56,30 @@ pub(super) fn over(before: &[Stroke], front: usize, moves: &[Move], input: &Hair
             MoveKind::Cut | MoveKind::Return => input.depth_limit(),
             MoveKind::Turn | MoveKind::Biarc => input.turn_depth_limit(),
         };
+        // The newest paths first. A path within one step is near enough (#8027): the distance is at least the true nearest, so the advance is only shorter.
+        let stop = NEAR_SHARE * input.step();
         let nearest = |q: Point2| {
-            let earlier = before.iter().filter(|s| s.front < front).flat_map(|s| &s.moves);
-            moves.iter().take(i).chain(earlier).map(|b| distance(b.arc(), q)).fold(f64::INFINITY, f64::min)
+            let mut best = f64::INFINITY;
+            let mut see = |m: &Move| {
+                let d = distance(m.arc(), q);
+                if d < best {
+                    best = d;
+                }
+                best <= stop
+            };
+            for m in moves.iter().take(i).rev() {
+                if see(m) {
+                    return best;
+                }
+            }
+            for s in before.iter().rev().filter(|s| s.front < front) {
+                for m in s.moves.iter().rev() {
+                    if see(m) {
+                        return best;
+                    }
+                }
+            }
+            best
         };
         let found = first_over(a, limit, LEAST_ROOM * input.step(), nearest);
         if found.is_some() {
@@ -122,5 +151,16 @@ mod tests {
         assert!((on_biarc - 1.0).abs() < 1.0e-6, "the new-material point lies on the dropped biarc, got {q:?}");
         assert_eq!(view[0].moves().last().map(Move::kind), Some(MoveKind::Biarc), "only the stroke the retry follows loses its biarc");
         assert_ne!(view[1].moves().last().map(Move::kind), Some(MoveKind::Biarc));
+    }
+
+    /// The newest stroke is beyond one step and beyond the limit. An older stroke lies on the point. A scan that stops at the first path refuses a point the plan still covers.
+    #[test]
+    fn an_older_path_within_the_limit_covers_a_point_the_newest_path_misses() {
+        let older = stroke(vec![Move::new(MoveKind::Cut, arc(10.0, 0.0, 0.0, 0.5))]);
+        let newest = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 80.0, 0.0, 0.5))]);
+        let moves = vec![Move::new(MoveKind::Cut, arc(10.0, 0.0, 0.1, 0.2))];
+        let input = HairpinInput::new(1.6, 0.001).unwrap();
+        assert!(over(&[older, newest.clone()], 1, &moves, &input).is_none(), "the older path is within the limit");
+        assert!(over(&[newest], 1, &moves, &input).is_some(), "a path beyond the limit does not cover the point");
     }
 }

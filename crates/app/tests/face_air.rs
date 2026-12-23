@@ -1,7 +1,8 @@
-//! #7910: a new Face on stock that stands above the part. Its default
-//! cut plane is the stock top, so every cut runs at the stock top and
-//! removes nothing; the path must say so by name, not pass as OK.
-//! A Face that cuts material gets no such note.
+//! #7910: a Face whose cut plane is the stock top, over stock that stands
+//! above the part. Every cut runs at the stock top and removes nothing;
+//! the path must say so by name, not pass as OK. A Face that cuts
+//! material gets no such note. (What a new Face cuts with nothing set is
+//! in `operations/face_default.rs`.)
 //!
 //! Gate map: covers app::operation::air_law (the Face arm), through
 //! app::operation::generate and the new-operation seed (`seed_params`,
@@ -19,6 +20,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use flecs_ecs::prelude::World;
 
+/// The stock top as the cut plane: the default until #7910 moved it to
+/// the part top, and the plane of a Face saved before that.
+const AT_STOCK_TOP: Height = Height { reference: HeightReference::TopOfStock, offset: 0.0 };
 /// The words the note starts with (spelled here, so this pin compiles on
 /// a base without the note).
 const NOTE: &str = "Face cuts no material";
@@ -71,11 +75,11 @@ fn cut_range(tp: &camcraft_app::schema::Toolpath) -> (f64, Vec<f64>) {
 }
 
 #[test]
-fn a_new_face_over_a_lower_part_cuts_at_the_stock_top_and_says_it_cuts_no_material() {
+fn a_face_at_the_stock_top_over_a_lower_part_says_it_cuts_no_material() {
     let (world, mut history) = block();
-    let tp = face(&world, &mut history, None);
+    let tp = face(&world, &mut history, Some(AT_STOCK_TOP));
     let (lo, levels) = cut_range(&tp);
-    eprintln!("#7910 new Face: lowest cut Z {lo:.4}, levels {levels:?}, {} moves, notes {:?}", tp.path.moves.len(), tp.path.notes);
+    eprintln!("#7910 Face at the stock top: lowest cut Z {lo:.4}, levels {levels:?}, {} moves, notes {:?}", tp.path.moves.len(), tp.path.notes);
     // The report: the one level stands at the stock top, so nothing is removed.
     assert!((lo - STOCK_TOP).abs() < 1e-9 && levels == vec![STOCK_TOP], "lowest Z {lo}, levels {levels:?}");
     let notes: Vec<&String> = tp.path.notes.iter().filter(|n| n.starts_with(NOTE)).collect();
@@ -85,9 +89,10 @@ fn a_new_face_over_a_lower_part_cuts_at_the_stock_top_and_says_it_cuts_no_materi
 #[test]
 fn a_face_at_the_part_top_cuts_and_gets_no_air_note() {
     let (world, mut history) = block();
-    let tp = face(&world, &mut history, Some(Height::of(HeightReference::TopOfModel, 0.0)));
+    // The new default (#7910): nothing set.
+    let tp = face(&world, &mut history, None);
     let (lo, levels) = cut_range(&tp);
-    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![PART_TOP], "the Face cuts at the part top: Z {lo}, {levels:?}");
+    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![21.5, 21.0, 20.5, PART_TOP], "the Face cuts down to the part top: Z {lo}, {levels:?}");
     assert!(tp.path.notes.iter().all(|n| !n.starts_with(NOTE)), "{:?}", tp.path.notes);
 }
 
@@ -134,10 +139,8 @@ fn mcp_ok(server: &mut camcraft_app::mcp::Server, id: i64, name: &str, args: ser
     reply["result"]["structuredContent"].clone()
 }
 
-/// The report's door: MCP `add_operation`, then `generate` and `verify`.
-/// Since flow slice 12 a new Face cuts down to the model top, so the
-/// request states the old seed, the stock top, as its cut: an agent can
-/// still ask for that plane, and both answers carry the note on the Face.
+/// The report's door: MCP `add_operation` with Cut Z at the stock top, then
+/// `generate` and `verify`. Both answers carry the note on the Face.
 #[test]
 fn mcp_generate_and_verify_name_the_all_air_face() {
     use serde_json::json;

@@ -149,6 +149,14 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
     }
 }
 
+/// The word drawn at a row's end: the words of a generation in work, else
+/// the state word, else the row's mark (#8179: "V2" stands only where a
+/// refused row has no word, never over "stale" or "blocked").
+pub(crate) fn count_on_row(row: &Row) -> &str {
+    let word = word_on_row(row.state.as_ref());
+    row.live.as_deref().or(row.mark.filter(|_| word.is_empty())).unwrap_or(word)
+}
+
 /// A row's tooltip. A row with a state keeps its name and its word on the
 /// row; its other text (warnings, flow marks) rides the tooltip, as the kit
 /// row cuts its trailing texts to share the width with the name. A refused
@@ -256,7 +264,7 @@ pub(crate) fn show_with_menus(
                     (None, None) if setup => "",
                     (None, None) => &row.suffix,
                 },
-                count: if own.is_some() || (dots && word_on_row(state).is_empty()) { GLYPH_ROOM } else if setup { "" } else { row.live.as_deref().unwrap_or_else(|| word_on_row(state)) },
+                count: if own.is_some() || (dots && word_on_row(state).is_empty()) { GLYPH_ROOM } else if setup { "" } else { count_on_row(row) },
                 subtitle: &row.subtitle,
                 actions: acts,
                 ..Default::default()

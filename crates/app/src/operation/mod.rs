@@ -78,7 +78,7 @@ pub use pick_kinds::*;
 mod seed; pub mod tool_seed; // flow slice 12d
 mod seed_part;
 pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod waits; pub use waits::waits_for_picks; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool}; // flow slice 12e, O4
-pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -236,6 +236,8 @@ mod contour_auto_pick;
 pub use selection::*;
 mod picks;
 pub use picks::*;
+mod pick_door;
+pub use pick_door::{PickDoor, pick_door};
 mod stitch;
 use stitch::*;
 mod patch_ring;
@@ -254,6 +256,8 @@ use area::*;
 pub mod avoid;
 // #5747: the opening traverse against each 'Do not touch' item, through every pose.
 mod avoid_approach;
+mod avoid_overlap;
+pub use avoid_overlap::ProtectedPicks;
 pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
@@ -340,7 +344,7 @@ pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, carried
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
 mod predrilled_typed;
-pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
+pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_NOT_CENTER_CUTTING, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
@@ -386,7 +390,7 @@ mod first_traverse_entry;
 mod first_traverse_live;
 mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
@@ -424,7 +428,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
-pub use air_law::{AIR_NOTE, CUTS_AIR_TAIL, FACE_AIR_NOTE, is_air_note};
+pub use air_law::{AIR_NOTE, CUTS_AIR_TAIL, FACE_AIR_LEAD, FACE_AIR_NOTE, is_air_note};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;

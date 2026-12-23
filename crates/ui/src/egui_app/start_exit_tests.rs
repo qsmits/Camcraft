@@ -98,6 +98,17 @@ fn same(a: Option<Point2>, x: f64, y: f64) -> bool {
     a.is_some_and(|q| (q.x - x).abs() < 1e-9 && (q.y - y).abs() < 1e-9)
 }
 
+/// The automatic Face corners the geometry tab seeds (#8123).
+fn face_corners(h: &Harness<'static, State>) -> (Point2, Point2) {
+    let world = &h.state().world;
+    let entity = model::find_by_name(world, "Op").expect("op");
+    let op = model::operation_of(world, &entity).expect("operation");
+    let (lo, hi) = camcraft_app::operation::region_of(world, &op).expect("region").bounds().expect("bounds");
+    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).expect("tool");
+    let camcraft_app::operation::OpParams::Face { stepover, climb, .. } = &op.params else { panic!("Face") };
+    camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), tool.diameter, *stepover, [0.0; 2], *climb).expect("corners")
+}
+
 #[test]
 fn the_contour_lead_tab_has_both_points_automatic_by_default() {
     let harness = contour_page();
@@ -288,7 +299,9 @@ fn the_face_geometry_tab_states_and_clears_its_start_and_exit() {
     harness.run();
     button_on(&harness, EXIT_GROUP, TYPE).click();
     harness.run();
-    assert!(same(draft(&harness).0, 0.0, 0.0) && same(draft(&harness).1, 0.0, 0.0), "each Type X Y seeds its point");
+    // #8123 (main): Type X Y seeds the automatic corner, so the path stays.
+    let (start, exit) = face_corners(&harness);
+    assert!(same(draft(&harness).0, start.x, start.y) && same(draft(&harness).1, exit.x, exit.y), "each Type X Y seeds the automatic corner");
     for r in ["Start X", "Start Y", "Exit X", "Exit Y"] {
         assert!(harness.query_by_label(r).is_some(), "{r} is on the page");
     }
@@ -296,11 +309,11 @@ fn the_face_geometry_tab_states_and_clears_its_start_and_exit() {
     harness.get_by_label("Apply").click();
     harness.run();
     harness.state_mut().drain_actions();
-    assert!(same(live(harness.state()).0, 0.0, 0.0) && same(live(harness.state()).1, 0.0, 0.0), "Apply stores both picks");
+    assert!(same(live(harness.state()).0, start.x, start.y) && same(live(harness.state()).1, exit.x, exit.y), "Apply stores both picks");
     button_on(&harness, EXIT_GROUP, AUTOMATIC).click();
     harness.run();
     assert_eq!(draft(&harness).1, None, "Automatic restores the automatic exit");
-    assert!(same(draft(&harness).0, 0.0, 0.0), "the start stays");
+    assert!(same(draft(&harness).0, start.x, start.y), "the start stays");
     let st = harness.state_mut();
     assert!(st.history.undo(&st.world));
     assert_eq!(live(harness.state()), (None, None), "undo restores the automatic raster");
