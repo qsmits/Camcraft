@@ -49,6 +49,31 @@ fn mesh(j: &mut Job, a: Point3, b: Point3, lost: usize) {
     j.1.execute(&j.0, TagFixture::new(&j.0, "My vise", Some("Setup2")).expect("tag"));
 }
 
+/// Two blocks under the part, the first `height` high and the other 20.
+fn two_blocks(height: f64) -> Job {
+    let mut j = faced();
+    add(&mut j, &Accessory::Block { length: 20.0, width: 40.0, height }, at(-16.0, 0.0, -20.0));
+    add(&mut j, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
+    j
+}
+
+/// A square subplate of 100 at 45 degrees with its corner hole at (`x`, `x`), its
+/// top at the part, and a block 2 mm lower under the middle of the part. The box
+/// round the plate is far wider than the plate.
+fn turned_plate(x: f64) -> Job {
+    let mut j = faced();
+    let plate = Accessory::RotarySubplate { length: 100.0, width: 100.0, thickness: 10.0, bore_spacing: 50.0, bore_x: 25.0, bore_y: 50.0, bore_diameter: 10.0 };
+    let to = Location { pos: Point3::new(x, x, -10.0), rot: quat_from_axis_angle(2, std::f64::consts::FRAC_PI_4) };
+    add(&mut j, &plate, to);
+    add(&mut j, &Accessory::Block { length: 10.0, width: 10.0, height: 18.0 }, at(20.0, 0.0, -20.0));
+    j
+}
+
+fn soft_vise_low(low: f64) -> Job {
+    let (world, h, _, _) = soft_vise(26.86, -low, 20.0, None);
+    (world, h)
+}
+
 /// A vise round the middle of the part, `open` wide with its floor at `z`.
 fn one_vise(open: f64, z: f64) -> Job {
     let mut j = faced();
@@ -170,6 +195,11 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("a right plate", plate(0.0), Nothing),
         ("a plate at the raw block", plate(-2.0), Holds("2.000 mm over its top")),
         ("the part 2 in the plate", plate(2.0), Holds("2.000 mm under its top")),
+        ("a block 2 in the part, beside one that carries it", two_blocks(22.0), Holds("2.000 mm under its top")),
+        ("two blocks of one height", two_blocks(20.0), Nothing),
+        ("a turned plate beside the part, a low block under it", turned_plate(-92.677_67), Holds("2.000 mm over its top")),
+        ("a turned plate under the part, a low block beside it", turned_plate(-20.0), Warns("by 2.000 mm")),
+        ("soft jaws that end under the part", soft_vise_low(25.0), Holds("25.000 mm over")),
         ("a right vise", one_vise(53.72, 0.0), Nothing),
         ("2 of air over the vise floor", one_vise(53.72, -2.0), Holds("2.000 mm over its floor")),
         ("the part 2 in the vise floor", one_vise(53.72, 2.0), Holds("2.000 mm under the top of its floor")),

@@ -23,8 +23,7 @@
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
 use crate::accessory::nest::{Nest, NestShape};
-use crate::geometry::Aabb;
-use crate::held_stock::{Foot, Plan, Range, TOL};
+use crate::held_stock::{self, Foot, Plan, Range, TOL};
 use crate::schema::FixtureDef;
 use crate::vise_grip::around;
 
@@ -87,9 +86,9 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
 fn top_of(t: &Steel) -> Option<Top> {
     let plan = Plan::of(&t.at)?;
     let z = t.at.pos.z;
-    let slab = t.solid.map(|b| vec![((b.min.x, b.max.x), (b.min.y, b.max.y))]);
+    let slab = t.outline.map(|f| vec![f]);
     if let Some(plate) = &t.def.plate.plate {
-        return Some(Top { z: z + plate.top_z, plan: Plan::WORLD, feet: slab? });
+        return Some(Top { z: z + plate.top_z, plan, feet: slab? });
     }
     match t.def.accessory.as_ref()? {
         Accessory::Block { length, width, height } => {
@@ -105,7 +104,7 @@ fn top_of(t: &Steel) -> Option<Top> {
             let foot = ((x0.max(-0.5 * width), x1.min(0.5 * width)), (y0.max(0.0), y1.min(*thickness)));
             Some(Top { z: z + height - nest.depth, plan, feet: vec![foot] })
         }
-        _ => Some(Top { z: t.solid?.max.z, plan: Plan::WORLD, feet: slab? }),
+        _ => Some(Top { z: t.solid?.max.z, plan, feet: slab? }),
     }
 }
 
@@ -131,15 +130,13 @@ pub(super) fn has_top(d: &FixtureDef) -> bool {
 }
 
 /// Do two fixtures lie over each other, seen from above?
-fn over(a: &Aabb, b: &Aabb) -> bool {
-    a.min.x < b.max.x - TOL && a.max.x > b.min.x + TOL && a.min.y < b.max.y - TOL && a.max.y > b.min.y + TOL
+fn over(a: &Steel, b: &Steel) -> bool {
+    a.footprint().zip(b.footprint()).is_some_and(|((p, f), (q, g))| held_stock::overlap((&p, f), (&q, g)))
 }
 
-/// Is the held piece over the box of `t`, seen from above, and not under it?
+/// Is the held piece over the outline of `t`, and not under it?
 pub(super) fn under_the_piece(s: &Scene, t: &Steel) -> bool {
-    t.solid.is_some_and(|b| {
-        b.min.z < s.all.min.z - TOL && s.held.heights(&Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y))).is_some()
-    })
+    t.solid.is_some_and(|b| b.min.z < s.all.min.z - TOL) && t.footprint().is_some_and(|(plan, foot)| s.held.heights(&plan, foot).is_some())
 }
 
 /// The lowest Z of the piece over a top; `None` when it is beside it.
@@ -234,9 +231,19 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
-        let line = on_a_line(s, &c, holders);
+        // Steel in the stock is wrong, whatever else carries the part.
+        let sunk = c.tops.iter().filter(|(_, gap)| *gap < -s.held.tol).map(|(t, gap)| {
+            let mut f = s.hold(&t.name);
+            f.up = *gap;
+            f.what = format!("{} reaches {:.3} mm under its top", s.held.stock(), -gap);
+            let mut to = t.at;
+            to.pos.z += gap;
+            f.steps.push(Step::Move(t.name.clone(), to));
+            f
+        });
+        let line = sunk.chain(on_a_line(s, &c, holders)).collect::<Vec<_>>();
         if low.is_empty() {
-            return line.into_iter().collect();
+            return line;
         }
         let what = format!(
             "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
@@ -335,14 +342,14 @@ fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
 /// Is `a` between the jaws of the vise `b`, inside its box?
 fn in_vise(a: &Steel, b: &Steel) -> bool {
     let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
-    b.def.vise.is_some() && over(&p, &q) && p.min.z >= q.min.z && p.min.z < q.max.z
+    b.def.vise.is_some() && over(a, b) && p.min.z >= q.min.z && p.min.z < q.max.z
 }
 
 /// Does `a` stand on `b`: its underside at the top of `b`, or in a vise?
 fn stands_on(a: &Steel, b: &Steel) -> bool {
     let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
     let top = if has_top(&b.def) { top_of(b).map_or(q.max.z, |t| t.z) } else { q.max.z };
-    in_vise(a, b) || (over(&p, &q) && (p.min.z - top).abs() <= TOL)
+    in_vise(a, b) || (over(a, b) && (p.min.z - top).abs() <= TOL)
 }
 
 /// One warning for a setup in which a vise, or a carrier under the piece,
@@ -357,7 +364,7 @@ pub(super) fn stack(s: &Scene) -> Option<Finding> {
         s.tagged
             .iter()
             .filter(|o| o.name != t.name)
-            .filter_map(|o| o.solid.filter(|b| over(&a, b)).map(|b| (o, a.min.z - b.max.z)))
+            .filter_map(|o| o.solid.filter(|_| over(t, o)).map(|b| (o, a.min.z - b.max.z)))
             .filter(|(_, gap)| *gap > TOL)
             .min_by(|x, y| x.1.total_cmp(&y.1))
             .map(|(o, gap)| (t, o, gap))

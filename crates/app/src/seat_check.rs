@@ -52,11 +52,12 @@ use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
-use crate::held_stock::{self, Held, TOL};
+use crate::held_stock::{self, Foot, Held, Plan, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::shank_stock::Own;
+use crate::{model, setup};
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
@@ -182,10 +183,30 @@ struct Steel {
     name: String,
     def: FixtureDef,
     at: Location,
-    /// Its box in the setup.
+    /// Its box in the setup. It is wider than a turned fixture: only for heights.
     solid: Option<Aabb>,
+    /// Its outline from above in its own frame; `None` when it is tilted.
+    outline: Option<Foot>,
     /// Its steel, where only that says if it can carry.
     mesh: Option<camcraft_sim::fixture_mesh::FixtureMesh>,
+}
+
+impl Steel {
+    /// Its outline from above: in its own frame, so also for a turned one. The
+    /// box in the setup when it is tilted.
+    fn footprint(&self) -> Option<(Plan, Foot)> {
+        let own = Plan::of(&self.at).zip(self.outline);
+        own.or_else(|| self.solid.map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y)))))
+    }
+}
+
+/// The outline of a fixture in its own frame.
+fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let facets = model::facets_of(world, e)?;
+    let points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
+    let (x, y) = points.fold((none, none), |(x, y), p| ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y))));
+    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
 /// One setup under judgement.
@@ -229,6 +250,8 @@ impl Scene {
         for s in steel {
             let (p, q) = (s.at.pos, s.at.rot);
             at.extend([p.x, p.y, p.z, q[0], q[1], q[2], q[3]]);
+            // Every size of it, so that none has to be named here.
+            at.extend(seen::sizes(&s.def));
         }
         Hang { setup: self.setup.clone(), at }
     }
@@ -350,7 +373,10 @@ fn first_op(world: &World, f: &Finding) -> Option<String> {
 /// What a written program of `setups` says besides: each seat that was not
 /// judged.
 pub(crate) fn said(world: &World, setups: &[String]) -> Vec<String> {
-    let mine = |f: &Finding| f.level == Level::Unchecked && setups.contains(&f.setup) && first_op(world, f).is_some();
+    // An operation that names no setup is in the first one.
+    let first = setup::first(world).unwrap_or_default();
+    let here = |f: &Finding| setups.iter().any(|s| *s == f.setup || (s.is_empty() && f.setup == first));
+    let mine = |f: &Finding| f.level == Level::Unchecked && here(f) && first_op(world, f).is_some();
     findings(world).iter().filter(|f| mine(f)).map(Finding::text).collect()
 }
 

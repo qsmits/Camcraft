@@ -119,6 +119,12 @@ pub fn fit_to_stock(a: &Accessory, stock: &Aabb) -> Result<(Accessory, Point3), 
 /// section over the length that the jaws or the collet hold, standing on the
 /// lowest face.
 pub fn box_in(a: &Accessory, h: &crate::held_stock::Held) -> Result<Aabb, String> {
+    box_from(a, h, h.whole()?.min.z)
+}
+
+/// [`box_in`], with the end of the work at the height `low`: where the chuck is
+/// now, or where it goes.
+pub(crate) fn box_from(a: &Accessory, h: &crate::held_stock::Held, low: f64) -> Result<Aabb, String> {
     use crate::held_stock::boxed;
     let deep = match a {
         Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.jaw_height - seat(c),
@@ -126,7 +132,7 @@ pub fn box_in(a: &Accessory, h: &crate::held_stock::Held) -> Result<Aabb, String
         other => return Err(format!("only a lathe chuck fits to the stock, not a {}", other.label())),
     };
     let all = h.whole()?;
-    let z = (all.min.z, all.min.z + deep);
+    let z = (low, low + deep);
     let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of {} stands in the chuck", h.what()))?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }

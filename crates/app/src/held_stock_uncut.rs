@@ -48,8 +48,16 @@ fn reach(w: &Uncut, plan: &Plan, within: [(usize, Range); 2], of: usize) -> Opti
     facets(w, plan, |t| {
         let span = |k: usize| t.iter().fold(NONE, |o, p| (o.0.min(p[k]), o.1.max(p[k])));
         let mine = span(of);
-        // Beside the ranges, or not further than what is known: nothing to clip.
-        if within.iter().any(|(k, r)| span(*k).0 > r.1 || span(*k).1 < r.0) || (mine.0 >= out.0 && mine.1 <= out.1) {
+        // Not further than what is known, or beside the ranges: nothing to clip.
+        if mine.0 >= out.0 && mine.1 <= out.1 {
+            return;
+        }
+        let spans = within.map(|(k, r)| (span(k), r));
+        if spans.iter().any(|(s, r)| s.0 > r.1 || s.1 < r.0) {
+            return;
+        }
+        if spans.iter().all(|(s, r)| s.0 >= r.0 && s.1 <= r.1) {
+            out = (out.0.min(mine.0), out.1.max(mine.1));
             return;
         }
         let mut poly = t.to_vec();

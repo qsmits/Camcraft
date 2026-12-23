@@ -48,7 +48,7 @@ mod memo;
 mod piece;
 #[path = "held_stock_uncut.rs"]
 mod uncut_faces;
-pub use faces::{ALL, Foot, Plan, Range};
+pub use faces::{ALL, Foot, Plan, Range, overlap};
 pub use memo::clear;
 pub(crate) use memo::Meshes;
 
@@ -192,6 +192,10 @@ impl Held {
         self.kept.body.has_continuous_history()
     }
 
+    pub(crate) fn body(&self) -> &Body {
+        &self.kept.body
+    }
+
     /// How far its side faces are known, mm.
     #[must_use]
     pub fn cell(&self) -> f64 {
@@ -217,8 +221,10 @@ pub fn signature(world: &World, name: &str) -> Option<[f64; 2]> {
     Some([f64::from((key >> 32) as u32), f64::from(key as u32)])
 }
 
-/// The columns along the longer side of an uncut stock.
+/// The columns along the longer side of an uncut stock, and of one from a model:
+/// there each of them is a search in the mesh.
 const COLUMNS: f64 = 240.0;
+const COLUMNS_OF_A_MODEL: f64 = 120.0;
 /// The simulation takes a cell of an eighth of the smallest tool radius.
 const CELLS_OF_A_TOOL: f64 = 8.0;
 
@@ -242,13 +248,15 @@ fn uncut(world: &World, origin: &str, turn: &crate::schema::Location) -> Result<
     // No tool cut, so none sizes the grid. Its faces are exact between the
     // columns too, and [`COLUMNS`] of them a side find each piece of steel.
     let raw = crate::model::stock_world_aabb_for(world, declared).ok_or("it has no size")?;
-    let body = build(CELLS_OF_A_TOOL * (raw.max.x - raw.min.x).max(raw.max.y - raw.min.y) / COLUMNS)?;
+    let e = setup::stock_entity(world, declared).ok_or("it is not there")?;
+    let shape = crate::model::stock_def_of(world, &e);
+    let columns = if matches!(shape, Some(crate::stock::StockShape::FromModel { .. })) { COLUMNS_OF_A_MODEL } else { COLUMNS };
+    let body = build(CELLS_OF_A_TOOL * (raw.max.x - raw.min.x).max(raw.max.y - raw.min.y) / columns)?;
     if !body.has_continuous_history() {
         // Here the cell is what is known of a face: the finest grid.
         return Ok((build(f64::INFINITY)?, None));
     }
-    let e = setup::stock_entity(world, declared).ok_or("it is not there")?;
-    let whole = match crate::model::stock_def_of(world, &e) {
+    let whole = match shape {
         Some(crate::stock::StockShape::Box { .. }) => body
             .continuous_bounds()
             .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
