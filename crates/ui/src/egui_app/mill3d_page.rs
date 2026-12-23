@@ -204,7 +204,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     let seed = (24.0 * tolerance.max(1e-9)).sqrt(); // scallop law on the R3 reference ball
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));
                     hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: the flat-ground spacing; on a slope it follows the terrain's cosine");
-                    if let Some(n) = cx.spacing_note.as_deref() { consequence(ui, n); }
+                    if let Some(n) = cx.spacing_note.as_deref() { super::layout::grammar::reason(ui, n); } // the row's hover in a card
                     // M2.5 C honesty: Geodesic carries no chord march
                     // to floor, and rides neither chain-ramp nor
                     // entry-ramp law - every loop enters by its own

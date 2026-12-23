@@ -49,6 +49,13 @@ fn note_steep(step: Option<f64>, steep: Option<f64>, tool: Option<&camcraft_app:
     spacing_note(MM, FinishPattern::Parallel, (step, steep), tool, cusp).expect("a note")
 }
 
+
+/// Card grammar G8 (coordinator, 23 Dec): the spacing note is the hover of
+/// its row (the row's description) in a grammar card, no longer a line.
+fn says<S>(h: &Harness<'static, S>, text: &str) -> bool {
+    h.query_all_by(|n| [n.label(), n.value(), n.description()].into_iter().flatten().any(|l| l.contains(text))).next().is_some()
+}
+
 #[test]
 fn auto_spacing_names_the_cusp_height_and_the_scallop_figure() {
     // R3 ball, cusp 0.05: sqrt(8 * 3 * 0.05) = 1.095 mm on flat ground.
@@ -120,15 +127,15 @@ fn only_parallel_has_the_note() {
 fn the_page_note_follows_the_pattern_and_the_override() {
     let mut h = page();
     stage(&mut h, FinishPattern::Parallel, None);
-    assert!(h.query_by_label_contains("Spacing: from the cusp height").is_some(), "auto on Parallel");
+    assert!(says(&h, "Spacing: from the cusp height"), "auto on Parallel");
     stage(&mut h, FinishPattern::Parallel, Some(0.4));
-    assert!(h.query_by_label_contains("Spacing: your stepover").is_some(), "override on Parallel");
-    assert!(h.query_by_label_contains("Spacing: from the cusp height").is_none());
+    assert!(says(&h, "Spacing: your stepover"), "override on Parallel");
+    assert!(!says(&h, "Spacing: from the cusp height"));
     // Switch to a pattern with its own law and back: the note goes and returns.
     stage(&mut h, FinishPattern::Geodesic, Some(0.4));
-    assert!(h.query_by_label_contains("Spacing:").is_none(), "Geodesic has no Parallel note");
+    assert!(!says(&h, "Spacing:"), "Geodesic has no Parallel note");
     stage(&mut h, FinishPattern::Parallel, Some(0.4));
-    assert!(h.query_by_label_contains("Spacing: your stepover").is_some(), "back on Parallel");
+    assert!(says(&h, "Spacing: your stepover"), "back on Parallel");
 }
 
 #[test]
@@ -153,9 +160,11 @@ fn a_saved_override_restores_after_save_and_reopen() {
 fn the_page_shows_no_figure_for_a_flat_end_mill() {
     let mut h = page_with("EM-0600-4FL");
     stage(&mut h, FinishPattern::Parallel, None);
+    // A row's hover holds last frame's words one frame more: two frames.
+    h.run_steps(2);
     // The bare sentence is the one without a figure.
-    assert!(h.query_by_label_contains("Spacing: from the cusp height.").is_some(), "the source note, no figure");
-    assert!(h.query_by_label_contains("by the scallop law").is_none(), "no figure for a tool the generator refuses");
+    assert!(says(&h, "Spacing: from the cusp height."), "the source note, no figure");
+    assert!(!says(&h, "by the scallop law"), "no figure for a tool the generator refuses");
 }
 
 #[test]

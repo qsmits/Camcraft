@@ -203,7 +203,7 @@ fn each_field_of_a_thread_has_a_control() {
     each_field_has_a_control(OpType::Thread, "thread", &names);
     let k = OpType::Thread;
     assert_eq!(at(k, "passes.spindle_reverse"), Some((GroupId::Tool, "Spindle")), "the spindle rows sit with the feeds");
-    assert_eq!(at(k, "passes.finish"), Some((GroupId::Passes, "Finishing pass depth")));
+    assert_eq!(at(k, "passes.finish"), Some((GroupId::Passes, "Finish depth")));
     assert_eq!(at(k, "picks.start"), Some((GroupId::Geometry, "Start")), "no Entry and exit group: the start sits on Geometry");
 }
 
