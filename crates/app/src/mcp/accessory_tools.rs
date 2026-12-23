@@ -28,7 +28,7 @@ use crate::script::{Env, fnum};
 use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "add_accessory", description: "Place a built-in workholding accessory as a fixture of a setup (the active one by default): parallels (a pair), block (1-2-3 block), step_block, strap_clamp (strap, stud and heel block; the toe tip at the frame origin on the table, the strap running +X, its underside at clamp_height), soft_jaw or rotary_subplate (#821: the base plate a 4th axis is bolted to - generic default figures, enter your own; its frame's origin on the first pin bore at the underside, +X toward the second; it lands fixed, then goes on a fixture plate's dowel pair with place_on_plate, and its thickness - with every plate under it - raises the rotary's centerline for the index-swing check; its height over the machine table counts too, the larger winning, so one placed on a plate by position is never judged on its own thickness alone), three_jaw_chuck, four_jaw_chuck or collet_chuck (#1442: a lathe chuck - body, jaws or collet nose - its frame's z = 0 the face the work stands on, +Z the spindle axis out of it, the body below; it turns with the part, so the lathe holder law reads it as revolved steel; #1468: a jaw chuck's `grip` is outside - the jaws close on the work - or inside - they open into its bore, jaw_length running inward from the grip diameter; step_height with step_depth makes stepped jaws, the work sitting on the step) or shank_holder (a block on the table that takes a round shank with a key, the part bolted to the end of the shank: its frame's origin is the centre of the shank's end, the part seat, +Z up out of it, the shank and the block below, so a longer shank lowers the block; upright only; generic figures, enter your own; key_positions says how many turns the key permits; block and shank are collision steel; it sets no work zero). Either at a position/rotation of its frame (z = 0 its underside), or - a chuck or a shank holder only - fit_to_stock: a shank holder stands with the end of its shank under the middle of the stock; the chuck closes on the setup's round stock (standing on a vertical axis) at its underside, the grip or collet bore set to the stock's diameter (stepped jaws: the stock on the step; an inside grip is refused - place it by position), or - parallels only - under_stock_in_vise: the parallels' height is set so the stock's top stands `above` mm over that built-in vise's jaws, and the vise drops to suit. Optional dimension overrides in mm. A soft_jaw also takes `preset` (a stock blank size by id; the sizes, bolt centres and screw come from the bundled preset file, converted to mm; an unknown id is refused with the ids that exist), or custom sizes through `dimensions`, with `bolt_centres` (mm), `screw` and `material` (aluminum or steel); these are recorded on the jaw. A soft_jaw also takes `nest`: a pocket cut down from the jaw's top, so a part with no flat land (a round part) sits in it; every collision law then reads the nest as empty space. One undoable step; nonsense dimensions are refused by name.", schema: s_add, run: add_accessory },
+    Tool { name: "add_accessory", description: "Place a built-in workholding accessory as a fixture of a setup (the active one by default): parallels (a pair), block (1-2-3 block), step_block, strap_clamp (strap, stud and heel block; the toe tip at the frame origin on the table, the strap running +X, its underside at clamp_height), soft_jaw or rotary_subplate (#821: the base plate a 4th axis is bolted to - generic default figures, enter your own; its frame's origin on the first pin bore at the underside, +X toward the second; it lands fixed, then goes on a fixture plate's dowel pair with place_on_plate, and its thickness - with every plate under it - raises the rotary's centerline for the index-swing check; its height over the machine table counts too, the larger winning, so one placed on a plate by position is never judged on its own thickness alone), three_jaw_chuck, four_jaw_chuck or collet_chuck (#1442: a lathe chuck - body, jaws or collet nose - its frame's z = 0 the face the work stands on, +Z the spindle axis out of it, the body below; it turns with the part, so the lathe holder law reads it as revolved steel; #1468: a jaw chuck's `grip` is outside - the jaws close on the work - or inside - they open into its bore, jaw_length running inward from the grip diameter; step_height with step_depth makes stepped jaws, the work sitting on the step) or shank_holder (a block on the table that takes a round shank with a key, the part bolted to the end of the shank: its frame's origin is the centre of the shank's end, the part seat, +Z up out of it, the shank and the block below, so a longer shank lowers the block; upright only; generic figures, enter your own; key_positions says how many turns the key permits; block and shank are collision steel; it sets no work zero). Either at a position/rotation of its frame (z = 0 its underside), or - a chuck or a shank holder only - fit_to_stock: a shank holder stands with the end of its shank under the middle of the stock; the chuck closes on the setup's round stock (standing on a vertical axis) at its underside, the grip or collet bore set to the stock's diameter (stepped jaws: the stock on the step; an inside grip is refused - place it by position), or - parallels only - under_stock_in_vise: choose a fixed `height` or fit the pair so the stock stands `above` mm over the jaws. If both are given they must agree. Optional dimension overrides in mm. A soft_jaw also takes `preset` (a stock blank size by id; the sizes, bolt centres and screw come from the bundled preset file, converted to mm; an unknown id is refused with the ids that exist), or custom sizes through `dimensions`, with `bolt_centres` (mm), `screw` and `material` (aluminum or steel); these are recorded on the jaw. A soft_jaw also takes `nest`: a pocket cut down from the jaw's top, so a part with no flat land (a round part) sits in it; every collision law then reads the nest as empty space. One undoable step; nonsense dimensions are refused by name.", schema: s_add, run: add_accessory },
     Tool { name: "set_accessory", description: "Resize a placed built-in accessory: dimension overrides in mm (steps for a step block; key_positions for a shank holder; grip - outside or inside - for a jaw chuck; bolt_centres, screw, material and nest - null removes it - for a soft jaw). The mesh is regenerated; one undoable step.", schema: s_set, run: set_accessory },
     Tool { name: "turn_shank", description: "Turn the shank of a placed shank_holder in its block to another position of its key: turn is the position in degrees (0, 90, 180 or 270; refused when the key does not permit it). The part is bolted to the shank, so the setup's part and stock turn with it about Z and the block stands as it stood; the operations of the setup may need generating again. Refused when the holder does not stand upright under the middle of the stock. Sets no work zero. One undo step.", schema: s_turn, run: turn_shank },
 ];
@@ -213,20 +213,41 @@ fn view(a: &Accessory) -> Value {
 fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let kind = req_str(args, "kind")?;
     let mut params = with_dims(fresh(kind, args)?, args)?;
+    let mut fixed = kind == "parallels" && args.get("dimensions").and_then(|d| d.get("height")).is_some();
+    if let Some(value) = args.get("height") {
+        let stated = value.as_f64().ok_or("height must be a number of mm")?;
+        let Accessory::Parallels { height, .. } = &mut params else {
+            return Err("height is for parallels only. For other accessories use dimensions.".into());
+        };
+        if fixed && *height != stated {
+            return Err("height and dimensions.height disagree".into());
+        }
+        *height = stated;
+        fixed = true;
+    }
     let target = setup_or_active(env, args)?;
     let on_stock = match args.get("fit_to_stock") {
         None | Some(Value::Null) => false,
         Some(v) => v.as_bool().ok_or("\"fit_to_stock\" must be true or false")?,
     };
+    if kind == "parallels" && args.get("above").is_some_and(|v| !v.is_null())
+        && (on_stock || !args.get("under_stock_in_vise").is_some_and(Value::is_string))
+    {
+        return Err("above requires under_stock_in_vise to determine the parallel height".into());
+    }
     let placement = if on_stock {
         AccessoryPlacement::OnStock
     } else if let Some(v) = args.get("under_stock_in_vise").filter(|v| !v.is_null()) {
         let vise = v.as_str().ok_or("\"under_stock_in_vise\" must be a vise fixture's name")?.to_owned();
         let above = match args.get("above") {
-            None | Some(Value::Null) => 0.25 * 25.4,
-            Some(v) => v.as_f64().ok_or("\"above\" must be a number of mm")?,
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_f64().ok_or("\"above\" must be a number of mm")?),
         };
-        AccessoryPlacement::UnderStockInVise { vise, above }
+        if fixed {
+            AccessoryPlacement::FixedParallels { vise, above }
+        } else {
+            AccessoryPlacement::UnderStockInVise { vise, above: above.unwrap_or(0.25 * 25.4) }
+        }
     } else {
         let pos = opt_nums::<3>(args, "position")?.unwrap_or([0.0; 3]);
         let rot = opt_nums::<4>(args, "rotation")?.unwrap_or(IDENTITY_Q);
@@ -339,9 +360,10 @@ fn s_add() -> Value {
                 "description": "Where the accessory frame's origin goes [x, y, z] mm (default the origin)." },
             "rotation": { "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
                 "description": "Unit quaternion [x, y, z, w] (default none)." },
-            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation and the height)." },
+            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation)." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore). A shank holder: the end of its shank under the middle of the stock (ignores position/rotation)." },
-            "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35)." },
+            "height": { "type": "number", "exclusiveMinimum": 0, "description": "Parallels only. Fixed height in mm, also accepted as dimensions.height. With under_stock_in_vise the stock height above the jaws follows from this pair." },
+            "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm. Must agree with any stated height. Defaults to 6.35 only when neither is given." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },
             "key_positions": key_schema(),
             "grip": { "type": "string", "enum": accessory::chuck::Grip::KEYS, "description": "three_jaw_chuck, four_jaw_chuck: outside (default; the jaws close on the work) or inside (they open into the work's bore; grip_diameter is that bore)." },
