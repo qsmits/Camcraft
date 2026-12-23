@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use camcraft_app::commands::vise_turn_place::{FitTurn, fit_turn};
-use camcraft_app::fixture_library::{Fits, ItemKind, Library, LibraryItem};
+use camcraft_app::fixture_library::{Fits, FixtureEntry, ItemKind, Library, LibraryError, LibraryItem};
 use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::ViseStyle;
@@ -54,7 +54,7 @@ pub enum What {
     /// A parameter entry (a vise, a plate, an accessory).
     Item(ItemKind),
     /// A saved mesh: its facet count and the size of its box (mm).
-    Mesh { facets: usize, size: [f64; 3] },
+    Mesh { original: Arc<FixtureEntry>, size: [f64; 3] },
 }
 
 /// One entry of the catalogue.
@@ -72,6 +72,28 @@ pub struct Entry {
 impl Entry {
     fn item(e: LibraryItem, shipped: bool) -> Self {
         Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind), fits: e.fits }
+    }
+
+    pub(crate) fn mesh(&self) -> Option<&FixtureEntry> {
+        match &self.what {
+            What::Mesh { original, .. } => Some(original),
+            What::Item(_) => None,
+        }
+    }
+
+    /// Check the full catalogue entry inside the library write lock.
+    pub(super) fn check_original(&self, lib: &Library) -> Result<(), LibraryError> {
+        let same = match &self.what {
+            What::Mesh { original, .. } => lib.fixtures.contains(original),
+            What::Item(kind) => lib.items.iter().any(|e| {
+                e.name == self.name && e.note == self.note && &e.kind == kind && e.fits == self.fits
+            }),
+        };
+        if !self.shipped && !lib.cannot_read(&self.name) && same {
+            Ok(())
+        } else {
+            Err(LibraryError::Refused(format!("'{}' changed or was removed. Refresh the list.", self.name)))
+        }
     }
 
     /// Its id in the favourites: the source and the name.
@@ -156,7 +178,7 @@ pub fn catalogue(lib: Library) -> Vec<Entry> {
             ([lo[0].min(p.x), lo[1].min(p.y), lo[2].min(p.z)], [hi[0].max(p.x), hi[1].max(p.y), hi[2].max(p.z)])
         });
         let size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(0.0));
-        Entry { name: e.name, note: e.note, shipped: false, what: What::Mesh { facets: e.facets.len(), size }, fits: e.fits }
+        Entry { name: e.name.clone(), note: e.note.clone(), shipped: false, fits: e.fits.clone(), what: What::Mesh { original: Arc::new(e), size } }
     });
     shipped.chain(items).chain(meshes).collect()
 }

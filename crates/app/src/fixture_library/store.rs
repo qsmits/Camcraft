@@ -172,6 +172,43 @@ fn readable(lib: &Library, name: &str) -> Result<(), LibraryError> {
 /// only handle the user has. Two entries of `new` with one name are
 /// refused outright.
 pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result<(), LibraryError> {
+    add_after(path, new, |_, names| {
+        if replace || names.is_empty() { Ok(()) } else { Err(LibraryError::Exists(names)) }
+    })
+}
+
+/// Save from the model picker. A first clash returns precisely the entries
+/// to ask about. A later confirmation must match all and only those
+/// entries, including the contents of meshes and parameter entries.
+/// A changed list requires a fresh Save, even if a clash disappeared.
+pub fn add_checked(path: &Path, new: Vec<FixtureEntry>, seen: &mut Option<Library>) -> Result<(), LibraryError> {
+    let confirmed = seen.take();
+    add_after(path, new, |lib, names| {
+        if let Some(old) = confirmed {
+            if old.fixtures.len() + old.items.len() != names.len()
+                || old.fixtures.iter().any(|e| !names.contains(&e.name) || !lib.fixtures.contains(e))
+                || old.items.iter().any(|e| !names.contains(&e.name) || !lib.items.contains(e))
+            {
+                return Err(LibraryError::Refused("The fixtures changed. Choose Save to check the list again.".into()));
+            }
+        } else if !names.is_empty() {
+            // Nothing is written on refusal. Move just the clashing entries
+            // out of this read rather than copying all the mesh data.
+            lib.fixtures.retain(|e| names.contains(&e.name));
+            lib.items.retain(|e| names.contains(&e.name));
+            lib.unread.clear();
+            *seen = Some(std::mem::take(lib));
+            return Err(LibraryError::Exists(names));
+        }
+        Ok(())
+    })
+}
+
+fn add_after(
+    path: &Path,
+    new: Vec<FixtureEntry>,
+    confirm: impl FnOnce(&mut Library, Vec<String>) -> Result<(), LibraryError>,
+) -> Result<(), LibraryError> {
     if new.is_empty() {
         return Err(LibraryError::Refused("no fixture to save".into()));
     }
@@ -185,9 +222,7 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
         let mut lib = load_library(path)?;
         new.iter().try_for_each(|e| readable(&lib, &e.name))?;
         let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
-        if !clash.is_empty() && !replace {
-            return Err(LibraryError::Exists(clash));
-        }
+        confirm(&mut lib, clash)?;
         lib.fixtures.retain(|o| !new.iter().any(|e| e.name == o.name));
         lib.items.retain(|o| !new.iter().any(|e| e.name == o.name));
         lib.fixtures.extend(new);

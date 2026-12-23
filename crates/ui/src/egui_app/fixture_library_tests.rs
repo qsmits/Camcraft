@@ -303,3 +303,73 @@ fn each_placed_by_option_writes_its_own_datum() {
     h.pick_choice("Placed by", "Model origin");
     assert_eq!(datum(&h), DatumChoice::ModelOrigin, "Model origin");
 }
+
+#[test]
+fn libs_red_s15_replace_one_fixture_does_not_replace_a_new_clash() {
+    let mut state = state_with_vise("stale-replace");
+    state.open_fixture_library_save(String::new());
+    state.save_fixtures_to_library(false);
+    let mesh = Mesh::from_facets(cube(p(0.0, 0.0, 0.0), p(40.0, 30.0, 10.0)));
+    state.history.execute(&state.world, ImportModel::from_mesh("Block", mesh));
+    state.history.execute(&state.world, TagFixture::new(&state.world, "Block", None).unwrap());
+    state.doc_version += 1;
+    state.open_fixture_library_save(String::new());
+    let Some(FixtureLibDialog::Save(d)) = &mut state.fixture_lib else { panic!("save") };
+    for (_, checked) in &mut d.fixtures {
+        *checked = true;
+    }
+    state.save_fixtures_to_library(false);
+    let Some(FixtureLibDialog::Save(d)) = &state.fixture_lib else { panic!("replace") };
+    assert_eq!(d.confirm_replace.as_deref(), Some(&["Vise".to_owned()][..]));
+    let path = state.fixture_library_path().unwrap();
+    let mut other = fixture_library::load(&path).unwrap().remove(0);
+    other.name = "Block".into();
+    other.note = Some("Other window".into());
+    fixture_library::add_entries(&path, vec![other], false).unwrap();
+    state.save_fixtures_to_library(true);
+    let entries = fixture_library::load(&path).unwrap();
+    let block = entries.iter().find(|e| e.name == "Block").unwrap();
+    assert_eq!(block.note.as_deref(), Some("Other window"));
+    assert!(state.fixture_lib.is_some(), "keep the draft for a fresh choice");
+}
+
+#[test]
+fn replace_checks_the_mesh_even_when_the_names_stay_the_same() {
+    let (mut state, name) = saved_vise("stale-mesh");
+    state.open_fixture_library_save(String::new());
+    state.save_fixtures_to_library(false);
+    let path = state.fixture_library_path().unwrap();
+    let mut other = fixture_library::load(&path).unwrap().remove(0);
+    other.datum.pos.x += 1.0;
+    fixture_library::add_entries(&path, vec![other.clone()], true).unwrap();
+    state.save_fixtures_to_library(true);
+    assert_eq!(fixture_library::load(&path).unwrap(), [other]);
+    let Some(FixtureLibDialog::Save(d)) = &state.fixture_lib else { panic!("draft") };
+    assert!(d.error.is_some() && d.confirm_replace.is_none());
+    state.save_fixtures_to_library(false);
+    let Some(FixtureLibDialog::Save(d)) = &state.fixture_lib else { panic!("ask again") };
+    assert_eq!(d.confirm_replace.as_deref(), Some(&[name][..]));
+    state.save_fixtures_to_library(true);
+    assert!(state.fixture_lib.is_none());
+    assert_eq!(fixture_library::load(&path).unwrap()[0].datum.pos.x, 0.0);
+}
+
+#[test]
+fn delete_and_insert_check_the_shape_the_list_showed() {
+    let (mut state, name) = saved_vise("stale-delete");
+    state.open_fixture_library_insert(String::new());
+    let path = state.fixture_library_path().unwrap();
+    let mut other = fixture_library::load(&path).unwrap().remove(0);
+    other.datum.pos.y += 1.0;
+    fixture_library::add_entries(&path, vec![other.clone()], true).unwrap();
+    state.pending.push_back(CommandKind::InsertFixtureFromLibrary { entry: name.clone(), setup: None, pos: [0.0; 3], rpy_deg: [0.0; 3] });
+    state.drain_actions();
+    assert!(state.issues_view.reasons.get(AREA).is_some());
+    assert!(model::find_by_name(&state.world, "Vise (2)").is_none());
+    state.delete_library_entry(&name);
+    assert_eq!(fixture_library::load(&path).unwrap(), [other]);
+    let Some(FixtureLibDialog::Insert(d)) = &state.fixture_lib else { panic!("reload") };
+    assert!(d.error.is_some());
+    state.delete_library_entry(&name);
+    assert!(fixture_library::load(&path).unwrap().is_empty());
+}

@@ -8,6 +8,7 @@
 //! vendor fixture material consulted.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use camcraft_app::commands::{InsertFixture, from_euler_degrees};
 use camcraft_app::fixture;
@@ -27,6 +28,7 @@ pub struct LibraryRow {
     pub name: String,
     pub note: Option<String>,
     pub facets: usize,
+    seen: Arc<fixture_library::FixtureEntry>,
 }
 
 /// "Save fixture to library…": which of the setup's fixtures, by which
@@ -40,6 +42,7 @@ pub struct SaveFixtureDraft {
     pub datum: DatumChoice,
     pub note: String,
     pub confirm_replace: Option<Vec<String>>,
+    pub(crate) seen: Option<fixture_library::Library>,
     pub error: Option<String>,
 }
 
@@ -123,7 +126,7 @@ impl State {
             Ok(lib) => {
                 draft.rows = lib
                     .into_iter()
-                    .map(|e| LibraryRow { name: e.name, note: e.note, facets: e.facets.len() })
+                    .map(|e| LibraryRow { name: e.name.clone(), note: e.note.clone(), facets: e.facets.len(), seen: Arc::new(e) })
                     .collect();
                 draft.error = None;
             }
@@ -143,21 +146,23 @@ impl State {
     /// writes the checked fixtures into the library file. A clash asks
     /// first (`confirm_replace`); a refusal stays in the dialog by name.
     pub fn save_fixtures_to_library(&mut self, replace: bool) {
-        let Some(FixtureLibDialog::Save(draft)) = self.fixture_lib.as_ref() else {
+        let Some(FixtureLibDialog::Save(draft)) = self.fixture_lib.as_mut() else {
             return;
         };
+        let mut seen = draft.seen.take().filter(|_| replace && draft.confirm_replace.is_some());
         let names: Vec<String> = draft.fixtures.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
+        let (datum, note) = (draft.datum, draft.note.clone());
         let entries = if names.is_empty() {
             Err("check a fixture to save".to_owned())
         } else {
             names
                 .iter()
-                .map(|n| fixture_library::entry_from_model(&self.world, n, draft.datum, Some(draft.note.as_str())))
+                .map(|n| fixture_library::entry_from_model(&self.world, n, datum, Some(note.as_str())))
                 .collect::<Result<Vec<_>, _>>()
         };
         let outcome = entries.and_then(|entries| {
             let path = self.fixture_library_path()?;
-            Ok(fixture_library::add_entries(&path, entries, replace).map(|()| path))
+            Ok(fixture_library::add_checked(&path, entries, &mut seen).map(|()| path))
         });
         let Some(FixtureLibDialog::Save(draft)) = self.fixture_lib.as_mut() else {
             return;
@@ -173,6 +178,7 @@ impl State {
             }
             Ok(Err(LibraryError::Exists(taken))) => {
                 draft.confirm_replace = Some(taken);
+                draft.seen = seen;
                 draft.error = None;
                 return;
             }
@@ -180,19 +186,26 @@ impl State {
             Err(err) => err,
         };
         draft.confirm_replace = None;
-        draft.error = Some(word_line("not saved"));
+        draft.error = Some(word_line(if replace { "not saved. Choose Save to check again" } else { "not saved" }));
         self.fail(FIXTURE_AREA, "not saved", refused);
     }
 
     /// The insert dialog's confirmed Delete: removes the entry from the
     /// library file (no undo - a file edit, asked first) and re-lists.
     pub fn delete_library_entry(&mut self, name: &str) {
-        let done = self
-            .fixture_library_path()
-            .and_then(|p| fixture_library::delete_entry(&p, name).map_err(|e| e.to_string()));
         let Some(FixtureLibDialog::Insert(mut draft)) = self.fixture_lib.take() else {
             return;
         };
+        let done = self.fixture_library_path().and_then(|path| {
+            let shown = draft.rows.iter().find(|r| r.name == name).ok_or("Select a fixture first")?;
+            fixture_library::change_library(&path, |lib| {
+                if lib.cannot_read(name) || !lib.fixtures.contains(&shown.seen) {
+                    return Err(LibraryError::Refused(format!("'{name}' changed. Check the refreshed list.")));
+                }
+                lib.fixtures.retain(|e| e.name != name);
+                Ok(())
+            }).map_err(|e| e.to_string())
+        });
         draft.confirm_delete = None;
         let unread = self.reload_library_rows(&mut draft);
         let mut reason = unread.map(|why| ("library not read", why));
@@ -232,11 +245,26 @@ impl State {
             }
         };
         let pick = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
+        // The direct Workholding action and the placement dialog both
+        // identify a mesh by name. Check its contents before inserting it.
+        let shown = match self.fixture_lib.as_ref() {
+            Some(FixtureLibDialog::Insert(d)) => d.rows.iter().find(|r| r.name == entry).map(|r| r.seen.as_ref()),
+            _ => self.workholding.list.as_ref().and_then(|list| {
+                list.iter().find(|e| !e.shipped && e.name == entry).and_then(|e| e.mesh())
+            }),
+        };
         let planned = self
             .fixture_library_path()
             .and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()))
             .and_then(|lib| {
                 lib.into_iter().find(|e| e.name == entry).ok_or_else(|| format!("no fixture '{entry}' in the library"))
+            })
+            .and_then(|e| {
+                if shown == Some(&e) {
+                    Ok(e)
+                } else {
+                    Err(format!("'{entry}' changed. Read the library again before placing it."))
+                }
             })
             .and_then(|e| InsertFixture::new(&self.world, &e, setup.as_deref(), pick).map_err(|e| e.to_string()));
         match planned {
