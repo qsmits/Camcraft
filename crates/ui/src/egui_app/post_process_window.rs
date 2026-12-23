@@ -11,16 +11,16 @@
 //! Provenance: our own window over the kit `Window` glue (`kit_window`) and
 //! the kit's `PageSwitch`; no HSMWorks material involved.
 
-use std::cell::RefCell;
-
-use egui::{Id, Rect, ScrollArea, Ui, pos2, vec2};
+use egui::{Id, Rect, ScrollArea, Ui, pos2};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Action, PageSwitch};
+use solidcraft_ui_kit::Action;
 
+use super::library_view::frame::{self, Frame};
 use super::library_view::place;
-use super::machines_window::{PAGES, Page, SETUP_W, card};
+use super::machines_window::{PAGES, Page, SETUP_W};
 use crate::state::{SetupPage, State, UiTarget};
 
+pub(crate) mod actions;
 mod detail;
 pub(crate) mod library;
 pub(crate) mod pane;
@@ -45,6 +45,19 @@ impl State {
         self.post_window = Some(name.to_owned());
     }
 
+    /// Open the window for setup `name` on its Library page, with the cursor
+    /// in the search box ("Change..." of the setup's post).
+    pub(crate) fn open_post_library(&mut self, name: &str) {
+        self.post_window = Some(name.to_owned());
+        self.post_pane.page = Page::Library;
+        // The library opens on the post in use, not on an older
+        // pick or search.
+        self.post_pane.selected = None;
+        self.post_pane.browse.show_all();
+        library::show(self);
+        self.post_pane.browse.focus = true;
+    }
+
     /// The door of `actions::target`: a setup's Post node opens the window
     /// for that setup (and nothing else changes). `false` for each other target.
     pub(crate) fn post_node_opens_window(&mut self, t: &UiTarget) -> bool {
@@ -60,8 +73,8 @@ fn window_id() -> Id {
 
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
-/// then. The footer's primary action and its file actions belong to the
-/// Library page.
+/// then. On the Library page the footer holds the item actions, and "Use for"
+/// queues the post and closes the window (flow v2 slice 33).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.post_window.clone() else { return };
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
@@ -69,34 +82,27 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // The settings page is also a way to post with them (the walk of 22 Dec:
     // a window named "Post process" had no way to post).
     let gate = if on_library { library::gate(state) } else { library::Gate { label: POST.to_owned(), ..Default::default() } };
-    let card = card(ctx.content_rect());
-    let t = Tokens::get();
-    let body_h = (card.height() - t.form_header_height - t.form_footer_height - 2.0 * t.space_12 - 2.0).max(0.0);
-    let cell = RefCell::new(state);
-    let (closed, action) = super::kit_window::library(
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close" };
+    let (closed, action) = frame::window(
         ctx,
-        window_id(),
-        ("settings", &title),
-        card,
-        (&gate.label, "Close"),
-        gate.ready(),
-        |ui| {
-            if let Ok(mut s) = cell.try_borrow_mut() {
-                body(ui, &mut s, &setup, body_h);
-            }
-        },
-        |ui| {
-            if on_library && let Ok(mut s) = cell.try_borrow_mut() {
+        &frame,
+        state,
+        |ui, s, height| body(ui, s, &setup, height),
+        |ui, s| {
+            if on_library {
                 super::kit_window::primary_hint(ui, || gate.hint());
-                library::actions(ui, &mut s);
+                actions::item_actions(ui, s, HOST);
+                super::library_view::item_menu::reason(ui, gate.why.as_deref());
             }
         },
     );
-    let state = cell.into_inner();
+    actions::confirms(ctx, state);
     if closed || action == Action::Cancel {
         state.post_window = None;
     } else if action == Action::Ok && on_library {
-        library::assign(state);
+        if library::assign(state) {
+            state.post_window = None;
+        }
     } else if action == Action::Ok {
         state.post_window = None;
         crate::actions::post_program(state);
@@ -106,19 +112,17 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 /// The page switch, then the page, in a block `height` tall.
 fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let t = Tokens::get();
-    let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
-    place(ui, "post-pages", room, |ui| {
-        let mut page = state.post_pane.page as usize;
-        if PageSwitch::new("post_page", &PAGES).show(ui, &mut page) {
-            state.post_pane.page = if page == 0 { Page::Setup } else { Page::Library };
-            if page != 0 {
-                library::show(state);
-            }
+    let mut page = state.post_pane.page as usize;
+    let (changed, under) = frame::pages(ui, ("post-pages", "post_page"), &PAGES, &mut page, height);
+    if changed {
+        state.post_pane.page = if page == 0 { Page::Setup } else { Page::Library };
+        if page != 0 {
+            library::show(state);
         }
-    });
+    }
     let page = state.post_pane.page;
     let gap = if page == Page::Library { t.space_12 } else { t.space_4 };
-    let below = Rect::from_min_max(pos2(room.left(), room.top() + t.control_height + t.space_2 + gap), room.max);
+    let below = Rect::from_min_max(pos2(under.left(), under.top() + gap), under.max);
     match page {
         Page::Library => place(ui, "post-library", below, |ui| library::page(ui, state, HOST)),
         Page::Setup => {

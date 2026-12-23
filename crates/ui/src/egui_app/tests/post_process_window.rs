@@ -150,8 +150,9 @@ fn assert_setup_columns() {
     assert!(hint.y < rect(Role::TextInput, "Program number").top());
 }
 
-/// Owner, 21 Dec: Close at the right end of the footer closes the window, as
-/// in the Machines and Tool library windows.
+/// Owner, 21 Dec: the footer has a Close that closes the window, as in the
+/// Machines and Tool library windows. The one primary, "Post...", stands at
+/// the right edge, with Close beside it (flow v2 design 2.1).
 #[test]
 fn the_footer_close_closes_the_window() {
     let mut h = with_setup();
@@ -159,9 +160,11 @@ fn the_footer_close_closes_the_window() {
     h.run_steps(3);
     use egui_kittest::kittest::NodeT;
     let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(TITLE))).map(|n| n.rect()).expect("the window");
-    let close = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Close").find(|n| win.contains_rect(n.rect())).expect("Close in the footer");
-    assert!(win.right() - close.rect().right() < 40.0, "at the right end");
-    close.click();
+    let post = h.query_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::post_process_window::POST).map(|n| n.rect()).find(|r| win.contains_rect(*r)).expect("Post...");
+    let close = super::machines_window::library::in_row(&h, egui::accesskit::Role::Button, "Close", post.center().y);
+    assert!(win.right() - post.right() < 40.0 && win.bottom() - post.bottom() < 40.0, "the primary at the right edge: {post:?}");
+    assert!(close.right() <= post.left() && post.left() - close.right() < 24.0, "Close beside it: {close:?}");
+    super::machines_pane::click_steps(&mut h, close.center());
     h.run_steps(3);
     assert!(h.state().state.post_window.is_none());
 }

@@ -183,7 +183,12 @@ impl State {
     pub(crate) fn select_post_dialog(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = super::pick_post_file() {
-            self.select_post(PostRef::File(path.display().to_string()));
+            let file = PostRef::File(path.display().to_string());
+            self.select_post(file.clone());
+            // A script that the user adds is starred (flow v2 2.2).
+            if camcraft_app::posting::post_of(&self.world) == file && self.session_prefs.library.star_post(&path.display().to_string()) {
+                self.persist_prefs();
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {

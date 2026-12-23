@@ -15,8 +15,10 @@ use super::super::machines_pane::click_steps;
 use super::*;
 use crate::egui_app::post_pick::SHOW_ALL_LABEL;
 use crate::egui_app::post_process_window::library as lib;
-use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SERVES, SOURCES, USER_SCRIPT};
+use crate::egui_app::post_process_window::rows::{IN_USE, MISSING, REFUSED, SOURCES, STATE, USED, WRITES};
 
+#[path = "library/item_actions.rs"]
+mod item_actions;
 #[path = "library/second_action.rs"]
 mod second_action;
 
@@ -39,6 +41,14 @@ fn page_at(size: Vec2, undrained: bool) -> H {
 
 fn queue(h: &H) -> String {
     format!("{:?}", h.state().state.pending)
+}
+
+/// Pick `entry` in the footer's menu `menu`.
+fn pick_menu(h: &mut H, menu: &str, entry: &str) {
+    h.get_by_role_and_label(Role::ComboBox, menu).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, entry).click();
+    h.run_steps(3);
 }
 
 fn off(h: &H, label: &str) -> bool {
@@ -82,7 +92,10 @@ fn layout_window_post_library() {
         let mut h = page_at(size, false);
         let room = crate::egui_app::machines_window::card(h.ctx.content_rect());
         let row = |names: &[(Role, &str)]| {
-            let rects: Vec<egui::Rect> = names.iter().map(|(role, n)| h.get_by_role_and_label(*role, n).rect()).collect();
+            let rects: Vec<egui::Rect> = {
+                let y = h.query_all_by_role_and_label(names[0].0, names[0].1).next().unwrap_or_else(|| panic!("no {:?}", names[0].1)).rect().center().y;
+                names.iter().map(|(role, n)| super::machines_window::library::in_row(&h, *role, n, y)).collect()
+            };
             for (pair, (_, name)) in rects.windows(2).zip(&names[1..]) {
                 assert!(pair[0].right() <= pair[1].left() + 1.0, "{size:?}: {name} right of the one before it: {pair:?}");
                 assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "{size:?}: {name} in one row: {pair:?}");
@@ -92,58 +105,63 @@ fn layout_window_post_library() {
         };
         let pages = row(&[(Role::Tab, "This setup"), (Role::Tab, "Library")]);
         let head = row(&[
-            (Role::TextInput, lib::SEARCH), (Role::Button, "All"), (Role::Button, "Favourites"), (Role::Button, "Shipped"), (Role::Button, "Mine"),
+            (Role::TextInput, lib::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "My posts"), (Role::Button, "In project"), (Role::Button, "Favourites"),
             (Role::ComboBox, lib::USE_FOR), (Role::Button, "Refresh"),
         ]);
-        let heads = row(&["Name", "Serves", "Ext", "Units", "Used", "State"].map(|n| (Role::Button, n)));
-        let foot = row(&[(Role::Button, "Load post (.cps)"), (Role::Button, "Built-in"), (Role::Button, "Set as default"), (Role::Button, "Use for Setup1")]);
+        let heads = row(&["Name", "Writes", "Units", "Used by", "State"].map(|n| (Role::Button, n)));
+        let foot = row(&[
+            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit..."), (Role::ComboBox, "Import..."), (Role::ComboBox, "More"),
+            (Role::Button, "Close"), (Role::Button, "Use for Setup1"),
+        ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
-        let tab = h.get_by_role_and_label(Role::Button, "Capabilities").rect();
+        let tab = h.get_by_label("Shipped with CamCraft: its script loads").rect();
         assert!(tab.left() > state.right() && tab.top() > head.bottom(), "{size:?}: the detail right of the table: {tab:?}");
         let show_all = h.get_by_role_and_label(Role::CheckBox, SHOW_ALL_LABEL).rect();
         assert!(show_all.top() > heads.bottom() && show_all.bottom() <= foot.top() && show_all.right() < tab.left(), "{size:?}: under the list: {show_all:?}");
-        let reach = ["Load post (.cps)", "Built-in", "Set as default", "Use for Setup1", lib::SEARCH, "Refresh", SHOW_ALL_LABEL];
+        let reach = ["New...", "Import...", "More", "Use for Setup1", lib::SEARCH, "Refresh", SHOW_ALL_LABEL];
         super::super::fit_rule::assert_reachable(&mut h, "Post library", room, &reach);
     }
 }
 
-/// A post says only what is true of it: built-in, user script, refused to
-/// load or file missing; never "ready" or "proven".
+/// A post says only what is true of it, in the words of each library window;
+/// never "ready" or "proven".
 #[test]
-fn a_state_is_one_of_four_true_words_and_nothing_says_ready_or_proven() {
+fn a_state_is_a_true_word_and_nothing_says_ready_or_proven() {
     let mut h = page_at(Vec2::new(1280.0, 720.0), false);
-    h.state_mut().state.post_pane.browse.open = Some((0..3).collect());
+    h.state_mut().state.post_pane.browse.open = Some((0..10).collect());
     h.run_steps(3);
     let view = view(&h);
     let rows: Vec<_> = view.groups.iter().flat_map(|g| g.rows.iter()).collect();
     assert!(rows.len() >= BUILTINS.len().min(1));
-    for r in rows {
-        let word = r.cells[5].split(" (").next().expect("word");
-        assert!([BUILT_IN, USER_SCRIPT, REFUSED, MISSING].contains(&word), "{}: {word}", r.id);
+    for r in &rows {
+        assert!(["", IN_USE, "in project", "default", REFUSED, MISSING, "this session"].contains(&r.cells[STATE].as_str()), "{}: {}", r.id, r.cells[STATE]);
         for cell in &r.cells {
             let lower = cell.to_lowercase();
             assert!(!lower.contains("ready") && !lower.contains("proven") && !lower.contains("verified"), "{}: {cell}", r.id);
         }
     }
-    assert!(SOURCES.contains(&"Favourites"));
+    assert_eq!(rows.iter().filter(|r| r.cells[STATE] == IN_USE).count(), 1, "one post is the active setup's");
+    assert_eq!(SOURCES, ["All", "Shipped", "My posts", "In project", "Favourites"], "the sources of the Machines window");
 }
 
+/// Without a machine each post stands in the group of the kind it serves; the
+/// card says what it writes and which kinds it serves.
 #[test]
-fn serves_uses_machine_kind_labels_in_the_table_and_detail() {
+fn a_post_stands_in_the_group_of_its_kind_and_the_card_says_what_it_writes() {
     let mut h = page_at(Vec2::new(1366.0, 768.0), false);
     let wire = posting::agie::POST;
     let rows = view(&h);
-    for (post, words) in [(wire, "wire EDM"), ("Fanuc", "milling, mill-turning")] {
-        assert_eq!(rows.row(post).map(|(_, r)| r.cells[SERVES].as_str()), Some(words));
-    }
+    let group = |id: &str| rows.row(id).map(|(slot, _)| crate::egui_app::post_process_window::rows::GROUPS[slot]);
+    assert_eq!((group(wire), group("Fanuc"), group("Fanuc Lathe")), (Some("Wire EDM"), Some("Mill"), Some("Lathe")));
+    assert_eq!(rows.row(wire).map(|(_, r)| (r.cells[WRITES].as_str(), r.serves.as_str())), Some(("Job folder", "wire EDM")));
+    assert_eq!(rows.row("Fanuc").map(|(_, r)| (r.cells[WRITES].as_str(), r.serves.as_str())), Some((".nc file", "milling, mill-turning")));
+    h.state_mut().state.post_pane.browse.open = Some((0..10).collect());
+    h.run_steps(2);
     click_post(&mut h, wire);
-    let wire_labels = |h: &H| h.query_all_by_label("wire EDM").count();
-    let before = wire_labels(&h);
-    assert!(before > 0, "the table shows the wire EDM capability");
-    h.get_by_role_and_label(Role::Button, "Capabilities").click();
-    h.run_steps(3);
-    assert!(wire_labels(&h) > before, "the capabilities card also says wire EDM");
+    for words in ["Output", "Serves", "wire EDM", "Job folder"] {
+        assert!(h.query_all_by_label(words).count() > 0, "the card says {words}");
+    }
 }
 
 /// "Use for" and a double click queue the command that the picker queued.
@@ -171,6 +189,8 @@ fn a_post_for_another_kind_is_named_and_stays_usable() {
     let mut h = page_at(Vec2::new(1280.0, 720.0), true);
     let (_, other) = shipped(&h);
     h.state_mut().state.pending.clear();
+    h.state_mut().state.post_pane.browse.open = Some((0..10).collect());
+    h.run_steps(2);
     click_post(&mut h, other);
     assert!(!off(&h, "Use for Setup1"));
     assert!(h.query_by_label_contains("Does not serve milling machines").is_some(), "the card names why");
@@ -187,7 +207,7 @@ fn the_page_opens_on_the_setups_post_which_a_setup_uses() {
     assert_eq!(h.state().state.post_pane.selected.as_deref(), Some(id.as_str()));
     let v = view(&h);
     assert_eq!(v.row(&id).map(|(_, r)| r.used_by.clone()), Some(vec!["Setup1".to_owned()]));
-    assert_eq!(v.row(&id).map(|(_, r)| r.cells[4].as_str()), Some("1"));
+    assert_eq!(v.row(&id).map(|(_, r)| (r.cells[USED].as_str(), r.cells[STATE].as_str())), Some(("Setup1", IN_USE)));
 }
 
 /// A script that does not load is a refused row, shut for "Use for"; a good
@@ -204,11 +224,11 @@ fn a_user_script_loads_or_is_refused_by_name() {
     crate::egui_app::post_pick::SCAN_FOR_TEST.with(|s| *s.borrow_mut() = Some(scan));
     let mut h = page_at(Vec2::new(1280.0, 720.0), true);
     h.state_mut().state.pending.clear();
-    let word = |h: &H, id: &std::path::Path| view(h).row(&id.display().to_string()).map(|(_, r)| r.cells[5].clone());
+    let word = |h: &H, id: &std::path::Path| view(h).row(&id.display().to_string()).map(|(_, r)| r.cells[STATE].clone());
     assert_eq!(word(&h, &bad).as_deref(), Some(REFUSED));
-    assert_eq!(word(&h, &good).as_deref(), Some(USER_SCRIPT));
+    assert_eq!(word(&h, &good).as_deref(), Some(""), "a script that loads and no setup uses");
     let id = |p: &std::path::Path| p.display().to_string();
-    h.state_mut().state.post_pane.browse.set_open(1, true);
+    h.state_mut().state.post_pane.browse.open = Some((0..10).collect());
     h.state_mut().state.post_pane.selected = Some(id(&bad));
     h.run_steps(3);
     assert!(off(&h, "Use for Setup1"), "a refused script cannot be used");
@@ -229,7 +249,7 @@ fn a_post_whose_file_is_gone_is_a_row_that_says_file_missing() {
     posting::post_set(&h.state().state.world, &camcraft_app::schema::PostRef::File("/nowhere/gone.cps".into()));
     h.run_steps(4);
     let v = view(&h);
-    assert_eq!(v.row("/nowhere/gone.cps").map(|(_, r)| (r.cells[5].clone(), r.refused)), Some((MISSING.to_owned(), true)));
+    assert_eq!(v.row("/nowhere/gone.cps").map(|(_, r)| (r.cells[STATE].clone(), r.refused)), Some((MISSING.to_owned(), true)));
 }
 
 /// A still frame builds no row and reads no script; Refresh reads them again.
@@ -272,14 +292,18 @@ fn a_star_and_the_default_are_marks_not_commands() {
     let at = h.get_by_label("Favourites").rect().center();
     click_steps(&mut h, at);
     let v = view(&h);
-    assert_eq!(v.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.id.clone())).collect::<Vec<_>>(), [mill.to_owned()]);
+    let own = posting::post_name(&posting::post_of(&h.state().state.world)).expect("named").to_owned();
+    let mut shown: Vec<String> = v.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.id.clone())).collect();
+    shown.retain(|id| *id != own);
+    assert_eq!(shown, [mill.to_owned()], "the starred post, beside the setup's own");
     click_post(&mut h, mill);
-    h.get_by_role_and_label(Role::Button, "Set as default").click();
-    h.run_steps(3);
+    pick_menu(&mut h, "More", "Set as default");
     assert_eq!(camcraft_app::prefs::load(&store).0.library.default_post.as_deref(), Some(mill));
+    h.get_by_role_and_label(Role::ComboBox, "More").click();
+    h.run_steps(3);
     assert!(off(&h, "Set as default"));
     assert_eq!(queue(&h), "[]");
-    assert!(view(&h).row(mill).is_some_and(|(_, r)| r.cells[5] == format!("{BUILT_IN} (default)")));
+    assert!(view(&h).row(mill).is_some_and(|(_, r)| r.cells[STATE] == "default"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -296,7 +320,7 @@ fn change_brings_the_library_page_to_the_front_and_the_picker_is_gone() {
     h.run_steps(3);
     let id = posting::post_name(&posting::post_of(&h.state().state.world)).expect("a default post").to_owned();
     assert!(h.query_by_label(&format!("{id} (built-in)")).is_some(), "the line names the post");
-    for gone in ["Refresh", "Load post (.cps)", "Built-in", "Refresh post list"] {
+    for gone in ["Refresh", "Import...", "Duplicate", "Refresh post list"] {
         assert!(h.query_by_role_and_label(Role::Button, gone).is_none(), "{gone} is a library action");
     }
     assert!(h.query_all_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some("Post")).next().is_none(), "no post combo");

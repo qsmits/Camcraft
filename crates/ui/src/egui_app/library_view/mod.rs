@@ -18,7 +18,6 @@ pub(crate) mod frame;
 pub(crate) mod item_menu;
 pub(crate) mod list;
 pub(crate) mod sort;
-pub(crate) mod star;
 
 /// A page at least this wide stands its detail beside the list; a narrower
 /// one (a dock pane) stands it under the list.
@@ -110,6 +109,15 @@ pub(crate) fn header(ui: &mut Ui, id: &str, hint: &str, sources: &[&str], browse
     }
 }
 
+/// The search box alone, for a list that is not on the shared page; `width`
+/// points wide at most.
+pub(crate) fn search_only(ui: &mut Ui, id: &str, hint: &str, query: &mut String, width: f32) {
+    let mut browse = Browse { query: std::mem::take(query), ..Default::default() };
+    let size = vec2(width.min(ui.available_width()), Tokens::get().control_height);
+    ui.allocate_ui(size, |ui| search(ui, id, hint, &mut browse));
+    *query = browse.query;
+}
+
 /// The search box. Escape clears it and stays in the window, so a press
 /// that ends a search does not also close the window.
 fn search(ui: &mut Ui, id: &str, hint: &str, browse: &mut Browse) {
@@ -136,6 +144,10 @@ impl Browse {
 }
 
 fn filter(ui: &mut Ui, sources: &[&str], browse: &mut Browse) {
+    // A page with one kind of row has no source to pick.
+    if sources.is_empty() {
+        return;
+    }
     let config = Segments { intrinsic: true, ..Default::default() };
     if named_control(ui, SOURCE, |ui| segmented(ui, &mut browse.source, sources, config)) {
         browse.show_hits();

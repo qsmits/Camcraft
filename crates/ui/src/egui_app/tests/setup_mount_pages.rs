@@ -16,6 +16,9 @@ pub(super) fn two_setups(h: &mut Harness<'static, ShellUi>, page: SetupPage) {
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), page));
     h.run_steps(2);
+    if page == SetupPage::Machine {
+        super::machines_window::to_setup_page(h);
+    }
 }
 
 #[test]
