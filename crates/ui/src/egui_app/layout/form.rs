@@ -251,7 +251,8 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = group_id(ui, title);
-    if enabled.is_none() && super::grammar::compact() {
+    // Both densities: a card has one look for its parts (owner, 23 Dec).
+    if enabled.is_none() && super::grammar::in_card() {
         return GroupOut { toggled: false, inner: super::grammar::sub_group(ui, id, title, fold_open(ui.ctx(), id, default_open), |ui| super::field_ring::in_group(ui, id, add)) };
     }
     // #5962: a group without a header switch is the kit's section. The kit
