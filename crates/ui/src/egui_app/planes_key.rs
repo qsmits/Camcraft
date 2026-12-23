@@ -16,8 +16,6 @@ use camcraft_app::operation::Family;
 use camcraft_app::{model, posting, setup, setup_align, setup_wcs_flip};
 use camcraft_app::world::World;
 
-use crate::egui_app::ground_ink::light_ground;
-use crate::egui_app::theme::{self, LineInks};
 use crate::interact::HeightPlane;
 use crate::state::State;
 
@@ -25,30 +23,12 @@ use super::Row;
 
 /// The card's title for the wire family; the frame follows it.
 pub(crate) const PLANES_TITLE: &str = "Planes";
-/// The row names, top to bottom.
-pub(crate) const UPPER_GUIDE: &str = "Upper guide";
-pub(crate) const PART_TOP: &str = "Part top";
-pub(crate) const PART_BOTTOM: &str = "Part bottom";
-
-/// The upper guide's sample: the ink of the machine, a part of it and no
-/// plane of the cut.
-fn guide_ink() -> [f32; 3] {
-    LineInks::for_ground(light_ground(theme::current().viewport)).machine
-}
+/// The row names, top to bottom: the planes' own names (`wire_planes`).
+pub(crate) use crate::wire_planes::{PART_BOTTOM, PART_TOP, UPPER_GUIDE};
 
 /// Whether the open operation is of the wire family.
 pub(crate) fn wire(state: &State) -> bool {
     state.op_ui.params.kind().info().family() == Family::WireEdm
-}
-
-/// The machine's upper guide plane, in the frame of the planes: stated in
-/// machine Z and moved by the work offset's Z, as the post and the wire
-/// verify place it. `None` when the machine states none.
-fn upper_guide(state: &State, setup: Option<&str>) -> Option<f64> {
-    let (_, machine) = camcraft_app::machine::of_setup(&state.world, setup);
-    let z = machine?.edm?.upper_guide_z.filter(|z| z.is_finite())?;
-    let (_, origin) = camcraft_app::posting::wcs_context(&state.world, setup);
-    Some(z + origin[2]).filter(|z| z.is_finite())
 }
 
 /// The program Z of the world Z `z` on a wire cut: less the work offset's Z,
@@ -71,23 +51,12 @@ pub(crate) fn frame(state: &State, at: Option<&str>) -> String {
     }
 }
 
-/// The rows: Upper guide (when the machine states it), Part top, Part
-/// bottom; `value` writes a Z in the card's frame.
+/// The rows: the planes of a wire cut as the view draws them (Upper guide
+/// when the machine states it, Part top, Part bottom); `value` writes a Z
+/// in the card's frame.
 pub(super) fn rows(state: &State, setup: Option<&str>, planes: &[HeightPlane], value: &dyn Fn(f64) -> String) -> Vec<Row> {
     let value = |z: f64| value(wire_z(&state.world, setup, z).unwrap_or(z));
-    let mut rows = Vec::with_capacity(3);
-    if planes.is_empty() {
-        return rows;
-    }
-    if let Some(z) = upper_guide(state, setup) {
-        rows.push(Row { rgb: guide_ink(), name: UPPER_GUIDE.to_owned(), value: value(z) });
-    }
-    for (plane, name) in [("Top", PART_TOP), ("Bottom", PART_BOTTOM)] {
-        if let Some(p) = planes.iter().find(|p| p.name == plane) {
-            rows.push(Row { rgb: p.rgb, name: name.to_owned(), value: value(p.z) });
-        }
-    }
-    rows
+    planes.iter().map(|p| Row { rgb: p.rgb, name: p.name.to_owned(), value: value(p.z) }).collect()
 }
 
 /// The title as painted: "PLANES · G54".

@@ -172,6 +172,8 @@ pub mod wire_sync_pick;
 // Flow slice 51c: the wire Setup home's start hole pick and its edits.
 pub mod start_hole_pick;
 pub mod setup_wire_edit;
+// Flow slice 52d: the view's height planes by family (a wire cut's own).
+mod wire_planes;
 // #6918: the Tilted plane group's face pick.
 pub mod tilt_face_pick;
 pub mod wcs_pick;
