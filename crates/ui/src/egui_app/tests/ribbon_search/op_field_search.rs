@@ -137,7 +137,7 @@ fn break_through_takes_the_focus(ty: OpType, size: egui::Vec2) {
     let before = draft(&h);
     search_enter(&mut h, "break-through");
     assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?} at {size:?}");
-    assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?} at {size:?}: the control has the focus");
+    assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton | Role::Button)), "{ty:?} at {size:?}: the control has the focus");
     assert_eq!(draft(&h), before, "{ty:?} at {size:?}: the draft is as it was");
     assert_eq!(field_find::open_requests(&h.ctx), 0, "{ty:?} at {size:?}: the request ended on the focus");
 }
@@ -158,7 +158,7 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         search_enter(&mut h, "break-through");
         assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?}");
         assert!(h.query_all_by_label_contains("Break-through").next().is_some(), "{ty:?}: the row shows");
-        assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?}: the control has the focus");
+        assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton | Role::Button)), "{ty:?}: the control has the focus");
         assert_eq!(draft(&h), before, "{ty:?}: the draft is as it was");
     }
 }

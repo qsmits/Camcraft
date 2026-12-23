@@ -4,7 +4,13 @@
 
 use super::*;
 use camcraft_app::operation::OpType;
-use egui::accesskit::{Role, Toggled};
+use egui::accesskit::Role;
+
+/// Card grammar C4 (no Default box): the row's field shows the default
+/// dimmed, "Default · <figure>"; a click takes it to edit.
+fn default_value<'a>(h: &'a Harness<'static, ShellUi>) -> Option<egui_kittest::Node<'a>> {
+    h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Default: "))).next()
+}
 
 fn heights(ty: OpType) -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
@@ -39,20 +45,15 @@ fn live(h: &Harness<'static, ShellUi>) -> Option<f64> {
 
 fn assert_default(h: &Harness<'static, ShellUi>, text: &str) {
     let row = h.get_by_label("Break-through");
-    let toggle = h.get_by_role_and_label(Role::CheckBox, "Default");
-    assert_eq!(toggle.accesskit_node().toggled(), Some(Toggled::True));
+    let name = format!("Default: {text}");
+    let shown = h.get_by_label(&name);
     assert!(
-        !toggle.accesskit_node().is_disabled(),
+        !shown.accesskit_node().is_disabled(),
         "the default can be overridden"
     );
     assert!(
-        (toggle.rect().center().y - row.rect().center().y).abs() < 3.0,
-        "the checkbox belongs to this row"
-    );
-    assert!(
-        h.query_all_by_label(text)
-            .any(|n| n.accesskit_node().is_disabled()),
-        "the derived default is visible: {text}"
+        (shown.rect().center().y - row.rect().center().y).abs() < 3.0,
+        "the default stands on this row"
     );
     assert_eq!(run(&h.state().state.op_ui.params), None);
 }
@@ -63,10 +64,9 @@ fn drill_and_bore_break_through_rows_show_the_default_and_edit_control() {
     for ty in [OpType::Drill, OpType::Bore] {
         let mut h = heights(ty);
         assert_default(&h, "1.000 mm");
-        h.get_by_role_and_label(Role::CheckBox, "Default")
-            .scroll_to_me();
+        default_value(&h).expect("the default on the row").scroll_to_me();
         h.run();
-        h.get_by_role_and_label(Role::CheckBox, "Default").click();
+        default_value(&h).expect("the default on the row").click();
         h.run_steps(2);
         assert_eq!(run(&h.state().state.op_ui.params), Some(1.0));
         let y = h.get_by_label("Break-through").rect().center().y;
@@ -81,10 +81,9 @@ fn thread_break_through_is_one_pitch_for_internal_and_absent_for_external() {
     let _g = snapshot_guard();
     let mut h = heights(OpType::Thread);
     assert_default(&h, "one pitch");
-    h.get_by_role_and_label(Role::CheckBox, "Default")
-        .scroll_to_me();
+    default_value(&h).expect("the default on the row").scroll_to_me();
     h.run();
-    h.get_by_role_and_label(Role::CheckBox, "Default").click();
+    default_value(&h).expect("the default on the row").click();
     h.run_steps(2);
     let y = h.get_by_label("Break-through").rect().center().y;
     assert!(
@@ -101,7 +100,7 @@ fn thread_break_through_is_one_pitch_for_internal_and_absent_for_external() {
         "an external thread has no through-hole exit"
     );
     assert!(
-        h.query_by_role_and_label(Role::CheckBox, "Default")
+        default_value(&h)
             .is_none()
     );
 }
@@ -112,10 +111,9 @@ fn break_through_edits_apply_through_command_history_and_undo() {
     for ty in [OpType::Drill, OpType::Bore, OpType::Thread] {
         let mut h = heights(ty);
         assert_eq!(live(&h), None);
-        h.get_by_role_and_label(Role::CheckBox, "Default")
-            .scroll_to_me();
+        default_value(&h).expect("the default on the row").scroll_to_me();
         h.run();
-        h.get_by_role_and_label(Role::CheckBox, "Default").click();
+        default_value(&h).expect("the default on the row").click();
         h.run_steps(2);
         assert_eq!(run(&h.state().state.op_ui.params), Some(1.0));
         let row_y = h.get_by_label("Break-through").rect().center().y;

@@ -233,13 +233,16 @@ fn the_auto_toggle_writes_the_models_zero_and_back() {
         OpParams::Pocket { links, .. } => links.approach.helix_pitch,
         _ => f64::NAN,
     };
-    on_row(&harness, "Helix pitch", Role::CheckBox).click();
+    // Card grammar C4 (no Auto box): the small "Auto" inside the typed field
+    // gives the automatic value back; a click on the dimmed automatic value
+    // makes it the user's (the same seed).
+    harness.get_by_label("Auto Helix pitch").click();
     harness.run();
-    assert_eq!(pitch(&harness), 0.0, "Auto on writes 0");
-    assert!(harness.query_by_label("1 turn / helix Ø").is_some(), "and shows what it derives");
-    on_row(&harness, "Helix pitch", Role::CheckBox).click();
+    assert_eq!(pitch(&harness), 0.0, "Auto writes 0");
+    assert!(harness.query_by_label("Auto: 1 turn / helix Ø").is_some(), "and shows what it derives");
+    harness.get_by_label("Auto: 1 turn / helix Ø").click();
     harness.run();
-    assert_eq!(pitch(&harness), 1.0, "Auto off seeds a value to edit");
+    assert_eq!(pitch(&harness), 1.0, "taking the automatic value seeds one to edit");
 }
 
 #[test]
@@ -402,11 +405,14 @@ fn drill_peck_auto_writes_zero_and_off_seeds_a_bite() {
         _ => f64::NAN,
     };
     assert!(harness.query_by_label_contains("0 lets").is_none(), "no sentinel wording");
-    harness.get_by_label("Auto").click();
+    // Card grammar C4 (coordinator, 22 Dec): no Auto box - the small "Auto"
+    // inside the typed field gives the automatic value back, and a click on
+    // the dimmed automatic value makes it the user's (the same seed).
+    harness.get_by_label("Auto Peck depth").click();
     harness.run();
     assert_eq!(peck(&harness), 0.0, "Auto writes the model's 0");
-    assert!(harness.query_by_label("by the cycle").is_some(), "the derived figure shows in place of the number");
-    harness.get_by_label("Auto").click();
+    assert!(harness.query_by_label_contains("by the cycle").is_some(), "the derived figure shows in place of the number");
+    harness.get_by_label("Auto: by the cycle").click();
     harness.run();
-    assert_eq!(peck(&harness), 2.0, "Auto off seeds the starting bite");
+    assert_eq!(peck(&harness), 2.0, "taking the value seeds the starting bite");
 }

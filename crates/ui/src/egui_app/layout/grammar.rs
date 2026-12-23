@@ -94,6 +94,12 @@ pub fn group_gap(comfortable: f32) -> f32 {
     if COMPACT.get() { 1.0 } else { comfortable }
 }
 
+/// The last value field a grammar row drew this frame (its rect).
+#[must_use]
+pub fn last_field() -> Option<Rect> {
+    LAST.get().map(|(r, _)| r)
+}
+
 /// Note the value field a grammar row just drew (`number`: a number field),
 /// for the derived value after it (D1).
 pub fn note_field(rect: Rect, number: bool) {

@@ -59,8 +59,9 @@ fn typing_over_an_auto_off_input_keeps_it_manual() {
     state.op_tab = super::super::op_tabs::SEC_LEADS;
     let mut h = page(state);
     h.run();
-    // Auto is on (0). Turn it off: the seed 1.0 appears as a number field.
-    row_node(&h, "Helix pitch", Role::CheckBox).click();
+    // Auto is on (0). Take the dimmed automatic value (card grammar C4, no
+    // Auto box): the seed 1.0 appears as a number field.
+    h.get_by_label("Auto: 1 turn / helix Ø").click();
     h.run();
     assert_eq!(pitch(&h), 1.0, "Auto off seeds a value");
     row_node(&h, "Helix pitch", Role::SpinButton).click();
@@ -71,7 +72,7 @@ fn typing_over_an_auto_off_input_keeps_it_manual() {
         h.run();
         h.run();
         assert!(
-            h.query_by_label("1 turn / helix Ø").is_none(),
+            h.query_by_label("Auto: 1 turn / helix Ø").is_none(),
             "Auto must stay off after typing {ch:?}"
         );
         assert!(

@@ -3869,11 +3869,11 @@ fn finish3d_pattern_and_stepover_apply_through_commands() {
     // returns the march to its own 1/4096 right.
     harness.state_mut().state.sync_ops_ui();
     harness.run();
-    // The Passes tab's Auto toggles in row order: Stepover, then
-    // Minimum step - unticking the second states the floor.
-    harness.get_all_by_label("Auto").nth(1).expect("Minimum step's Auto").scroll_to_me();
+    // Card grammar C4 (no Auto box): taking Minimum step's dimmed
+    // automatic value states the floor.
+    harness.get_by_label("Auto: march's own").scroll_to_me();
     harness.run();
-    harness.get_all_by_label("Auto").nth(1).expect("Minimum step's Auto").click();
+    harness.get_by_label("Auto: march's own").click();
     harness.run();
     let staged = match &harness.state().state.op_ui.params {
         OpParams::Finish3D { min_step, .. } => *min_step,
