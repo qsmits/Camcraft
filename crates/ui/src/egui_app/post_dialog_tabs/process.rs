@@ -29,10 +29,32 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState) {
     let setup = setup_of(state, dlg);
     let queued = state.pending.len();
     crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref());
+    if state.post_pane.ask {
+        state.post_pane.ask = false;
+        to_library(state, dlg); // "Change..." of the post in use
+    }
     // A pick is queued, not run: the document is still as before the pick,
     // the base of the draft's comparison (read only on a pick, not each frame).
     if state.pending.len() > queued && dlg.reload.is_none() {
         dlg.reload = Some(Box::new(PostDialogState::open(state)));
+    }
+}
+
+/// The Library page of the same setup, in place of this window.
+pub(crate) fn to_library(state: &mut State, dlg: &PostDialogState) {
+    let setup = setup_of(state, dlg).unwrap_or_default();
+    state.open_post_library(&setup);
+}
+
+/// The Library page queued a change of the post: the draft that waits behind
+/// it follows the document once that command ran ([`follow`]).
+pub(crate) fn expect_change(state: &mut State) {
+    if state.post_dialog.as_ref().is_none_or(|d| d.reload.is_some()) {
+        return;
+    }
+    let base = Box::new(PostDialogState::open(state));
+    if let Some(d) = state.post_dialog.as_mut() {
+        d.reload = Some(base);
     }
 }
 

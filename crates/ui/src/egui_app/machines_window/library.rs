@@ -272,7 +272,7 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
 fn card(ui: &mut Ui, state: &mut State, view: &View) {
     let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
     let star = id.as_ref().map(|id| state.session_prefs.library.machine_is_favorite(id));
-    let clicked = library_view::card::detail_starred(ui, "machines-detail", star, |ui| {
+    let clicked = library_view::card::detail(ui, "machines-detail", star, |ui| {
         let p = &state.machines_pane;
         match selected(p).zip(p.selected.and_then(|i| view.row(i))) {
             Some((e, (_, row))) => {

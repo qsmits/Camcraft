@@ -184,6 +184,17 @@ pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(Pa
     Ok((path, false))
 }
 
+/// Delete the user's script `path`. Only a `.cps` directly inside the user
+/// posts folder `dir` is the user's to delete here: a shipped script or a file
+/// elsewhere on the disk is refused by name.
+pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
+    let cps = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps"));
+    if path.parent() != Some(dir) || !cps {
+        return Err(format!("{} is not a post script in {}", path.display(), dir.display()));
+    }
+    std::fs::remove_file(path).map_err(|e| e.to_string())
+}
+
 // #6571: the post library's list, built from the same rows as `list_posts`.
 thread_local! {
     /// How many times this thread read the library (the frame-cost tests read it).
@@ -307,6 +318,20 @@ mod tests {
                 "{name:?} is an ordinary lookalike"
             );
         }
+    }
+
+    #[test]
+    fn remove_deletes_a_script_of_the_users_folder_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("camcraft_post_remove_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("below")).expect("folder");
+        let (mine, other, deep) = (dir.join("a.cps"), dir.join("a.nc"), dir.join("below").join("b.cps"));
+        for f in [&mine, &other, &deep] {
+            std::fs::write(f, "x").expect("write");
+        }
+        assert!(remove(&dir, &other).is_err_and(|why| why.contains("a.nc")) && remove(&dir, &deep).is_err());
+        assert!(remove(&dir, &mine).is_ok() && !mine.exists() && other.exists() && deep.exists());
+        assert!(remove(&dir, &mine).is_err(), "a file that is gone is said");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

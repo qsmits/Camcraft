@@ -161,6 +161,7 @@ fn setup_combos_label_session_entries_and_their_selections() {
         // #6570: the machine page names its machine on a summary line; the
         // pick itself is in the Library page (pinned there).
         if page == SetupPage::Machine {
+            h.state_mut().state.machines_pane.page = crate::egui_app::machines_window::Page::Setup;
             h.state_mut().state.machines_pane.list = None;
             h.run_steps(2);
             let src = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().find(|e| e.source.mount_path() == name)).map(|e| e.source.clone());
@@ -252,6 +253,7 @@ fn the_machine_and_post_load_buttons_are_live_in_the_browser() {
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     h.run_steps(3);
+    super::machines_window::to_setup_page(&mut h);
     for label in ["Load machine (.mch)", crate::egui_app::machine_page::LOAD_FOLDER] {
         let node = h.get_by_label(label);
         assert_eq!(node.accesskit_node().role(), egui::accesskit::Role::Button, "{label}");
@@ -264,8 +266,9 @@ fn the_machine_and_post_load_buttons_are_live_in_the_browser() {
     // #6571: Load post is a library action: "Change..." brings the Library page to the front.
     h.get_by_label("Change...").click();
     h.run_steps(3);
-    let post = h.get_by_label("Load post (.cps)");
-    assert_eq!(post.accesskit_node().role(), egui::accesskit::Role::Button);
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Import...").click();
+    h.run_steps(3);
+    let post = h.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::post_process_window::actions::IMPORT_FILE);
     assert!(!post.accesskit_node().is_disabled(), "Load post is live in the browser");
     // The desktop has its folders: no folder button there.
     h.state_mut().state.browser_build = false;

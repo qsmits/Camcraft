@@ -156,6 +156,9 @@ impl PostDialogState {
 /// Draw the desktop Post dialog when open (`State::post_dialog`).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     super::layout::shelf_popup::sync(ctx, state);
+    if state.post_library_open() {
+        return; // flow v2 slice 33: the Library page stands in its place
+    }
     let Some(mut dlg) = state.post_dialog.take() else {
         return;
     };
@@ -346,6 +349,9 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdic
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Settings, "Settings");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Operations, "Operations");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Process, process::PAGE);
+        if ui.selectable_label(false, "Library").on_hover_text("Choose a post from the library").clicked() {
+            process::to_library(state, dlg);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // #2292: show the shipped post script's name in the scope
             // line, with its full path on hover. The header row must
