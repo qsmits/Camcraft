@@ -153,6 +153,19 @@ fn my_library_search_by_name_two_terms_no_match_and_esc() {
     quiet(&h);
 }
 
+/// The three libraries alike: a new visit has no old search.
+#[test]
+fn a_new_visit_has_no_old_search() {
+    let mut h = open_on(ToolSource::Document);
+    search(&mut h, "no such tool");
+    assert!(has(&h, NO_MATCH));
+    h.state_mut().state.close_tool_library();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Tools").click();
+    h.run_steps(3);
+    assert!(h.state().state.tool_search.is_empty() && !has(&h, NO_MATCH));
+}
+
 #[test]
 fn a_still_frame_builds_no_hits_and_a_change_builds_once() {
     let mut h = open_on(ToolSource::Document);
