@@ -45,6 +45,7 @@ pub(crate) struct PickNote {
     pub name: String,
     pub items: Vec<GeoSel>,
     pub text: String,
+    pub walls: Vec<GeoSel>,
 }
 
 pub(crate) fn outline_button(state: &State) -> bool {
@@ -62,11 +63,13 @@ struct Batch {
     bodies: Vec<PreparedEdges>,
     picks: Vec<GeoSel>,
     note: Option<String>,
+    wall: Option<Result<outline::Wall, &'static str>>,
 }
 
 pub(crate) struct EdgeJob {
     name: String,
     doc: u64,
+    selection: u64,
     mode: GeoPick,
     cancel: Arc<AtomicBool>,
     result: mpsc::Receiver<Batch>,
@@ -78,11 +81,17 @@ impl Drop for EdgeJob {
     }
 }
 
-fn collect(inputs: Vec<EdgeInput>, choice: Option<Choice>, cancel: &AtomicBool) -> Option<Batch> {
+fn collect(
+    inputs: Vec<EdgeInput>,
+    choice: Option<Choice>,
+    face: Option<GeoSel>,
+    cancel: &AtomicBool,
+) -> Option<Batch> {
     let mut batch = Batch {
         bodies: Vec::new(),
         picks: Vec::new(),
         note: None,
+        wall: None,
     };
     let mut count = 0;
     for input in inputs {
@@ -91,13 +100,23 @@ fn collect(inputs: Vec<EdgeInput>, choice: Option<Choice>, cancel: &AtomicBool) 
         }
         let body = input.prepare();
         let (name, graph, pose) = body.parts();
+        if let Some(pick) = face {
+            batch.wall = outline::wall(graph, pose, &pick).transpose();
+            batch.picks.push(pick);
+            batch.bodies.push(body);
+            return Some(batch);
+        }
         if let Some(choice) = choice {
             let rings = outline::rings(name, graph, pose);
             let best = rings
                 .iter()
                 .filter(|r| !choice.outside || r.outer)
                 .map(|r| r.z)
-                .min_by(|a, b| (a - choice.level).abs().total_cmp(&(b - choice.level).abs()));
+                .min_by(|a, b| {
+                    (a - choice.level)
+                        .abs()
+                        .total_cmp(&(b - choice.level).abs())
+                });
             for r in rings {
                 if cancel.load(Ordering::Relaxed) {
                     return None;
@@ -143,6 +162,16 @@ fn finish(state: &mut State, batch: Batch) {
     for body in batch.bodies {
         body.install();
     }
+    if let Some(wall) = batch.wall {
+        match wall {
+            Ok(wall) => state.set_wall(wall),
+            Err(why) => state.refuse(
+                crate::state::ErrorScope::Operation,
+                format!("geometry selection not updated: {why}"),
+            ),
+        }
+        return;
+    }
     if batch.note.is_some() && batch.picks.is_empty() {
         *state.status = "No closed outline found. Pick a horizontal face.".into();
         return;
@@ -154,6 +183,7 @@ fn finish(state: &mut State, batch: Batch) {
         name: state.op_ui.name.clone(),
         items: items.clone(),
         text,
+        walls: Vec::new(),
     });
     let name = state.op_ui.name.clone();
     if state.pick_note.is_some() {
@@ -168,27 +198,47 @@ fn finish(state: &mut State, batch: Batch) {
 }
 
 pub(super) fn start(state: &mut State, name: String, all: bool) {
+    request(state, name, all, None);
+}
+
+pub(crate) fn face_click(state: &mut State, pick: GeoSel) {
+    state.last_pick_entry = None;
+    request(state, state.op_ui.name.clone(), false, Some(pick));
+}
+
+fn request(state: &mut State, name: String, all: bool, face: Option<GeoSel>) {
+    state.edge_job = None;
     let Some(op) = model::find_by_name(&state.world, &name)
         .and_then(|e| model::operation_of(&state.world, &e))
     else {
         return;
     };
     let op = state.drafted_operation(&name, op);
-    let choice = Choice::new(state, &op, all);
-    if outline::takes_outline(&op.params) && choice.is_none() {
+    let choice = if face.is_none() {
+        Choice::new(state, &op, all)
+    } else {
+        None
+    };
+    if face.is_none() && outline::takes_outline(&op.params) && choice.is_none() {
         *state.status = "Set the operation height first or pick a flat face.".into();
         return;
     }
     let inputs = EdgeInput::visible(&state.world, op.setup.as_deref(), |n| {
-        state.hidden_in_view(n)
+        state.hidden_in_view(n) || face.as_ref().is_some_and(|p| p.entity != n)
     });
+    if inputs.is_empty()
+        && let Some(pick) = face
+    {
+        crate::interact::queue_feature_pick_as(state, pick, false, false);
+        return;
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     if inputs
         .iter()
         .fold(0usize, |n, i| n.saturating_add(i.facets()))
         <= 512
     {
-        if let Some(batch) = collect(inputs, choice, &cancel) {
+        if let Some(batch) = collect(inputs, choice, face, &cancel) {
             finish(state, batch);
         }
         return;
@@ -197,6 +247,7 @@ pub(super) fn start(state: &mut State, name: String, all: bool) {
     let job = EdgeJob {
         name,
         doc: state.doc_version,
+        selection: state.selection_version,
         mode: state.geo_pick,
         result,
         cancel: cancel.clone(),
@@ -204,7 +255,7 @@ pub(super) fn start(state: &mut State, name: String, all: bool) {
     match std::thread::Builder::new()
         .name("select edges".into())
         .spawn(move || {
-            if let Some(batch) = collect(inputs, choice, &cancel) {
+            if let Some(batch) = collect(inputs, choice, face, &cancel) {
                 let _ = tx.send(batch);
             }
         }) {
@@ -219,6 +270,7 @@ pub(crate) fn poll(state: &mut State, cancel: bool) {
     };
     if cancel
         || state.doc_version != job.doc
+        || state.selection_version != job.selection
         || state.op_ui.name != job.name
         || state.geo_pick != job.mode
     {

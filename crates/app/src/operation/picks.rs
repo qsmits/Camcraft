@@ -59,12 +59,12 @@ pub(super) const STITCHED_RIM: &str = "the stitched rim of";
 /// The stable core of the "collapses to a line seen from above" refusal
 /// (`push_loop`): what [`selection_refusal`] keys on, so the pick and
 /// Apply doors and the page say the sentence generation would.
-pub(super) const LINE_FROM_ABOVE: &str = "projects to a line from above and bounds no area";
+pub(super) const LINE_FROM_ABOVE: &str = "has no closed outline from above";
 
 /// `push_loop`'s refusal for one boundary named by `label`.
 pub(super) fn line_from_above(label: &str) -> GenError {
     GenError::Invalid(format!(
-        "{label} {LINE_FROM_ABOVE}; select a horizontal face or a closed edge chain around the part"
+        "{label} {LINE_FROM_ABOVE} - pick a horizontal face or a closed edge chain around the part"
     ))
 }
 

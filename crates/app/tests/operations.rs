@@ -2079,7 +2079,7 @@ fn a_vertical_or_tilted_pick_refuses_with_the_fix_in_the_message() {
     assert_eq!(operation::region_of(&world, &contour), None);
     let e =
         operation::generate(&world, &contour, "").expect_err("a wall face bounds no area in XY");
-    assert!(e.to_string().contains("projects to a line"), "{e}");
+    assert!(e.to_string().contains("has no closed outline from above"), "{e}");
 }
 
 #[test]

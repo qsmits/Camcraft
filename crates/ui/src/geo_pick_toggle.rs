@@ -11,7 +11,7 @@
 //! no vendor material consulted.
 
 mod edges;
-pub(crate) use edges::{EdgeJob, PickNote, outline_button, poll, select_outlines};
+pub(crate) use edges::{EdgeJob, PickNote, face_click, outline_button, poll, select_outlines};
 
 use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
