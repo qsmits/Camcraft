@@ -4,7 +4,7 @@
 //! seed's numbers; a number the user typed stays. Each test prints the
 //! numbers before and after.
 //!
-//! Gate map: covers app::cutting_rows (reseeded_params), app::operation
+//! Gate map: covers app::operation::origins (follow), app::operation
 //! (seed_for_tool, tool_seeded), app::commands (SetStockMaterial).
 //!
 //! Provenance: our own tests over our own commands; the tools are catalog
@@ -105,9 +105,6 @@ fn a_tool_seeded_drill_takes_the_steel_row_feed_and_keeps_its_peck() {
 
 #[test]
 fn a_typed_step_stays_when_the_material_moves_the_feed() {
-    // A typed step that no seed proposes stays. (A typed number equal to a
-    // seed cannot be told from the seed: the document stores no mark for
-    // it - docs/decisions/8143-stock-material.md.)
     let (_, after) = steel_after("EM-0600-4FL", kind(|p| matches!(p, OpParams::Pocket { .. })), |p| {
         if let OpParams::Pocket { stepdown, .. } = p {
             *stepdown = 2.2;
@@ -313,12 +310,23 @@ mod face_depth {
                     *stepdown = saved;
                 }
             });
-            let text = project::save_text(&w).expect("save");
+            // A file of before does not remember what was typed.
+            let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&w).expect("save")).expect("json");
+            for e in file["entities"].as_array_mut().expect("entities") {
+                if let Some(op) = e.get_mut("operation").and_then(|o| o.as_object_mut()) {
+                    op.remove("origins");
+                }
+            }
+            let old = new_world();
+            project::open(&old, &file.to_string()).expect("open the old file");
+            let text = project::save_text(&old).expect("save");
             let back = new_world();
             project::open(&back, &text).expect("open");
             assert_eq!(params(&back, "Op1"), params(&w, "Op1"), "{saved:?}: the file's numbers");
             assert_eq!(project::save_text(&back).expect("save again"), text);
-            assert_eq!(to_tool(&back, &mut History::default(), "T1"), saved, "a depth that is not the rule's stays");
+            // 22 mm is over the 6 mm cutting length of the face mill: its own.
+            let want = if saved == Some(22.0) { Some(2.0) } else { saved };
+            assert_eq!(to_tool(&back, &mut History::default(), "T1"), want, "a depth that is not the rule's stays");
         }
     }
 }

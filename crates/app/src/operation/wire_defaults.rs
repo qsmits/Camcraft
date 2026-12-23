@@ -46,7 +46,7 @@ fn as_operation(setup: Option<&str>, tool: &str, src: &SrcRef, w: &WireContourOp
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     }
 }
 

@@ -53,7 +53,7 @@ fn deburr(start: Pick, exit: Pick) -> camcraft_app::schema::Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     }
 }
 

@@ -49,8 +49,9 @@ fn view(s: &Suggestion) -> Value {
 fn set_work_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_work_material", args)?;
     let cmd = SetWorkMaterial::new(&env.world, next).map_err(cmd_err)?;
+    let kept = cmd.kept().to_vec();
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "work_material": material_view(env) }))
+    Ok(json!({ "work_material": material_view(env), "kept": kept }))
 }
 
 fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMaterial>, String> {
@@ -68,9 +69,9 @@ fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMate
 fn set_stock_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_stock_material", args)?;
     let cmd = SetStockMaterial::new(&env.world, next).map_err(cmd_err)?;
-    let (stock, seeded) = (cmd.stock_name().to_owned(), cmd.seeded());
+    let (stock, seeded, kept) = (cmd.stock_name().to_owned(), cmd.seeded(), cmd.kept().to_vec());
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded }))
+    Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded, "kept": kept }))
 }
 
 fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {

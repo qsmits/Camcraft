@@ -140,7 +140,8 @@ fn a_row_speed_edit_on_the_document_material_is_stale_and_checked() {
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let gate = camcraft_app::posting::verification_gate(&w);
-    assert!(gate.iter().any(|p| p.starts_with("Face1: plunge feed 300 at 150 rpm")), "{gate:?}");
+    // The plunge feed that nobody typed followed the steel row's F120: the feed is what is over now.
+    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 120 at 150 rpm")), "{gate:?}");
 }
 
 #[test]
@@ -192,8 +193,8 @@ fn a_speed_written_with_an_unknown_row_stored_changes_that_row_alone() {
 fn a_typed_drill_plunge_feed_stays_and_the_refusal_names_the_tools_own_speed() {
     let (w, mut h) = doc_with("DR", Tool { cutting: vec![STEEL_ROW], ..drill() }, "Drill", "Drill1");
     let mut p = op_of(&w, "Drill1").params;
-    if let OpParams::Drill { feed, plunge_feed, .. } = &mut p {
-        (*feed, *plunge_feed) = (630.0, 100.0); // the Unknown row's feed, and a typed plunge
+    if let OpParams::Drill { plunge_feed, .. } = &mut p {
+        *plunge_feed = 100.0; // typed; nobody typed the feed
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Drill1", p).expect("op"));
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));

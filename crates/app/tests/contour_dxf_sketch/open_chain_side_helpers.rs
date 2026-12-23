@@ -44,7 +44,7 @@ pub(super) fn operation_for(
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     }
 }
 

@@ -38,7 +38,7 @@ fn op(tabs: bool, skims: bool) -> crate::schema::Operation {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     }
 }
 

@@ -82,32 +82,3 @@ pub(super) fn seed(params: &mut OpParams, tool: &Tool) {
         *stepdown = Some(step);
     }
 }
-
-/// A Face's step that still is what `old` gave under `prev` (its values for
-/// the material, else the rule) becomes what `tool` gives under `material`;
-/// a typed step stays. `true` when it moved.
-pub(crate) fn follow(params: &mut OpParams, (old, prev): (&Tool, Option<WorkMaterial>), (tool, material): (&Tool, Option<WorkMaterial>)) -> bool {
-    let of = |t: &Tool, m| steps_in_tool(t, m).0.or_else(|| face_step(t));
-    let OpParams::Face { stepdown: Some(step), .. } = params else { return false };
-    match (of(old, prev), of(tool, material)) {
-        (Some(was), Some(now)) if (*step - was).abs() <= 1e-6 && (*step - now).abs() > 1e-9 => {
-            *step = now;
-            true
-        }
-        _ => false,
-    }
-}
-
-/// A Face's stepover is a share of the cutter: with another diameter it keeps
-/// that share, typed or not (owner, 23 Dec). A stepover in the new tool's row
-/// still wins (`cutting_rows::retargeted_params`). `true` when it moved.
-pub(super) fn stepover_follows(params: &mut OpParams, old: &Tool, tool: &Tool) -> bool {
-    let OpParams::Face { stepover, .. } = params else { return false };
-    match (usable(old.diameter), usable(tool.diameter)) {
-        (Some(was), Some(now)) if was != now && stepover.is_finite() => {
-            *stepover = ((*stepover * now / was * 1000.0).round() / 1000.0).max(0.001);
-            true
-        }
-        _ => false,
-    }
-}

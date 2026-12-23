@@ -20,11 +20,12 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::operation::{follow_material, said};
 use crate::commands::{ChangeTool, Command, CommandError, EditOperationParams};
 use crate::cutting::{self, Suggestion};
 use crate::cutting_rows;
 use crate::model;
-use crate::tools::{TurningData, WorkMaterial};
+use crate::tools::{Tool, TurningData, WorkMaterial};
 use camcraft_tools::cutting_rows::CuttingRow;
 
 /// State the document's workpiece material - and (#890) seed it: every
@@ -39,6 +40,7 @@ pub struct SetWorkMaterial {
     next: Option<WorkMaterial>,
     tools: Vec<ChangeTool>,
     ops: Vec<EditOperationParams>,
+    kept: Vec<String>,
 }
 
 impl SetWorkMaterial {
@@ -48,7 +50,7 @@ impl SetWorkMaterial {
             return Err(CommandError::Invalid("that workpiece material is already stated".to_owned()));
         }
         let mut tools = Vec::new();
-        let mut ops = Vec::new();
+        let (mut ops, mut kept) = (Vec::new(), Vec::new());
         let named = model::named_entities(world);
         for (name, e) in &named {
             if let Some(t) = model::tool_of(world, e)
@@ -66,17 +68,31 @@ impl SetWorkMaterial {
             // that material's row; the rest take the new document one.
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, next) {
-                ops.push(EditOperationParams::new(world, name, params)?);
-            }
+            let running = cutting_rows::seeded_for(&tool, next).unwrap_or_else(|| tool.clone());
+            let (edit, line) = follow_material(world, name, &op, (&tool, prev_in_force), (&running, material), next)?;
+            ops.extend(edit);
+            kept.extend(line);
         }
-        Ok(Self { prev, next, tools, ops })
+        Ok(Self { prev, next, tools, ops, kept })
     }
 
     /// How many tools and operations the material's rows re-seeded.
     #[must_use]
     pub fn seeded(&self) -> (usize, usize) {
         (self.tools.len(), self.ops.len())
+    }
+
+    /// What it did with the tools and the operations, for the status line.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let (tools, ops) = self.seeded();
+        said(&(if tools + ops == 0 { String::new() } else { format!("{tools} tool(s), {ops} operation(s)") }), &self.kept)
+    }
+
+    /// One line for each operation that kept a number of unknown origin.
+    #[must_use]
+    pub fn kept(&self) -> &[String] {
+        &self.kept
     }
 }
 
@@ -110,6 +126,16 @@ pub struct ApplyCuttingData {
     suggestion: Suggestion,
 }
 
+/// `tool` with a row for the suggestion's material, where it has none (not a
+/// turning tool, which states its own surface speed).
+fn with_row_of(tool: &Tool, s: &Suggestion) -> Tool {
+    let mut next = tool.clone();
+    if s.turning.is_none() && !next.cutting.iter().any(|r| r.material == Some(s.material) && !r.is_recipe()) {
+        next.cutting.push(CuttingRow::plain(Some(s.material), s.rpm, s.feed));
+    }
+    next
+}
+
 impl ApplyCuttingData {
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
@@ -128,7 +154,11 @@ impl ApplyCuttingData {
         let rpm_now = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
         if !override_rpm {
             // S and F together, in the row that `rpm_in` reads for this setup.
-            next = cutting_rows::with_row_speed(&tool, crate::stock_material::in_force(world, op.setup.as_deref()), s.rpm, Some(s.feed));
+            // A material that is stated gets a row of its own: the general
+            // values speak for every other material (last review, B13).
+            let stated = crate::stock_material::in_force(world, op.setup.as_deref());
+            let from = if stated == Some(s.material) { with_row_of(&tool, &s) } else { tool.clone() };
+            next = cutting_rows::with_row_speed(&from, stated, s.rpm, Some(s.feed));
         }
         let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the
@@ -168,6 +198,9 @@ impl ApplyCuttingData {
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
         };
+        // Without a speed of its own the operation runs the tool's row: its
+        // feeds are the tool's too, and follow another material.
+        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() });
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
@@ -197,11 +230,7 @@ impl ApplyCuttingData {
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
-        let mut from = tool.clone();
-        if s.turning.is_none() && !from.cutting.iter().any(|r| r.material == Some(s.material) && !r.is_recipe()) {
-            from.cutting.push(CuttingRow::plain(Some(s.material), s.rpm, s.feed));
-        }
-        let mut next = cutting_rows::with_row_speed(&from, Some(s.material), s.rpm, Some(s.feed));
+        let mut next = cutting_rows::with_row_speed(&with_row_of(&tool, &s), Some(s.material), s.rpm, Some(s.feed));
         if let Some(plan) = s.turning {
             next.turning = Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
         }

@@ -5,7 +5,7 @@
 //! the cutting edge, silently.
 //!
 //! Gate map: covers app::operation::feed_rating (the seed and the post
-//! clause), app::cutting_rows (seed_feed_for_tool, retargeted_params),
+//! clause), app::cutting_rows (seed_feed_for_tool), app::operation::origins,
 //! app::commands::operation (EditOperationLinks), app::posting
 //! (verification_report), app::mcp::edit (add_operation, set_tool) and the
 //! project file round trip of a hand-set feed.

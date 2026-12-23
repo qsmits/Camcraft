@@ -68,7 +68,7 @@ pub(crate) fn add_op(world: &World, i: u32, kind: ToolKind, radius: f64, moves: 
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
-            spindle_rpm: None,
+            spindle_rpm: None, origins: Default::default(),
         })
         .set(OperationMeta { order: Some(i), ..Default::default() });
     set_path(world, e, moves);

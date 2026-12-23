@@ -99,6 +99,30 @@ fn save_in_the_tool_writes_the_tools_row_for_the_material() {
     assert_eq!(b.0, s.rpm, "B, without a speed of its own, follows the tool's row");
 }
 
+/// B13 (the last review, 23 Dec): the link on a page with tabs wrote the
+/// tool's general values, and nothing at all under a speed of the operation.
+#[test]
+fn save_in_the_tool_on_a_page_with_tabs_makes_the_row_too() {
+    for own in [None, Some(4321.0)] {
+        let mut st = two_on_one_state();
+        if own.is_some() {
+            st.history.execute(&st.world, camcraft_app::commands::EditOperationParams::with_spindle_rpm(&st.world, "A", own).expect("own speed"));
+        }
+        st.sync_ops_ui();
+        let before = tool(&st);
+        let s = camcraft_app::cutting::suggest(&st.world, "A").expect("a suggestion");
+        let mut h = Harness::builder().with_size(egui::vec2(620.0, 900.0)).build_ui_state(|ui, st: &mut State| super::super::feeds_page::cutting_group(ui, st, "A"), st);
+        h.run();
+        h.get_by_label(crate::egui_app::suggestion_own::SAVE).click();
+        h.run_steps(2);
+        h.state_mut().drain_actions();
+        let now = tool(h.state());
+        let pair = |m| camcraft_app::cutting_rows::row_in(&now, m).map(|r| (r.rpm, r.feed));
+        assert_eq!(pair(None), Some((before.rpm, before.feed)), "the general values stay ({own:?}): {}", *h.state().status);
+        assert_eq!(pair(Some(WorkMaterial::MildSteel)), Some((s.rpm, s.feed)), "a row for mild steel ({own:?})");
+    }
+}
+
 /// The walk of 23 Dec: after "Use suggestion" the link was refused with
 /// "already runs the suggestion", and the tool never got its row.
 #[test]

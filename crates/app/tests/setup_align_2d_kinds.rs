@@ -317,7 +317,7 @@ fn kinds_without_proof_stay_refused_in_a_turned_setup() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     };
     let why = setup_align::generation_problem(&world, &op).unwrap_or_else(|| panic!("{kind:?} stays refused"));
     assert!(why.contains("not supported yet in an aligned setup"), "{why}");

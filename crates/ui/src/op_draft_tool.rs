@@ -8,11 +8,12 @@ use camcraft_app::cutting::feed_of;
 use camcraft_app::cutting_hole::hole_feed;
 use camcraft_app::model;
 use camcraft_app::operation::OpParams;
+use camcraft_app::operation::origins::NumberOrigins;
 use camcraft_app::schema::Operation;
 use camcraft_app::tools::Tool;
 
 use super::{Fields, op_of};
-use crate::state::State;
+use crate::state::{OpUi, State};
 
 /// The words of a tool change, and the numbers they speak of: they stand on
 /// the page until one of those numbers is another one.
@@ -28,6 +29,16 @@ fn main_feed(p: &OpParams) -> Option<f64> {
     hole_feed(p).or_else(|| feed_of(p))
 }
 
+/// Which numbers of `draft` were typed: what the document `op` remembers and
+/// the user's edits since, or since the last tool change on the page.
+pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
+    match (draft.followed.as_deref(), draft.base.as_deref()) {
+        (Some((given, origins)), _) => origins.edited(given, &draft.params),
+        (None, Some(base)) => op.origins.edited(&base.params, &draft.params),
+        (None, None) => op.origins,
+    }
+}
+
 impl State {
     fn tool_named(&self, name: &str) -> Option<Tool> {
         model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e))
@@ -41,16 +52,17 @@ impl State {
             self.op_ui.tool = tool.to_owned();
             return;
         };
-        let setup = match op_of(self, &self.op_ui.name) {
-            Some(op) => op.setup,
-            None => camcraft_app::setup::active(&self.world),
+        let (setup, origins) = match op_of(self, &self.op_ui.name) {
+            Some(op) => (op.setup.clone(), origins_of(&self.op_ui, &op)),
+            None => (camcraft_app::setup::active(&self.world), NumberOrigins::default()),
         };
         let Fields { tool: was, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        let draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm };
+        let draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm, origins };
         let changed = camcraft_app::tool_change::on_tool_change(&self.world, &draft, old.as_ref(), tool, &new);
         self.op_ui.tool = tool.to_owned();
         self.op_ui.params = changed.params;
         self.op_ui.spindle_rpm = changed.spindle_rpm;
+        self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), changed.origins)));
         self.op_ui.kept = changed.kept.map(|words| Kept { words, tool: tool.to_owned(), spindle_rpm: changed.spindle_rpm, feed: main_feed(&self.op_ui.params) });
     }
 

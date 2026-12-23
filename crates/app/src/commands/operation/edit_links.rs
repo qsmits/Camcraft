@@ -60,7 +60,7 @@ impl EditOperationLinks {
                     if let Some(rpm) = changed.spindle_rpm {
                         validate_spindle_rpm(world, tool, &changed.params, rpm)?;
                     }
-                    (next.params, next.spindle_rpm, kept) = (changed.params, changed.spindle_rpm, changed.kept);
+                    (next.params, next.spindle_rpm, next.origins, kept) = (changed.params, changed.spindle_rpm, changed.origins, changed.kept);
                 }
             }
             next.tool = tool.to_string();

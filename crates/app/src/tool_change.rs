@@ -13,7 +13,11 @@
 //!   is the old tool's own, at the tool's own speed, becomes the new tool's.
 //! - A feed per tooth over the chip table of the new tool (`chip_pair`) is
 //!   not taken: the new tool's own is, never a higher one, and a line says so.
-//! - The other numbers go as before (`cutting_rows::retargeted_params`).
+//! - A typed depth per pass stays (last review, B8); one deeper than the new
+//!   tool's cutting length gives way to the tool's own, and so does a stepover
+//!   wider than the tool, with a line. A Face's typed stepover keeps its share
+//!   of the diameter.
+//! - A number that nobody typed is the new tool's (`operation::origins`).
 //! - Not for a tapping cycle (its feed is pitch x speed), turning or a tool
 //!   without a spindle.
 //!
@@ -26,8 +30,9 @@ use flecs_ecs::prelude::World;
 
 use crate::cutting_limits::{Limits, judged_machine};
 use crate::operation::OpParams;
+use crate::operation::origins::{self, Number, NumberOrigins, Origin};
 use crate::schema::Operation;
-use crate::tools::{Tool, WorkMaterial};
+use crate::tools::Tool;
 use crate::units::{self, Unit};
 use crate::{chip_pair, cutting, cutting_rows, stock_material};
 
@@ -36,6 +41,7 @@ use crate::{chip_pair, cutting, cutting_rows, stock_material};
 pub struct Changed {
     pub params: OpParams,
     pub spindle_rpm: Option<f64>,
+    pub origins: NumberOrigins,
     /// What stayed, and what could not: "Vc 120 kept: 6366 rpm". `None` when
     /// the operation stated no speed and no feed, or nothing had to move.
     pub kept: Option<String>,
@@ -83,12 +89,34 @@ fn of(list: &[(&'static str, f64)], what: &str) -> Option<f64> {
     list.iter().find(|(w, _)| *w == what).map(|(_, v)| *v)
 }
 
-/// The feeds that a new operation of `p`'s kind gets from `tool`.
-fn own_feeds(p: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> Vec<(&'static str, f64)> {
-    let Some(mut q) = crate::operation::tool_seeded(p, tool, material) else { return Vec::new() };
-    cutting_rows::seed_into(&mut q, tool, material);
-    crate::operation::feed_rating::seed_into(&mut q, tool, material, document);
-    feeds(&q)
+/// The typed steps that the new tool cannot take, or that go with its size.
+/// `own`: the numbers that the tool gives. The words of what gave way.
+fn fit_steps(out: &mut Changed, old: Option<&Tool>, name: &str, new: &Tool, own: &OpParams, u: Unit) -> Vec<String> {
+    let mut said = Vec::new();
+    let sizes = old.and_then(|t| usable(t.diameter)).zip(usable(new.diameter));
+    if out.origins.of(Number::Stepover) != Origin::Given
+        && let (OpParams::Face { stepover, .. }, Some((was, now))) = (&mut out.params, sizes)
+        && was != now
+        && stepover.is_finite()
+    {
+        *stepover = ((*stepover * now / was * 1000.0).round() / 1000.0).max(0.001);
+    }
+    let mm = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
+    for (n, what, limit) in [
+        (Number::Stepdown, "stepdown", usable(new.flute_len)),
+        (Number::Stepover, "stepover", usable(new.diameter)),
+    ] {
+        if out.origins.of(n) != Origin::Given
+            && let (Some(v), Some(limit), Some(its)) = (origins::number(&out.params, n), limit, origins::number(own, n))
+            && v > limit + 1e-6
+            && its < v
+        {
+            origins::put(&mut out.params, n, own);
+            out.origins.set(n, Origin::Given);
+            said.push(format!("{what} {} is too much for {name}: {} taken", mm(v), mm(its)));
+        }
+    }
+    said
 }
 
 /// The edges that share the feed of both tools: one for a Drill, and where a
@@ -114,20 +142,26 @@ fn vc_words(rpm: f64, d: f64, u: Unit) -> String {
 pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &str, new: &Tool) -> Changed {
     let setup = op.setup.as_deref();
     let (material, document) = (stock_material::in_force(world, setup), cutting::material_of(world));
-    let params = cutting_rows::retargeted_params(&op.params, old, new, material, document).unwrap_or_else(|| op.params.clone());
+    let u = units::of(world);
+    let own = origins::given(&op.params, new, material, document);
+    let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document);
+    let mut as_before = Changed { params: followed.params, origins: followed.origins, spindle_rpm: op.spindle_rpm, kept: None };
+    let steps = fit_steps(&mut as_before, old, name, new, &own, u);
+    let done = |out: Changed, mut said: Vec<String>| {
+        said.extend(steps.iter().cloned());
+        Changed { kept: (!said.is_empty()).then(|| said.join(" \u{b7} ")), ..out }
+    };
     if !crate::posting::spins_spindle(new.kind) {
-        return Changed { params, spindle_rpm: None, kept: None };
+        return done(Changed { spindle_rpm: None, ..as_before }, Vec::new());
     }
-    let as_before = Changed { params, spindle_rpm: op.spindle_rpm, kept: None };
-    let Some(old) = old.filter(|t| crate::posting::spins_spindle(t.kind)) else { return as_before };
+    let Some(old) = old.filter(|t| crate::posting::spins_spindle(t.kind)) else { return done(as_before, Vec::new()) };
     let synced = [old, new].iter().any(|t| crate::posting::feed_depends_on_spindle(&op.params, Some(t.kind)));
     let was = feeds(&op.params);
-    let (Some(d_old), Some(d_new)) = (usable(old.diameter), usable(new.diameter)) else { return as_before };
+    let (Some(d_old), Some(d_new)) = (usable(old.diameter), usable(new.diameter)) else { return done(as_before, Vec::new()) };
     if synced || was.is_empty() {
-        return as_before;
+        return done(as_before, Vec::new());
     }
 
-    let u = units::of(world);
     let machine = judged_machine(world, setup).0;
     let limits = Limits::of(machine.as_ref());
     let mut said = Vec::new();
@@ -157,19 +191,21 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     }
     let s_old = crate::posting::posted_rpm_in(world, op, old);
     let s_new = spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, setup, new));
-    let done = |out: Changed, said: Vec<String>| Changed { kept: (!said.is_empty()).then(|| said.join(" \u{b7} ")), ..out };
     let mut out = Changed { spindle_rpm, ..as_before };
     let (Some(s_old), Some(s_new)) = (usable(s_old), usable(s_new)) else {
         return done(out, said);
     };
 
     // The feeds the operation states: typed ones, and with a typed speed all.
-    let own_old = own_feeds(&op.params, old, material, document);
-    let kind = crate::operation::seed_params(op.params.kind().ordinal());
-    let default = feeds(&kind);
+    let default = feeds(&crate::operation::seed_params(op.params.kind().ordinal()));
+    let origins = out.origins;
     let states = |what: &str, v: f64| {
-        let same = |w: Option<f64>| w.is_some_and(|w| (w - v).abs() < 1e-6);
-        usable(v).is_some() && (op.spindle_rpm.is_some() || !(same(of(&own_old, what)) || same(of(&default, what))))
+        let typed = match what {
+            "feed" => origins.of(Number::Feed) != Origin::Given,
+            "plunge feed" => origins.of(Number::Plunge) != Origin::Given,
+            _ => !of(&default, what).is_some_and(|w| (w - v).abs() < 1e-6),
+        };
+        usable(v).is_some() && (op.spindle_rpm.is_some() || typed)
     };
     let (z_old, z_new, per) = edges(&op.params, old, new);
     let scale = (z_new * s_new) / (z_old * s_old);
@@ -188,7 +224,7 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     // The chip law of the new tool, each stated feed by itself (the others at
     // a crawl): where one is over, the tool's own feed per tooth. With the
     // main feed, the others that belong to it give way too.
-    let own = own_feeds(&op.params, new, material, document);
+    let own = feeds(&own);
     let at = s_new / cutting_rows::rpm_in(world, setup, new);
     let own_of = |what: &str| of(&own, what).or_else(|| of(&own, main)).map(|v| (v * at).round().max(1.0)).filter(|v| v.is_finite());
     let asked = out.params.clone();
