@@ -37,6 +37,12 @@ pub struct DrilledHole {
     pub diameter: f64,
     /// Its full diameter goes through the whole part.
     pub through: bool,
+    /// How deep the drill reached into the part from its top face (mm);
+    /// `None` when the part's height is not known.
+    pub reach: Option<f64>,
+    /// The height of the drill's point (mm); `None` when its angle is not
+    /// stated (the plate law then takes the full diameter).
+    pub cone: Option<f64>,
 }
 
 /// From the frame of the setup `declared` to the part; `None` when the part
@@ -79,6 +85,10 @@ pub struct Placed {
     pub number: usize,
     pub hole: StartHole,
     pub xy: Option<[f64; 2]>,
+    /// An untied hole saved by the earlier test version (no part-frame
+    /// mark) in a setup that turns or flips the part: its X Y may be the
+    /// setup's, so it is not placed (`xy` is `None`) and stands for review.
+    pub legacy: bool,
 }
 
 /// The start holes of the setup `declared` (or the effective one), each
@@ -89,7 +99,11 @@ pub fn placed(world: &World, declared: Option<&str>) -> Vec<Placed> {
     crate::setup_start_holes::of(world, &name)
         .into_iter()
         .enumerate()
-        .map(|(i, hole)| Placed { number: i.saturating_add(1), xy: in_setup(world, Some(&name), hole.at), hole })
+        .map(|(i, hole)| {
+            let legacy = hole.legacy && hole.made_by.is_none() && turns(world, Some(&name));
+            let xy = if legacy { None } else { in_setup(world, Some(&name), hole.at) };
+            Placed { number: i.saturating_add(1), xy, hole, legacy }
+        })
         .collect()
 }
 
@@ -159,8 +173,10 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
         }
     }
     let radius = tool.diameter * 0.5;
-    let point = if tool.tip_angle.is_finite() && tool.tip_angle > 0.0 { tool.tip_angle } else { STANDARD_POINT_DEG };
+    let stated = tool.tip_angle.is_finite() && tool.tip_angle > 0.0;
+    let point = if stated { tool.tip_angle } else { STANDARD_POINT_DEG };
     let height = if point >= 180.0 { 0.0 } else { radius / (point * 0.5).to_radians().tan() };
+    let cone = stated.then_some(height);
     let part = part_aabb_in(world, op.setup.as_deref());
     let label = model::operation_label(world, key, entity);
     let of = setup::effective(world, op.setup.as_deref()).unwrap_or_default();
@@ -169,7 +185,8 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
         .map(|(at, top, end)| {
             let p = transform_point(Point3::new(at[0], at[1], 0.0), map.pos, map.rot);
             let through = part.is_some_and(|b| end + height <= b.min.z + DEPTH_TOL && top >= b.max.z - DEPTH_TOL);
-            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through }
+            let reach = part.map(|b| b.max.z - end);
+            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through, reach, cone }
         })
         .collect()
 }

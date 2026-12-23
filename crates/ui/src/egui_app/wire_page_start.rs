@@ -103,6 +103,9 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
     for n in wire_defaults::holes_on_their_side(world, setup) {
         grammar::fact(ui, &format!("start hole {n} of {who} stands on its side in this setup (the part is turned onto a side) - it is no start here"));
     }
+    for n in wire_defaults::holes_saved_before(world, setup) {
+        grammar::fact(ui, &format!("start hole {n} was saved by an earlier test version: set its place again"));
+    }
     // B4: a drilled hole in a setup that turns or flips the part is no
     // start to take yet; the row says what to do.
     for words in wire_defaults::turned_drilled(world, setup) {

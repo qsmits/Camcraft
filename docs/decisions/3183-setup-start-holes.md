@@ -96,3 +96,38 @@ model (inside one of its outlines, in no steel of it). Nothing new is
 said without a stated stock, for a start outside the stock or on its
 edge, or for an open run. It replaces the note about a start on no tied
 hole, and the lost-tie case above now has the row.
+
+**Delta (second read of the final review).**
+- *A symmetric pair.* The start check first asks whether any placed hole
+  stands exactly under the start; only when none does is the start read
+  as an old place (taken before the turn). Two holes at part X10 Y5 and
+  X-10 Y-5 in a setup turned 180: the right typed point is accepted.
+- *Holes saved by the earlier test version.* That version stored an
+  untied hole picked in a turned setup in the setup's X Y. Every untied
+  record now carries `"part_frame": true`. On load, an untied hole
+  without the mark in a setup that turns or flips the part is not used
+  by the defaults, does not count as a passage, and stands for review by
+  name ("start hole N was saved by an earlier test version: set its
+  place again"); in a setup that does not turn the part the two frames
+  are one, so it is used and marked at the next save. Tied holes come
+  from the drilling and are not touched. No project version change; an
+  older version ignores the key and reads the point as before.
+- *One law for the passage and the footprint*
+  (`operation/wire_verify_passage.rs`), read by the start check, the tab
+  law and the threading words: a passage is clear for the wire's radius
+  plus 0.02 mm over the whole plate (a through drilling wide enough, a
+  start hole set by hand at its very point, or a model opening clear at
+  every judged height); a blind hole, a spot, a start on a hole's wall or
+  an opening at one height only is no passage, and the start's Review row
+  stays. A drilling takes the drill's cone to the depth it reached, its
+  widest section carried through the plate, rounded up 0.001 mm; a depth
+  or a point angle not known takes the full diameter. A 2 mm spot of the
+  8 mm drill at X0 Y-14.05 now takes a 2 mm cone: the 2.7 mm of steel to
+  the tab's kerf is read as there, and the tab holds. A cross drilling
+  (plunges in X or Y) is named as not placed, and a tabbed cut beside it
+  is not certified. A start is outside the stock only when the wire and
+  its margin are; one between (X-30.01 at an edge at X-30) is a Review
+  row ("the wire touches the edge of the plate") and gets no edge words.
+- A fixed-seed property test (through, blind, spot and hand-set holes,
+  setups turned 0, 90, 180, 270 and flipped, a start on and beside each)
+  checks the start law against its own small calculation of the passage.

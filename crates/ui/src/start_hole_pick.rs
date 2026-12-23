@@ -149,7 +149,7 @@ pub fn take(state: &mut State, found: &FeaturePick, sel: Option<FeatureSel>) {
         *state.status = format!("start hole {} is already there", i + 1);
         return;
     }
-    holes.push(StartHole { at: part, made_by: None });
+    holes.push(StartHole { at: part, made_by: None, legacy: false });
     let u = state.units();
     let size = d.map(|d| format!(" \u{d8} {}", units::len(d, u, 3))).unwrap_or_default();
     let said = format!(

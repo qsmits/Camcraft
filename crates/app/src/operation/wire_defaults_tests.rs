@@ -24,7 +24,7 @@ fn doc(holes: Vec<StartHole>) -> crate::world::World {
 }
 
 fn hole(x: f64, y: f64) -> StartHole {
-    StartHole { at: [x, y], made_by: None }
+    StartHole { at: [x, y], made_by: None, legacy: false }
 }
 
 /// A 40 x 20 rectangle around the origin.
@@ -42,7 +42,7 @@ fn a_die_takes_the_holes_inside_the_profile_and_a_punch_those_outside() {
     let die = holes_on_side(&world, None, WireSide::Die, &square());
     assert_eq!(numbers(&die), [1], "one hole stands in the slug");
     assert_eq!(die[0].words(&world), "start hole 1");
-    let tied = Hole { number: 1, hole: StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [0.0, 0.0] }) }, xy: [0.0, 0.0] };
+    let tied = Hole { number: 1, hole: StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [0.0, 0.0] }), legacy: false }, xy: [0.0, 0.0] };
     assert_eq!(tied.words(&world), "start hole 1, Drill1", "a tie to no operation names the tie");
     assert_eq!(numbers(&holes_on_side(&world, None, WireSide::Punch, &square())), [2, 3], "a punch is threaded outside");
     assert!(holes_on_side(&world, None, WireSide::Left, &square()).is_empty(), "an open run takes no start hole");

@@ -32,13 +32,13 @@ fn doc() -> (World, History) {
 }
 
 fn hole(x: f64, y: f64) -> StartHole {
-    StartHole { at: [x, y], made_by: None }
+    StartHole { at: [x, y], made_by: None, legacy: false }
 }
 
 fn two_holes() -> Vec<StartHole> {
     vec![
         hole(10.0, 5.5),
-        StartHole { at: [60.25, -4.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [60.25, -4.0] }) },
+        StartHole { at: [60.25, -4.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [60.25, -4.0] }), legacy: false },
     ]
 }
 

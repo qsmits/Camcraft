@@ -33,7 +33,7 @@ fn wire_on(side: WireSide, holes: &[(f64, f64)]) -> (Harness<'static, ShellUi>, 
     let b = camcraft_app::setup_align::part_aabb_in(&st.world, Some(&setup)).expect("the part");
     let at: Vec<[f64; 2]> = holes.iter().map(|(sx, sy)| [b.min.x + sx * (b.max.x - b.min.x), b.min.y + sy * (b.max.y - b.min.y)]).collect();
     // Holes set by hand: a tie must name a real drilling (slice 50).
-    let stated: Vec<StartHole> = at.iter().map(|a| StartHole { at: *a, made_by: None }).collect();
+    let stated: Vec<StartHole> = at.iter().map(|a| StartHole { at: *a, made_by: None, legacy: false }).collect();
     if !stated.is_empty() {
         let cmd = SetStartHoles::new(&st.world, &setup, stated).expect("the holes");
         st.execute_edit(cmd);
@@ -198,7 +198,7 @@ fn a_later_hole_is_not_written_by_drawing() {
     let setup = camcraft_app::setup::active(&st.world).expect("the wire setup");
     let b = camcraft_app::setup_align::part_aabb_in(&st.world, Some(&setup)).expect("the part");
     let mid = [(b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5];
-    let cmd = SetStartHoles::new(&st.world, &setup, vec![StartHole { at: mid, made_by: None }]).expect("the hole");
+    let cmd = SetStartHoles::new(&st.world, &setup, vec![StartHole { at: mid, made_by: None, legacy: false }]).expect("the hole");
     st.execute_edit(cmd);
     h.run_steps(4);
     assert_eq!(start(&h), None, "a hole added later is chosen, never taken by a redraw");
@@ -230,7 +230,7 @@ fn the_row_of_a_start_in_solid_steel_goes_with_its_cause() {
     assert_eq!(asks(st), 0, "the hole is known: {:?}", collect(st).iter().map(|r| r.cause.clone()).collect::<Vec<_>>());
     st.history.execute(&st.world, SetStartHoles::new(&st.world, &setup, Vec::new()).expect("no holes"));
     assert_eq!(asks(st), 1, "{:?}", collect(st).iter().map(|r| r.cause.clone()).collect::<Vec<_>>());
-    let known = vec![StartHole { at: at[0], made_by: None }];
+    let known = vec![StartHole { at: at[0], made_by: None, legacy: false }];
     st.history.execute(&st.world, SetStartHoles::new(&st.world, &setup, known).expect("set by hand"));
     assert_eq!(asks(st), 0, "the hole is set: the row goes");
 }
