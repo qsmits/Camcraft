@@ -10,6 +10,9 @@ use super::tree_state::RowState;
 /// One browser row: what it says, what it is, how it must read.
 pub struct Row {
     pub label: String,
+    /// Number of direct children when folded. Keep the name stable for
+    /// accessibility, menus, inline rename and the kit's row handles.
+    pub folded_count: Option<usize>,
     /// Dim text after the name: tool sizes, warnings, the fixture marker.
     pub suffix: String,
     /// The second line of a setup node: its machine and its post.
@@ -34,6 +37,15 @@ pub struct Row {
     pub hidden: bool,
     /// Indent level (sections 0, children 1).
     pub depth: usize,
+}
+
+impl Row {
+    pub(crate) fn display_label(&self) -> std::borrow::Cow<'_, str> {
+        match self.folded_count {
+            Some(n) => format!("{} · {n}", self.label).into(),
+            None => self.label.as_str().into(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -15,6 +15,10 @@ use camcraft_app::fixture_view::{self, MeshState};
 
 use super::State;
 
+/// Include direct model writes and undo, both of which may leave the UI
+/// document version unchanged. The Browser and Fixtures page share this read.
+pub type MeshCache = fixture_view::VersionCache<[u64; 5], HashMap<String, MeshState>>;
+
 /// At most this many unresolved moves are listed by number.
 const LISTED_MOVES: usize = 5;
 
@@ -22,7 +26,14 @@ impl State {
     /// Every fixture's mesh state, keyed by name (this document version).
     #[must_use]
     pub fn fixture_mesh_states(&self) -> Arc<HashMap<String, MeshState>> {
-        fixture_view::mesh_states_cached(&self.fixture_mesh_cache, &self.world, self.doc_version)
+        let key = [
+            self.doc_version,
+            self.history.revision().get(),
+            camcraft_app::operation::display_revision(&self.world),
+            camcraft_app::model::geometry_revision(),
+            camcraft_app::model::model_revision(),
+        ];
+        self.fixture_mesh_cache.get_or(key, || fixture_view::all_mesh_states(&self.world))
     }
 
     /// One fixture's mesh state, if `name` is a fixture.

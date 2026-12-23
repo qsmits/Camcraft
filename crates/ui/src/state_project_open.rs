@@ -74,6 +74,7 @@ impl State {
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
+        self.browser_folds = Default::default();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
         // #3608: a held Save of the old document is dropped; the open sets
         // the new stamp.

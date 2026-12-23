@@ -205,6 +205,7 @@ impl State {
     /// the next draw reads from the document. The document selection and
     /// the Properties subject do not change.
     pub(crate) fn open_tool_in_library(&mut self, name: &str) {
+        self.reveal_browser_entity(name);
         self.open_tool_library();
         let Some(view) = self.tool_library.as_mut() else {
             return;

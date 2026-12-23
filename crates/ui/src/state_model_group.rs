@@ -11,6 +11,8 @@ mod browser_folds;
 use browser_folds::model_group_fold_key;
 #[derive(Clone, Debug, Default)]
 pub struct ModelGroupViewState {
+    /// Names of folded setups at the last change, for an in-place rename.
+    pub(crate) fold_setups: std::collections::HashMap<flecs_ecs::prelude::Entity, String>,
     pub hidden_model_groups: Vec<String>,
     pub(crate) hidden_model_group_members: HashSet<String>,
     pub(crate) synced_doc: Option<u64>,
@@ -64,7 +66,7 @@ pub enum ModelGroupAction {
 impl State {
     #[must_use]
     pub(crate) fn model_group_expanded(&self, key: &str) -> bool {
-        self.browser_folds.is_open(&model_group_fold_key(key), false)
+        self.browser_folds.is_open(&model_group_fold_key(key), true)
     }
 
     /// Hide state for one model, including its group's eye. The individual
@@ -152,6 +154,7 @@ impl State {
     /// key's state only while that group still exists; a recreated key gets
     /// no view state from the group that used it before.
     pub(crate) fn reconcile_model_group_view(&mut self) {
+        self.reconcile_setup_folds();
         let groups = model_group::groups(&self.world);
         let keys: HashSet<String> = groups.iter().map(|(key, _)| key.clone()).collect();
         self.forget_group_folds(|key| !keys.contains(key));

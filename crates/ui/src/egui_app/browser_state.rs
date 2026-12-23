@@ -9,7 +9,7 @@ use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::NodeId;
 
 use super::icons::{Icon, IconSet};
-use super::tree_rows::Row;
+use super::tree_rows::{Kind, Row};
 use super::tree_state::{RowState, Tone};
 
 /// The room that the kit gives a glyph of CamCraft's own at the right of a
@@ -121,5 +121,29 @@ pub(crate) fn glyph_ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui:
         t.text_dim
     } else {
         t.text
+    }
+}
+
+/// Accessible names for the kit row's eye and fold arrow
+/// ("Hide Stock", "Expand model group Assembly"): the kit row is one widget
+/// and names neither. Hover-only nodes over the kit's own targets: a click
+/// there still lands on the kit row, which runs it.
+pub(super) fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::browser::RowOut, rect: Rect) {
+    if let Some(eye) = out.eye_rect.filter(|r| r.is_positive()) {
+        let verb = if row.hidden { "Show" } else { "Hide" };
+        let r = ui.interact(eye, ui.scope_id().with(("browser-eye", id)), egui::Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label)));
+    }
+    let group = match row.kind {
+        Kind::ModelGroup(open) => Some((open, "model group ")),
+        Kind::Parent(open) => Some((open, "")),
+        Kind::Setup { open, .. } => Some((open, "setup ")),
+        _ => None,
+    };
+    if let (Some((open, what)), Some(at)) = (group, out.fold_at) {
+        let verb = if open { "Collapse" } else { "Expand" };
+        let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height())).intersect(rect);
+        let r = ui.interact(fold, ui.scope_id().with(("browser-fold", id)), egui::Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {what}{}", row.label)));
     }
 }

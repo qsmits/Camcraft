@@ -26,6 +26,9 @@ use super::tree_rows;
 pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
 
+pub(crate) use super::browser_setup_props::Prop;
+#[path = "browser_children.rs"]
+pub(crate) mod children;
 #[path = "browser_setup_state.rs"]
 pub(crate) mod setup_state;
 
@@ -61,7 +64,7 @@ pub(crate) enum Leaf {
     /// A Pause / Home entry of the operation list (#155).
     Entry(String),
     /// A setup's Stock, Work zero, Tools or Fixtures row (D2 fallback).
-    Prop(String, super::browser_setup_props::Prop),
+    Prop(String, Prop),
     /// A tool under a setup's Tools row: opens it in the tool library.
     Tool(String),
     /// Flow slice 28: the program of the last post; opens the Program page.
@@ -83,7 +86,7 @@ pub(super) fn push_row(
     depth: usize,
     leaf: Leaf,
 ) {
-    rows.push(tree_rows::Row { label, suffix, subtitle: String::new(), kind, icon, state: None, live: None, mark: None, selected, hidden, depth });
+    rows.push(tree_rows::Row { label, folded_count: None, suffix, subtitle: String::new(), kind, icon, state: None, live: None, mark: None, selected, hidden, depth });
     leaves.push(leaf);
 }
 
@@ -158,25 +161,26 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     let mut leaves = Vec::new();
     let t = state.pane_target();
 
-    let names = setup::names(&state.world);
-    if names.is_empty() {
-        setup_rows(state, &t, "", None, &mut rows, &mut leaves);
-    }
+    let children = state.browser_children();
     let active = setup::active(&state.world);
-    for name in &names {
+    for branch in &children.setups {
+        let name = &branch.name;
         let is_active = active.as_ref() == Some(name);
-        // The radio shows when there is a choice.
-        let radio = (names.len() > 1 || !is_active).then_some(is_active);
-        setup_rows(state, &t, name, radio, &mut rows, &mut leaves);
-        // Flow slices 28 and 46: a posted program after its last setup.
+        let radio = (!name.is_empty() && (children.setups.len() > 1 || !is_active)).then_some(is_active);
+        setup_rows(state, &t, branch, radio, &mut rows, &mut leaves);
+        // Program rows are siblings of setups, including the implicit setup.
         super::program_page::rows(state, &t, name, &mut rows, &mut leaves);
     }
-    super::program_page::rows(state, &t, "", &mut rows, &mut leaves);
+    if children.setups.first().is_some_and(|s| !s.name.is_empty()) {
+        super::program_page::rows(state, &t, "", &mut rows, &mut leaves);
+    }
 
     let models_open = state.section_open(BrowserSection::Models);
     push_row(&mut rows, &mut leaves, "MODELS".into(), String::new(), tree_rows::Kind::Parent(models_open), None, false, false, 0, Leaf::Parent(BrowserSection::Models));
     if models_open {
-        super::browser_models::rows(state, &t, &mut rows, &mut leaves);
+        super::browser_models::rows(state, &t, &children.models, &mut rows, &mut leaves);
+    } else if let Some(row) = rows.last_mut() {
+        row.folded_count = Some(children.models.len());
     }
 
     // #7697: no section per tool here. The document's tools are the tool
@@ -205,8 +209,9 @@ fn mark_held(state: &State, rows: &mut [tree_rows::Row], leaves: &[Leaf]) {
 }
 
 /// One setup's node and its operations (`name` `""` - the implicit setup).
-fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
+fn setup_rows(state: &State, t: &UiTarget, branch: &children::Setup, radio: Option<bool>, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
     let w = &state.world;
+    let name = branch.name.as_str();
     let ctx = (!name.is_empty()).then_some(name);
     // The page of the active setup is also the page for no selection.
     let selected = match t {
@@ -217,14 +222,17 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let open = state.setup_open(name);
     let label = if name.is_empty() { "Setup" } else { name };
     let hidden = ctx.is_some_and(|n| !state.setup_displayed(n));
-    let ops = setup_ops(state, ctx);
+    let ops = &branch.ops;
     let mount = setup_mount::machine_of(w, ctx);
     let icon = if machine_missing(&mount) { Icon::Setup } else { setup_state::kind_icon(camcraft_app::machine::kind(mount.1.as_ref())) };
-    push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
+    push_row(rows, leaves, label.to_owned(), facts(state, ctx, branch), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
     if let Some(row) = rows.last_mut() {
         // D26: the machine alone. The post belongs to the program row.
         row.subtitle = setup_mount::machine_label(&mount);
-        row.state = (!open).then(|| setup_state::folded(state, &ops)).flatten();
+        if !open {
+            row.folded_count = Some(super::browser_setup_props::PROPERTY_COUNT + ops.len());
+            row.state.clone_from(&branch.folded);
+        }
         // revD (#5498): a setup without a machine has a warning mark.
         if machine_missing(&mount) && row.state.as_ref().is_none_or(|s| s.tone == Tone::Quiet) {
             row.state = Some(RowState {
@@ -239,11 +247,11 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
         return;
     }
     // Owner, 22 Dec (D2 fallback, D39): Stock, Work zero, Tools, Fixtures.
-    super::browser_setup_props::rows(state, t, name, rows, leaves);
+    super::browser_setup_props::rows(state, t, branch, rows, leaves);
     if ops.is_empty() {
         push_row(rows, leaves, "(no operations yet)".into(), String::new(), tree_rows::Kind::Section, None, false, true, 1, Leaf::Section);
     }
-    for (key, entity) in &ops {
+    for (key, entity) in ops {
         if camcraft_app::program_entry::is_entry(w, entity) {
             super::tree_entry::entry_row(state, key, entity, 1, rows, leaves);
         } else {
@@ -254,14 +262,14 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
 
 /// The facts of a setup, one line each, for the tooltip of its node: what the
 /// rows under it said before its page had them.
-fn facts(state: &State, ctx: Option<&str>, ops: &[(String, camcraft_app::world::Entity)]) -> String {
+fn facts(state: &State, ctx: Option<&str>, branch: &children::Setup) -> String {
     let w = &state.world;
     let mut lines = vec![
         format!("Stock: {}", super::browser_stock_dims::stock_row_text(state, ctx)),
         format!("Work zero: {}", setup::wcs_name(w, ctx)),
         format!("Post: {}", super::panes::status_chips::setup_post_words(w, ctx)),
     ];
-    for (n, word) in [(distinct_tools(state, ops), "tool"), (camcraft_app::fixture::tagged(w, ctx).len(), "fixture")] {
+    for (n, word) in [(branch.used, "tool"), (branch.fixtures.len(), "fixture")] {
         lines.extend(Some(count(n, word)).filter(|line| !line.is_empty()));
     }
     for (own, line) in [
@@ -302,18 +310,6 @@ fn setup_ops(state: &State, ctx: Option<&str>) -> Vec<(String, flecs_ecs::prelud
             })
         })
         .collect()
-}
-
-fn distinct_tools(state: &State, ops: &[(String, flecs_ecs::prelude::Entity)]) -> usize {
-    let mut seen: Vec<String> = Vec::new();
-    for (_, e) in ops {
-        if let Some(op) = model::operation_of(&state.world, e)
-            && !seen.contains(&op.tool)
-        {
-            seen.push(op.tool);
-        }
-    }
-    seen.len()
 }
 
 /// One operation row: warnings and flow marks in the suffix, the state word

@@ -13,6 +13,9 @@ impl State {
     /// not in the document clears the selection.
     pub(crate) fn select(&mut self, name: Option<&str>) {
         SelectEntity::new(name).select(&self.world, &mut self.selection);
+        if let Some(name) = name {
+            self.reveal_browser_entity(name);
+        }
         self.selection_version = self.selection_version.wrapping_add(1);
     }
 

@@ -240,7 +240,7 @@ pub(crate) fn show_with_menus(
                 // The implicit setup has no other one to hide it behind.
                 eye: (has_eye(row.kind) && !matches!(leaf, Leaf::Setup(n) if n.is_empty())).then_some(!row.hidden),
                 icon: if row.icon.is_some() { HOST_GLYPH } else { "" },
-                label: &row.label,
+                label: &row.display_label(),
                 handle: Some(key),
                 name: !matches!(leaf, Leaf::Section | Leaf::Parent(_)),
                 selected: row.selected,
@@ -276,7 +276,7 @@ pub(crate) fn show_with_menus(
                 drag: op.then_some(OP_DRAG),
                 drops: Drops { before: op, into: op },
                 menu: if has_menu(leaf) { NodeMenu::Items(&build) } else { NodeMenu::None },
-                click_folds: matches!(row.kind, Kind::Parent(_)),
+                click_folds: models,
                 ..Default::default()
             });
             // The button opens the row's own menu; the kit draws it from then on.
@@ -327,7 +327,7 @@ pub(crate) fn show_with_menus(
                     }
                 }
                 paint_glyph(list.ui(), icons, row, out.label_rect, rect, inks.get(ix).copied());
-                name_controls(list.ui(), row, *id, &out, rect);
+                browser_state::name_controls(list.ui(), row, *id, &out, rect);
             }
             if models && let Some(s) = document.as_deref_mut() {
                 if plus.is_none() {
@@ -369,29 +369,6 @@ fn paint_glyph(ui: &mut Ui, icons: Option<&IconSet>, row: &Row, label: Option<Re
     let at = Rect::from_min_size(pos2(label.left() - 21.0, mid - 8.0), vec2(16.0, 16.0));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).image(tex.id(), at, uv, ink);
-}
-
-/// Accessible names for the kit row's eye and a model group's fold arrow
-/// ("Hide Stock", "Expand model group Assembly"): the kit row is one widget
-/// and names neither. Hover-only nodes over the kit's own targets: a click
-/// there still lands on the kit row, which runs it.
-fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::browser::RowOut, rect: Rect) {
-    if let Some(eye) = out.eye_rect.filter(|r| r.is_positive()) {
-        let verb = if row.hidden { "Show" } else { "Hide" };
-        let r = ui.interact(eye, ui.scope_id().with(("browser-eye", id)), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label)));
-    }
-    let group = match row.kind {
-        Kind::ModelGroup(open) => Some((open, "model group")),
-        Kind::Setup { open, .. } => Some((open, "setup")),
-        _ => None,
-    };
-    if let (Some((open, what)), Some(at)) = (group, out.fold_at) {
-        let verb = if open { "Collapse" } else { "Expand" };
-        let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height())).intersect(rect);
-        let r = ui.interact(fold, ui.scope_id().with(("browser-fold", id)), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {what} {}", row.label)));
-    }
 }
 
 /// One kit event as CamCraft's verb; `None` for what CamCraft does not use.
