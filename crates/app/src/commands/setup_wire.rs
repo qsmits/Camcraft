@@ -36,7 +36,7 @@ pub struct WireChange {
 
 /// The Wire Contours of the setup `setup` (`None`: every one), in the order
 /// of the program: name, tool and parameters.
-fn contours(world: &World, setup: Option<&str>) -> Vec<(String, String, WireContourOp)> {
+pub(crate) fn contours(world: &World, setup: Option<&str>) -> Vec<(String, String, WireContourOp)> {
     crate::setup::operation_order(world)
         .into_iter()
         .filter_map(|(name, e)| model::operation_of(world, &e).map(|op| (name, op)))
@@ -49,7 +49,7 @@ fn contours(world: &World, setup: Option<&str>) -> Vec<(String, String, WireCont
 }
 
 /// The diameter of the wire tool `name`, when the document has it.
-fn diameter(world: &World, name: &str) -> Option<f64> {
+pub(crate) fn diameter(world: &World, name: &str) -> Option<f64> {
     model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).map(|t| t.diameter).filter(|d| d.is_finite())
 }
 

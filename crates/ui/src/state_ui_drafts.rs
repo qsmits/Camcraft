@@ -56,6 +56,10 @@ pub struct StockUi {
     /// The Start holes row of a wire setup picks in the view (flow slice
     /// 51c, `start_hole_pick`).
     pub(crate) hole_pick: bool,
+    /// The diameter that a new start hole is judged with, and the X and Y
+    /// typed for the next one, mm (flow slice 52h).
+    pub(crate) hole_d: f64,
+    pub(crate) hole_xy: [f64; 2],
 }
 
 impl Default for StockUi {
@@ -84,6 +88,8 @@ impl Default for StockUi {
             fit_read: None,
             thin: None,
             hole_pick: false,
+            hole_d: camcraft_app::start_hole_room::START_HOLE_MM,
+            hole_xy: [0.0; 2],
         }
     }
 }

@@ -14,6 +14,7 @@ use crate::commands::setup_start_holes::SetStartHoles;
 use crate::commands::setup_wire::RetoolSetupWire;
 use crate::script::{fnum, Env};
 use crate::setup_start_holes::{self as store, HoleTie, StartHole};
+use crate::start_hole_room::START_HOLE_MM;
 use crate::start_hole_tie;
 
 use serde_json::{json, Map, Value};
@@ -21,7 +22,7 @@ use serde_json::{json, Map, Value};
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "set_start_holes",
-        description: "State a wire EDM setup's start holes: the x, y (mm, part frame) of each hole the wire is threaded through. The list replaces the setup's holes; an empty list clears them. A number that is not finite, or past 100000 mm, is refused by the hole's number; at most 1000 holes. made_by ties a hole to the hole of a Drill operation in an earlier setup, {\"op\", \"at\"} as get_start_holes lists them in sources; a tie to a hole that is not made is refused by name. The Wire Contour still starts from its own picks; one that starts at a tied hole is refused at the post while the tie does not hold. One undo step.",
+        description: "State a wire EDM setup's start holes: the x, y (mm, part frame) of each hole the wire is threaded through. The list replaces the setup's holes; an empty list clears them. A number that is not finite, or past 100000 mm, is refused by the hole's number; at most 1000 holes. made_by ties a hole to the hole of a Drill operation in an earlier setup, {\"op\", \"at\"} as get_start_holes lists them in sources; a tie to a hole that is not made is refused by name. A new hole without made_by is refused when a hole of diameter mm (default 1), with the kerf of the wire round it, does not clear each finished wall of the part; the centre of a modeled round hole that is wide enough passes. The diameter is not stored. The Wire Contour still starts from its own picks; one that starts at a tied hole is refused at the post while the tie does not hold. One undo step.",
         schema: s_set,
         run: set_start_holes,
     },
@@ -86,7 +87,11 @@ fn set_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         .ok_or("\"holes\" is required: a list of {\"at\": [x, y]} (an empty list clears them)")?;
     let holes = list.iter().enumerate().map(|(i, v)| hole_of(i, v)).collect::<Result<Vec<_>, _>>()?;
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (start holes belong to a setup)")?;
-    let cmd = SetStartHoles::new(&env.world, &name, holes).map_err(cmd_err)?;
+    let diameter = match a.get("diameter") {
+        None | Some(Value::Null) => START_HOLE_MM,
+        Some(d) => d.as_f64().ok_or_else(|| format!("\"diameter\" must be a number in mm, got {d}"))?,
+    };
+    let cmd = SetStartHoles::sized(&env.world, &name, holes, diameter).map_err(cmd_err)?;
     super::workholding_tools::run(env, cmd);
     Ok(json!({ "setup": name, "holes": view(env, &name) }))
 }
@@ -148,6 +153,7 @@ fn s_set() -> Value {
                     "additionalProperties": false
                 }
             },
+            "diameter": { "type": "number", "description": "The diameter, mm, that the new holes without made_by are judged with against the walls of the part; default 1. Not stored." },
             "setup": { "type": "string", "description": "A declared setup; defaults to the active one." }
         }),
         &["holes"],

@@ -56,6 +56,8 @@ pub(crate) fn paint(
     let (start_marks, exit_marks) = crate::start_exit_pick::marks(state, aspect);
     stroke(start_marks, SELECTED_PX, overlay(Overlay::Pick));
     stroke(exit_marks, SELECTED_PX, overlay(Overlay::Region));
+    // Flow slice 52h: the start holes of the open wire setup.
+    stroke(crate::start_hole_pick::marks(state, aspect), SELECTED_PX, overlay(Overlay::Pick));
     // #5319: the open sheet profile's tabs - manual and automatic.
     let (manual_tabs, auto_tabs) = crate::sheet_tab_pick::marks(state, aspect);
     stroke(manual_tabs, SELECTED_PX, overlay(Overlay::Pick));
