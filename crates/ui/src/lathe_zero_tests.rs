@@ -25,7 +25,11 @@ fn a_lathe_proposes_the_front_face_on_the_axis_and_places_it_on_the_click_only()
     let ctx = Some("Setup1");
     assert!(proposal(&state, ctx).is_none(), "no machine yet: {}", *state.status);
     run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
-    let p = proposal(&state, ctx).expect("a proposal");
+    let p = proposal(&state, ctx).unwrap_or_else(|| {
+        let (_, body) = model::model_entities(&state.world).into_iter().next().expect("the part");
+        let facets = model::world_facets(&state.world, &body).expect("facets");
+        panic!("no proposal: {} / {:?}", *state.status, operation::spindle_reading(&facets, [10.5, 10.5, 0.0]))
+    });
     assert!(setup::wcs_entity(&state.world, ctx).is_none(), "a proposal places nothing");
     let part = camcraft_app::stock_fit::part_bounds(&state.world, ctx).expect("the part");
     assert!((p.x - 0.5 * (part.min.x + part.max.x)).abs() < 0.01 && (p.y - 0.5 * (part.min.y + part.max.y)).abs() < 0.01, "on the axis: {p:?}");

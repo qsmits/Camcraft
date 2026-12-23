@@ -30,16 +30,22 @@ pub fn proposed_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
         return None;
     }
     let facets = setup_align::facets_in(world, &part, declared)?;
-    let axis = crate::multiaxis::axis::fit_report(&facets).ok()?.axis;
-    if axis.dir.z.is_nan() || axis.dir.z.abs() <= 1e-9 {
-        return None;
-    }
-    let front = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).filter(|z| z.is_finite()).reduce(f64::max)?;
-    let along = (front - axis.origin.z) / axis.dir.z;
-    // To 0.0001 mm: the fit's last digits are noise, and the law below judges
-    // the rounded point.
+    let points = || facets.iter().flat_map(|t| [t.a, t.b, t.c]).filter(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
+    let front = points().map(|p| p.z).reduce(f64::max)?;
+    // The fitted axis where it meets the front face; then the middle of the
+    // part, for a mesh whose fit is a hair off its own middle.
+    let fitted = crate::multiaxis::axis::fit_report(&facets).ok().map(|f| f.axis).filter(|a| a.dir.z.abs() > 1e-9).map(|a| {
+        let along = (front - a.origin.z) / a.dir.z;
+        [a.origin.x + a.dir.x * along, a.origin.y + a.dir.y * along]
+    });
+    let span = |of: fn(&Point3) -> f64| {
+        let (lo, hi) = points().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(of(&p)), hi.max(of(&p))));
+        0.5 * (lo + hi)
+    };
+    // To 0.0001 mm: the last digits are noise, and the law judges the
+    // rounded point.
     let round = |v: f64| (v * 1e4).round() / 1e4 + 0.0;
-    let zero = Point3::new(round(axis.origin.x + axis.dir.x * along), round(axis.origin.y + axis.dir.y * along), round(front));
-    let read = spindle_reading(&facets, [zero.x, zero.y, zero.z])?;
-    (read.trusted && read.worst() <= SPINDLE_TOL).then_some(zero)
+    fitted.into_iter().chain([[span(|p| p.x), span(|p| p.y)]]).map(|[x, y]| Point3::new(round(x), round(y), round(front))).find(|z| {
+        spindle_reading(&facets, [z.x, z.y, z.z]).is_some_and(|r| r.worst() <= SPINDLE_TOL)
+    })
 }
