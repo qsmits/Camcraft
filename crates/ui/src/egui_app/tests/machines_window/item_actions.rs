@@ -201,3 +201,20 @@ fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }
+
+/// The footer asks while the editor is scrolled down: the question comes into
+/// view, for each of the three that ask.
+#[test]
+fn a_question_of_the_footer_comes_into_view() {
+    for (button, answer) in [("Save machine as...", "Write file"), ("Save machine", "Write file"), ("Close editor", "Keep editing")] {
+        let mut h = library_at(Vec2::new(1366.0, 768.0), None);
+        click_machine(&mut h, "Haas DM-1");
+        act(&mut h, "Duplicate");
+        super::super::machines_edit::type_into(&mut h, "Z travel max", "10");
+        act(&mut h, button);
+        h.run_steps(20);
+        let at = h.get_by_role_and_label(Role::Button, answer).rect();
+        let foot = h.get_by_role_and_label(Role::Button, "Close editor").rect();
+        assert!(at.top() > 130.0 && at.bottom() < foot.top(), "{button}: {answer} at {at:?}, footer {foot:?}");
+    }
+}
