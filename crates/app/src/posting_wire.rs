@@ -83,7 +83,7 @@ pub fn wire_clause(world: &World) -> WireClause {
                     // #1109: an open run says which laws it skipped and why.
                     (Some(why), OpParams::WireContour(w)) => format!("open run ({} of travel): kerf judged; {why}", w.side.word()),
                     (Some(why), _) => why.to_owned(),
-                    (None, _) => format!("{how}{}{tail}", slugs_said(&v.slugs)),
+                    (None, _) => freed_said(&v, how, tail),
                 };
                 let mut said = match v.tolerance_said() {
                     Some(tol) => format!("{name} {what}; {tol}"),
@@ -373,3 +373,21 @@ fn angled(records: Vec<cnc::Record>, top: f64, deg: f64, left: bool) -> Result<V
 #[cfg(test)]
 #[path = "posting_wire_tests.rs"]
 mod tests;
+
+/// What the cut frees, after `how` and before `tail`; with a finding and no
+/// piece judged it says nothing freed (the finding above says why).
+fn freed_said(v: &crate::verify::wire::WireVerdict, how: &str, tail: &str) -> String {
+    if v.slugs.is_empty() && !v.findings.is_empty() {
+        return "is judged by the finding above".to_owned();
+    }
+    format!("{how}{}{tail}", slugs_said(&v.slugs))
+}
+
+#[cfg(test)]
+#[test]
+fn a_finding_never_reads_frees_nothing() {
+    let mut v = crate::verify::wire::WireVerdict::default();
+    assert_eq!(freed_said(&v, "", ""), "frees nothing", "no finding: as before");
+    v.findings.push(crate::verify::wire::WireFinding::NoStart);
+    assert!(!freed_said(&v, "", "").contains("frees nothing"), "a finding stands");
+}
