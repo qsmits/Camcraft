@@ -220,7 +220,11 @@ you to check those heights.
 When the earlier setup cut the part free from its frame, only the piece with
 the part is held. The frame is still in the stock of the setup: give the setup
 its own stock to clamp where the frame stood. The seat of an imported vise is
-not checked, and the post says so. MCP: `seat_fixture`.
+not checked, and the post says so. Compare the model with the machine and press
+**I checked the seat**: the line goes until the stock, a part or a fixture
+changes. A round bar that lies and was cut in an earlier setup has the same
+answer, because its round sides are known to about half a millimetre only. What
+is further off is held with its distance. MCP: `seat_fixture`.
 
 Soft jaws for op 2 are an accessory in the second setup. See
 [Setups](@/guide/set-up/setups.md).

@@ -189,7 +189,7 @@ fn s_seat() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "The vise, chuck or plate that the finding names." },
-            "hangs": { "type": "boolean", "description": "true: do not move it, the part hangs in the jaws at this height." }
+            "hangs": { "type": "boolean", "description": "true: do not move it. The part hangs in the jaws at this height, or a person checked at the machine how it lies on a fixture that cannot be judged." }
         }),
         &["name"],
     )

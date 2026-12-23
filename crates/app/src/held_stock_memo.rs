@@ -11,19 +11,20 @@
 
 use std::cell::RefCell;
 use std::hash::Hasher;
+use std::sync::Arc;
 
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::Left;
 use crate::active_program::OpList;
+use crate::stock_sim::Body;
 use crate::{model, setup};
 
-/// How many stocks are kept: one for each later setup of a usual job.
-const CAP: usize = 4;
+/// How many stocks are kept: one for each setup of a usual job.
+const CAP: usize = 8;
 
 thread_local! {
-    static LAST: RefCell<Vec<(u64, Left)>> = const { RefCell::new(Vec::new()) };
+    static LAST: RefCell<Vec<(u64, Arc<Body>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Drop the kept stock (a document replaced or a new world made).
@@ -35,6 +36,11 @@ pub fn clear() {
 pub(super) fn key(world: &World, origin: &str, name: &str, ops: &OpList) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
     h.write(format!("{:?}", crate::stock_sim::carry_engine()).as_bytes());
+    if name.is_empty() {
+        // A document with no declared setup has one stock and nothing ahead.
+        crate::operation::write_setup_stock(world, None, &mut h)?;
+        return Some(h.finish());
+    }
     let order = setup::names(world);
     let span = setup::rank(&order, Some(origin))..=setup::rank(&order, Some(name));
     for s in order.get(span)? {
@@ -53,7 +59,7 @@ pub(super) fn key(world: &World, origin: &str, name: &str, ops: &OpList) -> Opti
 }
 
 /// The stock kept under `key`, or `read`'s, kept for the next call.
-pub(super) fn or_read(key: Option<u64>, read: impl FnOnce() -> Result<Left, String>) -> Result<Left, String> {
+pub(super) fn or_read(key: Option<u64>, read: impl FnOnce() -> Result<Arc<Body>, String>) -> Result<Arc<Body>, String> {
     let kept = LAST.with(|l| l.borrow().iter().find(|(k, _)| Some(*k) == key).map(|(_, h)| h.clone()));
     if let Some(h) = kept {
         return Ok(h);

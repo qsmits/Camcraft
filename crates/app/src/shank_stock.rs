@@ -37,7 +37,7 @@ impl Over for Held {
     }
 
     fn said(&self) -> String {
-        format!("the stock that '{}' leaves", self.from)
+        self.stock()
     }
 }
 

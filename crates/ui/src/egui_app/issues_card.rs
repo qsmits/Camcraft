@@ -278,6 +278,7 @@ fn hover(fix: &Fix) -> String {
         Fix::NumberIsRight(..) => "The tool stands at the new number in the control: this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
         Fix::SeatFixture(n, _) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
+        Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
         Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }
@@ -335,7 +336,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
         Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::SeatFixture(name, _) => state.seat_fixture(&name),
-        Fix::ConfirmHang(name) => state.confirm_hang(&name),
+        Fix::ConfirmHang(name) | Fix::ConfirmSeat(name) => state.confirm_hang(&name),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

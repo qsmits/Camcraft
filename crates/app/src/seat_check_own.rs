@@ -1,57 +1,103 @@
-//! A shank holder in a setup with a stock of its own (`seat_check`): the part
-//! is bolted to the end of the shank, so a gap there means that nothing holds
-//! it, whatever stock it is. The stock, the part or the holder can change
-//! after the holder was placed. No other fixture is judged here.
-//! Provenance: our own geometry over `shank_stock`.
+//! A setup with a stock of its own (`seat_check`): it is judged by the law of a
+//! carried one, against that stock as it is. The stock, the part or the steel
+//! can change after the steel was placed.
+//!
+//! - A mill: all workholding. What cannot be judged is a warning. An imported
+//!   fixture is named only when it has steel under the stock: a clamp beside it
+//!   or on it does not carry the part.
+//! - A shank holder: on each machine, and without a stock too. The part is
+//!   bolted to it, so a gap or a tilt means that nothing holds the part.
+//!
+//! Provenance: our own design over `held_stock` and `shank_stock`.
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, Level, Scene, Steel, finding, other, shank_of};
-use crate::held_stock::Held;
-use crate::shank_stock::Own;
-use crate::{fixture, model, setup};
+use super::{Finding, Level, NOT_CHECKED, NOT_KNOWN, Scene, Steel, carriers, is_plain, of_setup};
+use crate::accessory::{Accessory, ShankHolder};
+use crate::geometry::Aabb;
+use crate::held_stock::TOL;
+use crate::machine::Kind;
+use crate::{fixture, model, part_in_spindle, setup};
 
-/// The findings on the shank holders of `declared`, which takes over no stock.
-pub(super) fn judge(world: &World, declared: Option<&str>, out: &mut Vec<Finding>) {
-    let is_holder = |d: crate::schema::FixtureDef| d.accessory.as_ref().is_some_and(|a| crate::accessory::shank::of(a).is_some());
-    if !fixture::tagged(world, declared).iter().any(|(_, e)| fixture::def_of(world, e).is_some_and(is_holder)) {
+/// The findings in setup `name`, which takes over no stock.
+pub(super) fn judge(world: &World, name: &str, out: &mut Vec<Finding>) {
+    let tagged = steel_in(world, name);
+    let holders: Vec<String> = tagged.iter().filter(|t| shank_of(t).is_some()).map(|t| t.name.clone()).collect();
+    let all = part_in_spindle::work_kind(world, declared(name)) == Kind::Mill && setup::stock_entity(world, declared(name)).is_some();
+    if !all && holders.is_empty() {
         return;
     }
-    let tagged = steel_in(world, declared);
-    let name = setup::effective(world, declared).unwrap_or_default();
-    let Some(own) = Own::of(world, declared) else {
-        let who = if name.is_empty() { "the document".to_owned() } else { format!("'{name}'") };
-        for t in tagged.iter().filter(|t| shank_of(t).is_some()) {
-            let what = format!("its seat cannot be judged: {who} has no stock");
-            out.push(finding(&t.name, &name, &name, Level::Hold, "fixture_seat_not_known", what));
-        }
-        return;
+    let stock = model::stock_world_aabb_for(world, declared(name));
+    let beside = |f: &Finding| {
+        f.kind == NOT_CHECKED
+            && tagged.iter().any(|t| t.name == f.fixture && is_plain(&t.def) && stock.is_some_and(|b| !steel_under(t, &b)))
     };
-    let s = Scene { held: Held::own(name.clone(), own.all), all: own.all, tagged, setup: name };
-    let lies_on = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&s, &own, t, h));
-    // What else has the piece makes a holder beside it a spare one.
-    let has_it = s.tagged.iter().any(|t| super::chuck_of(t).is_some() || super::mod_vise(&s, t) || lies_on(t))
-        || super::laid(&s)
-        || !super::vise_seat::judge_all(&s, true).1.is_empty();
-    for t in &s.tagged {
-        let Some(h) = shank_of(t) else { continue };
-        if has_it && other::spare(&s, &own, t, h) {
-            out.push(super::note(&s, t, other::SPARE_SHANK));
-        } else {
-            out.extend(other::stands(s.hold(&t.name), &own, t, h));
+    let mut found = Vec::new();
+    of_setup(world, name.to_owned(), name.to_owned(), &mut found);
+    for mut f in found {
+        let holder = holders.contains(&f.fixture);
+        if f.kind == NOT_KNOWN && !holder {
+            f.level = Level::Unchecked;
+        }
+        if (all && !beside(&f)) || holder {
+            out.push(f);
         }
     }
 }
 
+/// Has an imported fixture steel under the underside of the box `b`? One that
+/// cannot be read may have it.
+fn steel_under(t: &Steel, b: &Aabb) -> bool {
+    const STEPS: u32 = 48;
+    let Some(s) = t.solid else { return false }; // no geometry: nothing lies on it
+    let (x, y) = ((s.min.x.max(b.min.x), s.max.x.min(b.max.x)), (s.min.y.max(b.min.y), s.max.y.min(b.max.y)));
+    if x.1 - x.0 <= TOL || y.1 - y.0 <= TOL || s.min.z >= b.min.z {
+        return false;
+    }
+    let Some(mesh) = &t.mesh else { return true };
+    let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
+    let at = |r: (f64, f64), i: u32| r.0 + (r.1 - r.0) * (f64::from(i) + 0.5) / f64::from(STEPS);
+    (0..STEPS * STEPS).any(|k| {
+        let line = mesh.steel_on_line(at(x, k % STEPS), at(y, k / STEPS), &mut budget);
+        line.is_none_or(|steel| steel.iter().any(|z| z.1 <= b.min.z + TOL))
+    })
+}
+
 /// The fixtures of a setup, as they stand.
-pub(super) fn steel_in(world: &World, declared: Option<&str>) -> Vec<Steel> {
+pub(super) fn steel_in(world: &World, name: &str) -> Vec<Steel> {
     let read = |(name, e): (String, flecs_ecs::prelude::Entity)| {
         let def = fixture::def_of(world, &e)?;
-        let mesh = (super::carriers::carry(&def) == super::carriers::Carry::Unknown)
+        let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
             .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
             .flatten();
         Some(Steel { name, def, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e), mesh })
     };
-    fixture::tagged(world, declared).into_iter().filter_map(read).collect()
+    fixture::tagged(world, declared(name)).into_iter().filter_map(read).collect()
+}
+
+/// The chuck that `t` is.
+pub(super) fn chuck_of(t: &Steel) -> Option<Accessory> {
+    t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck)
+}
+
+/// Is `t` a plate under the piece, with mod vise blocks on it?
+pub(super) fn mod_vise(scene: &Scene, t: &Steel) -> bool {
+    let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
+    t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(scene, t)
+}
+
+/// Does a fixture that can carry stand under the piece?
+pub(super) fn laid(scene: &Scene) -> bool {
+    scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(scene, t))
+}
+
+/// The setup of this name; the empty one stands for a document with none.
+pub(super) fn declared(name: &str) -> Option<&str> {
+    (!name.is_empty()).then_some(name)
+}
+
+/// The shank holder that `t` is: its shank's end carries the part, not its box.
+pub(super) fn shank_of(t: &Steel) -> Option<&ShankHolder> {
+    t.def.accessory.as_ref().and_then(crate::accessory::shank::of)
 }

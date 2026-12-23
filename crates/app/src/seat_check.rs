@@ -27,57 +27,53 @@
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
 //!   It never covers a jaw that does not touch, and no shank holder: the
 //!   part is bolted to the end of the shank, so it cannot hang over it.
+//! - **What cannot be judged can be checked by eye** ([`Finding::by_eye`]): an
+//!   imported fixture, or steel that fits a stock with no exact sides within one
+//!   grid cell. It answers "the document cannot know", never "the document says
+//!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
-//! - **Live, never in a stamp**, as every workholding law, and only where a
-//!   setup takes over stock: a setup's own stock is the user's word. A shank
-//!   holder is judged under each stock (`own`): the part is bolted to it, so
-//!   a gap there means that nothing holds the part. An end that touches in
-//!   part is said; an axis beside the part carries nothing.
+//! - **Every setup of a mill, by the same law.** A setup with a stock of its own
+//!   is judged against that stock as it is: a vise that fitted once does not
+//!   fit when the stock changes. There, what cannot be judged (a chuck on a
+//!   rotary axis, a stock with no exact faces) is a warning, never a hold.
+//!   A shank holder is judged in each setup of each machine: the part is
+//!   bolted to it. An end that touches in part is said.
+//! - **Live, never in a stamp**, as every workholding law.
 
-use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
-use serde::{Deserialize, Serialize};
 
-use crate::accessory::{Accessory, ShankHolder};
+pub use self::seen::Hang;
+use self::own::{declared, shank_of};
+use self::seen::{seen_word, unless_seen};
+use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
-use crate::setup;
 use crate::vise::ViseParams;
+use crate::shank_stock::Own;
+use crate::setup;
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_judged.rs"]
+mod judged;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
 mod own;
+#[path = "seat_check_seen.rs"]
+mod seen;
+#[path = "seat_check_shims.rs"]
+mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
-
-/// The user's word that the part hangs in the jaws with a gap under it: the
-/// setup, and every number that the word was given for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Hang {
-    pub setup: String,
-    pub at: Vec<f64>,
-}
-
-impl Hang {
-    /// Is this the word for `now`? The numbers may differ by file dust only.
-    #[must_use]
-    pub fn stands_for(&self, now: &Hang) -> bool {
-        self.setup == now.setup
-            && self.at.len() == now.at.len()
-            && self.at.iter().zip(&now.at).all(|(a, b)| (a - b).abs() <= 1e-4)
-    }
-}
 
 /// What a finding does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,12 +140,22 @@ impl Finding {
         if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
     }
 
+    /// Can the user answer it by a look at the machine, where the document does
+    /// not know enough?
+    #[must_use]
+    pub fn by_eye(&self) -> bool {
+        self.hang.is_some() && [NOT_KNOWN, NOT_CHECKED, carriers::LOWER].contains(&self.kind)
+    }
+
     /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
         let mut out = format!("fixture '{}': {}", self.fixture, self.what);
         if !self.setup.is_empty() {
             out = format!("setup '{}': {out}", self.setup);
+        }
+        if self.by_eye() {
+            out.push_str(". Compare the model with the machine, and confirm only when they agree");
         }
         if self.level != Level::Hold {
             return out;
@@ -162,7 +168,7 @@ impl Finding {
                 self.change()
             ));
         }
-        if self.hang.is_some() {
+        if self.hang.is_some() && !self.by_eye() {
             out.push_str(", or confirm that the part is held at this height with nothing under it");
         }
         out
@@ -177,7 +183,7 @@ struct Steel {
     /// Its box in the setup.
     solid: Option<Aabb>,
     /// Its steel, where only that says if it can carry.
-    mesh: Option<FixtureMesh>,
+    mesh: Option<camcraft_sim::fixture_mesh::FixtureMesh>,
 }
 
 /// One setup under judgement.
@@ -186,6 +192,8 @@ struct Scene {
     all: Aabb,
     tagged: Vec<Steel>,
     setup: String,
+    /// The user's word for what is checked by eye, as the setup stands.
+    word: Option<Hang>,
 }
 
 fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static str, what: String) -> Finding {
@@ -238,6 +246,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// The kind of a seat that cannot be judged.
+const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
@@ -250,11 +260,6 @@ fn is_plain(d: &FixtureDef) -> bool {
     d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
 }
 
-/// The shank holder that `t` is: its shank's end carries the part, not its box.
-fn shank_of(t: &Steel) -> Option<&ShankHolder> {
-    t.def.accessory.as_ref().and_then(crate::accessory::shank::of)
-}
-
 /// Every fixture that does not stand at the machined stock of its setup, or
 /// whose seat is not judged. It can run the program simulation: once for
 /// each change of the document, never on a frame.
@@ -263,105 +268,79 @@ pub fn findings(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
     let names = setup::names(world);
     if names.is_empty() {
-        own::judge(world, None, &mut out);
+        own::judge(world, "", &mut out); // a document with no declared setup
     }
     for name in names {
         match held_stock::taken(world, Some(&name)) {
             Some((_, from)) => of_setup(world, name, from, &mut out),
-            None => own::judge(world, Some(&name), &mut out),
+            None => own::judge(world, &name, &mut out),
         }
     }
     out
 }
 
-/// The chuck that `t` is.
-fn chuck_of(t: &Steel) -> Option<Accessory> {
-    t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck)
-}
-
-/// Is `t` a plate under the piece, with mod vise blocks on it?
-fn mod_vise(scene: &Scene, t: &Steel) -> bool {
-    let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
-    t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(scene, t)
-}
-
-/// Does a fixture that can carry stand under the piece?
-fn laid(scene: &Scene) -> bool {
-    scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(scene, t))
-}
-
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let tagged = own::steel_in(world, Some(&name));
+    let tagged = own::steel_in(world, &name);
+    let own = name == from;
+    let stock = if own { "the stock of the setup".to_owned() } else { format!("the stock that '{from}' leaves") };
+    let word = seen_word(world, &name, &tagged);
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
-        let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
-        out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
+        let what = format!("an imported or drawn fixture: its seat is not checked against {stock}");
+        out.extend(unless_seen(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what), word.as_ref(), s));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
     if tagged.iter().all(|s| is_plain(&s.def)) {
         return;
     }
-    if let Some(op) = held_stock::waits(world, &name) {
+    if let Some(op) = held_stock::waits(world, &name).filter(|_| !own) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
         }
         return;
     }
-    let read = held_stock::held(world, Some(&name)).and_then(|h| match h {
+    let read = held_stock::before_the_cut(world, &name).and_then(|h| match h {
         Some(h) => h.whole().map(|all| (h, all)),
+        None if name.is_empty() => Err("the document has no stock".into()),
         None => Err(format!("'{name}' has no stock")),
     });
     let (held, all) = match read {
         Ok(ok) => ok,
         Err(why) => {
+            let mesh = own.then(|| Own::of(world, declared(&name))).flatten();
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+                // The end of a shank needs no exact faces beside it.
+                if let (Some(stock), Some(h)) = (&mesh, shank_of(s)) {
+                    let f = finding(&s.name, &name, &from, Level::Hold, "fixture_off_the_stock", String::new());
+                    out.extend(other::stands(f, stock, s, h));
+                    continue;
+                }
                 let what = format!("its seat cannot be judged: {why}");
-                out.push(finding(&s.name, &name, &from, Level::Hold, "fixture_seat_not_known", what));
+                out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
             return;
         }
     };
-    let scene = Scene { held, all, tagged, setup: name };
+    let mut scene = Scene { held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {
         out.push(scene.unchecked(
             &s.name,
             format!(
-                "the stock that '{}' leaves is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
-                scene.held.from, scene.held.pieces, scene.setup
+                "{} is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
+                scene.held.stock(), scene.held.pieces, scene.setup
             ),
         ));
     }
-    // What can hold the piece besides a vise: a chuck, a mod vise under it, or
-    // a shank holder that it is bolted to.
-    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, &scene.held, t, h));
-    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(&scene, t) || bolted(t));
-    let laid = laid(&scene);
-    let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
-    out.extend(vises);
-    for t in &scene.tagged {
-        if let Some(a) = chuck_of(t) {
-            out.extend(other::chuck(&scene, t, &a));
-            holders.push(t);
-        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(&scene, t)) {
-            out.extend(other::mod_vise(&scene, t, plate));
-            holders.push(t);
-        } else if let Some(h) = shank_of(t) {
-            // The end of its shank touches the part, or it carries nothing.
-            match other::shank(&scene, t, h, gripped || laid || !holders.is_empty()) {
-                Some(f) => {
-                    if f.level == Level::Unchecked {
-                        holders.push(t); // it touches in part
-                    }
-                    out.push(f);
-                }
-                None => holders.push(t),
-            }
-        }
+    let holders = judged::steel(world, &scene, out);
+    if !scene.held.exact() {
+        // The same questions at the usual contact: what differs within the cell.
+        scene.held.tol = TOL;
+        let mut within = Vec::new();
+        judged::steel(world, &scene, &mut within);
+        seen::within_a_cell(&scene, &holders, &within, out);
     }
-    out.extend(carriers::judge(&scene, &holders));
-    out.extend(carriers::stack(&scene));
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?

@@ -108,6 +108,22 @@ fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass()
 }
 
 #[test]
+fn a_changed_raw_stock_takes_the_mark_off_and_has_a_row() {
+    let (mut st, _) = job();
+    let mark = |st: &State| crate::egui_app::setup_home::checklist::workholding(st, Some("Setup1"));
+    assert_eq!(mark(&st).0, crate::egui_app::op_page::groups::Check::Set, "{:?}", mark(&st));
+    let raised = Location { pos: Point3::new(0.0, 0.0, 2.0), ..Default::default() };
+    st.history.execute(&st.world, ActivateSetup::new(&st.world, Some("Setup1")).expect("activate"));
+    let stock = SetStock::new(&st.world, StockShape::Box { dx: 64.0, dy: 53.72, dz: 29.0 }, raised).expect("stock");
+    st.history.execute(&st.world, stock);
+    st.doc_version += 1;
+    let (check, words) = mark(&st);
+    assert!(check == crate::egui_app::op_page::groups::Check::Issue && words.contains("not on the stock"), "{words}");
+    let title = rows::collect(&st).into_iter().find_map(|r| r.say.title.filter(|t| t.starts_with("Setup1:"))).expect("the row");
+    assert!(title.ends_with("is not on the stock."), "{title}");
+}
+
+#[test]
 fn the_vise_dialog_fits_to_the_machined_stock_and_reads_it_once_for_each_change() {
     let (mut st, _) = job();
     st.open_vise_dialog("Setup2".into());
