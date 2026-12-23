@@ -21,6 +21,10 @@ fn choose_wire(h: &mut H, shown: &str, wire: &str) {
         n.scroll_to_me();
     }
     h.run_steps(2);
+    // On the joined line the Stock group above is taller: the dropdown
+    // itself comes into view before the click.
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(shown)).scroll_to_me();
+    h.run_steps(2);
     h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(shown)).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(wire)).click();
