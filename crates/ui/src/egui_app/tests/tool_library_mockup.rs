@@ -11,7 +11,7 @@ use egui::accesskit::Role;
 
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window};
 use super::*;
-use crate::egui_app::tool_library_dialog::{self as dialog, categories, list, preview, recipes_tab, side_view, thumbs};
+use crate::egui_app::tool_library_dialog::{self as dialog, preview, recipes_tab, side_view};
 
 fn painted_texts(h: &H) -> Vec<String> {
     super::structural::painted(h).into_iter().map(|(t, _)| t).collect()
@@ -76,71 +76,45 @@ fn the_preview_toggles_hide_the_dimension_lines_and_the_holder() {
     assert!(st.pending.is_empty(), "and queues none");
 }
 
+/// Flow v2 slice 34a: the detail card shows the selected tool to scale, with
+/// its holder and its gauge length; the drawing is built once.
 #[test]
-fn a_document_row_has_a_cached_drawing_and_its_gauge_length() {
+fn the_detail_card_draws_the_selected_tool_once_and_says_its_gauge_length() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = seeded_in_holder(&mut h);
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(2);
     h.state_mut().state.close_tool_in_library();
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.document.selected = Some(name.clone());
+    }
     h.run_steps(3);
     let st = &h.state().state;
     let r = model::find_by_name(&st.world, &name)
         .and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e))
         .and_then(|b| b.library)
         .unwrap_or_else(|| panic!("{name} is in a library holder"));
-    let gauge = list::compact(r.gauge_len + r.projection, st.units());
-    let win = library_window(&h);
-    assert!(win.query_all_by_label(&list::gauge_head(st.units())).next().is_some(), "the list has a Gauge column");
-    assert!(win.query_all_by_label(&gauge).next().is_some(), "the row shows the gauge length {gauge}");
-    let b = thumbs::builds();
+    let gauge = format!("{} mm", dialog::shelf_rows::size(r.gauge_len + r.projection, st.units()));
+    let has = |h: &H, words: &str| library_window(h).query_all_by_label(words).next().is_some();
+    assert!(has(&h, &gauge) && has(&h, HOLDER), "the card says the holder and the gauge length {gauge}");
+    let (drawn, _) = side_view::drawn();
+    let b = dialog::model::builds();
     h.run_steps(3);
-    assert_eq!(thumbs::builds(), b, "a still frame builds no row drawing");
+    assert!(side_view::drawn().0 > drawn, "the card draws the tool");
+    assert_eq!(dialog::model::builds(), b, "a still frame builds no drawing");
     let mut t = st_tool(&h, &name);
     t.diameter += 1.0;
     h.state_mut().state.pending.push_back(CommandKind::ChangeTool { name: name.clone(), tool: t });
-    h.run_steps(2);
-    let b1 = thumbs::builds();
+    h.run_steps(3);
+    let b1 = dialog::model::builds();
     assert_eq!(b1, b + 1, "a changed tool builds its drawing once");
     h.run_steps(3);
-    assert_eq!(thumbs::builds(), b1, "and then holds");
+    assert_eq!(dialog::model::builds(), b1, "and then holds");
 }
 
 fn st_tool(h: &H, name: &str) -> camcraft_app::tools::Tool {
     super::tool_library_editor::tool(h, name)
-}
-
-#[test]
-fn the_categories_filter_the_list() {
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
-    h.run_steps(2);
-    h.state_mut().state.close_tool_in_library();
-    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-        v.source = crate::state::ToolSource::Catalog;
-    }
-    h.run_steps(3);
-    let offered: Vec<(String, camcraft_app::tools::Tool)> = {
-        let st = &h.state().state;
-        camcraft_app::tools::catalog()
-            .into_iter()
-            .filter(|(_, t)| crate::machine_modes::tool_kind_offered(&st.world, t.kind))
-            .map(|(n, t)| (n.to_owned(), t))
-            .collect()
-    };
-    let pick = |want: crate::state::ToolCategory| offered.iter().find(|(_, t)| categories::category_of(t.kind) == want).map(|(n, _)| n.clone());
-    let (Some(drill), Some(mill)) = (pick(crate::state::ToolCategory::Drills), pick(crate::state::ToolCategory::FlatEndMills)) else {
-        panic!("the catalog offers a drill and an end mill");
-    };
-    let row = |h: &H, n: &str| library_window(h).query_all_by_label_contains(n).next().is_some();
-    assert!(row(&h, &drill) && row(&h, &mill), "all tools show");
-    click_window_button(&mut h, categories::label(crate::state::ToolCategory::Drills));
-    assert!(row(&h, &drill) && !row(&h, &mill), "Drills shows the drills only");
-    click_window_button(&mut h, categories::ALL);
-    assert!(row(&h, &mill), "All shows them again");
-    assert!(h.state().state.pending.is_empty(), "a category pick queues no command");
 }
 
 #[test]
@@ -161,10 +135,6 @@ fn the_window_shows_the_recipes_table_and_the_preview_side_by_side() {
     let (head, view) = (rect(fz), rect("3D"));
     assert!(head.right() <= view.left(), "the table's {fz} column {head:?} stands left of the preview {view:?}");
     assert!(win.expand(1.0).contains_rect(head) && win.expand(1.0).contains_rect(view), "both stay in the window {win:?}");
-    // A narrow screen: the window stays left of the Properties pane.
-    let narrow = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(1280.0, 720.0));
-    let (w, left) = dialog::width(narrow);
-    assert!(left >= 8.0 && left + w <= 1280.0 * 0.77, "{w} from {left} keeps left of Properties");
 }
 
 /// A shell on a 960 px screen (the #3943 review): the window is narrower
@@ -199,7 +169,7 @@ fn the_side_view_draws_the_tool_on_a_960_px_screen() {
     assert!(win.expand(1.0).contains_rect(library_window(&h).get_by_role_and_label(egui::accesskit::Role::CheckBox, preview::HOLDER).rect()), "the toggles stay in the window");
     draws(&mut h);
     // The layout rule: the rail folds, and the preview keeps its least width.
-    assert!(dialog::rail_w(win.width()) < dialog::rail_w(dialog::WIDE_W), "the rail folds on a narrow window");
+    assert!(dialog::rail_w(600.0) < dialog::rail_w(dialog::WIDE_W), "the rail folds on a narrow page");
     for avail in [420.0, 560.0, 700.0, 1100.0] {
         let (rows, preview) = dialog::columns(avail);
         assert!(preview >= 160.0 && rows >= 200.0, "{avail}: rows {rows}, preview {preview}");

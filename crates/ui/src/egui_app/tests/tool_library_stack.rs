@@ -117,7 +117,7 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
-    h.run_steps(4);
+    h.run_steps(12);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();

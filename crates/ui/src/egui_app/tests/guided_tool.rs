@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::egui_app::guided_tool::START;
-use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
+use crate::egui_app::tool_library_dialog::item_actions::{GUIDED, NEW, NEW_TOOL};
 use crate::state::guided_tool::GuidedTool;
 use camcraft_app::commands::{AddTool, ChangeTool, HolderPick};
 use camcraft_app::holder_library::{self, HolderRef};
@@ -27,11 +27,11 @@ fn open() -> H {
     h.run_steps(2);
     click(&mut h, "Tools");
     assert!(
-        !h.get_by_role_and_label(Role::Button, NEW)
+        !h.get_by_role_and_label(Role::ComboBox, NEW)
             .accesskit_node()
             .is_disabled()
     );
-    click(&mut h, GUIDED);
+    super::tool_library_editor::click_window_button(&mut h, GUIDED);
     h
 }
 
@@ -140,7 +140,7 @@ fn guided_empty_start_keeps_edits_on_back_and_cancel_writes_nothing() {
     assert!(state.guided_tool.is_none());
     assert_eq!(state.tool_names(), names);
     assert_eq!(state.history.done_len(), done);
-    click(&mut h, NEW);
+    super::tool_library_editor::click_window_button(&mut h, NEW_TOOL);
     assert!(h.state().state.new_tool_form);
 }
 
