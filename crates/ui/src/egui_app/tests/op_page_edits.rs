@@ -104,9 +104,14 @@ fn the_footer_has_the_kit_order_and_says_what_is_not_applied() {
     esc(&mut h); // the field gives the keys back
     assert!(!h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
     assert!(says(&h, "1 edit not applied \u{b7} Esc discards it"));
-    // D34: the line stands beside the buttons, on their row.
+    // D34: the line stands beside the buttons, on their row; flow slice 52d:
+    // when it does not fit there it stands whole on its own line above them.
+    h.run_steps(2);
+    let close = at(&h, "Close");
     let line = h.get_by_label("1 edit not applied \u{b7} Esc discards it").rect();
-    assert!(line.right() <= close.left() + 1.0 && close.y_range().contains(line.center().y), "{line:?} beside {close:?}");
+    let beside = line.right() <= close.left() + 1.0 && close.y_range().contains(line.center().y);
+    let above = line.bottom() <= close.top() + 1.0;
+    assert!(beside || above, "{line:?} beside or above {close:?}");
     h.get_by_role_and_label(Role::Button, "Apply").click();
     h.run_steps(3);
     assert_eq!(stored(&h), 0.7);
