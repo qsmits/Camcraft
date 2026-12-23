@@ -398,6 +398,13 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
+    add_operation_with(state, kind, &tool);
+}
+
+/// The same with the tool `tool`, which the user chose or the document
+/// proposed (`""` for a kind that mounts none).
+pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
+    let tool = tool.to_owned();
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);

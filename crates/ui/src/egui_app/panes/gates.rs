@@ -183,7 +183,13 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
     let Some(why) = gate_note(c, state) else { return };
     match gate_route(c, state) {
         Some(GateRoute::Tools) => {
-            actions::target(state, UiTarget::Tool(String::new()));
+            // Flow v2 slice 38 (#7636): the library opens for the operation;
+            // "Use for" adds the tool and the operation. Without stock the
+            // operation cannot be made yet, so it opens plainly.
+            match c {
+                Cmd::Create(i) if has_stock(state) => state.choose_tool_for(crate::state::ToolUse::New(i)),
+                _ => actions::target(state, UiTarget::Tool(String::new())),
+            }
             *state.status = format!("{why} - opened the tool library");
         }
         Some(GateRoute::Stock) => {

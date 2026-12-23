@@ -57,9 +57,20 @@ pub(super) fn selected(state: &mut State) -> Option<ToolRow> {
     view.row(&name).and_then(|(_, r)| hits.rows.get(r.index)).cloned()
 }
 
-/// The primary action of the Library page: its words, and why it is shut.
+/// The primary action: its words, and why it is shut. "Add to document" on the
+/// Library page; "Use for <operation>" on both pages of a window that was
+/// opened for an operation.
 pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
-    let why = match selected(state) {
+    let picked = selected(state);
+    if let Some((info, words)) = state.tool_use() {
+        let why = match &picked {
+            None => Some(PICK_FIRST.to_owned()),
+            Some(r) if !info.accepts(r.tool.kind) => Some(format!("A {} operation does not cut with this kind of tool", info.label)),
+            Some(_) => None,
+        };
+        return (format!("Use for {words}"), why);
+    }
+    let why = match picked {
         None => Some(PICK_FIRST.to_owned()),
         Some(r) if r.in_document => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
@@ -70,11 +81,18 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     (ADD.to_owned(), why)
 }
 
-/// Add the selected tool of the Library page to the document (one undo
-/// step). The window stays open: a user adds several tools.
+/// The primary action on the selected tool. "Add to document" is one undo step
+/// and the window stays open: a user adds several tools. "Use for" closes it.
 pub(super) fn add(state: &mut State) {
-    if let Some(r) = selected(state).filter(|r| !r.in_document) {
-        state.pending.push_back(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
+    if gate(state).1.is_some() {
+        return;
+    }
+    let Some(r) = selected(state) else { return };
+    let tool = r.name.clone();
+    let add = (!r.in_document).then_some(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
+    match state.tool_library.as_ref().and_then(|v| v.target.clone()) {
+        Some(to) => state.pending.push_back(CommandKind::UseTool { to, tool, add: add.map(Box::new) }),
+        None => state.pending.extend(add),
     }
 }
 
@@ -124,7 +142,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 /// The header row: the search, and on the Library page the sources, the
 /// check "Fits <setup>" and Refresh.
 fn header(ui: &mut Ui, state: &mut State, source: ToolSource, refresh: &mut bool) {
-    let (_, setup) = rows::target(state);
+    let setup = rows::target(state).words;
     let Some(v) = state.tool_library.as_mut() else { return };
     let mut fits = v.shelf.fits;
     let mut by_machine = v.shelf.by_machine;
@@ -140,7 +158,7 @@ fn header(ui: &mut Ui, state: &mut State, source: ToolSource, refresh: &mut bool
         if library {
             *refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library again").clicked();
             checkbox(ui, &format!("Fits {setup}"), &mut fits)
-                .on_hover_text("Show only the tools of a kind that the machine can use. It compares the kind only, never a length or a reach");
+                .on_hover_text("Show only the tools of a kind that can be used here. It compares the kind only, never a length or a reach");
         } else {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 checkbox(ui, GROUP, &mut by_machine).on_hover_text("Show the tools under the machine whose setups use them");
@@ -212,7 +230,7 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document => state.open_tool_in_library(&row.name),
+                ToolSource::Document if state.tool_use().is_none() => state.open_tool_in_library(&row.name),
                 _ => add(state),
             }
         }

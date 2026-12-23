@@ -2,13 +2,15 @@
 
 use egui::Ui;
 use camcraft_app::schema::Operation;
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, ToolUse};
 use super::super::fields::combo_owned;
 use super::super::issues_card::causes::TOOL_FIELD;
-use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid};
+use super::super::layout::{self, field_find, field_mark, list_row, named_by, prop_grid};
 
 /// The row that says what the operation cuts, as a refusal names it.
 const SOURCE_FIELD: &str = "Source";
+/// The door from the Tool field to the tool library.
+pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
@@ -56,6 +58,13 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
         }
     }
     if !toolless {
+        ui.end_row();
+        // Flow v2 slice 38: the tool can come from the library, on this page.
+        list_row(ui, "");
+        if exists && layout::button(ui, CHOOSE).on_hover_text("Pick a tool of the library for this operation; the document gets it when it does not have it").clicked() {
+            let name = state.op_ui.name.clone();
+            state.choose_tool_for(ToolUse::Operation(name));
+        }
         ui.end_row();
     }
     // #535: a wire EDM flushes with dielectric, which no coolant code
