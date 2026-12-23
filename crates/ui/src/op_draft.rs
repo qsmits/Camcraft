@@ -10,10 +10,6 @@
 //!   other field takes the new value.
 //! - Esc drops the edits; Undo brings them back.
 //!
-//! The rule holds for every caller, because it stands at two places that each
-//! of them passes: the command queue (`State::run`, `drain_window_commands`)
-//! and the draft's own reload (`State::sync_ops_ui`).
-//!
 //! Provenance: our own page law; the three-way merge is the textbook one.
 
 use camcraft_app::commands::{CommandError, EditOperationPage, PageEdit};
@@ -40,7 +36,7 @@ use esc::Discarded;
 mod names;
 pub(crate) use names::Mark;
 
-/// The fields of an operation that its page edits.
+/// Fields edited on the operation page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fields {
     pub tool: String,

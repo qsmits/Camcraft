@@ -324,6 +324,13 @@ mod doors;
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {
     let mut state = two_pockets();
+    let generate = camcraft_app::commands::GenerateOperation::new(&state.world, "Rough").expect("pocket path");
+    state.history.execute(&state.world, generate);
+    state.doc_version += 1;
+    state.sync_ops_ui();
+    let cached = |state: &State| model::find_by_name(&state.world, "Rough").and_then(|e| model::toolpath_of(&state.world, &e));
+    let original_path = cached(&state).expect("generated path");
+    assert!(!original_path.path.moves.is_empty());
     let initial = live(&state, "Rough").params;
     if let OpParams::Pocket { feed, .. } = &mut state.op_ui.params {
         *feed = 137.0;
@@ -335,6 +342,7 @@ fn review_s12_undo_delete_restores_pending_values() {
     run(&mut state, CommandKind::Undo);
     open(&mut state, "Rough");
     assert_eq!(live(&state, "Rough").params, initial);
+    assert_eq!(cached(&state), Some(original_path.clone()), "Undo restores the applied toolpath");
     assert_eq!(state.op_ui.params, pending, "Undo restores the unapplied values");
     assert!(state.has_page_edits());
     run(&mut state, CommandKind::Redo);
@@ -342,5 +350,6 @@ fn review_s12_undo_delete_restores_pending_values() {
     run(&mut state, CommandKind::Undo);
     open(&mut state, "Rough");
     assert_eq!(state.op_ui.params, pending);
+    assert_eq!(cached(&state), Some(original_path));
     assert!(state.has_page_edits());
 }
