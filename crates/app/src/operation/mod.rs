@@ -415,6 +415,7 @@ mod turning_feeds;
 mod turning_holder;
 pub(crate) use turning_holder::body_axes as lathe_body_axes;
 mod turning_holder_scene;
+mod turning_depth;
 mod turning_holder_side;
 mod turning_holder_steel;
 pub use turning_holder_steel::STEEL_UNREAD_NOTE;

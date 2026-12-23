@@ -34,3 +34,20 @@
 2. **Steel that turns is one ring for each fixture**, from its nearest to its farthest point. This is the reading
    that the holder check has. A chuck is one box, thus a disc: a cut below the end of the jaws is refused, also in
    the hole of the chuck. That was so before.
+
+## The depth of a turning pass
+
+**Decided:** a pass that cuts much deeper than it is made for is named with its depth (`heavy_cut`). A finish before its
+rough was held only because it left the bar at rapid. Now each of its moves is a feed, and the depth is what is wrong.
+
+1. **The depth comes from the stock that the checks have**: the revolved bar less the drills, the turning operations and
+   the passes before. It is measured square to the pass. *Dropped:* a run of the stock simulation for each operation.
+2. **To look at above 1.5 mm on radius** for a finish, a chamfer, a taper and a bore. For Profile Rough and Multi-Pass
+   the limit is also at least the stepdown and two nose radii, because the first rung may take that much by the design of the
+   ladder. *Not changed:* the ladder. With the default stepdown 0.5 its first pass can take 1.25 mm.
+3. **Held above the cutting length of the insert**, the length that the tool states. The catalog insert states 8 mm for a size
+   of 16 mm. That is one half of the edge, the low end of the usual one half to two thirds.
+4. **A boring bar states no edge**, so its depth is only to look at. Its head in uncut stock is held already (#146).
+
+**Limits:** a move along the face of a shoulder has no depth on radius and is not read. Without a readable stock there is no
+depth, and the note on the path says that no stock was read.

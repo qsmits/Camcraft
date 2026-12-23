@@ -97,6 +97,12 @@ with the operation and the point:
   current fixture placement. A pick can be refused beside a local step
   because the clearance envelope of the exterior kinds is conservative.
 
+**The depth of a pass.** Each of these kinds reads the stock that stands
+before the pass. A single pass deeper than 1.5 mm on radius is named with its
+depth, so that a finish that stands before its rough is seen. Put Profile
+Rough before it. A pass deeper than the cutting length of the insert (the
+flute length on the tool page) holds the post.
+
 **The tool.** Each kind checks its tool kind: Facing, Profile Rough,
 Profile Finish, Chamfer, Taper and Multi-Pass take a turning insert;
 Groove Rough, Groove Finish and Part a grooving blade; Threading a

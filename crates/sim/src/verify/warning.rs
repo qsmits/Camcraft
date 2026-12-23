@@ -306,13 +306,46 @@ pub enum Warning {
     /// material near move `at` where no pass held the optimal load.
     /// Advisory: a finishing pass takes it; does not hold the post.
     RestMaterialLeft { at: usize, area_mm2: f64 },
+    /// #8351: a turning pass cuts `depth_mm` (on radius) into the stock
+    /// that stands before it, at its worst in move `at`: more than
+    /// `limit_mm`, what one such pass (`by`) is made for. Advisory: the
+    /// risk is the tool load. `held`: more than the insert's cutting
+    /// length, `limit_mm` then - the edge cannot take it, so the post is
+    /// held.
+    HeavyCut { at: usize, depth_mm: f64, limit_mm: f64, by: HeavyPass, held: bool },
+}
+
+/// The pass a [`Warning::HeavyCut`] is about: it decides the way out that
+/// the finding names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeavyPass {
+    /// One pass on the finished size: a finish, a chamfer or a taper.
+    Finish,
+    /// A pass of a roughing ladder.
+    Rough,
+    /// A boring pass.
+    Bore,
+}
+
+impl HeavyPass {
+    /// What to do about it, in words.
+    #[must_use]
+    pub fn way_out(self) -> &'static str {
+        match self {
+            HeavyPass::Finish => "put Profile Rough before it",
+            HeavyPass::Rough => "start the cut at the free end of the bar, or face the bar first",
+            HeavyPass::Bore => "drill or bore the hole wider before it",
+        }
+    }
 }
 
 impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
     /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525) and the plunge depth (#3679) - which name a risk
+    /// reach (#3525), the plunge depth (#3679) and a heavy turning pass
+    /// that its insert's edge still covers (#8351) - which name a risk
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
@@ -330,7 +363,8 @@ impl Warning {
                 | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. }
                 | Warning::GrooveThreadPattern { .. }
-                | Warning::RestMaterialLeft { .. })
+                | Warning::RestMaterialLeft { .. }
+                | Warning::HeavyCut { held: false, .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that

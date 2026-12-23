@@ -43,7 +43,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
-        | Warning::UndercutLift { .. } => CheckClass::Collision,
+        | Warning::UndercutLift { .. }
+        // #8351: deeper than the insert's edge - its body meets the stock.
+        | Warning::HeavyCut { held: true, .. } => CheckClass::Collision,
         Warning::FixtureHit { .. }
         | Warning::FirstTraverseLow { fixture: true, .. }
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
@@ -74,7 +76,8 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
         | Warning::GrooveThreadPattern { .. }
-        | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
+        | Warning::RestMaterialLeft { .. }
+        | Warning::HeavyCut { held: false, .. } => CheckClass::Advisory,
     }
 }
 
@@ -124,6 +127,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
         Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
+        Warning::HeavyCut { at: 0, depth_mm: 7.0, limit_mm: 1.5, by: camcraft_app::verify::HeavyPass::Finish, held: false },
+        Warning::HeavyCut { at: 0, depth_mm: 9.0, limit_mm: 8.0, by: camcraft_app::verify::HeavyPass::Finish, held: true },
     ]
 }
 
@@ -178,6 +183,7 @@ mod tests {
             Warning::SectionUnjudged { .. } => 36,
             Warning::BeyondReach { .. } => 37,
             Warning::GrooveThreadPattern { .. } => 38,
+            Warning::HeavyCut { .. } => 39,
         }
     }
 

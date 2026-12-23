@@ -56,6 +56,8 @@ mod turning_holder;
 mod turning_holder_steel;
 #[path = "turning/insert_zone.rs"]
 mod turning_insert_zone;
+#[path = "turning/pass_depth.rs"]
+mod turning_pass_depth;
 #[path = "turning/profile.rs"]
 mod turning_profile;
 #[path = "turning/stock_approach.rs"]

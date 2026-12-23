@@ -225,6 +225,14 @@ impl core::fmt::Display for Warning {
                  stepdown ({limit_mm:.3} mm) - cut the levels above first, or plunge in pecks of one stepdown (the post is \
                  not held: the risk is the tool load)"
             ),
+            Warning::HeavyCut { at, depth_mm, limit_mm, by, held } => {
+                let way = by.way_out();
+                if *held {
+                    write!(f, "move {at}: the pass cuts up to {depth_mm:.3} mm deep on radius, more than the {limit_mm:.3} mm cutting length of its insert - {way}")
+                } else {
+                    write!(f, "move {at}: the pass cuts up to {depth_mm:.3} mm deep on radius, more than {limit_mm:.3} mm for one such pass - {way} (the post is not held: the risk is the tool load)")
+                }
+            }
             Warning::EntryNotRecommended { at, entry, inside } => write!(
                 f,
                 "{}, from move {at} (the post is not held: the cut is verified)",

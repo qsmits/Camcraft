@@ -48,6 +48,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3679: the feed plunge deeper than one stepdown below the
         // uncut floor.
         | Warning::PlungeTooDeep { at, .. }
+        | Warning::HeavyCut { at, .. }
         | Warning::SectionUnjudged { at, .. } => [Some(*at), None],
         // #3748: the first cut of the selected entry.
         | Warning::EntryNotRecommended { at, .. }
@@ -170,6 +171,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::CenterCutPlunge { .. } => (231, false),
             // #5730: a stand-in axial dive on a planar ladder - advisory, its own line.
             Warning::StandInDive { .. } => (232, false),
+            // #8351: a heavy turning pass, one line for each severity.
+            Warning::HeavyCut { held, .. } => (241, *held),
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
@@ -218,6 +221,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StrategyFallback { at, .. }
             | Warning::FluteShort { at, .. }
             | Warning::PlungeTooDeep { at, .. }
+            | Warning::HeavyCut { at, .. }
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }

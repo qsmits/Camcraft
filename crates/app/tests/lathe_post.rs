@@ -298,7 +298,7 @@ fn a_finish_posted_ahead_of_its_rough_only_feeds_through_the_bar() {
     // The finish then rides the raw Ø12 bar. It once left the neck's uncut
     // band at rapid at Z 16 and was convicted. Since #8351 it enters from
     // the front and leaves at the chuck end, outside the bar: every move
-    // through uncut stock is a feed, and no rapid is left to name.
+    // through uncut stock is a feed. The depth of that one pass is named.
     let (world, mut history) = flanged_world();
     let (rough, finish) = rough_finish(-16.0);
     // P1 is made first: R1 runs behind it, so its stamp digests P1
@@ -308,7 +308,10 @@ fn a_finish_posted_ahead_of_its_rough_only_feeds_through_the_bar() {
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     let e = camcraft_app::model::find_by_name(&world, "P1").expect("op");
     let warns = camcraft_app::model::toolpath_of(&world, &e).expect("cache").warnings;
-    assert!(warns.is_empty(), "{warns:?}");
+    assert!(
+        matches!(warns[..], [camcraft_app::verify::Warning::HeavyCut { depth_mm, held: false, .. }] if (depth_mm - 2.5).abs() < 0.05),
+        "r 6 bar to the r 3.5 neck in one pass: {warns:?}"
+    );
     let path = camcraft_app::model::toolpath_of(&world, &e).expect("cache").path;
     for m in path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
         let r = |p: Point3| p.x.hypot(p.y);

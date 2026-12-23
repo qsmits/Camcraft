@@ -33,26 +33,26 @@ use camcraft_app::world::new_world;
 
 use super::common::bore::*;
 
-const INSERT: &str = "TN-1600-0R8";
+pub(super) const INSERT: &str = "TN-1600-0R8";
 /// The program's Z0: the front face of the part.
-const ZERO: f64 = 40.0;
+pub(super) const ZERO: f64 = 40.0;
 
-fn h(v: f64) -> Height {
+pub(super) fn h(v: f64) -> Height {
     Height::fixed(v)
 }
 
 /// Diameter 40 for 20 mm, then diameter 30 to the front face.
-fn step() -> Mesh {
+pub(super) fn step() -> Mesh {
     revolve(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (15.0, 20.0), (15.0, ZERO), (0.0, ZERO)])
 }
 
-fn at(x: f64, y: f64, z: f64) -> Location {
+pub(super) fn at(x: f64, y: f64, z: f64) -> Location {
     Location { pos: Point3::new(x, y, z), rot: IDENTITY_Q }
 }
 
 /// `part` in a 44 mm bar from `bottom` to 2 mm past its front face, on a
 /// lathe with the Fanuc lathe post, G54 on the axis at that face.
-fn doc(part: Mesh, bottom: f64) -> (World, History) {
+pub(super) fn doc(part: Mesh, bottom: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     let stock = StockShape::Cylinder { diameter: 44.0, height: ZERO + 2.0 - bottom };
@@ -65,33 +65,33 @@ fn doc(part: Mesh, bottom: f64) -> (World, History) {
     (world, history)
 }
 
-fn orient(world: &World, history: &mut History, tool: &str, q: u8) {
+pub(super) fn orient(world: &World, history: &mut History, tool: &str, q: u8) {
     let mut t = model::tool_of(world, &model::find_by_name(world, tool).expect("tool")).expect("a tool");
     t.orientation = Some(q);
     history.execute(world, ChangeTool::new(world, tool, t).expect("an orientation"));
 }
 
-fn rough() -> OpParams {
+pub(super) fn rough() -> OpParams {
     OpParams::ProfileRough {
         tolerance: 0.05, clearance_z: h(67.0), top_z: h(ZERO), bottom_z: h(0.0), stepdown: 0.5, stock_to_leave: 0.25,
         feed: 1200.0, plunge_feed: 300.0, picks: Default::default(),
     }
 }
 
-fn finish() -> OpParams {
+pub(super) fn finish() -> OpParams {
     OpParams::ProfileFinish {
         tolerance: 0.05, clearance_z: h(67.0), top_z: h(ZERO), bottom_z: h(0.0), feed: 1200.0, plunge_feed: 300.0, picks: Default::default(),
     }
 }
 
-fn multi() -> OpParams {
+pub(super) fn multi() -> OpParams {
     OpParams::MultiPassTurning {
         tolerance: 0.05, clearance_z: h(67.0), top_z: h(ZERO), bottom_z: h(0.0), stepdown: 0.5, stock_to_leave: 0.25, passes: 3,
         feed: 1200.0, plunge_feed: 300.0, picks: Default::default(),
     }
 }
 
-fn run(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) -> Result<(), String> {
+pub(super) fn run(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) -> Result<(), String> {
     history.execute(world, CreateOperation::new(world, name, tool, SrcRef::Entity("part".into()), params).expect("create"));
     history.execute(world, GenerateOperation::new(world, name).map_err(|e| e.to_string())?);
     match status(world, name) {
@@ -100,7 +100,7 @@ fn run(world: &World, history: &mut History, name: &str, tool: &str, params: OpP
     }
 }
 
-fn post(world: &World, tag: &str) -> Result<String, String> {
+pub(super) fn post(world: &World, tag: &str) -> Result<String, String> {
     let out = std::env::temp_dir().join(format!("camcraft-8351-{tag}-{}.nc", std::process::id()));
     let r = posting::post_setup(world, &out).map(|p| p.program);
     let _ = std::fs::remove_file(&out);
@@ -132,7 +132,9 @@ fn the_default_insert_posts_every_pass_toward_the_chuck() {
     for (name, params) in [("rough", rough()), ("finish", finish()), ("multi", multi())] {
         let (world, mut history) = doc(step(), -2.0);
         run(&world, &mut history, "R1", INSERT, params).expect("generates");
-        assert_eq!(cache(&world, "R1").expect("cached").warnings, vec![], "{name}");
+        // A finish straight into the bar also says how deep it cuts.
+        let left: Vec<_> = cache(&world, "R1").expect("cached").warnings.into_iter().filter(|w| name != "finish" || !matches!(w, camcraft_app::verify::Warning::HeavyCut { held: false, .. })).collect();
+        assert_eq!(left, vec![], "{name}");
         let text = post(&world, name).expect("posts");
         let (up, down) = feeds(&text);
         assert!(up == 0.0 && down > 40.0, "{name}: {up} mm toward the free end, {down} toward the chuck\n{text}");

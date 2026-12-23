@@ -4997,6 +4997,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // ...and a boring bar's head and shank on its FEEDS (#146),
             // against the same revolved material at each instant.
             super::turning_feeds::judge_bar_feeds(&params, &path, &meridian, &mut verify_prior, &mut warns);
+            // ...and how deep each pass cuts into what stands before it (#8351).
+            super::turning_depth::judge(&params, &path, &meridian, &tool, &mut warns);
             // ...and a modelled lathe holder on every move (#369), against
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
