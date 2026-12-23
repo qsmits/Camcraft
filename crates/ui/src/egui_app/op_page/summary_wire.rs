@@ -63,14 +63,20 @@ pub(in super::super) fn geometry(state: &State) -> String {
     format!("{picks}{DOT}{}{DOT}{start}", side_word(w.side))
 }
 
-/// The main cut's condition and the skims.
+/// The count of cuts and the last offset of the pass plan (slice 52b).
 pub(in super::super) fn passes(state: &State) -> String {
+    use super::super::super::wire_page::plan;
     let Some(w) = wire(state) else { return String::new() };
-    let main = if w.condition.is_empty() { "no condition" } else { w.condition.as_str() };
-    match w.skims.len() {
-        0 => main.to_owned(),
-        1 => format!("{main}{DOT}1 skim"),
-        n => format!("{main}{DOT}{n} skims"),
+    let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|o| o.setup);
+    let conds = plan::conditions(&state.world, setup.as_deref());
+    let wire = model::find_by_name(&state.world, &state.op_ui.tool).and_then(|e| model::tool_of(&state.world, &e)).map(|t| t.diameter);
+    let rows = plan::cuts(w);
+    let count = if rows.len() == 1 { "1 cut".to_owned() } else { format!("{} cuts", rows.len()) };
+    let last = rows.last().map_or("", |c| plan::condition(w, *c));
+    match plan::kerf(&conds, wire, last) {
+        Some((r, g)) => format!("{count}{DOT}last offset {}", units::len(r + g, state.units(), 3)),
+        None if w.condition.is_empty() => format!("{count}{DOT}no condition"),
+        None => format!("{count}{DOT}{}", w.condition),
     }
 }
 

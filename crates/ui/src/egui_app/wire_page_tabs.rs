@@ -1,6 +1,6 @@
 //! The Wire Contour's Tabs group (flow slice 52): the tabs that hold the
-//! freed piece (#539, #1148), the statement that it is caught, the two
-//! statements of an open cut-off that only the Agie post reads (#3996),
+//! freed piece (#539, #1148; their cut-off condition is the pass plan's
+//! stop row), the statement that it is caught, the two statements of an open cut-off that only the Agie post reads (#3996),
 //! and when the tabs are cut off - a word, not a field (Q10).
 //!
 //! Provenance: our own UI over our own wire parameters (general wire EDM
@@ -8,10 +8,9 @@
 
 use super::super::fields::*;
 use super::super::layout::grammar;
-use super::condition_field;
 use camcraft_app::operation::{WireContourOp, WireSide, WireTabs};
 
-fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>, ids: &[String]) {
+fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>) {
     let mut on = tabs.is_some();
     check_row(ui, "Hold with tabs", &mut on);
     if !on {
@@ -53,7 +52,7 @@ fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>, ids: &[String])
         }
     });
     hint(ui, "state one world XY position on the profile per tab; the count, width and cut-off condition must be stated before generation");
-    condition_field(ui, "Tab cut-off condition", &mut t.cutoff_condition, ids);
+    // The cut-off condition is the stop row of the pass plan (slice 52b).
     // Q10: when the tabs are cut follows the side that stays; while skims
     // and tabs are refused together, that is always right after the main cut.
     grammar::value(ui, "Cut off", "after the main cut");
@@ -61,8 +60,7 @@ fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>, ids: &[String])
 
 /// The rows of the Tabs group.
 pub(super) fn fields(ui: &mut Ui, world: &World, u: Unit, p: &mut WireContourOp, setup: Option<&str>) {
-    let ids = operation::wire_op::conditions_of(world, setup);
-    tab_fields(ui, u, &mut p.tabs, &ids);
+    tab_fields(ui, u, &mut p.tabs);
     check_row(ui, "Freed piece captured", &mut p.capture);
     hint(ui, "state that the freed piece is caught by a slug catcher, magnet or the machine's slug retention before allowing it to drop");
     // Agie-only: only the Agie Wire EDM post reads these two statements.
