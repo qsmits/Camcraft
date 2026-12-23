@@ -18,7 +18,7 @@ use solidcraft_ui_kit::{Column, Item, Menu, Text, table_fitted};
 use camcraft_app::machine::{self, Kind};
 use camcraft_app::operation::{SKIMS_MAX, WireContourOp, WireSkim};
 use camcraft_app::units::{self, Unit};
-use flecs_ecs::prelude::World;
+use camcraft_app::world::World;
 
 use super::super::kit_table::{Face, button_width, cell_width};
 use super::super::layout::kit_button;
