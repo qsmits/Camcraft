@@ -228,8 +228,8 @@ pub(super) fn ladder(
         if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
-        let mut lp = super::ring_feed3d::scaled(hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
-            .map_err(|e| e.with_ghost_moves(b.moves()))?, p, &mut b);
+        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
+            .map_err(|e| e.with_ghost_moves(b.moves()))?;
         // #3329: the picks seat the plan's own passes (`level_seam`).
         let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
         // #5445: a plain ring level's rings start where they are entered
@@ -256,7 +256,7 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = developed_entry::level_params(lp.params(p), seam, z); // #7479
+        let level_p = developed_entry::level_params(super::ring_feed3d::level_params(&lp, p, &mut b), seam, z); // #7479, ring law
         let Some(first_pass) = passes.first() else { continue };
         let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
@@ -354,7 +354,7 @@ pub(super) fn ladder(
                 };
                 match proof {
                     Ok(()) => {
-                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(p.feed));
+                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(level_p.feed));
                         lvl.tz = prev_z;
                         lvl.kept = true;
                     }
