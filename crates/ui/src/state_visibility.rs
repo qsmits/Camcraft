@@ -63,10 +63,7 @@ impl State {
     /// program, not the picture.
     #[must_use]
     pub fn has_toolpaths(&self) -> bool {
-        model::named_entities(&self.world)
-            .into_iter()
-            .filter(|(_, e)| model::is_operation(&self.world, e))
-            .any(|(_, e)| !camcraft_app::active_program::is_suppressed(&self.world, &e) && model::has_toolpath(&self.world, &e))
+        crate::path_overlay::has_paths(self)
     }
 
     /// Center the orbit camera on the document's bounding sphere.
