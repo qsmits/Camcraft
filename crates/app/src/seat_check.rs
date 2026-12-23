@@ -151,7 +151,14 @@ impl Finding {
         if self.level != Level::Hold {
             return out;
         }
-        if let Some(why) = &self.refusal {
+        if self.kind == HOLDS_NOTHING {
+            // It is parked: no part lies on it, on the machine either.
+            let seat = match &self.refusal {
+                Some(why) => format!("It cannot be seated on the stock as it is: {why}. Place it by hand"),
+                None => format!("Seat it on the stock ({})", self.change()),
+            };
+            out.push_str(&format!(". {seat}, delete it, or model what holds the part"));
+        } else if let Some(why) = &self.refusal {
             out.push_str(&format!(". It cannot be seated again as it is: {why}"));
         } else if !self.steps.is_empty() {
             out.push_str(&format!(
@@ -261,6 +268,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// A vise with nothing in it, and nothing else holds the part.
+const HOLDS_NOTHING: &str = "fixture_holds_nothing";
 /// The kind of a seat that cannot be judged.
 const NOT_KNOWN: &str = "fixture_seat_not_known";
 

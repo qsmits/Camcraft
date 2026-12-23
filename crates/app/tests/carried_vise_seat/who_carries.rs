@@ -5,6 +5,8 @@
 
 use super::*;
 
+#[path = "alone.rs"]
+mod alone;
 #[path = "dovetail.rs"]
 mod dovetail;
 #[path = "law.rs"]

@@ -35,6 +35,8 @@ impl Held {
                 // The whole stock in the steel: only a scan can say it of an open mesh.
                 (!around(facets, block.middle)).then_some(false).or_else(|| FixtureMesh::build(facets).is_ok().then_some(true))
             }
+            // This mesh is closed: a stock that is not has no exact faces, and is not kept
+            // as its own surface (`uncut`). So one line tells in from out.
             Uncut::Mesh(stock) => {
                 let mut told = true;
                 let room = bounds(stock)?;
@@ -74,7 +76,6 @@ fn apart(a: &Aabb, b: &Aabb, allow: f64) -> bool {
 impl Convex {
     /// The convex body that a closed shell is; `None` for each other shape.
     fn of(shell: &[Triangle]) -> Option<Self> {
-        FixtureMesh::build(shell).ok()?;
         let corners = || shell.iter().flat_map(|t| [t.a, t.b, t.c]);
         let count = 3.0 * shell.len() as f64;
         let sum = corners().fold(Point3::ZERO, |o, p| Point3::new(o.x + p.x, o.y + p.y, o.z + p.z));
@@ -101,7 +102,8 @@ impl Convex {
             }
             planes.push((n, at));
         }
-        (planes.len() > 3).then_some(Self { planes, middle })
+        // Closed too: the dearer question last.
+        (planes.len() > 3 && FixtureMesh::build(shell).is_ok()).then_some(Self { planes, middle })
     }
 
     /// Does a surface come into the body, past `allow` from each of its sides?
