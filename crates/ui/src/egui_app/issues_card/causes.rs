@@ -187,10 +187,10 @@ impl Named {
     fn ways_out(&self, part: bool, depth: Option<f64>, u: Unit) -> (Cow<'static, str>, &'static str) {
         let deep_step = depth.is_some() && self.flutes > 0.0 && self.stepdown.is_some_and(|s| s > self.flutes + 1e-6);
         if deep_step {
-            let steps = format!("take steps of at most {}, or use longer flutes", length(self.flutes, u));
             let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
-            return (Cow::Owned(steps + &then), GenError::STEPDOWN_FIELD);
+            return (Cow::Owned(format!("take steps of at most {}, or use longer flutes{then}", length(self.flutes, u))), GenError::STEPDOWN_FIELD);
         }
+        if let Some(d) = depth.filter(|_| self.wide) { return (super::shank_out::words(d, part, self.holder_from.is_none_or(|from| d <= from), u).into(), TOOL_FIELD); }
         let words = if self.wide {
             if part { PART_OUT } else { WIDE_OUT }
         } else if self.holder_from.zip(depth).is_some_and(|(from, d)| d > from) {
