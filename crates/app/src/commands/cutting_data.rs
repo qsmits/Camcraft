@@ -146,22 +146,15 @@ impl ApplyCuttingData {
                     Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
             }
             (params != op.params).then_some(params)
-        } else if s.hole.is_some() {
-            // #897: a drill op takes the feed AND the plunge feed its
-            // cycles send, at the suggested rpm (the same number).
-            let (feed, plunge) = crate::cutting_hole::hole_feeds_mut(&mut params).ok_or_else(|| {
-                CommandError::Invalid(format!("a {} operation has no drill feed to suggest", op.params.kind()))
-            })?;
-            let moved = *feed != s.feed || *plunge != s.feed;
-            (*feed, *plunge) = (s.feed, s.feed);
-            moved.then_some(params)
         } else {
-            let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
-                CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
+            // #897, #8151 v7 B1 and S4: every feed the program posts - a hole
+            // cycle's plunge feed (a chamfer mill in a Drill too), the cut,
+            // and the entry feeds at the table's feed without the raise for
+            // a thin chip (`suggestion_feeds`).
+            let next = crate::suggestion_feeds::with_suggestion(&params, &s).ok_or_else(|| {
+                CommandError::Invalid(format!("a {} operation has no milling or drill feed to suggest", op.params.kind()))
             })?;
-            let moved = *feed != s.feed;
-            *feed = s.feed;
-            moved.then_some(params)
+            (next != params).then_some(next)
         };
         let next_override = if override_rpm && (rpm_now - s.rpm).abs() >= 1e-9 {
             Some(Some(s.rpm))
