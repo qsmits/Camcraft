@@ -126,3 +126,29 @@ pub fn source_partition(world: &World, entity: &Entity) -> Option<SourcePartitio
         .map(SourcePartition::of_brep)
         .or_else(|| crate::source_faces::of(world, entity).map(SourcePartition::of_names))
 }
+
+/// Repeat the tiling proof only when the immutable record or facet count
+/// changes. Revision and length guards still run on every ECS read.
+pub(crate) fn tiles_once<T: 'static>(record: &Arc<T>, len: usize, check: impl FnOnce() -> bool) -> bool {
+    use std::{any::Any, cell::RefCell, sync::Weak};
+    type Key = (Weak<dyn Any>, usize);
+    thread_local! {
+        static CHECKED: RefCell<Vec<Key>> = const { RefCell::new(Vec::new()) };
+    }
+    let weak: Weak<dyn Any> = Arc::<T>::downgrade(record);
+    CHECKED.with(|cache| {
+        let mut keys = cache.borrow_mut();
+        if keys.iter().any(|(w, n)| *n == len && w.ptr_eq(&weak)) {
+            return true;
+        }
+        if !check() {
+            return false;
+        }
+        keys.retain(|(w, _)| w.strong_count() > 0);
+        if keys.len() >= 32 {
+            keys.remove(0);
+        }
+        keys.push((weak, len));
+        true
+    })
+}

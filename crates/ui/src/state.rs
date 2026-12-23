@@ -1073,6 +1073,7 @@ pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, Sto
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
 pub use geo_chips::GeoChip;
+pub(crate) use geo_chips::VISIBLE_PICKS;
 
 #[path = "state_tool_ui.rs"]
 mod tool_ui;
@@ -1574,12 +1575,10 @@ pub struct State {
     pub struck_cache: camcraft_app::fixture_view::StruckCache,
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
     pub op_ui: OpUi,
-    /// Viewport click routing: whole models vs feature faces vs edge
-    /// chains. Ephemeral view state like the drafts above - the mode is
-    /// set from the Operations page radio row, never saved or undone.
+    pub(crate) edge_job: Option<crate::geo_pick_toggle::EdgeJob>,
+    /// Viewport click mode. Ephemeral, never saved or undone.
     pub geo_pick: GeoPick,
-    /// The Boundary group's pick target (M11.5); `None` routes picks to
-    /// the selection as always.
+    /// Boundary pick target, or the normal operation selection.
     pub boundary_pick: Option<BoundaryPick>,
     /// The Setups page's lay-on-a-plane draft (#330); `Some` routes
     /// Face picks into it ahead of the boundary and the selection.

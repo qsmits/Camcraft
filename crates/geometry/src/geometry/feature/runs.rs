@@ -144,7 +144,7 @@ fn split_into(features: &Features, lattice: &[Pos], c: &Chain, out: &mut Vec<Cha
     let mut run: Vec<u32> = Vec::new();
     for step in 0..n {
         let k = (start + step) % n;
-        if step > 0 && splits.contains(&k) && !run.is_empty() {
+        if step > 0 && splits.binary_search(&k).is_ok() && !run.is_empty() {
             if let Some(r) = run_with(features, lattice, &run) {
                 out.push(r);
             }
@@ -193,6 +193,10 @@ pub fn lone_edge_runs(features: &Features) -> Vec<Chain> {
         .filter_map(|i| run_with(features, &lattice, &[i]))
         .collect()
 }
+
+#[path = "chain_index.rs"]
+mod chain_index;
+pub use chain_index::ChainIndex;
 
 /// Resolve a picked chain id: a tangent chain first (every pick made
 /// before runs existed, byte for byte), then a run, then one feature
@@ -260,6 +264,19 @@ mod law {
         }
         p.push([5.0, 25.0, 0.0]);
         p
+    }
+
+    #[test]
+    fn owner_contour_index_preserves_chain_run_and_lone_edge_answers() {
+        let f = polyline(&line_arc_line(), false);
+        let index = ChainIndex::new(&f, None);
+        let lone = (0..8).map(|e| run_of_edges(&f, &[e]).expect("single edge"));
+        for pick in chains(&f).into_iter().chain(edge_runs(&f)).chain(lone) {
+            let from_walk = resolve_chain(&f, pick.id).expect("reference walk");
+            let found = index.get(pick.id).expect("indexed answer");
+            assert!(index.contains(pick.id));
+            assert_eq!((found.id, found.closed, found.edges), (from_walk.id, from_walk.closed, from_walk.edges));
+        }
     }
 
     #[test]

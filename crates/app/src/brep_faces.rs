@@ -82,7 +82,7 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Table>> {
     let len = model::facets_of(world, entity).map_or(0, |f| f.len());
     entity
         .entity_view(world)
-        .try_get::<&BrepFaces>(|s| (s.rev == rev && s.len == len && s.table.tiles(len)).then(|| Arc::clone(&s.table)))
+        .try_get::<&BrepFaces>(|s| (s.rev == rev && s.len == len && crate::pick::source_partition::tiles_once(&s.table, len, || s.table.tiles(len))).then(|| Arc::clone(&s.table)))
         .flatten()
 }
 

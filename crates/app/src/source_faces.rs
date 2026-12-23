@@ -68,7 +68,7 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Record>> {
     entity
         .entity_view(world)
         .try_get::<&SourceFaces>(|s| {
-            (s.rev == rev && s.len == len && s.record.tiles(len)).then(|| Arc::clone(&s.record))
+            (s.rev == rev && s.len == len && crate::pick::source_partition::tiles_once(&s.record, len, || s.record.tiles(len))).then(|| Arc::clone(&s.record))
         })
         .flatten()
 }

@@ -78,10 +78,26 @@ impl SetOperationGeometry {
         // `valid_pick` against the same entity, resolved once.
         {
             let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
+            let mut indices = HashMap::new();
             for g in &deduped {
                 let entity = *resolved
                     .entry(g.entity.as_str())
                     .or_insert_with(|| model::find_by_name(world, &g.entity));
+                // Pin each index for the whole command, including an
+                // interleaved selection larger than the interactive memo.
+                if let (Some(e), FeatureSel::Chain(id)) = (entity, &g.feature) {
+                    let index = indices.entry(e).or_insert_with(|| {
+                        if model::is_wcs(world, &e) || crate::sketch::sketch_of(world, &e).is_some() {
+                            return None;
+                        }
+                        let f = model::features_of(world, &e)?;
+                        let sides = crate::pick::chain_sides(world, &e, &f);
+                        Some(model::chain_memo::chain_index(&f, sides.as_ref()))
+                    });
+                    if index.as_ref().is_some_and(|i| i.contains(*id)) {
+                        continue;
+                    }
+                }
                 valid_pick_on(world, entity, g)?;
             }
         }

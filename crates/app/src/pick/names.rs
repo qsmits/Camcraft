@@ -48,25 +48,33 @@ pub fn feature_names_of(world: &World, entity: &Entity) -> Option<Arc<FeatureNam
     }
     NAME_BUILDS.with(|n| n.set(n.get().saturating_add(1)));
     let g = feature_graph_shared_in(&tris, super::source_partition(world, entity).as_ref());
-    let patches = model::patches(&g.features);
-    let chains = g.chains();
-    let runs = g.runs();
-    let pick_verts: Vec<(u32, VertexId)> = g.points.iter().map(|p| (p.vert, p.id)).collect();
-    let table = Arc::new(crate::geometry::feature::build_feature_names(&NameInputs {
-        features: &g.features,
-        tris: &tris,
-        patches: &patches,
-        chains,
-        runs,
-        pick_edges: &g.edges,
-        pick_verts: &pick_verts,
-    }));
+    let table = names_for(&g, &tris);
     view.set(FeatureNamesMemo {
         rev,
         tris: key,
         table: table.clone(),
     });
     Some(table)
+}
+
+/// The same table can be prepared from the immutable graph during a
+/// background pick. Only the document thread installs the ECS memo.
+pub(super) fn names_for(g: &super::FeatureGraph, tris: &[Triangle]) -> Arc<FeatureNames> {
+    g.names.get_or_init(|| {
+        let patches = model::patches(&g.features);
+        let chains = g.chains();
+        let runs = g.runs();
+        let pick_verts: Vec<(u32, VertexId)> = g.points.iter().map(|p| (p.vert, p.id)).collect();
+        Arc::new(crate::geometry::feature::build_feature_names(&NameInputs {
+            features: &g.features,
+            tris,
+            patches: &patches,
+            chains,
+            runs,
+            pick_edges: &g.edges,
+            pick_verts: &pick_verts,
+        }))
+    }).clone()
 }
 
 /// Lookup one item's friendly name (without `" of '<entity>'"`) if resolved.

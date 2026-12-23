@@ -153,7 +153,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     if tab == SEC_GEO
         && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
-        let resolved = op.as_ref().and_then(|o| {
+        let resolved = op.as_ref().filter(|_| !crate::frame_memo::bulk_edges(&state.op_ui.geo)).and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");
             operation::contour_auto_side(
                 &state.world,

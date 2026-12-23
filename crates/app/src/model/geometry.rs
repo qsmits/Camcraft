@@ -65,8 +65,17 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
     if tris.is_empty() {
         return std::sync::Arc::new(Features::default());
     }
+    if let Some(f) = mounted_features(tris) {
+        return f;
+    }
+    let f = features_of_local(tris);
+    remember_features(tris, &f);
+    f
+}
+
+pub(crate) fn mounted_features(tris: &std::sync::Arc<[Triangle]>) -> Option<std::sync::Arc<Features>> {
     let key = std::sync::Arc::downgrade(tris);
-    let hit = SHARED_FEATURES.with(|cache| {
+    SHARED_FEATURES.with(|cache| {
         let mut cache = cache.borrow_mut();
         cache.retain(|(w, _)| w.strong_count() > 0);
         let i = cache.iter().position(|(w, _)| w.ptr_eq(&key))?;
@@ -74,11 +83,11 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
         let f = entry.1.clone();
         cache.push(entry); // MRU bump
         Some(f)
-    });
-    if let Some(f) = hit {
-        return f;
-    }
-    let f = features_of_local(tris);
+    })
+}
+
+pub(crate) fn remember_features(tris: &std::sync::Arc<[Triangle]>, f: &std::sync::Arc<Features>) {
+    let key = std::sync::Arc::downgrade(tris);
     SHARED_FEATURES.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.len() >= SHARED_CAP {
@@ -86,7 +95,6 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
         }
         cache.push((key, f.clone()));
     });
-    f
 }
 
 /// How many content digests [`features_of_local`] took on this thread

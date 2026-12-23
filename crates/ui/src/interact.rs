@@ -1478,9 +1478,11 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
 
 /// The picks' outlines in 3D, violet (see [`selection_feature_lines`]).
 fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
+    let mut bodies = std::collections::HashMap::new();
+    let mut hidden = std::collections::HashMap::new();
     let mut out = Vec::new();
     for item in items {
-        if state.hidden_in_view(&item.entity) {
+        if *hidden.entry(item.entity.as_str()).or_insert_with(|| state.hidden_in_view(&item.entity)) {
             continue; // display-off models are transparent to picking and drawing
         }
         if matches!(item.feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
@@ -1499,13 +1501,10 @@ fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
             }
             continue;
         }
-        let Some(entity) = model::find_by_name(&state.world, &item.entity) else {
-            continue;
-        };
-        let Some(features) = model::features_of(&state.world, &entity) else {
-            continue;
-        };
-        let loc = camcraft_app::setup_align::view_pose(&state.world, &entity).unwrap_or_default(); // #326
+        let Some(body) = bodies.entry(item.entity.as_str())
+            .or_insert_with(|| camcraft_app::pick::sided_chain::PickBody::new(&state.world, &item.entity))
+        else { continue };
+        let (features, loc) = (&body.features, body.pose);
         let draw = |out: &mut Vec<[f32; 6]>, pts: &[[f64; 3]], closed: bool| {
             let n = pts.len();
             if n < 2 || (closed && n < 3) {
@@ -1534,17 +1533,17 @@ fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
                 }
             }
             FeatureSel::Chain(cid) => {
-                let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
+                let Some(chain) = body.chain(&state.world, *cid) else {
                     continue;
                 };
-                let pts = feature::chain_points(&features, &chain);
+                let pts = feature::chain_points(features, &chain);
                 draw(&mut out, &pts, chain.closed);
             }
             FeatureSel::Patch(pid) => {
                 // The weld's outline, not the seams inside it: the seam
                 // edges are exactly what the patch dissolved, and
                 // drawing them would advertise strips the pick is not.
-                let Some(rings) = model::patch_rings(&features, *pid) else {
+                let Some(rings) = model::patch_rings(features, *pid) else {
                     continue; // stale id: the model re-meshed since the pick
                 };
                 for r in rings.iter() {
@@ -1558,7 +1557,7 @@ fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
             }
             FeatureSel::Vertex(vid) => {
                 // A point has no outline: a small 3-axis cross pins it.
-                let Some(v) = feature::resolve_vertex(&features, *vid)
+                let Some(v) = feature::resolve_vertex(features, *vid)
                     .and_then(|vi| features.verts.get(vi as usize))
                 else {
                     continue; // stale id: the model re-meshed since the pick
