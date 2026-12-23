@@ -64,6 +64,19 @@ fn start(h: &Harness<'static, ShellUi>) -> Option<[f64; 2]> {
     draft(h).picks.start.first().map(|p| [p.xy.x, p.xy.y])
 }
 
+/// The words of the Start fields: "Start X", "Start hole X", in from outside
+/// the stock, threaded at a hole.
+fn start_words(h: &Harness<'static, ShellUi>) -> (bool, bool, bool, bool) {
+    let field = |x: &str, y: &str| [x, y].iter().all(|l| h.query_by_role_and_label(Role::SpinButton, l).is_some());
+    let line = |l: &str| h.query_by_label(l).is_some();
+    (
+        field("Start X", "Start Y"),
+        field("Start hole X", "Start hole Y"),
+        line("the wire comes in from outside the stock"),
+        line("the wire is threaded at this start hole"),
+    )
+}
+
 #[test]
 fn a_die_takes_the_one_start_hole_inside_and_names_it() {
     let (h, at) = wire_on(WireSide::Die, &[(0.5, 0.5), (1.5, 0.5)]);
@@ -76,6 +89,7 @@ fn a_punch_takes_the_one_start_hole_outside() {
     let (h, at) = wire_on(WireSide::Punch, &[(0.5, 0.5), (1.5, 0.5)]);
     assert_eq!(start(&h), at.get(1).copied(), "the punch threads outside its profile");
     assert!(h.query_by_label_contains("start hole 2").is_some(), "an untied hole is named by its number");
+    assert_eq!(start_words(&h), (false, true, false, true), "a real hole keeps its words");
 }
 
 #[test]
@@ -125,7 +139,12 @@ fn a_punch_without_a_hole_starts_from_the_stock_edge() {
     let w = &h.state().state.world;
     let setup = camcraft_app::setup::active(w);
     assert!(camcraft_app::operation::wire_defaults::outside_stock(w, setup.as_deref(), at), "outside the stock: {at:?}");
-    assert!(h.query_by_label("= from the stock's edge").is_some(), "the Start row says where it comes from");
+    // Flow slice 52h: the source stands whole on its own line under the row,
+    // and no word of the row speaks of a hole.
+    let source = h.query_by_label("= from the stock's edge").expect("where it comes from").rect();
+    let button = h.query_all_by_role_and_label(Role::Button, "Automatic").next().expect("the button").rect();
+    assert!(source.top() >= button.bottom() - 1.0, "under the button, not beside it: {source:?} {button:?}");
+    assert_eq!(start_words(&h), (true, false, true, false));
 }
 
 fn tabs_of(h: &Harness<'static, ShellUi>) -> (Option<u32>, usize) {
