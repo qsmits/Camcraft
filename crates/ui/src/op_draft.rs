@@ -364,12 +364,7 @@ impl State {
     }
 }
 
-/// What the page's edits stand in the way of, for a command that reads the
-/// document or leaves it: the words of the refusal. `None` for a command that
-/// may run beside an open draft.
-///
-/// A command that writes the operation of the page itself is not here: the
-/// draft takes its change in (`mirror_operation`).
+/// Flush drafts before a change of frame, so old picks cannot be merged back.
 pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'static str> {
     use CommandKind as C;
     Some(match action {
@@ -379,6 +374,10 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => "not exported",
         C::ExportStockDialog | C::ExportStockFile(_) => "not exported",
         C::GenerateOperation(name) | C::GenerateOperationDraft(name) if name == page => "not generated",
+        C::AlignPart { .. } | C::TurnPart { .. } | C::LayPartOnPlane { .. } | C::LayPartOnPoints { .. }
+        | C::AlignPartFromAxes { .. } | C::AlignPartCylinder { .. } | C::SetSetupRelative { .. } | C::TurnPartPlaceVise { .. }
+        | C::Locate { .. } | C::MoveModel { .. } | C::MoveModelBy { .. } | C::AlignModelToZ { .. } | C::TurnModelBy { .. } => "part not moved",
+        C::SetOperationSetup { name, .. } if name == page => "operation not moved",
         C::RegenerateAll | C::RegenerateSetup(_) | C::RegenerateProgram => "not regenerated",
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",

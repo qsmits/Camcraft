@@ -222,9 +222,9 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
-    // Raw operations can reach generation without the Create/Edit doors:
-    // refuse picked Chamfer combinations before a machining frame is built,
-    // and (#4855) a loaded swarf tolerance past its bound, by name.
+    if let Some(why) = crate::commands::turn_places::generation_refusal(world, op_name) {
+        return Err(GenError::Invalid(why));
+    }
     let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));

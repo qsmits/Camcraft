@@ -221,7 +221,7 @@ fn the_row_of_a_start_in_solid_steel_goes_with_its_cause() {
     use crate::egui_app::issues_card::rows::collect;
     let (mut h, at) = wire_on(WireSide::Punch, &[(1.02, 0.5)]);
     let st = &mut h.state_mut().state;
-    crate::actions::apply_operation(st);
+    assert!(st.apply_open_page("the test"), "{}", *st.status);
     st.drain_actions();
     let setup = camcraft_app::setup::active(&st.world).expect("the wire setup");
     let name = st.op_ui.name.clone();

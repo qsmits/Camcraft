@@ -76,3 +76,80 @@ fn a_bore_names_the_holes_of_each_finding_and_the_threads_in_them() {
     assert!(!left.contains("cuts into the finished part") && !left.contains("rapid move"), "{left}");
     assert!(left.contains("goes into the part in holes 1, 2, 3 and 4"), "{left}");
 }
+
+/// The two holes on the back row of the plate, without a path yet.
+fn drill_plate() -> State {
+    use camcraft_app::commands::CreateSetup;
+    use camcraft_app::operation;
+
+    let mut before = State::new();
+    let w = &before.world;
+    let plate = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
+    let import = ImportModel::new(&plate).expect("the plate imports");
+    let src = SrcRef::Entity(import.name().to_owned());
+    before.history.execute(w, import);
+    before.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0800").expect("drill");
+    before.history.execute(w, AddTool::new(w, name, tool).expect("tool"));
+    let mut params = seed_params(OpType::Drill.ordinal());
+    let OpParams::Drill { holes, .. } = &mut params else { panic!("a drill") };
+    *holes = operation::holes_of(w, Some("Setup1"), &src).expect("holes");
+    holes.retain(|h| (h.xy.y - 151.0).abs() < 0.001);
+    assert_eq!(holes.len(), 2);
+    before.history.execute(w, CreateOperation::new(w, "Drill1", name, src, params).expect("operation"));
+    before
+}
+
+/// B1. Reproduce the file an older build wrote by changing the setup's
+/// alignment in the saved document alone. Even before its first generation
+/// the operation must name the misplaced holes and offer a way to confirm.
+#[test]
+fn b1_saved_places_in_a_turned_setup_ask_for_review() {
+    use camcraft_app::{operation, project};
+
+    let before = drill_plate();
+    let w = &before.world;
+    let mut file: serde_json::Value = serde_json::from_str(&project::save_text(w).expect("save")).expect("json");
+    let setup = file["entities"].as_array_mut().expect("entities").iter_mut().find(|e| e["name"] == "Setup1").expect("Setup1");
+    let q = std::f64::consts::FRAC_1_SQRT_2;
+    setup["setup"]["part_alignment"] = serde_json::json!({"translation":[111.5, 67.5, 0.0], "rotation":[0.0, 0.0, q, q]});
+
+    let mut opened = State::new();
+    project::open(&opened.world, &file.to_string()).expect("open the old project");
+    let e = model::find_by_name(&opened.world, "Drill1").expect("op");
+    assert!(operation::post_hold(&opened.world, &e).review > 0, "the saved places no longer stand on the part");
+    let issue = collect(&opened).into_iter().find(|r| r.op.as_deref() == Some("Drill1") && r.say.stops).expect("a row that stops the post");
+    let words = issue.title();
+    assert!(words.contains("Drill1") && (words.contains("place") || words.contains("hole")), "{words}");
+    opened.run(CommandKind::MarkOperationReviewed("Drill1".into()));
+    assert_eq!(operation::post_hold(&opened.world, &e).review, 0, "{}", *opened.status);
+    opened.run(CommandKind::Undo);
+    assert!(operation::post_hold(&opened.world, &e).review > 0, "undo restores the hold");
+}
+
+/// B1. The source can move between Copy and Paste. The places in the
+/// clipboard still refer to the alignment as it was at the time of Copy.
+#[test]
+fn b1_paste_uses_the_part_as_it_lay_when_copied() {
+    use camcraft_app::setup_turn::TurnPivot;
+
+    let mut st = drill_plate();
+    st.copy_operation("Drill1");
+    st.run(CommandKind::CreateSetup { name: None, datum_from: Some("Setup1".into()) });
+    for (setup, angle) in [("Setup1", 90.0), ("Setup2", 180.0)] {
+        st.run(CommandKind::TurnPart { setup: setup.into(), angles: [0.0, 0.0, angle], pivot: TurnPivot::WcsOrigin });
+        assert!(camcraft_app::setup_align::stored(&st.world, setup).is_some(), "{}", *st.status);
+    }
+    st.paste_operation_into(Some("Setup2"));
+    st.drain_actions();
+    let copy = model::find_by_name(&st.world, "Drill1 Copy").unwrap_or_else(|| panic!("{}", *st.status));
+    let op = model::operation_of(&st.world, &copy).expect("operation");
+    assert_eq!(op.setup.as_deref(), Some("Setup2"));
+    let OpParams::Drill { holes, .. } = op.params else { panic!("a drill") };
+    assert_eq!(holes.len(), 2);
+    for x in [-6.0, -38.0] {
+        assert!(holes.iter().any(|h| (h.xy.x - x).abs() < 0.001 && (h.xy.y + 151.0).abs() < 0.001), "{holes:?}");
+    }
+    st.run(CommandKind::Undo);
+    assert!(model::find_by_name(&st.world, "Drill1 Copy").is_none(), "one undo removes the copy");
+}

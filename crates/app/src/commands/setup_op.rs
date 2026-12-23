@@ -54,12 +54,13 @@ impl SetOperationSetup {
         // does not move to a different one, and a 3D kind does not move
         // into a setup whose model is virtual.
         crate::commands::operation::sketch_gate(world, target, &prev.src, &prev.params)?;
-        let next = Operation {
+        let mut next = Operation {
             setup: target.map(str::to_string),
             ..prev.clone()
         };
         let prev_meta = model::operation_meta_of(world, &entity);
         let mut next_meta = prev_meta.clone();
+        crate::commands::turn_places::Places::copy(world, &prev).place(world, op_name, &mut next, &mut next_meta.needs_review)?;
         // #3022: the program order is the user's. A move that keeps the
         // effective setup (implicit `None` <-> the first setup) keeps its
         // position. A real move lands LAST in the target, as a new op

@@ -201,6 +201,7 @@ impl PanelsOpen {
 /// toolpaths are intentionally absent: Paste creates a fresh operation.
 #[derive(Clone)]
 pub struct OperationClipboard {
+    pub places: camcraft_app::commands::turn_places::Places,
     pub needs_review: Vec<String>,
     pub label: String,
     pub operation: OperationDef,
