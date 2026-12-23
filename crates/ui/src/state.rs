@@ -484,6 +484,9 @@ pub enum CommandKind {
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
     AddMyTool(String),
+    /// Flow slice 39: the values of the user's own tool; a copy for one operation, edited by `steps`.
+    UpdateFromMyTools(String),
+    CopyToolFor { tool: String, op: String, steps: Vec<CommandKind> },
     /// Flow slice 38: put `tool` on an operation, after `add` when the document lacks it.
     UseTool { to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
@@ -2193,6 +2196,8 @@ impl State {
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::AddMyTool(name) => self.add_my_tool(&name),
+            CommandKind::UpdateFromMyTools(name) => self.update_from_my_tools(&name),
+            CommandKind::CopyToolFor { tool, op, steps } => self.run_copy_tool_for(&tool, &op, steps),
             CommandKind::UseTool { to, tool, add } => self.run_use_tool(&to, &tool, add.map(|a| *a)),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {

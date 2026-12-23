@@ -10,7 +10,7 @@
 
 use egui::{Ui, vec2};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Text, section_count, text};
+use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, section_count, text};
 
 use super::{assembly_group, details_tab, help, preview, recipes_tab, tool_tab};
 use crate::actions;
@@ -24,6 +24,10 @@ use crate::state::{EditorFace, State, ToolSection, UiTarget};
 const PREVIEW_W: f32 = 320.0;
 const PREVIEW_H: f32 = 330.0;
 pub(crate) const BESIDE: f32 = 640.0;
+/// The choice of a shared tool, and the operation that gets the copy.
+const GOES_TO: &str = "This edit goes to";
+pub(crate) const COPY: &str = "A copy for one";
+pub(crate) const COPY_FOR: &str = "Operation for the copy";
 /// The heading over the draft of a new tool.
 pub(crate) const NEW: &str = "New tool";
 /// The gap between the rows and the drawing.
@@ -68,6 +72,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
     }
     let (changed, fresh) = (state.library_draft_changed(), state.library_draft_is_new());
+    let users = if fresh { Vec::new() } else { state.tool_library.as_ref().and_then(|v| v.open_tool()).map(|n| super::tool_card::users(state, n)).unwrap_or_default() };
+    let mut copy_for = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
     let after = state
         .with_library_draft(|state, face| {
             if !state.tool_ui.exists && !fresh {
@@ -83,10 +89,13 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             let mut shape = false;
             // Another tool, or a new one, starts at the top of the scroll.
             let salt = if fresh { "tool-editor-new".to_owned() } else { format!("tool-editor-{name}") };
-            library_view::card::detail(ui, &salt, None, |ui| shape = content(ui, state, face, &note));
+            library_view::card::detail(ui, &salt, None, |ui| shape = content(ui, state, face, (&note, &users, &mut copy_for)));
             if shape { After::Shape(name) } else { After::None }
         })
         .unwrap_or(After::None);
+    if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
+        e.copy_for = copy_for;
+    }
     match after {
         After::None => {}
         After::Gone => state.close_tool_in_library(),
@@ -95,7 +104,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 }
 
 /// The heading, then the sections. Gives whether "Edit tool shape" was clicked.
-fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, note: &str) -> bool {
+fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, copy_for): (&str, &[String], &mut Option<String>)) -> bool {
     // egui 0.37's scroll bar takes clicks over the right edge of the
     // content: keep the flush-right check boxes clear of it (#3384).
     crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
@@ -108,6 +117,7 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, note: &str) ->
     let heading = if state.tool_ui.exists { state.tool_ui.name.as_str() } else { NEW };
     text(ui, heading, Text::Heading("tool-editor-name"));
     text(ui, &about, Text::Note("tool-editor-about"));
+    goes_to(ui, users, copy_for);
     help::show(ui, note);
     // A field that never took the focus is named, as on the operation page.
     if let Some(field) = field_find::on_own_page(ui.ctx(), &find_page(&state.tool_ui.name)) {
@@ -139,6 +149,32 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, note: &str) ->
     fold(ui, face, ToolSection::Details, None, |ui| details_tab::draw(ui, state));
     ui.add_space(Tokens::get().space_12);
     shape
+}
+
+/// Where the edit of a shared tool goes (flow v2 2.5): every operation that
+/// uses it, or a copy for one of them.
+fn goes_to(ui: &mut Ui, users: &[String], copy_for: &mut Option<String>) {
+    if users.len() < 2 {
+        *copy_for = None;
+        return;
+    }
+    let t = Tokens::get();
+    check_status_line(ui, "tool-editor-users", &format!("Used by {} operations: {}", users.len(), users.join(", ")), CheckStatus::Warning);
+    let mut one = usize::from(copy_for.is_some());
+    let all = format!("All {} operations", users.len());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(GOES_TO);
+        solidcraft_ui_kit::segmented(ui, &mut one, &[all.as_str(), COPY], solidcraft_ui_kit::Segments { intrinsic: true, ..Default::default() });
+        if one == 1 {
+            let mut at = copy_for.as_ref().and_then(|c| users.iter().position(|u| u == c)).unwrap_or(0);
+            let names: Vec<&str> = users.iter().map(String::as_str).collect();
+            crate::egui_app::fields::named(crate::egui_app::fields::combo(ui, "tool-editor-copy-for", &mut at, &names), COPY_FOR);
+            *copy_for = users.get(at).cloned();
+        } else {
+            *copy_for = None;
+        }
+    });
+    ui.add_space(t.space_4);
 }
 
 /// One fold section; its open mark is the editor's (`EditorFace::open`), so a
