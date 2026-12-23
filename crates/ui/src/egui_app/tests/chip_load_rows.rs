@@ -153,3 +153,21 @@ fn a_chip_load_refusal_beside_a_flute_finding_names_both_in_the_title() {
     assert!(!row.say.groups.is_empty(), "the fixture has a second finding: {:?}", row.cause);
     assert!(title.contains("Chip load x"), "the closed row names the chip load: {title}");
 }
+
+/// A row that still says "Check again" leads to the Checks tab, also when the
+/// operation has a warning of its own (it led to the move or the tool).
+#[test]
+fn a_check_again_row_with_a_warning_shows_the_checks() {
+    use camcraft_app::geometry::{Point3, cube};
+    let mut st = state_with(WorkMaterial::Aluminium6061);
+    let clamp = model::spawn(&st.world, "Clamp1");
+    model::set_facets(&st.world, &clamp, cube(Point3::new(200.0, 0.0, 0.0), Point3::new(220.0, 20.0, 10.0)).facets.to_vec().into());
+    model::set_rev(&st.world, &clamp, 1);
+    st.history.execute(&st.world, camcraft_app::commands::TagFixture::new(&st.world, "Clamp1", None).expect("tagged"));
+    st.doc_version += 1;
+    assert_eq!(word(&st), Word::CheckAgain);
+    let rows = collect(&st);
+    let row = rows.iter().find(|r| r.operation() == Some("Face1")).expect("the row of the Face");
+    assert!(row.cause.contains("Chip load x1.50") && row.cause.contains("Check again"), "{}", row.cause);
+    assert_eq!(row.fix.label(), "Show checks");
+}

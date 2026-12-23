@@ -195,6 +195,8 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
                 let mut row = found_row(state, Level::Review, st.word, name, e, cause.clone());
                 row.cause.push_str(&format!("\n{cause}{detail}"));
                 row.say.title = Some(cause);
+                // The open card has checked already: what is left stands there.
+                row.fix = Fix::ShowChecks;
                 row
             } else {
                 let say = Say::state(st.word, cause.clone(), String::new());
