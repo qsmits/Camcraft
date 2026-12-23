@@ -113,3 +113,11 @@ fn the_preview_service_runs_for_an_app_caller_without_the_mcp_tool() {
     let why = post_preview::preview(world, req).expect_err("a document preview refuses a machine");
     assert!(why.contains("sample only"), "{why}");
 }
+
+/// The names in the posts folder: a script, and the file that locks it while
+/// it is written (it stays, like the locks of the other libraries).
+pub(crate) fn files_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir).expect("folder").filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}

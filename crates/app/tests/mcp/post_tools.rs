@@ -291,7 +291,7 @@ fn save_post_script_without_overwrite_keeps_the_existing_file() {
     let why = c.refused("save_post_script", json!({ "file": "mine", "source": SMALL, "overwrite": false }));
     assert!(why.contains("already exists"), "{why}");
     assert_eq!(std::fs::read_to_string(&path).expect("existing post"), PREVIEW_HEADER);
-    assert_eq!(std::fs::read_dir(dir.path()).expect("posts folder").count(), 1, "the staged file is removed");
+    assert_eq!(crate::post_store::files_in(dir.path()), [".mine.cps.lock", "mine.cps"], "the staged file is removed");
 }
 
 #[test]
@@ -331,8 +331,7 @@ fn save_post_script_writes_a_plain_name_into_the_user_posts_folder_only() {
     assert!(why.contains("not saved"), "{why}");
     assert!(!dir.join("broken.cps").exists(), "a script that does not run is not written");
     assert!(!root.path().join("escape.cps").exists(), "nothing lands outside the folder");
-    let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").filter_map(Result::ok).map(|e| e.file_name()).collect();
-    assert_eq!(files, vec![std::ffi::OsString::from("mine.cps")], "no temp file is left");
+    assert_eq!(crate::post_store::files_in(&dir), [".mine.cps.lock", "mine.cps"], "no temp file is left");
 }
 
 /// #4688: a headless session without the opt-in refuses the post file

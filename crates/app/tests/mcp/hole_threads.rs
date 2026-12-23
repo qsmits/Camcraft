@@ -184,16 +184,23 @@ fn the_findings_of_the_thread_mill_are_still_there() {
 }
 
 #[test]
-fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
-    let (mut c, _, _) = plate_with_thread_ops();
+fn a_moved_or_turned_model_takes_its_named_threads_along_and_an_edited_hole_loses_the_name() {
+    let (mut c, _, group) = plate_with_thread_ops();
     let names = |c: &mut Client| notes(row(&c.ok("verify", json!({}))["operations"], "Mill")).len();
-    assert!(names(&mut c) > 0);
+    let held = names(&mut c);
+    assert!(held > 0);
     c.ok("move_model", json!({ "name": "part", "position": [40.0, 0.0, 0.0] }));
-    assert_eq!(names(&mut c), 0, "the thread is no longer under the stored hole");
+    assert_eq!(names(&mut c), held, "the holes of the operation follow the part, and the thread is still under them");
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2] }));
-    assert_eq!(names(&mut c), 0, "a quarter turn moves the axes");
+    assert_eq!(names(&mut c), held, "a quarter turn takes the holes along too");
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0] }));
-    assert!(names(&mut c) > 0, "put back, the name is back");
+    assert_eq!(names(&mut c), held, "put back");
+    let moved: Vec<Value> = group["holes"].as_array().expect("holes").iter().map(|h| {
+        let x = h["xy"][0].as_f64().expect("x") + 3.0;
+        json!({ "xy": [x, h["xy"][1]], "radius": h["radius"], "entry_z": h["entry_z"], "floor_z": h["floor_z"], "through": h["through"] })
+    }).collect();
+    c.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": moved } }));
+    assert_eq!(names(&mut c), 0, "a hole edited to another place holds no thread");
 }
 
 #[test]
