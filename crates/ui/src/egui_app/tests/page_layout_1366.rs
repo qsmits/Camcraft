@@ -135,8 +135,9 @@ fn layout_page_feeds_suggestion_at_1366() {
     if !st.op_groups.is_open(st.op_ui.params.kind(), super::super::op_tabs::SEC_FEEDS) {
         h.get_by_label("Tool group").click();
     }
-    // A wrapped read-out grows its row on the next frame.
-    h.run_steps(4);
+    // A wrapped read-out grows its row on the next frame; the rows above it
+    // (flow v2 slice 40: the record and its values) take a few more.
+    h.run_steps(8);
     let all = texts(&h);
     // Card grammar (coordinator, 22 Dec): the speed's Vc stands in its field,
     // the suggestion is the status line "Suggested S… · F…".
