@@ -156,8 +156,7 @@ impl State {
             Err(err) => return refuse(self, err.to_string()),
         };
         let mut copy = made.name().to_owned();
-        self.history.execute(&self.world, made);
-        self.doc_version += 1;
+        self.execute_edit(made);
         for step in steps {
             let step = for_copy(step, &copy);
             let renamed = if let CommandKind::RenameTool { to, .. } = &step { Some(to.clone()) } else { None };
@@ -172,10 +171,9 @@ impl State {
         };
         let edit = PageEdit { tool: Some(copy.clone()), params: Some(now.params), spindle_rpm: Some(now.spindle_rpm), ..PageEdit::default() };
         match EditOperationPage::new(&self.world, op, &edit) {
-            Ok(c) => self.history.execute(&self.world, c),
+            Ok(c) => self.execute_edit(c),
             Err(err) => return refuse(self, err.to_string()),
         }
-        self.doc_version += 1;
         Some(copy)
     }
 

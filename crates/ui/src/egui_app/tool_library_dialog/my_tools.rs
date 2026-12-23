@@ -98,8 +98,7 @@ impl State {
         match planned {
             Ok(command) => {
                 let summary = command.report().summary();
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.execute_edit(command);
                 *self.status = summary;
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool not {done}: {err}")),
