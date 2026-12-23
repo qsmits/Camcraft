@@ -132,6 +132,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 });
             let op_meta = model::operation_meta_of(world, &entity);
             let operation = model::operation_of(world, &entity).map(|op| OperationDto {
+                places_follow_part: crate::commands::turn_places::list_alignment(world, &op),
                 label: op_meta.label,
                 order: op_meta.order,
                 needs_review: op_meta.needs_review,

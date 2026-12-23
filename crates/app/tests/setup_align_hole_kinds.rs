@@ -57,9 +57,13 @@ fn quad(t: &mut Vec<Triangle>, q: [Point3; 4], want: [f64; 3]) {
 /// bore's vertices are pushed radially onto its cell's square (N a
 /// multiple of 8), so the cells share their edge and the mesh closes.
 fn target() -> Vec<Triangle> {
+    plate(RADII)
+}
+
+fn plate(radii: [f64; 2]) -> Vec<Triangle> {
     let mut t = Vec::new();
-    let cells = RADII.len();
-    for (k, &r) in RADII.iter().enumerate() {
+    let cells = radii.len();
+    for (k, &r) in radii.iter().enumerate() {
         let cx = (2.0 * k as f64 + 1.0) * CELL - cells as f64 * CELL;
         let ang = |i: usize| std::f64::consts::TAU * (i % N) as f64 / N as f64;
         let bp = |i: usize, z: f64| Point3::new(cx + r * ang(i).cos(), r * ang(i).sin(), z);

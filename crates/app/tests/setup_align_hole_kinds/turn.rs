@@ -199,3 +199,55 @@ fn b1_a_cached_legacy_drill_stays_held_until_the_page_applies_new_places() {
     assert!(review() > 0);
     assert_eq!(model::operation_of(&reopened, &cut).unwrap(), op);
 }
+
+#[test]
+fn part_turn_2_legacy_subset_of_identical_holes_needs_review_only_when_turned() {
+    use camcraft_app::project;
+    use serde_json::{Value, json};
+
+    let world = new_world();
+    let mut h = History::default();
+    let mesh = Mesh::from_facets(plate([3.4; 2]));
+    h.execute(&world, ImportModel::from_mesh("part", mesh));
+    h.execute(&world, camcraft_app::commands::CreateSetup::new(&world, None, None).unwrap());
+    let (mut p, tool) = params(OpType::Drill);
+    let cutter = catalog().into_iter().find(|(n, _)| *n == tool).unwrap().1;
+    h.execute(&world, AddTool::new(&world, tool, cutter).unwrap());
+    let src = SrcRef::Entity("part".into());
+    let OpParams::Drill { holes, .. } = &mut p else { panic!("Drill") };
+    *holes = operation::holes_of(&world, Some("Setup1"), &src).unwrap();
+    assert_eq!(holes.len(), 2);
+    holes.retain(|hole| hole.xy.x > 0.0);
+    assert_eq!(holes.len(), 1);
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, src, p).unwrap());
+    let mut file: Value = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
+    let forget_pose = |file: &mut Value| {
+        let cut = file["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == "Cut").unwrap();
+        cut["operation"].as_object_mut().unwrap().remove("places_follow_part")
+    };
+    forget_pose(&mut file);
+    let review = |file: &Value| {
+        let w = new_world();
+        project::open(&w, &file.to_string()).unwrap();
+        let cut = model::find_by_name(&w, "Cut").unwrap();
+        assert_eq!(drill_holes(&w).len(), 1);
+        operation::post_hold(&w, &cut).review
+    };
+    assert_eq!(review(&file), 0, "an unturned old file needs no confirmation");
+    let setup = file["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == "Setup1").unwrap();
+    setup["setup"]["part_alignment"] = json!({"translation":[0,0,0], "rotation":[0,0,1,0]});
+    assert!(review(&file) > 0, "the old +X place now hits the other identical hole");
+
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
+    assert!(drill_holes(&world)[0].xy.x < 0.0);
+    let mut current = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
+    assert_eq!(review(&current), 0, "a carried subset has a known pose");
+    assert!(forget_pose(&mut current).is_some());
+    assert!(review(&current) > 0, "without that pose both holes are possible");
+    let opened = new_world();
+    project::open(&opened, &current.to_string()).unwrap();
+    let mut edits = History::default();
+    edits.execute(&opened, camcraft_app::commands::MarkOperationReviewed::new(&opened, "Cut").unwrap());
+    let saved = serde_json::from_str(&project::save_text(&opened).unwrap()).unwrap();
+    assert_eq!(review(&saved), 0, "save the operator's confirmation with the current pose");
+}

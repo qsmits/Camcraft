@@ -11,6 +11,12 @@ use crate::{model, operation, setup, setup_align};
 /// provable match is a refusal, not an operator-confirmable migration.
 pub const REPICK: &str = "the places were given before the part was turned: pick them again";
 pub const CHECK: &str = "some saved places miss the holes in the turned part. Check the places or pick them again";
+const AMBIGUOUS: &str = "the part has turned and several holes match. Check the saved places or pick them again";
+
+#[must_use]
+pub fn place_note(note: &str) -> bool {
+    matches!(note, CHECK | REPICK | AMBIGUOUS)
+}
 
 pub(crate) fn held(notes: &[String]) -> bool {
     notes.iter().any(|s| s == REPICK)
@@ -83,6 +89,20 @@ impl Recognised {
         directed(params).iter().all(|h| self.1.iter().any(|m| on_axis(m, h))) && list(params).iter().all(|h| self.at(h).is_some())
     }
 
+    // A turn preserves size and kind, but not the mouth's position or
+    // approach direction. A picked counterbore can use a different ring.
+    fn ambiguous(&self, params: &OpParams) -> bool {
+        let alike = |a: &Hole, b: &Hole| {
+            a.through == b.through && a.stepped == b.stepped && (a.radius - b.radius).abs() <= 1e-6
+        };
+        list(params).iter().any(|h| {
+            let Some(here) = self.at(h) else { return true };
+            self.0.iter().any(|m| !std::ptr::eq(m, here) && (alike(m, h) || alike(m, here)))
+        }) || directed(params).iter().any(|h| {
+            self.1.iter().any(|m| !on_axis(m, h) && m.through == h.through && (m.radius - h.radius).abs() <= 1e-6)
+        })
+    }
+
     pub(super) fn carry(&self, params: &mut OpParams, delta: Location) -> bool {
         let mut ok = true;
         if let OpParams::Drill { cross, .. } = params {
@@ -148,29 +168,40 @@ fn has_model_holes(world: &World, op: &Operation) -> bool {
     !crate::drilling::recognize(&facets).is_empty() || !crate::drilling::recognize_cross(&facets).is_empty()
 }
 
-/// No previous alignment survives in an old project. Do not guess the
-/// intended subset. Check after all the models and setups have loaded.
-pub(crate) fn check_loaded(world: &World) {
-    for (_, e) in setup::operation_order(world) {
+pub(crate) fn list_alignment(world: &World, op: &Operation) -> Option<[f64; 7]> {
+    if list(&op.params).is_empty() && directed(&op.params).is_empty() {
+        return None;
+    }
+    let Location { pos, rot: [x, y, z, w] } = setup_align::alignment(world, op.setup.as_deref())?;
+    Some([pos.x, pos.y, pos.z, x, y, z, w])
+}
+
+/// Check after all the models and setups have loaded. A known pose only
+/// settles identity. It never excuses a place that misses the part.
+pub(crate) fn check_loaded(world: &World, saved: &std::collections::HashMap<String, [f64; 7]>) {
+    for (name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let ctx = op.setup.as_deref();
-        if (list(&op.params).is_empty() && directed(&op.params).is_empty()) || setup_align::alignment(world, ctx).is_none() {
-            continue;
-        }
+        let Some(at) = list_alignment(world, &op) else { continue };
         let mut meta = model::operation_meta_of(world, &e);
-        if meta.needs_review.iter().any(|s| s == CHECK || s == REPICK) {
+        if meta.needs_review.iter().any(|s| place_note(s)) {
             continue;
         }
         let found = Recognised::of(world, &op);
-        if found.matches(&op.params) {
-            continue;
-        }
-        if !found.0.is_empty() || !found.1.is_empty() || has_model_holes(world, &op)
+        let note = if found.matches(&op.params) {
+            if saved.get(&name) == Some(&at) || !found.ambiguous(&op.params) {
+                continue;
+            }
+            AMBIGUOUS
+        } else if !found.0.is_empty() || !found.1.is_empty() || has_model_holes(world, &op)
             || operation::cross_holes_of(world, ctx, &op.src).is_ok_and(|v| !v.is_empty())
         {
-            meta.needs_review.insert(0, CHECK.to_owned());
-            e.entity_view(world).set(meta);
-        }
+            CHECK
+        } else {
+            continue;
+        };
+        meta.needs_review.insert(0, note.to_owned());
+        e.entity_view(world).set(meta);
     }
 }
 
@@ -187,7 +218,7 @@ impl Review {
         }
         let Some(e) = model::find_by_name(world, name) else { return Self::default() };
         let notes = model::operation_meta_of(world, &e).needs_review;
-        if !notes.iter().any(|s| s == REPICK || s == CHECK) {
+        if !notes.iter().any(|s| place_note(s)) {
             return Self::default();
         }
         // Reordering a list or editing a depth does not pick places again.
@@ -196,7 +227,7 @@ impl Review {
         if !found.matches(&next.params) {
             return Self::default();
         }
-        if held(&notes) && found.matches(&prev.params)
+        if (held(&notes) || notes.iter().any(|s| s == AMBIGUOUS)) && found.matches(&prev.params)
             && (new.iter().any(|n| old.iter().any(|o| o.xy == n.xy))
                 || directed(&next.params).iter().any(|n| directed(&prev.params).iter().any(|o| on_axis(n, o))))
         {
@@ -210,7 +241,7 @@ impl Review {
             let mut meta = model::operation_meta_of(world, e);
             meta.needs_review.clone_from(notes);
             if forward {
-                meta.needs_review.retain(|s| s != CHECK && s != REPICK);
+                meta.needs_review.retain(|s| !place_note(s));
             }
             e.entity_view(world).set(meta);
         }
