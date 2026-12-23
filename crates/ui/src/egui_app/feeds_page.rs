@@ -25,6 +25,14 @@ use crate::state::{CommandKind, State};
 /// shown as its own row, never rewritten).
 const FLUTES: [u32; 7] = [1, 2, 3, 4, 5, 6, 8];
 
+/// Under a row that edits the tool itself: how many operations it changes, when
+/// that is more than this one.
+pub(super) fn changes(ui: &mut Ui, state: &State, tool: &str) {
+    if let Some(words) = state.changes_operations(tool) {
+        super::layout::grammar::fact(ui, &words);
+    }
+}
+
 /// Draw the group for the operation `name` (the live one; a page whose
 /// op is gone draws nothing).
 pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
@@ -66,6 +74,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| {
             combo(ui, "cut.tool_material", &mut tm_idx, &tm_names)
         });
+        changes(ui, state, &tool_name);
         let tm = tm_idx.checked_sub(1).and_then(|i| ToolMaterial::ALL.get(i).copied());
         // A combo, not a drag: one discrete pick is one command.
         let mut z_idx = tool.flutes.and_then(|z| FLUTES.iter().position(|f| *f == z)).map_or(0, |i| i + 1);
@@ -77,7 +86,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             z_idx = z_names.len() - 1;
         }
         let z_refs: Vec<&str> = z_names.iter().map(String::as_str).collect();
-        prop_row(ui, "Flutes", |ui| combo(ui, "cut.flutes", &mut z_idx, &z_refs));
+        prop_row_hint(ui, "Flutes", &format!("edits tool '{tool_name}' - every operation using it"), |ui| combo(ui, "cut.flutes", &mut z_idx, &z_refs));
+        changes(ui, state, &tool_name);
         let flutes = match z_idx {
             0 => None,
             i => z_names.get(i).and_then(|n| n.parse::<u32>().ok()),
@@ -88,11 +98,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 tool: camcraft_app::tools::Tool { tool_material: tm, flutes, ..tool.clone() },
             });
         } else {
-            // #225: the spindle speed, editable as rpm or surface speed.
-            // (Skipped on a frame that already queued a tool change, so
-            // two ChangeTools never race on one tool.)
-            super::spindle_row::row(ui, state, &tool_name, &tool, op);
-            // #8143: the speed that posts, not the tool's own, is what the op row names.
+            // The speed of this operation alone: the page never writes the
+            // tool's (owner's rule, 22 Dec). #8143: the speed that posts, not
+            // the tool's own, is what the op row names.
             let posted = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool);
             super::spindle_row::op_row(ui, state, name, op, &camcraft_app::tools::Tool { rpm: posted, ..tool.clone() });
             for note in cutting::spindle_override_notes(&state.world, op, &tool) {

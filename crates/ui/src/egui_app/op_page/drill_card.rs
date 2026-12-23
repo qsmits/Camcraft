@@ -342,6 +342,7 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
     let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
     prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| combo(ui, "drill.tool_material", &mut tm_idx, &tm_names));
+    super::super::feeds_page::changes(ui, state, &tool_name);
     let tm = tm_idx.checked_sub(1).and_then(|i| ToolMaterial::ALL.get(i).copied());
     // A count the list does not hold (an 8-flute tool) stands at its end.
     let odd = tool.flutes.filter(|z| !FLUTES.contains(z));
@@ -349,6 +350,7 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     let z_names: Vec<String> = std::iter::once("Not stated".to_owned()).chain(counts.iter().map(u32::to_string)).collect();
     let mut z_idx = tool.flutes.and_then(|z| counts.iter().position(|f| *f == z)).map_or(0, |i| i + 1);
     prop_row_hint(ui, "Flutes", &format!("edits tool '{tool_name}' - every operation using it"), |ui| combo_owned(ui, "drill.flutes", &mut z_idx, &z_names));
+    super::super::feeds_page::changes(ui, state, &tool_name);
     let flutes = z_idx.checked_sub(1).and_then(|i| counts.get(i).copied());
     if tm != tool.tool_material || flutes != tool.flutes {
         state.pending.push_back(CommandKind::ChangeTool { name: tool_name.clone(), tool: Tool { tool_material: tm, flutes, ..tool.clone() } });

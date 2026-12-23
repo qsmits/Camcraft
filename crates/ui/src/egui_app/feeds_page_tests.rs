@@ -5,6 +5,7 @@
 //! Provenance: our own page law; no vendor material consulted.
 
 use egui::Vec2;
+use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, ApplyCuttingData, ChangeTool, CreateOperation, SetWorkMaterial};
@@ -145,4 +146,30 @@ fn the_page_shows_the_material_in_force_read_only_and_names_its_source() {
     st.drain_actions();
     harness.run();
     assert!(harness.query_by_label_contains("Brass (stock").is_some(), "the stock's material outranks the document's");
+}
+
+/// Owner's rule, 22 Dec: a speed typed on the operation page is this
+/// operation's own. The pages without the card grammar had a second row that
+/// wrote the tool, for every operation that uses it.
+#[test]
+fn a_typed_speed_is_the_operations_own_and_never_writes_the_tool() {
+    let mut state = prepared();
+    mirror(&mut state);
+    let before = tool(&state);
+    let mut h = show(state);
+    assert_eq!(h.query_all_by_role_and_label(Role::TextInput, "Spindle speed").count(), 1, "one row for one concept");
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_none(), "no row for the tool's speed");
+    let field = h.get_by_role_and_label(Role::TextInput, "Spindle speed");
+    field.focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_role_and_label(Role::TextInput, "Spindle speed").type_text("1800");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().op_ui.spindle_rpm, Some(1800.0), "{}", h.state().status);
+    assert!(h.state().pending.is_empty(), "no command: it is an edit of the page");
+    assert_eq!(tool(h.state()), before, "the tool keeps its speed");
+    h.get_by_role_and_label(Role::Button, "rpm").click();
+    h.run_steps(2);
+    assert!(h.state().spindle_as_vc, "the button shows the surface speed");
 }

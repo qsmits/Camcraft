@@ -100,7 +100,7 @@ mod tool_drafts;
 #[path = "state_tool_add.rs"]
 mod tool_add;
 #[path = "state_tool_use.rs"]
-mod tool_use; pub use tool_use::ToolUse;
+mod tool_use; pub use tool_use::{ToolCopy, ToolUse};
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
 };
@@ -1664,9 +1664,9 @@ pub struct State {
     /// Properties; this window is the shape surface alone. Ephemeral
     /// window state - never a command, never saved, never undoable; the
     /// edits it drives are. `State::drain_actions` closes it when the named
-    /// tool vanishes (the ghost law, mirrored from
-    /// [`State::pane_target`]).
+    /// tool vanishes (the ghost law, as [`State::pane_target`]).
     pub tool_shape_editor: Option<String>,
+    pub tool_copy: Option<ToolCopy>,
     /// #3892: the tool library window - `None` closed (view state).
     pub tool_library: Option<ToolLibraryView>,
     /// #3898: the component library the tool library window reads (a
@@ -1859,7 +1859,7 @@ impl State {
     /// (#2397). The settings draft in Properties is not touched: it
     /// belongs to that page, not to this window.
     pub(crate) fn close_tool_shape_editor(&mut self) {
-        self.tool_shape_editor = None;
+        (self.tool_shape_editor, self.tool_copy) = (None, None);
         self.tool_body_ui = ToolBodyUi::default();
         self.tool_profile_ui = ToolProfileUi::default();
         self.tool_cutter_ui = ToolCutterUi::default();

@@ -215,7 +215,7 @@ impl State {
                 ..ToolUi::default()
             },
             tool_shape_editor: None,
-            tool_library: None,
+            tool_library: None, tool_copy: None,
             component_lib: ComponentLib::default(),
             component_views: ComponentViews::default(), stock_dims: Default::default(),
             tool_list: ToolListCache::default(),

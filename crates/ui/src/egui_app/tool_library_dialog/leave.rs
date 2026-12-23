@@ -109,11 +109,20 @@ fn holder_proposed(state: &State) -> bool {
 /// stack, then a typed name. Each is the command of its own; the holder is
 /// judged against the new numbers. With "A copy for one" they edit the copy.
 pub(super) fn apply(state: &mut State) {
+    apply_with(state, Vec::new());
+}
+
+/// [`apply`] with edits of the open tool that a button queued: they land after
+/// the numbers, and a draft of the same record is theirs.
+pub(crate) fn apply_with(state: &mut State, extra: Vec<CommandKind>) {
     let copy = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
     let rename = state.library_rename();
-    let (holder, pick, body) = (state.holder_draft_changed(), state.holder_pick_changed(), state.body_draft_changed());
-    let stack = state.stack_draft_changed().then(|| state.tool_library.as_ref().and_then(|v| v.stack.clone())).flatten();
-    let fields = state.library_fields_changed() || !(holder || body || stack.is_some() || rename.is_some());
+    let (holder, pick) = (state.holder_draft_changed(), state.holder_pick_changed());
+    let bodies = extra.iter().any(|c| matches!(c, CommandKind::SetToolBody { .. } | CommandKind::SetLatheToolBody { .. }));
+    let stacks = extra.iter().any(|c| matches!(c, CommandKind::Component(ComponentAction::SetStack { .. })));
+    let body = !bodies && state.body_draft_changed();
+    let stack = (!stacks && state.stack_draft_changed()).then(|| state.tool_library.as_ref().and_then(|v| v.stack.clone())).flatten();
+    let fields = state.library_fields_changed() || !(holder || body || stack.is_some() || rename.is_some() || !extra.is_empty());
     let from = state.pending.len();
     let name = state.with_library_draft(|state, _| {
         let name = state.tool_ui.name.clone();
@@ -123,6 +132,7 @@ pub(super) fn apply(state: &mut State) {
             let number = super::super::tool_settings::number_if_changed(state, &name);
             state.pending.extend(number);
         }
+        state.pending.extend(extra);
         if pick {
             state.queue_apply_tool_holder();
         } else if holder {
