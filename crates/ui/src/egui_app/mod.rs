@@ -72,6 +72,7 @@ mod update_notice;
 mod machine_page;
 mod tool_list_page;
 mod cutting_record;
+mod suggestion_own; // "Use suggestion" is this operation's own (owner's rule, 22 Dec)
 mod stock_page;
 mod stock_profiles;
 mod stock_text;

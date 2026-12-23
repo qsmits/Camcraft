@@ -20,13 +20,13 @@ use super::layout::grammar;
 use super::tool_library_dialog::recipes_fill::rotating;
 use crate::state::{State, ToolSection};
 
-/// The row's label (in the group "Cutting data"), and its link.
-pub(crate) const RECORD: &str = "Data row";
+/// The row's label (in the group "Cutting data"), and its link. Shop
+/// words (coordinator, 23 Dec, from the walk of the join): where the
+/// values come from, not "Data row: Unknown".
+pub(crate) const RECORD: &str = "Values from";
 pub(crate) const CHANGE: &str = "Change";
-/// What the line says when both values are the record's.
-pub(crate) const SAME: &str = "speed and feed from this row";
-/// What the row says of a tool without a table.
-pub(crate) const NO_RECORD: &str = "no row in the tool";
+/// What the row says of a tool without values for the material.
+pub(crate) const NO_RECORD: &str = "the tool's general values";
 
 /// The record in force, in words: the material, and why it is not the stock's.
 #[must_use]
@@ -62,21 +62,6 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
-/// [`value_words`] in the few words of a card line: both values are the
-/// record's, or what the record has.
-fn short_words(op: &Operation, tool: &Tool, material: Option<WorkMaterial>, u: Unit) -> Option<String> {
-    let r = cutting_rows::row_in(tool, material)?;
-    let feed = cutting::feed_of(&op.params)?;
-    let mut has = Vec::new();
-    if !same(posted_rpm(op, tool, material), r.rpm) {
-        has.push(format!("S{:.0}", r.rpm));
-    }
-    if !same(feed, r.feed) {
-        has.push(format!("F{}", units::feed(r.feed, u)));
-    }
-    Some(if has.is_empty() { SAME.to_owned() } else { format!("the row has {}", has.join(" \u{b7} ")) })
-}
-
 /// The row under "Material" of the operation page (card grammar R7: the value
 /// as text, the link to the place where it is edited at the right; then one
 /// line of facts, with the whole comparison on hover).
@@ -86,13 +71,16 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool, m
     }
     let u = state.units();
     let row = cutting_rows::row_in(tool, material);
-    let value = row.as_ref().map_or(NO_RECORD, |r| material_label(r.material));
-    let change = grammar::value_link(ui, RECORD, value, CHANGE);
-    let missing = material.filter(|_| row.is_some_and(|r| r.material.is_none())).map(|m| format!("no row for {}", m.label()));
-    let line: Vec<String> = missing.into_iter().chain(short_words(op, tool, material, u)).collect();
-    if !line.is_empty() {
-        let whole = [Some(record_words(tool, material)), value_words(op, tool, material, u)].into_iter().flatten().collect::<Vec<_>>().join("\n");
-        ui.scope(|ui| grammar::fact(ui, &line.join(" \u{b7} "))).response.on_hover_text(whole);
+    // "Mild steel (this tool)" for a row of its own, else the general values.
+    let value = match row.as_ref().and_then(|r| r.material) {
+        Some(m) => format!("{} (this tool)", m.label()),
+        None => NO_RECORD.to_owned(),
+    };
+    let change = grammar::value_link(ui, RECORD, &value, CHANGE);
+    // The whole comparison stays on hover; the line says only what is missing.
+    let whole = [Some(record_words(tool, material)), value_words(op, tool, material, u)].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    if let Some(m) = material.filter(|_| row.as_ref().is_none_or(|r| r.material.is_none())) {
+        ui.scope(|ui| grammar::fact(ui, &format!("This tool has no values for {}", m.label().to_lowercase()))).response.on_hover_text(whole);
     }
     if change {
         state.open_tool_in_library(&op.tool);
