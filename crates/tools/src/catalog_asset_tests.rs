@@ -153,9 +153,6 @@ fn the_catalog_carries_the_metric_hole_drills_and_small_ball_tools() {
             let Some(t) = t else { panic!("{thread}: no catalog drill {name}") };
             assert_eq!((t.kind, t.diameter, t.tip_angle, t.shank_d), (ToolKind::Drill, d, 118.0, d), "{name}");
             assert_eq!((t.flutes, t.tool_material, t.material_group.as_str()), (None, None, "aluminum"), "{name}");
-            // 3 x D on a 0.5 mm step: an exact binary length, so the spun holder
-            // stacks bit-identically (spun_tests).
-            assert_eq!(t.flute_len, (6.0 * d).round() / 2.0, "{name}: flute length is 3 x D on a 0.5 mm step");
             assert!(t.rpm > 0.0 && t.feed > 0.0 && t.is_sane(), "{name}");
         }
     }
@@ -279,8 +276,8 @@ fn each_catalog_drill_feeds_inside_the_cited_per_rev_band() {
     let six = tool("DR-0600");
     assert_eq!((six.rpm, six.feed), (7500.0, 620.0), "DR-0600: 0.0827 mm/rev");
     for (name, t) in drills.iter().filter(|(n, _)| n.starts_with("DRJ-")) {
-        let stub = tool(&name.replacen("DRJ-", "DR-", 1));
-        assert_eq!((t.rpm, t.feed), (stub.rpm, stub.feed), "{name}");
+        let standard = tool(&name.replacen("DRJ-", "DR-", 1));
+        assert_eq!((t.rpm, t.feed), (standard.rpm, standard.feed), "{name}");
     }
 }
 
@@ -288,29 +285,43 @@ fn each_catalog_drill_feeds_inside_the_cited_per_rev_band() {
 /// 10 mm) and coarse taps M3 to M12.
 #[test]
 fn the_catalog_carries_jobber_drills_and_metric_taps_m3_to_m12() {
-    for (stub, jobber, dia, min_jobber_flute) in [
-        ("DR-0200", "DRJ-0200", 2.0, 24.0),
-        ("DR-0250", "DRJ-0250", 2.5, 30.0),
-        ("DR-0300", "DRJ-0300", 3.0, 33.0),
-        ("DR-0330", "DRJ-0330", 3.3, 36.0),
-        ("DR-0400", "DRJ-0400", 4.0, 43.0),
-        ("DR-0420", "DRJ-0420", 4.2, 43.0),
-        ("DR-0500", "DRJ-0500", 5.0, 52.0),
-        ("DR-0550", "DRJ-0550", 5.5, 57.0),
-        ("DR-0600", "DRJ-0600", 6.0, 57.0),
-        ("DR-0680", "DRJ-0680", 6.8, 69.0),
-        ("DR-0800", "DRJ-0800", 8.0, 75.0),
-        ("DR-0850", "DRJ-0850", 8.5, 75.0),
-        ("DR-1000", "DRJ-1000", 10.0, 87.0),
-        ("DR-1020", "DRJ-1020", 10.2, 87.0),
-        ("DR-1200", "DRJ-1200", 12.0, 101.0),
+    // DIN 338 diameter, flute and overall lengths in mm. Whole mm flutes
+    // and quarter mm free shanks stack exactly in binary (spun_tests).
+    for (dia, flute, overall) in [
+        (2.0, 24.0, 49.0),
+        (2.5, 30.0, 57.0),
+        (3.0, 33.0, 61.0),
+        (3.3, 36.0, 65.0),
+        (3.4, 39.0, 70.0),
+        (4.0, 43.0, 75.0),
+        (4.2, 43.0, 75.0),
+        (4.5, 47.0, 80.0),
+        (5.0, 52.0, 86.0),
+        (5.5, 57.0, 93.0),
+        (6.0, 57.0, 93.0),
+        (6.6, 63.0, 101.0),
+        (6.8, 69.0, 109.0),
+        (8.0, 75.0, 117.0),
+        (8.5, 75.0, 117.0),
+        (9.0, 81.0, 125.0),
+        (10.0, 87.0, 133.0),
+        (10.2, 87.0, 133.0),
+        (11.0, 94.0, 142.0),
+        (12.0, 101.0, 151.0),
+        (13.5, 108.0, 160.0),
     ] {
-        let s = tool(stub);
-        let j = tool(jobber);
-        assert_eq!((s.kind, s.diameter), (ToolKind::Drill, dia), "{stub}");
-        assert_eq!((j.kind, j.diameter, j.tip_angle, j.shank_d), (ToolKind::Drill, dia, 118.0, dia), "{jobber}");
-        assert!(j.flute_len >= min_jobber_flute && j.flute_len > s.flute_len * 2.0, "{jobber} flute {} vs {stub} {}", j.flute_len, s.flute_len);
-        assert!(j.rpm > 0.0 && j.feed > 0.0 && j.is_sane(), "{jobber}");
+        let name = format!("DR-{:04.0}", dia * 100.0);
+        let t = tool(&name);
+        let grip = 20.0_f64.max(2.5 * dia);
+        assert_eq!((t.kind, t.diameter, t.tip_angle, t.shank_d), (ToolKind::Drill, dia, 118.0, dia), "{name}");
+        assert_eq!((t.flute_len, t.shank_len), (flute, overall - flute - grip), "{name}");
+        assert!(t.is_sane(), "{name}");
+    }
+    for (name, j) in catalog().into_iter().filter(|(n, _)| n.starts_with("DRJ-")) {
+        let standard = tool(&name.replacen("DRJ-", "DR-", 1));
+        assert_eq!((j.kind, j.diameter, j.tip_angle, j.shank_d), (ToolKind::Drill, standard.diameter, 118.0, standard.diameter), "{name}");
+        assert_eq!(j.flute_len, standard.flute_len, "{name}");
+        assert!(j.rpm > 0.0 && j.feed > 0.0 && j.is_sane(), "{name}");
     }
     let jobbers: Vec<_> = catalog().into_iter().filter(|(n, _)| n.starts_with("DRJ-")).map(|(_, t)| (t.diameter, t.rpm)).collect();
     assert!(jobbers.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 >= w[1].1), "{jobbers:?}");

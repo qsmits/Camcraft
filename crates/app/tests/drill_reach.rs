@@ -61,6 +61,8 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 
 fn dr0400(grind: impl Fn(&mut Tool)) -> Tool {
     let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog entry");
+    // Reproduce the short drill stored in older jobs.
+    (t.flute_len, t.shank_len) = (12.0, 40.0);
     grind(&mut t);
     t
 }
@@ -162,7 +164,7 @@ fn the_same_cross_hole_drills_with_a_flute_long_enough() {
         let (world, _h) = turret_world(word, true, |t| t.flute_len = 16.0);
         let r = operation::generate(&world, &raw_cross_op(), "");
         assert!(r.is_ok(), "{word}: a 16 mm flute reaches the 16 mm hole: {:?}", r.err());
-        // On the finished part alone the hole is 6 mm deep: the catalog
+        // On the finished part alone the hole is 6 mm deep: the short
         // drill reaches it.
         let (world, _h) = turret_world(word, false, |_| {});
         let r = operation::generate(&world, &raw_cross_op(), "");
@@ -175,7 +177,7 @@ fn the_same_cross_hole_drills_with_a_flute_long_enough() {
 /// the tip. With 2 mm of shank the Ø44 holder's face stands 14 mm
 /// behind a tip that starts the swing at r15: right over the bar, its
 /// lower edge 22 mm under the swing plane (z25) - deep in the z20 end
-/// face. Refused by name (the swing is not raised); the catalog's 40 mm
+/// face. Refused by name (the swing is not raised); the fixture's 40 mm
 /// shank, or a swing plane high enough for the holder, drills.
 #[test]
 fn a_holder_that_would_sweep_the_end_face_on_the_swing_is_refused_by_name() {
@@ -193,7 +195,7 @@ fn a_holder_that_would_sweep_the_end_face_on_the_swing_is_refused_by_name() {
         assert!(r.is_ok(), "{word}: a swing above the holder drills: {:?}", r.err());
         let (world, _h) = turret_world(word, false, |_| {});
         let r = operation::generate(&world, &drill_op("bar", 20.0, 5.0, vec![], pair.clone()), "");
-        assert!(r.is_ok(), "{word}: the catalog shank keeps the holder off the bar: {:?}", r.err());
+        assert!(r.is_ok(), "{word}: the longer shank keeps the holder off the bar: {:?}", r.err());
     }
 }
 

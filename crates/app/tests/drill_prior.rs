@@ -138,9 +138,9 @@ fn block(pocket: Option<f64>) -> Mesh {
     }
     Mesh::from_facets(f)
 }
-
 fn add_tool(world: &World, h: &mut History, name: &str) {
-    let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+    let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+    if name == "DR-0400" { t.flute_len = 12.0; }
     h.execute(world, AddTool::new(world, name, t).expect("tool"));
 }
 

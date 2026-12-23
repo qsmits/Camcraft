@@ -113,8 +113,8 @@ fn world_part(
     let m = Machine { model: format!("TestBench {word}"), kind: Some(word.into()), axes: rotaries(), ..Default::default() };
     history.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
     let mut tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog entry");
-    // A long-series flute (issue #84's reach law): the mouths on the raw
-    // bar stand 16-24 mm above their floors, past the jobber's 12 mm.
+    // Use a fixed 30 mm flute for the reach checks. The mouths on the raw
+    // bar stand 16-24 mm above their floors.
     tool.flute_len = 30.0;
     grind(&mut tool);
     history.execute(&world, AddTool::new(&world, "DR-0400", tool).expect("catalog tool"));

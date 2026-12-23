@@ -78,7 +78,7 @@ fn setup(name: &str, tool: Tool, part: Vec<Triangle>, body: Option<Vec<SpunPoint
 /// DR-0400 on 2 mm of shank: its Ø44 holder's face 14 above the tip.
 fn drill() -> Tool {
     let base = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog DR-0400");
-    Tool { shank_len: 2.0, ..base }
+    Tool { flute_len: 12.0, shank_len: 2.0, ..base }
 }
 
 /// A 40 block (top z20) with a tower x 8..20 standing to z40 beside the
