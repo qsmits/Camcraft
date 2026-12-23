@@ -84,7 +84,9 @@ middle of the stock, for example after you change the stock. The part is
 bolted to the shank, so a gap between them means that nothing holds the part:
 in each setup, on raw stock too, a holder that does not touch the stock is a
 row in **Issues** and holds the post. **Seat on the stock** on that row moves
-the holder. When the setup takes over a stock that is not generated yet, the
+the holder. An end that is only in part under the stock, at an edge or over a
+hole, gives a warning. An axis beside the part carries nothing and holds the
+post. When the setup takes over a stock that is not generated yet, the
 row names the operation to generate first and has a button for it. The block, the
 shank and its key are steel for the collision checks. The bolt that holds the
 part is not modelled. The shank stands upright only.

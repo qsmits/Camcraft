@@ -35,7 +35,8 @@
 //! - **Live, never in a stamp**, as every workholding law, and only where a
 //!   setup takes over stock: a setup's own stock is the user's word. A shank
 //!   holder is judged under each stock (`own`): the part is bolted to it, so
-//!   a gap there means that nothing holds the part.
+//!   a gap there means that nothing holds the part. An end that touches in
+//!   part is said; an axis beside the part carries nothing.
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
@@ -83,7 +84,7 @@ impl Hang {
 pub enum Level {
     /// It holds the post.
     Hold,
-    /// The post says it: something was not judged.
+    /// The post says it: something was not judged, or holds in part.
     Unchecked,
     /// Only the Issues card says it.
     Note,
@@ -273,18 +274,6 @@ pub fn findings(world: &World) -> Vec<Finding> {
     out
 }
 
-/// The fixtures of a setup, as they stand.
-fn steel_in(world: &World, declared: Option<&str>) -> Vec<Steel> {
-    let read = |(name, e): (String, flecs_ecs::prelude::Entity)| {
-        let def = fixture::def_of(world, &e)?;
-        let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
-            .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
-            .flatten();
-        Some(Steel { name, def, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e), mesh })
-    };
-    fixture::tagged(world, declared).into_iter().filter_map(read).collect()
-}
-
 /// The chuck that `t` is.
 fn chuck_of(t: &Steel) -> Option<Accessory> {
     t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck)
@@ -302,7 +291,7 @@ fn laid(scene: &Scene) -> bool {
 }
 
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let tagged = steel_in(world, Some(&name));
+    let tagged = own::steel_in(world, Some(&name));
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
         let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
         out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
@@ -361,7 +350,12 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         } else if let Some(h) = shank_of(t) {
             // The end of its shank touches the part, or it carries nothing.
             match other::shank(&scene, t, h, gripped || laid || !holders.is_empty()) {
-                Some(wrong) => out.push(wrong),
+                Some(f) => {
+                    if f.level == Level::Unchecked {
+                        holders.push(t); // it touches in part
+                    }
+                    out.push(f);
+                }
                 None => holders.push(t),
             }
         }

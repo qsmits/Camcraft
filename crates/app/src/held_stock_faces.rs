@@ -117,6 +117,31 @@ impl Held {
         out
     }
 
+    /// The lowest face of the held piece over a point; `None` beside it. It
+    /// reads the exact stock where that is kept, else the column there.
+    #[must_use]
+    pub(crate) fn bottom_at(&self, x: f64, y: f64) -> Option<f64> {
+        let cut = match &self.what {
+            What::Block(b) => return (x >= b.min.x && x <= b.max.x && y >= b.min.y && y <= b.max.y).then_some(b.min.z),
+            What::Cut(cut) => cut,
+        };
+        let lowest = |spans: &[(f64, f64)]| spans.iter().filter(|s| s.1 - s.0 > TOL).map(|s| s.0).min_by(f64::total_cmp);
+        let d = &cut.body.dex;
+        let k = d.col(crate::geo2d::Point2::new(x, y))?;
+        // Only what belongs to the held piece: a column of it here or next to here.
+        let (i, j) = (k % d.nx, k / d.nx);
+        let round = |v: usize, n: usize| v.saturating_sub(1)..(v + 2).min(n);
+        let mine: Vec<(f64, f64)> =
+            round(j, d.ny).flat_map(|j| round(i, d.nx).map(move |i| j * d.nx + i)).filter_map(|k| cut.columns.get(k)).flatten().copied().collect();
+        if cut.body.has_continuous_history()
+            && let Ok(mut exact) = cut.body.continuous_spans_at(x, y)
+        {
+            exact.retain(|e| stands(&mine, *e));
+            return lowest(&exact);
+        }
+        lowest(cut.columns.get(k)?)
+    }
+
     /// The outermost faces across `plan` of the material at the heights
     /// `z`, on the lines within `along`; `None` when nothing stands there.
     ///
