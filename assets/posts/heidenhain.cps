@@ -1008,19 +1008,15 @@ function deepMove(rapid) {
 }
 function deepBad(why) { cycleBad("G205: " + why); }
 function deepCycle(h) {  // false: refused, and the hole's chain is not written
-  var over = machine.feedRateMax > 0 && h.words.some(function (w) { return /^Q(206|253)=/.test(w) && Number(w.slice(5)) > machine.feedRateMax; });
-  if (over) { deepBad("cutting feed over machine maximum"); return false; }
+  if (machine.feedRateMax > 0 && h.words.some(function (w) { return /^Q(206|253)=/.test(w) && Number(w.slice(5)) > machine.feedRateMax; })) { deepBad("cutting feed over machine maximum"); return false; }
   if (spindleStopped("drilling cycle G205")) return false;
   var words = ["G205"].concat(h.words);
   if (words.join("|") !== cycleSig) { block(words); cycleSig = words.join("|"); }
   if (!xyFirst(h.x, h.y, h.r, false)) return false;  // #1633: refused - the move is not written
-  motion("G00", [wo("X", h.x, orgX), wo("Y", h.y, orgY), wo("Z", h.r, orgZ), "M99"]);
-  return true;
+  motion("G00", [wo("X", h.x, orgX), wo("Y", h.y, orgY), wo("Z", h.r, orgZ), "M99"]); return true;
 }
-function deepWords(q) {  // Q203 in the program's frame, the two feeds in whole mm/min as F is written
-  return q.map(function (w) { return qword(w[0], w[0] === 203 ? w[1] - orgZ : (w[0] === 206 || w[0] === 253 ? Number(ff(w[1])) : w[1])); });
-}
-var deepIo = { words: deepWords, z: function (z) { return Number(fu(z - orgZ)); }, f: function (f) { return Number(ff(f)); }, write: deepCycle, fail: deepBad };
+function deepWords(q) { /* Q203 in the program's frame, the two feeds in whole mm/min as F is written */ return q.map(function (w) { return qword(w[0], w[0] === 203 ? w[1] - orgZ : (w[0] === 206 || w[0] === 253 ? Number(ff(w[1])) : w[1])); }); }
+var deepIo = { words: deepWords, z: function (z) { return Number(fu(z - orgZ)); }, f: function (f) { return Number(ff(f)); }, write: deepCycle, fail: deepBad }; c205Watch(deepBad); // no other record while cycle 205 owes moves of its chain
 function dwellAtBottom(z) {
   if (pendingDwell === null || !has(z) || Math.abs(z - pendingDwell.z) > DWELL_TOL) return;
   // #4093: ISO programs always use G04 F<s> (cycle 9 DWELL TIME). FUNCTION DWELL is not confirmed for ISO.
@@ -1064,4 +1060,3 @@ function onClose() {
   block(["M2"]);
   writeln("N" + N_LAST + " %" + pgmName + " G71 *");
 }
-c205Watch(deepBad); // #4095: no other record while cycle 205 owes moves of its chain
