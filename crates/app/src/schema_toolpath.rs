@@ -24,6 +24,8 @@ pub struct Toolpath {
     pub warnings: Vec<Warning>,
     sig: u64,
     pose: u64,
+    /// Display-only workholding reading, separate from the generation stamp.
+    pub fixture_stamp: Option<u64>,
 }
 
 impl Toolpath {
@@ -31,7 +33,7 @@ impl Toolpath {
     pub fn new(path: ClPath, warnings: Vec<Warning>) -> Self {
         let sig = crate::path_sig::of(&path.moves);
         let pose = crate::path_sig::poses(&path.moves);
-        Self { path, warnings, sig, pose }
+        Self { path, warnings, sig, pose, fixture_stamp: None }
     }
 
     /// The stored signature of `path` (see the type's doc).

@@ -32,7 +32,7 @@ fn weight(word: Word) -> u8 {
         Word::Suppressed => 0,
         Word::UpToDate => 1,
         Word::Never => 2,
-        Word::Review => 3,
+        Word::Review | Word::CheckAgain => 3,
         Word::Incomplete => 4,
         Word::Waiting => 5,
         Word::Stale => 6,

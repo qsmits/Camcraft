@@ -47,6 +47,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
+        Word::CheckAgain => "Workholding changed. Check the path against it.".to_owned(),
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
         Word::Suppressed => "Left out of the program".to_owned(),
@@ -74,7 +75,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
     // The word is about the toolpath. A gouge that only the stock simulation
     // finds stops the post of a path that is up to date (flow v2, 10.2).
-    let told = matches!(os.word, Word::Failed | Word::Waiting | Word::Blocked | Word::PostRefused | Word::Incomplete)
+    let told = matches!(os.word, Word::Failed | Word::Waiting | Word::Blocked | Word::PostRefused | Word::Incomplete | Word::CheckAgain)
         || (os.word == Word::Review && os.warnings > 0);
     let see_issues = told || super::super::issues_card::sim_rows::held_operation(state).as_deref() == Some(target);
     Band { word, state: os.word, sub, tone, details, busy, est, see_issues }

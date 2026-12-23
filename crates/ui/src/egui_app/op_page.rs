@@ -248,7 +248,7 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
             let line = os.as_ref().and_then(OperationState::incomplete_line).unwrap_or_default();
             (format!("{line} \u{b7} {moves} moves{tail}"), Tone::Warn)
         }
-        Some(Word::Review) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Warn),
+        Some(Word::Review | Word::CheckAgain) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some(Word::UpToDate) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Ok),
         // #6185: the facts and the reason are in the Issues card, once.
         Some(Word::Stale) => (word.to_owned(), Tone::Warn),

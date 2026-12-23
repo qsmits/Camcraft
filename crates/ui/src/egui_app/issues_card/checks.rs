@@ -268,7 +268,18 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
 
 /// The rows and the bodies the Fixture row covered (#6372).
 pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_cover::Coverage) {
-    let p = paths(state);
+    let mut p = paths(state);
+    // The full current fixture walk is the same one the post uses. Generation-time
+    // warnings alone cannot account for steel moved after the cut was planned.
+    let live_fixture_unjudged = match camcraft_app::posting::fixture_findings(&state.world) {
+        Ok(live) => {
+            for (name, _) in live.hits {
+                if !p.fixture.contains(&name) { p.fixture.push(name); }
+            }
+            live.unjudged
+        }
+        Err(_) => Vec::new(), // The path coverage below already says it did not run.
+    };
     let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
@@ -276,6 +287,9 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
+    let fixture = if !live_fixture_unjudged.is_empty() && fixture.verdict != Verdict::Failed {
+        CheckRow { verdict: Verdict::DidNotRun, cause: live_fixture_unjudged.join(". "), ..fixture }
+    } else { fixture };
     let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
     // #6372: a pass that skipped a body is "partly checked", never "passed".
     let fixture = match cover.partial_cause() {

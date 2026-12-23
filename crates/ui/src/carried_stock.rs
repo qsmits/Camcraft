@@ -85,7 +85,7 @@ pub(crate) fn carry(state: &State, name: &str) -> Option<Carry> {
             match OperationState::read(state, &e).word {
                 Word::Stale | Word::Failed | Word::Blocked | Word::Waiting => return Some(Carry::OutOfDate(prev)),
                 Word::Never => unfinished = unfinished.or(Some(prev.clone())),
-                Word::PostRefused | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed => {}
+                Word::PostRefused | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed | Word::CheckAgain => {}
             }
         }
         cur = prev;
