@@ -67,3 +67,26 @@ fn a_machine_with_no_stated_control_keeps_the_chain() {
     let program = post(ISO, &vmc(None), &stream(&[hole()])).expect("posts");
     assert_chain(&program, &hole(), "no control");
 }
+
+/// A control with no cycle 205 (TNC 410, TNC 426 before 280 474), or whose Q list is not known (TNC7
+/// 81762x-16), gets each hole as plain moves, or no program at all: never a cycle 205. The DIN/ISO post
+/// serves the first two; the Klartext post refuses each of them by name, and so does the DIN/ISO post on
+/// the TNC7 81762x-16, which has no DIN/ISO programs.
+#[test]
+fn a_control_with_no_cycle_205_keeps_the_chain_or_refuses_the_program_by_name() {
+    let served = |stem: &str, model: &str| stem == ISO && model != "TNC7";
+    for (model, nc) in [("TNC 426", "280472-01"), ("TNC 410", "286060-01"), ("TNC7", "817620-16")] {
+        for (name, h) in cases() {
+            for stem in POSTS {
+                let what = format!("{stem} on {model} {nc}, {name}");
+                match post(stem, &vmc(Some((model, nc))), &no_preset(&stream(&[h]))) {
+                    Ok(program) => {
+                        assert!(served(stem, model), "{what}: posts");
+                        assert_chain(&program, &h, &what);
+                    }
+                    Err(said) => assert!(!served(stem, model) && said.contains(model), "{what}: {said}"),
+                }
+            }
+        }
+    }
+}
