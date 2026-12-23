@@ -25,8 +25,8 @@ pub(crate) const TOUCH_LEGEND: &str =
     "Touch: tap pick · 1 finger orbit · 2 fingers pan · pinch zoom";
 /// The line after precision-touchpad scroll or pinch input.
 pub(crate) const TRACKPAD_LEGEND: &str = "Trackpad: 2 fingers pan · pinch zoom · F fit";
-/// The empty-document line the shell paints until a model exists.
-pub(crate) const EMPTY_LINE: &str = "No model yet - File > Import model\u{2026} reads a STEP, STL or OBJ file";
+/// The note below the import button.
+pub(crate) const EMPTY_LINE: &str = "STEP, STL or OBJ, or drop the file here";
 const LEGEND_INSET: f32 = 12.0;
 /// The empty-document line's base centre: this far above the pane's bottom
 /// edge, and never above its top plus `EMPTY_TOP`.
@@ -117,7 +117,11 @@ pub(crate) fn place_with_bar(
             pane.center().x,
             (pane.max.y - EMPTY_BASE).max(pane.min.y + EMPTY_TOP),
         );
-        let r = lift_above(egui::Rect::from_center_size(centre, size), bar);
+        // Leave the notification row above the bar free, including the
+        // setup-created toast that appears with an empty document.
+        let mut reserved = bar;
+        reserved.min.y -= 48.0;
+        let r = lift_above(egui::Rect::from_center_size(centre, size), reserved);
         let r = match legend_rect {
             Some(l) => lift_above(r, l),
             None => r,
@@ -171,7 +175,7 @@ pub(crate) fn furniture_with_bar(
         pane,
         cube,
         legend_text.size(),
-        empty_text.as_ref().map(|g| g.size()),
+        empty_text.as_ref().map(|g| super::panes::import_model::size(g)),
         bar,
     );
     Furniture {

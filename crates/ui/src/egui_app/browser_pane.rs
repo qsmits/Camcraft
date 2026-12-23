@@ -85,7 +85,7 @@ fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     // The kit's menus read the state while the kit holds the Browser's own
     // gesture state: take that out for the pass and put it back.
     let mut kit = std::mem::take(&mut state.browser);
-    let (drawn, acts) = browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, &|ix| super::browser_menu::items(state, &leaves, ix));
+    let (drawn, acts) = browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, Some(state));
     state.browser = kit;
     let rename_row = super::model_group_menu::tree_rename(ui, state, &drawn, &leaves);
     for act in acts {
@@ -140,6 +140,7 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         },
         // The kit draws the menu (`browser_menu`): note its target.
         Act::Menu(ix) => state.tree_menu = super::browser_menu::target_of(leaves, ix),
+        Act::MenuItem(_, id) if id == super::panes::import_model::TARGET => super::panes::run_cmd(super::panes::Cmd::Model, state),
         Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
         Act::Move { source, target, after } => {
             if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {

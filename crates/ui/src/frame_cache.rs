@@ -41,8 +41,18 @@ struct WorldVertsEntry {
     verts: Arc<Vec<[f32; 3]>>,
 }
 
+#[derive(Clone, Copy)]
+struct ModelPresence {
+    key: [u64; 3],
+    has_models: bool,
+    empty_view: bool,
+}
+
 #[derive(Default)]
 struct FrameCacheInner {
+    models: Option<ModelPresence>,
+    #[cfg(test)]
+    model_builds: u64,
     world_verts: Vec<WorldVertsEntry>,
     builds: u64,
 }
@@ -79,6 +89,46 @@ pub(crate) struct FrameCache {
 
 fn lock_inner(cache: &FrameCache) -> std::sync::MutexGuard<'_, FrameCacheInner> {
     cache.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl crate::state::State {
+    /// The Browser and viewport share one model query, including hidden and
+    /// grouped models. Entity and facet writes invalidate even outside history.
+    fn model_presence(&self) -> ModelPresence {
+        use camcraft_app::model;
+        let key = [model::model_revision(), model::geometry_revision(), self.doc_version];
+        let mut inner = lock_inner(&self.frame_cache);
+        if let Some(saved) = inner.models
+            && saved.key == key
+        {
+            return saved;
+        }
+        let _span = crate::frame_cost::span("ui/model_presence");
+        let entities = model::named_entities(&self.world);
+        let has_models = entities.iter().any(|(_, e)| model::is_model(&self.world, e));
+        // A job made from stock alone can already have toolpaths in view.
+        let empty_view = !has_models && !entities.iter().any(|(_, e)| model::is_operation(&self.world, e));
+        let present = ModelPresence { key, has_models, empty_view };
+        inner.models = Some(present);
+        #[cfg(test)]
+        {
+            inner.model_builds += 1;
+        }
+        present
+    }
+
+    pub(crate) fn has_imported_models(&self) -> bool {
+        self.model_presence().has_models
+    }
+
+    pub(crate) fn empty_import_view(&self) -> bool {
+        self.model_presence().empty_view
+    }
+
+    #[cfg(test)]
+    pub(crate) fn model_presence_builds(&self) -> u64 {
+        lock_inner(&self.frame_cache).model_builds
+    }
 }
 
 impl FrameCache {
