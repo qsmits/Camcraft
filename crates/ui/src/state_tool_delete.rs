@@ -22,6 +22,21 @@ impl State {
         Some(format!("Cannot remove {name}. Used by {}", used.join(", ")))
     }
 
+    pub(crate) fn run_delete_component(&mut self, id: &str) {
+        let name = camcraft_app::tool_assembly::component(&self.world, id)
+            .map(|row| row.component.name().to_owned())
+            .unwrap_or_else(|| id.to_owned());
+        match camcraft_app::commands::DeleteDocumentComponent::new(&self.world, id) {
+            Ok(command) => {
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = format!("Deleted tool component {name}");
+                self.note_deletion();
+            }
+            Err(err) => self.refuse(ErrorScope::Tool, err.to_string()),
+        }
+    }
+
     pub(crate) fn run_delete_tool(&mut self, name: &str) {
         if let Some(why) = self.tool_delete_refusal(name) {
             self.refuse(ErrorScope::Tool, why);
@@ -33,6 +48,7 @@ impl State {
                 self.doc_version += 1;
                 self.drop_gone_picks();
                 *self.status = format!("deleted tool {name}");
+                self.note_deletion();
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool not deleted: {err}")),
         }

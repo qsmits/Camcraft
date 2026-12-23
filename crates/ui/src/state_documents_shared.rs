@@ -90,6 +90,7 @@ impl State {
     }
 
     pub(super) fn clear_switch_ephemera(&mut self) {
+        self.deletion = Default::default();
         self.op_page.typing = false;
         self.op_page.end_typing = false;
         self.drag = None;

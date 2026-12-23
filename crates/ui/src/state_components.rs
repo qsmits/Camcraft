@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use camcraft_app::commands::{
-    DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, SyncDocumentComponent, UpsertDocumentComponent,
+    EditDocumentComponent, SetToolAssembly, SyncDocumentComponent, UpsertDocumentComponent,
 };
 use camcraft_app::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
 use camcraft_app::connection_code::ConnectionCode;
@@ -187,12 +187,7 @@ impl State {
                 self.edit_component(component, geometry)
             }
             ComponentAction::Sync { id } => self.sync_component(&id),
-            ComponentAction::DeleteFromDocument { id } => DeleteDocumentComponent::new(&self.world, &id)
-                .map(|c| {
-                    self.history.execute(&self.world, c);
-                    format!("tool component {id} deleted from the document")
-                })
-                .map_err(|e| e.to_string()),
+            ComponentAction::DeleteFromDocument { id } => return self.run_delete_component(&id),
             ComponentAction::SaveToLibrary { id } => self.save_to_library(&id),
             ComponentAction::DeleteFromLibrary { id } => self.delete_from_library(&id),
             ComponentAction::SetStack { tool, links } => self.set_stack(&tool, links),

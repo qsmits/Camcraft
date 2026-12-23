@@ -66,11 +66,16 @@ pub(super) fn confirms(ctx: &egui::Context, state: &mut State) {
     if answer != Action::Ok {
         return;
     }
+    if let Some(why) = asked.iter().find_map(|name| state.tool_delete_refusal(name)) {
+        state.refuse(ErrorScope::Tool, why);
+        return;
+    }
     match tool_unused::remove(&state.world, &asked) {
         Ok(batch) => {
             state.execute_edit(batch);
             let done = format!("Removed {}", tools(asked.len()));
-            *state.status = done.clone();
+            *state.status = format!("{done}: {}", asked.join(", "));
+            state.note_deletion();
             if let Some(v) = state.tool_library.as_mut() {
                 v.shelf.note = Some(done);
             }

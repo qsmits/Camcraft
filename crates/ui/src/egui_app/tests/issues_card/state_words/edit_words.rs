@@ -103,7 +103,9 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
 #[test]
 fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     let mut h = current_face();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("a".into()));
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::DeleteByName("a".into()));
+    st.run(CommandKind::AnswerDelete { revision: st.history.revision().get(), delete: true });
     h.run_steps(3);
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Reselect(FACE.into()), "{row:?}");
@@ -135,7 +137,9 @@ fn the_words_are_built_once_for_each_change() {
         let _ = rows_of(&h);
     }
     assert_eq!(builds(&h), b0, "a still frame builds nothing");
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("b".into()));
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::DeleteByName("b".into()));
+    st.run(CommandKind::AnswerDelete { revision: st.history.revision().get(), delete: true });
     h.run_steps(3);
     let _ = rows_of(&h);
     assert!(builds(&h) > b0, "an edit builds the words again");

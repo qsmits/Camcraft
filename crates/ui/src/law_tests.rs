@@ -1611,8 +1611,8 @@ mod height_plane_tests {
         // The hand-test C shape from the other side: an operation whose
         // source vanished shows no region outline, so the Top rectangle
         // appears in its orange to mark the level all the same.
-        state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
-        state.drain_actions();
+        state.run(CommandKind::DeleteByName(STOCK_NAME.into()));
+        state.run(CommandKind::AnswerDelete { revision: state.history.revision().get(), delete: true });
         let lines = height_plane_lines(&state);
         assert_eq!(count_at(&lines, 10.0, REGION_RGB), 8, "the standing-in rectangle");
         assert_eq!(count_at(&lines, 25.0, CLEARANCE_RGB), 8, "the rest is unchanged");

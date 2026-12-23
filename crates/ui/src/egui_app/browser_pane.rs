@@ -20,6 +20,7 @@ use crate::viewport::ProjectionMode;
 
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
+use super::browser_setup_props::Prop;
 use super::icons::IconSet;
 use super::layout::{
     Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments, shelf_popup,
@@ -295,12 +296,7 @@ pub(super) fn eye(state: &mut State, leaf: &Leaf) {
 
 /// Open the Stock group of `setup`'s page with its block selected.
 pub(super) fn open_stock(state: &mut State, setup: &str) {
-    focus(state, setup);
-    actions::target(state, UiTarget::Stock);
-    let name = setup::stock_entity_name(&state.world, Some(setup).filter(|n| !n.is_empty()));
-    if model::find_by_name(&state.world, &name).is_some() {
-        state.pending.push_back(CommandKind::Select(Some(name)));
-    }
+    click(state, Leaf::Prop(setup.to_owned(), Prop::Stock));
 }
 
 pub(super) fn click(state: &mut State, leaf: Leaf) {
@@ -309,6 +305,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         Leaf::Section | Leaf::Parent(_) => {}
         Leaf::Setup(name) => {
             focus(state, &name);
+            state.pending.push_back(CommandKind::Select((!name.is_empty()).then(|| name.clone())));
             actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings));
         }
         Leaf::Model(n) => {
@@ -341,8 +338,21 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         Leaf::Prop(setup, p) => {
             focus(state, &setup);
             actions::target(state, p.target(&setup));
+            // An empty row or group owns no entity. In particular Delete
+            // must never fall back to a model selected on the previous row.
+            let ctx = (!setup.is_empty()).then_some(setup.as_str());
+            let entity = match p {
+                Prop::Stock => setup::stock_entity(&state.world, ctx),
+                Prop::WorkZero => setup::wcs_entity(&state.world, ctx),
+                Prop::Tools | Prop::Fixtures => None,
+            };
+            let name = entity.and_then(|e| model::name_of(&state.world, &e));
+            state.pending.push_back(CommandKind::Select(name));
         }
-        Leaf::Tool(n) => actions::target(state, UiTarget::Tool(n)),
+        Leaf::Tool(n) => {
+            actions::target(state, UiTarget::Tool(n.clone()));
+            state.pending.push_back(CommandKind::Select(Some(n)));
+        }
         // Flow slice 28: the program is no entity; the selection clears.
         Leaf::Program(path) => {
             state.show_program(&path);

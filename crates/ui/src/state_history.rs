@@ -9,6 +9,12 @@ impl State {
         if self.undo_discard() || self.undo_selection_click() {
             return;
         }
+        self.undo_history_entry();
+    }
+
+    /// The toast checks the exact history revision first. It must not
+    /// consume the transient selection or discarded-draft Undo.
+    pub(crate) fn undo_history_entry(&mut self) {
         let id = self.history.top_id();
         if !self.can_restore_deleted_draft(id) { return; }
         *self.status = match self.history.try_undo(&self.world) {

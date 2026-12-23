@@ -41,6 +41,7 @@ pub(crate) enum Prompt {
     /// D30: where an operation goes that the active machine cannot run; and
     /// the question of "New setup…". Only one of the two is open.
     OpElsewhere,
+    DocumentDelete,
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
     FixtureLibrary,
@@ -58,7 +59,7 @@ pub(crate) enum Prompt {
 }
 
 // The order of `shell_layout`'s draw calls: a change there changes this.
-const ORDER: [Prompt; 10] = [
+const ORDER: [Prompt; 11] = [
     Prompt::ToolLibraryDelete,
     Prompt::ToolLibraryToolDelete,
     Prompt::FixtureLibrary,
@@ -68,6 +69,7 @@ const ORDER: [Prompt; 10] = [
     Prompt::MachineMode,
     Prompt::OpElsewhere,
     Prompt::LiveApproval,
+    Prompt::DocumentDelete,
     Prompt::Unsaved,
 ];
 
@@ -78,6 +80,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::OpElsewhere => state.machines_pane.elsewhere.is_some() || state.machines_pane.ask_new_setup,
+        Prompt::DocumentDelete => state.deletion.ask.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
         Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),
@@ -170,6 +173,9 @@ pub(crate) fn named(verb: &str, names: &[String]) -> String {
         _ => format!("{verb} {} entries", names.len()),
     }
 }
+
+#[path = "delete_prompt.rs"]
+pub(crate) mod deletion;
 
 // #7033: the approval request of a live call.
 #[path = "live_approval_prompt.rs"]
