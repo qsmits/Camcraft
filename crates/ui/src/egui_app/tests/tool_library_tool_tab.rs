@@ -136,6 +136,8 @@ fn open_holder_shows_the_holder_view_and_keeps_the_draft() {
     holder(&mut h).projection = 61.0;
     h.run_steps(2);
     let link = format!("{OPEN_HOLDER} \"BT30 ER20\"");
+    library_window(&h).get_by_label(&link).scroll_to_me();
+    h.run_steps(10);
     library_window(&h).get_by_label(&link).click();
     h.run_steps(3);
     let v = h.state().state.tool_library.as_ref().unwrap_or_else(|| panic!("the window stays open"));

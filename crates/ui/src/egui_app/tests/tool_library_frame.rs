@@ -14,7 +14,7 @@ use egui_kittest::kittest::NodeT;
 use super::tool_library_editor::{H, click_window_button, draft, library_window, open_in_window, tool};
 use super::*;
 use crate::egui_app::tool_library_dialog::frame::{self, Face};
-use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, TITLE, TOOLS_PAGE, holder_view};
+use crate::egui_app::tool_library_dialog::{PAGES, TITLE};
 use crate::state::{LibraryPage, ToolSource};
 
 /// #5958: the kit title row's close and the footer's Close share
@@ -76,14 +76,14 @@ fn the_tool_list_has_the_header_and_the_close_footer() {
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(3);
     assert!(has(&h, TITLE), "the header names the window");
-    assert!(has(&h, TOOLS_PAGE) && has(&h, HOLDERS_PAGE), "the header has the two tabs");
+    assert!(PAGES.iter().all(|p| has(&h, p)), "the window has its three pages");
     assert_eq!(title_close(&h), Some(true), "the title row has its close button");
     assert_eq!(button(&h, frame::BACK), None, "a list page has no way back");
-    assert!(has(&h, frame::HINT_TOOLS), "the footer gives the hint");
     assert_eq!(button(&h, frame::CLOSE), Some(true), "the footer has Close");
-    for label in [frame::APPLY, frame::CANCEL, frame::DUPLICATE] {
+    for label in [frame::APPLY, frame::CANCEL] {
         assert_eq!(button(&h, label), None, "a list page has no {label:?}");
     }
+    assert_eq!(button(&h, frame::DUPLICATE), Some(false), "an item action waits for a selection");
     let done = h.state().state.history.done_len();
     click_close(&mut h, false);
     assert!(h.state().state.tool_library.is_none(), "Close closes the window");
@@ -100,7 +100,7 @@ fn the_tool_editor_has_the_back_button_and_the_apply_footer() {
     open_in_window(&mut h, &name);
     assert_eq!(button(&h, frame::BACK), Some(true), "the header has the way back");
     assert!(has(&h, &name), "the header names the tool");
-    assert!(has(&h, TOOLS_PAGE) && has(&h, HOLDERS_PAGE), "the tabs stay in the header");
+    assert!(PAGES.iter().all(|p| has(&h, p)), "the pages stay above the editor");
     assert!(has(&h, frame::HINT_APPLY), "the footer says that Apply is one undo step");
     assert_eq!(button(&h, frame::APPLY), Some(true), "Apply is enabled");
     assert_eq!(button(&h, frame::CANCEL), Some(true), "Cancel is enabled");
@@ -192,8 +192,7 @@ fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
     assert!((tool(&h, &name).diameter - before.diameter).abs() < 1e-12, "one undo restores the tool");
 }
 
-/// The header's way back leaves the tool editor and the holder view for
-/// their lists; the header's close button closes the window from an editor.
+/// The header's way back leaves the tool editor for its list; the header's close button closes the window from an editor.
 #[test]
 fn back_leaves_each_editor_and_the_header_closes_the_window() {
     let mut h = shell_harness();
@@ -202,29 +201,16 @@ fn back_leaves_each_editor_and_the_header_closes_the_window() {
     open_in_window(&mut h, &name);
     click_window_button(&mut h, frame::BACK);
     assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), None, "back closes the tool editor");
-    click_window_button(&mut h, HOLDERS_PAGE);
-    super::tool_library_holders_ui::filter_to_holder(&mut h);
-    click_window_button(&mut h, super::tool_library_mockup::HOLDER);
-    assert!(has(&h, frame::HINT_HOLDER), "the holder view gives its hint");
-    assert_eq!(button(&h, frame::CLOSE), Some(true), "the read-only holder view keeps Close");
-    click_window_button(&mut h, holder_view::BACK);
-    let open = h.state().state.tool_library.as_ref().map(|v| v.holders.open.clone());
-    assert_eq!(open, Some(None), "back closes the holder view");
     open_in_window(&mut h, &name);
     click_close(&mut h, true);
     assert!(h.state().state.tool_library.is_none(), "the header's button closes the window");
 }
 
-/// Each face has its hint, and only an editor (or the holder view) offers
-/// the way back.
+/// Each face has its hint, and only an editor offers the way back.
 #[test]
 fn each_face_has_its_hint() {
     let faces = [
-        (Face::List(LibraryPage::Tools, ToolSource::Document), frame::HINT_TOOLS, false),
-        (Face::List(LibraryPage::Tools, ToolSource::Catalog), frame::HINT_CATALOG, false),
         (Face::List(LibraryPage::Tools, ToolSource::Library), frame::HINT_LIBRARY, false),
-        (Face::List(LibraryPage::Holders, ToolSource::Document), frame::HINT_HOLDERS, false),
-        (Face::Holder("BT40 ER32".into()), frame::HINT_HOLDER, true),
         (
             Face::Tool { name: "EM".into(), kind: camcraft_app::tools::ToolKind::EndMill, number: 1 },
             frame::HINT_APPLY,
@@ -239,15 +225,15 @@ fn each_face_has_its_hint() {
     }
 }
 
-/// The header and the footer are named frame pieces: each frame of the open
-/// window records one `frame_cost` span for each (crates/ui/AGENTS.md
+/// The header and the footer of an editor are named frame pieces: each frame
+/// of an open editor records one `frame_cost` span for each (crates/ui/AGENTS.md
 /// "Frame cost").
 #[test]
 fn the_header_and_the_footer_name_their_frame_cost() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
-    h.run_steps(3);
+    let name = first_tool(&h);
+    open_in_window(&mut h, &name);
     let ((), costs) = crate::frame_cost::record(|| {
         for _ in 0..4 {
             h.step();
@@ -261,13 +247,9 @@ fn the_header_and_the_footer_name_their_frame_cost() {
 
 /// #5958: on a small screen (1280 x 600) the kit card stays on the screen
 /// and the editor's footer buttons stay in the window with a live pointer
-/// target (the footer row is clipped to the kit's left slot). The page's
-/// height follows the screen and has its floor.
+/// target (the footer row is clipped to the kit's left slot).
 #[test]
 fn a_small_screen_keeps_the_card_and_the_footer_buttons_reachable() {
-    use crate::egui_app::tool_library_dialog::page_height;
-    assert!((page_height(720.0) - 470.0).abs() < 0.01, "70 % of 720 less the footer row");
-    assert!((page_height(400.0) - 286.0).abs() < 0.01, "the floor of 320 less the footer row");
     let mut h = Harness::builder().with_size(egui::vec2(1280.0, 600.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     let name = first_tool(&h);

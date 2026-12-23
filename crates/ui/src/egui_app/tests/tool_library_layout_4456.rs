@@ -20,7 +20,6 @@ use egui::accesskit::Role;
 use super::tool_library_components::{lib_dir, shell};
 use super::tool_library_editor::{H, draft, library_window, open_in_window, two_tools};
 use super::tool_library_mockup::seeded_in_holder;
-use camcraft_app::model;
 use super::tool_library_recipes::{mill, set_material};
 use super::*;
 use crate::egui_app::tool_library_dialog::rail::{DOCUMENT, LIBRARY};
@@ -136,42 +135,20 @@ fn each_recipe_row_material_combo_has_its_name() {
     assert!(n >= 1, "the recipe table has a ComboBox named Material, found {n}");
 }
 
-/// A tool in a library holder reads "holder x gauge" in the list.
-#[test]
-fn a_row_with_a_holder_reads_holder_x_gauge() {
-    use crate::egui_app::tool_library_dialog::list;
-    let mut h = shell_harness();
-    h.run_steps(2);
-    let name = seeded_in_holder(&mut h);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
-    h.run_steps(2);
-    h.state_mut().state.close_tool_in_library();
-    h.run_steps(3);
-    let st = &h.state().state;
-    let Some(r) = model::find_by_name(&st.world, &name)
-        .and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e))
-        .and_then(|b| b.library)
-    else {
-        panic!("{name} is in a library holder");
-    };
-    let text = format!("{} x {}", r.entry, list::compact(r.gauge_len + r.projection, st.units()));
-    assert!(library_window(&h).query_all_by_label(&text).next().is_some(), "the list reads {text:?}");
-}
-
-/// At a docked screen width the list's Recipes head and the holder table's
+/// At a docked screen width the list's State head and the holder table's
 /// Used by head stay inside the window (no horizontal scroll to reach
 /// them).
 #[test]
 fn the_docked_lists_keep_their_last_columns_in_the_window() {
-    use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, list::RECIPES};
+    use crate::egui_app::tool_library_dialog::HOLDERS_PAGE;
     let _g = snapshot_guard();
     let mut h = Harness::builder().with_size(egui::Vec2::new(1440.0, 900.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(3);
     let win = library_window(&h).rect();
-    let recipes = library_window(&h).get_by_label(RECIPES).rect();
-    assert!(win.expand(1.0).contains_rect(recipes), "the Recipes head {recipes:?} is in the window {win:?}");
+    let state = library_window(&h).get_by_role_and_label(Role::Button, "State").rect();
+    assert!(win.expand(1.0).contains_rect(state), "the State head {state:?} is in the window {win:?}");
     super::tool_library_editor::click_window_button(&mut h, HOLDERS_PAGE);
     let used = library_window(&h).get_by_label("Used by").rect();
     assert!(win.expand(1.0).contains_rect(used), "the Used by head {used:?} is in the window {win:?}");

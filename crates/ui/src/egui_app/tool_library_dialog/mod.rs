@@ -52,6 +52,7 @@
 //! HSMWorks material involved.
 
 pub(crate) mod assembly_group;
+pub(crate) mod carriers;
 pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
@@ -63,13 +64,16 @@ pub(crate) mod holder_drawing;
 pub(crate) mod holder_form;
 /// #3908: display only - private to this window, so no law can read it.
 mod flutes;
+pub(crate) mod holder_shelf;
 pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
 pub(crate) mod indexable_mill;
 pub(crate) mod list;
-pub(crate) mod list_header;
+pub(crate) mod item_actions;
 mod list_rows;
+pub(crate) mod shelf_rows;
+pub(crate) mod tool_card;
 pub(crate) mod model;
 pub(crate) mod preview;
 pub(crate) mod rail;
@@ -85,13 +89,12 @@ pub(crate) mod stack;
 /// #4451: display only - in `crates/ui`, so no law can read it. #4452:
 /// the Properties side preview (`tool_preview`) draws the teeth too.
 pub(crate) mod thread_form;
-pub(crate) mod thumbs;
 pub(crate) mod tool_tab;
 /// #5958: the frame on the kit `Window`.
 mod window;
 pub(crate) use window::tool_library_window;
 #[cfg(test)]
-pub(crate) use window::page_height;
+pub(crate) use window::PAGES;
 
 use egui::Ui;
 
@@ -101,18 +104,19 @@ use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
 pub(crate) const TITLE: &str = "Tool library";
-/// #3897: the labels of the page switch at the head of the window.
-pub(crate) const TOOLS_PAGE: &str = "Cutting tools";
+/// #3897: the label of the holders' page in the page switch.
 pub(crate) const HOLDERS_PAGE: &str = "Holders";
 
 /// The rail's width when a tool is open.
 const RAIL_W: f32 = 170.0;
 /// #3897: the editor's two columns - the tabs' rows (wide enough for the
 /// Recipes table without a horizontal scroll bar) and the preview.
-pub(crate) const PARAMS_W: f32 = 780.0;
+#[cfg(test)]
+pub(crate) const PARAMS_W: f32 = 700.0;
 pub(crate) const PREVIEW_W: f32 = 320.0;
 /// The window's width that shows the rail, the rows and the preview side
 /// by side (with the separators and the window's margins).
+#[cfg(test)]
 pub(crate) const WIDE_W: f32 = RAIL_W + PARAMS_W + PREVIEW_W + 60.0;
 /// #3943 review: on a narrow window the rail folds to this width, and the
 /// preview keeps [`PREVIEW_MIN`] while the rows keep [`ROWS_MIN`], so the
@@ -138,22 +142,6 @@ pub(crate) fn columns(avail: f32) -> (f32, f32) {
     let preview = PREVIEW_W.min(avail * 0.4).max(floor);
     ((avail - preview - COL_GAP).max(200.0), preview)
 }
-/// The gap between the window and the screen's edge.
-const MARGIN: f32 = 8.0;
-
-/// #3897: the window's width and left edge on a `screen`: [`WIDE_W`] when
-/// it fits left of the Properties pane, else as wide as that space
-/// permits. The window then covers the browser, never Properties.
-#[must_use]
-pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
-    // #5229: the default Properties card has a width in points, at the
-    // right edge of the window.
-    let right = screen.right() - super::workspace::PROPERTIES_ROOM - MARGIN;
-    let room = (right - screen.left() - MARGIN).max(320.0);
-    let w = WIDE_W.min(room);
-    (w, (right - w).max(screen.left() + MARGIN))
-}
-
 /// The page the window shows: the component editor stands in for the
 /// page while it is open (#3898).
 fn page(ui: &mut Ui, state: &mut State) {
@@ -170,13 +158,8 @@ fn page(ui: &mut Ui, state: &mut State) {
     }
     match page {
         LibraryPage::Tools => tools_page(ui, state),
-        LibraryPage::Holders => {
-            if state.tool_library.as_ref().is_some_and(|v| v.holders.open.is_some()) {
-                holder_view::draw(ui, state);
-            } else {
-                holders::draw(ui, state);
-            }
-        }
+        // The Holders page is a list page of the window (`holder_shelf`).
+        LibraryPage::Holders => {}
     }
 }
 
@@ -191,11 +174,25 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.component_edit = None;
             }
         }
+        (Ask::Source(source), _) => {
+            state.show_library_page(LibraryPage::Tools);
+            state.close_tool_in_library();
+            if let Some(v) = state.tool_library.as_mut() {
+                v.component_edit = None;
+                v.convert = None;
+                v.source = source;
+            }
+        }
         (Ask::Close, _) => state.close_tool_library(),
         (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
         (Ask::Back | Ask::Cancel, Face::Tool { .. }) => state.close_tool_in_library(),
-        (Ask::Back | Ask::Cancel, Face::Holder(_)) => state.open_holder_in_library(None),
-        (Ask::Back | Ask::Cancel, Face::List(..)) => {}
+        // The component list: back to the tools that can be added.
+        (Ask::Back, Face::List(..)) => {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.source = crate::state::ToolSource::Catalog;
+            }
+        }
+        (Ask::Cancel, Face::List(..)) => {}
         (Ask::Apply, Face::Component(_)) => component_edit::apply(state),
         (Ask::Apply, Face::UserHolder { .. }) => holder_form::apply(state),
         (Ask::Duplicate, Face::UserHolder { .. }) => holder_form::duplicate(state),
@@ -259,7 +256,7 @@ fn tools_page(ui: &mut Ui, state: &mut State) {
         if state.tool_library.as_ref().is_some_and(|v| v.convert.is_some()) {
             convert::draw(ui, state);
         } else {
-            list::draw(ui, state);
+            components::draw(ui, state);
         }
         return;
     }
@@ -315,10 +312,8 @@ fn editor(ui: &mut Ui, state: &mut State) {
             // #4334: the name heads the window (the frame's header), and
             // Apply stands in the shared footer, under this panel.
             let footer_h = 8.0;
-            // Bounded by the screen, not only by the room left: a column
-            // as tall as the room would let the window grow each frame.
-            let screen_h = ui.ctx().viewport_rect().height();
-            let col_h = (ui.available_height() - footer_h).min(screen_h * 0.7 - 150.0).max(160.0);
+            // The library frame gives the page a room of a fixed height.
+            let col_h = (ui.available_height() - footer_h).max(160.0);
             let (rows_w, preview_w) = columns(ui.available_width());
             let mut shape = false;
             ui.horizontal_top(|ui| {

@@ -15,6 +15,57 @@ pub struct RecipesView {
     pub held_rows: Vec<(f64, f64)>,
 }
 
+/// Flow v2 slice 34a: what the user browses by on one list page of the tool
+/// library, and the selected tool (by name). The search text is
+/// `State::tool_search`, shared by the pages.
+#[derive(Clone, Debug, Default)]
+pub struct ShelfPage {
+    pub browse: crate::egui_app::library_view::Browse,
+    pub selected: Option<String>,
+    /// The tool whose row the next frame scrolls into view.
+    pub reveal: Option<String>,
+}
+
+/// Flow v2 slice 34a: the two list pages, "This document" and "Library".
+#[derive(Clone, Debug, Default)]
+pub struct ShelfView {
+    pub document: ShelfPage,
+    pub library: ShelfPage,
+    /// The check "Fits <setup>" of the Library page.
+    pub fits: bool,
+    /// The check "Group by machine" of the page "This document".
+    pub by_machine: bool,
+    /// The outcome of the last file action, in words.
+    pub note: Option<String>,
+}
+
+impl ShelfView {
+    #[must_use]
+    pub fn of(&self, source: super::ToolSource) -> &ShelfPage {
+        if source == super::ToolSource::Document { &self.document } else { &self.library }
+    }
+
+    pub fn of_mut(&mut self, source: super::ToolSource) -> &mut ShelfPage {
+        if source == super::ToolSource::Document { &mut self.document } else { &mut self.library }
+    }
+}
+
+/// #3897, flow v2 slice 34b: the Holders page's view: the search, what the
+/// user browses by and the selected holder.
+#[derive(Clone, Debug, Default)]
+pub struct HoldersView {
+    pub filter: String,
+    pub browse: crate::egui_app::library_view::Browse,
+    /// The selected shipped holder, by its name.
+    pub open: Option<String>,
+    /// The selected holder of the document, by its component id.
+    pub mine: Option<String>,
+    /// The next frame shows the selected holder's row, whatever hides it.
+    pub reveal: bool,
+    /// The card's drawing hides its dimension lines.
+    pub hide_dims: bool,
+}
+
 /// #4337: the input of the Recipes tab's derived line: the row (by its
 /// material), the tool's diameter and flute count, the row's rpm and
 /// feed, the display unit.

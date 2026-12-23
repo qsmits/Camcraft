@@ -84,7 +84,7 @@ fn with_user_holder(test: &str) -> (std::path::PathBuf, H) {
     click_window_button(&mut h, HOLDERS_PAGE);
     h.state_mut().state.open_holder_in_library(Some(HOLDER));
     h.run_steps(2);
-    click_window_button(&mut h, holders::COPY);
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::item_actions::DUPLICATE);
     click_window_button(&mut h, component_edit::BACK);
     h.state_mut().state.open_holder_in_library(None);
     h.run_steps(2);
@@ -116,6 +116,9 @@ fn enter_on_a_user_holder_row_opens_the_component_editor() {
     assert_eq!(rows.len(), 2, "the user holder and the library holder each have a row");
     rows[0].focus();
     h.run_steps(2);
+    // The first Enter selects the row, the second opens it.
+    enter(&mut h);
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_none() && v.holders.mine.is_some()), "selected");
     enter(&mut h);
     assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()), "the user holder opens in the component editor");
     assert_eq!(calm(&h), before, "opening the editor lands no command");
@@ -164,6 +167,10 @@ fn a_taper_heading_folds_its_holders() {
     open_holders(&mut h);
     let before = calm(&h);
     let has = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.holders.browse.open = Some((0..32).collect());
+    }
+    h.run_steps(3);
     assert!(has(&h, "CAT40 ER32"), "the CAT40 holders show");
     fold(&mut h, "CAT40");
     assert!(!has(&h, "CAT40 ER32"), "the folded taper hides its holders");

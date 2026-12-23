@@ -54,11 +54,6 @@ use super::shell::Tab;
 use super::theme::Tokens;
 use engine::Engine;
 
-/// What the default Properties card takes at the right of the window: its
-/// width and the workspace's edge (the central panel's margin and inset),
-/// for a window that opens beside it (#3897).
-pub(crate) const PROPERTIES_ROOM: f32 = engine::PROPERTIES_WIDTH + 16.0;
-
 /// The shell's pane bodies, as the seam asks for them: one call for each
 /// pane that draws this frame, inside that pane's card (the view in its
 /// room).

@@ -1,57 +1,50 @@
-//! #5958 (part 3): the tool library window on SolidCraft's kit `Window`.
-//! The kit draws the card, its title row with the close button, the
-//! scrolled body and the footer band; CamCraft draws inside them: the
-//! header row (the way back, the name, the Cutting tools | Holders tabs)
-//! and the page in the body, the hint and the page's buttons in the
-//! footer's left slot (`frame`).
-//! The page keeps CamCraft's style and a height of its own (as the old
-//! window's default size), not the kit body's whole height, so the card
-//! opens on the screen and the editor's inner scroll areas keep the room
-//! and the rows they had.
-//! Provenance: our own window over the kit's public `Window` API
-//! (`show_with_left`); no HSMWorks material involved.
+//! #5958 (part 3), flow v2 slice 34a: the tool library window on the shared
+//! library frame (`library_view::frame`), with three pages: "This document",
+//! "Library" and "Holders". A list page has its item actions and Close in
+//! the footer, and the Library page the primary "Add to document". While an
+//! editor is open (a tool, a holder, a component) it stands under the page
+//! switch with a header of its own and its own buttons in the footer's left
+//! slot (`frame`).
+//! An editor keeps CamCraft's style: it is a dense form with columns and
+//! scroll areas of a fixed height, made for that row height.
+//! Provenance: our own window over the shared library frame (flow v2 design
+//! 2.1); no HSMWorks material involved.
 
-use std::cell::RefCell;
+use egui::{Align, Id, Layout, Rect, Ui, pos2};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::Action;
 
-use egui::{Id, Ui};
+use super::{HOLDERS_PAGE, TITLE, act, frame, holder_shelf, item_actions, list, page};
+use crate::egui_app::library_view::frame::{self as library_frame, Frame};
+use crate::egui_app::library_view::{item_menu, place};
+use crate::state::{LibraryPage, State, ToolSource};
 
-use super::{TITLE, act, frame, page, width};
-use crate::state::State;
+/// The pages' names. The first two are the tools, by source.
+pub(crate) const PAGES: [&str; 3] = ["This document", "Library", HOLDERS_PAGE];
+const DOCUMENT: usize = 0;
+const LIBRARY: usize = 1;
+const HOLDERS: usize = 2;
 
-/// The old window's footer row, now in the kit's footer band: the page
-/// keeps the height that the old window gave it.
-const FOOT_ROW: f32 = 34.0;
-
-/// The page's height on a screen `screen_h` tall: the old window's default
-/// height (70 % of the screen, at least 320) less the footer row.
-#[must_use]
-pub(crate) fn page_height(screen_h: f32) -> f32 {
-    ((screen_h * 0.7).max(320.0) - FOOT_ROW).max(160.0)
+/// Whether `face` is a list page on the shared scaffold.
+fn on_shelf(face: &frame::Face, state: &State) -> bool {
+    let plain = state.tool_library.as_ref().is_some_and(|v| v.convert.is_none());
+    match face {
+        frame::Face::List(LibraryPage::Holders, _) => true,
+        frame::Face::List(LibraryPage::Tools, source) => plain && *source != ToolSource::Library,
+        _ => false,
+    }
 }
 
-/// Draw the window when it is open (`state.tool_library` is `Some`).
-/// The kit's close is the window's close; Escape and Enter belong to the
-/// page (the kit window has no action of its own, so neither picks one).
-/// Closing is view state, nothing is queued.
+/// Draw the window when it is open (`state.tool_library` is `Some`). Escape
+/// and Close end a list page; an editor holds a draft, so only its own
+/// buttons and the title row's close end it. Closing is view state, nothing
+/// is queued.
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     crate::egui_app::layout::shelf_popup::sync(ctx, state);
     if state.tool_library.is_none() {
         state.guided_tool = None;
         return;
     }
-    super::super::icons::ensure_kit_icons();
-    let screen = ctx.viewport_rect();
-    let (w, left) = width(screen);
-    let t = solidcraft_theme::Tokens::get();
-    // The kit's width is the card's outer width; the old window was `w`
-    // wide inside its 1 pt hairline on each side.
-    let cards = ((w + 2.0) / t.form_card_width.max(1.0)).max(1.0);
-    let page_h = page_height(screen.height());
-    // The card's height: the kit's title row, body margins and footer
-    // around the page. It opens at 15 % of the screen, higher if the
-    // screen is short, so the whole card is on the screen.
-    let card_h = t.form_header_height + t.space_12 * 2.0 + page_h + t.form_footer_height + 8.0;
-    let top = (screen.top() + 0.15 * screen.height()).min(screen.bottom() - card_h).max(screen.top());
     // The tool editor's draft follows the document before the header and
     // the footer read it (a cheap swap; the rows read it again later).
     let gone = state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
@@ -59,7 +52,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
         state.close_tool_in_library();
     }
     if let Some(face) = frame::face(state) {
-        show(ctx, state, &face, (cards, left, top, page_h));
+        show(ctx, state, &face);
     }
     super::delete_prompt::show(ctx, state);
     super::delete_prompt::show_tool(ctx, state);
@@ -67,57 +60,58 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     super::indexable_mill::window(ctx, state);
 }
 
-/// The kit window around the page `face`, placed and sized by `at`
-/// (cards wide, left, top, the page's height); then what was asked.
-fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face, at: (f32, f32, f32, f32)) {
-    let (cards, left, top, page_h) = at;
-    // The body draws the page; the footer's left slot draws the buttons
-    // after it. Each closure takes the state in turn.
-    let cell = RefCell::new(state);
-    let asks = RefCell::new((None, None));
-    let (closed, _) = solidcraft_ui_kit::Window::new(Id::unique("tool-library"), "", TITLE)
-        .cards(cards)
-        .placed(egui::Align2::LEFT_TOP, egui::pos2(left, top))
-        .actions("", "", None)
-        .show_with_left(
-            ctx,
-            true,
-            |ui| {
-                if let Ok(mut s) = cell.try_borrow_mut() {
-                    host_style(ui);
-                    let head = body(ui, &mut s, page_h);
-                    if let Ok(mut a) = asks.try_borrow_mut() {
-                        a.0 = head;
-                    }
+/// The window around the page `face`; then what was asked.
+fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
+    let shelf = on_shelf(face, state);
+    let ends = !face.has_back();
+    let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
+    let source = state.tool_library.as_ref().map(|v| v.source).unwrap_or_default();
+    let (primary, why) = if shelf && !holders && source == ToolSource::Catalog { list::gate(state) } else { (String::new(), None) };
+    let window = Frame {
+        id: Id::unique("tool-library"),
+        icon: "settings",
+        title: TITLE,
+        primary: &primary,
+        ready: why.is_none(),
+        close: if ends { "Close" } else { "" },
+    };
+    let (mut head, mut foot) = (None, None);
+    let (closed, action) = library_frame::window(
+        ctx,
+        &window,
+        state,
+        |ui, s, height| head = body(ui, s, height),
+        |ui, s| {
+            if holders {
+                holder_shelf::item_actions(ui, s);
+            } else if shelf {
+                if !primary.is_empty() {
+                    crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| "Put this tool into the document (one undo step)".to_owned()));
                 }
-            },
-            |ui| {
-                if let Ok(mut s) = cell.try_borrow_mut()
-                    && let Some((face, draft)) = footer_face(&mut s)
-                {
-                    host_style(ui);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    let foot = frame::footer(ui, &s, &face, &draft);
-                    if let Ok(mut a) = asks.try_borrow_mut() {
-                        a.1 = foot;
-                    }
-                }
-            },
-        );
-    let state = cell.into_inner();
-    let (head, foot) = asks.into_inner();
-    let ask = if closed { Some(frame::Ask::Close) } else { head.or(foot) };
+                item_actions::draw(ui, s, source);
+                item_menu::reason(ui, why.as_deref());
+            } else if let Some((face, draft)) = footer_face(s) {
+                host_style(ui);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                foot = frame::footer(ui, s, &face, &draft);
+            }
+        },
+    );
+    let ask = if closed || (action == Action::Cancel && ends) { Some(frame::Ask::Close) } else { head.or(foot) };
+    if action == Action::Ok && shelf {
+        list::add(state);
+    }
     if let Some(ask) = ask {
         act(state, face, ask);
     }
 }
 
 /// The kit window draws its body and footer in the kit's control style
-/// (28 pt rows). The tool library's page is a dense editor with columns
-/// and scroll areas of a fixed height: in the kit's rows it outgrew them,
-/// and rows, menus and Apply buttons fell out of their scroll areas, where
-/// they take no clicks (the cause of the part 2 failures). So the page and
-/// the footer row keep CamCraft's own style, as they had in the old window.
+/// (28 pt rows). An editor page is a dense form with columns and scroll
+/// areas of a fixed height: in the kit's rows it outgrew them, and rows,
+/// menus and Apply buttons fell out of their scroll areas, where they take
+/// no clicks (the cause of the part 2 failures). So an editor and its footer
+/// row keep CamCraft's own style.
 fn host_style(ui: &mut Ui) {
     ui.set_style(ui.ctx().global_style());
 }
@@ -132,17 +126,48 @@ fn footer_face(state: &mut State) -> Option<(frame::Face, frame::Draft)> {
     Some((face, draft))
 }
 
-/// #4334: the header row, then the page under it, in a block `page_h`
-/// tall (or the room the kit body gives, if less). The tool editor's
-/// refusal stands under the page. Gives the header's ask.
-fn body(ui: &mut Ui, state: &mut State, page_h: f32) -> Option<frame::Ask> {
+/// The page switch, then the page, in a block `height` tall. Gives what the
+/// switch or the editor's header asks for.
+fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
+    // A new frame: the pages below post the reasons that they draw (#6300).
+    let v = state.tool_library.as_mut()?;
+    v.begin_reasons();
+    let mut at = match (v.page, v.source) {
+        (LibraryPage::Holders, _) => HOLDERS,
+        (LibraryPage::Tools, ToolSource::Document) => DOCUMENT,
+        (LibraryPage::Tools, _) => LIBRARY,
+    };
+    let (changed, under) = library_frame::pages(ui, ("tool-library-pages", "tool_library_page"), &PAGES, &mut at, height);
+    let ask = changed.then_some(match at {
+        HOLDERS => frame::Ask::Page(LibraryPage::Holders),
+        LIBRARY => frame::Ask::Source(ToolSource::Catalog),
+        _ => frame::Ask::Source(ToolSource::Document),
+    });
     let face = frame::face(state)?;
-    let size = egui::vec2(ui.available_width(), page_h.min(ui.available_height()).max(0.0));
-    ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+    let below = Rect::from_min_max(pos2(under.left(), under.top() + Tokens::get().space_12), under.max);
+    if on_shelf(&face, state) {
+        let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
+        place(ui, "tool-library-list", below, |ui| if holders { holder_shelf::draw(ui, state) } else { list::draw(ui, state) });
+        return ask;
+    }
+    let head = place(ui, "tool-library-editor", below, |ui| {
+        host_style(ui);
+        editor(ui, state, &face)
+    });
+    ask.or(head)
+}
+
+/// An editor's header row, then its page; the tool editor's refusal stands
+/// under the page. Gives the header's ask.
+fn editor(ui: &mut Ui, state: &mut State, face: &frame::Face) -> Option<frame::Ask> {
+    let size = ui.available_size();
+    ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
         ui.set_min_size(size);
         let band = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 4));
-        let head = egui::Panel::top("tool_library_head").frame(band).show(ui, |ui| frame::header(ui, state, &face)).inner;
-        if frame::shows_refusal(state, &face) {
+        // The convert preview has a heading and a way back of its own.
+        let plain = !face.has_back() && state.tool_library.as_ref().is_some_and(|v| v.convert.is_some());
+        let head = (!plain).then(|| egui::Panel::top("tool_library_head").frame(band).show(ui, |ui| frame::header(ui, face)).inner).flatten();
+        if frame::shows_refusal(state, face) {
             egui::Panel::bottom("tool_library_refusal").frame(band).show(ui, |ui| frame::refusal(ui, state));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| page(ui, state));

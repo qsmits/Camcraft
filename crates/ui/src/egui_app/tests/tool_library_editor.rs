@@ -62,11 +62,29 @@ pub(super) fn open_in_window(h: &mut H, name: &str) {
     h.run_steps(3);
 }
 
+/// Click the button, the page tab or the menu entry `label` of the window. An
+/// entry of New... or More opens its menu first, as a user does.
 pub(super) fn click_window_button(h: &mut H, label: &str) {
+    use crate::egui_app::tool_library_dialog::item_actions::{COMPONENTS, EXPORT, GUIDED, MORE, NEW, NEW_TOOL, REMOVE};
+    use crate::egui_app::tool_library_dialog::{PAGES, convert, holder_shelf, indexable_mill};
+    let menu = match label {
+        NEW_TOOL | GUIDED | indexable_mill::OPEN => Some(NEW),
+        EXPORT | COMPONENTS | REMOVE | convert::OPEN => Some(MORE),
+        holder_shelf::NEW_HOLDER => Some(NEW),
+        _ => None,
+    };
+    if let Some(menu) = menu {
+        library_window(h).get_by_role_and_label(Role::ComboBox, menu).click();
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, label).click();
+        h.run_steps(3);
+        return;
+    }
+    let role = if PAGES.contains(&label) { Role::Tab } else { Role::Button };
     // A button under a long page is scrolled into view first.
-    library_window(h).get_by_role_and_label(Role::Button, label).scroll_to_me();
+    library_window(h).get_by_role_and_label(role, label).scroll_to_me();
     h.run_steps(4);
-    library_window(h).get_by_role_and_label(Role::Button, label).click();
+    library_window(h).get_by_role_and_label(role, label).click();
     h.run_steps(3);
 }
 

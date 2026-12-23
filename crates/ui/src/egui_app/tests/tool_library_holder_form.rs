@@ -24,7 +24,7 @@ use egui::accesskit::Role;
 use super::tool_library_components::{A, B, INSERT, done, fly, insert, lib_dir, shell, shows, undo};
 use super::tool_library_editor::{H, click_window_button, library_window};
 use super::*;
-use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_drawing, holder_form, holders};
+use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_drawing, holder_form, holder_shelf, holder_view, holders, item_actions};
 use crate::state::{ComponentDraft, ErrorScope, State};
 
 // #4390: Edit outline… and Import model (STEP)… of the holder form.
@@ -124,8 +124,7 @@ fn the_holder_search_matches_each_term_and_counts() {
     h.run_steps(2);
     open_holders(&mut h);
     assert!(shows_label(&h, holders::SEARCH), "the search box heads the list");
-    assert!(shows_label(&h, holders::NEW) && shows_label(&h, holders::IMPORT) && shows_label(&h, holders::EXPORT));
-    let all = count(holders::rows().len());
+    let all = format!("{} holders", holders::rows().len());
     assert!(shows_label(&h, &all), "the list counts its holders: {all}");
     set_filter(&mut h, "bt40 er32");
     assert!(shows_label(&h, "BT40 ER32"), "taper and clamp match together");
@@ -162,7 +161,7 @@ fn a_still_frame_searches_reads_and_checks_nothing() {
     assert_eq!(crate::state::holder_searches(), s, "a still frame searches nothing");
     set_filter(&mut h, "shrink 20");
     assert!(crate::state::holder_searches() > s, "a new text searches again");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::NOSE), "the user holder opens in the form");
     let (r, c, b, groups) = (crate::state::shape_reads(), holder_form::checks(), holder_drawing::builds(), State::holder_group_builds());
     h.run_steps(4);
@@ -188,7 +187,7 @@ fn each_holder_field_lands_in_one_step_with_its_tools_and_undoes() {
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     for l in [holder_form::NAME, holder_form::TAPER, holder_form::CLAMP, holder_form::FROM, holder_form::TO, holder_form::GAUGE, holder_form::BODY, holder_form::LARGEST, holder_form::NOSE] {
         assert!(shows(&h, l), "the form has the field {l}");
     }
@@ -236,7 +235,7 @@ fn the_clamp_and_the_shank_range_land_and_undo() {
     let mut h = shell(&dir);
     open_holders(&mut h);
     let n0 = done(&h);
-    click_window_button(&mut h, holders::NEW);
+    click_window_button(&mut h, holder_shelf::NEW_HOLDER);
     assert_eq!(done(&h), n0 + 1, "New holder is one undo step");
     let id = "user:holder:BT40 ER32";
     assert!(shows(&h, holder_form::GAUGE), "the new holder opens in the form");
@@ -279,7 +278,7 @@ fn an_edit_that_breaks_a_tools_fit_is_refused_by_name() {
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     let (before, a0, n0) = (row_shape(&h, ID), body(&h, A), done(&h));
     draft(&mut h, |d| {
         if let Some(s) = d.shape.as_mut() {
@@ -313,11 +312,11 @@ fn a_built_in_holder_is_read_only_and_copies_and_duplicates() {
     open_holders(&mut h);
     h.state_mut().state.open_holder_in_library(Some("BT40 ER32"));
     h.run_steps(2);
-    assert!(shows(&h, holders::READ_ONLY), "the view says it is read-only");
+    assert!(shows(&h, holder_view::SHIPPED), "the view says it is read-only");
     assert!(library_window(&h).query_all_by_role(Role::SpinButton).next().is_none(), "no value input");
     assert!(library_window(&h).query_all_by_role_and_label(Role::Button, frame::APPLY).next().is_none(), "no Apply");
     let n0 = done(&h);
-    click_window_button(&mut h, holders::COPY);
+    click_window_button(&mut h, item_actions::DUPLICATE);
     assert_eq!(done(&h), n0 + 1);
     assert!(shows(&h, holder_form::GAUGE), "the copy opens in the form");
     click_window_button(&mut h, frame::DUPLICATE);

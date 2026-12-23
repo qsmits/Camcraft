@@ -1,0 +1,282 @@
+//! Flow v2 slice 34a: the rows of the Tool library's two list pages on the
+//! shared scaffold: "This document" (the tools of the document, T1 first)
+//! and "Library" (the tools that can be added, grouped by category). The
+//! searched rows come from State's cache (`list_rows`); this view adds the
+//! source, the check "Fits <setup>", the sort, the groups and each cell's
+//! words. Built when an input changes, never on a still frame. The check
+//! compares the machine kind with the tool kind and nothing else (D33): a
+//! flute length or a reach never hides or marks a tool.
+//! Provenance: our own view over our own tool records (flow v2 design 2.1
+//! and 2.2); no HSMWorks material involved.
+
+use std::rc::Rc;
+
+use camcraft_app::machine::Kind;
+use camcraft_app::units::{self, Unit};
+use camcraft_app::{machine, setup};
+
+use super::carriers::{self, Carrier};
+use super::categories;
+use crate::egui_app::browser_tree::kind_name;
+use crate::egui_app::icons::Icon;
+use crate::egui_app::library_view::list::ListRow;
+use crate::egui_app::library_view::{Browse, sort};
+use crate::egui_app::tool_icons;
+use crate::machine_modes::tool_kind_offered_for;
+use crate::state::{State, ToolHits, ToolRow, ToolSource};
+
+/// The columns: the place of a cell's text in [`Row::cells`].
+pub(crate) const T: usize = 0;
+pub(crate) const NAME: usize = 1;
+pub(crate) const KIND: usize = 2;
+pub(crate) const DIAMETER: usize = 3;
+pub(crate) const FLUTE: usize = 4;
+pub(crate) const FLUTES: usize = 5;
+pub(crate) const MATERIAL: usize = 6;
+pub(crate) const USED: usize = 7;
+pub(crate) const STATE: usize = 8;
+pub(crate) const STAR: usize = 9;
+
+/// The source segments of the Library page, in the order of `Browse::source`.
+pub(crate) const SOURCES: [&str; 3] = ["All", "Shipped", "In project"];
+const IN_PROJECT: usize = 2;
+
+pub(crate) const IN_USE: &str = "in use";
+pub(crate) const IN_PROJECT_WORD: &str = "in project";
+
+/// One tool of a list page.
+#[derive(Clone, Debug)]
+pub struct Row {
+    /// Its place in the page's rows ([`ToolHits::rows`]).
+    pub index: usize,
+    /// Its name, which is its id and its accessible name.
+    pub name: String,
+    icon: Icon,
+    pub cells: [String; 10],
+}
+
+impl ListRow for Row {
+    fn index(&self) -> usize {
+        self.index
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+    fn cell(&self, column: usize) -> &str {
+        self.cells.get(column).map_or("", String::as_str)
+    }
+    fn id(&self) -> &str {
+        &self.name
+    }
+    fn favorite(&self) -> bool {
+        false
+    }
+    fn refused(&self) -> bool {
+        false
+    }
+    fn hover(&self) -> &str {
+        self.cells.get(KIND).map_or("", String::as_str)
+    }
+    fn glyph(&self, ui: &mut egui::Ui) {
+        tool_icons::glyph(ui, self.icon);
+    }
+}
+
+/// The rows of one category, or of one machine on "This document".
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub slot: usize,
+    /// The words of the group row; empty: one plain list without one.
+    pub label: String,
+    pub rows: Vec<Row>,
+}
+
+/// What a list page draws.
+#[derive(Clone, Debug, Default)]
+pub struct View {
+    pub groups: Vec<Group>,
+    /// The line under the list.
+    pub count: String,
+    /// The group that is open at the start.
+    pub first: usize,
+}
+
+impl View {
+    /// The row of tool `name` with its group, if it passes the filters.
+    #[must_use]
+    pub fn row(&self, name: &str) -> Option<(usize, &Row)> {
+        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.name == name).map(|r| (g.slot, r)))
+    }
+}
+
+/// Everything that the view is built from.
+struct Key {
+    hits: Rc<ToolHits>,
+    source: ToolSource,
+    segment: usize,
+    order: sort::Order,
+    fits: Option<(Kind, String)>,
+    used: Vec<(String, usize)>,
+    carriers: Option<Vec<Carrier>>,
+    unit: Unit,
+}
+
+/// The view as last built.
+#[derive(Default)]
+pub struct Cache {
+    key: Option<Key>,
+    view: Rc<View>,
+    /// How many times the view was built (the frame-cost tests read it).
+    pub builds: u64,
+}
+
+impl Cache {
+    /// The view that the last frame drew.
+    #[cfg(test)]
+    pub(crate) fn view(&self) -> Rc<View> {
+        Rc::clone(&self.view)
+    }
+}
+
+/// The machine kind that "Fits" compares with, and the words of its check:
+/// the active setup, or the machine of a document without setups.
+pub(crate) fn target(state: &State) -> (Kind, String) {
+    (machine::kind_of(&state.world), setup::active(&state.world).unwrap_or_else(|| "the machine".to_owned()))
+}
+
+/// Whether a tool of `row`'s kind can be used on a machine of `kind`: some
+/// operation of that machine kind takes it.
+pub(crate) fn fits(row: &ToolRow, kind: Kind) -> bool {
+    tool_kind_offered_for(row.tool.kind, &[], &[kind])
+}
+
+/// The rows of `source` for what the user browses by now, and the view.
+pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_on: bool) -> (Rc<ToolHits>, Rc<View>) {
+    let hits = state.tool_hits(source, &browse.query);
+    let used = crate::egui_app::tool_list_page::tools_of(state, None);
+    let unit = state.units();
+    let fits = (fits_on && source == ToolSource::Catalog).then(|| target(state));
+    let by_machine = source == ToolSource::Document && state.tool_library.as_ref().is_some_and(|v| v.shelf.by_machine);
+    let carriers = by_machine.then(|| carriers::of(state));
+    let c = &mut state.tool_list.shelf;
+    let same = c.key.as_ref().is_some_and(|k| {
+        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.source && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.unit == unit
+    });
+    if !same {
+        c.view = Rc::new(match source {
+            ToolSource::Document => document(&hits, browse, carriers.as_deref(), &used, unit),
+            _ => build(&hits, browse, fits.as_ref(), &used, unit),
+        });
+        c.builds = c.builds.saturating_add(1);
+        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.source, order: browse.order, fits, used, carriers, unit });
+    }
+    (hits, Rc::clone(&state.tool_list.shelf.view))
+}
+
+/// A length with the decimals of a field (three in mm, four in inch), so a
+/// column of sizes lines up and sorts.
+#[must_use]
+pub(crate) fn size(v_mm: f64, u: Unit) -> String {
+    units::len(v_mm, u, if u == Unit::Inches { 4 } else { 3 })
+}
+
+/// "3 operations", "1 operation", or nothing.
+#[must_use]
+pub(crate) fn operations(n: usize) -> String {
+    match n {
+        0 => String::new(),
+        1 => "1 operation".to_owned(),
+        n => format!("{n} operations"),
+    }
+}
+
+fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
+    let t = &r.tool;
+    let ops = used.iter().find(|(n, _)| *n == r.name).map_or(0, |(_, n)| *n);
+    let state = match (r.in_document, ops) {
+        (false, _) => "",
+        (true, 0) => IN_PROJECT_WORD,
+        (true, _) => IN_USE,
+    };
+    let number = r.number.map_or_else(|| if r.in_document { "?".to_owned() } else { String::new() }, |n| n.to_string());
+    Row {
+        index,
+        name: r.name.clone(),
+        icon: tool_icons::catalog_row_icon(t),
+        cells: [
+            number,
+            r.name.clone(),
+            kind_name(t.kind).to_owned(),
+            size(t.diameter, u),
+            size(t.flute_len, u),
+            t.flutes.map_or_else(String::new, |z| z.to_string()),
+            t.tool_material.map_or("", |m| m.label()).to_owned(),
+            operations(ops),
+            state.to_owned(),
+            String::new(),
+        ],
+    }
+}
+
+/// "N tools", or "N of M tools" while something hides rows.
+fn count(shown: usize, total: usize) -> String {
+    if shown == total { format!("{total} tool{}", if total == 1 { "" } else { "s" }) } else { format!("{shown} of {total} tools") }
+}
+
+/// The group row of the tools that no operation uses.
+pub(crate) const UNUSED: &str = "Not used by an operation";
+
+/// The page "This document": the tools in the order of their numbers, in one
+/// plain list, or under the machine that carries them (`carriers`).
+fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used: &[(String, usize)], u: Unit) -> View {
+    let mut rows: Vec<Row> = hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| row(*i, r, used, u))).collect();
+    sort::apply(&mut rows, browse.order, |r, column| r.cells.get(column).map_or("", String::as_str));
+    let mut words = vec![count(rows.len(), hits.rows.len())];
+    let mut groups: Vec<Group> = match carriers {
+        None => vec![Group { slot: 0, label: String::new(), rows }],
+        Some(machines) => {
+            words.extend((machines.len() > 1).then(|| format!("{} machines", machines.len())));
+            let under = |c: &Carrier| rows.iter().filter(|r| c.tools.contains(&r.name)).cloned().collect();
+            let mut out: Vec<Group> = machines.iter().enumerate().map(|(i, c)| Group { slot: i + 1, label: c.label(), rows: under(c) }).collect();
+            let free = rows.iter().filter(|r| !machines.iter().any(|c| c.tools.contains(&r.name))).cloned().collect();
+            out.push(Group { slot: 0, label: UNUSED.to_owned(), rows: free });
+            out
+        }
+    };
+    groups.retain(|g| !g.rows.is_empty());
+    View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · ") }
+}
+
+/// The page "Library": the tools that can be added, grouped by category.
+fn build(hits: &ToolHits, browse: &Browse, fits_kind: Option<&(Kind, String)>, used: &[(String, usize)], u: Unit) -> View {
+    let mut rows: Vec<(usize, Row)> = Vec::new();
+    let mut unfit = 0_usize;
+    for (index, r) in hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| (*i, r))) {
+        // Each tool of the catalog is a shipped one.
+        if browse.source == IN_PROJECT && !r.in_document {
+            continue;
+        }
+        // A tool of the document keeps its row: the filter never loses it.
+        if fits_kind.is_some_and(|(kind, _)| !r.in_document && !fits(r, *kind)) {
+            unfit += 1;
+            continue;
+        }
+        rows.push((categories::slot_of(r.tool.kind), row(index, r, used, u)));
+    }
+    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    let shown = rows.len();
+    let mut groups: Vec<Group> = categories::all().enumerate().map(|(slot, c)| Group { slot, label: categories::label(c).to_owned(), rows: Vec::new() }).collect();
+    for (slot, row) in rows {
+        if let Some(g) = groups.get_mut(slot) {
+            g.rows.push(row);
+        }
+    }
+    groups.retain(|g| !g.rows.is_empty());
+    // What the check hides is always said (flow v2 2.2).
+    let hidden = fits_kind.filter(|_| unfit > 0).map(|(_, setup)| format!("{unfit} do not fit {setup}"));
+    View {
+        first: groups.first().map_or(0, |g| g.slot),
+        groups,
+        count: std::iter::once(count(shown, hits.rows.len())).chain(hidden).collect::<Vec<_>>().join(" · "),
+    }
+}
