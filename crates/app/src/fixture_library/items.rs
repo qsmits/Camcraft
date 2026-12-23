@@ -77,13 +77,56 @@ pub struct LibraryItem {
 pub struct Library {
     pub fixtures: Vec<FixtureEntry>,
     pub items: Vec<LibraryItem>,
+    /// The entries of the file that this version cannot read.
+    pub unread: Vec<Unread>,
+}
+
+/// An entry of the file that this version cannot read (a kind of a newer
+/// CamCraft, a wrong figure). It is left out by name, and each save writes it
+/// back as it stood.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unread {
+    /// Its name, or "#3" for one without a name.
+    pub name: String,
+    pub why: String,
+    pub(super) row: Value,
+    /// It came from a version 1 file, whose rows name no kind.
+    pub(super) plain: bool,
+}
+
+impl Unread {
+    /// The entry as one line of the file. A version 2 file names each kind.
+    pub(super) fn text(&self, v2: bool) -> Result<String, String> {
+        let mut row = self.row.clone();
+        if v2
+            && self.plain
+            && let Some(o) = row.as_object_mut()
+        {
+            o.entry("kind").or_insert_with(|| json!(MESH));
+        }
+        serde_json::to_string(&row).map_err(|e| format!("fixture library not written: {e}"))
+    }
 }
 
 impl Library {
-    /// Whether `name` is an entry of either list.
+    /// Whether `name` is an entry of the file, also one that is not read.
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
-        self.fixtures.iter().any(|e| e.name == name) || self.items.iter().any(|e| e.name == name)
+        self.fixtures.iter().any(|e| e.name == name) || self.items.iter().any(|e| e.name == name) || self.cannot_read(name)
+    }
+
+    /// Whether `name` is an entry that this version cannot read.
+    #[must_use]
+    pub fn cannot_read(&self, name: &str) -> bool {
+        self.unread.iter().any(|e| e.name == name)
+    }
+
+    /// What is left out, and why, in one line; `None` when each entry reads.
+    #[must_use]
+    pub fn left_out(&self) -> Option<String> {
+        let n = self.unread.len();
+        let why: Vec<&str> = self.unread.iter().map(|u| u.why.as_str()).collect();
+        (n > 0).then(|| format!("{n} not shown and kept in the file: {}", why.join("; ")))
     }
 }
 

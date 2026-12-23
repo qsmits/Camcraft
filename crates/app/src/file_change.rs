@@ -62,6 +62,61 @@ fn lock(path: &Path, wait: Duration) -> Result<File, String> {
 mod tests {
     use super::*;
 
+    /// The other libraries read their file whole or not: one entry that does
+    /// not read, a broken text and a newer version are each refused by name,
+    /// and no edit writes the file.
+    #[test]
+    fn no_edit_writes_a_library_file_that_does_not_read() {
+        use crate::{component_library as parts, cut_recipe as recipes, fixture_library as fixtures, my_tools, tool_library};
+        let dir = std::env::temp_dir().join(format!("camcraft_unread_libraries_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join("library");
+        let recipe = || recipes::CutRecipe { name: "R".into(), tool: String::new(), material: None, params: crate::operation::seed_params(0), spindle_rpm: None };
+        let part = || {
+            let c = parts::builtins().into_iter().next().expect("a shipped component");
+            let own = crate::component::ToolComponent::new("user:holder:Mine", "Mine", c.component.kind().clone()).expect("an own one");
+            parts::LibraryComponent::new(own, c.geometry)
+        };
+        let tool = || crate::tools::catalog().into_iter().next().expect("a shipped tool").1;
+        type Edits<'a> = Vec<(&'a str, Box<dyn Fn() -> Result<(), String> + 'a>)>;
+        let stores: [(&str, &str, bool, Edits<'_>); 4] = [
+            (tool_library::FORMAT, "tools", true, vec![
+                ("add", Box::new(|| my_tools::add_tool("T", tool(), &path).map(|_| ()))),
+                ("remove", Box::new(|| my_tools::remove(&path, "New one"))),
+            ]),
+            (recipes::FORMAT, "recipes", true, vec![
+                ("add", Box::new(|| recipes::add(&path, recipe(), true).map_err(|e| e.to_string()))),
+                ("remove", Box::new(|| recipes::remove(&path, "New one").map_err(|e| e.to_string()))),
+                ("rename", Box::new(|| recipes::rename(&path, "New one", "R").map_err(|e| e.to_string()))),
+            ]),
+            (parts::FORMAT, "components", true, vec![
+                ("put", Box::new(|| parts::store::put(&path, part()))),
+                ("delete", Box::new(|| parts::store::delete(&path, "New one"))),
+            ]),
+            // One entry that does not read is kept here (`fixture_library::Unread`).
+            (fixtures::FORMAT, "fixtures", false, vec![
+                ("add", Box::new(|| fixtures::add_item(&path, fixtures::shipped().remove(0), true).map_err(|e| e.to_string()))),
+                ("delete", Box::new(|| fixtures::delete_entry(&path, "New one").map_err(|e| e.to_string()))),
+            ]),
+        ];
+        for (format, list, entry_too, edits) in &stores {
+            let doc = |version: u64, rows: &str| format!("{{\"format\":\"{format}\",\"version\":{version},\"units\":\"mm\",\"{list}\":[{rows}]}}");
+            let mut texts = vec![("broken", doc(1, "").replace("]}", "")), ("newer", doc(99, ""))];
+            if *entry_too {
+                texts.push(("an entry", doc(1, "{\"name\":\"New one\",\"id\":\"New one\",\"kind\":\"of tomorrow\"}")));
+            }
+            for (what, text) in &texts {
+                for (edit, run) in edits {
+                    std::fs::write(&path, text).expect("write");
+                    let why = run().expect_err(&format!("{format}: {edit} over a file with {what}"));
+                    assert!(!why.starts_with("no "), "{format}: {edit}: refused for the file, not for a name: {why}");
+                    assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some(text.as_str()), "{format}: {edit}, {what}");
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_change_waits_for_the_other_and_is_refused_by_name_after_a_while() {
         let dir = std::env::temp_dir().join(format!("camcraft_file_change_{}", std::process::id()));
