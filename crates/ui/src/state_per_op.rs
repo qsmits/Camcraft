@@ -142,6 +142,7 @@ impl State {
     /// split (#7055), every file with its setups, machine and post, and
     /// the file that the viewer shows (the first).
     pub(crate) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
+        self.clear_reason("Post warning");
         let kind = posting::split_kind(&self.world);
         *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {

@@ -24,6 +24,7 @@ const TRACE_LIST_W: f32 = 300.0;
 pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     // Flow slice 28: while the Program page is open, its line is the cursor.
     let page_open = matches!(state.ui_target, crate::state::UiTarget::Program);
+    let warning_current = state.post_warning_current();
     let Some(view) = state.post_view.as_mut() else {
         return;
     };
@@ -83,8 +84,9 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                 // checkbox, so a judged program's viewer geometry is
                 // untouched. The word only (#6300): the reason is the
                 // "Post warning" row of the Issues card.
-                if not_judged.is_some() {
-                    ui.add(Label::new(egui::RichText::new("WARNING - see Issues").color(warn_ink)).truncate());
+                if let Some(reason) = not_judged {
+                    let label = if warning_current { "WARNING - see Issues" } else { "WARNING - posted file" };
+                    ui.add(Label::new(egui::RichText::new(label).color(warn_ink)).truncate()).on_hover_text(reason.as_str());
                 }
             });
             let trace_on = *trace;
