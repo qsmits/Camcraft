@@ -89,16 +89,27 @@ fn takes_over(state: &State, of: &str) -> bool {
 /// setups the operations of the playing one on its own block. The mode of the
 /// view names that setup, so a border starts the next removal.
 ///
+/// A setup that takes the stock over starts from the cuts of the setups before
+/// it, turned into its frame.
+///
 /// # Errors
-/// A setup that takes the stock over: the carried body is drawn as columns with
-/// steps, which is no closed solid to cut. The view shows that body without the
-/// cuts, and `uncut_note` says so.
+/// A program that the display field cannot carry (a part put on its side, a
+/// rotary operation before the turn): the view shows the body that the checks
+/// measured, without the cuts, and `uncut_note` says so.
 pub(crate) fn seed(state: &State, judged: bool) -> Result<PlaySeed, String> {
     match one_of_several(state) {
         None => PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS),
-        Some(of) if takes_over(state, &of) => Err(format!("the view does not cut the stock that {of} takes over")),
+        Some(of) if takes_over(state, &of) => PlaySeed::gather_carried(&state.world, judged, DEFAULT_TEXELS, &of),
         Some(of) => PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of),
     }
+}
+
+/// Whether the removal shows the stock that the playing setup takes over, or is
+/// about to: its own block has no place in the view then, and nobody asks for the
+/// measured body.
+#[must_use]
+pub(crate) fn removal_carries(state: &State) -> bool {
+    one_of_several(state).is_some_and(|of| takes_over(state, &of)) && (state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))))
 }
 
 /// Whether the sheet of the program verdict stands in the shown frame: the

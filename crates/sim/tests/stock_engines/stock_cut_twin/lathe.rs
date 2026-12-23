@@ -211,6 +211,7 @@ fn a_playback_hands_the_turning_op_to_the_layer() {
     };
     let inputs = PlayInputs {
         stock_facets: cube(p(0.0, 0.0, 0.0), p(16.0, 16.0, 8.0)).facets.to_vec(),
+        before: Vec::new(),
         ops: vec![op],
         cell: 0.7,
         part: None,
