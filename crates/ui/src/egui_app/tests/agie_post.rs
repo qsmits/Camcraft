@@ -1,7 +1,7 @@
 //! Native Agie job export through the desktop Post dialog, using our synthetic punch.
 //! Gate map: covers egui_app::post_dialog, egui_app::post_dialog_tabs and state::State.
 
-mod ask; mod road; mod shots; // flow slice 52f
+mod ask; mod pointer; mod road; mod shots; // flow slice 52f
 mod separation;
 mod separation_setups;
 
