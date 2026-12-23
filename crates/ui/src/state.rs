@@ -1576,7 +1576,7 @@ pub struct State {
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
     pub op_ui: OpUi,
     pub(crate) edge_job: Option<crate::geo_pick_toggle::EdgeJob>,
-    /// Viewport click mode. Ephemeral, never saved or undone.
+    pub(crate) pick_note: Option<crate::geo_pick_toggle::PickNote>,
     pub geo_pick: GeoPick,
     /// Boundary pick target, or the normal operation selection.
     pub boundary_pick: Option<BoundaryPick>,

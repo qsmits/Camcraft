@@ -11,7 +11,7 @@
 //! no vendor material consulted.
 
 mod edges;
-pub(crate) use edges::{EdgeJob, poll};
+pub(crate) use edges::{EdgeJob, PickNote, outline_button, poll, select_outlines};
 
 use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
@@ -66,7 +66,7 @@ pub(crate) fn select_all(state: &mut State) {
     }
     let (kinds, what) = match state.geo_pick {
         GeoPick::Face => (PickKinds::FACES, "face"),
-        GeoPick::Edge => return edges::start(state, name),
+        GeoPick::Edge => return edges::start(state, name, false),
         GeoPick::Vertex => (PickKinds::POINTS, "vertex"),
         GeoPick::Model => return,
     };

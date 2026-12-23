@@ -26,6 +26,7 @@ pub mod mate;
 pub mod measure;
 pub mod model_plane;
 pub mod names;
+pub mod outline;
 pub mod plane;
 pub mod points;
 pub mod roles;
