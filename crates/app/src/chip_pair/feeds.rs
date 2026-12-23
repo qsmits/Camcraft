@@ -150,9 +150,30 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
 pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
     let mut out = posted(p);
     if let Some(path) = path.filter(|t| !t.moves.is_empty()) {
-        out.retain(|f| f.always || path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6)));
+        out.retain(|f| f.always || on_its_moves(f, &path.moves));
     }
     out
+}
+
+/// Does `path` run `f` on a move of the kind its row names (#8151 v7, S2)?
+/// A ramp entry is a cut that falls while it travels in XY (a ramp, a
+/// helix); a plunge feed counts on any cut that falls at it (straight down,
+/// or a trochoidal slope at the plunge feed); a lead-in is the move right
+/// after a ramp. The number alone matched an unstated ramp feed (it equals the
+/// pass feed) on a path with no ramp at all.
+fn on_its_moves(f: &PostedFeed, moves: &[crate::cl::Move]) -> bool {
+    use crate::cl::MoveKind;
+    let at = |m: &crate::cl::Move| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6);
+    let falls = |m: &crate::cl::Move| m.to.z < m.from.z - 1e-9;
+    let travels = |m: &crate::cl::Move| m.arc.is_some() || (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
+    let ramp = |m: &crate::cl::Move| m.kind != MoveKind::Rapid && falls(m) && travels(m);
+    let plunge = |m: &crate::cl::Move| m.kind != MoveKind::Rapid && falls(m);
+    match f.what {
+        "plunge feed" | "entry plunge feed" => moves.iter().any(|m| plunge(m) && at(m)),
+        "ramp entry feed" => moves.iter().any(|m| ramp(m) && at(m)),
+        "lead-in feed" => moves.windows(2).any(|w| ramp(&w[0]) && !falls(&w[1]) && at(&w[1])),
+        _ => moves.iter().any(at),
+    }
 }
 
 /// The feeds of moves that cut nothing: a trochoidal return over the slot's
