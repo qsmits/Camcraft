@@ -17,7 +17,7 @@ use flecs_ecs::prelude::World;
 
 use super::{Finding, Level, NOT_CHECKED, Scene, Steel, finding};
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
-use crate::fixture_carried::{MESH_VISIT_BUDGET, mesh_penetration_within};
+use crate::fixture_carried::{KNOWN_ERROR, MESH_VISIT_BUDGET, mesh_penetration_within};
 use crate::geometry::{Point3, Triangle};
 use crate::held_stock::beside_separate_parts;
 use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
@@ -66,6 +66,8 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     }
     let Some(facets) = crate::accessory::contact_facets(world, &e) else { return unchecked("its mesh cannot be read") };
     match met(s, &facets, tol + chord) {
+        // A large error hides that much steel in the stock: it is said.
+        Met::Clear if chord > KNOWN_ERROR + 1e-9 => unchecked(&format!("its mesh is known to {chord:.3} mm only")),
         Met::Clear => None,
         // The document does not say if a box is one block or only the size round
         // several blanks: the user knows.
