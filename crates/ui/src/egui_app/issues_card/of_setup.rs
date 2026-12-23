@@ -17,7 +17,7 @@ fn of(w: &World, row: &IssueRow) -> Option<String> {
     }
     match &row.fix {
         Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::SetSeparation(s) | Fix::ShowStockSource(s)
-        | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.clone()).filter(|s| !s.is_empty()),
+        | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.clone()).filter(|s| !s.is_empty()),
         // The button names the setup to regenerate; the row is about the one
         // that takes its stock, which its title names.
         Fix::RegenerateSetup(_) => setup::names(w).into_iter().find(|n| row.title().strip_prefix(n.as_str()).is_some_and(|rest| rest.starts_with(':'))),

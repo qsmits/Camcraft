@@ -47,6 +47,10 @@ pub struct StockUi {
     pub(crate) edit: Option<StockEdit>,
     /// The stock that `fixed` and `fit_sides` were read from.
     pub(crate) fit_read: Option<(u64, String)>,
+    /// A plate thickness the page refused (thinner than the part), as
+    /// `[typed, least]` mm: it stands at the field and in Issues until a
+    /// thickness that fits is typed (flow slice 51a fix).
+    pub(crate) thin: Option<[f64; 2]>,
 }
 
 impl Default for StockUi {
@@ -72,6 +76,7 @@ impl Default for StockUi {
             fixed: false,
             edit: None,
             fit_read: None,
+            thin: None,
         }
     }
 }
