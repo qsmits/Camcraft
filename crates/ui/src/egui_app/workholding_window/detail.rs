@@ -40,6 +40,16 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
         text(ui, note, Text::Note("workholding-note"));
     }
     let mut held = None;
+    if let (What::Item(ItemKind::Accessory(a)), Some(b)) = (&e.what, super::library::stock_of(state))
+        && let Some(h) = camcraft_app::accessory::shank::of(a)
+    {
+        // Slice 42k: a fact, no verdict: a shank takes any stock.
+        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+        let (along, across) = (b.max.x - b.min.x, b.max.y - b.min.y);
+        let words = format!("{} × {}", shown(along), shown(across));
+        text(ui, &format!("Stock {words} on the end of a Ø{} shank", mm(h.shank_diameter, u)), Text::Note("workholding-shank"));
+        held = Some(top_view::Held { along, across, turned: false, words });
+    }
     if let Some((fit, w)) = super::rows::fit_of(&e, super::library::stock_of(state).as_ref()) {
         // Slice 42d: the two sizes compared, nothing about grip or collision
         // (those come from the checks after the vise is placed).
@@ -127,6 +137,9 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
             section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
                 for (_, label, v) in a.dims() {
                     value_row(ui, label, &mm(v, u));
+                }
+                if let Some(h) = camcraft_app::accessory::shank::of(a) {
+                    value_row(ui, "Key turns", h.turns_words());
                 }
             });
         }

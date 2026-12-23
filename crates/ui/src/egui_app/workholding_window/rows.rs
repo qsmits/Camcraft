@@ -29,13 +29,15 @@ pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows, in their order (set-ups first: a whole stack is the
 /// shortest way to a held part).
-pub(crate) const GROUPS: [&str; 6] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes", "Zero-point systems"];
+pub(crate) const GROUPS: [&str; 7] = ["Set-ups", "Vises", "Pallets and plates", "Holders", "Accessories", "Own shapes", "Zero-point systems"];
 pub(crate) const VISES: usize = 1;
 pub(crate) const PLATES: usize = 2;
-pub(crate) const ACCESSORIES: usize = 3;
-pub(crate) const OWN: usize = 4;
+/// Slice 42k: the shank holders.
+pub(crate) const HOLDERS: usize = 3;
+pub(crate) const ACCESSORIES: usize = 4;
+pub(crate) const OWN: usize = 5;
 /// Slice 42j: the systems an item can fit, last: they are not placed.
-pub(crate) const SYSTEMS: usize = 5;
+pub(crate) const SYSTEMS: usize = 6;
 
 /// The columns: the place of a cell's text in [`Row::cells`].
 pub(crate) const NAME: usize = 0;
@@ -94,6 +96,7 @@ impl Entry {
         match &self.what {
             What::Item(ItemKind::Vise(_)) => VISES,
             What::Item(ItemKind::Plate(_)) => PLATES,
+            What::Item(ItemKind::Accessory(a)) if camcraft_app::accessory::shank::of(a).is_some() => HOLDERS,
             What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
             What::Item(ItemKind::Setup(_)) => 0,
             What::Item(ItemKind::System(_)) => SYSTEMS,

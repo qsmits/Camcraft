@@ -85,7 +85,7 @@ impl Finding {
         if let Some((a, b)) = self.opening {
             out.push(format!("grip from {a:.3} to {b:.3} mm"));
         }
-        if out.is_empty() { "the jaws move to the stock".into() } else { out.join(", ") }
+        if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
     }
 
     /// The finding in one sentence for the post and the Issues card.
@@ -159,7 +159,7 @@ fn scene<'a>(world: &'a World, name: &str) -> Option<Scene<'a>> {
             Some((n, e, def, at))
         })
         .collect();
-    let seats = |d: &FixtureDef| d.vise.is_some() || d.plate.plate.is_some() || d.mod_jaw.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck);
+    let seats = |d: &FixtureDef| d.vise.is_some() || d.plate.plate.is_some() || d.mod_jaw.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::Accessory::fits_to_stock);
     if !tagged.iter().any(|(_, _, d, _)| seats(d)) {
         return None;
     }
@@ -199,6 +199,8 @@ pub fn findings(world: &World) -> Vec<Finding> {
                 out.extend(vise_seat::judge(&s, n, p, at));
             } else if let Some(a) = def.accessory.as_ref().filter(|a| crate::accessory::chuck::is_chuck(a)) {
                 out.extend(other::chuck(&s, n, a, at));
+            } else if def.accessory.as_ref().and_then(crate::accessory::shank::of).is_some() {
+                out.extend(other::shank(&s, n, at));
             } else if let Some(plate) = &def.plate.plate {
                 out.extend(other::plate(&s, n, plate, at));
             }

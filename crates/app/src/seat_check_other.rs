@@ -1,9 +1,11 @@
-//! A placed chuck, and a fixture plate with the mod vise on it, against the
+//! A placed chuck, a shank holder, and a fixture plate with the mod vise on it, against the
 //! machined stock of their setup (#8305, `seat_check`).
 //! Provenance: our own geometry over `accessory::chuck` and `modvise`.
 
 use super::{Finding, Scene, Step, Why};
+use crate::accessory::shank::seat_under;
 use crate::accessory::{Accessory, chuck};
+use crate::commands::shank_turn;
 use crate::geometry::{Aabb, Point3, transform_point};
 use crate::held_stock::{ALL, TOL, boxed};
 use crate::modvise::{JawParams, JawSide, reach};
@@ -40,6 +42,23 @@ pub(super) fn chuck(s: &Scene, name: &str, a: &Accessory, at: &Location) -> Opti
         f.why = Why::RawBlock;
     }
     f.steps = vec![Step::Accessory(name.to_owned(), fit), Step::Move(name.to_owned(), Location { pos: to, rot: at.rot })];
+    Some(f)
+}
+
+/// The finding on shank holder `name`: the end of its shank against the
+/// middle of the stock's lowest face. A tilted one was placed by hand: none.
+pub(super) fn shank(s: &Scene, name: &str, at: &Location) -> Option<Finding> {
+    let to = seat_under(&s.all).ok()?;
+    if !shank_turn::upright(at) || shank_turn::stands_at(to, at) {
+        return None;
+    }
+    let mut f = s.finding(name);
+    let up = to.z - at.pos.z;
+    f.up = if up.abs() > TOL { up } else { 0.0 };
+    if up > TOL && s.at_raw(at.pos.z, |b| b.min.z) {
+        f.why = Why::RawBlock;
+    }
+    f.steps = vec![Step::Move(name.to_owned(), Location { pos: to, rot: at.rot })];
     Some(f)
 }
 
