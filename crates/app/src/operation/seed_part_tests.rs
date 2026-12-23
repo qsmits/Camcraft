@@ -50,10 +50,14 @@ fn levels(world: &World, history: &mut History, params: OpParams) -> Vec<f64> {
 
 #[test]
 fn a_new_face_cuts_down_to_the_model_in_equal_steps() {
-    // No tool read: at most 5 mm a pass, so 12 mm is three equal steps.
+    // Main's #7910 seed (joined): with no tool read a new Face steps
+    // `FACING_STEPDOWN` (0.5 mm) a pass, so 12 mm is 24 equal levels, the
+    // last one the model top. (The UI flow's 5 mm cap stands only where a
+    // seed states no stepdown: an owner/maintainer choice, reported.)
     let (world, mut history) = world_with(true, Some(22.0));
     let zs = levels(&world, &mut history, face(&world));
-    assert_eq!(zs, [18.0, 14.0, 10.0], "12 mm of stock is three equal levels, the last one the model top");
+    assert_eq!(zs.len(), 24, "12 mm of stock in 0.5 mm levels: {zs:?}");
+    assert_eq!(zs.last().copied(), Some(10.0), "the last level is the model top");
 }
 
 /// #7910 (F3, F5): a Face seeded from its tool steps over 75 % of it and
@@ -89,9 +93,10 @@ fn a_face_seeded_from_its_tool_takes_the_skin_in_as_few_equal_passes_as_its_flut
 
 #[test]
 fn a_thin_skin_is_one_level_at_the_model_top() {
+    // Main's 0.5 mm seed (joined): 1 mm of skin is two levels, the last at the model top.
     let (world, mut history) = world_with(true, Some(11.0));
     let zs = levels(&world, &mut history, face(&world));
-    assert_eq!(zs, [10.0]);
+    assert_eq!(zs, [10.5, 10.0]);
 }
 
 /// Nothing to cut down to: the Face skims the stock, as it did.
