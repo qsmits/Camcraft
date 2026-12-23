@@ -140,8 +140,7 @@ fn one_display_frame_shares_the_turn_between_marker_path_model_and_shadow() {
 
     // The tool body: drawn whole from the carried tip.
     let scene = world::collect(&state);
-    let solids: Vec<_> = scene.parts.iter().filter(|g| !g.stock && !g.fill).collect();
-    let tool = solids.last().expect("the posed tool part");
+    let tool = scene.tool.as_ref().expect("the posed tool");
     let zmin = tool.verts.iter().map(|v| f64::from(v[2])).fold(f64::INFINITY, f64::min);
     assert!((zmin + 5.0).abs() < 1e-3, "the tool starts at the carried tip [0, 0, -5]: {zmin}");
 

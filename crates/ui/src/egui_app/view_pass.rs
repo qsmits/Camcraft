@@ -35,6 +35,9 @@ pub(crate) fn sync_scene(
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
     }
+    if changed.tool {
+        view.set_tool(device, queue, scene.tool.as_ref());
+    }
     // The overlay: the lines (the ground grid among them, which is centred
     // on the camera target), the arrows and the marks. It must refresh on a
     // pan or a zoom, or the drawn grid freezes.
