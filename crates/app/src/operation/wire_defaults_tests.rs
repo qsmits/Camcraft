@@ -74,3 +74,36 @@ fn the_tab_stands_mid_side_on_a_long_side_away_from_the_start() {
     let mid = tab_position(&square(), None).expect("a position");
     assert!(mid[0] == 0.0 && mid[1].abs() == 10.0, "a long side's middle: {mid:?}");
 }
+
+#[test]
+fn a_punch_starts_from_the_nearest_stock_edge_outside_the_kerf() {
+    let world = doc(Vec::new());
+    let stock = crate::setup_stock::effective_stock_aabb(&world, None).expect("the stock");
+    // A square in the stock's middle, then one nearer its -X side.
+    let c = [(stock.min.x + stock.max.x) * 0.5, (stock.min.y + stock.max.y) * 0.5];
+    let near_x = Loop::new(vec![
+        Point2::new(stock.min.x + 5.0, c[1] - 10.0),
+        Point2::new(stock.min.x + 25.0, c[1] - 10.0),
+        Point2::new(stock.min.x + 25.0, c[1] + 10.0),
+        Point2::new(stock.min.x + 5.0, c[1] + 10.0),
+    ])
+    .expect("loop");
+    let kerf = 0.165;
+    let at = edge_start(&world, None, &near_x, kerf).expect("a start from the edge");
+    assert!((at[0] - (stock.min.x - kerf - EDGE_MARGIN)).abs() < 1e-9, "the -X side, kerf and margin out: {at:?}");
+    assert!((at[1] - c[1]).abs() < 1e-9, "level with the profile's middle: {at:?}");
+    assert!(outside_stock(&world, None, at), "threaded in the air");
+    assert!(!outside_stock(&world, None, c), "the middle is in the stock");
+    assert_eq!(edge_start(&world, None, &near_x, f64::NAN), None, "no kerf: no rule");
+    // A profile that reaches past the stock everywhere has no edge to start from.
+    let big = Loop::new(vec![
+        Point2::new(stock.min.x - 1.0, stock.min.y - 1.0),
+        Point2::new(stock.max.x + 1.0, stock.min.y - 1.0),
+        Point2::new(stock.max.x + 1.0, stock.max.y + 1.0),
+        Point2::new(stock.min.x - 1.0, stock.max.y + 1.0),
+    ])
+    .expect("loop");
+    assert_eq!(edge_start(&world, None, &big, kerf), None);
+    let bare = new_world();
+    assert_eq!(edge_start(&bare, None, &near_x, kerf), None, "no stock: no rule");
+}

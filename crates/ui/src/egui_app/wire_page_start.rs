@@ -23,6 +23,19 @@ pub(crate) const START_HOLE: &str = "Start hole";
 /// The list's first entry: none chosen yet.
 const CHOOSE: &str = "Choose a start hole";
 
+/// A punch's start that stands outside the stock, in the Start row.
+pub(crate) const FROM_EDGE: &str = "= from the stock's edge";
+/// What a punch with no start says when no rule can choose one.
+pub(crate) const PUNCH_NOT_SET: &str = "not set: pick a start hole or a place on the stock's edge, outside the part";
+
+/// The main cut's kerf offset: the mounted wire's radius plus its
+/// condition's gap; `None` when either is not stated.
+fn kerf(world: &World, p: &WireContourOp, cx: &Cx<'_>) -> Option<f64> {
+    let conds = super::plan::conditions(world, cx.op_ctx.as_deref());
+    let wire = cx.tool.filter(|t| t.kind == camcraft_app::tools::ToolKind::Wire).map(|t| t.diameter);
+    super::plan::kerf(&conds, wire, &p.condition).map(|(r, g)| r + g)
+}
+
 /// The hole whose X Y is the draft's start pick, when one is.
 fn hole_at(holes: &[Hole], at: Point2) -> Option<&Hole> {
     holes.iter().find(|h| (h.hole.at[0] - at.x).abs() < 1e-9 && (h.hole.at[1] - at.y).abs() < 1e-9)
@@ -40,11 +53,22 @@ pub(super) fn take(world: &World, p: &mut WireContourOp, cx: &Cx<'_>) -> Option<
     let name = wire_defaults::setup_name(world, setup);
     if p.picks.start.is_empty() && !matches!(cx.op_src, SrcRef::Stock) {
         let profile = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p)?;
-        if let [one] = wire_defaults::holes_on_side(world, setup, p.side, &profile).as_slice() {
-            p.picks.start = vec![PathPick::xy(Point2::new(one.hole.at[0], one.hole.at[1]))];
+        match wire_defaults::holes_on_side(world, setup, p.side, &profile).as_slice() {
+            [one] => p.picks.start = vec![PathPick::xy(Point2::new(one.hole.at[0], one.hole.at[1]))],
+            // Flow slice 52g: a punch with no hole outside it starts from the
+            // stock's edge, when the stock and the kerf say where.
+            [] if p.side == camcraft_app::operation::WireSide::Punch => {
+                if let Some(at) = wire_defaults::edge_start(world, setup, &profile, kerf(world, p, cx)?) {
+                    p.picks.start = vec![PathPick::xy(Point2::new(at[0], at[1]))];
+                }
+            }
+            _ => {}
         }
     }
     let at = p.picks.start.first().map(|s| s.xy)?;
+    if p.side == camcraft_app::operation::WireSide::Punch && wire_defaults::outside_stock(world, setup, [at.x, at.y]) {
+        return Some(FROM_EDGE.to_owned());
+    }
     let all: Vec<Hole> = camcraft_app::setup_start_holes::of(world, &name)
         .into_iter()
         .enumerate()
@@ -65,6 +89,10 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
     let Some(profile) = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p) else { return };
     let holes = wire_defaults::holes_on_side(world, setup, p.side, &profile);
     let inside = if p.side == camcraft_app::operation::WireSide::Die { "inside" } else { "outside" };
+    if holes.is_empty() && p.side == camcraft_app::operation::WireSide::Punch {
+        grammar::fact(ui, PUNCH_NOT_SET);
+        return;
+    }
     if holes.is_empty() {
         grammar::fact(ui, &format!("no start hole of {who} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));
         return;

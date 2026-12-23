@@ -115,3 +115,15 @@ fn hold_with_tabs_states_one_tab_its_width_its_condition_and_a_place() {
     assert!(width >= camcraft_app::operation::wire_defaults::TAB_WIDTH_MIN, "{width}");
     assert!(h.query_by_label_contains("thickness").is_some(), "the result line names the source of the width");
 }
+
+/// Flow slice 52g: a punch with no start hole outside it starts from the
+/// stock's edge (threaded in the air, kerf and margin out), and says so.
+#[test]
+fn a_punch_without_a_hole_starts_from_the_stock_edge() {
+    let (h, _) = wire_on(WireSide::Punch, &[(0.5, 0.5)]);
+    let at = start(&h).expect("a start from the stock's edge");
+    let w = &h.state().state.world;
+    let setup = camcraft_app::setup::active(w);
+    assert!(camcraft_app::operation::wire_defaults::outside_stock(w, setup.as_deref(), at), "outside the stock: {at:?}");
+    assert!(h.query_by_label("= from the stock's edge").is_some(), "the Start row says where it comes from");
+}
