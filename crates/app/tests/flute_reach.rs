@@ -22,6 +22,8 @@
 //! Provenance: our own regression of the maintainer's report; no vendor
 //! material consulted.
 
+#[path = "flute_reach/advice.rs"]
+mod advice;
 mod area_support;
 mod common;
 
@@ -124,7 +126,9 @@ fn a_ten_mm_flute_names_its_cause_before_the_rapid_findings() {
     // top is 2 mm under the stock top.
     let floor = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     let part_top = floor + depth_mm - 2.0;
-    let rapids: Vec<usize> = warns.iter().filter_map(|w| if let Warning::RapidInPart { at } = *w { Some(at) } else { None }).collect();
+    // Each lift that only the shank spoils is a shank finding.
+    let rapid_move = |at: &usize| path.moves[*at].kind == MoveKind::Rapid;
+    let rapids: Vec<usize> = warns.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = *w { Some(at) } else { None }).filter(rapid_move).collect();
     assert!(!rapids.is_empty(), "the shank meets the part on a rapid too: {all:?}");
     eprintln!("flute 10: {} rapid finding(s): {rapids:?}", rapids.len());
     // #3824: the part wall reads as one wall, so the pass links to its
@@ -138,7 +142,7 @@ fn a_ten_mm_flute_names_its_cause_before_the_rapid_findings() {
         let low = m.from.z.min(m.to.z);
         assert!(low + 10.0 < part_top, "rapid {at} puts the shank under the part top {part_top}: {m:?}");
     }
-    assert!(!warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::RapidInStock { .. })), "{all:?}");
+    assert!(!warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::RapidInStock { .. } | Warning::RapidInPart { .. })), "{all:?}");
 }
 
 /// The catalog flute (20 mm) is short of the 20.5 mm cut too: the same
@@ -177,8 +181,10 @@ fn named_first(flute: f64) -> (Toolpath, Vec<Warning>) {
              meets material - use a tool with a longer flute, or cut less deep (this finding alone does not hold the post)"
         )
     );
-    // The note names the tool, its flute and the depth, first.
-    assert_eq!(path.notes.first().cloned().unwrap_or_default(), NOTE.replace("{F}", &format!("{flute:.3}")));
+    // The note names the tool, its shank, its flute and the length, first.
+    let said = path.notes.first().cloned().unwrap_or_default();
+    let want = format!("the shank \u{d8}10.000 mm is thicker than the cutter \u{d8}8.000 mm and meets material above the {flute:.3} mm flutes");
+    assert!(said.starts_with("EM-0800-4FL: ") && said.contains(&want) && said.contains("at least 20.500 mm of flutes"), "{said}");
     // Every rapid and shank finding comes after it; none is lost.
     let first_rapid = warns.iter().position(|w| matches!(w, Warning::RapidInPart { .. }));
     let first_shank = warns.iter().position(|w| matches!(w, Warning::ShankHit { .. }));
