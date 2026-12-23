@@ -214,6 +214,42 @@ pub fn load_setups(path: &Path) -> (PanelSetups, Option<String>) {
     }
 }
 
+/// Make one change of the saved set-ups: in `mine`, this window's, and in the
+/// file as it stands now, which another window may have written. Then `mine`
+/// has the file's set-ups too; one that only this window knows stays here. A
+/// file that does not read whole is filled up from `mine`.
+pub fn change_setups<T>(path: &Path, mine: &mut PanelSetups, change: impl Fn(&mut PanelSetups) -> T) -> (T, Result<(), String>) {
+    let out = change(mine);
+    let wrote = crate::file_change::alone(path, |why| why, || {
+        let (mut now, note) = load_setups(path);
+        if note.is_some() {
+            now.auto_load = mine.auto_load;
+            now.last.clone_from(&mine.last);
+            for s in &mine.setups {
+                if now.find(&s.name).is_none() {
+                    now.setups.push(s.clone());
+                }
+            }
+        }
+        change(&mut now);
+        // The last one used can be one that this window alone knows.
+        if now.last.as_deref().is_some_and(|n| now.find(n).is_none()) {
+            now.last = None;
+        }
+        save_setups(path, &now)?;
+        Ok(now)
+    });
+    let wrote = wrote.map(|now| {
+        for theirs in now.setups {
+            match mine.setups.iter_mut().find(|s| s.name == theirs.name) {
+                Some(s) => *s = theirs,
+                None => mine.setups.push(theirs),
+            }
+        }
+    });
+    (out, wrote)
+}
+
 /// Write the saved panel setups atomically, like the preferences. A
 /// refusal is logged here and returned.
 pub fn save_setups(path: &Path, setups: &PanelSetups) -> Result<(), String> {
@@ -222,4 +258,31 @@ pub fn save_setups(path: &Path, setups: &PanelSetups) -> Result<(), String> {
         tracing::warn!("panel setups {why} ({})", path.display());
         why
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Two windows that read the same file save, use and delete in turn: the
+    /// file keeps what each did.
+    #[test]
+    fn two_windows_in_turn_keep_the_set_ups_of_both() {
+        let dir = std::env::temp_dir().join(format!("camcraft_two_windows_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(SETUPS_FILE_NAME);
+        let (mut a, mut b) = (PanelSetups::default(), PanelSetups::default());
+        let save = |mine: &mut PanelSetups, name: &str| change_setups(&path, mine, |s| s.upsert(name, json!({ "by": name }))).1.expect("written");
+        let names = |s: &PanelSetups| s.setups.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        save(&mut a, "A");
+        save(&mut b, "B");
+        assert_eq!(names(&load_setups(&path).0), ["A", "B"]);
+        assert!(b.find("A").is_some(), "the second window has both now");
+        let (gone, wrote) = change_setups(&path, &mut b, |s| s.remove("A"));
+        assert!(gone && wrote.is_ok());
+        save(&mut a, "C");
+        assert_eq!(names(&load_setups(&path).0), ["B", "C"], "a deleted one does not come back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

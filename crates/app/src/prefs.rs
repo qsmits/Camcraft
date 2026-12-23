@@ -399,7 +399,7 @@ pub fn save(path: &Path, prefs: &ViewPrefs) -> Result<(), String> {
 
 pub use crate::prefs_mcp::ExternalMcpServer;
 pub use crate::prefs_setups::{
-    PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
+    PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, change_setups, load_setups,
     save_setups, setup_name, setups_path,
 };
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

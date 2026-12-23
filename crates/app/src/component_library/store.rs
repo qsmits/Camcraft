@@ -14,6 +14,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::file_change::alone;
 use super::{is_builtin_id, parse, to_text, LibraryComponent};
 
 /// The override: an absolute folder that holds the library file.
@@ -81,12 +82,14 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
 
 /// Add `entry` to the library at `path`, or replace the entry of its id.
 pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
-    let mut lib = load(path)?;
-    match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
-        Some(slot) => *slot = entry,
-        None => lib.push(entry),
-    }
-    save(path, &lib)
+    alone(path, |why| why, || {
+        let mut lib = load(path)?;
+        match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
+            Some(slot) => *slot = entry,
+            None => lib.push(entry),
+        }
+        save(path, &lib)
+    })
 }
 
 /// Remove the entry `id` from the library at `path`. There is no undo,
@@ -96,11 +99,13 @@ pub fn delete(path: &Path, id: &str) -> Result<(), String> {
     if is_builtin_id(id) {
         return Err(format!("tool component '{id}' is built in - it can not be deleted"));
     }
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.component.id() != id);
-    if lib.len() == before {
-        return Err(format!("no tool component '{id}' in the library"));
-    }
-    save(path, &lib)
+    alone(path, |why| why, || {
+        let mut lib = load(path)?;
+        let before = lib.len();
+        lib.retain(|e| e.component.id() != id);
+        if lib.len() == before {
+            return Err(format!("no tool component '{id}' in the library"));
+        }
+        save(path, &lib)
+    })
 }
