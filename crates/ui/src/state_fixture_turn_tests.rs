@@ -31,6 +31,7 @@ fn with_fixture() -> State {
         facets: cube(Point3::ZERO, Point3::new(40.0, 40.0, 25.0)).facets.to_vec(),
         step_source: None,
         profile: None,
+        fits: None,
     };
     let pick = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
     let command = InsertFixture::new(&state.world, &entry, None, pick).expect("a block fixture");

@@ -27,6 +27,7 @@ pub(crate) mod editor;
 pub(crate) mod library;
 pub(crate) mod rows;
 pub(crate) mod setup_page;
+pub(crate) mod system;
 mod top_view;
 
 /// The window's pages.

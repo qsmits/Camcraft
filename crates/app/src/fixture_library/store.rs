@@ -118,7 +118,7 @@ pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
     let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
     std::fs::create_dir_all(dir).map_err(io)?;
-    if !lib.items.is_empty() {
+    if lib.is_v2() {
         keep_v1(path).map_err(io)?;
     }
     let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
