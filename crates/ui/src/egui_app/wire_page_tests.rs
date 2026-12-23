@@ -42,7 +42,7 @@ pub(in crate::egui_app) fn draft<'a>(h: &'a Harness<'static, State>) -> &'a Wire
     w
 }
 
-fn live(h: &Harness<'static, State>) -> WireContourOp {
+pub(in crate::egui_app) fn live(h: &Harness<'static, State>) -> WireContourOp {
     let st = h.state();
     let name = st.selected_operation().unwrap_or_else(|| panic!("selected operation: {}", st.status));
     let op = model::find_by_name(&st.world, &name).and_then(|e| model::operation_of(&st.world, &e)).expect("operation");
@@ -50,7 +50,7 @@ fn live(h: &Harness<'static, State>) -> WireContourOp {
     w
 }
 
-fn press(h: &mut Harness<'static, State>, label: &str) {
+pub(in crate::egui_app) fn press(h: &mut Harness<'static, State>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(3);
     h.get_by_label(label).click();
@@ -64,11 +64,14 @@ fn show_row(h: &mut Harness<'static, State>, row: &str) {
     h.run_steps(3);
 }
 
+/// A dropdown named `row` (a cell of the pass plan), else the one on that row.
 fn choose(h: &mut Harness<'static, State>, row: &str, choice: &str) {
-    let r = h.get_by_role_and_label(Role::Label, row).rect();
-    h.query_all_by_role(Role::ComboBox)
-        .find(|n| (n.rect().center().y - r.center().y).abs() < 12.0)
-        .expect("condition combo on row").click();
+    if let Some(n) = h.query_by_role_and_label(Role::ComboBox, row) {
+        n.click();
+    } else {
+        let r = h.get_by_role_and_label(Role::Label, row).rect();
+        h.query_all_by_role(Role::ComboBox).find(|n| (n.rect().center().y - r.center().y).abs() < 12.0).expect("condition combo on row").click();
+    }
     h.run_steps(3);
     press(h, choice);
 }
@@ -76,18 +79,24 @@ fn choose(h: &mut Harness<'static, State>, row: &str, choice: &str) {
 #[test]
 fn wire_skims_add_reorder_remove_and_apply_undo() {
     let mut h = wire_page();
+    // Flow slice 52b: the plan table's dropdowns and each skim's menu.
+    let menu = |h: &mut Harness<'static, State>, n: usize, item: &str| {
+        press(h, &format!("Skim {n} actions"));
+        h.query_all_by_label(item).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("menu item").click();
+        h.run_steps(3);
+    };
     press(&mut h, "Add skim");
     choose(&mut h, "Skim 1 condition", "S21");
-    press(&mut h, "Skim 1 reverse");
+    menu(&mut h, 1, "Reverse");
     press(&mut h, "Add skim");
     choose(&mut h, "Skim 2 condition", "S31");
     assert_eq!(draft(&h).skims.len(), 2);
     assert!(draft(&h).skims[0].reverse);
-    press(&mut h, "Move skim 2 up");
+    menu(&mut h, 2, "Move up");
     assert_eq!(draft(&h).skims[0].condition, "S31");
-    press(&mut h, "Move skim 1 down");
+    menu(&mut h, 1, "Move down");
     assert_eq!(draft(&h).skims[0].condition, "S21");
-    press(&mut h, "Remove skim 2");
+    menu(&mut h, 2, "Remove");
     assert_eq!(draft(&h).skims.len(), 1);
     assert!(live(&h).skims.is_empty(), "edits wait for Apply");
     press(&mut h, "Apply");
@@ -103,6 +112,7 @@ fn wire_tabs_and_capture_expose_all_stated_fields() {
     let mut h = wire_page();
     open(&mut h, SEC_TABS);
     press(&mut h, "Freed piece captured");
+    // The cut-off condition is the stop row of the pass plan (slice 52b).
     assert!(draft(&h).capture);
     press(&mut h, "Hold with tabs");
     press(&mut h, "Tab count stated");
@@ -136,9 +146,8 @@ fn wire_skim_apply_shows_each_named_refusal() {
         let mut h = wire_page();
         for (i, id) in ids.iter().enumerate() {
             press(&mut h, "Add skim");
-            if !id.is_empty() {
-                choose(&mut h, &format!("Skim {} condition", i + 1), id);
-            }
+            let id = if id.is_empty() { "(none chosen)" } else { id };
+            choose(&mut h, &format!("Skim {} condition", i + 1), id);
         }
         press(&mut h, "Apply");
         h.state_mut().drain_actions();
@@ -155,11 +164,11 @@ fn wire_skim_limits_and_order_controls_disable_invalid_actions() {
         w.skims = vec![camcraft_app::operation::WireSkim::default(); camcraft_app::operation::SKIMS_MAX];
     }
     h.run_steps(3);
-    for label in ["Add skim", "Move skim 1 up", "Move skim 16 down"] {
-        assert!(h.get_by_label(label).accesskit_node().is_disabled(), "{label} must be disabled");
-    }
-    assert!(!h.get_by_label("Move skim 1 down").accesskit_node().is_disabled());
-    assert!(!h.get_by_label("Move skim 16 up").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Add skim").accesskit_node().is_disabled(), "Add skim must be disabled");
+    // Flow slice 52b: the order is in each skim's menu.
+    let on = |i: usize, id: &str| super::plan::menu_items(false, i, 16).iter().any(|it| it.id == id && it.enabled);
+    assert!(!on(0, "up") && !on(15, "down"), "the ends are off");
+    assert!(on(0, "down") && on(15, "up"));
 }
 
 #[test]
@@ -307,7 +316,7 @@ fn wire_tangent_arc_lead_toggle_applies_and_undoes() {
 
 /// Only the native Agie post reads the open-cut statements (#3996). The
 /// frames after the post change let the page draft follow the new document.
-fn agie_post(h: &mut Harness<'static, State>) {
+pub(in crate::egui_app) fn agie_post(h: &mut Harness<'static, State>) {
     h.state_mut().pending.push_back(CommandKind::SelectPostNamed(camcraft_app::posting::agie::POST.into()));
     h.state_mut().drain_actions();
     h.run_steps(3);
