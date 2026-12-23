@@ -9,10 +9,59 @@ use std::sync::{
 };
 
 use super::*;
+use camcraft_app::machining2d::Side;
+use camcraft_app::operation::{self, OpParams};
+use camcraft_app::pick::outline;
+
+#[derive(Clone, Copy)]
+struct Choice {
+    level: f64,
+    outside: bool,
+    all: bool,
+}
+
+impl Choice {
+    fn new(state: &State, op: &camcraft_app::schema::Operation, all: bool) -> Option<Self> {
+        if !outline::takes_outline(&op.params) {
+            return None;
+        }
+        let (height, outside) = match &op.params {
+            OpParams::Contour { bottom_z, side, .. } => (*bottom_z, *side == Side::Outside),
+            OpParams::Trace { bottom_z, .. } => (*bottom_z, false),
+            OpParams::Chamfer2D { top_z, side, .. } => (*top_z, *side == Side::Outside),
+            _ => return None,
+        };
+        let level =
+            operation::resolve_height(&state.world, op.setup.as_deref(), Some(&op.src), height)?;
+        Some(Self {
+            level,
+            outside,
+            all,
+        })
+    }
+}
+
+pub(crate) struct PickNote {
+    pub name: String,
+    pub items: Vec<GeoSel>,
+    pub text: String,
+}
+
+pub(crate) fn outline_button(state: &State) -> bool {
+    matches!(state.geo_pick, GeoPick::Face | GeoPick::Edge)
+        && outline::takes_outline(&state.op_ui.params)
+        && state.boundary_pick.is_none()
+}
+
+pub(crate) fn select_outlines(state: &mut State, all: bool) {
+    state.last_pick_entry = None;
+    start(state, state.op_ui.name.clone(), all);
+}
 
 struct Batch {
     bodies: Vec<PreparedEdges>,
     picks: Vec<GeoSel>,
+    note: Option<String>,
 }
 
 pub(crate) struct EdgeJob {
@@ -29,17 +78,41 @@ impl Drop for EdgeJob {
     }
 }
 
-fn collect(inputs: Vec<EdgeInput>, cancel: &AtomicBool) -> Option<Batch> {
+fn collect(inputs: Vec<EdgeInput>, choice: Option<Choice>, cancel: &AtomicBool) -> Option<Batch> {
     let mut batch = Batch {
         bodies: Vec::new(),
         picks: Vec::new(),
+        note: None,
     };
+    let mut count = 0;
     for input in inputs {
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
         let body = input.prepare();
-        let (name, graph, _) = body.parts();
+        let (name, graph, pose) = body.parts();
+        if let Some(choice) = choice {
+            let rings = outline::rings(name, graph, pose);
+            let best = rings
+                .iter()
+                .filter(|r| !choice.outside || r.outer)
+                .map(|r| r.z)
+                .min_by(|a, b| (a - choice.level).abs().total_cmp(&(b - choice.level).abs()));
+            for r in rings {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
+                if choice.all
+                    || ((!choice.outside || r.outer)
+                        && best.is_some_and(|z| (r.z - z).abs() <= outline::LEVEL))
+                {
+                    batch.picks.extend(r.picks);
+                    count += 1;
+                }
+            }
+            batch.bodies.push(body);
+            continue;
+        }
         for run in graph.runs() {
             if cancel.load(Ordering::Relaxed) {
                 return None;
@@ -53,6 +126,16 @@ fn collect(inputs: Vec<EdgeInput>, cancel: &AtomicBool) -> Option<Batch> {
         }
         batch.bodies.push(body);
     }
+    if let Some(c) = choice {
+        let kind = if c.all {
+            "closed outlines at all levels"
+        } else if c.outside {
+            "outside outlines"
+        } else {
+            "closed outlines"
+        };
+        batch.note = Some(format!("Selected {kind} ({count})"));
+    }
     Some(batch)
 }
 
@@ -60,15 +143,42 @@ fn finish(state: &mut State, batch: Batch) {
     for body in batch.bodies {
         body.install();
     }
-    apply(state, state.op_ui.name.clone(), "edge", batch.picks);
+    if batch.note.is_some() && batch.picks.is_empty() {
+        *state.status = "No closed outline found. Pick a horizontal face.".into();
+        return;
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut items = batch.picks;
+    items.retain(|g| seen.insert((g.entity.clone(), g.feature.clone())));
+    state.pick_note = batch.note.map(|text| PickNote {
+        name: state.op_ui.name.clone(),
+        items: items.clone(),
+        text,
+    });
+    let name = state.op_ui.name.clone();
+    if state.pick_note.is_some() {
+        // A rim must land intact. Never salvage individual edges from
+        // a rejected ring, which would leave a different, open cut.
+        if state.op_ui.src_kind != 2 || state.op_ui.geo != items {
+            state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+        }
+    } else {
+        apply(state, name, "edge", items);
+    }
 }
 
-pub(super) fn start(state: &mut State, name: String) {
+pub(super) fn start(state: &mut State, name: String, all: bool) {
     let Some(op) = model::find_by_name(&state.world, &name)
         .and_then(|e| model::operation_of(&state.world, &e))
     else {
         return;
     };
+    let op = state.drafted_operation(&name, op);
+    let choice = Choice::new(state, &op, all);
+    if outline::takes_outline(&op.params) && choice.is_none() {
+        *state.status = "Set the operation height first or pick a flat face.".into();
+        return;
+    }
     let inputs = EdgeInput::visible(&state.world, op.setup.as_deref(), |n| {
         state.hidden_in_view(n)
     });
@@ -78,7 +188,7 @@ pub(super) fn start(state: &mut State, name: String) {
         .fold(0usize, |n, i| n.saturating_add(i.facets()))
         <= 512
     {
-        if let Some(batch) = collect(inputs, &cancel) {
+        if let Some(batch) = collect(inputs, choice, &cancel) {
             finish(state, batch);
         }
         return;
@@ -94,7 +204,7 @@ pub(super) fn start(state: &mut State, name: String) {
     match std::thread::Builder::new()
         .name("select edges".into())
         .spawn(move || {
-            if let Some(batch) = collect(inputs, &cancel) {
+            if let Some(batch) = collect(inputs, choice, &cancel) {
                 let _ = tx.send(batch);
             }
         }) {

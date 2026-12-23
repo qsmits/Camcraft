@@ -96,6 +96,15 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         ui.ctx().request_repaint();
         let cancel = small_button(ui, "Cancel edge selection").clicked();
         crate::geo_pick_toggle::poll(state, cancel);
+    } else if crate::geo_pick_toggle::outline_button(state) {
+        ui.horizontal(|ui| {
+            if small_button(ui, "Select all").on_hover_text("Take closed outlines at the cut level").clicked() {
+                crate::geo_pick_toggle::select_outlines(state, false);
+            }
+            if small_button(ui, "All edges").on_hover_text("Take usable outline edges at all levels").clicked() {
+                crate::geo_pick_toggle::select_outlines(state, true);
+            }
+        });
     } else if state.geo_pick != GeoPick::Model
         && small_button(ui, "Select all")
             .on_hover_text(format!(
@@ -123,6 +132,10 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         list_row(ui, RichText::new(face_hint()).weak());
     }
     if state.op_ui.src_kind == 2 {
+        if let Some(note) = &state.pick_note
+            && note.name == target && note.items == state.op_ui.geo {
+            list_row_wrapped(ui, RichText::new(&note.text));
+        }
         crate::frame_cost::time("ui/properties.op.picks.chips", || chips(ui, state, target, pal, origin_acts));
         // #187, #5270: the 3-2-1 alignment reads the picks as datums - a
         // flat face for Z, a straight edge for X, a vertex or bore for
