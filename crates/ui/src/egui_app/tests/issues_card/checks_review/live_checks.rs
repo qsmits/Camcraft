@@ -62,7 +62,8 @@ fn a_low_first_traverse_into_the_stock_fails_collision() {
     assert_eq!(verdicts(&first_traverse_job(9.5, None)).0, Verdict::Failed);
     assert_eq!(verdicts(&first_traverse_job(9.5, None)).2, Word::PostRefused);
     let (collision, fixture, word) = verdicts(&first_traverse_job(30.0, None));
-    assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Passed));
+    // No clamp in this job: the machine table alone was judged, never "passed".
+    assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Partial));
     assert_ne!(word, Word::PostRefused);
 }
 
