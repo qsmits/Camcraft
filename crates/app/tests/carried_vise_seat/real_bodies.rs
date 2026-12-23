@@ -31,6 +31,18 @@ pub(super) fn in_one_mesh(deep: f64, chord: Option<f64>) -> (World, History) {
     (world, h)
 }
 
+/// `n` parts of 20 mm, 60 apart, under one stock, and a clamp from X `from` to 5.
+pub(super) fn clamp_between(n: usize, from: f64, shape: StockShape) -> (World, History) {
+    let p = Point3::new;
+    let blocks = [cube(p(30.0, -10.0, 0.0), p(50.0, 10.0, 20.0)), cube(p(-50.0, -10.0, 0.0), p(-30.0, 10.0, 20.0))];
+    let parts: Vec<Triangle> = blocks.iter().take(n).flat_map(|m| m.facets.to_vec()).collect();
+    let (world, mut h) = bare(Some(Mesh::from_facets(parts)), None, shape);
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, ImportModel::from_mesh("Clamp", cube(p(from, -30.0, 0.0), p(5.0, 30.0, 40.0))));
+    h.execute(&world, TagFixture::new(&world, "Clamp", Some("Setup1")).expect("tag"));
+    (world, h)
+}
+
 /// One change of the document.
 type Change<'a> = Box<dyn Fn(&mut History) + 'a>;
 
@@ -158,4 +170,26 @@ fn put_unset(world: &World, h: &mut History, to: Location) {
     let a = Accessory::Block { length: 20.0, width: 20.0, height: 10.0 };
     let cmd = InsertAccessory::new(world, &a, None, AccessoryPlacement::At(to)).expect("block");
     h.execute(world, cmd);
+}
+
+/// One box round two blanks: the user says that the gap is free, until something
+/// changes. A stock from a model of the two blanks says it itself.
+#[test]
+fn a_clamp_between_two_blanks_is_answered_by_the_user() {
+    let two = StockShape::Box { dx: 120.0, dy: 40.0, dz: 20.0 };
+    let (world, mut h) = clamp_between(2, -5.0, two.clone());
+    let held = |w: &World| of(w, Level::Hold).into_iter().filter(|f| f.setup == "Setup1").collect::<Vec<_>>();
+    assert!(held(&world).len() == 1 && held(&world)[0].by_eye(), "{:?}", held(&world));
+    h.execute(&world, ConfirmHang::new(&world, "Clamp").expect("by eye"));
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    h.execute(&world, MoveFixture::new(&world, "Clamp", at(1.0, 0.0, 0.0)).expect("move"));
+    assert_eq!(held(&world).len(), 1, "the clamp moved: it asks again");
+
+    // Against a part, or in the block of one part, there is no such answer.
+    for (n, from) in [(2, -30.0), (1, -5.0)] {
+        let (world, _) = clamp_between(n, from, two.clone());
+        assert!(held(&world).len() == 1 && !held(&world)[0].by_eye(), "{n} {from}: {:?}", held(&world));
+    }
+    let (world, _) = clamp_between(2, -5.0, StockShape::FromModel { source: "part".into() });
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
 }

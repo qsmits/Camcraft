@@ -17,13 +17,16 @@ use flecs_ecs::prelude::World;
 
 use super::{Finding, Level, NOT_CHECKED, Scene, Steel, finding};
 use crate::accessory::Accessory;
-use crate::fixture::FixtureBox;
+use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::fixture_carried::{MESH_VISIT_BUDGET, mesh_penetration_within};
 use crate::geometry::{Point3, Triangle};
+use crate::held_stock::beside_separate_parts;
 use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
-use crate::{model, model_fidelity};
+use crate::{model, model_fidelity, setup_align};
 
 const IN_THE_STOCK: &str = "fixture_in_the_stock";
+/// Steel in a box stock round two or more separate parts, clear of each of them.
+pub(super) const BESIDE: &str = "fixture_beside_the_parts";
 
 /// The fixtures that stand inside the uncut stock of `s`, past a touch. What has
 /// a hold in `out` is not named twice.
@@ -43,7 +46,12 @@ pub(super) fn steel_inside(world: &World, s: &Scene, out: &mut Vec<Finding>) {
             continue;
         }
         let Some((level, kind, what)) = found_in(world, s, t) else { continue };
-        more.push(finding(&t.name, &s.setup, &s.held.from, level, kind, what));
+        let f = finding(&t.name, &s.setup, &s.held.from, level, kind, what);
+        if kind == BESIDE {
+            more.extend(super::unless_seen(f, s.word.as_ref(), t));
+        } else {
+            more.push(f);
+        }
     }
     out.extend(more);
 }
@@ -63,10 +71,26 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     let Some(facets) = model::world_facets(world, &e) else { return unchecked("its mesh cannot be read") };
     match met(s, &facets, tol + chord) {
         Met::Clear => None,
+        // The document does not say if a box is one block or only the size round
+        // several blanks: the user knows.
+        Met::Inside if s.held.is_a_box() && beside_separate_parts(&parts_of(world, &s.setup), &facets, FIXTURE_HIT_TOL.max(tol) + chord) => {
+            let what = format!(
+                "it stands inside {stock}, between or beside the parts and clear of them: the stock is drawn as one block there. \
+                 It is right only when each part has its own blank; a stock from a model of the blanks says so too"
+            );
+            Some((Level::Hold, BESIDE, what))
+        }
         Met::Inside => Some((Level::Hold, IN_THE_STOCK, format!("a part of it stands inside {stock}: move it, or change the stock"))),
         Met::Spent => Some((Level::Hold, IN_THE_STOCK, format!("whether it stands inside {stock} is not known: the check spent its work budget. Simplify its mesh"))),
         Met::Open => unchecked("its mesh is not closed"),
     }
+}
+
+/// The steel of all parts in the frame of `setup`, without the fixtures.
+fn parts_of(world: &World, setup: &str) -> Vec<Triangle> {
+    let declared = (!setup.is_empty()).then_some(setup);
+    let parts = model::model_entities(world).into_iter().filter(|(_, e)| setup_align::is_part(world, e));
+    parts.filter_map(|(_, e)| setup_align::facets_in(world, &e, declared)).flatten().collect()
 }
 
 /// What is known of steel in the stock.

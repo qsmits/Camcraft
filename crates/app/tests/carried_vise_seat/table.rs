@@ -18,6 +18,7 @@ use Says::{Holds, Nothing, Warns};
 
 type Job = (World, History);
 
+const TWO: StockShape = StockShape::Box { dx: 120.0, dy: 40.0, dz: 20.0 };
 const SQUARE: StockShape = StockShape::Box { dx: 80.0, dy: 80.0, dz: 29.0 };
 const BAR: StockShape = StockShape::Cylinder { diameter: 80.0, height: 29.0 };
 
@@ -265,6 +266,9 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("the same, the block over its seat", uncut_in_a_chuck(SQUARE, "three_jaw_chuck", 10.0), Holds("not round where the jaws are")),
         ("a square block in a four-jaw chuck", uncut_in_a_chuck(SQUARE, "four_jaw_chuck", 0.0), Nothing),
         ("a bar in a three-jaw chuck", uncut_in_a_chuck(BAR, "three_jaw_chuck", 0.0), Nothing),
+        ("a clamp in the gap between two parts", real_bodies::clamp_between(2, -5.0, TWO), Holds("drawn as one block")),
+        ("the same clamp against one of them", real_bodies::clamp_between(2, -30.0, TWO), Holds("a part of it stands inside")),
+        ("the same clamp in the block of one part", real_bodies::clamp_between(1, -5.0, TWO), Holds("a part of it stands inside")),
         ("an uncut stock in soft jaws", uncut_in_soft_jaws(0.0), Nothing),
         ("the same, the soft jaws a hair in the stock", uncut_in_soft_jaws(0.001), Nothing),
         ("an uncut stock on parallels of the exact height", uncut_on_parallels(0.0), Nothing),

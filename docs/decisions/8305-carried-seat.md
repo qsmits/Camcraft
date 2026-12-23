@@ -91,3 +91,8 @@
    takes as round. **Limit:** the #321 check of a stock that was cut still judges a fixture with a known error by its box.
 21. **The kept answer has each input in its key**: also how exact a mesh is, and the kind of the machine where no setup
    is declared. A test changes the inputs in turn and compares with a fresh judgement.
+22. **One box round several blanks.** The document does not say if a box stock is one block or only the size round two
+   blanks on the table: a fitted box is saved as a typed one. A clamp in the gap, clear of two or more separate parts,
+   is held, and "I checked the seat" answers it until the stock, a part or the fixture changes. A stock from a model of
+   the blanks needs no answer. With one part, or with steel against a part, there is no such answer. *Dropped:* to let
+   the post write with a warning, because the steel is really in the blank when the box is one block.

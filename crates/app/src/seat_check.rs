@@ -149,7 +149,7 @@ impl Finding {
     /// not know enough?
     #[must_use]
     pub fn by_eye(&self) -> bool {
-        self.hang.is_some() && [NOT_KNOWN, NOT_CHECKED, carriers::LOWER].contains(&self.kind)
+        self.hang.is_some() && [NOT_KNOWN, NOT_CHECKED, carriers::LOWER, inside::BESIDE].contains(&self.kind)
     }
 
     /// The finding for the post and the Issues card.

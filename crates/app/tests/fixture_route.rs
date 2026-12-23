@@ -11,7 +11,7 @@
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupMachine, SetStock,
+    ActivateSetup, AddTool, ConfirmHang, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupMachine, SetStock,
     TagFixture,
 };
 use camcraft_app::fixture::FixtureBox;
@@ -103,6 +103,11 @@ fn plant_clamp(world: &World, h: &mut History, top: f64) {
     model::set_facets(world, &e, cube(p(-5.0, 10.0, 0.0), p(5.0, 70.0, top)).facets.to_vec().into());
     model::set_rev(world, &e, 1);
     h.execute(world, TagFixture::new(world, "Clamp1", None).expect("tagged"));
+    // One box is drawn round the two blanks: the user says that the gap is free.
+    let gap = |world: &World| posting::verification_gate(world).iter().any(|p| p.contains("the stock is drawn as one block there"));
+    assert!(gap(world), "{:?}", posting::verification_gate(world));
+    h.execute(world, ConfirmHang::new(world, "Clamp1").expect("the user knows the blanks"));
+    assert!(!gap(world), "{:?}", posting::verification_gate(world));
 }
 
 fn struck(problems: &[String]) -> bool {
