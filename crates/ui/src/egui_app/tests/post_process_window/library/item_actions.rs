@@ -194,6 +194,11 @@ fn a_post_that_needs_its_control_says_so_and_writes_nothing() {
     assert_eq!(h.state().state.post_pane.note.as_deref(), Some(actions::NEEDS_CONTROL));
     assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).ok(), Some(0), "nothing was written");
     assert_eq!(own_post(&h), before);
+    // What the sentence offers is true: each post of "New..." can be copied.
+    for from in crate::egui_app::machines_pane::KINDS.into_iter().filter_map(actions::template) {
+        let text = posting::builtin_post_text(from).expect("shipped");
+        assert_eq!(camcraft_app::post_store::runs_alone(text), Ok(()), "{from}");
+    }
     let broken = "description = \"x\";\nfunction onOpen() { throw new Error(\"no\"); }\n";
     actions::add_copy(&mut h.state_mut().state, &dir, "broken", broken);
     let note = h.state().state.post_pane.note.clone().unwrap_or_default();
