@@ -282,8 +282,9 @@ fn kerf_segments(moves: &[(Point2, Point2)], first: usize, given: &[Point2], giv
 /// the wire's centre nearer the bridge `bridge` (the tab's material in
 /// the rough kerf's band, a convex quad) than the pass's offset `k`
 /// (less [`PATH_TOL`]); else the kerf would cut the tab that holds the
-/// punch before its last cut. `who(i)` names move `i` of `moves`.
-pub(super) fn tab_clear(moves: &[Move], bridge: &[Point2; 4], k: f64, z: f64, who: impl Fn(usize) -> String) -> Result<(), GenError> {
+/// punch before its last cut. `who(i)` names move `i` of `moves` and
+/// what helps: the start hole for the lead, the tab for any other move.
+pub(super) fn tab_clear(moves: &[Move], bridge: &[Point2; 4], k: f64, z: f64, who: impl Fn(usize) -> (String, &'static str)) -> Result<(), GenError> {
     let total: f64 = moves.iter().map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum();
     let step = step_for(k, total);
     for (i, m) in moves.iter().enumerate() {
@@ -294,10 +295,10 @@ pub(super) fn tab_clear(moves: &[Move], bridge: &[Point2; 4], k: f64, z: f64, wh
             let q = Point2::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
             let d = to_quad(q, bridge);
             if d.is_nan() || d < k - PATH_TOL {
+                let (name, help) = who(i);
                 return Err(GenError::invalid_at(
                     format!(
-                        "wire contour: {} would bring the wire within {d:.4} mm of tab 1 near X{:.3} Y{:.3} - under its kerf offset ({k:.4} mm), so the kerf would cut the tab that holds the punch before its last cut; place the start hole beside the tab or farther along the profile",
-                        who(i),
+                        "wire contour: {name} would bring the wire within {d:.4} mm of tab 1 near X{:.3} Y{:.3} - under its kerf offset ({k:.4} mm), so the kerf would cut the tab that holds the punch before its last cut; {help}",
                         q.x,
                         q.y
                     ),

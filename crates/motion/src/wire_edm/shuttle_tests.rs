@@ -102,8 +102,11 @@ fn a_punch_keeps_its_tab_through_every_pass_and_cuts_it_last_back_and_forth() {
     let said = path.notes.join("\n");
     let marks = format!("{PASS_NOTE}{} (skim 1), {} (skim 2), {} (the tab cut)", s.skims[0].start, s.skims[1].start, s.cutoff.start);
     assert!(said.contains(&marks), "{said}");
-    assert!(said.contains("the tab cut comes last, after skim 2, with condition C120") && said.contains("witness 0.0300 mm proud of the finished profile (0.1350 mm)"), "{said}");
+    assert!(said.contains("the tab cut comes last, after skim 2, with condition C120"), "{said}");
+    // S1: the tab and the last skim's offset past each edge, no height.
+    assert!(said.contains("a small mark stays at the tab, about 4.270 mm wide; its height depends on the last pass") && !said.contains("proud"), "{said}");
     assert!(said.contains("the main cut clockwise round to the tab's other edge"), "{said}");
+    assert!(said.contains("1 tab of 4.000 mm at X0.000 Y-10.000 (a gap of 4.330 mm in the wire path) holds the punch through every pass"), "{said}");
 }
 
 /// Test 2 and 4: every pass walks one way only - the rough clockwise
@@ -143,7 +146,9 @@ fn a_start_hole_mid_side_retraces_the_shorter_arc_on_the_rough_ring_only() {
     assert_eq!(one, wire_passes(&rect(), &[], &top, &two_skims()).unwrap());
     let s = split(&one, (0.0, 16.0), 2);
     let ccw: f64 = one.moves[1..s.skims[0].start].iter().filter(|v| turn(v) > 0.0).map(len).sum();
-    assert!((ccw - 58.495).abs() < 1e-6 || (ccw - (58.495 * 2.0)).abs() < 1e-6, "{ccw}");
+    // The tie goes to the tab's high edge first, always (Q-b): out
+    // clockwise to it, back and round counter-clockwise.
+    assert!((ccw - (58.495 * 2.0)).abs() < 1e-6, "{ccw}");
 }
 
 /// Test 5: an odd skim count cuts the tab left to right, an even one
@@ -190,10 +195,20 @@ fn a_lead_or_a_move_whose_kerf_reaches_the_tab_is_refused() {
     assert!(e.contains("so the kerf would cut the tab that holds the punch before its last cut; place the start hole beside the tab"), "{e}");
     let bridge = [Point2::new(-2.0, -10.0), Point2::new(2.0, -10.0), Point2::new(2.0, -10.33), Point2::new(-2.0, -10.33)];
     let feed = |x: f64| Move::new(MoveKind::Feed, Point3::new(x, -16.0, -12.0), Point3::new(x, -10.165, -12.0), None);
-    assert!(tab_clear(&[feed(-2.165)], &bridge, KR, -12.0, |_| "a lead".into()).is_ok());
-    let e = tab_clear(&[feed(-2.1)], &bridge, KR, -12.0, |i| format!("move {i} of skim 2")).unwrap_err().to_string();
+    let named = |i: usize| (format!("move {i} of skim 2"), "move the tab");
+    assert!(tab_clear(&[feed(-2.165)], &bridge, KR, -12.0, named).is_ok());
+    let e = tab_clear(&[feed(-2.1)], &bridge, KR, -12.0, named).unwrap_err().to_string();
     assert!(e.contains("move 0 of skim 2 would bring the wire within 0.1") && e.contains("mm of tab 1 near X-2.100"), "{e}");
-    assert!(tab_clear(&[feed(0.0)], &bridge, KR, -12.0, |_| "x".into()).is_err(), "through the bridge");
+    assert!(e.ends_with("before its last cut; move the tab"), "{e}");
+    assert!(tab_clear(&[feed(0.0)], &bridge, KR, -12.0, named).is_err(), "through the bridge");
+    // S3: the law's tolerance is 10 nm, not more: 20 nm inside the
+    // offset is refused, 5 nm passes.
+    assert!(tab_clear(&[feed(-2.0 - KR + 2e-5)], &bridge, KR, -12.0, named).is_err(), "20 nm inside");
+    assert!(tab_clear(&[feed(-2.0 - KR + 5e-6)], &bridge, KR, -12.0, named).is_ok(), "5 nm inside");
+    // S3: a move inside the bridge is on the tab, however far from its
+    // edges (here 0.165 mm, more than the offset 0.05).
+    let across = Move::new(MoveKind::Feed, Point3::new(-1.0, -10.165, -12.0), Point3::new(1.0, -10.165, -12.0), None);
+    assert!(tab_clear(&[across], &bridge, 0.05, -12.0, named).is_err(), "inside the tab");
 }
 
 /// Test 8 and 9: two tabs with skims, and a reversed skim, are refused
@@ -244,13 +259,30 @@ fn a_pass_mark_out_of_form_reads_none() {
     let at = Point2::new(START.0, START.1);
     let s = split(&path, START, 2);
     let (m1, m2, cut) = (s.skims[0].start, s.skims[1].start, s.cutoff.start);
-    let with = |body: String| {
+    let way = |j: usize| (s.ways[j].profile.start, s.ways[j].profile.end - 1);
+    let ((a0, b0), (a1, b1), (a2, b2)) = (way(0), way(1), way(2));
+    let ways = format!("the main cut clockwise over moves {a0} to {b0}, skim 1 counter-clockwise over moves {a1} to {b1}, skim 2 clockwise over moves {a2} to {b2}");
+    let with_ways = |body: String, ways: &str| {
         let mut p = path.clone();
         p.notes.retain(|n| !n.starts_with(PASS_NOTE));
-        p.notes.push(format!("{PASS_NOTE}{body}"));
+        p.notes.push(format!("{PASS_NOTE}{body}; one way: {ways}"));
         p
     };
-    assert_eq!(plan_split(&with(format!("{m1} (skim 1), {m2} (skim 2), {cut} (the tab cut)")), at, 1, 2, WireSide::Punch), Some(s.clone()));
+    let with = |body: String| with_ways(body, &ways);
+    let good = format!("{m1} (skim 1), {m2} (skim 2), {cut} (the tab cut)");
+    assert_eq!(plan_split(&with(good.clone()), at, 1, 2, WireSide::Punch), Some(s.clone()));
+    // Ways out of their passes, or not alternating (review S4).
+    let bad_ways = [
+        format!("the main cut clockwise over moves 0 to {b0}, skim 1 counter-clockwise over moves {a1} to {b1}, skim 2 clockwise over moves {a2} to {b2}"),
+        format!("the main cut clockwise over moves {a0} to {}, skim 1 counter-clockwise over moves {a1} to {b1}, skim 2 clockwise over moves {a2} to {b2}", b0 - 1),
+        format!("the main cut clockwise over moves {a0} to {b0}, skim 1 counter-clockwise over moves {} to {b1}, skim 2 clockwise over moves {a2} to {b2}", a1 + 1),
+        format!("the main cut clockwise over moves {a0} to {b0}, skim 1 counter-clockwise over moves {a1} to {b1}, skim 2 clockwise over moves {a2} to {}", b2 + 2),
+        format!("the main cut clockwise over moves {a0} to {b0}, skim 1 clockwise over moves {a1} to {b1}, skim 2 clockwise over moves {a2} to {b2}"),
+        format!("the main cut clockwise over moves {a0} to {b0}, skim 1 counter-clockwise over moves {a1} to {b1}"),
+    ];
+    for w in bad_ways {
+        assert_eq!(plan_split(&with_ways(good.clone(), &w), at, 1, 2, WireSide::Punch), None, "{w}");
+    }
     let bad = [
         format!("{m1} (skim 1), {m2} (skim 2), {m2} (skim 3), {cut} (the tab cut)"),
         format!("{m1} (skim 1), {cut} (the tab cut)"),

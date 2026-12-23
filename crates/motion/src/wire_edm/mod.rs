@@ -78,7 +78,7 @@ pub use model_arcs::{model_arcs, wire_contour_facets, wire_contour_model_arcs, M
 pub use skims::{check_passes, wire_passes, WirePass};
 
 pub use ruled::{wire_contour_ruled, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, SYNC_TOL};
-pub use plan::{plan_split, PlanSplit};
+pub use plan::{plan_split, PassWay, PlanSplit};
 pub use shuttle::PASS_NOTE;
 pub use tabs::{cutoff_split, TabParams, MAX_TABS};
 

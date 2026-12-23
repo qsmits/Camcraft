@@ -113,7 +113,7 @@ fn an_old_tabbed_path_without_skims_splits_as_before() {
         let at = Point2::new(start.0, start.1);
         assert_eq!(cutoff_split(&path, at, 2), Some(home[1] + 1));
         for side in [WireSide::Die, WireSide::Punch] {
-            assert_eq!(plan_split(&path, at, 2, 0, side), Some(PlanSplit { cutoff: home[1] + 1..path.moves.len(), skims: Vec::new() }));
+            assert_eq!(plan_split(&path, at, 2, 0, side), Some(PlanSplit { cutoff: home[1] + 1..path.moves.len(), skims: Vec::new(), ways: Vec::new() }));
         }
         assert!(path.notes.iter().any(|n| n.contains("the tab cut-off follows the main cut with condition C130")));
     }

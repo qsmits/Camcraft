@@ -113,3 +113,51 @@ refusal of 53a. Tabbed cuts without skims and every die plan are unchanged.
 
 **Cost to change later.** Small: the plan is one module (`shuttle.rs`); a
 schema key for the marks would replace only `marks` and `split`.
+
+## #538 - Wire EDM: the punch cut back and forth, after its independent read (flow slice 53c-1 review)
+
+**What was decided.**
+
+- **A hold law** (`shuttle_hold`): the waste beyond the tab must stay joined
+  to the plate after the main cut. The burned region is the rough wire ring
+  grown by its offset plus one arc tolerance (5 um), with the lead's strip
+  (run on by the offset past each end); the waste just beyond the tab's
+  bridge must lie outside every loop of it - neither in a hole of that
+  region (a loose piece) nor in the band itself (burned to a hair).
+  A tab in a pocket whose mouth is under four offsets (two kerf widths) holds
+  the punch to a piece the main cut frees: refused by name, telling the user
+  to move the tab to where the profile is wider. The arc tolerance makes the
+  law strict by 5 um per side: a mouth within about 10 um of four offsets is
+  refused, a wider one cuts.
+- **The ways in the pass note** (`shuttle_marks`): after the marks, `; one
+  way: ` and each pass's profile moves and turn ("the main cut clockwise over
+  moves 1 to 57, skim 1 counter-clockwise over moves 59 to 63, ..."), read
+  into `PlanSplit::ways`. The lead, the main cut's run to the near edge and
+  back, the connectors and the climb into the tab cut are not in a way. A
+  note without the ways still reads its marks, but `plan_split` reads `None`
+  for it (regenerate). The control's and the wear offset with tabs stay
+  refused until a post reads the ways.
+- **The tab's mark in shop words:** "a small mark stays at the tab, about
+  <tab width + 2 x the last pass's offset> mm wide; its height depends on
+  the last pass". The height was dropped: whether the condition table's gap
+  includes stock for the skims is not known, so no height is certain.
+- **Each refusal says what helps:** the tab law asks for the start hole only
+  for the lead; for any other move it asks to move the tab. A kerf-law
+  failure of a planned pass asks to move the start hole or the tab.
+
+**Why.** The independent read found a tab that holds nothing (B1), laws
+whose removal no test saw (S2, S3), marks a control-offset post would have to
+guess from (S4), a witness height the module's own gap definition
+contradicts (S1), and advice that could not help (S5).
+
+**Considered and dropped.** Leaving the hold to the simulation's scan of
+slice 53c-2 alone (the path would still promise a hold it does not have);
+a raster flood fill of the waste (its cell size would decide the answer); the
+ways in a schema key (needs the split of two files over 400 lines first).
+
+**Safety.** Still unreachable for the user (the operation door, the post and
+the simulation refuse skims with tabs). Refusals added: the hold law. No
+refusal loosened; every 53c-1 refusal kept, and pinned.
+
+**Cost to change later.** Small: the hold law is one module; a schema key
+for the marks and ways would replace only `shuttle_marks`.
