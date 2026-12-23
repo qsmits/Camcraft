@@ -3,104 +3,93 @@
 //!
 //! Provenance: CamCraft's own Browser ordering over app group definitions.
 
-use camcraft_app::{fixture, model, model_group, setup, sketch};
+use camcraft_app::{model, model_group, setup, sketch};
 
 use crate::state::{State, UiTarget};
 
-use super::browser_tree::{Leaf, count, fixture_row_suffix, model_row_marks, push_row};
+use super::browser_tree::{Leaf, count, model_row_marks, push_row};
 use super::icons::Icon;
 use super::tree_rows;
+
+type Body = (String, camcraft_app::world::Entity);
+
+struct Group {
+    key: String,
+    label: String,
+    members: Vec<Body>,
+}
+
+/// Resolve membership once per edit, even when the heading is folded.
+/// Only bodies that actually get rows contribute to a fold count.
+pub(super) struct Models {
+    groups: Vec<Group>,
+    bodies: Vec<Body>,
+    profiles: Vec<(String, String)>,
+}
+
+impl Models {
+    pub(super) fn read(state: &State) -> Self {
+        let w = &state.world;
+        let groups = model_group::groups(w).into_iter().map(|(key, def)| {
+            let members = def.members.into_iter().filter_map(|name| {
+                let e = model::find_by_name(w, &name)?;
+                (model_group::groupable_model(w, &name) && !model::is_fixture(w, &e)).then_some((name, e))
+            }).collect();
+            Group { key, label: def.label, members }
+        }).collect();
+        let bodies = model::model_entities(w).into_iter()
+            .filter(|(name, e)| !model::is_fixture(w, e) && model_group::group_of_model(w, name).is_none())
+            .collect();
+        Self { groups, bodies, profiles: profiles(state) }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.groups.len() + self.bodies.len() + self.profiles.len()
+    }
+}
 
 pub(super) fn rows(
     state: &State,
     target: &UiTarget,
+    models: &Models,
     rows: &mut Vec<tree_rows::Row>,
     leaves: &mut Vec<Leaf>,
 ) {
-    let groups = model_group::groups(&state.world);
-    let ungrouped: Vec<_> = model::model_entities(&state.world)
-        .into_iter()
-        .filter(|(name, _)| model_group::group_of_model(&state.world, name).is_none())
-        .collect();
-    let profiles = profiles(state);
-    for (key, def) in groups {
-        let expanded = state.model_group_expanded(&key);
-        let hidden = state.model_groups.hidden_model_groups.iter().any(|name| name == &key);
-        let mut suffix = count(def.members.len(), "model");
+    let body = |(name, entity): &Body, depth, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>| {
+        let hidden = state.model_hidden_in_view(name);
+        let (suffix, kind, icon) = model_row_marks(false, hidden);
+        let selected = matches!(target, UiTarget::Model(n) if n == name) || state.selection.is_selected(&state.world, entity);
+        push_row(rows, leaves, name.clone(), suffix, kind, Some(icon), selected, hidden, depth, Leaf::Model(name.clone()));
+    };
+    for Group { key, label, members } in &models.groups {
+        let expanded = state.model_group_expanded(key);
+        let hidden = state.model_groups.hidden_model_groups.contains(key);
+        let selected = matches!(target, UiTarget::ModelGroup(name) if name == key);
+        let kind = if members.is_empty() { tree_rows::Kind::Model } else { tree_rows::Kind::ModelGroup(expanded) };
+        let mut suffix = if expanded { count(members.len(), "model") } else { String::new() };
         if hidden {
             if !suffix.is_empty() {
                 suffix.push(' ');
             }
             suffix.push_str("(hidden)");
         }
-        let selected = matches!(target, UiTarget::ModelGroup(name) if *name == key);
-        push_row(
-            rows,
-            leaves,
-            def.label,
-            suffix,
-            tree_rows::Kind::ModelGroup(expanded),
-            Some(Icon::OpGroup),
-            selected,
-            hidden,
-            1,
-            Leaf::ModelGroup(key.clone()),
-        );
+        push_row(rows, leaves, label.clone(), suffix, kind, Some(Icon::OpGroup), selected, hidden, 1, Leaf::ModelGroup(key.clone()));
         if expanded {
-            for name in def.members {
-                let Some(entity) = model::find_by_name(&state.world, &name).filter(|entity| {
-                    model_group::groupable_model(&state.world, &name)
-                        && !model::is_fixture(&state.world, entity)
-                }) else {
-                    continue;
-                };
-                let hidden = state.model_hidden_in_view(&name);
-                let (suffix, kind, icon) = model_row_marks(false, hidden);
-                let selected = matches!(target, UiTarget::Model(n) if *n == name)
-                    || state.selection.is_selected(&state.world, &entity);
-                push_row(
-                    rows,
-                    leaves,
-                    name.clone(),
-                    suffix,
-                    kind,
-                    Some(icon),
-                    selected,
-                    hidden,
-                    2,
-                    Leaf::Model(name),
-                );
+            for member in members {
+                body(member, 2, rows, leaves);
             }
+        } else if !members.is_empty() && let Some(row) = rows.last_mut() {
+            row.folded_count = Some(members.len());
         }
     }
-    // D39 (owner, 22 Dec): a fixture stands under its setup's Fixtures row only.
-    for (name, entity) in ungrouped.into_iter().filter(|(_, e)| !model::is_fixture(&state.world, e)) {
-        let selected = state.selection.is_selected(&state.world, &entity);
-        let hidden = state.model_hidden_in_view(&name);
-        let is_fixture = model::is_fixture(&state.world, &entity);
-        let (mut suffix, kind, icon) = model_row_marks(is_fixture, hidden);
-        if is_fixture {
-            let setup = holds_in(state, &entity);
-            suffix = fixture_row_suffix(state.fixture_mesh_state(&name), setup.as_deref(), hidden);
-        }
-        let selected = matches!(target, UiTarget::Model(n) if *n == name) || selected;
-        push_row(
-            rows,
-            leaves,
-            name.clone(),
-            suffix,
-            kind,
-            Some(icon),
-            selected,
-            hidden,
-            1,
-            Leaf::Model(name),
-        );
-    }    for (setup, name) in profiles {
-        let hidden = state.hidden_models.contains(&name);
-        let selected = model::find_by_name(&state.world, &name).is_some_and(|e| state.selection.is_selected(&state.world, &e));
+    for model in &models.bodies {
+        body(model, 1, rows, leaves);
+    }
+    for (setup, name) in &models.profiles {
+        let hidden = state.hidden_models.contains(name);
+        let selected = model::find_by_name(&state.world, name).is_some_and(|e| state.selection.is_selected(&state.world, &e));
         let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
-        push_row(rows, leaves, name.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, 1, Leaf::Sketch(setup, name));
+        push_row(rows, leaves, name.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, 1, Leaf::Sketch(setup.clone(), name.clone()));
     }
 }
 
@@ -113,13 +102,4 @@ fn profiles(state: &State) -> Vec<(String, String)> {
         sketch::placed_in(w, ctx).into_iter().map(move |name| (setup.clone(), name))
     };
     if names.is_empty() { of(None).collect() } else { names.iter().flat_map(|n| of(Some(n))).collect() }
-}
-
-/// The setup that a fixture holds the part in, when the document has more.
-fn holds_in(state: &State, entity: &flecs_ecs::prelude::Entity) -> Option<String> {
-    let w = &state.world;
-    if setup::names(w).len() < 2 {
-        return None;
-    }
-    setup::effective(w, fixture::def_of(w, entity).and_then(|d| d.setup).as_deref())
 }

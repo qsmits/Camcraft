@@ -42,22 +42,29 @@ fn weight(word: Word) -> u8 {
     }
 }
 
-/// The operation of `ops` whose state asks the most: the first one of them.
-fn worst(state: &State, ops: &[(String, Entity)]) -> Option<(String, Word)> {
-    let mut found: Option<(String, Word)> = None;
+/// Compare the visible marks first, then the words. A current path can
+/// still carry a warning or be held by the simulation.
+pub(super) fn folded(state: &State, ops: &[(String, Entity)], held: Option<&str>) -> Option<RowState> {
+    let mut best = 0;
+    let mut found = None;
     for (name, e) in ops.iter().filter(|(_, e)| !program_entry::is_entry(&state.world, e)) {
-        let word = OperationState::read(state, e).word;
-        if word != Word::Suppressed && found.as_ref().is_none_or(|(_, w)| weight(word) > weight(*w)) {
-            found = Some((model::operation_label(&state.world, name, e), word));
+        let op = OperationState::read(state, e);
+        if op.word == Word::Suppressed {
+            continue;
+        }
+        let warn = op.warnings > 0 || held == Some(name.as_str()) || !model::operation_meta_of(&state.world, e).needs_review.is_empty();
+        let rank = if warn { weight(op.word).max(weight(Word::Review)) } else { weight(op.word) };
+        if rank > best {
+            best = rank;
+            let label = model::operation_label(&state.world, name, e);
+            let mut mark = row_state(op.word, &label);
+            if warn && mark.tone == super::Tone::Quiet {
+                mark = super::children::warning("Review", &label);
+            }
+            found = Some(mark);
         }
     }
     found
-}
-
-/// The state of a folded setup row: the word of its worst operation, and its
-/// name in the tooltip. `None` without an operation in the program.
-pub(super) fn folded(state: &State, ops: &[(String, Entity)]) -> Option<RowState> {
-    worst(state, ops).map(|(name, word)| row_state(word, &name))
 }
 
 /// The name of the first operation of the setup that is refused: the Issues

@@ -1556,7 +1556,7 @@ pub struct State {
     pub profile_edits: HashMap<String, ProfileEditDraft>,
     /// #339 slice 4: each fixture's mesh state, per document version
     /// (view cache - never truth, never saved).
-    pub fixture_mesh_cache: camcraft_app::fixture_view::MeshStateCache,
+    pub fixture_mesh_cache: fixture_view::MeshCache,
     /// #339 slice 6: the open fixture library dialog (view state).
     pub fixture_lib: Option<FixtureLibDialog>,
     pub(crate) parallel_set: crate::egui_app::parallels::Set,

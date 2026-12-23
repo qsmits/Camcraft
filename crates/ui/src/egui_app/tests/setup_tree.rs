@@ -323,3 +323,5 @@ fn a_setup_row_opens_its_group_and_a_tool_row_its_tool() {
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::Tool(tool));
 }
+
+mod browser_folds;

@@ -55,13 +55,13 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                 ui.spacing_mut().button_padding.x = 3.0;
                 let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Open each setup and the models")
+                    .on_hover_text("Open every branch")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
                 if solidcraft_ui_kit::button(ui, "Collapse all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Fold each setup and the models")
+                    .on_hover_text("Fold every branch")
                     .clicked()
                 {
                     state.set_browser_open(false);
@@ -136,6 +136,7 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         Act::Fold(ix, open) => match leaf(ix) {
             Some(Leaf::Parent(section)) => state.set_section_open(section, open),
             Some(Leaf::Setup(name)) => state.set_setup_open(&name, open),
+            Some(Leaf::Prop(name, p)) => state.set_prop_open(&name, p, open),
             Some(Leaf::ModelGroup(key)) => state.set_model_group_expanded(&key, open),
             _ => {}
         },
@@ -162,15 +163,18 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
             }
         }
         Act::ShowIssues(ix) => {
-            let name = match leaf(ix) {
-                Some(Leaf::Op(name)) => Some(name),
+            let subject = leaf(ix);
+            let name = match &subject {
+                Some(Leaf::Op(name)) => Some(name.clone()),
                 // A folded setup shows the state of its worst operation.
-                Some(Leaf::Setup(setup)) => super::browser_tree::setup_state::refused_op(state, &setup),
+                Some(Leaf::Setup(setup)) => super::browser_tree::setup_state::refused_op(state, setup),
                 _ => None,
             };
             if let Some(name) = name {
                 click(state, Leaf::Op(name.clone()));
                 state.issues_view.ask(&name);
+            } else if let Some(cause) = subject.as_ref().and_then(|leaf| state.fixture_issue_for(leaf)) {
+                state.issues_view.ask(&cause);
             }
         }
     }
@@ -338,7 +342,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         // D2 fallback: a setup's row opens the matching group of its page.
         Leaf::Prop(setup, p) => {
             focus(state, &setup);
-            actions::target(state, p.target(&setup));
+            actions::target_visible(state, p.target(&setup));
             // An empty row or group owns no entity. In particular Delete
             // must never fall back to a model selected on the previous row.
             let ctx = (!setup.is_empty()).then_some(setup.as_str());
@@ -351,7 +355,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             state.pending.push_back(CommandKind::Select(name));
         }
         Leaf::Tool(n) => {
-            actions::target(state, UiTarget::Tool(n.clone()));
+            actions::target_visible(state, UiTarget::Tool(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
         // Flow slice 28: the program is no entity; the selection clears.

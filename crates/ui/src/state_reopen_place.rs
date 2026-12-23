@@ -1,6 +1,6 @@
 //! Flow slice 30b (flow v1 step 12, "re-open where you left"): a project
 //! opens at the place where it was saved: the same selected row and page,
-//! and the same view. The place is view state, so it is not in the
+//! and the same view and Browser folds. The place is view state, so it is not in the
 //! project file (a shared job does not carry one user's view, and a look
 //! never makes the document unsaved). It is kept per user, next to the
 //! preferences, in `places.json`: one entry for each project path, the
@@ -55,6 +55,9 @@ impl Spot {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Place {
     pub(crate) spot: Spot,
+    /// Earlier places predate Browser folds. Every branch starts open.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) collapsed: std::collections::BTreeSet<String>,
     /// Target X, Y, Z, yaw, pitch and distance of the orbit camera.
     pub(crate) camera: [f64; 6],
 }
@@ -108,7 +111,11 @@ impl State {
     /// The place of the window now.
     pub(crate) fn place_now(&self) -> Place {
         let c = &self.cam;
-        Place { spot: Spot::of(&self.ui_target), camera: [c.target[0], c.target[1], c.target[2], c.yaw, c.pitch, c.dist] }
+        Place {
+            spot: Spot::of(&self.ui_target),
+            collapsed: self.browser_folds.collapsed.clone(),
+            camera: [c.target[0], c.target[1], c.target[2], c.yaw, c.pitch, c.dist],
+        }
     }
 
     /// After a save: keep the place for `project`. A failed write is logged
@@ -133,6 +140,9 @@ impl State {
         if t != UiTarget::None && t.resolves_in(&self.world) {
             crate::actions::target(self, t);
         }
+        // Restoring the page is not a new selection. Keep the user's last
+        // folds even if they intentionally hid the selected row.
+        self.restore_browser_folds(place.collapsed);
     }
 }
 
@@ -141,7 +151,7 @@ mod tests {
     use super::*;
 
     fn place(n: usize) -> Place {
-        Place { spot: Spot::Operation(format!("Op{n}")), camera: [1.0, 2.0, 3.0, 0.5, 0.25, 90.0 + n as f64] }
+        Place { spot: Spot::Operation(format!("Op{n}")), collapsed: Default::default(), camera: [1.0, 2.0, 3.0, 0.5, 0.25, 90.0 + n as f64] }
     }
 
     #[test]

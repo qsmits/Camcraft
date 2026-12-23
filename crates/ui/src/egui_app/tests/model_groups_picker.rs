@@ -142,18 +142,19 @@ fn external_group_changes_drop_stale_drafts_and_recreated_view_state() {
     state.note_external_model_group_change();
     assert!(state.model_groups.model_group_picker.is_none());
 
-    state.set_model_group_expanded(&key, true);
+    state.set_model_group_expanded(&key, false);
+    assert!(!state.model_group_expanded(&key), "a deliberate fold");
     state.model_groups.hidden_model_groups.push(key.clone());
     state.history.execute(
         &state.world,
         DeleteModelGroup::new(&state.world, &key).expect("external delete"),
     );
     state.note_external_model_group_change();
-    assert!(!state.model_group_expanded(&key));
+    assert!(state.model_group_expanded(&key), "deleting the group forgot its fold");
     assert!(state.model_groups.hidden_model_groups.is_empty());
     assert!(state.history.undo(&state.world));
     state.note_external_model_group_change();
-    assert!(!state.model_group_expanded(&key));
+    assert!(state.model_group_expanded(&key), "the recreated group starts open");
     assert!(state.model_groups.hidden_model_groups.is_empty());
 }
 

@@ -63,6 +63,7 @@ impl State {
         });
         self.history.execute(&self.world, command);
         self.doc_version += 1;
+        self.forget_setup_folds(&made);
         *self.status = match default {
             Some(Ok(DefaultMachineOutcome::SkippedExistingOperations)) => {
                 self.report_default_machine_notice(&made, DefaultMachineReason::ExistingOperations);

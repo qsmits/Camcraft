@@ -329,15 +329,15 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it through
-/// `State::pane_target`, which validates it each frame. A surface that also changes
-/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
+/// Target a page. Surfaces changing the view highlight also push a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
-    // #6571: the Post node opens the Post process window.
-    if state.post_node_opens_window(&t) {
-        return;
-    }
-    if state.machine_node_opens_window(&t) {
+    state.reveal_browser_target(&t);
+    target_visible(state, t);
+}
+
+/// A Browser click already identifies the visible occurrence of a shared tool or property.
+pub(crate) fn target_visible(state: &mut State, t: UiTarget) {
+    if state.post_node_opens_window(&t) || state.machine_node_opens_window(&t) {
         return;
     }
     if let UiTarget::Tool(name) = &t {

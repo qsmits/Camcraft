@@ -203,6 +203,7 @@ impl State {
         }
         match add_next(&self.world, &mut self.history, mount) {
             Ok(made) => {
+                self.forget_setup_folds(&made.name);
                 self.doc_version += 1;
                 self.drop_foreign_operation();
                 actions::target(self, crate::state::UiTarget::SetupNode(made.name.clone(), crate::state::SetupPage::Settings));

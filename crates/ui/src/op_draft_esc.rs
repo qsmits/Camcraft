@@ -62,7 +62,7 @@ impl State {
         }
         let name = draft.name.clone();
         self.op_ui = draft;
-        self.ui_target = UiTarget::Operation(name.clone());
+        crate::actions::target(self, UiTarget::Operation(name.clone()));
         self.op_synced = (String::new(), self.doc_version);
         self.sync_ops_ui();
         let n = self.page_edits().len().max(1);
