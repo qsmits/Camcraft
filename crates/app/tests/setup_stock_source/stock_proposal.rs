@@ -89,9 +89,9 @@ fn a_proposal_never_replaces_or_changes_a_job() {
     assert!(propose(&world, 2.0).is_none(), "the job has an operation");
 
     let (world, mut h) = part();
-    let jet = Machine { model: "J".into(), kind: Some("waterjet".into()), ..Default::default() };
-    h.execute(&world, LoadMachine::new(&world, "j.mch".into(), Some(jet)).expect("waterjet"));
-    assert!(propose(&world, 2.0).is_none(), "a waterjet cuts a sheet, not this block");
+    let sinker = Machine { model: "S".into(), kind: Some("sinker_edm".into()), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "s.mch".into(), Some(sinker)).expect("sinker"));
+    assert!(propose(&world, 2.0).is_none(), "no proposal for a machine kind without a rule");
     assert!(propose(&part().0, f64::NAN).is_none(), "a bad margin proposes nothing");
 }
 
