@@ -83,7 +83,11 @@ pub fn refresh(state: &mut State) {
 
 fn measure(state: &mut State) {
     let Some(name) = wanted(state) else {
-        state.incoming_view.clear();
+        // A playback that goes back to the first setup comes here again: the
+        // measured body stays for the way forward. It is not drawn meanwhile.
+        if crate::play_setup::playing(state).is_none() {
+            state.incoming_view.clear();
+        }
         return;
     };
     let key = key_of(state, name);
