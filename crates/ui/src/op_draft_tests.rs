@@ -353,3 +353,26 @@ fn review_s12_undo_delete_restores_pending_values() {
     assert_eq!(cached(&state), Some(original_path));
     assert!(state.has_page_edits());
 }
+
+#[test]
+fn review_s10_tool_usage_tracks_links_and_automatic_speed() {
+    use camcraft_app::operation_tool_usage::{other_automatic_users, users};
+    let mut state = two_pockets();
+    let before = users(&state.world, TOOL);
+    assert_eq!(before.len(), 2);
+    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish"), 1);
+    state.put_tool_in_draft(OTHER);
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    assert_eq!(users(&state.world, TOOL).as_ref(), &["Finish".to_owned()]);
+    assert_eq!(users(&state.world, OTHER).as_ref(), &["Rough".to_owned()]);
+    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish"), 0);
+    state.op_ui.spindle_rpm = Some(1888.0);
+    state.apply_operation_params("Rough");
+    state.drain_actions();
+    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish"), 0);
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish"), 1);
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(users(&state.world, TOOL).as_ref(), before.as_ref());
+}
