@@ -141,7 +141,8 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
     let heading = if state.tool_ui.exists { state.tool_ui.name.as_str() } else { NEW };
     text(ui, heading, Text::Heading("tool-editor-name"));
     text(ui, &about, Text::Note("tool-editor-about"));
-    let jump = jumps(ui);
+    let wire = tool_tab::is_wire(state);
+    let jump = jumps(ui, wire);
     goes_to(ui, users, copy_for);
     help::show(ui, note);
     // A field that never took the focus is named, as on the operation page.
@@ -156,7 +157,10 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
     let mut rows = |ui: &mut Ui, state: &mut State, face: &mut EditorFace| {
         fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| tool_tab::tool(ui, state));
         fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| shape = tool_tab::geometry(ui, state));
-        holder(ui, state, (face, jump), split);
+        // Flow slice 52g: an EDM wire has no holder, and no clamp check.
+        if !wire {
+            holder(ui, state, (face, jump), split);
+        }
     };
     if let Some((rows_w, side)) = columns(room) {
         ui.horizontal_top(|ui| {
@@ -204,10 +208,10 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
 }
 
 /// The buttons to the sections below the fold. Gives the one that was clicked.
-fn jumps(ui: &mut Ui) -> Option<ToolSection> {
+fn jumps(ui: &mut Ui, wire: bool) -> Option<ToolSection> {
     let mut to = None;
     ui.horizontal_wrapped(|ui| {
-        for of in JUMPS {
+        for of in JUMPS.into_iter().filter(|s| !(wire && *s == ToolSection::Holder)) {
             let r = solidcraft_ui_kit::button(ui, title(of), Button::Small);
             if crate::egui_app::fields::named(r, &go_to(of)).clicked() {
                 to = Some(of);

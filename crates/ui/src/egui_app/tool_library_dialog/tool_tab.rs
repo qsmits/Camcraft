@@ -47,6 +47,14 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State) {
 /// Returns whether that button was clicked; the caller opens the shape window
 /// after the window's draft is put back (`State::with_library_draft`).
 pub(super) fn geometry(ui: &mut Ui, state: &mut State) -> bool {
+    // Flow slice 52g: an EDM wire is its diameter (its name and its
+    // material are on the other rows); it has no flutes, no shank, no
+    // holder and no drawn shape. Its shank is its diameter, as made.
+    if is_wire(state) {
+        grid::diameter_row(ui, state);
+        state.tool_ui.shank_d = state.tool_ui.diameter;
+        return false;
+    }
     super::help::show(ui, super::help::CUTTER_HELP);
     cutter(ui, state);
     section(ui, SHANK, "the shank is the part that the holder clamps");
@@ -59,6 +67,11 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State) -> bool {
     button(ui, "Edit tool shape")
         .on_hover_text("open the drawn holder profile, the cutter and the body in their own window")
         .clicked()
+}
+
+/// Whether the tool of the window is an EDM wire (flow slice 52g).
+pub(crate) fn is_wire(state: &State) -> bool {
+    state.tool_ui.tool_kind() == camcraft_app::tools::ToolKind::Wire
 }
 
 /// D17: the number of the tool on each machine of the document, while it has
