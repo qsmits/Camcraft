@@ -147,7 +147,7 @@ fn systems_and_what_fits_them_round_trip_the_library_file() {
     bad.fits = lib.items[1].fits.clone();
     assert!(fixture_library::check_item(&bad).expect_err("a system").contains("does not fit another system"));
 
-    // An own shape that fits a system needs version 2 (an older reader
+    // An own shape that fits a system needs version 3 (an older reader
     // would drop the key), and the version 1 file is kept beside it.
     let dir = std::env::temp_dir().join(format!("camcraft-fixlib-system-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -155,7 +155,7 @@ fn systems_and_what_fits_them_round_trip_the_library_file() {
     add_entries(&path, vec![mesh("Jig", None)], false).expect("v1");
     assert!(std::fs::read_to_string(&path).expect("v1").contains("\"version\": 1"));
     add_entries(&path, vec![lib.fixtures[0].clone()], false).expect("v2");
-    assert!(std::fs::read_to_string(&path).expect("v2").contains("\"version\": 2"));
+    assert!(std::fs::read_to_string(&path).expect("v3").contains("\"version\": 3"));
     assert!(fixture_library::backup_path(&path).exists(), "the version 1 file is kept");
     assert_eq!(fixture_library::load(&path).expect("reads").len(), 2);
     let _ = std::fs::remove_dir_all(&dir);

@@ -268,7 +268,9 @@ fn the_project_file_keeps_the_holder_and_its_key() {
     let later = text.replace("\"shank_holder\"", "\"a_later_kind\"");
     assert_ne!(later, text);
     let old = new_world();
-    project::open(&old, &later).expect("loads");
+    let notes = project::open_noted(&old, &later).expect("loads");
+    let said = |n: &String| n.contains("fixture 'Shank holder'") && n.contains("accessory key not understood") && n.contains("kept as plain steel");
+    assert!(notes.iter().any(said), "an older CamCraft says so by name: {notes:?}");
     assert_eq!(format!("{:?}", steel(&old)), format!("{:?}", steel(&world)), "the steel stays");
 }
 

@@ -115,7 +115,7 @@ fn seat(ui: &mut Ui, state: &mut State, name: &str, setup: Option<&str>, (live, 
         Err(no) => {
             check_status_line(ui, "shank-seat", &no.why, CheckStatus::Warning);
             if let Some(op) = no.generate
-                && button(ui, &format!("Generate {op}")).clicked()
+                && button(ui, format!("Generate {op}")).clicked()
             {
                 state.generate_operation(&op);
             }

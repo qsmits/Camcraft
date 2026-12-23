@@ -152,7 +152,9 @@ fn a_part_that_is_turned_over_after_the_holder_is_judged_again() {
     let f = found(&world).expect("the turned stock is off the shank");
     assert!(f.level == Level::Hold && (f.up - up).abs() < 1e-6, "{}", f.text());
     h.execute(&world, SeatFixture::new(&world, HOLDER).expect("seat"));
-    assert_eq!(found(&world), None);
+    // It is 12 deep now, under an end 20 across: seated, and that is said.
+    let f = found(&world).expect("in part");
+    assert!(f.level == Level::Unchecked && f.text().contains("only three quarters"), "{}", f.text());
 }
 
 /// Without a stock the seat is not known, and that holds; a vise that has the
