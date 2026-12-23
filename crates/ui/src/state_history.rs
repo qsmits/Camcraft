@@ -1,5 +1,7 @@
 //! Undo and redo dispatch for `State` (split from `crates/ui/src/state.rs`).
 
+use camcraft_app::model;
+
 use crate::state::State;
 
 impl State {
@@ -12,6 +14,7 @@ impl State {
                 self.doc_version += 1;
                 self.drop_gone_picks();
                 self.clear_pick_highlight();
+                self.select_open_operation();
                 String::from("undo")
             }
             Ok(false) => String::from("nothing to undo"),
@@ -24,9 +27,21 @@ impl State {
             self.doc_version += 1;
             self.drop_gone_picks();
             self.clear_pick_highlight();
+            self.select_open_operation();
             String::from("redo")
         } else {
             String::from("nothing to redo")
         };
+    }
+
+    /// An undo that takes an operation away takes its selection too. When a
+    /// redo brings it back while its page is still open, it is the selected
+    /// one again: the view draws the path of the selected operation.
+    fn select_open_operation(&mut self) {
+        let crate::state::UiTarget::Operation(name) = &self.ui_target else { return };
+        let name = name.clone();
+        if !self.has_selection() && model::find_by_name(&self.world, &name).is_some() {
+            self.select(Some(&name));
+        }
     }
 }

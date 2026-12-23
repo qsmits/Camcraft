@@ -74,7 +74,11 @@ impl State {
         let mut min = [f64::MAX; 3];
         let mut max = [f64::MIN; 3];
         let mut any = false;
-        for (_, entity) in model::named_entities(&self.world) {
+        for (name, entity) in model::named_entities(&self.world) {
+            // The vise of a setup that is not displayed is not in the picture.
+            if self.fixture_hidden_by_setup(&name) {
+                continue;
+            }
             let Some(tris) = model::facets_of(&self.world, &entity) else {
                 continue;
             };
@@ -95,8 +99,8 @@ impl State {
         }
         // A work offset parked far from the parts is still "all": frame
         // their origins even though they carry no geometry.
-        for (_, entity) in model::named_entities(&self.world) {
-            if !model::is_wcs(&self.world, &entity) {
+        for (name, entity) in model::named_entities(&self.world) {
+            if !model::is_wcs(&self.world, &entity) || self.wcs_hidden_by_setup(&name) {
                 continue;
             }
             let Some(loc) = model::transform_of(&self.world, &entity) else {

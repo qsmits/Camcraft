@@ -229,7 +229,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
-    if let Some(why) = super::seed_part::nothing_picked(op).or_else(|| super::seed_model::drill_waits(world, op)) {
+    if let Some(why) = super::seed_part::nothing_picked(op).or_else(|| super::seed_model::holes_wait(world, op)) {
         return Err(why);
     }
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)

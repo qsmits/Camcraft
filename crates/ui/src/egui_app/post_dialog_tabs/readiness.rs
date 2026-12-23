@@ -129,6 +129,11 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
     let (zero_check, zero) = checklist::work_zero(state, ctx);
     let (tools_check, tools) = checklist::tools(state, ctx);
     let post = crate::egui_app::panes::status_chips::setup_post_words(&state.world, ctx).replace(" (built-in)", "");
+    // The post chip's own word: a mill post on a lathe is not a set post.
+    let (machine_status, post) = match crate::machine_modes::post_mismatch(&state.world) {
+        Some((_, kind)) => (CheckStatus::Warning, format!("{post} - not for {}", kind.label())),
+        None => (of_check(machine_check), post),
+    };
     // #7037: nothing reads "passed" while the hold has not judged the program.
     let (check_status, checks_line) = match v {
         Verdict::Checking => (CheckStatus::Warning, "checking\u{2026}".to_owned()),
@@ -151,7 +156,7 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
         },
         Line {
             subject: MACHINE,
-            status: of_check(machine_check),
+            status: machine_status,
             facts: format!("{machine} \u{b7} {post}"),
             button: Some(("Change\u{2026}", Fix::ChooseMachine(setup.clone()))),
             rows: Vec::new(),

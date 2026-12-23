@@ -63,7 +63,9 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
         OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D | OpType::Circular | OpType::Slot => {
             d.and_then(|d| from_pocket(world, setup, &part, d, params))
         }
-        OpType::Drill => tool.and_then(|t| from_holes(world, setup, &part, t, params)),
+        // The holes are in the part, not in its stock: Detect holes reads it.
+        OpType::Drill => tool.and_then(|t| from_holes(world, setup, &part, t, params)).or(Some(SrcRef::Entity(part))),
+        OpType::Bore | OpType::Thread => Some(SrcRef::Entity(part)),
         OpType::Pocket3D => {
             stock_top(world, setup, params);
             Some(SrcRef::Entity(part))
@@ -302,9 +304,13 @@ fn fitting_words(world: &World, groups: &[crate::drilling::HoleGroup]) -> String
     }
 }
 
-/// A Drill without one hole in its lists.
-pub(super) fn drill_is_empty(op: &crate::schema::Operation) -> bool {
-    matches!(&op.params, OpParams::Drill { holes, cross, .. } if holes.is_empty() && cross.is_empty())
+/// A Drill, a Bore or an inside Thread without one hole in its lists.
+pub(super) fn holes_are_empty(op: &crate::schema::Operation) -> bool {
+    match &op.params {
+        OpParams::Drill { holes, cross, .. } => holes.is_empty() && cross.is_empty(),
+        OpParams::Bore { holes, .. } | OpParams::Thread { external: false, holes, .. } => holes.is_empty(),
+        _ => false,
+    }
 }
 
 /// The refusal of a Drill that has no hole to drill (#7910 walk): it waits
@@ -314,8 +320,8 @@ pub(super) fn drill_is_empty(op: &crate::schema::Operation) -> bool {
 /// choose a tool that fits". `None` for a Drill with holes (or cross holes) and every other
 /// kind; such a Drill reached "nothing to machine: no holes to drill"
 /// before, so no path changes.
-pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Option<crate::machining2d::GenError> {
-    if !drill_is_empty(op) {
+pub(super) fn holes_wait(world: &World, op: &crate::schema::Operation) -> Option<crate::machining2d::GenError> {
+    if !holes_are_empty(op) {
         return None;
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
@@ -330,7 +336,14 @@ pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Optio
             format!("the part has {n} hole{} {}", if n == 1 { "" } else { "s" }, sizes.join(", "))
         }
     };
+    let verb = match &op.params {
+        OpParams::Bore { .. } => "bore",
+        OpParams::Thread { .. } => "thread",
+        _ => "drill",
+    };
     let msg = match &tool {
+        // Which hole a Bore or a Thread fits is the user's choice.
+        _ if verb != "drill" => format!("no holes to {verb} yet: {has}. Detect holes, or pick them"),
         Some(t) if groups.iter().any(|g| hole_fits(t, g.diameter)) => {
             format!("no holes to drill yet: {has}, and {} fits. Detect holes, or pick them", op.tool)
         }
