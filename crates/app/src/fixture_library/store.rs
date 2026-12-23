@@ -17,7 +17,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::file_change::alone;
-use super::{FixtureEntry, Library, LibraryItem, VERSION_2, check_entry, check_item, library_text, parse_library};
+use super::{FixtureEntry, Library, LibraryItem, VERSION_2, check_entry, check_item, library_text, read_library};
 
 /// The override: an absolute folder holding the library file.
 pub const ENV_VAR: &str = "CAMCRAFT_FIXTURES";
@@ -94,10 +94,11 @@ pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
     load_library(path).map(|lib| lib.fixtures)
 }
 
-/// The library at `path`, each entry of either version.
+/// The library at `path`, each entry of either version; what does not read is
+/// in `Library::unread`.
 pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
     match std::fs::read_to_string(path) {
-        Ok(text) => parse_library(&text).map_err(LibraryError::Refused),
+        Ok(text) => read_library(&text).map_err(LibraryError::Refused),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
         Err(e) => Err(LibraryError::Io(format!("{}: {e}", path.display()))),
     }
@@ -105,7 +106,7 @@ pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
 
 /// Write the mesh entries `entries` to `path` atomically (see `save_library`).
 pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
-    save_library(path, &Library { fixtures: entries.to_vec(), items: Vec::new() })
+    save_library(path, &Library { fixtures: entries.to_vec(), ..Library::default() })
 }
 
 /// Write `lib` to `path` atomically: a temp file in the same folder,
@@ -145,6 +146,26 @@ fn keep_v1(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Make one `change` of the library at `path` while no other window changes it;
+/// nothing is written when it is refused.
+pub fn change_library<T>(path: &Path, change: impl FnOnce(&mut Library) -> Result<T, LibraryError>) -> Result<T, LibraryError> {
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        let out = change(&mut lib)?;
+        save_library(path, &lib)?;
+        Ok(out)
+    })
+}
+
+/// Refuse `name` when it is an entry that this version cannot read: a second
+/// entry under it would shut the file for the version that can.
+fn readable(lib: &Library, name: &str) -> Result<(), LibraryError> {
+    if lib.cannot_read(name) {
+        return Err(LibraryError::Refused(format!("'{name}' is in the library and this version cannot read it: take another name")));
+    }
+    Ok(())
+}
+
 /// Add `new` to the library at `path`. A name already there is refused
 /// as `Exists` (every clashing name) unless `replace` - the dialog asks
 /// first; there is no silent "(2)" in a library, where the name is the
@@ -162,6 +183,7 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
     }
     alone(path, LibraryError::Io, || {
         let mut lib = load_library(path)?;
+        new.iter().try_for_each(|e| readable(&lib, &e.name))?;
         let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
         if !clash.is_empty() && !replace {
             return Err(LibraryError::Exists(clash));
@@ -180,6 +202,7 @@ pub fn add_item(path: &Path, new: LibraryItem, replace: bool) -> Result<(), Libr
     check_item(&new).map_err(LibraryError::Refused)?;
     alone(path, LibraryError::Io, || {
         let mut lib = load_library(path)?;
+        readable(&lib, &new.name)?;
         if lib.has(&new.name) && !replace {
             return Err(LibraryError::Exists(vec![new.name]));
         }
