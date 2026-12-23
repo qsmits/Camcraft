@@ -211,7 +211,7 @@ fn the_counts_match_the_browser_pill() {
 #[test]
 fn choose_tool_opens_the_page_of_a_blocked_operation() {
     let mut h = seeded();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    tool_library_delete_tool::missing_tool(&mut h.state_mut().state, "EM-0600-4FL");
     h.run_steps(4);
     let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ChooseTool("Contour1".into())).expect("a blocked op is a Choose tool row");
     assert_eq!(row.level, Level::Failed);

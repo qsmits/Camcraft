@@ -119,6 +119,7 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, (picked, script, folder): (O
     let id = picked.map(|e| e.id.clone());
     let already = id.is_some() && state.session_prefs.library.default_post == id;
     let first = picked.is_none().then_some(PICK_FIRST);
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
     let mine = script.is_some_and(|p| p.parent().is_some() && p.parent() == folder);
     kit_menu(ui, (host, "more"), "More", 0.0, |ui| {
         if entry(ui, SET_DEFAULT, first.or(already.then_some("It is the default already"))) {
@@ -134,16 +135,20 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, (picked, script, folder): (O
         {
             state.post_pane.note = show_file(p).err().map(|why| format!("The file does not show: {why}"));
         }
-        if entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE)))
-            && let Some(path) = script
-        {
+        remove |= entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE)));
+    });
+    if remove {
+        if let Some(path) = script.filter(|_| mine) {
             if let Some(seen) = state.post_pane.scripts.get(path) {
                 state.post_pane.remove = Some((path.to_owned(), seen.clone()));
             } else {
                 state.post_pane.note = Some("The post could not be read. Press Refresh before removing it.".into());
             }
+        } else {
+            let why = first.unwrap_or(if script.is_none() { NO_FILE } else { NOT_MINE });
+            state.post_pane.note = Some(why.into());
         }
-    });
+    }
 }
 
 /// Save `text` as a new script of the user's folder, star it and select it. A

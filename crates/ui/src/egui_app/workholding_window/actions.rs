@@ -78,6 +78,7 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
             queue = Some(CommandKind::FixtureLibrarySaveDialog(setup.to_owned()));
         }
     });
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
     kit_menu(ui, (host, "more"), "More", 0.0, |ui| {
         let shape = picked.as_ref().filter(|e| matches!(e.what, What::Mesh { .. }));
         if ui.add_enabled(shape.is_some(), egui::Button::selectable(false, "Place by position…")).clicked()
@@ -89,12 +90,16 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
             }
             state.workholding.window = None;
         }
-        if ui.add_enabled(mine.is_some(), egui::Button::selectable(false, "Remove…")).clicked()
-            && let Some(e) = mine
-        {
-            state.workholding.remove = Some(std::sync::Arc::new(e.clone()));
-        }
+        remove |= ui.add_enabled(mine.is_some(), egui::Button::selectable(false, "Remove…")).clicked();
     });
+    if remove {
+        if let Some(e) = mine {
+            state.workholding.remove = Some(std::sync::Arc::new(e.clone()));
+        } else {
+            let why = if picked.is_none() { add::PICK_FIRST } else { READ_ONLY };
+            state.workholding.note = Some(why.into());
+        }
+    }
     if let Some(cmd) = queue {
         state.pending.push_back(cmd);
         state.workholding.window = None;

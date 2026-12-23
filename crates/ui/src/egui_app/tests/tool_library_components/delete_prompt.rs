@@ -17,7 +17,7 @@ const CONFIRM: &str = "Delete My BT40 holder";
 
 /// A library window with one user holder picked and "Delete from My
 /// library" clicked once.
-fn clicked(test: &str) -> (H, std::path::PathBuf) {
+fn selected(test: &str) -> (H, std::path::PathBuf) {
     let dir = lib_dir(test);
     if let Err(e) = store::save(&lib_file(&dir), &[user_holder("user:holder:Mine", NAME)]) {
         panic!("library file: {e}");
@@ -25,6 +25,11 @@ fn clicked(test: &str) -> (H, std::path::PathBuf) {
     let mut h = shell(&dir);
     open_library(&mut h);
     pick(&mut h, "user:holder:Mine");
+    (h, dir)
+}
+
+fn clicked(test: &str) -> (H, std::path::PathBuf) {
+    let (mut h, dir) = selected(test);
     click_window_button(&mut h, components::DELETE_LIB);
     (h, dir)
 }
@@ -40,6 +45,18 @@ fn key(h: &mut H, k: egui::Key) {
 
 fn asking(h: &H) -> bool {
     h.query_by_label(CONFIRM).is_some()
+}
+
+#[test]
+fn keyboard_asks_about_the_selected_component() {
+    let (mut h, dir) = selected("component-key");
+    for k in [egui::Key::Delete, egui::Key::Backspace] {
+        key(&mut h, k);
+        assert!(asking(&h) && kept(&dir));
+        h.get_all_by_label("Cancel").last().expect("Cancel").click();
+        h.run_steps(3);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

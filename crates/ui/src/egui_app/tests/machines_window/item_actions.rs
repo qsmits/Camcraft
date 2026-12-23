@@ -124,6 +124,10 @@ fn a_shipped_machine_exports_and_is_never_removed() {
     super::super::machines_pane::open_groups(&mut h);
     h.run_steps(2);
     click_machine(&mut h, "Lathe");
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    let pane = &h.state().state.machines_pane;
+    assert!(pane.remove.is_none() && pane.note.is_some(), "a shipped item explains why it stays");
     h.get_by_role_and_label(Role::ComboBox, "More").click();
     h.run_steps(3);
     assert!(off(&h, actions::SHOW_FILE) && off(&h, actions::REMOVE));
@@ -153,7 +157,9 @@ fn remove_asks_then_deletes_the_users_file_and_the_setup_keeps_its_copy() {
     let had = machine(&h);
     let done = h.state().state.history.done_len();
     click_machine(&mut h, "SHOP LATHE");
-    pick_menu(&mut h, "More", actions::REMOVE);
+    h.key_press(Key::Delete);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Remove SHOP LATHE");
     assert!(file.exists(), "it asks first");
     act(&mut h, "Cancel");
     assert!(file.exists() && h.state().state.machines_pane.remove.is_none(), "Cancel keeps it");

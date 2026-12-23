@@ -85,6 +85,14 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
     if ui.add_enabled_ui(!editing, |ui| import_menu(ui, state)).inner {
         state.import_tool_library_dialog();
     }
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
+    let editor = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
+    let target = if editing { editor } else { mine.clone() };
+    let blocked = if editing {
+        (target.is_none() || state.library_draft_is_new()).then_some(CLOSE_FIRST)
+    } else {
+        first.or((!document && !own).then_some(SHIPPED))
+    };
     kit_menu(ui, "tool-library-more", MORE, 0.0, |ui| {
         if entry(ui, EXPORT, None) {
             state.export_tool_library_dialog();
@@ -109,24 +117,28 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         {
             super::my_tools::copy(state, r, true);
         }
-        if entry(ui, REMOVE, first.or((!document && !own).then_some(SHIPPED)))
-            && let Some(r) = &picked
-        {
-            if document {
-                super::ask_tool_delete(state, &r.name);
-            } else if let Some(path) = state.tool_list.mine.file.clone()
-                && let Some(tool) = state.tool_list.mine.tools().iter().find(|t| t.name == r.name)
-                && let Some(v) = state.tool_library.as_mut()
-            {
-                v.shelf.remove = Some((path, std::rc::Rc::new(tool.clone())));
-            }
-        }
+        remove |= entry(ui, REMOVE, blocked);
         // The menu is open: the job is read once for each of its frames only.
         let none = super::remove_unused::names(state).is_empty().then_some(super::remove_unused::NONE);
         if entry(ui, super::remove_unused::OPEN, busy.or(none)) {
             super::remove_unused::ask(state);
         }
     });
+    if remove {
+        if let Some(why) = blocked {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.note = Some(why.into());
+            }
+        } else if let Some(name) = target {
+            super::ask_tool_delete(state, &name);
+        } else if let Some(r) = picked.filter(|r| r.mine)
+            && let Some(path) = state.tool_list.mine.file.clone()
+            && let Some(tool) = state.tool_list.mine.tools().iter().find(|t| t.name == r.name)
+            && let Some(v) = state.tool_library.as_mut()
+        {
+            v.shelf.remove = Some((path, std::rc::Rc::new(tool.clone())));
+        }
+    }
 }
 
 /// The ids of the Import… menu's rows.

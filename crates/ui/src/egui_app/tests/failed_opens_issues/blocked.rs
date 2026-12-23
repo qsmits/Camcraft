@@ -20,7 +20,7 @@ fn open_page(h: &mut H) {
 }
 
 fn delete_the_tool(h: &mut H) {
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    tool_library_delete_tool::missing_tool(&mut h.state_mut().state, "EM-0600-4FL");
     h.run_steps(3);
 }
 

@@ -242,6 +242,9 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let reveal = std::mem::take(&mut v.holders.reveal);
     scope(ui, |ui| {
         library_view::header(ui, "tool-holders", holders::SEARCH, &SOURCES, &mut browse, |_| {});
+        if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
+            solidcraft_ui_kit::status_line(ui, note, solidcraft_ui_kit::StatusTone::Dim);
+        }
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
     });
     let mut now = view(state, &browse);
@@ -347,18 +350,24 @@ pub(super) fn item_actions(ui: &mut Ui, state: &mut State) {
         }
     })
     .on_hover_text(holders::IMPORT_HINT);
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
+    let used = mine.as_ref().is_some_and(|id| !camcraft_app::tool_assembly::users_of(&state.world, id).is_empty());
+    let shut = first.or(mine.is_none().then_some(READ_ONLY)).or(used.then_some("A tool uses this holder"));
     kit_menu(ui, "tool-holders-more", MORE, 0.0, |ui| {
         if entry(ui, EXPORT, None) {
             state.export_holders_dialog();
         }
-        let used = mine.as_ref().is_some_and(|id| !camcraft_app::tool_assembly::users_of(&state.world, id).is_empty());
-        let shut = first.or(mine.is_none().then_some(READ_ONLY)).or(used.then_some("A tool uses this holder"));
-        if entry(ui, REMOVE, shut)
-            && let Some(id) = &mine
-        {
-            ask = Some(ComponentAction::DeleteFromDocument { id: id.clone() });
-        }
+        remove |= entry(ui, REMOVE, shut);
     });
+    if remove {
+        if let Some(why) = shut {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.note = Some(why.into());
+            }
+        } else if let Some(id) = mine {
+            ask = Some(ComponentAction::DeleteFromDocument { id });
+        }
+    }
     if let Some(a) = ask {
         state.queue_component(a);
     }

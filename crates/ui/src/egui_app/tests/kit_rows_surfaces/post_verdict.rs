@@ -198,7 +198,7 @@ fn a_gate_refusal_is_failed_and_no_row_says_ready() {
 #[test]
 fn a_blocked_operation_reads_failed_and_the_row_reads_refused() {
     let mut h = seeded();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    tool_library_delete_tool::missing_tool(&mut h.state_mut().state, "EM-0600-4FL");
     h.run_steps(3);
     assert!(real_post(&h).is_err());
     assert!(hold(&h).is_err() && !verdict(&h).passed(), "{:?}", verdict(&h));

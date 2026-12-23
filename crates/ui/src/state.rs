@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetUnits, SetWcsOrigin,
@@ -2256,14 +2256,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not applied: {err}")),
             },
-            CommandKind::DeleteTool(name) => match DeleteTool::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted tool {name}");
-                }
-                Err(err) => self.refuse(ErrorScope::Tool, format!("tool not deleted: {err}")),
-            },
+            CommandKind::DeleteTool(name) => self.run_delete_tool(&name),
             CommandKind::DuplicateTool(name) => self.run_duplicate_tool(&name),
             CommandKind::RenameTool { from, to } => self.run_rename_tool(&from, &to),
             CommandKind::ApplyLibraryTool { name, steps } => self.run_library_tool_apply(&name, steps),
