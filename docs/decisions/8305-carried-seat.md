@@ -47,3 +47,8 @@
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.
+13. **An uncut stock is its real body.** When no operation cut the taken-over stock yet, a bar is read round and a model
+   stock with its own shape. *Dropped:* the box round the stock, because a block in the corner of that box touched
+   nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
+   warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
+   the setup must be square; otherwise the stock is not known and the fit is refused.

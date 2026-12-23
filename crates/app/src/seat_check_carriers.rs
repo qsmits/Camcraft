@@ -10,6 +10,9 @@
 //!   are too low: not a clamp, a stop or a fixture beside it. With nothing
 //!   proven and nothing perhaps, the nearest one holds the post.
 //!
+//! A part that touches its carriers in a line only (a bar that lies) is said:
+//! it needs a vise or a V-block.
+//!
 //! Not judged here: a gap between a carrier and what is under it, and whether
 //! the part tips on the carriers that touch. Both are said ([`stack`]).
 //!
@@ -215,14 +218,15 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
+        let line = on_a_line(s, &c, holders);
         if low.is_empty() {
-            return Vec::new();
+            return line.into_iter().collect();
         }
         let what = format!(
             "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
             low.join(", ")
         );
-        return vec![lower(s, first, what)];
+        return std::iter::once(lower(s, first, what)).chain(line).collect();
     }
     if let Some(first) = c.perhaps.first() {
         if !low.is_empty() {
@@ -279,6 +283,24 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
     s.unless_said(f, nearest).into_iter().collect()
+}
+
+/// The part touches what carries it in a line only (a bar that lies on a
+/// plate): it touches, and it rolls. Said, not held.
+fn on_a_line(s: &Scene, c: &Carriers, holders: &[&Steel]) -> Option<Finding> {
+    if !holders.is_empty() || !c.perhaps.is_empty() {
+        return None;
+    }
+    let touching: Vec<(&Steel, Top)> =
+        c.tops.iter().filter(|(_, gap)| gap.abs() <= TOL).filter_map(|(t, _)| Some((*t, top_of(t)?))).collect();
+    let (first, _) = touching.first()?;
+    let feet: Vec<(f64, Plan, Foot)> = touching.iter().flat_map(|(_, top)| top.feet.iter().map(|f| (top.z, top.plan, *f))).collect();
+    if !s.held.on_a_line(&feet) {
+        return None;
+    }
+    let mut f = s.unchecked(&first.name, "the part touches it in a line only, as a round bar does: it does not carry the part alone. Hold the part in a vise or in a V-block".into());
+    f.kind = "fixture_carrier_line";
+    Some(f)
 }
 
 fn lower(s: &Scene, t: &Steel, what: String) -> Finding {

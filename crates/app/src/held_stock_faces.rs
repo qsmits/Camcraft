@@ -3,7 +3,7 @@
 //! Provenance: plain bisection over the body's own exact ray reads, as
 //! `Body::holding_bounds` does it for the axes.
 
-use super::{Held, TOL, What, boxed};
+use super::{Held, TOL, boxed};
 use crate::geometry::{Aabb, Point3, quat_rotate_point};
 use crate::schema::Location;
 use crate::stock_sim::Body;
@@ -95,14 +95,19 @@ impl Held {
     /// narrower than the grid reads the columns next to it.
     #[must_use]
     pub fn heights(&self, plan: &Plan, foot: Foot) -> Option<Range> {
-        let mut out: Option<Range> = None;
-        self.over(plan, foot, |_, _, spans| {
-            for &(lo, hi) in spans {
-                let o = out.unwrap_or((lo, hi));
-                out = Some((o.0.min(lo), o.1.max(hi)));
+        let mut out: Option<[(f64, f64, Range); 2]> = None;
+        self.over(plan, foot, |x, y, spans| {
+            for &s in spans {
+                let [low, high] = out.get_or_insert([(x, y, s); 2]);
+                if s.0 < low.2.0 {
+                    *low = (x, y, s);
+                }
+                if s.1 > high.2.1 {
+                    *high = (x, y, s);
+                }
             }
         });
-        out
+        out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
     }
 
     /// The lowest Z of each material column over a footprint in X and Y.
@@ -117,16 +122,39 @@ impl Held {
         out
     }
 
+    /// Does the piece touch the footprints `feet`, each at its own height, in a line
+    /// only, as a bar that lies on a plate does: no wider than a round of its
+    /// own width touches?
+    #[must_use]
+    pub fn on_a_line(&self, feet: &[(f64, Plan, Foot)]) -> bool {
+        let (mut all, mut touch): (Vec<(f64, f64)>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
+        self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
+            all.push((x, y));
+            let on = |(seat, plan, f): &(f64, Plan, Foot)| {
+                let ((a, c), f) = (plan.local(x, y), self.reach(*f));
+                holds(f.0, a, 0.0) && holds(f.1, c, 0.0) && spans.iter().any(|s| (s.0 - seat).abs() <= TOL)
+            };
+            if feet.iter().any(on) {
+                touch.push((x, y));
+            }
+        });
+        let wide = |v: &[(f64, f64)], (s, c): (f64, f64)| {
+            let r = v.iter().map(|p| p.0 * c + p.1 * s).fold((f64::INFINITY, f64::NEG_INFINITY), |o, t| (o.0.min(t), o.1.max(t)));
+            (r.1 - r.0).max(0.0)
+        };
+        // A round of width w meets a plane over 2 sqrt(w TOL).
+        (0..16).any(|k| {
+            let way = (f64::from(k) * std::f64::consts::PI / 16.0).sin_cos();
+            wide(&touch, way) <= 2.5 * (wide(&all, way) * TOL).sqrt()
+        })
+    }
+
     /// The outermost faces across `plan` of the material at the heights
     /// `z`, on the lines within `along`; `None` when nothing stands there.
     ///
     /// # Errors
     /// The exact stock cannot be read.
     pub fn faces(&self, plan: &Plan, z: Range, along: Range) -> Result<Option<Range>, String> {
-        let cut = match &self.what {
-            What::Block(b) => return Ok(block_faces(b, plan, z, along)),
-            What::Cut(cut) => cut,
-        };
         let mut centres: Vec<(f64, f64, f64)> = Vec::new();
         self.over(plan, (along, ALL), |x, y, spans| {
             if stands(spans, z) {
@@ -138,10 +166,10 @@ impl Held {
         }
         let mut face = |side: f64| -> Result<f64, String> {
             centres.sort_by(|a, b| (b.2 * side).total_cmp(&(a.2 * side)));
-            let ray = Ray { body: &cut.body, plan, side, z };
+            let ray = Ray { body: &self.body, plan, side, z };
             let mut best = f64::NEG_INFINITY;
             for &(x, y, across) in &centres {
-                if across * side + REACH * cut.body.dex.cell <= best {
+                if across * side + REACH * self.body.dex.cell <= best {
                     break;
                 }
                 best = best.max(ray.face(x, y, across * side, best)?);
@@ -156,8 +184,7 @@ impl Held {
     /// `feet`: is its centre of mass over what touches there?
     #[must_use]
     pub fn steady(&self, seat: f64, feet: &[(Plan, Foot)]) -> bool {
-        let What::Cut(cut) = &self.what else { return true };
-        let grow = cut.body.dex.cell;
+        let grow = self.body.dex.cell;
         let (mut mass, mut mx, mut my) = (0.0_f64, 0.0_f64, 0.0_f64);
         let mut touch: Vec<(f64, f64)> = Vec::new();
         self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
@@ -186,39 +213,48 @@ impl Held {
 
     /// Visit the material columns whose centre is over a footprint.
     fn over(&self, plan: &Plan, foot: Foot, mut visit: impl FnMut(f64, f64, &[(f64, f64)])) {
-        match &self.what {
-            What::Block(b) => {
-                let c = plan.local(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y));
-                let r = 0.5 * (b.max.x - b.min.x).hypot(b.max.y - b.min.y);
-                if holds(foot.0, c.0, r) && holds(foot.1, c.1, r) {
-                    visit(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), &[(b.min.z, b.max.z)]);
-                }
-            }
-            What::Cut(cut) => {
-                let d = &cut.body.dex;
-                let grow = |r: Range| if r.1 - r.0 < 2.0 * d.cell { d.cell } else { 0.0 };
-                let (ga, gc) = (grow(foot.0), grow(foot.1));
-                for (k, spans) in cut.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
-                    let p = d.center(k % d.nx, k / d.nx);
-                    let (a, c) = plan.local(p.x, p.y);
-                    if holds(foot.0, a, ga) && holds(foot.1, c, gc) {
-                        visit(p.x, p.y, spans);
-                    }
-                }
+        let (d, foot) = (&self.body.dex, self.reach(foot));
+        for (k, spans) in self.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
+            let p = d.center(k % d.nx, k / d.nx);
+            let (a, c) = plan.local(p.x, p.y);
+            if holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0) {
+                visit(p.x, p.y, spans);
             }
         }
     }
-}
 
-/// The faces of an uncut block: its corners across the frame.
-fn block_faces(b: &Aabb, plan: &Plan, z: Range, along: Range) -> Option<Range> {
-    let at: Vec<(f64, f64)> = [(b.min.x, b.min.y), (b.max.x, b.min.y), (b.max.x, b.max.y), (b.min.x, b.max.y)]
-        .iter()
-        .map(|&(x, y)| plan.local(x, y))
-        .collect();
-    let span = |v: &dyn Fn(&(f64, f64)) -> f64| at.iter().map(v).fold((f64::INFINITY, f64::NEG_INFINITY), |o, v| (o.0.min(v), o.1.max(v)));
-    let a = span(&|p| p.0);
-    (b.max.z.min(z.1) - b.min.z.max(z.0) > TOL && a.1 > along.0 && a.0 < along.1).then(|| span(&|p| p.1))
+    /// `foot`, with the columns next to it when it is narrower than the grid.
+    fn reach(&self, foot: Foot) -> Foot {
+        let cell = self.body.dex.cell;
+        let grow = |r: Range| if r.1 - r.0 < 2.0 * cell { (r.0 - cell, r.1 + cell) } else { r };
+        (grow(foot.0), grow(foot.1))
+    }
+
+    /// The end of the material at `from` (x, y, lower and upper Z) on `side`
+    /// (-1 below, +1 above), looked for between the column centres: the lowest
+    /// line of a bar that lies is seldom under one.
+    fn end(&self, plan: &Plan, foot: Foot, from: (f64, f64, Range), side: f64) -> f64 {
+        let of = |s: Range| if side < 0.0 { s.0 } else { s.1 };
+        let ((mut x, mut y, span), foot) = (from, self.reach(foot));
+        let (mut best, mut step) = (of(span), 0.5 * self.body.dex.cell);
+        for _ in 0..8 {
+            for (dx, dy) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
+                let (px, py) = (x + dx, y + dy);
+                let (a, c) = plan.local(px, py);
+                if !(holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0)) {
+                    continue;
+                }
+                let Ok(spans) = self.body.continuous_spans_at(px, py) else { continue };
+                let same = spans.iter().filter(|s| s.1 - s.0 > TOL && s.1.min(span.1) - s.0.max(span.0) > TOL);
+                let Some(z) = same.map(|s| of(*s)).max_by(|a, b| (a * side).total_cmp(&(b * side))) else { continue };
+                if z * side > best * side {
+                    (x, y, best) = (px, py, z);
+                }
+            }
+            step *= 0.5;
+        }
+        best
+    }
 }
 
 /// How far past a column's centre its side face can be, in cells.
