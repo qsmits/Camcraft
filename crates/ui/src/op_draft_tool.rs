@@ -80,8 +80,7 @@ impl State {
         let Some(op) = op_of(self, &self.op_ui.name) else { return };
         let mut draft = self.drafted_operation(&self.op_ui.name, op);
         if !hole_proposal::automatic(&draft) { return; }
-        let tool = self.tool_named(&draft.tool);
-        hole_proposal::propose(&self.world, draft.setup.as_deref(), &draft.src, Some(&self.op_ui.name), tool.as_ref(), &mut draft.params);
+        hole_proposal::retarget(&mut draft);
         self.op_ui.params = draft.params;
         self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), draft.origins)));
     }

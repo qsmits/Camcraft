@@ -51,7 +51,7 @@ fn diameter(tool: Option<&Tool>) -> Option<f64> {
 pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, params: &mut OpParams) -> SrcRef {
     let src = source_for_new(world, setup, tool, params);
     if super::hole_proposal::list(params).is_some() {
-        super::hole_proposal::propose(world, setup, &src, None, tool, params);
+        super::hole_proposal::propose(world, setup, &src, tool, params);
     }
     src
 }

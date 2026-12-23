@@ -100,13 +100,16 @@ impl EditOperationLinks {
             {
                 return Err(CommandError::Invalid(why));
             }
-            if next.src != src && crate::operation::hole_proposal::automatic(&next)
-                && let Some(t) = model::find_by_name(world, &next.tool).and_then(|e| model::tool_of(world, &e))
-            {
-                crate::operation::hole_proposal::propose(world, next.setup.as_deref(), &src, Some(name), Some(&t), &mut next.params);
-                tool_gate(world, &next.params, &next.tool)?;
+            if next.src != src {
+                next.src = src;
+                crate::operation::hole_proposal::retarget(&mut next);
+                if next.tool != prev.tool && crate::operation::hole_proposal::automatic(&next)
+                    && let Some(t) = model::find_by_name(world, &next.tool).and_then(|e| model::tool_of(world, &e))
+                {
+                    crate::operation::hole_proposal::follow(world, name, &mut next, &t);
+                    tool_gate(world, &next.params, &next.tool)?;
+                }
             }
-            next.src = src;
         }
         Ok(EditOperationLinks { name: name.to_string(), prev, next, kept })
     }

@@ -81,7 +81,7 @@ impl CreateOperation {
         let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
         let report = if suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
             let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
-            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, None, cutter.as_ref(), &mut params))
+            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, cutter.as_ref(), &mut params))
         } else {
             None
         };
