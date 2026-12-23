@@ -112,3 +112,27 @@ fn the_quit_question_returns_to_the_edit_or_discards_only_that_edit() {
     let drill = camcraft_app::model::find_by_name(&state.world, "DR-0600").expect("drill");
     assert_eq!(camcraft_app::model::tool_of(&state.world, &drill).expect("tool").diameter, 6.0);
 }
+
+#[test]
+fn enter_and_escape_keep_an_unapplied_tool_edit() {
+    use super::super::{rack, shell_harness};
+    use egui_kittest::kittest::Queryable;
+
+    let mut h = shell_harness();
+    rack(&mut h.state_mut().state, &["DR-0600"]);
+    h.run_steps(3);
+    h.state_mut().state.history.mark_clean();
+    edit_diameter(&mut h.state_mut().state);
+    h.run_steps(3);
+    for key in [egui::Key::Enter, egui::Key::Escape] {
+        crate::actions::quit(&mut h.state_mut().state);
+        h.run_steps(4);
+        h.get_by_label("Unapplied tool edit");
+        h.key_press(key);
+        h.run_steps(4);
+        assert!(h.query_by_label("Unapplied tool edit").is_none(), "{key:?} answers");
+        let state = &mut h.state_mut().state;
+        assert!(!state.request_quit && state.unsaved_prompt.is_none(), "{key:?}");
+        assert_eq!(state.with_library_draft(|s, _| s.tool_ui.diameter), Some(5.97), "{key:?} keeps the edit");
+    }
+}

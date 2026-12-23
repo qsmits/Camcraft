@@ -2,7 +2,8 @@
 //! Open or Quit waits on `state.unsaved_prompt`. The three buttons answer
 //! through the command queue (`actions::resolve_unsaved`); Escape or the
 //! close button is Cancel. Enter answers nothing: a decision prompt has no
-//! default answer (#6176). Drawn by the kit `Confirm` (`kit_prompt`, #5958).
+//! default answer (#6176), except that Enter goes back to an unapplied tool
+//! edit. Drawn by the kit `Confirm` (`kit_prompt`, #5958).
 //!
 //! Provenance: our own layout, specced from common desktop-editor
 //! save-on-close prompts; the kit's `Confirm`. No HSMWorks material.
@@ -20,16 +21,21 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let verb = held_verb(held);
     if let Some(tool) = state.unapplied_tool_name() {
-        let labels = super::kit_prompt::Labels { ok: "Discard tool edit", left: None, cancel: "Back to tool" };
+        // The bright button, Enter and Escape keep the work: throwing the edit
+        // away is a click on the danger button only.
+        let labels = super::kit_prompt::Labels { ok: "Back to tool", left: None, cancel: "" };
         let keys = super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::Unsaved);
+        let enter = keys && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        let mut discard = false;
         let answer = super::kit_prompt::ask(ctx, Id::unique("unapplied-tool"), ("status_warning", "Unapplied tool edit", Tone::Warning), &labels, keys, |ui| {
             let name = if tool.trim().is_empty() { "the new tool" } else { tool };
             super::kit_prompt::message(ui, format!("Discard the changes to {name} before {verb}? Go back to the tool to check and apply them."));
+            discard = super::layout::kit_danger(ui, true, "Discard tool edit").clicked();
         });
-        match answer {
-            Some(Action::Ok) => state.discard_tool_and_retry_close(),
-            Some(_) => actions::resolve_unsaved(state, UnsavedChoice::Cancel),
-            None => {}
+        if enter || answer.is_some() {
+            actions::resolve_unsaved(state, UnsavedChoice::Cancel);
+        } else if keys && discard {
+            state.discard_tool_and_retry_close();
         }
         return;
     }

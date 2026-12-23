@@ -111,7 +111,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
             if refused.is_some()
                 && state.workholding.editor.as_ref().is_some_and(|d| d.original.is_some())
-                && button(ui, "Discard edits and reload").clicked()
+                && crate::egui_app::layout::kit_danger(ui, true, "Discard edits and reload").clicked()
             {
                 return Some(Act::Reload);
             }
