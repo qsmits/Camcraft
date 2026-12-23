@@ -36,7 +36,7 @@ fn chosen(tool: &str, stacks: bool) -> (H, String, String) {
     library_window(&h).query_all_by_label(tool_editor::COPY).next().expect("the choice").click();
     h.run_steps(4);
     let goes = h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone()).expect("an operation");
-    let other = tool_card::users(&h.state().state, tool).into_iter().find(|n| *n != goes).expect("the second one");
+    let other = tool_card::users(&h.state().state, tool).iter().find(|n| **n != goes).cloned().expect("the second one");
     (h, goes, other)
 }
 

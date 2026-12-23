@@ -13,7 +13,6 @@ use egui::Ui;
 
 use camcraft_app::commands::ApplyCuttingData;
 use camcraft_app::cutting::{self, Suggestion};
-use camcraft_app::model;
 use camcraft_app::operation::OpParams;
 use camcraft_app::schema::Operation;
 use camcraft_app::tools::Tool;
@@ -37,12 +36,8 @@ pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
 /// Operations other than `name` on `tool` without a speed of their own: the
 /// ones a write to the tool's row moves.
 fn others_on(state: &State, name: &str, tool: &str) -> usize {
-    camcraft_app::setup::operation_order(&state.world)
-        .into_iter()
-        .filter(|(n, _)| n != name)
-        .filter_map(|(_, e)| model::operation_of(&state.world, &e))
-        .filter(|op| op.tool == tool && op.spindle_rpm.is_none())
-        .count()
+    let _span = crate::frame_cost::span("ui/properties.op.tool_usage");
+    camcraft_app::operation_tool_usage::other_automatic_users(&state.world, tool, name)
 }
 
 /// Tapping speed and feed are set on the tool as a synchronised pair.

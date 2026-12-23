@@ -33,8 +33,10 @@ pub(crate) struct Users {
     pub stale: usize,
 }
 
+type UsageStatus = (String, camcraft_app::commands::Revision, u64, Users);
+
 thread_local! {
-    static KEPT: RefCell<Option<(String, u64, Users)>> = const { RefCell::new(None) };
+    static KEPT: RefCell<Option<UsageStatus>> = const { RefCell::new(None) };
 }
 
 /// The operations that use tool `name`, from the cache while the document
@@ -42,17 +44,16 @@ thread_local! {
 pub(crate) fn users(state: &State, name: &str) -> Users {
     KEPT.with(|k| {
         let mut k = k.borrow_mut();
-        if let Some((n, v, u)) = k.as_ref()
+        if let Some((n, rev, v, u)) = k.as_ref()
             && n == name
+            && *rev == state.history.revision()
             && *v == state.doc_version
         {
             return *u;
         }
         let mut u = Users::default();
-        for (_, e) in model::named_entities(&state.world) {
-            if !model::is_operation(&state.world, &e) || model::operation_of(&state.world, &e).is_none_or(|op| op.tool != name) {
-                continue;
-            }
+        for name in camcraft_app::operation_tool_usage::users(&state.world, name).iter() {
+            let Some(e) = model::find_by_name(&state.world, name) else { continue };
             u.all += 1;
             match operation::status_of(&state.world, &e) {
                 OpStatus::Never => {}
@@ -69,7 +70,7 @@ pub(crate) fn users(state: &State, name: &str) -> Users {
                 OpStatus::Failed => {}
             }
         }
-        *k = Some((name.to_owned(), state.doc_version, u));
+        *k = Some((name.to_owned(), state.history.revision(), state.doc_version, u));
         u
     })
 }

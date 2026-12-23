@@ -277,6 +277,7 @@ pub mod stock_view;
 pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
+pub mod operation_tool_usage;
 pub mod tool_table;
 pub mod tool_unused;
 pub mod tool_list;
