@@ -149,7 +149,7 @@ impl State {
         self.write_held_cadmpeg(keep, &mut failed);
         if self.prefs_hold.prefs.swap(false, Ordering::Relaxed) {
             match self.save_prefs() {
-                Ok(()) => self.prefs_save_failure = None,
+                Ok(kept) => self.prefs_saved(kept),
                 Err(why) => {
                     self.prefs_save_failure = Some(why.clone());
                     self.prefs_hold.prefs.store(keep, Ordering::Relaxed);

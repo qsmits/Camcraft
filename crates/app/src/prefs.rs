@@ -386,17 +386,7 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
     }
 }
 
-/// Write the preferences file atomically (temp file, then rename): a
-/// crash mid-write leaves the previous file whole. A refusal is logged
-/// here and returned.
-pub fn save(path: &Path, prefs: &ViewPrefs) -> Result<(), String> {
-    crate::machine::store::write_atomic(path, &prefs.to_json()).map_err(|e| {
-        let why = e.to_string();
-        tracing::warn!("preferences {why} ({})", path.display());
-        why
-    })
-}
-
+pub use crate::prefs_kept::{save, save_keeping};
 pub use crate::prefs_mcp::ExternalMcpServer;
 pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, change_setups, load_setups,
