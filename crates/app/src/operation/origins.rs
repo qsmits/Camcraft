@@ -260,7 +260,6 @@ pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {
 #[must_use]
 pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> OpParams {
     let mut q = params.clone();
-    super::seed::seed_face_for_tool(&mut q, tool);
     tool_seed::seed_from_tool(&mut q, tool, material);
     crate::cutting_rows::seed_into(&mut q, tool, material);
     super::feed_rating::seed_into(&mut q, tool, material, document);

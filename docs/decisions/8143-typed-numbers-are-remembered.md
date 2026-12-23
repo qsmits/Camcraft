@@ -42,3 +42,16 @@ page and of the parameters' file format).
 
 **Limit:** a user who types on the page the same number that already stands
 there makes no edit, so it is not remembered as typed.
+
+**Main's pins refitted to this rule:**
+- `tests/tool_cutting_rows.rs` `stating_the_material_seeds_tool_and_ops_in_one_undo_step`:
+  a material without a row moves the untyped feed to the general values too,
+  with the speed. It kept the brass row's F at the general S.
+- `tests/hole_feed_rating.rs` `setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one`:
+  the untyped feed still takes the new drill's; a typed one keeps its feed per
+  revolution.
+- `tests/mcp_compact.rs` `get_job_summary_drops_the_machine_definition_and_default_fields`:
+  a Face has its tool's feeds, no longer the fixed ones, so the summary shows
+  them: at most 5 changed fields, and 2600 characters in place of 2500.
+- `tests/stock_material_in_force/posted_pair.rs` (two): the edit types only the
+  plunge feed that it means; the Face's plunge feed follows its feed.

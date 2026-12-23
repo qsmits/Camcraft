@@ -83,6 +83,17 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_feed_for_tool(world, params, tool);
 }
 
+/// The numbers a NEW operation of `params`' kind took from `tool` under
+/// `material`, without the world's seeds (the Face plane, the rows): what
+/// a later material change may still read as seeded, not typed.
+#[must_use]
+pub(crate) fn tool_seeded(params: &OpParams, tool: &Tool, material: Option<crate::tools::WorkMaterial>) -> Option<OpParams> {
+    let kind = super::KindInfo::ALL.iter().position(|k| k.ty == params.kind())?;
+    let mut p = seed_params(kind);
+    super::tool_seed::seed_from_tool(&mut p, tool, material);
+    Some(p)
+}
+
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the
 /// first condition compatible with its mounted wire tool, else the first
 /// stated condition, else the seed's own. One door for the ribbon's
