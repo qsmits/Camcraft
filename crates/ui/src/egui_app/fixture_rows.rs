@@ -96,7 +96,10 @@ fn item_line(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, def: Op
             let along = if (quat_yaw_deg(loc.rot).abs() / 90.0).round() as i64 % 2 == 0 { "X" } else { "Y" };
             format!("Built-in vise · jaws along {along} · opens {} {}", units::len(p, u, 3), u.suffix())
         }
-        Some(d) if d.accessory.is_some() => "Built-in accessory".to_owned(),
+        Some(d) if d.accessory.is_some() => match d.accessory.as_ref().and_then(camcraft_app::accessory::shank::of) {
+            Some(h) => format!("Block and shank · Ø{} {}", units::len(h.shank_diameter, u, 3), u.suffix()),
+            None => "Built-in accessory".to_owned(),
+        },
         _ => "Fixture".to_owned(),
     };
     let mut pick = None;

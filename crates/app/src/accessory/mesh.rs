@@ -156,5 +156,6 @@ pub fn solid(a: &Accessory) -> Result<Vec<Triangle>, String> {
         Accessory::ThreeJawChuck(c) => c.solid(3),
         Accessory::FourJawChuck(c) => c.solid(4),
         Accessory::ColletChuck(c) => c.solid(),
+        Accessory::ShankHolder(h) => h.solid(),
     })
 }
