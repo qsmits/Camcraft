@@ -14,7 +14,9 @@
 //!   and a quaternion that normalizes (`check_location`), a live setup,
 //!   a change from what is stored. `apply`/`invert` are pure writes.
 //! - **Identity is absence.** An alignment that does nothing is stored
-//!   as `None`, so "As modelled" restores the pre-#326 bytes.
+//!   as `None`, float dust of a turn and its way back included
+//!   (`setup_relative::is_still`), so "As modelled" restores the pre-#326
+//!   bytes.
 //! - **The stock follows like it follows `MoveModel`.** A stock made
 //!   from a part, or the stock of a one-part document, is re-placed by
 //!   the change and rebuilt square to the setup frame (a box or a
@@ -43,7 +45,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::check_location;
 use crate::commands::{Command, CommandError};
-use crate::geometry::{Point3, Triangle, transform_point};
+use crate::geometry::{Triangle, transform_point};
 use crate::model;
 use crate::schema::{Location, SetupDef, StockDef};
 use crate::setup_align::{self, AlignPreset};
@@ -69,8 +71,8 @@ fn change_of(
         None => None,
         Some(a) => {
             let a = check_location(a, "the part alignment")?;
-            let still = a.pos == Point3::ZERO && setup_align::is_identity_rot(a.rot);
-            (!still).then_some(a)
+            // A turn and its way back leaves float dust, not a zero.
+            crate::setup_relative::normalised(a)
         }
     };
     if next == prev {
