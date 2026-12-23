@@ -175,7 +175,7 @@ fn field_label(key: &str) -> &'static str {
         "Source" => "Pick geometry",
         super::refusal_field::HOLES_FIELD => crate::hole_pick::PICK_HOLES,
         GenError::CLEARANCE_FIELD | GenError::RETRACT_FIELD | GenError::BOTTOM_FIELD => "Open Heights",
-        _ => "Open field",
+        _ => super::refusal_field::label_of(key),
     }
 }
 
