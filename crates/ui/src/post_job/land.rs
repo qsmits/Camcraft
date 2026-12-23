@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use camcraft_app::posting;
 
-use crate::state::{PostView, State};
+use crate::state::State;
 
 impl State {
     /// The file law's third effect (M1.7b): post, or be refused by name.
@@ -80,18 +80,8 @@ impl State {
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
                 // line highlights the move that line posts.
-                self.post_view = Some(PostView {
-                    path,
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: crate::post_file::OPEN_WINDOW_AFTER_POST,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged: posted.not_judged,
-                    record: Some(crate::state::PostRecord::now(self)),
-                });
-                self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
+                let setups = self.program_setups();
+                self.take_programs(vec![crate::programs::Written::new(path, posted, setups)], true); // flow slice 28: the post selects the program row
             }
             // A refused post leaves any previous program (file and viewer)
             // exactly as it was - the gate writes nothing on refusal. The
