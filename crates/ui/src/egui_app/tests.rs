@@ -390,6 +390,7 @@ mod tool_shape_window;
 mod tool_shape_size;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
+mod sheet_gpu;
 mod recent_door;
 // #2384: the Home button and the recent projects start page.
 mod home_page;

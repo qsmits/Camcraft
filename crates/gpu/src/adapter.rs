@@ -86,7 +86,7 @@ pub fn device() -> Result<HeadlessGpu, String> {
 pub async fn device_async() -> Result<HeadlessGpu, String> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let mut why = Vec::new();
-    for kind in [AdapterKind::Software, AdapterKind::Hardware] {
+    for kind in [AdapterKind::Hardware, AdapterKind::Software] {
         match try_kind(&instance, kind).await {
             Ok(gpu) => return Ok(gpu),
             Err(err) => why.push(err),
