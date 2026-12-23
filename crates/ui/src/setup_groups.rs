@@ -43,6 +43,8 @@ pub struct SetupGroups {
     seen: UiTarget,
     /// The setup whose missing machine opened the Machine group.
     asked_machine: Option<String>,
+    /// The setup whose proposed stock opened the Stock group.
+    asked_stock: Option<String>,
     /// The setup whose missing workholding opened its group (walk 4).
     asked_holding: Option<String>,
     /// The group that stays open after a fold to fit: the page scrolls to it once.
@@ -62,6 +64,7 @@ impl Default for SetupGroups {
             more: Vec::new(),
             seen: UiTarget::None,
             asked_machine: None,
+            asked_stock: None,
             asked_holding: None,
             reveal: None,
             #[cfg(test)]
@@ -147,6 +150,15 @@ impl SetupGroups {
         }
     }
 
+    /// Open the Stock group while its stock is only proposed, once: "Use this
+    /// stock" is the one action that the page waits for (flow v2 10.3).
+    pub fn ask_stock(&mut self, setup: &str) {
+        if self.asked_stock.as_deref() != Some(setup) {
+            self.asked_stock = Some(setup.to_owned());
+            self.set_open(HomeGroup::Stock, true);
+        }
+    }
+
     /// Open the Workholding group of a setup that holds nothing yet, once
     /// (walk 4: the owner looked for the vise in a folded group); a fold by
     /// the user stands.
@@ -199,6 +211,18 @@ mod tests {
         g.restart();
         g.ask_machine("Setup2");
         assert!(g.is_open(HomeGroup::Machine), "and so does another document");
+    }
+
+    /// The machine is chosen: the proposed stock is the next question, once.
+    #[test]
+    fn a_proposed_stock_opens_its_group_once() {
+        let mut g = SetupGroups::default();
+        g.set_open(HomeGroup::Stock, false);
+        g.ask_stock("Setup1");
+        assert!(g.is_open(HomeGroup::Stock));
+        g.set_open(HomeGroup::Stock, false);
+        g.ask_stock("Setup1");
+        assert!(!g.is_open(HomeGroup::Stock), "a fold by the user stands");
     }
 
     #[test]

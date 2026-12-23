@@ -99,9 +99,17 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     // came for one group.
     if SetupGroups::is_whole(target) && checklist::machine(state, ctx).0 == Check::Open {
         state.setup_groups.ask_machine(ctx.unwrap_or_default());
+    } else if SetupGroups::is_whole(target) && camcraft_app::stock_proposal::of_setup(&state.world, ctx) {
+        // Then the stock that waits for its yes.
+        state.setup_groups.ask_stock(ctx.unwrap_or_default());
     } else if SetupGroups::is_whole(target) && camcraft_app::fixture::tagged(&state.world, ctx).is_empty() {
         // Walk 4: with the machine chosen, holding the part is the next step.
         state.setup_groups.ask_holding(ctx.unwrap_or_default());
+        // A later setup starts with the part turned over ("Flip part") in the
+        // stock that comes in: its group opens too, and stays when only one fits.
+        if ctx.is_some_and(|n| camcraft_app::setup_stock::previous(&state.world, n).is_some()) {
+            state.setup_groups.ask_stock(ctx.unwrap_or_default());
+        }
     }
     menu::header(ui, state, ctx, pal);
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
