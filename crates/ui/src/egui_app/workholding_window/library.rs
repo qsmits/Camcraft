@@ -165,7 +165,7 @@ pub(super) fn toggle(state: &mut State, id: &str) {
 fn card(ui: &mut Ui, state: &mut State, setup: &str) {
     let id = add::selected(state).map(rows::Entry::id);
     let star = id.as_ref().map(|id| state.session_prefs.library.fixture_is_favorite(id));
-    if library_view::card::detail_starred(ui, "workholding-detail", star, |ui| detail::draw(ui, state, setup)) && let Some(id) = id {
+    if library_view::card::detail(ui, "workholding-detail", star, |ui| detail::draw(ui, state, setup)) && let Some(id) = id {
         toggle(state, &id);
     }
 }

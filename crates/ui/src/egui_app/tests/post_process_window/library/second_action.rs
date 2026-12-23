@@ -41,7 +41,7 @@ fn two_setups_with_two_posts_name_each_their_own_and_undo_redo_follow() {
 fn the_post_library_keeps_its_actions_in_reach_at_1024_by_640() {
     let h = page_at(Vec2::new(1024.0, 640.0), false);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, 640.0));
-    for (role, label) in [(Role::Button, "Refresh"), (Role::Button, "Load post (.cps)"), (Role::CheckBox, SHOW_ALL_LABEL)] {
+    for (role, label) in [(Role::Button, "Refresh"), (Role::ComboBox, "New..."), (Role::CheckBox, SHOW_ALL_LABEL)] {
         let r = h.get_by_role_and_label(role, label).rect();
         assert!(screen.contains_rect(r), "{label} at {r:?} leaves the screen");
     }

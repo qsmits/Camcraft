@@ -130,8 +130,6 @@ fn assert_setup_columns() {
     for (label, role, name) in [
         ("Program units", Role::Button, "Millimeters"),
         ("Output", Role::ComboBox, "Output"),
-        ("Program number", Role::TextInput, "Program number"),
-        ("Program comment", Role::TextInput, "Program comment"),
         ("End in", Role::ComboBox, "End in"),
         ("Between setups", Role::ComboBox, "Between setups"),
         ("WCS rotation", Role::ComboBox, "WCS rotation"),
@@ -147,7 +145,7 @@ fn assert_setup_columns() {
     let hint = at(&text, "The program gets longer.");
     assert!(hint.x >= checkbox_x - 1.0 && hint.x < field_x, "hint is under the Explain row");
     assert!(hint.y >= rect(Role::CheckBox, explain).bottom());
-    assert!(hint.y < rect(Role::TextInput, "Program number").top());
+    assert!(hint.y < at(&text, "Program").y, "above the program row (its fields are on the Settings page)");
 }
 
 /// Owner, 21 Dec: the close button at the right end of the footer closes
@@ -247,4 +245,31 @@ fn the_ribbon_post_shows_the_post_of_the_active_setup() {
     h.run_steps(3);
     assert!(h.query_by_label("A post for this setup only").is_some(), "the active setup's choice");
     assert!(h.query_by_label_contains("document without setups").is_none());
+}
+
+/// The Library page stands in the place of the Post window: a post used there
+/// brings the window back with its draft on the new post, so that its Apply or
+/// Post does not put the old one back.
+#[test]
+fn a_post_used_from_the_library_page_reaches_the_waiting_draft() {
+    use camcraft_app::posting;
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    let typed = "KEEP ME";
+    if let Some(d) = h.state_mut().state.post_dialog.as_mut() {
+        d.program_comment = typed.to_owned();
+    }
+    let at = h.get_by_role_and_label(Role::Button, "Library").rect().center();
+    super::machines_pane::click_steps(&mut h, at);
+    assert!(h.state().state.post_library_open());
+    let pick = if posting::post_name(&posting::post_of(&h.state().state.world)) == Some("Haas") { "Fanuc" } else { "Haas" };
+    h.state_mut().state.post_pane.selected = Some(pick.to_owned());
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
+    h.run_steps(5);
+    assert!(!h.state().state.post_library_open(), "the Library page is left");
+    let d = h.state().state.post_dialog.as_ref().expect("the Post window is back");
+    assert_eq!(posting::post_name(&d.post), Some(pick), "the draft is on the new post");
+    assert_eq!(d.program_comment, typed, "and what the user typed stays");
 }

@@ -38,6 +38,15 @@ impl ExtraMeta {
     }
 }
 
+/// The machine kind that the header of script `path` states: its first
+/// `serves` word, wire EDM, or its milling or turning capability. `None`: it
+/// states none.
+pub(in crate::egui_app) fn header_kind(path: &Path) -> Option<Kind> {
+    let meta = meta_for(path);
+    let first = meta.serves.as_ref().and_then(|kinds| kinds.first().copied());
+    first.or(meta.wire_edm.then_some(Kind::WireEdm)).or(meta.turning.map(|t| if t { Kind::Lathe } else { Kind::Mill }))
+}
+
 fn cache() -> &'static Mutex<HashMap<PathBuf, (u64, ExtraMeta)>> {
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, (u64, ExtraMeta)>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
