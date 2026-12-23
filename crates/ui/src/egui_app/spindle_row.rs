@@ -15,7 +15,7 @@ use camcraft_app::tool_cutting;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
-use super::layout::prop_row_hint;
+use super::layout::{button, list_row_wrapped, prop_row, prop_row_hint};
 use crate::state::State;
 
 /// The cutting speed of `rpm` on a cutter of diameter `d_mm`: m/min in a
@@ -77,6 +77,53 @@ pub(super) fn op_shown_text(spindle_rpm: Option<f64>, as_vc: bool, d_mm: f64, u:
     }
 }
 
+/// A lathe turns the workpiece, so a fixed-RPM surface speed is at its
+/// swing diameter, not the size of the insert. Unknown diameter is zero.
+pub(super) fn speed_diameter(state: &State, setup: Option<&str>, tool: &Tool) -> f64 {
+    if state.op_ui.params.kind().info().family() == camcraft_app::operation::Family::Turn {
+        state.frame_cache.turning_diameter.read(&state.world, setup).unwrap_or_default()
+    } else {
+        tool.diameter
+    }
+}
+
+/// Draw the constant-surface-speed mode as it goes to the lathe post
+/// (G96, with the lower of the tool, chuck and machine ceilings).
+/// Only an explicit switch chooses a fixed spindle speed at the work's
+/// swing diameter; an editable conversion must never turn G96 off.
+pub(super) fn css_row(ui: &mut Ui, state: &mut State, setup: Option<&str>, tool: &Tool, u: Unit) -> bool {
+    if state.op_ui.spindle_rpm.is_some() {
+        return false;
+    }
+    let Some(css) = camcraft_app::setup_workholding::css_of(
+        &state.world, setup, camcraft_app::cutting_turn::css_of(&state.op_ui.params, tool)
+    ) else {
+        return false;
+    };
+    let machine_max = camcraft_app::machine::of_setup(&state.world, setup).1.and_then(|m| m.spindle_max);
+    let cap = [css.max_rpm, machine_max].into_iter().flatten()
+        .filter(|r| r.is_finite() && *r > 0.0).reduce(f64::min);
+    let speed = units::cutting_speed_to_display(css.vc, u).round();
+    let unit = if u == Unit::Inches { "SFM" } else { "m/min" };
+    let clamp = cap.map_or_else(|| "no rpm limit - Post will refuse".to_owned(), |r| format!("max {:.0} rpm", r.round()));
+    prop_row(ui, "Spindle speed", |ui| list_row_wrapped(ui, format!("G96 S{speed:.0} {unit} · {clamp}")));
+    prop_row(ui, "", |ui| {
+        if button(ui, "Use fixed rpm").on_hover_text("Switch to G97 at the workpiece's swing diameter, held to the spindle limits").clicked() {
+            let diameter = camcraft_app::cutting_turn::working_diameter(&state.world, setup).unwrap_or_default();
+            if let Some(rpm) = rpm_for(css.vc, diameter, Unit::Millimeters) {
+                let (rpm, _) = hold_to_machine(rpm.round(), cap);
+                if rpm > 0.0 {
+                    state.op_ui.spindle_rpm = Some(rpm);
+                    state.spindle_as_vc = false;
+                    return;
+                }
+            }
+            *state.status = "Fixed spindle speed not changed: a positive work diameter and speed are needed".to_owned();
+        }
+    });
+    true
+}
+
 /// Per-operation spindle speed override row (#5172), an edit of the page's
 /// draft: `op` is the drafted operation. Blank by default
 /// (posts the tool's speed), accepts rpm or surface speed (the button beside
@@ -86,13 +133,17 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
         return;
     }
     let u = state.units();
+    if css_row(ui, state, op.setup.as_deref(), tool, u) {
+        return;
+    }
+    let diameter = speed_diameter(state, op.setup.as_deref(), tool);
     let as_vc = state.spindle_as_vc;
-    let shown = op_shown_text(op.spindle_rpm, as_vc, tool.diameter, u);
+    let shown = op_shown_text(op.spindle_rpm, as_vc, diameter, u);
     // The speed that posts without an override: the tool's row for the
     // material in force (#8151), not the tool's general number.
     let auto = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
     let tool_shown = if as_vc {
-        format!("{:.1} {}", surface_speed(auto, tool.diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
+        format!("{:.1} {}", surface_speed(auto, diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
     } else {
         format!("{auto:.0} rpm")
     };
@@ -153,18 +204,20 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     }
     if let Some(raw) = committed {
         let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            state.op_ui.spindle_rpm = None;
-            return;
-        }
         let parsed = solidcraft_ui_kit::parse_number(trimmed);
         let rpm = match parsed {
-            Some(v) if as_vc => rpm_for(v, tool.diameter, u),
+            Some(v) if as_vc => rpm_for(v, diameter, u),
             Some(v) => Some(v),
             None => None,
         };
-        if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            *state.status = String::from(why);
+        if let Some(why) = refusal(rpm, as_vc, diameter) {
+            *state.status = if parsed.is_none() {
+                "Spindle speed not changed: enter a positive number or use Clear for automatic speed".to_owned()
+            } else if as_vc && diameter <= 0.0 && op.params.kind().info().family() == camcraft_app::operation::Family::Turn {
+                "Spindle speed not changed: a positive work diameter is needed".to_owned()
+            } else {
+                String::from(why)
+            };
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
             let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);

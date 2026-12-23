@@ -203,3 +203,66 @@ fn a_drill_suggestion_is_compared_with_the_feed_that_posts() {
     assert!(!harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(), "F7 posts, not the suggestion");
     assert!(harness.query_by_label_contains(&format!("7 -> {:.0}", s.feed)).is_some(), "the row shows the feed that posts");
 }
+
+
+/// The spindle mode and its ceiling must be visible before one asks for a
+/// fixed speed. The insert diameter never determines the work's surface speed.
+#[test]
+fn fix_page_b15_css_speed_and_clamp_are_shown_until_fixed_rpm_is_chosen() {
+    use camcraft_app::commands::EditOperationParams;
+    let mut state = prepared();
+    state.history.execute(&state.world, EditOperationParams::with_spindle_rpm(&state.world, "Op", None).expect("automatic"));
+    let mut stated = tool(&state);
+    stated.turning = Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2500.0) });
+    state.history.execute(&state.world, ChangeTool::new(&state.world, INSERT, stated).expect("CSS"));
+    mirror(&mut state);
+    let mut h = show(state);
+    assert!(h.query_by_label_contains("G96").is_some(), "the spindle is in CSS");
+    assert!(h.query_by_label_contains("170 m/min").is_some(), "the tool's actual CSS ask");
+    assert!(h.query_by_label_contains("2500 rpm").is_some(), "the lower tool clamp");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Spindle speed").is_none(), "CSS is read-only");
+    assert_eq!(h.state().op_ui.spindle_rpm, None, "opening the page keeps G96");
+    h.get_by_role_and_label(Role::Button, "Use fixed rpm").click();
+    h.run_steps(3);
+    assert_eq!(h.state().op_ui.spindle_rpm, Some(1592.0), "170 m/min at the 34 mm work, not the 16 mm insert");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Spindle speed").is_some());
+    h.get_by_role_and_label(Role::Button, "rpm").click();
+    h.run_steps(2);
+    let field = h.get_by_role_and_label(Role::TextInput, "Spindle speed");
+    field.focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_role_and_label(Role::TextInput, "Spindle speed").type_text("100");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    let rpm = h.state().op_ui.spindle_rpm.expect("converted speed");
+    assert!((rpm - 100_000.0 / (std::f64::consts::PI * 34.0)).abs() < 1e-6, "work diameter conversion: {rpm}");
+}
+
+/// Turning kinds share the same Tool card as milling. It must not
+/// offer its numeric field as a second way to unset constant surface speed.
+#[test]
+fn the_turning_tool_card_keeps_css_until_fixed_speed_is_chosen() {
+    use camcraft_app::commands::EditOperationParams;
+    let mut state = prepared();
+    state.history.execute(&state.world, EditOperationParams::with_spindle_rpm(&state.world, "Op", None).expect("automatic"));
+    let mut stated = tool(&state);
+    stated.turning = Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2500.0) });
+    state.history.execute(&state.world, ChangeTool::new(&state.world, INSERT, stated).expect("CSS"));
+    state.pending.push_back(CommandKind::Select(Some("Op".to_owned())));
+    state.drain_actions();
+    mirror(&mut state);
+    state.op_tab = super::super::op_tabs::SEC_FEEDS;
+    state.op_groups.show_only(state.op_ui.params.kind(), state.op_tab);
+    state.properties_shown = true;
+    state.panels_open.properties = true;
+    let mut h = super::super::dialog_tests::page(state);
+    h.run();
+    assert!(h.query_by_label_contains("G96 S170 m/min").is_some());
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_none());
+    assert_eq!(h.state().op_ui.spindle_rpm, None);
+    h.get_by_role_and_label(Role::Button, "Use fixed rpm").click();
+    h.run_steps(3);
+    assert_eq!(h.state().op_ui.spindle_rpm, Some(1592.0));
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_some());
+}

@@ -161,6 +161,16 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         }
         return;
     }
+    let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
+    let setup = match &live {
+        Some(op) => op.setup.clone(),
+        None => camcraft_app::setup::active(&state.world),
+    };
+    if super::super::spindle_row::css_row(ui, state, setup.as_deref(), t, u) {
+        return;
+    }
+    let turning = state.op_ui.params.kind().info().family() == camcraft_app::operation::Family::Turn;
+    let diameter = super::super::spindle_row::speed_diameter(state, setup.as_deref(), t);
     // Owner rule of 22 Dec: the operation runs the tool's speed unless it
     // states its own; what is typed here is the operation's own (stored as
     // rpm, as on main), and "Back to automatic" gives the tool's back. The
@@ -169,7 +179,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let typed = state.op_ui.spindle_rpm;
     let rpm_now = typed.unwrap_or(auto);
     let as_vc = state.spindle_as_vc;
-    let vc_of = |rpm: f64| super::super::spindle_row::surface_speed(rpm, t.diameter, u);
+    let vc_of = |rpm: f64| super::super::spindle_row::surface_speed(rpm, diameter, u);
     let shown = if as_vc { vc_of(rpm_now) } else { rpm_now };
     let vc_unit = if u == Unit::Inches { "SFM" } else { "m/min" };
     let suffix = if as_vc { if u == Unit::Inches { " SFM" } else { " m/min" } } else { " rpm" };
@@ -199,14 +209,17 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     } else if picked.is_some() {
         state.op_ui.spindle_rpm = None;
     } else if committed {
-        let rpm = if as_vc { super::super::spindle_row::rpm_for(v, t.diameter, u) } else { Some(v) };
-        if let Some(why) = super::super::spindle_row::refusal(rpm, as_vc, t.diameter) {
-            *state.status = why.to_owned();
+        let rpm = if as_vc { super::super::spindle_row::rpm_for(v, diameter, u) } else { Some(v) };
+        if let Some(why) = super::super::spindle_row::refusal(rpm, as_vc, diameter) {
+            *state.status = if as_vc && turning && diameter <= 0.0 {
+                "Spindle speed not changed: a positive work diameter is needed".to_owned()
+            } else {
+                why.to_owned()
+            };
         } else if let Some(rpm) = rpm {
-            let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|op| op.setup);
             let max = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1.and_then(|m| m.spindle_max);
             let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
-            if let Some(why) = super::super::spindle_row::refusal(Some(rpm), as_vc, t.diameter) {
+            if let Some(why) = super::super::spindle_row::refusal(Some(rpm), as_vc, diameter) {
                 *state.status = why.to_owned();
             } else {
                 state.op_ui.spindle_rpm = Some(rpm);
@@ -218,6 +231,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     }
     let rpm_now = state.op_ui.spindle_rpm.unwrap_or(auto);
     let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation".to_owned() } else { format!("from {}", auto_source(state, t)) };
+    let from = if turning { format!("G97 · {from}") } else { from };
     let (text, short) = if as_vc {
         (format!("S {rpm_now:.0} rpm · {from}"), format!("S {rpm_now:.0}"))
     } else {
@@ -226,7 +240,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     };
     grammar::result_as(ui, &text, &short);
     // The machine's limit is a fact of the job: in view, not only in a hover.
-    if let Some(op) = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)) {
+    if let Some(op) = live {
         for note in cutting::spindle_override_notes(&state.world, &op, t) {
             grammar::line(ui, &note);
         }

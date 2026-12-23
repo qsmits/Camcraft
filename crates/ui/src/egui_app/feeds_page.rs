@@ -108,8 +108,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             }
             // Vc and fz of this operation read the speed it runs at: its
             // own spindle speed when set (#5172), else the tool's.
-            let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or_else(|| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool)), ..tool.clone() };
-            op_chip_load_rows(ui, state, &op_tool, u, true);
+            let css = !camcraft_app::posting::is_g97(op, &tool);
+            let diameter = if css { tool.diameter } else { super::spindle_row::speed_diameter(state, op.setup.as_deref(), &tool) };
+            let op_tool = camcraft_app::tools::Tool { diameter, rpm: op.spindle_rpm.unwrap_or_else(|| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool)), ..tool.clone() };
+            op_chip_load_rows(ui, state, &op_tool, u, !css);
         }
     }
 
