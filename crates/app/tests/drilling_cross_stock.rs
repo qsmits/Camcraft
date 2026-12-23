@@ -329,8 +329,7 @@ fn an_off_centre_hole_s_drill_edge_stays_outside_the_raw_stock_on_the_approach()
 /// A 3 mm drill on a 6 mm shank swinging over the end face between
 /// opposite stations at the minimum clearance: the planner's margin
 /// (d/2 + 0.1) put the swing 1.6 mm above the stock's top - the shank,
-/// lying across the end face, 1.4 mm into it. The swing now clears the
-/// shank's own rim.
+/// lying across the end face, 1.4 mm into it. The swing must clear its rim.
 #[test]
 fn the_end_face_swing_clears_a_shank_wider_than_the_drill() {
     let cross = vec![
@@ -342,6 +341,7 @@ fn the_end_face_swing_clears_a_shank_wider_than_the_drill() {
         let grind = |t: &mut Tool| {
             t.diameter = 3.0;
             t.shank_d = 6.0;
+            t.shank_len = 40.0; // With the fixture's 30 mm flute, keep the holder clear of the swing.
         };
         let (world, _h) = world_part(word, stock, (0.0, 0.0), grind, bar(PART_R, &cross));
         let (t, _) = operation::generate(&world, &op_with(cross.clone(), 0.0), "")

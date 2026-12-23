@@ -4099,15 +4099,15 @@ fn drill_op_recognizes_from_the_model_then_machines_clean() {
 
 #[test]
 fn a_hole_deeper_than_the_drill_reaches_is_refused_by_name() {
-    // The hole list is data, not a theorem: a hand-edited floor below
-    // the tool's reach is refused at generation, naming the numbers the
-    // user needs (issue #84 - it once generated with a ShankHit warning
-    // for the post gate to refuse; the shank feeding into uncut stock is
-    // a collision, and the generator refuses it by name, earlier).
+    // Refuse a hand-edited floor beyond flute reach at generation,
+    // before a ShankHit warning would reach the post gate (#84).
     let world = new_world();
     let mut history = History::default();
     box_stock(&world, &mut history, 100.0, 100.0, 130.0);
-    add_tool(&world, &mut history, "DR-0400");
+    let mut drill = catalog_tool("DR-0400");
+    drill.flute_len = 12.0;
+    drill.shank_len = 40.0;
+    history.execute(&world, AddTool::new(&world, "Short4", drill).expect("tool"));
     let deep = Hole {
         xy: Point2::new(0.0, 0.0),
         radius: 2.0,
@@ -4121,14 +4121,14 @@ fn a_hole_deeper_than_the_drill_reaches_is_refused_by_name() {
         CreateOperation::new(
             &world,
             "Deep1",
-            "DR-0400",
+            "Short4",
             SrcRef::Stock,
             drill_params(vec![deep], 130.0, 140.0),
         )
         .expect("create"),
     );
     let err = GenerateOperation::new(&world, "Deep1").err().map(|e| e.to_string()).unwrap_or_default();
-    for s in ["132.202 mm deep from the stock surface", "DR-0400", "12.000 mm"] {
+    for s in ["132.202 mm deep from the stock surface", "Short4", "12.000 mm"] {
         assert!(err.contains(s), "the refusal names '{s}': {err:?}");
     }
     assert!(cache(&world, "Deep1").is_none(), "a refused hole caches no path");
