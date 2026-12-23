@@ -21,8 +21,9 @@ fn kept_run(name: &str) -> (Env, Weak<[Triangle]>) {
     let picks = SrcRef::Selection(vec![GeoSel { entity: name.into(), feature: FeatureSel::Face(fid) }]);
     assert!(operation::selection_z_range(&env.world, None, &picks).is_ok(), "the span resolves");
     assert!(crate::setup_align::entity_aabb_in(&env.world, &e, None).is_some(), "the bounds resolve");
+    let _ = crate::seat_check::findings(&env.world);
     let weak = Arc::downgrade(&model::facets_of(&env.world, &e).expect("facets"));
-    assert!(crate::world::holds_kept_mesh(&weak), "the answers are kept");
+    assert!(crate::world::holds_kept_mesh(&weak) && crate::seat_check::keeps(&weak), "the answers are kept");
     (env, weak)
 }
 

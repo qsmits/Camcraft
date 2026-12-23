@@ -46,7 +46,7 @@
 
 use flecs_ecs::prelude::World;
 
-pub use self::kept::{forget, judgements};
+pub use self::kept::{forget, judgements, keeps};
 pub use self::seen::Hang;
 use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};

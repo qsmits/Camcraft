@@ -132,3 +132,6 @@
    2026-12-23. It stays out of a PR to main until the maintainer decides. The bore is drawn with 64 flats inside its circle, 0.024 mm on
    a bore of 40, so a collet closed on a cut bar was refused as steel in the stock. Only the question if the work stands
    in the collet reads the true bore. The tool, its holder and its rapids are judged against the drawn chuck as before.
+29. **A convex body is judged by its own planes, and the kept answer goes with its document** (#8461). A wedge has four
+   corners in plan and is no block: it was held where it stood clear. Up to 64 planes are cut exactly; other bodies go to
+   the scan. A new and an opened document drop the kept findings, so the meshes of the closed one are let go.
