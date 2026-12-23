@@ -142,6 +142,11 @@ fn a_tool_table_never_has_two_rows_with_one_number() {
     let formats = [(ToolTableFormat::PathPilot, "t.csv"), (ToolTableFormat::Hurco, "t.TCM")];
     let export = |world: &World, (format, file): (ToolTableFormat, &str)| export_for_path(world, std::path::Path::new(file), Some(format), None);
     let (world, mut h) = two_machines();
+    // The Hurco file holds a holder of the size that it infers.
+    for name in [A, B] {
+        let holder = Tool { holder_d: 20.0, holder_len: 35.0, ..tool(name) };
+        h.execute(&world, ChangeTool::new(&world, name, holder).expect("a plain holder"));
+    }
     {
         let all = export(&world, formats[1]).expect("two numbers");
         assert!(all.text.contains(A) && all.text.contains(B) && !all.warnings.iter().any(|w| w.contains("not in the table")), "as before: {:?}", all.warnings);
@@ -280,11 +285,13 @@ fn the_machine_check_and_the_tool_list_read_the_number_on_the_machine() {
 fn the_read_back_expects_the_number_on_the_machine() {
     use camcraft_app::posting_readback::{Verdict, readback_document};
     let (world, mut h) = two_tool_job();
-    let klartext = camcraft_app::schema::PostRef::Named("Heidenhain Klartext".into());
-    h.execute(&world, camcraft_app::commands::SelectPost::new(&world, klartext).expect("the post"));
+    // The read-back reads Klartext, and that post asks for its control.
+    let mill = "Fehlmann Picomax 55 (iTNC 530)";
+    h.execute(&world, LoadMachine::builtin(&world, mill).expect("the mill"));
+    assert_eq!(setup_mount::document_post(&world), camcraft_app::schema::PostRef::Named("Heidenhain Klartext".into()), "the mill names its post");
     let before = readback_document(&world).expect("a program");
     assert!(matches!(before.verdict, Verdict::Passed | Verdict::Partial), "{before:?}");
-    h.execute(&world, SetToolNumberOn::new(&world, B, "", Some(77)).expect("T77 without a machine"));
+    h.execute(&world, SetToolNumberOn::new(&world, B, &camcraft_app::posting::builtin_path(mill), Some(77)).expect("T77 on it"));
     assert_eq!(posted_tools(&world).expect("the stream").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [1, 77]);
     let after = readback_document(&world).expect("a program");
     assert_eq!(after.verdict, before.verdict, "{after:?}");
