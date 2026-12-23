@@ -37,7 +37,9 @@ pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
         // at the row's end; the short name (the group header has the long
         // one), the whole name in the hover.
         let clicked = super::layout::prop_row(ui, which, |ui| {
-            ui.label(short_name(&words)).on_hover_text(&words);
+            // "no post yet" is a state, not a maker's name to cut.
+            let short = if words == super::panes::status_chips::NO_POST { words.clone() } else { short_name(&words) };
+            ui.label(short).on_hover_text(&words);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let change = ui.link("Change\u{2026}").on_hover_text(format!("Open the {which} window for {name}"));
                 super::fields::named(change, &format!("Change {which}")).clicked()
