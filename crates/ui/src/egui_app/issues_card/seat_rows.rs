@@ -22,18 +22,21 @@ use crate::state::State;
 /// One finding, and whether it holds the post.
 type Found = Arc<Vec<(Finding, bool)>>;
 
+/// Values by name, for one document and revision.
+type ByName<T> = Mutex<(u64, u64, BTreeMap<String, T>)>;
+
 /// The one slot: the document, its revision, and what was found.
 #[derive(Default)]
 pub(crate) struct SeatRows {
     slot: Mutex<Option<(u64, u64, Found)>>,
     /// The box that each setup holds, and the opening that each vise asks
     /// for, at the same document and revision.
-    boxes: Mutex<(u64, u64, BTreeMap<String, Option<Aabb>>)>,
-    openings: Mutex<(u64, u64, BTreeMap<String, Option<f64>>)>,
+    boxes: ByName<Option<Aabb>>,
+    openings: ByName<Option<f64>>,
 }
 
 /// `read` for `key`, once for each change of the document.
-fn once<T: Clone>(state: &State, slot: &Mutex<(u64, u64, BTreeMap<String, T>)>, key: &str, read: impl Fn() -> T) -> T {
+fn once<T: Clone>(state: &State, slot: &ByName<T>, key: &str, read: impl Fn() -> T) -> T {
     let (id, docs) = (state.history.identity(), state.doc_version);
     let Ok(mut slot) = slot.lock() else { return read() };
     if (slot.0, slot.1) != (id, docs) {
