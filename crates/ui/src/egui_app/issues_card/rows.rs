@@ -114,6 +114,9 @@ pub(crate) enum Fix {
     SeatFixture(String, bool),
     /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
     ConfirmHang(String),
+    /// Open the setup's Stock group at the row `key` and mark it (a refused
+    /// plate thickness, flow slice 51a fix): the setup and the row's label.
+    SetupField(String, &'static str),
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -144,6 +147,7 @@ impl Fix {
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::CheckStock(_) => "Check stock",
+            Fix::SetupField(_, key) => field_label(key),
             Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero",
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
@@ -172,6 +176,7 @@ fn field_label(key: &str) -> &'static str {
         TOOL_FIELD => "Choose tool",
         GenError::STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
+        crate::egui_app::stock_page::THICKNESS => "Open Thickness",
         "Source" => "Pick geometry",
         super::refusal_field::HOLES_FIELD => crate::hole_pick::PICK_HOLES,
         GenError::CLEARANCE_FIELD | GenError::RETRACT_FIELD | GenError::BOTTOM_FIELD => "Open Heights",
@@ -231,7 +236,7 @@ impl IssueRow {
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_)
-            | Fix::CheckStock(_) | Fix::RegenerateSetup(_)
+            | Fix::CheckStock(_) | Fix::RegenerateSetup(_) | Fix::SetupField(..)
             | Fix::SetWorkZero(_)
             | Fix::KeepModelOrigin(_) | Fix::CheckNumber(..) | Fix::NumberIsRight(..)
             // #6387: the row of a lost selection names its operation in `op`.
@@ -243,7 +248,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) => Some(n),

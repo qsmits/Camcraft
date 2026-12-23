@@ -183,7 +183,11 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         }
         let s = &mut state.stock_ui;
         let plate = words.plate && mode == 0 && s.shape == 0;
-        let mut thick = part_h + s.fit_sides[4] + s.fit_sides[5];
+        // A refused thickness stays in its field, as typed.
+        let mut thick = match s.thin {
+            Some([typed, _]) if plate => typed,
+            _ => part_h + s.fit_sides[4] + s.fit_sides[5],
+        };
         let [lx, wy, hz] = words.block;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
             (1, 1) => vec![(words.round[0], &mut s.diameter), (words.round[1], &mut s.height)],
@@ -197,21 +201,34 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
             }
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
+        let mut field = None;
         for (label, v) in &mut fields {
-            size_row(ui, label, |ui| num(ui, u, v));
+            field = Some(size_row(ui, label, |ui| super::fields::num_rect(ui, u, v)));
         }
         let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
         drop(fields);
         let top = thick - part_h - s.fit_sides[4];
         if edited && plate {
             // A plate thinner than the part is refused by name, never clamped.
-            if top.is_finite() && top >= 0.0 { (s.fit_sides[5], s.edit) = (top, Some(StockEdit::Fit)) } else { thin = Some(part_h + s.fit_sides[4]) }
+            if top.is_finite() && top >= 0.0 {
+                (s.fit_sides[5], s.edit, s.thin) = (top, Some(StockEdit::Fit), None);
+            } else {
+                thin = Some(part_h + s.fit_sides[4]);
+                s.thin = Some([thick, part_h + s.fit_sides[4]]);
+            }
         } else if edited {
             if mode == 0 && s.shape == 0 && !s.fit_per_side {
                 let side = s.fit_sides[0];
                 s.fit_sides[..4].fill(side);
             }
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
+        }
+        if !plate {
+            s.thin = None;
+        }
+        // The refusal stands at its field: the kit's flagged outline and one line.
+        if let (Some([_, least]), Some(field)) = (s.thin, field) {
+            thin_mark(ui, field, least, u);
         }
     };
     if grammar::label_column().is_some() { rows(ui) } else { prop_grid(ui, "stock_size_grid", rows) }
@@ -234,6 +251,35 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         };
         r.on_hover_text("A room of its own on each side of the box"); // #198
     }
+}
+
+/// The row of a plate's thickness, where its refusal stands (Issues fix key).
+pub(super) const THICKNESS: &str = "Thickness";
+
+/// The line under a refused thickness.
+pub(super) fn thin_line(least: f64, u: Unit) -> String {
+    format!("At least {} {} (the part)", super::stock_info::shown_len(least, u), u.suffix())
+}
+
+#[cfg(test)]
+thread_local! {
+    static THIN_DRAWN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether a refused thickness drew its outline since the last call (tests).
+#[cfg(test)]
+pub(super) fn thin_drawn() -> Option<bool> {
+    THIN_DRAWN.with(std::cell::Cell::take)
+}
+
+/// The refusal at the field: the warning outline of the kit's
+/// `checked_field` round the field, then its line in the field column.
+fn thin_mark(ui: &mut Ui, field: egui::Rect, least: f64, u: Unit) {
+    let t = solidcraft_theme::Tokens::get();
+    ui.painter().rect_stroke(field, t.control_radius, egui::Stroke::new(1.5, t.warning), egui::StrokeKind::Inside);
+    grammar::warning(ui, &thin_line(least, u));
+    #[cfg(test)]
+    THIN_DRAWN.with(|d| d.set(Some(true)));
 }
 
 /// The parts that can be the stock, as the op Source picker: no fixture.

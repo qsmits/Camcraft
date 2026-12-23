@@ -124,6 +124,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             state.setup_groups.ask_stock(ctx.unwrap_or_default());
         }
     }
+    // An Issues fix that lands on a field of this page keeps its mark here.
+    super::layout::field_mark::on_page(ui.ctx(), &super::issues_card::setup_page(ctx.unwrap_or_default()), state.doc_version);
     menu::header(ui, state, ctx, pal);
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         // #3390: keep the gap that the scroll bar needs on the right.

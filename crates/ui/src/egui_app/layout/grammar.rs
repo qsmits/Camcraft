@@ -203,6 +203,16 @@ pub fn line(ui: &mut Ui, text: &str) {
     });
 }
 
+/// A refusal of the field above, in the field column in warning ink: one
+/// short line, the reason at length stays in Issues (G5).
+pub fn warning(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(field_left());
+        let t = solidcraft_theme::Tokens::get();
+        ui.add(egui::Label::new(RichText::new(text).size(t.font_small).color(t.warning)).wrap());
+    });
+}
+
 /// Why a greyed row does not apply now (G8): in a grammar card in the
 /// row's hover, not a paragraph under it; elsewhere the line under it.
 pub fn reason(ui: &mut Ui, text: &str) {
