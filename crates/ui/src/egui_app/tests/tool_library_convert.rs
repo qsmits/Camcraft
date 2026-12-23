@@ -21,7 +21,7 @@ use egui_kittest::kittest::NodeT;
 use super::tool_library_components::{done, lib_dir, shell, shows, undo};
 use super::tool_library_editor::{H, click_window_button, library_window};
 use super::*;
-use crate::egui_app::tool_library_dialog::{convert, list_header};
+use crate::egui_app::tool_library_dialog::{convert, item_actions};
 
 const SIX: &str = "Six";
 const BARE: &str = "Bare";
@@ -71,7 +71,7 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     shop(&mut h);
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(2);
-    assert!(shows(&h, list_header::NEW), "the tool list first");
+    assert!(shows(&h, item_actions::NEW), "the tool list first");
     click_window_button(&mut h, convert::OPEN);
     assert!(shows(&h, convert::HEADING), "the preview stands in for the list");
     assert!(shows(&h, convert::LINK_NOTE), "the preview says that a converted tool leaves its library holder");
@@ -101,7 +101,7 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     undo(&mut h);
     assert!(!has_stack(&h, SIX) && !has_stack(&h, LEGACY), "undo takes each stack away");
     click_window_button(&mut h, convert::CLOSE);
-    assert!(!shows(&h, convert::HEADING) && shows(&h, list_header::NEW), "Close goes back to the tool list");
+    assert!(!shows(&h, convert::HEADING) && shows(&h, item_actions::NEW), "Close goes back to the tool list");
 }
 
 /// #6302 (slice G4): the preview is the kit table. A real pointer click on

@@ -30,7 +30,7 @@ fn open_holder_with_peer(dir: &std::path::Path) -> H {
     h.run_steps(2);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     h
 }
 
@@ -89,7 +89,7 @@ fn holder_form_rail_switches_to_editable_and_read_only_holders() {
     let view = h.state().state.tool_library.as_ref().expect("tool library");
     assert!(view.component_edit.is_none(), "the editable draft closes");
     assert_eq!(view.holders.open.as_deref(), Some("BT40 ER32"));
-    assert!(shows(&h, holders::READ_ONLY));
+    assert!(shows(&h, crate::egui_app::tool_library_dialog::holder_view::SHIPPED));
     assert!(library_window(&h).query_all_by_role_and_label(Role::Button, frame::APPLY).next().is_none(), "a built-in holder has no Apply");
     assert_eq!(done(&h), before, "navigation does not change the document");
 }

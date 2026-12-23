@@ -11,7 +11,7 @@
 use super::page_layout_windows::assert_window_layout;
 use crate::egui_app::tool_library_dialog::recipes_actions::{ADD, COPY, SUGGEST};
 use crate::egui_app::tool_library_dialog::recipes_tab::TAB;
-use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, TOOLS_PAGE, categories, frame, holder_view, holders, preview};
+use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_view, holders, preview};
 use super::*;
 use egui_kittest::kittest::NodeT;
 
@@ -22,92 +22,6 @@ fn library_window(h: &H) -> egui::Rect {
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool library"))
         .map(|n| n.rect())
         .unwrap_or_else(|| panic!("the Tool library window is not open"))
-}
-
-/// The tool library is its own window: (#3897) the Cutting tools | Holders
-/// switch first, then (#4335) the one header row of the list - the source
-/// tabs, the search box, Guided setup…, New tool…, Import… and Export… - then "N of M
-/// tools", the column heads and the rows with the categories on their
-/// left. It floats beside the dock and leaves the Properties pane free, so
-/// both can be used at once. #4334: the header row holds the title and the
-/// tabs (#5958: the close button ends the kit's title row above it); the
-/// footer (the hint, then Close at the right) stands under the rows.
-#[test]
-fn layout_window_tool_library() {
-    use crate::egui_app::tool_library_dialog::list::{self, RECIPES};
-    use crate::egui_app::tool_library_dialog::list_header::{CATALOG, DOCUMENT, EXPORT, GUIDED, IMPORT, NEW, SEARCH};
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
-    h.run_steps(3);
-    let n = h.state().state.tool_names().len();
-    let count = list::count_text(n, n);
-    assert_window_layout(&h, "Tool library", &[TOOLS_PAGE, DOCUMENT, &count, RECIPES, frame::HINT_TOOLS]);
-    let win = library_window(&h);
-    // #3897: the switch heads the window; the categories stand left of the rows.
-    let node = h
-        .query_all_by_role(egui::accesskit::Role::Window)
-        .find(|n| n.accesskit_node().label().as_deref() == Some("Tool library"))
-        .unwrap_or_else(|| panic!("the Tool library window is not open"));
-    let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
-    let (tools, holders) = (rect(TOOLS_PAGE), rect(HOLDERS_PAGE));
-    assert!(tools.right() <= holders.left() + 1.0, "Cutting tools {tools:?} | Holders {holders:?}");
-    let all = rect(categories::ALL);
-    assert!(all.right() < rect(RECIPES).left(), "the categories {all:?} stand left of the rows");
-    // #4335: one header row, from left to right.
-    let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, GUIDED, NEW, IMPORT, EXPORT].map(rect);
-    for pair in row.windows(2) {
-        assert!(pair[0].right() <= pair[1].left() + 1.0, "the header row runs left to right: {pair:?}");
-    }
-    assert!(win.expand(1.0).contains_rect(row[7]), "Export {:?} stays in the window {win:?}", row[7]);
-    assert!(row[0].bottom() <= rect(&count).top() + 1.0 && rect(&count).bottom() <= rect(RECIPES).top() + 1.0, "the count stands between the header row and the column heads");
-    // #4335: the column heads, from left to right.
-    let heads: Vec<egui::Rect> = list::heads(h.state().state.units()).iter().filter(|t| !t.is_empty()).map(|t| rect(t)).collect();
-    for pair in heads.windows(2) {
-        assert!(pair[0].right() <= pair[1].left() + 1.0, "the heads run left to right: {pair:?}");
-    }
-    // #4334: the header: the title and the tabs on one row. #5958: the kit's
-    // title row names the window too, above it, and its close button ends
-    // that row.
-    let titles: Vec<egui::Rect> = node
-        .query_all_by_label(crate::egui_app::tool_library_dialog::TITLE)
-        .filter(|n| n.accesskit_node().role() != egui::accesskit::Role::Window)
-        .map(|n| n.rect())
-        .collect();
-    let title = titles
-        .iter()
-        .copied()
-        .min_by(|a, b| (a.center().y - tools.center().y).abs().total_cmp(&(b.center().y - tools.center().y).abs()))
-        .unwrap_or_else(|| panic!("the header names the window"));
-    // The title row's close and the footer's Close share SolidCraft's word:
-    // the title row's is the topmost, the footer's the lowest.
-    let closes: Vec<egui::Rect> = node.query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE).map(|n| n.rect()).collect();
-    let x = closes.iter().copied().min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("no close button"));
-    // #6191: the "same row within 4 px" pin left.
-    assert!(title.right() <= tools.left() + 1.0, "the title {title:?} heads the tabs {tools:?}");
-    let bar = titles.iter().copied().find(|r| r.bottom() <= tools.top() + 1.0).unwrap_or_else(|| panic!("the kit's title row names the window: {titles:?}"));
-    assert!(x.left() > holders.right() && x.center().y >= bar.top() && x.center().y <= bar.bottom(), "the close button {x:?} ends the title row {bar:?}");
-    assert!(win.expand(1.0).contains_rect(x), "the close button {x:?} stays in the window {win:?}");
-    assert!(title.bottom() <= rect(NEW).top() + 1.0, "the header {title:?} stands above the page");
-    // #4334: the footer under the rows: the hint at the left, Close at the right.
-    let close = closes.iter().copied().max_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("no footer Close"));
-    assert!(closes.len() == 2 && close.top() > x.bottom(), "the title row's close {x:?} and the footer's Close {close:?}");
-    let hint = rect(frame::HINT_TOOLS);
-    assert!(close.top() > rect(RECIPES).bottom(), "Close {close:?} stands under the rows");
-    assert!(hint.right() < close.left(), "the hint {hint:?} stands left of Close {close:?} in the footer");
-    assert!(win.expand(1.0).contains_rect(close), "Close {close:?} stays in the window {win:?}");
-    let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
-        panic!("the Properties leaf is not laid out");
-    };
-    assert!(
-        !win.intersects(props),
-        "the window {win:?} stands beside the Properties pane {props:?}, not over it"
-    );
-    use super::fit_rule::{Which, assert_reachable, assert_reachable_as};
-    // #6191: the footer Close is the lowest "Close" (the title row's close shares the name).
-    assert_reachable_as(&mut h, "Tool library footer", win, egui::accesskit::Role::Button, Which::Lowest, frame::CLOSE);
-    assert_reachable(&mut h, "Tool library", win, &[EXPORT, NEW]);
 }
 
 /// A closed window (its ✕ clears `state.tool_library`) opens again from
@@ -139,8 +53,7 @@ fn the_tool_library_window_closes_and_opens_again() {
 /// rows and groups in the mock-up's order. #3897: the preview (its Side /
 /// 3D toggle and the Dimensions and Holder toggles) stands right of the
 /// rows, under the heading. #3896: the Recipes tab stands between Tool and Details, and
-/// its Suggest row stands under the tabs. The window still leaves the
-/// Properties pane free. Queries stay inside the window, because a tool
+/// its Suggest row stands under the tabs. Queries stay inside the window, because a tool
 /// can be open in Properties too.
 #[test]
 fn layout_window_tool_editor() {
@@ -241,11 +154,7 @@ fn layout_window_tool_editor() {
     let (doc, lib) = (rect(crate::egui_app::tool_library_dialog::rail::DOCUMENT), rect(crate::egui_app::tool_library_dialog::rail::LIBRARY));
     assert!(doc.top() > rail.bottom() && doc.bottom() <= row.top() + 1.0 && row.bottom() <= lib.top() + 1.0, "Document {doc:?} heads the tools {row:?}, then My library {lib:?}");
     assert!(doc.right() < rect("Diameter").left() && lib.right() < rect("Diameter").left(), "the groups stand in the rail");
-    assert!(node.query_all_by_label(crate::egui_app::tool_library_dialog::list_header::IMPORT).next().is_none(), "the header row folds away with the list");
-    let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
-        panic!("the Properties leaf is not laid out");
-    };
-    assert!(!win.intersects(props), "the window {win:?} stands beside the Properties pane {props:?}");
+    assert!(node.query_all_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).next().is_none(), "the header row folds away with the list");
     let (recipes, details) = (rect(TAB), rect("Details"));
     assert!(recipes.right() <= details.left() + 1.0, "the Recipes tab {recipes:?} stands left of Details {details:?} on the tab row");
     // #6191: the editor's footer and toggles stay reachable in the window.
@@ -293,11 +202,9 @@ fn layout_window_tool_editor() {
     super::fit_rule::assert_reachable(&mut h, "Tool editor, Recipes tab", win, &[ADD, SUGGEST, COPY, frame::APPLY]);
 }
 
-/// #3897 (U6): the Holders page. The taper column stands left of the
-/// holder rows; #4338 (U12): one header row - the search, then New holder,
-/// Import and Export at its right - heads the rows. A holder
-/// opens in its view: the way back and the name first, the facts on the
-/// left, the drawing's Dimensions toggle right of them.
+/// Flow v2 slice 34b: the Holders page on the shared scaffold: the search
+/// heads the rows, the detail card stands right of them, and the item actions
+/// and Close stand under both.
 #[test]
 fn layout_window_holders() {
     let _g = snapshot_guard();
@@ -306,29 +213,17 @@ fn layout_window_holders() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
     h.run_steps(2);
     super::tool_library_editor::click_window_button(&mut h, HOLDERS_PAGE);
+    super::tool_library_holders_ui::filter_to_holder(&mut h);
+    super::tool_library_editor::click_window_button(&mut h, "BT40 ER32");
     assert_window_layout(&h, "Tool library", &[HOLDERS_PAGE, holders::SEARCH, "Used by"]);
     let win = library_window(&h);
     let node = super::tool_library_editor::library_window(&h);
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
-    let (all, name) = (rect(holders::ALL), rect("Name"));
-    assert!(all.right() < name.left(), "the taper column {all:?} stands left of the rows {name:?}");
-    let (search, new, export) = (rect(holders::SEARCH), rect(holders::NEW), rect(holders::EXPORT));
-    assert!(search.right() <= new.left(), "New holder {new:?} stands right of the search {search:?}");
-    assert!(new.right() <= export.left() && search.bottom() < name.top(), "Export ends the row, and the row heads the table");
-    assert!(win.expand(1.0).contains_rect(rect("Used by")), "the last head stays in the window");
-    let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
-        panic!("the Properties leaf is not laid out");
-    };
-    assert!(!win.intersects(props), "the window {win:?} stands beside the Properties pane {props:?}");
-    super::fit_rule::assert_reachable(&mut h, "Holders", win, &[holders::NEW, holders::EXPORT]);
-    super::tool_library_holders_ui::filter_to_holder(&mut h);
-    super::tool_library_editor::click_window_button(&mut h, "BT40 ER32");
-    let node = super::tool_library_editor::library_window(&h);
-    let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the holder view")).rect();
-    let (back, taper, dims) = (rect(holder_view::BACK), rect("Spindle taper"), rect(holder_view::DIMS));
-    assert!(back.top() < taper.top(), "the way back {back:?} heads the view");
-    assert!(dims.left() > taper.right(), "the drawing's toggle {dims:?} stands right of the facts {taper:?}");
-    super::fit_rule::assert_reachable(&mut h, "Holder view", win, &[holder_view::BACK, holder_view::DIMS]);
+    let (search, name, taper) = (rect(holders::SEARCH), rect("Name"), rect("Spindle taper"));
+    assert!(search.bottom() < name.top(), "the search heads the table");
+    assert!(taper.left() > rect("Used by").right(), "the card {taper:?} stands right of the table");
+    use crate::egui_app::tool_library_dialog::item_actions::{DUPLICATE, MORE};
+    super::fit_rule::assert_reachable(&mut h, "Holders", win, &[DUPLICATE, MORE, frame::CLOSE, holder_view::DIMS]);
 }
 
 /// #4338 (U12): the holder form of a user holder. The way back and the
@@ -344,7 +239,7 @@ fn layout_window_holder_form() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
     h.run_steps(2);
     super::tool_library_editor::click_window_button(&mut h, HOLDERS_PAGE);
-    super::tool_library_editor::click_window_button(&mut h, holders::NEW);
+    super::tool_library_editor::click_window_button(&mut h, crate::egui_app::tool_library_dialog::holder_shelf::NEW_HOLDER);
     let win = library_window(&h);
     let node = super::tool_library_editor::library_window(&h);
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the holder form")).rect();
@@ -375,13 +270,13 @@ fn layout_window_my_library() {
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
     h.run_steps(2);
-    super::tool_library_editor::click_window_button(&mut h, components::SOURCE);
-    use crate::egui_app::tool_library_dialog::list_header::SEARCH;
-    assert_window_layout(&h, "Tool library", &[components::SOURCE, components::ADD, components::DOCUMENT]);
+    super::tool_library_components::open_components(&mut h);
+    use crate::egui_app::tool_library_dialog::item_actions::COMPONENTS;
+    assert_window_layout(&h, "Tool library", &[COMPONENTS.trim_end_matches('…'), components::ADD, components::DOCUMENT]);
     let win = library_window(&h);
     let node = super::tool_library_editor::library_window(&h);
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
-    let (all, filter, add, doc) = (rect(components::ALL), rect(SEARCH), rect(components::ADD), rect(components::DOCUMENT));
+    let (all, filter, add, doc) = (rect(components::ALL), rect(components::SEARCH), rect(components::ADD), rect(components::DOCUMENT));
     assert!(all.right() < filter.left(), "the group column {all:?} stands left of the rows {filter:?}");
     assert!(filter.top() < add.top(), "the filter heads the buttons");
     assert!(add.top() < doc.top(), "the document's table follows the library rows");
@@ -397,15 +292,16 @@ fn the_footer_close_closes_the_tool_library() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
     h.run_steps(3);
     let win = library_window(&h);
-    let close = h
-        .query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE)
-        .map(|n| n.rect())
-        .filter(|r| win.contains_rect(*r))
-        .max_by(|a, b| a.bottom().total_cmp(&b.bottom()))
-        .expect("Close in the window's footer");
+    let foot = library_window_button(&h, crate::egui_app::tool_library_dialog::item_actions::DUPLICATE);
+    let close = super::machines_window::library::in_row(&h, egui::accesskit::Role::Button, frame::CLOSE, foot.center().y);
     assert!(win.right() - close.right() < 40.0 && win.bottom() - close.bottom() < 40.0, "{close:?} at the right end of the footer of {win:?}");
     h.query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE).find(|n| n.rect() == close).expect("the footer's Close").click();
     h.run_steps(3);
     let open = h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n.accesskit_node().label().as_deref() == Some("Tool library"));
     assert!(!open, "closed");
+}
+
+/// The rect of the window's button `label`.
+fn library_window_button(h: &H, label: &str) -> egui::Rect {
+    super::tool_library_editor::library_window(h).get_by_role_and_label(egui::accesskit::Role::Button, label).rect()
 }

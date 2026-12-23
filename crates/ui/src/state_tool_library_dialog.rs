@@ -18,11 +18,8 @@
 //! own draft too ([`ToolEditorView::body`]), so the Body section of the
 //! window and the tool shape window never write into each other's draft.
 //! #3896 (U5): the editor's Recipes tab ([`ToolEditorTab::Recipes`]).
-//! #3897 (U6): the window's page ([`LibraryPage`]: the tool list or the
-//! holder list), the tool category of the list ([`ToolCategory`]), the
-//! holder list's view ([`HoldersView`]) and the preview's two display
-//! toggles (dimension lines and holder, [`EditorFace`]). All of it is
-//! view state: never a command, never saved.
+//! #3897 (U6): the window's page ([`LibraryPage`]), the Holders page's view
+//! ([`HoldersView`]) and the preview's toggles ([`EditorFace`]).
 //! #3898 (U7): the "My library" source ([`ToolSource::Library`]), the
 //! component editor's draft and the open tool's stack draft
 //! (`state_components`).
@@ -108,8 +105,7 @@ pub enum LibraryPage {
     Holders,
 }
 
-/// #3897: the tool categories on the left of the tool list, by the tool
-/// kind (`tool_library_dialog::categories` maps each kind to one).
+/// #3897: the tool categories (`tool_library_dialog::categories`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToolCategory {
     FlatEndMills,
@@ -125,18 +121,6 @@ pub enum ToolCategory {
     Turning,
     Probes,
     BeamAndWire,
-}
-
-/// #3897: the holder list's view: the taper filter (`None`: all holders;
-/// `Some("")`: the straight-shank chucks) and the holder open in the
-/// read-only holder view.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct HoldersView {
-    pub taper: Option<String>,
-    pub filter: String,
-    pub open: Option<String>,
-    /// The holder view's drawing hides its dimension lines.
-    pub hide_dims: bool,
 }
 
 /// #3893: the tool open in the window, with its own draft. `synced` is the
@@ -175,8 +159,8 @@ pub struct ToolLibraryView {
     pub source: ToolSource,
     /// #3897: the tool list or the holder list.
     pub page: LibraryPage,
-    /// #3897: the category the tool list shows; `None` shows all.
-    pub category: Option<ToolCategory>,
+    /// Flow v2 slice 34a: the list pages (search, source, order, selection).
+    pub shelf: ShelfView,
     /// #3897: the holder list and the open holder.
     pub holders: HoldersView,
     /// #3893: the tool open in the editor. `None` shows the full list;
@@ -207,7 +191,7 @@ pub struct ToolLibraryView {
 
 #[path = "state_tool_library_views.rs"]
 mod views;
-pub use views::{DerivedKey, RecipesView, ToolReason};
+pub use views::{DerivedKey, HoldersView, RecipesView, ShelfView, ToolReason};
 
 impl ToolLibraryView {
     /// The name of the tool open in the editor, if any.
@@ -231,7 +215,11 @@ impl State {
         } else {
             ToolSource::Document
         };
-        self.tool_library = Some(ToolLibraryView { source, ..ToolLibraryView::default() });
+        // Flow v2 2.2: "Fits <setup>" is on when the window opens for a setup.
+        let fits = camcraft_app::setup::active(&self.world).is_some();
+        let mut shelf = ShelfView { fits, by_machine: true, ..ShelfView::default() };
+        shelf.library.browse.focus = source == ToolSource::Catalog;
+        self.tool_library = Some(ToolLibraryView { source, shelf, ..ToolLibraryView::default() });
         // #3898: a new window reads the user library file again.
         self.reload_component_library();
         if let UiTarget::Tool(name) = &self.ui_target
@@ -281,12 +269,14 @@ impl State {
         }
     }
 
-    /// #3897: open the built-in holder `name` in the read-only holder
-    /// view (`None` goes back to the holder list).
+    /// #3897: show the built-in holder `name`, selected, on the Holders page
+    /// (`None` selects none).
     pub(crate) fn open_holder_in_library(&mut self, name: Option<&str>) {
         self.show_library_page(LibraryPage::Holders);
         if let Some(view) = self.tool_library.as_mut() {
             view.holders.open = name.map(str::to_owned);
+            view.holders.mine = None;
+            view.holders.reveal = true;
         }
     }
 

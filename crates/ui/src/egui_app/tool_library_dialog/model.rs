@@ -142,7 +142,7 @@ impl Key {
 }
 
 thread_local! {
-    static MEMO: RefCell<Option<(Key, Rc<ToolModel>)>> = const { RefCell::new(None) };
+    static MEMO: Memo = const { RefCell::new(None) };
     static BUILDS: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -176,7 +176,35 @@ pub(crate) fn of(state: &State) -> Rc<ToolModel> {
         body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
         tool,
     };
-    MEMO.with(|m| {
+    kept(&MEMO, key)
+}
+
+/// The model as last built, with its input.
+type Memo = RefCell<Option<(Key, Rc<ToolModel>)>>;
+
+thread_local! {
+    /// The detail card's model (flow v2 slice 34a): one entry of its own, so
+    /// the card and the editor never drop each other's.
+    static CARD: Memo = const { RefCell::new(None) };
+}
+
+/// The model of the tool `name` as it is stored: `in_document` reads the
+/// document's landed cutter and body; a library tool has none.
+pub(super) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
+    let e = in_document.then(|| model::find_by_name(&state.world, name)).flatten();
+    let key = Key {
+        holder: None,
+        doc: e.as_ref().map(|_| tool.clone()),
+        cutter: e.as_ref().and_then(|e| tool_cutter::cutter_of(&state.world, e)),
+        body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
+        tool: tool.clone(),
+    };
+    kept(&CARD, key)
+}
+
+/// The model of `key`, built only when the entry in `memo` differs.
+fn kept(memo: &'static std::thread::LocalKey<Memo>, key: Key) -> Rc<ToolModel> {
+    memo.with(|m| {
         let mut m = m.borrow_mut();
         if let Some((k, v)) = m.as_ref()
             && k.same(&key)

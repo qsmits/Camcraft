@@ -15,7 +15,7 @@ fn begin_new_tool_from_the_library_door(h: &mut Harness<'static, ShellUi>) {
     h.run_steps(2);
     h.get_by_label("Tool library…").click();
     h.run_steps(3);
-    h.get_by_label("New tool…").click();
+    super::tool_library_editor::click_window_button(h, "New tool…");
     h.run_steps(3);
     assert!(h.state().state.new_tool_form, "the door opens the blank draft");
 }
