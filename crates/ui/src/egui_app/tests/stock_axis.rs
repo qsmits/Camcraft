@@ -204,7 +204,7 @@ fn a_refused_size_leaves_the_stock_and_the_field_alone() {
     h.key_press(Key::Enter);
     h.run_steps(4);
     let why = h.state().state.status.to_string();
-    assert!(why.starts_with("stock not set: invalid parameters: stock parameters must be finite and positive"), "{why}");
+    assert!(why.starts_with("stock not set: stock parameters must be finite and positive"), "{why}");
     assert!(h.query_by_label(&why).is_some(), "the page says the reason");
     assert_eq!(stock_def(&h), Some(StockShape::Cylinder { diameter: 40.0, height: 100.0 }));
     assert_eq!((h.state().state.history.done_len(), h.state().state.stock_ui.diameter), (steps, 40.0));

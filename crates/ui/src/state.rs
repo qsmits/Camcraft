@@ -1808,7 +1808,7 @@ impl State {
     }
 
     pub(crate) fn refuse(&mut self, scope: ErrorScope, msg: String) {
-        self.status.clone_from(&msg);
+        let msg = msg.replacen("invalid parameters: ", "", 1); self.status.clone_from(&msg); // no developer's lead for the user
         // The page's draft as the next frame will show it: a document
         // bump earlier in this drain re-mirrors now, not after the
         // snapshot (else the re-mirror would read as a user edit).

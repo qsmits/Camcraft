@@ -169,7 +169,7 @@ fn stock_quick_op_reports_exact_refusals_without_adding_entities() {
     let st = &mut h.state_mut().state;
     let before = st.history.done_len();
     st.drain_actions();
-    assert_eq!(st.status, "invalid parameters: the document has no stock - make a stock first, then place the rectangle on it");
+    assert_eq!(st.status, "the document has no stock - make a stock first, then place the rectangle on it");
     assert_eq!(st.history.done_len(), before);
     assert!(sketch::sketches(&st.world).is_empty());
 
