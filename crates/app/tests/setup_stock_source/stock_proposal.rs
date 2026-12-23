@@ -89,10 +89,23 @@ fn a_proposal_never_replaces_or_changes_a_job() {
     assert!(propose(&world, 2.0).is_none(), "the job has an operation");
 
     let (world, mut h) = part();
+    let jet = Machine { model: "J".into(), kind: Some("waterjet".into()), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "j.mch".into(), Some(jet)).expect("waterjet"));
+    assert!(propose(&world, 2.0).is_none(), "a waterjet cuts a sheet, not this block");
+    assert!(propose(&part().0, f64::NAN).is_none(), "a bad margin proposes nothing");
+}
+
+/// Provisional, 23 Dec: a lathe turns a bar, so its proposal is a round bar
+/// about the part, never the block of a mill.
+#[test]
+fn a_lathe_is_proposed_a_round_bar() {
+    let (world, mut h) = part();
     let lathe = Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
     h.execute(&world, LoadMachine::new(&world, "l.mch".into(), Some(lathe)).expect("lathe"));
-    assert!(propose(&world, 2.0).is_none(), "a lathe turns a bar, not this block");
-    assert!(propose(&part().0, f64::NAN).is_none(), "a bad margin proposes nothing");
+    h.execute(&world, propose(&world, 2.0).expect("a bar"));
+    let e = setup::stock_entity(&world, None).expect("the stock");
+    assert!(matches!(camcraft_app::model::stock_def_of(&world, &e), Some(camcraft_app::stock::StockShape::Cylinder { .. })));
+    assert!(of_setup(&world, None), "nobody confirmed it");
 }
 
 /// The mark rides the copies of the stock and comes back with an undo.
