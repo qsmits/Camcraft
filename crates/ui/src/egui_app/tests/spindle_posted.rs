@@ -128,3 +128,32 @@ fn a_typed_speed_equal_to_the_tools_own_or_the_rows_own_still_posts() {
         assert_eq!(posted(&h, "Op"), typed, "after a change to steel the typed {typed} still posts");
     }
 }
+
+#[test]
+fn review_b12_zero_does_not_clear_a_fixed_spindle() {
+    let mut h = page_of(job(true), "Drill", "Setup1", "Op");
+    for input in ["1888", "0"] {
+        let f = h.get_by_role_and_label(Role::SpinButton, "Spindle speed");
+        f.focus();
+        f.type_text(input);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(h.state().op_ui.spindle_rpm, Some(1888.0), "after {input}");
+    }
+    assert!(h.query_by_label_contains("above zero").is_some() || h.state().status.contains("above zero"));
+}
+
+#[test]
+fn review_b17_rejected_number_does_not_freeze_automatic_speed() {
+    let mut h = page_of(job(true), "2D Pocket", "Setup1", "Op");
+    let f = h.get_by_role_and_label(Role::SpinButton, "Spindle speed");
+    f.focus();
+    f.type_text("abc");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().op_ui.spindle_rpm, None, "rejected text does not make the shown value a fixed rpm");
+    assert!(h.query_by_label_contains("Enter a finite number").is_some());
+    let st = h.state_mut();
+    st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    assert_eq!(posted(&h, "Op"), 6000.0);
+}
