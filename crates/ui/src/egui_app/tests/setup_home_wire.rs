@@ -38,7 +38,17 @@ pub(super) fn wire_home(size: Vec2) -> H {
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(camcraft_app::setup_mount::kind_of_setup(&st.world, ctx(&h).as_deref()), Kind::WireEdm, "{}", *st.status);
+    to_top(&mut h);
     h
+}
+
+/// The page opens at Workholding while nothing holds the plate (walk 4):
+/// scroll back to the Machine group, where a user reads from.
+pub(super) fn to_top(h: &mut H) {
+    if let Some(n) = h.query_all_by_label("Machine group").next() {
+        n.scroll_to_me();
+    }
+    h.run_steps(3);
 }
 
 fn ctx(h: &H) -> Option<String> {
@@ -55,6 +65,7 @@ fn home_again(h: &mut H) {
     let name = camcraft_app::setup::active(&st.world).unwrap_or_default();
     crate::actions::target(st, UiTarget::SetupNode(name, SetupPage::Settings));
     h.run_steps(3);
+    to_top(h);
 }
 
 /// A plate of 120 x 80 x 20 typed in the Stock group's draft, which the page

@@ -128,8 +128,10 @@ pub(super) fn shape_row(ui: &mut Ui, state: &mut State, words: &Words) {
     let before = state.stock_ui.shape;
     let [a, b, c] = words.shapes;
     let opts = [Seg::new(0_i32, a), Seg::new(1, b), Seg::new(2, c)];
-    if grammar::label_column().is_some() {
-        prop_row(ui, "Shape", |ui| kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Fill));
+    // The milling stock keeps its choice line as before 51a; the wire plate's
+    // is a "Shape" row (mockup 23), whose choices keep their own names.
+    if words.plate && grammar::label_column().is_some() {
+        grammar::plain_row(ui, "Shape", |ui| kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Fill));
     } else {
         choice_line(ui, true, |ui| kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline));
     }

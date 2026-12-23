@@ -162,12 +162,13 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         stock_page::shape_row(ui, state, &stock_page::WIRE);
         stock_page::size_rows(ui, state, u, &stock_page::WIRE);
         let shape = setup::stock_entity(&state.world, ctx).and_then(|e| model::stock_def_of(&state.world, &e));
+        // A fact of the whole plate, not of the Thickness field: a line (G3).
         match shape {
-            Some(StockShape::FromModel { source }) => grammar::result(ui, &format!("the shape of {source}")),
+            Some(StockShape::FromModel { source }) => grammar::line(ui, &format!("= the shape of {source}")),
             Some(s) => {
                 let size = stock_words(&s, u, exact);
                 let size = size.split_once(' ').map_or(size.as_str(), |(_, rest)| rest);
-                grammar::result(ui, &format!("{size} {}", u.suffix()));
+                grammar::line(ui, &format!("= {size} {}", u.suffix()));
             }
             None => {}
         }
