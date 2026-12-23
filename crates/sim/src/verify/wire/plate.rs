@@ -12,6 +12,7 @@
 //! code.
 
 use super::SLUG_AREA_TOL;
+use super::{CutSide, TabbedCut};
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
@@ -134,20 +135,54 @@ pub(super) fn link_of(rest: &Region, core: &Region, plate: &Region, link: f64) -
 }
 
 /// What an earlier vertical wire cut of the same plate takes out of it
-/// (#8347): its path swept by its widest kerf offset `k`, with all the
-/// kerf encloses (the piece it freed has left the plate). A posed
-/// (tapered) path is refused by name: read it as not judged.
+/// (#8347): each pass swept by its own kerf offset (`k` the rough's,
+/// `skims` each later pass's, read as the laws read them: an open run's
+/// at its travel moves, a tabbed cut's by its ranges), never across a
+/// rapid (the wire is cut there and burns nothing), with all the kerf
+/// encloses (the piece it freed has left the plate). A posed (tapered)
+/// path is refused by name: read it as not judged.
 ///
 /// # Errors
-/// A kerf offset that is not a positive number, or a path the wire
-/// laws cannot read.
-pub fn taken(path: &Toolpath, k: f64) -> Result<Region, String> {
+/// A kerf offset that is not a positive number, or a path or a pass
+/// split the wire laws cannot read.
+pub fn taken(path: &Toolpath, k: f64, skims: &[f64], side: CutSide, tabbed: Option<&TabbedCut>) -> Result<Region, String> {
     if !(k.is_finite() && k > 0.0) {
         return Err(format!("the kerf offset {k} is not a positive number"));
     }
     let wire = super::kerf::polyline(path, false)?;
-    let swept = Region::sweep(&[wire.pts], k).map_err(|e| e.to_string())?;
-    Region::new(swept.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())
+    let passes = match (side, tabbed) {
+        (CutSide::Open | CutSide::Centre, _) => super::passes::split_open(&wire, k, skims)?,
+        (_, Some(t)) => super::passes_tabbed::split(path.moves.len(), k, skims, t, side)?,
+        (_, None) => super::passes::split(&wire.pts, k, skims)?,
+    };
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let mut swept: Option<Region> = None;
+    for p in &passes {
+        let Some(run) = p.of(&wire.pts) else { continue };
+        // A rapid inside a pass's range (the segment that reaches a break
+        // vertex) carries no wire: the run is cut there.
+        let mut pieces: Vec<Vec<Point2>> = vec![Vec::new()];
+        for (j, q) in run.iter().enumerate() {
+            if j > 0 && wire.breaks.contains(&(p.first + j))
+                && let Some(last) = pieces.last_mut()
+                && !last.is_empty()
+            {
+                pieces.push(Vec::new());
+            }
+            if let Some(last) = pieces.last_mut() {
+                last.push(*q);
+            }
+        }
+        for piece in pieces.into_iter().filter(|r| r.len() > 1) {
+            let r = Region::sweep(&[piece], p.k).map_err(e)?;
+            swept = Some(match swept {
+                None => r,
+                Some(acc) => acc.union(&r).map_err(e)?,
+            });
+        }
+    }
+    let swept = swept.ok_or_else(|| "the path has no pass".to_owned())?;
+    Region::new(swept.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(e)
 }
 
 /// Where the plate edge parts a loose piece (#8347): the stock outline's

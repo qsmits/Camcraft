@@ -151,3 +151,12 @@ refused there. The earlier 0.05 mm "held" pin is now refused.
   piece that stands on one is named by it: "the cut of A1 leaves no
   steel to the plate behind the tab ... Move the tab or put the parts
   farther apart", never "runs off the plate ... use a bigger plate".
+
+**Delta (final review S3): each pass at its own offset.** What an earlier
+wire cut takes out of the plate is read pass by pass, as the wire laws
+read the cut itself: an open run's passes split at its travel moves, a
+tabbed cut's by its ranges, the others by their returns to the
+threading point. Each pass is swept by its own kerf offset (a skim's is
+smaller than the rough's) and a rapid (no wire through it) cuts
+nothing. Before, the whole path was swept with the widest offset, the
+rapids included: a skim at X60.145 (k 0.145) read as burning to X59.980.
