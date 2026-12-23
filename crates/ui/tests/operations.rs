@@ -166,7 +166,7 @@ fn create_generate_undo_redo_replays_the_same_path() {
 
     state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1 is ready:"), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
     let first = cache(&state, "Face1").expect("cache after generate");
     assert!(!first.is_empty());
@@ -226,7 +226,7 @@ fn stock_resize_makes_the_operation_stale_and_regenerate_clears_it() {
 
     state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(state.status.starts_with("generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1 is "), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 }
 
@@ -1012,7 +1012,7 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     state.generate_operation("Face1");
     assert_eq!(state.pending.len(), 2, "the edit rides the click, then the generate");
     state.drain_actions();
-    assert!(state.status.starts_with("Face1: 1 edit applied - generated Face1:"), "{:?}", state.status);
+    assert!(state.status.starts_with("Face1: 1 edit applied - Face1 is ready:"), "{:?}", state.status);
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),
