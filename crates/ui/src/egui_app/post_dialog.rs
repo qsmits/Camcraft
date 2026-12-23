@@ -381,13 +381,13 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdic
         }
     }
 
-    // #3384: the floating scroll bar lies over the right edge of the
-    // content. Keep a gutter, so that a right-aligned checkbox stays
-    // clickable when the options overflow.
+    // #3384: the floating scroll bar lies over the right edge of the content.
+    // The gutter keeps a right-aligned checkbox clickable.
     super::layout::keep_scroll_gutter(ui, 0.0);
     match dlg.tab {
         PostDialogTab::Settings => {
             readiness::show(ui, state, dlg, ready); // flow slice 27a: the list says the verdict
+            super::post_dialog_tabs::programs_list::show(ui, state, dlg, verdict); // flow slice 47a
             ui.separator();
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);

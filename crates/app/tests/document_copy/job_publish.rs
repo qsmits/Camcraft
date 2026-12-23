@@ -10,7 +10,7 @@ use std::path::Path;
 fn output_names(live: &World, request: fn(&Path) -> PostRequest) -> [String; 2] {
     let dir = tempfile::tempdir().expect("name probe folder");
     let outcome = match request(dir.path()) {
-        PostRequest::Program(_) => mounts(live, dir.path()),
+        PostRequest::Program(_) | PostRequest::One { .. } => mounts(live, dir.path()),
         PostRequest::PerOp { .. } => per_op(live, dir.path()),
     };
     let Outcome::Posted(files) = outcome else { panic!("the fixture must post: {outcome:?}") };
