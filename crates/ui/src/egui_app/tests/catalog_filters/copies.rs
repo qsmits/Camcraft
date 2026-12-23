@@ -210,3 +210,41 @@ fn a_number_on_a_machine_goes_to_the_copy() {
     assert_eq!(stated(&h, &copy), [(String::new(), 777)]);
     assert_eq!(stated(&h, TOOL), was, "the shared tool keeps its numbers");
 }
+
+#[test]
+fn libs_red_s9_update_says_the_fitted_holder_stays() {
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-update-holder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut h = shell_harness();
+    h.run_steps(2);
+    h.state_mut().state.tool_list.mine.dir = Some(Some(dir.clone()));
+    let mut own = tool(&h, TOOL);
+    own.rpm *= 0.5;
+    store::add_tool(TOOL, own.clone(), &store::library_path(&dir)).expect("saved without a holder");
+    h.state_mut().state.reload_my_tools();
+    h.state_mut().state.pending.push_back(CommandKind::SetToolHolder { name: TOOL.into(), entry: "BT30 ER20".into(), gauge: None, projection: None });
+    h.run_steps(3);
+    let holder = |h: &H| {
+        let w = &h.state().state.world;
+        model::find_by_name(w, TOOL).and_then(|e| camcraft_app::tool_body::body_of(w, &e)).and_then(|b| b.library).map(|r| r.entry)
+    };
+    assert_eq!(holder(&h).as_deref(), Some("BT30 ER20"));
+    assert_eq!(state_word(&mut h, TOOL).0, library_diff::DIFFERS);
+    update(&mut h);
+    let stated = h.query_all_by_label_contains("Holder stays").next().is_some();
+    let says_none = h.query_all_by_label("none").next().is_some();
+    h.get_by_label(&format!("Update {TOOL}")).click();
+    h.run_steps(3);
+    assert_eq!(tool(&h, TOOL).rpm, own.rpm);
+    assert_eq!(holder(&h).as_deref(), Some("BT30 ER20"));
+    assert!(stated && !says_none, "the preview must say the holder stays, but it says none = {says_none}");
+    // The fitted holder is now the only difference. Do not offer a
+    // fictitious update that cannot remove it or stale any operation.
+    let done = h.state().state.history.done_len();
+    update(&mut h);
+    assert!(h.query_all_by_label_contains("Holder stays").next().is_some());
+    assert!(h.query_all_by_label_contains("There are no values to update").next().is_some());
+    assert!(h.query_all_by_label(&format!("Update {TOOL}")).next().is_none());
+    assert_eq!(h.state().state.history.done_len(), done);
+    let _ = std::fs::remove_dir_all(&dir);
+}
