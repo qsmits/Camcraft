@@ -35,6 +35,13 @@ pub(super) fn validate_library_numbers(
     Ok(())
 }
 
+/// D17: the numbers that the tools have on machines, without the tools
+/// `removed`: an import gives none of them to another tool.
+pub(super) fn on_machines(world: &World, removed: &[String]) -> Vec<(String, u32)> {
+    let tools = crate::model::named_entities(world).into_iter().filter(|(name, _)| !removed.contains(name));
+    tools.flat_map(|(name, e)| crate::tool_numbers_on::stated(world, &e).into_iter().map(move |(_, n)| (name.clone(), n))).collect()
+}
+
 /// #7045: the number that one library entry asks to keep, with the tool
 /// name and kind that judge it; `None` when the entry keeps no file number.
 pub(super) type Want = Option<(String, crate::tools::ToolKind, u32)>;
@@ -78,15 +85,16 @@ pub(super) fn claim_number(
         let owner_clash = owners.iter().find(|(o, num)| *num == n && o != name).map(|(o, _)| o.clone());
         match (world_ok, owner_clash) {
             (Ok(()), None) => {
-                if !owners.iter().any(|(o, _)| o == name) {
+                if !owners.iter().any(|(o, num)| o == name && *num == n) {
                     owners.push((name.to_owned(), n));
                 }
                 return Ok(n);
             }
             (Err(e), _) if !renumber_on_clash => return Err(CommandError::Invalid(e)),
             (_, Some(other)) if !renumber_on_clash => {
+                let there = if crate::tool_numbers::number_of(world, &other) != Some(n) && on_machines(world, &[]).contains(&(other.clone(), n)) { " on one machine" } else { "" };
                 return Err(CommandError::Invalid(format!(
-                    "tool '{name}': tool number T{n} is already '{other}''s"
+                    "tool '{name}': tool number T{n} is already '{other}''s{there}"
                 )));
             }
             _ => {}

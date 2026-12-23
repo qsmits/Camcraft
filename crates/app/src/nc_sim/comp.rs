@@ -17,7 +17,7 @@ pub const NO_READING: &str = "no D reading is stated - set NcSimOptions::comp to
 /// document's numbered tools and the numbered library rows. A number that does not map, or
 /// whose tool states no cutting radius, gets no entry (its radius stays unset).
 fn tool_radii(world: &World, opts: &NcSimOptions) -> Result<Vec<(u32, f64)>, NcSimError> {
-    let numbered = crate::tool_numbers::numbers(world).map_err(NcSimError::Refused)?;
+    let numbered = crate::tool_numbers_on::across(world).map_err(NcSimError::Refused)?;
     let mut numbers: Vec<u32> = opts.tool_map.iter().map(|(n, _)| *n).collect();
     numbers.extend(numbered.iter().map(|(_, n)| *n));
     numbers.extend(opts.library.iter().filter_map(|r| r.number));

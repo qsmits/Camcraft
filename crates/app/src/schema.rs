@@ -1147,7 +1147,7 @@ pub fn register_schema(world: &World) {
     world.component::<Wcs>();
     world.component::<Sketch>();
     world.component::<WcsFlip>();
-    world.component::<ToolDef>();
+    world.component::<ToolDef>(); world.component::<crate::tool_numbers_on::NumbersOn>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();
     world.component::<ToolBody>();

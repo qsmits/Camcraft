@@ -191,3 +191,22 @@ fn a_refused_edit_of_the_copy_leaves_nothing_behind() {
     assert!(st.error_for(crate::state::ErrorScope::Tool).is_some());
     assert!((draft(&mut h).diameter + 1.0).abs() < 1e-9, "the typed value stays");
 }
+
+/// D17: a number on a machine that is typed for a copy lands on the copy. The
+/// shared tool keeps its own ones.
+#[test]
+fn a_number_on_a_machine_goes_to_the_copy() {
+    let (mut h, other) = shared();
+    let stated = |h: &H, name: &str| {
+        let w = &h.state().state.world;
+        model::find_by_name(w, name).map(|e| camcraft_app::tool_numbers_on::stated(w, &e)).expect("a tool")
+    };
+    let was = stated(&h, TOOL);
+    let steps = vec![CommandKind::SetToolNumbers { name: TOOL.into(), own: None, on: vec![(String::new(), Some(777))] }];
+    h.state_mut().state.pending.push_back(CommandKind::CopyToolFor { tool: TOOL.into(), op: other.clone(), steps });
+    h.run_steps(3);
+    let copy = op(&h, &other).tool;
+    assert_ne!(copy, TOOL, "{}", h.state().state.status);
+    assert_eq!(stated(&h, &copy), [(String::new(), 777)]);
+    assert_eq!(stated(&h, TOOL), was, "the shared tool keeps its numbers");
+}

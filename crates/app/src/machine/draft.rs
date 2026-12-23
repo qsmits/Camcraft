@@ -39,6 +39,8 @@ pub struct MachineDraft {
     pub path: Option<PathBuf>,
     /// A shipped machine: Save is refused, Save As writes a copy.
     pub read_only: bool,
+    /// The mount path of the machine that this one was opened or copied from.
+    pub origin: Option<String>,
     /// Edited since it was opened or last saved.
     pub dirty: bool,
     /// The key order the file was read in; a save keeps it (#480).
@@ -73,7 +75,7 @@ impl MachineDraft {
             MachineSource::Builtin(_) => (None, true),
             MachineSource::File(p) => (Some(p.clone()), is_shipped_path(p)),
         };
-        Ok(Self { value, path, read_only, dirty: false, order, view: Memo::default() })
+        Ok(Self { value, path, read_only, origin: Some(source.mount_path()), dirty: false, order, view: Memo::default() })
     }
 
     /// A new machine copied from a catalogue entry: every key of the
@@ -83,7 +85,7 @@ impl MachineDraft {
         let model = value.pointer("/general/model").and_then(Value::as_str).unwrap_or("Machine").to_owned();
         // The template read as an object, so this cannot refuse.
         let _ = fields::set(&mut value, "/general/model", FieldKind::Text, &format!("{model} copy"));
-        Ok(Self { value, path: None, read_only: false, dirty: true, order, view: Memo::default() })
+        Ok(Self { value, path: None, read_only: false, origin: Some(source.mount_path()), dirty: true, order, view: Memo::default() })
     }
 
     /// A new machine with the keys its kind requires: the model, the
@@ -127,7 +129,7 @@ impl MachineDraft {
                 "parts": [ { "id": "base", "name": "base", "type": "table", "parts": parts } ]
             } }
         });
-        Self { value, path: None, read_only: false, dirty: true, order: KeyOrder::default(), view: Memo::default() }
+        Self { value, path: None, read_only: false, origin: None, dirty: true, order: KeyOrder::default(), view: Memo::default() }
     }
 
     /// The file's whole JSON as it stands.

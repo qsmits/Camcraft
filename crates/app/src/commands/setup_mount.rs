@@ -17,6 +17,7 @@ use crate::machine::{self, Machine};
 use crate::model;
 use crate::post_source::{self, PostSource};
 use crate::schema::{MachineDef, PostRef, SetupDef};
+use crate::tool_numbers_moved::Moves;
 
 fn def_of(world: &World, setup: &str) -> Result<SetupDef, CommandError> {
     let entity = model::find_by_name(world, setup)
@@ -92,6 +93,8 @@ pub struct SetSetupMachine {
     /// #6542: the setup's own post and its source before and after the mount.
     post_prev: (Option<PostRef>, PostSource),
     post_next: (Option<PostRef>, PostSource),
+    /// D17: the tool numbers that the mount changes.
+    moves: Moves,
 }
 
 impl SetSetupMachine {
@@ -134,7 +137,9 @@ impl SetSetupMachine {
         }
         let post_prev = (def.post.clone(), def.post_source);
         let post_next = mount_post(world, def, next.as_ref())?;
-        Ok(Self { setup: setup.to_owned(), prev: def.machine.clone(), next, post_prev, post_next })
+        let path = next.as_ref().map_or_else(|| machine::document_of(world).0, |own| own.path.clone());
+        let moves = Moves::of_mount(world, &[setup.to_owned()], &path);
+        Ok(Self { setup: setup.to_owned(), prev: def.machine.clone(), next, post_prev, post_next, moves })
     }
 
     pub(super) fn apply_to_def(&self, def: &mut SetupDef) {
@@ -179,9 +184,11 @@ impl SetSetupMachine {
 impl Command for SetSetupMachine {
     fn apply(&self, world: &World) {
         write(world, &self.setup, |d| self.apply_to_def(d));
+        self.moves.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.moves.invert(world);
         let (prev, post) = (self.prev.clone(), self.post_prev.clone());
         write(world, &self.setup, |d| {
             d.machine = prev;
