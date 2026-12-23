@@ -3,6 +3,7 @@
 //! what it said with no tools. Provenance: our own page law.
 
 use super::*;
+use crate::egui_app::tool_list_page as page;
 use crate::state::SetupPage;
 
 fn open_tools(harness: &mut Harness<'static, ShellUi>) {
@@ -20,9 +21,9 @@ fn the_tool_list_page_is_laid_out_in_groups_like_the_wcs_page() {
     let groups = ["Tools group", "Time and travel", "Export"];
     let tops: Vec<f32> = groups.iter().map(|g| rect(&harness, g).top()).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "groups stack top to bottom: {tops:?}");
-    // The tools table (its Size column) sits in the first group, the
-    // readout's table in the second.
-    assert_header_row(&harness, &["T", "Tool", "Size", "Ops"], tops[0], tops[1]);
+    // The tools table sits in the first group, the readout's table in the
+    // second.
+    assert_header_row(&harness, &["T", "Tool", "\u{d8} mm"], tops[0], tops[1]);
     assert_header_row(&harness, &["Tool", "Ops", "Changes", "Cut", "Rapid", "Est (min)"], tops[1], tops[2]);
     assert!(harness.query_by_label_contains("Setup total: est").is_some(), "total line");
     // The exports come last, in order, one row each.
@@ -66,53 +67,42 @@ fn the_tool_list_page_keeps_its_empty_messages_with_no_tools() {
     assert!(harness.query_by_label("Est (min)").is_none(), "no table header with no rows");
 }
 
-/// #1992: at 1280 x 720 the tools table can be wider than the Properties
-/// leaf. The user scrolls it across with the wheel, then a click on the
-/// centre of a row's Edit button opens that tool - the table's own
-/// scroll bar must not cover the last row.
-#[test]
-fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
-    let mut harness = shell_harness();
-    open_tools(&mut harness);
-    let leaf = super::layout::leaf_rect(&harness.state().dock, &Tab::Properties).unwrap_or_else(|| panic!("the Properties leaf is laid out"));
-    let edit = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Edit").rect();
-    // Scroll the table across until the button is inside the leaf.
-    let table = harness.get_by_label("Size").rect();
-    // #5962: scroll to the end of the table. The leaf can hold the whole
-    // button while the table's own view still clips its centre.
-    let mut last = None;
-    for _ in 0..20 {
-        let r = edit(&harness);
-        if leaf.contains_rect(r) && last == Some(r) {
-            break;
-        }
-        last = Some(r);
-        harness.hover_at(table.center());
-        harness.event(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(-40.0, 0.0),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Trackpad,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.run_steps(2);
-    }
-    // #5229: the scroll eases to a stop; let it rest before the click.
-    harness.run_steps(10);
-    let r = edit(&harness);
-    assert!(leaf.contains_rect(r), "Edit {r:?} is in reach inside the leaf {leaf:?}");
-    harness.hover_at(r.center());
-    harness.run_steps(1);
-    harness.event(egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
-    harness.event(egui::Event::PointerButton { pos: r.center(), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
-    harness.run_steps(3);
-    assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "the centre click opens the tool");
+const TOOL: &str = "EM-0600-4FL";
+
+fn open_tool<'a>(h: &'a Harness<'static, ShellUi>) -> Option<&'a str> {
+    h.state().state.tool_library.as_ref().and_then(|v| v.open_tool())
 }
 
-/// #5960: the tools table is the SolidCraft kit's table. Its row takes
-/// the keyboard, and Enter on the focused row opens the tool in
-/// Properties, as the Edit button does; that is navigation, so no
-/// command lands.
+/// Click the entry `entry` of the row menu of `tool`.
+fn pick(h: &mut Harness<'static, ShellUi>, tool: &str, entry: &str) {
+    h.get_by_label(&page::menu_name(tool)).scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label(&page::menu_name(tool)).click();
+    h.run_steps(3);
+    h.get_by_label(entry).click();
+    h.run_steps(3);
+}
+
+/// #1992, flow v2 slice 37: at 1280 x 720 each column of the tools table is in
+/// the Properties leaf, with no scroll across, and the menu of a row opens the
+/// tool in the tool library's editor. The setup stays the subject.
+#[test]
+fn the_tools_table_fits_the_properties_leaf_and_edit_opens_the_editor() {
+    let mut harness = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
+    open_tools(&mut harness);
+    let leaf = super::layout::leaf_rect(&harness.state().dock, &Tab::Properties).unwrap_or_else(|| panic!("the Properties leaf is laid out"));
+    for label in ["T".to_owned(), "\u{d8} mm".to_owned(), page::menu_name(TOOL)] {
+        let r = harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_all_by_label(&label).next().unwrap_or_else(|| panic!("no {label}")).rect();
+        assert!(r.left() >= leaf.left() && r.right() <= leaf.right(), "{label} {r:?} is inside the leaf {leaf:?}");
+    }
+    let (before, done) = (harness.state().state.ui_target.clone(), harness.state().state.history.done_len());
+    pick(&mut harness, TOOL, page::EDIT);
+    assert_eq!(open_tool(&harness), Some(TOOL), "Edit opens the tool in the editor");
+    assert_eq!(harness.state().state.ui_target, before, "Properties keeps the setup");
+    assert_eq!(harness.state().state.history.done_len(), done, "a look is no command");
+}
+
+/// #5960: the row takes the keyboard, and Enter on it opens the tool.
 #[test]
 fn enter_on_a_focused_tools_row_opens_the_tool() {
     let mut harness = shell_harness();
@@ -120,17 +110,36 @@ fn enter_on_a_focused_tools_row_opens_the_tool() {
     let done = harness.state().state.history.done_len();
     let Some(row) = harness
         .get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
-        .query_all_by_role_and_label(egui::accesskit::Role::Button, "EM-0600-4FL")
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, TOOL)
         .next()
     else {
-        panic!("the tools table has the row EM-0600-4FL");
+        panic!("the tools table has the row {TOOL}");
     };
     row.focus();
     harness.run_steps(2);
     harness.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     harness.run_steps(3);
-    assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "Enter opens the tool");
+    assert_eq!(open_tool(&harness), Some(TOOL), "Enter opens the tool");
     assert_eq!(harness.state().state.history.done_len(), done, "opening the tool lands no command");
+}
+
+/// Remove is shut while an operation uses the tool, and is one undo step for
+/// a tool that none uses.
+#[test]
+fn remove_waits_until_no_operation_uses_the_tool() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    pick(&mut harness, TOOL, page::REMOVE);
+    assert!(model::find_by_name(&harness.state().state.world, TOOL).is_some(), "Contour1 uses it");
+    let mut blank = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    open_tools(&mut blank);
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().next().expect("a tool");
+    blank.state_mut().state.pending.push_back(CommandKind::AddTool { name: name.to_owned(), tool });
+    blank.run_steps(3);
+    let done = blank.state().state.history.done_len();
+    pick(&mut blank, name, page::REMOVE);
+    assert!(model::find_by_name(&blank.state().state.world, name).is_none(), "the unused tool is gone");
+    assert_eq!(blank.state().state.history.done_len(), done + 1, "one undo step");
 }
 
 /// #6108: the time table breaks each tool down by operation - one row per
