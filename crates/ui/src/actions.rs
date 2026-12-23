@@ -431,6 +431,7 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     let setup = camcraft_app::setup::active(&state.world);
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
     let src = camcraft_app::operation::source_for_new(&state.world, setup.as_deref(), found.as_ref(), &mut params);
+    crate::geo_pick_toggle::proposed_contour(state, &name, &params, &src);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

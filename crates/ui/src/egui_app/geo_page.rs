@@ -80,6 +80,18 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     // #7308: a kind whose picks are not what they look like says first
     // what to pick (Rotary Guided: edges along the part, not end loops).
     super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
+    let outside = matches!(state.op_ui.params, operation::OpParams::Contour {
+        side: camcraft_app::machining2d::Side::Auto | camcraft_app::machining2d::Side::Outside,
+        tilt: None, ..
+    }) && state.op_ui.area.open.is_none();
+    let whole_contour = outside && state.op_ui.area.outside_outline_only
+        && state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty()
+        && camcraft_app::sketch::find(&state.world, &state.op_ui.src_name).is_none();
+    let proposed_face = outside && state.op_ui.src_kind == 2 && state.pick_note.as_ref()
+        .is_some_and(|n| n.proposed && n.name == target && n.items == state.op_ui.geo);
+    if whole_contour || proposed_face {
+        list_row_wrapped(ui, RichText::new(crate::geo_pick_toggle::FIRST_CONTOUR));
+    }
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     let opts = [
@@ -133,7 +145,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     }
     if state.op_ui.src_kind == 2 {
         if let Some(note) = &state.pick_note
-            && note.name == target && note.items == state.op_ui.geo {
+            && !note.proposed && note.name == target && note.items == state.op_ui.geo {
             list_row_wrapped(ui, RichText::new(&note.text));
         }
         crate::frame_cost::time("ui/properties.op.picks.chips", || chips(ui, state, target, pal, origin_acts));
@@ -186,14 +198,14 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         super::error_text::error_text(ui, text_inks(ui, &state.session_prefs).error, &msg);
     }
     let grammar = super::layout::grammar::label_column().is_some();
-    if state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
+    if !whole_contour && state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
         let n = state.op_ui.src_name.clone();
         if grammar {
             super::layout::grammar::line(ui, &format!("whole of '{n}' until a pick"));
         } else {
             list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
         }
-    } else if state.op_ui.src_kind != 2 {
+    } else if !whole_contour && state.op_ui.src_kind != 2 {
         if grammar {
             super::layout::grammar::line(ui, "whole stock contour until a pick");
         } else {

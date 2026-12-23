@@ -356,4 +356,5 @@ fn owner_contour_select_all_takes_only_one_level() {
 
 mod wall;
 
+mod first_contour;
 mod inner_wall;
