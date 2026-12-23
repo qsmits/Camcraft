@@ -28,7 +28,7 @@ fn the_tool_library_names_every_input_with_a_stack_and_on_the_holders_page() {
         h.run_steps(3);
     }
     census(&h, "tool library: tool with a stack");
-    h.get_by_role_and_label(Role::Button, HOLDERS_PAGE).click();
+    h.get_by_role_and_label(Role::Tab, HOLDERS_PAGE).click();
     h.run_steps(3);
     census(&h, "tool library: holders");
 }

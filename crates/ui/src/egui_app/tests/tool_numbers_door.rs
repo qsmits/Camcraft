@@ -56,7 +56,8 @@ fn edit_in_tool_library_opens_the_tool_on_its_tool_tab_after_another_tab() {
     library_window(&h).get_by_label(crate::egui_app::tool_library_dialog::recipes_tab::TAB).click();
     h.run_steps(3);
     assert_eq!(open_on(&h).map(|o| o.1), Some(ToolEditorTab::Recipes), "the user left the window on Recipes");
-    h.get_by_label(EDIT_IN_LIBRARY).click();
+    // The window covers Properties: the door is reached by the keyboard.
+    h.get_by_label(EDIT_IN_LIBRARY).click_accesskit();
     h.run_steps(3);
     assert_eq!(open_on(&h), Some((TOOL.to_owned(), ToolEditorTab::Tool)), "the door opens the Tool tab again");
     assert!(library_window(&h).query_all_by_label("Flute length").next().is_some(), "the Tool tab shows the flute length");
@@ -71,7 +72,7 @@ fn each_geometry_row_edit_opens_its_field_focused_on_the_tool_tab() {
         h.run_steps(3);
         library_window(&h).get_by_label("Details").click();
         h.run_steps(3);
-        h.get_by_label(&format!("{EDIT} {label}")).click();
+        h.get_by_label(&format!("{EDIT} {label}")).click_accesskit();
         h.run_steps(4);
         assert_eq!(open_on(&h), Some((TOOL.to_owned(), ToolEditorTab::Tool)), "{label}: the Tool tab of the tool");
         assert_eq!(focused(&h), Some((Role::SpinButton, label.to_owned())), "{label}: its field has the focus");

@@ -47,8 +47,10 @@ pub(super) fn tall_window(name: &str) -> H {
 
 /// #3930: unfold the window's Body section.
 pub(super) fn open_body(h: &mut H) {
+    library_window(h).get_by_label(BODY).scroll_to_me();
+    h.run_steps(10);
     library_window(h).get_by_label(BODY).click();
-    h.run_steps(2);
+    h.run_steps(3);
 }
 
 /// #3930: the window's body draft (the editor must be open).
