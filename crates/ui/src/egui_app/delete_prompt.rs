@@ -19,6 +19,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         names => format!("Delete {} items?", names.len()),
     };
     let uses = match (q.uses, q.names.len()) {
+        (0, _) => String::new(),
         (1, 1) => "1 operation uses it.".into(),
         (n, 1) => format!("{n} operations use it."),
         (1, _) => "1 operation uses this selection.".into(),
@@ -37,12 +38,21 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
                 ui,
                 true,
                 |ui| {
-                    super::message(ui, uses);
+                    if !uses.is_empty() {
+                        super::message(ui, uses);
+                    }
                     if q.names.len() > 1 {
                         super::message(ui, q.names.join(", "));
                     }
                     if !q.cascade.is_empty() {
                         super::message(ui, format!("Also deletes {}.", q.cascade.join(", ")));
+                    }
+                    for (setup, ops) in &q.takers {
+                        super::message(ui, match ops {
+                            0 => format!("{setup} takes its stock from here."),
+                            1 => format!("{setup} takes its stock from here: 1 operation must be generated again."),
+                            n => format!("{setup} takes its stock from here: {n} operations must be generated again."),
+                        });
                     }
                 },
                 |ui| {

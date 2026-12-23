@@ -15,7 +15,11 @@ away so the user can repair them or undo the deletion. Count affected
 operations across setups before asking. A setup cannot leave operations
 orphaned, so its question explicitly names the operations that will go
 with it. Delete those operations and the setup in one reversible step,
-rolling back on refusal. Preserve the exact model placement and any
+rolling back on refusal. Pause, Home and pattern folders go the same way.
+Name each setup that takes over the stock too: its operations go stale, also
+when the deleted setup is empty. A setup that cannot go (the only one, one
+that another is placed relative to, one with a DXF profile) says why and what
+to do at once, never after a question. Preserve the exact model placement and any
 copied-stock post hold through Undo.
 
 **Why.** Rebuilding the operations would lose their previous paths and

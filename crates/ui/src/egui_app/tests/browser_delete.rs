@@ -245,3 +245,6 @@ fn the_wrong_kind_and_a_late_answer_both_keep_the_model() {
     st.run(CommandKind::AnswerDelete { revision, delete: true });
     assert!(exists(&h, "Block") && exists(&h, "Setup1"));
 }
+
+/// The question of a setup and its refusals.
+mod setups;

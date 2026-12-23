@@ -3,10 +3,10 @@
 
 use camcraft_app::{
     commands::{Command, CommandError, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup},
-    fixture, model, model_group,
+    fixture, model, model_group, program_entry,
     operation::{BoundaryShape, HeightReference, OpParams, SrcRef, keep_law},
     schema::Operation,
-    setup, setup_stock, stock::StockShape,
+    setup, setup_relative, setup_stock::{self, StockSource}, sketch, stock::StockShape, world::World,
 };
 
 use crate::state::{CommandKind, ErrorScope, State};
@@ -30,8 +30,12 @@ pub(crate) struct Question {
     pub revision: u64,
     pub names: Vec<String>,
     pub uses: usize,
-    /// Setups cannot orphan operations. Ask explicitly about these too.
+    /// Setups cannot orphan the rows of their program: operations, Pause and
+    /// Home, pattern folders. Ask explicitly about these too.
     pub cascade: Vec<String>,
+    /// The setups that take over the stock of a deleted one, with their
+    /// number of operations.
+    pub takers: Vec<(String, usize)>,
 }
 
 /// Source references, including secondary picks and part-relative heights.
@@ -57,19 +61,40 @@ fn uses_geometry(op: &Operation, name: &str, part: bool) -> bool {
     part && (model_height || op.area.extra.iter().any(|b| matches!(b.shape, BoundaryShape::Silhouette)))
 }
 
+/// The setups that stay and stand on what one of `gone` leaves, directly or
+/// through a setup between them.
+fn takers(w: &World, gone: &[&String]) -> Vec<(String, usize)> {
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let names = setup::names(w);
+    let mut out = Vec::new();
+    for (i, name) in names.iter().enumerate().filter(|(_, n)| !gone.contains(n)) {
+        let chain = (1..=i).rev().take_while(|&at| setup_stock::effective(w, &names[at]) == Some(StockSource::FromPrevious));
+        if chain.map(|at| &names[at - 1]).any(|before| gone.contains(&before)) {
+            let ops = setup::operation_order(w).iter()
+                .filter(|(_, e)| setup::belongs(w, program_entry::declared_setup(w, e).as_deref(), name)).count();
+            out.push((name.clone(), ops));
+        }
+    }
+    out
+}
+
 impl State {
     fn delete_question(&self, names: Vec<String>) -> Question {
         let w = &self.world;
-        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, cascade: Vec::new() };
+        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, cascade: Vec::new(), takers: Vec::new() };
         let setups: Vec<_> = question.names.iter().filter(|n| setup::exists(w, n)).collect();
-        for (key, e) in setup::operation_order(w) {
-            let Some(op) = model::operation_of(w, &e) else { continue };
-            let ctx = op.setup.as_deref();
+        question.takers = takers(w, &setups);
+        for (key, e) in program_entry::sequence(w) {
+            let ctx = program_entry::declared_setup(w, &e);
+            let ctx = ctx.as_deref();
             if setups.iter().any(|n| setup::belongs(w, ctx, n)) {
+                question.uses += usize::from(model::is_operation(w, &e));
                 question.cascade.push(key);
-                question.uses += 1;
                 continue;
             }
+            let Some(op) = model::operation_of(w, &e) else { continue };
             let uses = |name: &String| {
                 let Some(entity) = model::find_by_name(w, name) else { return false };
                 if model::is_stock(w, &entity) {
@@ -134,17 +159,33 @@ impl State {
                 self.dispatch_delete_model_group(name);
                 return;
             }
-            if let Some(why) = self.only_setup_refusal(name) {
-                self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
-                return;
-            }
+        }
+        if let Some(why) = self.setup_refusal(&names) {
+            self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
+            return;
         }
         let question = self.delete_question(names);
-        if question.uses == 0 {
+        if question.uses == 0 && question.cascade.is_empty() && question.takers.is_empty() {
             self.delete_now(question);
         } else {
             self.deletion.ask = Some(question);
         }
+    }
+
+    /// Why a setup among `names` cannot go, and what to do first: known before
+    /// a question, so that no answer to one ends in a refusal.
+    fn setup_refusal(&self, names: &[String]) -> Option<String> {
+        let w = &self.world;
+        names.iter().filter(|n| setup::exists(w, n)).find_map(|name| {
+            if let Some(why) = self.only_setup_refusal(name) {
+                return Some(format!("{why}. Create another setup first."));
+            }
+            if let Some(profile) = sketch::placed_in(w, Some(name)).into_iter().next() {
+                return Some(format!("the DXF profile '{profile}' is placed in '{name}' - delete it first"));
+            }
+            let child = setup_relative::dependents(w, name).into_iter().next()?;
+            Some(format!("'{child}' is placed relative to '{name}' - unlink it first"))
+        })
     }
 
     pub(crate) fn answer_delete(&mut self, revision: u64, delete: bool) {
