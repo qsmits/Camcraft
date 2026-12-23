@@ -29,6 +29,13 @@
 // Short condition ids (#4662): the same LN manual's taper program example
 // writes C1 (p. 67); the post takes C and one to three digits as the
 // three-digit word (C1 -> C001): docs/decisions/4662-sodick-short-condition-ids.md.
+// A punch cut back and forth from one tab (flow slice 53c-2, PARAM
+// WirePass "tab cut"): one section, the wire threaded once, each skim's
+// C word mid-section as above; before the tab cut the program must stop
+// with the wire kept in (power off, the wire neither cut nor threaded
+// again) so the operator secures the punch. TAB_STOP_KEEPS_WIRE below
+// states whether this post has a source for that stop; it has none, so
+// the tab cut is refused by name.
 //
 // Written: G21 / G20, G90, the setup's G54-G59, G00 to the threading
 // point, T91 (thread the wire) and T90 (cut the wire) on a machine with
@@ -54,6 +61,7 @@ extension = "nc";
 setCodePage = "utf-8";
 capabilities = 1;          // reference contract: integer feature mask
 wireEdm = true;            // voices PARAM EdmCondition (the engine's door)
+wireTabCut = true;         // reads PARAM WirePass "tab cut" (flow 53c-2): the stop before it, or its refusal
 afterModes = true;         // reads PARAM AfterOperation (M01 / M00; home refused)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 
@@ -97,6 +105,14 @@ var approachPending = false; // C000 is selected; the pass's C word follows the 
 var skim = 0;              // #2649: skim passes begun in this section
 var skimPending = false;   // a skim's condition arrived; select it at its first move
 var skimOpen = null;       // flow 53b: PARAM WireSkimSection - the section opens on a skim, after this many
+var tabCutPending = false; // flow 53c-2: PARAM WirePass "tab cut" - the next pass is the tab cut
+// Flow 53c-2: whether this post's program stop (M00) is known to keep
+// the wire threaded with the machining power off. Its source (the 1998
+// operation manual's M code table, decision #617) lists M00 as a program
+// stop; nothing in this post or its records says what it does to the
+// wire or the generator, so the tab cut is refused. A source that states
+// it, cited here, turns this true.
+var TAB_STOP_KEEPS_WIRE = false;
 var refused = {};
 
 // ------------------------------------------------------------ helpers
@@ -325,6 +341,13 @@ function onParameter(name, value) {
   }
   else if (name === "WireSide") side = clean(value);
   else if (name === "WireSkimSection" && has(value)) skimOpen = Number(value);
+  else if (name === "WirePass") {
+    if (String(value) === "tab cut" && inSection && threaded) tabCutPending = true;
+    else {
+      refuse("pass" + opName, who() + "PARAM WirePass " + JSON.stringify(clean(value)) + " is not a pass this post knows here - refused");
+      sectionOk = false;
+    }
+  }
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -420,6 +443,7 @@ function onSection() {
 function openRun() { return side === "left" || side === "right"; }
 function startCut(p) {
   if (threaded) {
+    if (tabCutPending) return startTabCut();
     if (skimPending) return startSkim();
     // #2649: the approach (the section's first move) was cut on C000;
     // the operation's own condition takes over for the contour.
@@ -503,6 +527,33 @@ function startSkim() {
   conditionNotes();
   // The skim's flushing, then its condition (the #1499 order: T, then C).
   if (skimFlushWord !== "") block([skimFlushWord]);
+  block([condition]);
+  return true;
+}
+
+// The tab cut of a punch cut back and forth from one tab (flow 53c-2):
+// the stop with the wire kept in, for the operator to secure the punch,
+// then the rough cut's flushing (the tab cut is cut on the rough line)
+// and the tab cut's C word. Without a source for that stop
+// (TAB_STOP_KEEPS_WIRE) it is refused by name; it is never left out.
+function startTabCut() {
+  tabCutPending = false;
+  skimPending = false;
+  if (!TAB_STOP_KEEPS_WIRE) {
+    refuse("tabstop" + opName, who() + "is a punch cut back and forth from one tab, and the Sodick wire post cannot stop with the wire kept in before the tab cut - no source of this post states that its program stop (M00) keeps the wire threaded with the machining power off, so the operator could not secure the punch before it falls free; post it without skims, or cut it untabbed with a stated capture");
+    sectionOk = false;
+    return false;
+  }
+  if (!/^C[0-9]{3}$/.test(condition)) {
+    refuse("tabcond" + opName, who() + "tab cut condition id " + JSON.stringify(condition) + " is not a Sodick condition word (C and three digits, C000 to C999) - name the machine file's condition that way");
+    sectionOk = false;
+    return false;
+  }
+  note("SECURE THE PUNCH - THE WIRE STAYS THREADED");
+  block(["M00"]);
+  note("TAB CUT - CONDITION " + condition + " MUST EXIST IN THE CONTROL CONDITION TABLE");
+  conditionNotes();
+  if (flushWord !== "") block([flushWord]);
   block([condition]);
   return true;
 }
@@ -618,6 +669,7 @@ function onSectionEnd() {
   skim = 0;
   skimPending = false;
   skimOpen = null;
+  tabCutPending = false;
   approachPending = false;
   condition = "";
   conditionId = "";

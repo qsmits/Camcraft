@@ -9,10 +9,9 @@
 //! after the cut-off - the slug is taken out (provisional owner answer
 //! Q5) - and then cuts its skims as full laps in a section of their own
 //! (`PARAM WireSkimSection`: it opens on skim 1), each with its own
-//! condition before its first move. A tabbed punch with skims is not
-//! posted: each skim stretch would return over its finished surface
-//! with the wire cutting (refused by name; the command door refuses it
-//! first).
+//! condition before its first move. A punch held by one tab with skims
+//! (flow slice 53c-2) posts as ONE section, its passes back and forth
+//! between the tab's edges (`shuttle`).
 //! Provenance: our own design over the stream contract
 //! (docs/CNC-INTERMEDIATE.md) and #290's decisions D2, D5 and D10; the
 //! cut order is public wire EDM practice (tabs hold the piece that
@@ -22,6 +21,9 @@ use crate::operation::{WireContourOp, WireSide, WireSkim, WireTabs};
 use crate::post::{cnc, AfterOperation, Dump};
 use crate::wire_edm::PlanSplit;
 use serde_json::json;
+
+#[path = "posting_wire_shuttle.rs"]
+mod shuttle;
 
 /// One wire section: the moves, the dump and the condition it opens with.
 type Section<'s> = &'s dyn Fn(&crate::cl::Toolpath, &Dump<'_>, &str) -> Result<Vec<cnc::Record>, String>;
@@ -36,11 +38,11 @@ pub(super) fn tabbed(
     (name, d): (&str, &Dump<'_>),
     section: Section<'_>,
 ) -> Result<Vec<cnc::Record>, String> {
+    if !p.skims.is_empty() && p.side == WireSide::Punch {
+        return shuttle::shuttle(path, plan, p, t, (name, d), section);
+    }
     if !p.skims.is_empty() && p.side != WireSide::Die {
-        return Err(format!(
-            "{name}: a tabbed {} cannot be skimmed yet - each skim stretch would return over its finished surface with the wire cutting; remove the tabs or the skims",
-            p.side.word()
-        ));
+        return Err(format!("{name}: tabs with skims on a {} cut - skims are cut with tabs on a die or a punch only; remove the tabs or the skims", p.side.word()));
     }
     let moves = |r: std::ops::Range<usize>| {
         path.moves

@@ -412,8 +412,8 @@ pub fn overlap_refusal(op: &WireContourOp) -> Option<String> {
 
 /// Skims with what they are not cut with yet (#538), refused by name at
 /// the command door and at generation: a 4-axis cut (#537), a no-core
-/// burnout (#540), tabs (#539) on a punch or an open run, or a taper
-/// (#536). A die's skims are full laps after its tab cut-off (flow 53b).
+/// burnout (#540), tabs (#539) on an open run or 2+ on a punch (flow 53c),
+/// or a taper (#536). A die's skims follow its tab cut-off; a punch's go back and forth from one tab.
 #[must_use]
 pub fn skims_refusal(op: &WireContourOp) -> Option<String> {
     let with = if op.skims.is_empty() {
@@ -422,9 +422,9 @@ pub fn skims_refusal(op: &WireContourOp) -> Option<String> {
         "a 4-axis cut".to_owned()
     } else if op.burnout.is_some() {
         "a no-core burnout".to_owned()
-    } else if op.tabs.is_some() && op.side == WireSide::Punch {
-        return Some("wire contour: a tabbed punch cannot be skimmed yet: each skim stretch would return over its finished surface with the wire cutting; back-and-forth passes from tab edge to tab edge are not built (#538 x #539); remove the tabs or the skims".into());
-    } else if op.tabs.is_some() && op.side != WireSide::Die {
+    } else if let Some(n) = op.tabs.as_ref().filter(|_| op.side == WireSide::Punch).map(|t| t.count.map_or(t.at.len(), |n| n as usize)).filter(|&n| n != 1) {
+        return Some(format!("wire contour: a punch held by {n} tabs is stated with {} skim pass(es) - the passes of a tabbed punch go back and forth between the two edges of one tab, and a second tab would need a cutting return over a finished surface or a tab cut early; state one tab, or remove the skims", op.skims.len()));
+    } else if op.tabs.is_some() && op.side.is_open_side() {
         format!("tabs on a {} cut", op.side.word())
     } else if op.taper_deg != 0.0 {
         format!("a {:.3} degree taper", op.taper_deg)
@@ -432,7 +432,7 @@ pub fn skims_refusal(op: &WireContourOp) -> Option<String> {
         return None;
     };
     Some(format!(
-        "wire contour: {} skim pass(es) are stated with {with} - skims are cut on a vertical one-profile contour only, untabbed or after a die's tab cut-off; remove the skims or that setting",
+        "wire contour: {} skim pass(es) are stated with {with} - skims are cut on a vertical one-profile contour only, untabbed, after a die's tab cut-off or from a punch's one tab; remove the skims or that setting",
         op.skims.len()
     ))
 }
