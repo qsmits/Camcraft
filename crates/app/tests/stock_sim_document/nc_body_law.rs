@@ -121,7 +121,8 @@ fn plant_part(world: &World, h: &mut History, gap: f64, z0: f64, z1: f64) {
 }
 
 /// The CAM verdict: the regenerated op's body-hit moves as the NC lines
-/// that carry them.
+/// that carry them. A lift that only the body spoils is a shank finding in
+/// CAM and a rapid into the part in the NC check, so each side reads both.
 fn cam(world: &World, h: &mut History) -> Vec<usize> {
     h.execute(world, GenerateOperation::new(world, "Face1").expect("regenerate"));
     let op = model::find_by_name(world, "Face1").expect("Face1");
@@ -130,7 +131,7 @@ fn cam(world: &World, h: &mut History) -> Vec<usize> {
         .warnings
         .iter()
         .filter_map(|w| match w {
-            Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => Some(HEADER + at),
+            Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } | Warning::RapidInPart { at } => Some(HEADER + at),
             _ => None,
         })
         .collect();
@@ -159,7 +160,7 @@ fn nc_text(world: &World) -> (String, Point3) {
 }
 
 /// The NC verdict for the same moves against the same part: the lines of
-/// its `Body` findings.
+/// its `Body` and `RapidInPart` findings.
 fn nc(world: &World) -> Vec<usize> {
     let (text, start) = nc_text(world);
     let mut parse = ParseOptions::default();
@@ -168,7 +169,8 @@ fn nc(world: &World) -> Vec<usize> {
     assert!(!part.is_empty(), "the part the CAM keep law reads");
     let opts = NcSimOptions { initial_position_known: true, target: Some(part), ..NcSimOptions::default() };
     let r = simulate_nc_text(world, &text, &parse, &opts).expect("simulates");
-    let mut v: Vec<usize> = r.findings.iter().filter(|f| f.kind == NcFindingKind::Body).map(|f| f.line).collect();
+    let mut v: Vec<usize> = r.findings.iter().filter(|f| matches!(f.kind, NcFindingKind::Body | NcFindingKind::RapidInPart)).map(|f| f.line).collect();
+    v.sort_unstable();
     v.dedup();
     v
 }
