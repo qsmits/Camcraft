@@ -47,7 +47,7 @@
 use flecs_ecs::prelude::World;
 
 pub use self::seen::Hang;
-use self::own::{chuck_of, declared, laid, mod_vise, shank_of};
+use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
@@ -55,11 +55,13 @@ use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
-use crate::shank_stock::{Over, Own};
+use crate::shank_stock::Own;
 use crate::setup;
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_judged.rs"]
+mod judged;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
@@ -319,7 +321,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             return;
         }
     };
-    let scene = Scene { held, all, tagged, setup: name, word };
+    let mut scene = Scene { held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {
@@ -331,39 +333,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    // The end of a shank reads a stock of the setup's own from its mesh.
-    let mesh = own.then(|| Own::of(world, declared(&scene.setup))).flatten();
-    let over: &dyn Over = mesh.as_ref().map_or(&scene.held, |m| m);
-    // What can hold the piece besides a vise: a chuck, a mod vise under it, or
-    // a shank holder that it is bolted to.
-    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, over, t, h));
-    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(&scene, t) || bolted(t));
-    let laid = laid(&scene);
-    let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
-    out.extend(vises);
-    for t in &scene.tagged {
-        if let Some(a) = chuck_of(t) {
-            out.extend(other::chuck(&scene, t, &a));
-            holders.push(t);
-        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(&scene, t)) {
-            out.extend(other::mod_vise(&scene, t, plate));
-            holders.push(t);
-        } else if let Some(h) = shank_of(t) {
-            // The end of its shank touches the part, or it carries nothing.
-            match other::shank(&scene, over, t, h, gripped || laid || !holders.is_empty()) {
-                Some(f) => {
-                    if f.level == Level::Unchecked {
-                        holders.push(t); // it touches in part
-                    }
-                    out.push(f);
-                }
-                None => holders.push(t),
-            }
-        }
+    let holders = judged::steel(world, &scene, out);
+    if !scene.held.exact() {
+        // The same questions at the usual contact: what differs within the cell.
+        scene.held.tol = TOL;
+        let mut within = Vec::new();
+        judged::steel(world, &scene, &mut within);
+        seen::within_a_cell(&scene, &holders, &within, out);
     }
-    out.extend(carriers::judge(&scene, &holders));
-    out.extend(carriers::stack(&scene));
-    seen::within_a_cell(&scene, &holders, out);
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?

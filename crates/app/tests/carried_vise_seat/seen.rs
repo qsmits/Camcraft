@@ -97,6 +97,16 @@ fn what_is_further_off_than_a_cell_is_measured_and_has_no_word() {
 }
 
 #[test]
+fn the_difference_within_a_cell_is_named_before_the_word() {
+    for (z, open, words) in [(-11.9, 60.0, "starts 0.400 mm over its floor"), (-11.5, 61.0, "off the stock")] {
+        let (world, _, _) = flat_on_a_bar(z, open);
+        let found = of(&world, Level::Hold);
+        assert!(found.len() == 1 && found[0].by_eye() && found[0].what.contains("Measured: "), "{found:?}");
+        assert!(found[0].what.contains(words), "{words}: {found:?}");
+    }
+}
+
+#[test]
 fn an_imported_table_under_a_low_plate_does_not_excuse_it() {
     let (world, mut h, plate) = plated(-2.0, 150.0);
     let p = Point3::new;

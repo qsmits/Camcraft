@@ -65,23 +65,24 @@ fn digest(words: &str, mesh: Option<&[Triangle]>) -> [f64; 2] {
 }
 
 /// The stock is known to one grid cell only: what is further off than that has
-/// its finding. The steel that has the part and fits within the cell is held
-/// until the user compared the model with the machine.
-pub(super) fn within_a_cell(s: &Scene, holders: &[&Steel], out: &mut Vec<Finding>) {
-    if s.held.exact() {
-        return;
-    }
+/// its finding in `out`. The steel that has the part (`holders`) and fits within
+/// the cell is held until the user compared the model with the machine. `within`:
+/// what differs there, for him to read first.
+pub(super) fn within_a_cell(s: &Scene, holders: &[String], within: &[Finding], out: &mut Vec<Finding>) {
     // A height cannot be confirmed over a face that is read to a cell.
     out.iter_mut().filter(|f| f.setup == s.setup && f.level == Level::Hold).for_each(|f| f.hang = None);
-    let under = s.tagged.iter().filter(|t| holders.is_empty() && carriers::has_top(&t.def) && carriers::under_the_piece(s, t));
+    let has_it = |t: &Steel| {
+        if holders.is_empty() { carriers::has_top(&t.def) && carriers::under_the_piece(s, t) } else { holders.contains(&t.name) }
+    };
     let named = |t: &Steel| out.iter().any(|f| f.setup == s.setup && f.fixture == t.name);
     // The end of a shank reads a stock of the setup's own from its mesh.
     let by_mesh = |t: &Steel| s.held.own && super::shank_of(t).is_some();
-    let judged = holders.iter().copied().chain(under).filter(|t| !named(t) && !by_mesh(t));
+    let judged = s.tagged.iter().filter(|t| has_it(t) && !named(t) && !by_mesh(t));
     let more: Vec<Finding> = judged
         .filter_map(|t| {
+            let differs = within.iter().find(|f| f.fixture == t.name && f.level == Level::Hold).map_or("no difference", |f| f.what.as_str());
             let what = format!(
-                "it fits the stock, but the side faces of that stock are read to {:.3} mm only. In the model it stands at Z {:.3} mm",
+                "it fits the stock to one grid cell, and the side faces of that stock are read to {:.3} mm only. Measured: {differs}. In the model it stands at Z {:.3} mm",
                 s.held.cell(),
                 t.at.pos.z
             );
