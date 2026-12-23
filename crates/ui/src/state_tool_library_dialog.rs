@@ -2,8 +2,8 @@
 //! is open while `State::tool_library` is `Some`. Like the tool shape
 //! window, it is ephemeral view state: never a command, never saved,
 //! never undoable. The edits it starts ("Add", Import, Apply) are commands.
-//! The search text (#4335) stays in `State::tool_search`, so it holds
-//! between two openings.
+//! The search text (#4335) is `State::tool_search`: one for the pages. A new
+//! visit starts without it, as the other two libraries do.
 //! #3893 (U2): a tool open in the window has its OWN draft
 //! ([`ToolEditorView`]). Properties keeps `State::tool_ui`, so the two can
 //! show different tools and never write into each other's draft.
@@ -169,6 +169,7 @@ impl State {
         if self.tool_library.is_some() {
             return;
         }
+        self.tool_search.clear();
         let source = if self.tool_names().is_empty() {
             ToolSource::Catalog
         } else {
