@@ -105,6 +105,18 @@ impl Held {
         out
     }
 
+    /// The lowest Z of each material column over a footprint in X and Y.
+    #[must_use]
+    pub fn lows(&self, foot: Foot) -> Vec<(f64, f64, f64)> {
+        let mut out = Vec::new();
+        self.over(&Plan::WORLD, foot, |x, y, spans| {
+            if let Some(low) = spans.iter().map(|s| s.0).reduce(f64::min) {
+                out.push((x, y, low));
+            }
+        });
+        out
+    }
+
     /// The outermost faces across `plan` of the material at the heights
     /// `z`, on the lines within `along`; `None` when nothing stands there.
     ///

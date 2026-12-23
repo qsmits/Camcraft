@@ -18,8 +18,9 @@
 //! - **Not known holds too.** A stock that cannot be read, or a vise that is
 //!   tilted, is named; it is never passed over. A stock that only waits for
 //!   an operation is held by that operation.
-//! - **Without a vise, a carrier must touch** (`carriers`): a plate, a block or
-//!   parallels under the part. A vise that has the part keeps its own rule.
+//! - **Without a vise, something must be shown to carry the part**
+//!   (`carriers::who_carries`): a plate, a block or parallels that touch it. A
+//!   vise that has the part keeps its own rule.
 //! - **A part can hang in the jaws** with nothing under it. The user says so
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
 //!   It never covers a jaw that does not touch.
@@ -31,6 +32,7 @@
 //! - **Live, never in a stamp**, as every workholding law, and only where a
 //!   setup takes over stock: a setup's own stock is the user's word.
 
+use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +48,8 @@ use crate::{fixture, model, setup};
 mod carriers;
 #[path = "seat_check_other.rs"]
 mod other;
+#[path = "seat_check_soft.rs"]
+mod soft;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
@@ -160,6 +164,8 @@ struct Steel {
     at: Location,
     /// Its box in the setup.
     solid: Option<Aabb>,
+    /// Its steel, where only that says if it can carry.
+    mesh: Option<FixtureMesh>,
 }
 
 /// One setup under judgement.
@@ -250,7 +256,12 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     let tagged: Vec<Steel> = fixture::tagged(world, Some(&name))
         .into_iter()
         .filter_map(|(n, e)| {
-            Some(Steel { name: n, def: fixture::def_of(world, &e)?, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e) })
+            let def = fixture::def_of(world, &e)?;
+            let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
+                .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
+                .flatten();
+            let at = model::transform_of(world, &e).unwrap_or_default();
+            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), mesh })
         })
         .collect();
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
@@ -302,18 +313,18 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     };
     let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t));
     let laid = scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(&scene, t));
-    let (vises, in_vise) = vise_seat::judge_all(&scene, gripped || laid);
+    let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
     out.extend(vises);
     for t in &scene.tagged {
         if let Some(a) = chuck_of(t) {
             out.extend(other::chuck(&scene, t, &a));
+            holders.push(t);
         } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
             out.extend(other::mod_vise(&scene, t, plate));
+            holders.push(t);
         }
     }
-    if !gripped && !in_vise {
-        out.extend(carriers::judge(&scene));
-    }
+    out.extend(carriers::judge(&scene, &holders));
     out.extend(carriers::stack(&scene));
 }
 

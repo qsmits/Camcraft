@@ -18,6 +18,8 @@
 //!   suppressed one cut nothing.
 //! - **The piece with the part is held.** A frame that is cut free is not
 //!   between the jaws of the next setup (`piece`).
+//! - **Exact faces only.** A body that knows its sides to a grid cell is
+//!   refused: a jaw is judged to [`TOL`].
 //! - **A film is no material.** A cut that ends exactly on the far face
 //!   leaves columns of no height; nothing is held by them ([`TOL`]).
 //! - **The jaws close on what stands between them**, not on a wider
@@ -104,9 +106,14 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
         let w = stock_sim::carry::walk(world, &planned, Some(&name), false)?;
         Ok(Left::Cut(Arc::new(w.held.into_carried(world, w.origin.as_deref())?.into_body()?)))
     };
-    let left = memo::or_read(memo::key(world, &origin, &name, &ops), read).map_err(unknown)?;
+    let left = memo::or_read(memo::key(world, &origin, &name, &ops), read).map_err(&unknown)?;
     Ok(Some(match left {
         Left::Block(b) => Held { what: What::Block(b), from, pieces: 1 },
+        // A body with no exact history (the field engine, an open stock mesh)
+        // knows its side faces to a grid cell: too coarse to seat steel on.
+        Left::Cut(body) if !body.has_continuous_history() => {
+            return Err(unknown(format!("its side faces are read to {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
+        }
         Left::Cut(body) => {
             let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
             Held { what: What::Cut(Cut { body, columns }), from, pieces }

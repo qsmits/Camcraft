@@ -1,27 +1,26 @@
-//! A part that lies on plates, blocks or parallels with no vise (#8305,
-//! `seat_check`): each fixture whose top is under the held piece, seen from
-//! above, can carry it.
+//! Who carries the piece of a setup (#8305, `seat_check`): [`who_carries`] is
+//! the one answer, and the hold, the warnings and their texts read only it.
 //!
-//! - One that touches the piece over its own footprint carries it. When none
-//!   does, the one with the smallest gap holds the post.
-//! - A fixture beside the piece, or over it, plays no part, and a clamp never
-//!   carries: [`carry`] is the one table of that.
-//! - When one touches and another under the piece is lower with nothing on it,
-//!   that is said: the part may lie on the lower one.
-//! - A fixture under the piece whose top the document does not know (an
-//!   imported vise, a step block) can be what carries it: that is said, and a
-//!   plate far below it does not hold. A tilted one carries nothing.
+//! - Proven: a vise, a chuck or a mod vise that has the piece, and each known
+//!   top that touches it from below over its own footprint; then whatever one
+//!   of these stands on.
+//! - Perhaps: a mesh or a step block with steel right under the piece. The
+//!   document does not know its top.
+//! - Nothing else excuses a plate, a block or parallels under the piece that
+//!   are too low: not a clamp, a stop or a fixture beside it. With nothing
+//!   proven and nothing perhaps, the nearest one holds the post.
 //!
-//! Not judged here: what a carrier or a vise stands on, and whether the part
-//! tips on the ones that touch. A gap in such a stack is said ([`stack`]).
+//! Not judged here: a gap between a carrier and what is under it, and whether
+//! the part tips on the carriers that touch. Both are said ([`stack`]).
 //!
 //! Provenance: our own geometry; a part on parallels, blocks or a plate under
 //! clamps is plain shop practice (machine-tool handbooks).
 
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
+use crate::accessory::nest::{Nest, NestShape};
 use crate::geometry::Aabb;
-use crate::held_stock::{Foot, Plan, TOL};
+use crate::held_stock::{Foot, Plan, Range, TOL};
 use crate::schema::FixtureDef;
 use crate::vise_grip::around;
 
@@ -61,9 +60,12 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
         Accessory::StepBlock { .. } => Carry::Unknown,
         // It presses on the part from above; its foot stands beside it.
         Accessory::StrapClamp { .. } => Carry::Never,
-        // It grips from the side. In a nest the part can sit on the floor of it.
-        Accessory::SoftJaw { spec, .. } if spec.nest.is_some() => Carry::Unknown,
-        Accessory::SoftJaw { .. } => Carry::Never,
+        // It grips from the side; the part can sit on the floor of a nest,
+        // when the nest is not cut right through.
+        Accessory::SoftJaw { height, spec, .. } => match &spec.nest {
+            Some(n) if height - n.depth > TOL => Carry::Top,
+            _ => Carry::Never,
+        },
         // Judged as chucks.
         Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => Carry::Never,
     }
@@ -85,8 +87,30 @@ fn top_of(t: &Steel) -> Option<Top> {
             let bar = |side: f64| (around(0.0, *length), around(side * 0.5 * (spacing + thickness), *thickness));
             Some(Top { z: z + height, plan, feet: vec![bar(-1.0), bar(1.0)] })
         }
+        Accessory::SoftJaw { width, height, thickness, spec } => {
+            let nest = spec.nest.as_ref()?;
+            let ((x0, x1), (y0, y1)) = nest_box(nest);
+            let foot = ((x0.max(-0.5 * width), x1.min(0.5 * width)), (y0.max(0.0), y1.min(*thickness)));
+            Some(Top { z: z + height - nest.depth, plan, feet: vec![foot] })
+        }
         _ => Some(Top { z: t.solid?.max.z, plan: Plan::WORLD, feet: slab? }),
     }
+}
+
+/// The box of a nest in its jaw's frame, its clearance included.
+fn nest_box(n: &Nest) -> Foot {
+    let grow = |r: Range| (r.0 - n.clearance, r.1 + n.clearance);
+    let (x, y) = match &n.shape {
+        NestShape::Circle { diameter, centre } => (around(centre[0], *diameter), around(centre[1], *diameter)),
+        NestShape::Outline { loops } => {
+            let span = |k: usize| {
+                let all = loops.iter().flatten().filter_map(|p| p.get(k).copied());
+                all.fold((f64::INFINITY, f64::NEG_INFINITY), |o, v| (o.0.min(v), o.1.max(v)))
+            };
+            (span(0), span(1))
+        }
+    };
+    (grow(x), grow(y))
 }
 
 /// Is this a fixture whose top the document knows?
@@ -106,51 +130,124 @@ pub(super) fn under_the_piece(s: &Scene, t: &Steel) -> bool {
     })
 }
 
-/// The findings of a setup in which no vise and no chuck holds the piece.
-pub(super) fn judge(s: &Scene) -> Vec<Finding> {
-    let mut known: Vec<(&Steel, f64)> = Vec::new();
-    let mut tilted: Vec<&Steel> = Vec::new();
-    let mut unknown: Vec<&Steel> = Vec::new();
-    // Bars that stand wider than the part: it lies on neither.
-    let mut past: Vec<&Steel> = Vec::new();
-    for t in s.tagged.iter().filter(|t| under_the_piece(s, t)) {
+/// The lowest Z of the piece over a top; `None` when it is beside it.
+fn lowest_over(s: &Scene, top: &Top) -> Option<f64> {
+    top.feet.iter().filter_map(|f| s.held.heights(&top.plan, *f)).map(|r| r.0).reduce(f64::min)
+}
+
+/// The known top of `t`, and the gap from it to the piece.
+pub(super) fn gap_over_top(s: &Scene, t: &Steel) -> Option<(f64, f64)> {
+    let top = top_of(t).filter(|_| has_top(&t.def))?;
+    lowest_over(s, &top).map(|low| (top.z, low - top.z))
+}
+
+/// Has a fixture with an unknown top steel right under the piece: in its
+/// outline, and not over its lowest face there? A clamp has only its toe over
+/// the part, and its foot beside it.
+fn steel_under(s: &Scene, t: &Steel) -> bool {
+    let Some(mesh) = &t.mesh else { return false };
+    let Some(b) = t.solid else { return false };
+    let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
+    let lows = s.held.lows(((b.min.x, b.max.x), (b.min.y, b.max.y)));
+    let step = lows.len().div_ceil(4096).max(1);
+    lows.iter().step_by(step).any(|(x, y, low)| {
+        mesh.steel_on_line(*x, *y, &mut budget).is_some_and(|steel| steel.iter().any(|z| z.1 <= low + TOL))
+    })
+}
+
+/// Who carries the piece.
+struct Carriers<'a> {
+    /// Shown to carry it, or to stand under one that does.
+    proven: Vec<&'a Steel>,
+    /// Steel under it at a height that the document does not know.
+    perhaps: Vec<&'a Steel>,
+    /// The known tops under it, each with its gap.
+    tops: Vec<(&'a Steel, f64)>,
+    /// Tilted ones, and bars that stand past the part: they carry nothing.
+    tilted: Vec<&'a Steel>,
+    past: Vec<&'a Steel>,
+}
+
+/// The one answer to "who carries the piece". `holders`: the vises, chucks and
+/// mod vises that have it; each keeps its own rule.
+fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
+    let mut c = Carriers { proven: holders.to_vec(), perhaps: Vec::new(), tops: Vec::new(), tilted: Vec::new(), past: Vec::new() };
+    let held = |t: &Steel| holders.iter().any(|h| h.name == t.name || in_vise(t, h));
+    for t in s.tagged.iter().filter(|t| !held(t) && under_the_piece(s, t)) {
         match carry(&t.def) {
             Carry::Never => continue,
             Carry::Unknown => {
-                unknown.push(t);
+                if steel_under(s, t) {
+                    c.perhaps.push(t);
+                }
                 continue;
             }
             Carry::Top => {}
         }
         let Some(top) = top_of(t) else {
-            tilted.push(t);
+            c.tilted.push(t);
             continue;
         };
-        let low = top.feet.iter().filter_map(|f| s.held.heights(&top.plan, *f)).map(|r| r.0).reduce(f64::min);
-        match low {
-            Some(low) => known.push((t, low - top.z)),
-            None => past.push(t),
+        match lowest_over(s, &top) {
+            Some(low) => c.tops.push((t, low - top.z)),
+            None => c.past.push(t),
         }
     }
-    if known.iter().any(|(_, gap)| gap.abs() <= TOL) {
-        return lower_ones(s, &known);
+    c.proven.extend(c.tops.iter().filter(|(_, gap)| gap.abs() <= TOL).map(|(t, _)| *t));
+    // Down the stack: what a proven one stands on.
+    while let Some(next) = s
+        .tagged
+        .iter()
+        .find(|b| !c.proven.iter().any(|a| a.name == b.name) && c.proven.iter().any(|a| stands_on(a, b)))
+    {
+        c.proven.push(next);
     }
-    if !unknown.is_empty() {
+    c
+}
+
+/// The findings on the fixtures under the piece.
+pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
+    let c = who_carries(s, holders);
+    let low: Vec<String> = c
+        .tops
+        .iter()
+        .filter(|(t, gap)| *gap > TOL && !c.proven.iter().any(|p| p.name == t.name))
+        .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
+        .collect();
+    if let Some(first) = c.proven.first() {
+        if low.is_empty() {
+            return Vec::new();
+        }
+        let what = format!(
+            "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
+            low.join(", ")
+        );
+        return vec![lower(s, first, what)];
+    }
+    if let Some(first) = c.perhaps.first() {
+        if !low.is_empty() {
+            let what = format!(
+                "it can carry the part, but the document does not know its top, and other fixtures under the part are lower: {}. Check those heights",
+                low.join(", ")
+            );
+            return vec![lower(s, first, what)];
+        }
         // An imported fixture has its own line already.
-        let said = unknown.iter().filter(|t| !super::is_plain(&t.def));
+        let said = c.perhaps.iter().filter(|t| !super::is_plain(&t.def));
         return said
             .map(|t| s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into()))
             .collect();
     }
-    if let (true, true, Some(t)) = (known.is_empty(), tilted.is_empty(), past.first()) {
+    if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
         f.what = format!("the stock that '{}' leaves does not lie on it, and nothing else carries it", s.held.from);
         f.refusal = Some("it stands past the part: set it under the part".into());
-        f.hang = Some(s.hang(Vec::new(), &past));
+        f.hang = Some(s.hang(Vec::new(), &c.past));
         return s.unless_said(f, t).into_iter().collect();
     }
-    let Some(&(nearest, up)) = known.iter().min_by(|a, b| a.1.total_cmp(&b.1)) else {
-        return tilted
+    let Some(&(nearest, up)) = c.tops.iter().min_by(|a, b| a.1.total_cmp(&b.1)) else {
+        return c
+            .tilted
             .iter()
             .map(|t| {
                 let mut f = s.hold(&t.name);
@@ -168,8 +265,8 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
         format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -up)
     };
     // The stack goes up as one; what is bolted to a plate goes with the plate.
-    let names: Vec<&str> = known.iter().map(|(t, _)| t.name.as_str()).collect();
-    for (t, _) in &known {
+    let names: Vec<&str> = c.tops.iter().map(|(t, _)| t.name.as_str()).collect();
+    for (t, _) in &c.tops {
         if t.def.plate.mount.as_ref().is_some_and(|m| names.contains(&m.plate.as_str())) {
             continue;
         }
@@ -178,43 +275,29 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
         f.steps.push(Step::Move(t.name.clone(), to));
     }
     if up > TOL {
-        let steel: Vec<&Steel> = known.iter().map(|(t, _)| *t).collect();
-        f.hang = Some(s.hang(known.iter().map(|(_, gap)| *gap).collect(), &steel));
+        let steel: Vec<&Steel> = c.tops.iter().map(|(t, _)| *t).collect();
+        f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
     s.unless_said(f, nearest).into_iter().collect()
 }
 
-/// Something touches the part. A carrier under it that is lower, and on which
-/// nothing stands, can be the one that really carries it: said, not judged.
-fn lower_ones(s: &Scene, known: &[(&Steel, f64)]) -> Vec<Finding> {
-    let stood_on = |low: &Steel| s.tagged.iter().any(|t| t.name != low.name && stands_on(t, low));
-    let lower: Vec<String> = known
-        .iter()
-        .filter(|(t, gap)| *gap > TOL && !stood_on(t))
-        .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
-        .collect();
-    let Some((touching, _)) = known.iter().find(|(_, gap)| gap.abs() <= TOL).filter(|_| !lower.is_empty()) else {
-        return Vec::new();
-    };
-    let what = format!(
-        "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
-        lower.join(", ")
-    );
-    let mut f = s.unchecked(&touching.name, what);
+fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
+    let mut f = s.unchecked(&t.name, what);
     f.kind = "fixture_carrier_lower";
-    vec![f]
+    f
+}
+
+/// Is `a` between the jaws of the vise `b`, inside its box?
+fn in_vise(a: &Steel, b: &Steel) -> bool {
+    let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
+    b.def.vise.is_some() && over(&p, &q) && p.min.z >= q.min.z && p.min.z < q.max.z
 }
 
 /// Does `a` stand on `b`: its underside at the top of `b`, or in a vise?
 fn stands_on(a: &Steel, b: &Steel) -> bool {
     let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
-    if !over(&p, &q) {
-        return false;
-    }
-    let top = top_of(b).map_or(q.max.z, |t| t.z);
-    // What is between the jaws of a vise stands on its floor, inside its box.
-    let in_vise = b.def.vise.is_some() && p.min.z >= q.min.z && p.min.z < q.max.z;
-    in_vise || (p.min.z - top).abs() <= TOL
+    let top = if has_top(&b.def) { top_of(b).map_or(q.max.z, |t| t.z) } else { q.max.z };
+    in_vise(a, b) || (over(&p, &q) && (p.min.z - top).abs() <= TOL)
 }
 
 /// One warning for a setup in which a vise, or a carrier under the piece,

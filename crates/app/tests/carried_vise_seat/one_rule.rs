@@ -325,17 +325,24 @@ fn a_part_that_stands_on_an_island_is_one_piece_and_is_held_above_it() {
 }
 
 #[test]
-fn the_field_stock_engine_seats_the_vise_as_the_column_engine_does() {
+fn a_stock_that_knows_its_sides_to_a_grid_cell_is_refused_by_name() {
     use camcraft_app::stock_sim::{Backend, FIELD_BAND, with_carry_engine};
-    with_carry_engine(Backend::Field { band: FIELD_BAND }, || {
-        let (world, mut h) = job(true, Some(AlignPreset::FlipX));
-        let cmd = fit(&world, 0.0).expect("fits");
-        let (z, open) = seat(&cmd);
-        // The field is read back on the grid: a side can be half a cell off.
-        assert!(z.abs() < 0.02 && (open - 48.0).abs() < 1.0, "{z} {open}");
-        h.execute(&world, cmd);
-        assert!(holds(&world).is_empty(), "the check reads what the fit read: {:?}", holds(&world));
-    });
+    let fitted = |engine: Backend| {
+        with_carry_engine(engine, || {
+            let (world, mut h) = job(true, Some(AlignPreset::FlipX));
+            insert_vise(&world, &mut h, &low_vise(12.0).with_opening(48.0), at(0.0, 24.0, 0.0));
+            (fit(&world, 0.0).map(|c| seat(&c)), holds(&world))
+        })
+    };
+    // The column engine reads the exact faces: a right vise is right.
+    let (right, held) = fitted(Backend::Column);
+    let (z, open) = right.expect("fits");
+    assert!(near(z, 0.0) && near(open, 48.0) && held.is_empty(), "{z} {open} {held:?}");
+    // The field engine does not: no fit, and the placed vise is not judged right or wrong.
+    let (refused, held) = fitted(Backend::Field { band: FIELD_BAND });
+    let why = refused.err().expect("no exact faces");
+    assert!(why.contains("not known") && why.contains("side faces are read to"), "{why}");
+    assert!(held.len() == 1 && held[0].what.contains("cannot be judged") && !held[0].seats(), "{held:?}");
 }
 
 #[test]
