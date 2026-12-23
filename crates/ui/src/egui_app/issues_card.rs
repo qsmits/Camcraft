@@ -27,6 +27,7 @@ pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 mod op_rows;
+mod suppressed_rows;
 mod say;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
