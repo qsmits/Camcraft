@@ -134,7 +134,11 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             op_row(Level::Review, name.clone(), format!("{name}: {line}. See the path notes.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name), say)
         }
         Word::Review if st.warnings > 0 => {
-            found_row(state, Level::Review, st.word, name, e, format!("has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e)))
+            let mut row = found_row(state, Level::Review, st.word, name, e, format!("has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e)));
+            // Main (#8033 r3): the entry notes follow the warnings, one line each.
+            let lines = model::with_toolpath(w, e, |tp| crate::egui_app::approach_page::entry_status_lines(&tp.path.notes)).unwrap_or_default();
+            row.cause = lines.iter().fold(row.cause, |s, l| format!("{s}\n{l}"));
+            row
         }
         // Main's entry notes: the row names them, one line each.
         Word::Review => super::entry_lines::review_row(state, e, name, &st),

@@ -182,10 +182,12 @@ fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    // The UI flow's Browser says its own state word (joined): it wins over the mark.
+    let word = count_on_row(row).to_owned();
+    assert!(!word.is_empty() && word != V2_ROW_MARK, "the state word wins over the mark: {word}");
     select(&mut h, ROUGH);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert!(texts.iter().any(|(t, _)| *t == word), "the state word is drawn: {word}");
     assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
 }
 

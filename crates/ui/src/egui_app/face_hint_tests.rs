@@ -20,6 +20,8 @@ fn page_on(tab: usize) -> Harness<'static, State> {
     let mut state = opened(face());
     state.op_tab = tab;
     let mut harness = page(state);
+    // Ops proposal 3.1 (joined): Plunge feed waits behind Advanced.
+    super::super::op_page::advanced::open_all(&harness.ctx);
     harness.run();
     harness.run_steps(2);
     harness
@@ -80,9 +82,10 @@ fn each_face_field_row_has_a_hint() {
     );
 
     let passes = page_on(SEC_PASSES);
-    let stepover = description(&passes, "Stepover (Y spacing)");
+    // Card grammar R5 (joined): the row is "Stepover"; its hover says what.
+    let stepover = description(&passes, "Stepover");
     assert!(
-        stepover.contains("row") && stepover.contains("Y"),
+        stepover.contains("row"),
         "{stepover}"
     );
 
@@ -161,24 +164,12 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
         harness.query_all_by_label_contains("Automatic").count() >= 2,
         "each group says Automatic while the switch is off"
     );
-    let start = if harness.query_by_label("Choose the start point").is_some() {
-        "Choose the start point"
-    } else {
-        "Start point stated"
-    };
-    let exit = if harness.query_by_label("Choose the exit point").is_some() {
-        "Choose the exit point"
-    } else {
-        "Exit point stated"
-    };
-    assert_eq!(
-        start, "Choose the start point",
-        "the start switch says what it does"
-    );
-    harness.get_by_label(start).click();
-    harness.run();
-    harness.get_by_label(exit).click();
-    harness.run();
+    // The UI flow's one-row design (joined): "Type X Y" seeds the
+    // automatic corner (main's #8123), one button for each end.
+    for _ in 0..2 {
+        harness.get_all_by_label(super::super::start_exit_rows::TYPE).next().expect("a Type X Y button").click();
+        harness.run();
+    }
     let (s, e) = draft_points(&harness);
     assert!(s.is_some() && e.is_some(), "both switches seed a point");
     let origin = Some(Point2::new(0.0, 0.0));

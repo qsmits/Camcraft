@@ -9,8 +9,8 @@ pub(super) const FLUTE_FIX: &str = "Use a tool with a longer flute.";
 #[derive(Clone, Debug)]
 pub(super) struct Summary {
     pub(super) cause: Option<String>,
-    /// The UI flow's ways out of the cause (Issues causes); main's summary
-    /// names none yet - at the join, port `causes::group` here.
+    /// The way out of the cause: the Issues causes' remedy (UI flow), else
+    /// main's flute fix.
     pub(super) ways_out: Option<String>,
     pub(super) findings: Vec<String>,
 }
@@ -25,6 +25,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
     }
     let mut rows = Vec::<Row<'_>>::new();
     let mut cause = None;
+    let mut ways_out = None;
     let mut has_moves = false;
     for finding in &refusal.findings {
         let line = finding.text.as_str();
@@ -51,6 +52,18 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             cause = Some(format!(
                 "{operation}: the {flute_mm} mm flute is too short for a cut {depth_mm} mm below the stock top."
             ));
+            ways_out = Some(FLUTE_FIX.to_owned());
+            // The UI flow's words (Issues causes): the contact is the cause,
+            // the flutes a fact beside it, and the remedy its way out.
+            if let Some(entity) = model::find_by_name(world, operation) {
+                let flute = Warning::FluteShort { at: first_short, flute_mm, depth_mm };
+                let groups = crate::egui_app::issues_card::causes::group(&[*warning, flute], &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
+                if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups) {
+                    cause = Some(format!("{operation}: {sentence}."));
+                    let mut out = group.remedy.chars();
+                    ways_out = out.next().map(|first| format!("{}{}.", first.to_uppercase(), out.as_str()));
+                }
+            }
         }
         if let Some(moves) = rows.iter_mut().find_map(|row| match row {
             Row::Moves {
@@ -75,8 +88,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
     if let Some(last) = findings.last_mut() {
         last.push_str(&refusal.hint);
     }
-    // Main shows its flute fix under each cause; the UI flow names it as the way out.
-    has_moves.then_some(Summary { ways_out: cause.as_ref().map(|_| FLUTE_FIX.to_owned()), cause, findings })
+    has_moves.then_some(Summary { cause, ways_out, findings })
 }
 
 /// The first move, the flute and the depth of the operation's flute reading.

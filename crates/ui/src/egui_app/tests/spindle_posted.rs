@@ -11,7 +11,8 @@ use egui::accesskit::Role;
 use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetStock, SetStockMaterial};
 use camcraft_app::operation::{self, KindInfo, SrcRef};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{CuttingRow, WorkMaterial};
+use camcraft_app::tool_cutting_rows::CuttingRow;
+use camcraft_app::tools::WorkMaterial;
 
 use super::*;
 use crate::state::State;
@@ -29,7 +30,7 @@ fn job(rows: bool) -> State {
     st.settle();
     for (name, tool) in camcraft_app::tools::catalog() {
         if [MILL, DRILL].contains(&name) {
-            let cutting = if rows { vec![CuttingRow::plain(Some(WorkMaterial::Aluminium), 12000.0, tool.feed)] } else { Vec::new() };
+            let cutting = if rows { vec![CuttingRow::plain(Some(WorkMaterial::Aluminium6061), 12000.0, tool.feed)] } else { Vec::new() };
             let t = camcraft_app::tools::Tool { rpm: 6000.0, cutting, ..tool };
             st.history.execute(&st.world, AddTool::new(&st.world, name, t).expect("tool"));
         }
@@ -42,7 +43,7 @@ fn job(rows: bool) -> State {
     if camcraft_app::setup::active(&st.world).is_none() {
         st.history.execute(&st.world, CreateSetup::new(&st.world, None, None).expect("Setup1"));
     }
-    stock(&mut st, WorkMaterial::Aluminium);
+    stock(&mut st, WorkMaterial::Aluminium6061);
     st.history.execute(&st.world, CreateSetup::new(&st.world, None, None).expect("Setup2"));
     st.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
     st.drain_actions();
