@@ -1,6 +1,7 @@
 //! #1148: wire skim and tab controls edit the draft, then Apply and undo.
 //! Provenance: our own UI contract over synthetic wire conditions.
 //! Gate map (M4.4): covers ui::egui_app::wire_page.
+//! Flow slice 52: each test opens the group of its rows.
 
 use egui::accesskit::Role;
 use crate::egui_app::test_harness::Harness;
@@ -8,6 +9,13 @@ use egui_kittest::kittest::{Queryable, NodeT};
 use camcraft_app::{model, operation::{OpParams, WireContourOp}};
 use crate::state::{CommandKind, State};
 use super::super::dialog_tests::page;
+use super::super::op_tabs::{SEC_ACCURACY, SEC_LEADS, SEC_TABS, SEC_TAPER};
+
+/// Open the group of section `sec` (flow slice 52: the wire groups).
+pub(in crate::egui_app) fn open(h: &mut Harness<'static, State>, sec: usize) {
+    h.state_mut().op_tab = sec;
+    h.run_steps(3);
+}
 
 pub(in crate::egui_app) fn wire_page() -> Harness<'static, State> {
     let mut st = super::super::dialog_tests::opened(super::super::dialog_tests::face());
@@ -93,6 +101,7 @@ fn wire_skims_add_reorder_remove_and_apply_undo() {
 #[test]
 fn wire_tabs_and_capture_expose_all_stated_fields() {
     let mut h = wire_page();
+    open(&mut h, SEC_TABS);
     press(&mut h, "Freed piece captured");
     assert!(draft(&h).capture);
     press(&mut h, "Hold with tabs");
@@ -159,7 +168,7 @@ fn wire_tab_position_limit_disables_add() {
     if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
         w.tabs = Some(camcraft_app::operation::WireTabs { at: vec![[0.0, 0.0]; 1024], ..Default::default() });
     }
-    h.run_steps(3);
+    open(&mut h, SEC_TABS);
     assert!(h.get_by_label("Add tab position").accesskit_node().is_disabled());
     assert_eq!(draft(&h).tabs.as_ref().expect("tabs").at.len(), 1024);
 }
@@ -172,7 +181,7 @@ fn wire_unknown_condition_ids_stay_visible_and_unchanged() {
         w.skims.push(camcraft_app::operation::WireSkim { condition: "missing skim".into(), reverse: false });
         w.tabs = Some(camcraft_app::operation::WireTabs { cutoff_condition: "missing cutoff".into(), ..Default::default() });
     }
-    h.run_steps(3);
+    open(&mut h, SEC_TABS);
     for id in ["missing rough", "missing skim", "missing cutoff"] {
         assert!(h.query_all_by_role(Role::ComboBox).any(|n| n.value().as_deref() == Some(&format!("{id} (not stated by the machine)"))), "{id} remains visible");
     }
@@ -184,8 +193,7 @@ fn wire_unknown_condition_ids_stay_visible_and_unchanged() {
 #[test]
 fn wire_sync_pick_button_arms_and_says_the_next_click() {
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_TAPER);
     press(&mut h, "4-axis (upper and lower profiles)");
     show_row(&mut h, "Pairing");
     choose(&mut h, "Pairing", "By sync points");
@@ -205,9 +213,9 @@ fn wire_sync_pick_button_arms_and_says_the_next_click() {
 fn wire_four_axis_states_the_stand_off_choice_and_the_verify_tolerance() {
     use camcraft_app::operation::WireWidening;
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_TAPER);
     press(&mut h, "4-axis (upper and lower profiles)");
+    open(&mut h, SEC_ACCURACY);
     let four = draft(&h).four_axis.clone().expect("the block");
     assert_eq!((four.widening, four.verify_tolerance), (WireWidening::PerRuling, 0.0));
     assert!(h.query_by_label("Verify tolerance").is_some(), "the verify tolerance row shows");
@@ -226,7 +234,7 @@ fn the_open_cutoff_declarations_apply_and_undo_together() {
     agie_post(&mut h);
     let OpParams::WireContour(op) = &mut h.state_mut().op_ui.params else { panic!("wire draft") };
     op.side = camcraft_app::operation::WireSide::Left;
-    h.run_steps(3);
+    open(&mut h, SEC_TABS);
     press(&mut h, hold);
     press(&mut h, travel);
     assert!(!live(&h).both_pieces_restrained && !live(&h).stock_centered_in_xy_travel);
@@ -243,8 +251,7 @@ fn the_open_cutoff_declarations_apply_and_undo_together() {
 #[test]
 fn wire_sharp_inside_corners_toggle_applies_and_undoes() {
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_ACCURACY);
     assert!(!draft(&h).sharp_corners, "off by default");
     press(&mut h, "Sharp inside corners at the wire radius");
     assert!(draft(&h).sharp_corners);
@@ -262,8 +269,7 @@ fn wire_sharp_inside_corners_toggle_applies_and_undoes() {
 #[test]
 fn wire_closing_overlap_and_centre_side_apply_and_undo() {
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_LEADS);
     assert_eq!(draft(&h).overlap, 0.0, "the plain lap by default");
     assert!(h.query_by_label("Closing overlap").is_some(), "the overlap row shows");
     if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
@@ -286,8 +292,7 @@ fn wire_closing_overlap_and_centre_side_apply_and_undo() {
 #[test]
 fn wire_tangent_arc_lead_toggle_applies_and_undoes() {
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_LEADS);
     assert_eq!(draft(&h).lead_arc_radius, None, "the straight lead by default");
     press(&mut h, "Tangent arc lead-in and lead-out");
     assert_eq!(draft(&h).lead_arc_radius, Some(camcraft_app::operation::DEFAULT_LEAD_ARC_RADIUS));
@@ -320,6 +325,7 @@ fn open_cut(h: &mut Harness<'static, State>) {
 fn open_cut_hides_the_agie_statements_for_another_wire_post() {
     let rows = ["Both pieces clamped through all passes", "Stock centered in installed XY travel"];
     let mut h = wire_page();
+    open(&mut h, SEC_TABS);
     open_cut(&mut h);
     assert!(h.query_by_label("Freed piece captured").is_some(), "the Passes tab shows");
     for row in rows {
@@ -338,8 +344,7 @@ fn open_cut_hides_the_agie_statements_for_another_wire_post() {
 fn wire_compensation_mode_applies_and_undoes() {
     use camcraft_app::links::Compensation;
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
+    open(&mut h, SEC_ACCURACY);
     assert_eq!(draft(&h).compensation, Compensation::Computer, "computer by default");
     show_row(&mut h, "Compensation");
     choose(&mut h, "Compensation", "In control (G41/G42)");
@@ -359,12 +364,11 @@ fn wire_compensation_mode_applies_and_undoes() {
 fn wire_compensation_shows_the_door_refusal() {
     use camcraft_app::links::Compensation;
     let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
     if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
         w.side = camcraft_app::operation::WireSide::Left;
         w.compensation = Compensation::Wear;
     }
-    h.run_steps(3);
+    open(&mut h, SEC_ACCURACY);
     let why = "wear compensation is stated with an open run";
     // #6300: the page shows a state word; the reason is an Issues row.
     assert!(h.query_by_label_contains(why).is_none(), "the page prints no reason");
@@ -376,21 +380,4 @@ fn wire_compensation_shows_the_door_refusal() {
     h.run_steps(3);
     assert_eq!(live(&h).compensation, Compensation::Computer, "a refused edit changes no live parameters");
     assert!(h.state().status.contains(why), "the status names the refusal: {}", h.state().status);
-}
-
-/// #1953 page law for the wire geometry tab (#4243): the compensation
-/// row stands under the side and over the run-out clearance.
-#[test]
-fn layout_page_wire() {
-    let mut h = wire_page();
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
-    h.run_steps(3);
-    let mut last: Option<(&str, f32)> = None;
-    for row in ["Side", "Compensation", "Run-out clearance"] {
-        let top = h.get_by_role_and_label(Role::Label, row).rect().top();
-        if let Some((prev, y)) = last {
-            assert!(top > y, "wire page: {row:?} (top {top}) must be under {prev:?} (top {y})");
-        }
-        last = Some((row, top));
-    }
 }

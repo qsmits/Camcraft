@@ -32,6 +32,8 @@ const ROWS: &[(OpType, usize, &[&str])] = &[
     (OpType::Contour, SEC_PASSES, &["Arc turns at corners"]),
     (OpType::Pocket, SEC_FEEDS, &["Plunge feed"]),
     (OpType::Pocket, SEC_PASSES, &["Arc turns at corners and links", "Pass starts at"]),
+    // Flow slice 52: a burnout is rare on a wire cut.
+    (OpType::WireContour, SEC_PASSES, &["Burn out the pocket (no core)", "Wall clearance"]),
 ];
 
 /// The labels of the Advanced rows of `kind` in section `sec`.
@@ -79,7 +81,7 @@ pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw
 /// Open the Advanced fold of every group (tests that read every row).
 #[cfg(test)]
 pub(crate) fn open_all(ctx: &egui::Context) {
-    ctx.data_mut(|d| (0..8).for_each(|sec| { d.insert_temp(key(sec), true); }));
+    ctx.data_mut(|d| (0..9).for_each(|sec| { d.insert_temp(key(sec), true); }));
 }
 
 #[cfg(test)]
