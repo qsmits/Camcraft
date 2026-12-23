@@ -28,6 +28,16 @@ const HARMLESS: &[&str] = &[
     "corner/wall clean-up pass(es) emitted",
     "3D Finish boundary pass: one pass at",
     "rest machining reads the stock that the previous operations leave",
+    // A cut deeper than the flutes in small steps is a normal way to work
+    // (owner, 21 Dec); the shank that touches has its own finding.
+    " has a flute length of ",
+    // Where the first level of a Face stands when no Top Z is set.
+    "facing staged from the stock top by the stepdown",
+    // The levels, the bands and the sides of a rotary cut.
+    ": radial stepdown ",
+    " air moves (outside the stock, or the level above's own)",
+    " mm developed at R ",
+    "the picked chains group into ",
     // The facts of a burn and of a jet, from the numbers of the page.
     "sinker orbit: ",
     "sinker burn: ",
@@ -55,6 +65,13 @@ pub(crate) fn split(notes: &[String], lost: &[String]) -> (Vec<String>, Vec<Stri
         }
     }
     (look, quiet)
+}
+
+/// Each line of the path of the operation `e` for its page: the ones to look
+/// at, then the quiet ones. The notes about uncut material are among them.
+pub(crate) fn page_lines(w: &World, e: &Entity) -> Vec<String> {
+    let (look, quiet) = model::with_toolpath(w, e, |tp| split(&tp.path.notes, &[])).unwrap_or_default();
+    look.into_iter().chain(quiet).collect()
 }
 
 /// [`split`] of the path of the operation `e`.

@@ -221,8 +221,7 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
     let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
-    let (look, quiet) = ent.as_ref().map(|e| crate::path_notes::of(&state.world, e)).unwrap_or_default();
-    details.extend(look.into_iter().chain(quiet));
+    details.extend(ent.as_ref().map(|e| crate::path_notes::page_lines(&state.world, e)).unwrap_or_default());
     // #339 slice 4: who the fixture warnings strike, or that no single
     // fixture reproduces them - said, never guessed.
     details.extend(state.struck_lines(target));
