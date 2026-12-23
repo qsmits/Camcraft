@@ -271,3 +271,63 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     assert_eq!(model(&h).as_deref(), Some("taken"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The user's own names are long: the Setup page cuts a machine, a post and a
+/// tool, and what stands at the end of their rows stays in the pane, also in
+/// the narrowest one.
+#[test]
+fn long_own_names_leave_the_end_of_their_rows_in_the_setup_page() {
+    let long = "copy of the shop ".repeat(5);
+    let dir = user_dir("long-names");
+    let (post, machine) = (dir.join(format!("Haas {long}2.cps")), dir.join("long.mch"));
+    std::fs::write(&post, camcraft_app::posting::builtin_post_text("Haas").expect("shipped")).expect("write");
+    let mch = camcraft_app::posting::builtin_machine_text("Haas DM-1").expect("shipped");
+    let mut mch: serde_json::Value = serde_json::from_str(mch).expect("json");
+    mch["general"]["model"] = format!("Mill {long}3").into();
+    std::fs::write(&machine, mch.to_string()).expect("write");
+    let tool_name = format!("Cutter {long}4");
+    let (_, tool) = camcraft_app::tools::catalog().into_iter().next().expect("a shipped tool");
+    for size in [Vec2::new(1366.0, 768.0), Vec2::new(730.0, 720.0)] {
+        let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::File(machine.clone())));
+        st.pending.push_back(CommandKind::SelectPostFile(post.clone()));
+        st.pending.push_back(CommandKind::AddCatalogTool { name: tool_name.clone(), tool: tool.clone() });
+        h.run_steps(5);
+        h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
+        h.run_steps(4);
+        let w = &h.state().state.world;
+        assert_eq!(camcraft_app::setup_mount::post_of(w, Some("Setup1")), camcraft_app::schema::PostRef::File(post.display().to_string()), "{}", h.state().state.status);
+        let menu = crate::egui_app::tool_list_page::menu_name(&tool_name);
+        for (group, labels) in [("Machine group", vec!["Change Machine", "Change Post"]), ("Tools group", vec![menu.as_str()])] {
+            if h.query_by_label(labels[0]).is_none() {
+                h.get_by_label(group).click();
+                h.run_steps(4);
+            }
+            let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+            for label in labels {
+                let r = h.get_by_label(label).rect();
+                assert!((props.left()..=props.right()).contains(&r.left()) && r.right() <= props.right(), "{size:?}: {label} at {r:?} in {props:?}");
+            }
+            if group == "Machine group" {
+                let texts = super::super::tool_shape_size::texts(&h);
+                for (start, end) in [("Mill", "3"), ("Haas", "2.cps")] {
+                    let cut = texts.iter().find(|(t, r, ..)| t.starts_with(start) && t.ends_with(end) && t.contains('\u{2026}') && props.contains(r.center()));
+                    let (t, r, ..) = cut.unwrap_or_else(|| panic!("{size:?}: {start} is cut in the middle"));
+                    assert!((props.left()..=props.right()).contains(&r.left()) && r.right() <= props.right(), "{size:?}: {t} at {r:?}");
+                }
+            }
+        }
+        h.get_by_label("Machine group").click();
+        h.run_steps(4);
+        if h.query_by_label("Change Post").is_none() {
+            h.get_by_label("Machine group").click();
+            h.run_steps(4);
+        }
+        h.get_by_label("Change Post").click();
+        h.run_steps(3);
+        assert!(h.state().state.post_window.is_some(), "{size:?}: it opens the Post window");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
