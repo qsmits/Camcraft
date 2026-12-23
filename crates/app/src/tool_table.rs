@@ -130,22 +130,22 @@ fn table_tools(world: &World) -> Result<TableTools, String> {
         let on = tool_numbers_on::paths_of(world, tool);
         !on.is_empty() && !on.contains(&mount.0)
     };
-    let (mut rows, mut left_out) = (Vec::new(), Vec::new());
-    for (name, n) in &all {
-        let Some((other, _)) = all.iter().find(|(o, m)| m == n && o != name) else {
-            rows.push((name.clone(), *n));
-            continue;
-        };
-        match (elsewhere(name), elsewhere(other)) {
-            (true, _) => left_out.push(format!("tool '{name}' (T{n}) is not in the table: it runs on another machine only, and '{other}' has T{n} too")),
-            (false, true) => rows.push((name.clone(), *n)),
-            (false, false) => {
-                return Err(format!(
-                    "T{n} is '{name}' and '{other}' in the tool table of {here}: a control has one tool for each T number - give one of them another number on this machine"
-                ));
-            }
+    let (away, stand): (Vec<_>, Vec<_>) = all.iter().partition(|(name, _)| elsewhere(name));
+    if let Some((a, b)) = stand.iter().enumerate().find_map(|(i, a)| stand.iter().skip(i + 1).find(|b| b.1 == a.1).map(|b| (a, b))) {
+        return Err(format!(
+            "T{} is '{}' and '{}' in the tool table of {here}: a control has one tool for each T number - give one of them another number on this machine",
+            a.1, a.0, b.0
+        ));
+    }
+    let mut left_out = Vec::new();
+    for (name, n) in &away {
+        if let Some((other, _)) = all.iter().find(|(o, m)| m == n && o != name) {
+            left_out.push(format!("tool '{name}' (T{n}) is not in the table: it runs on another machine only, and '{other}' has T{n} too"));
         }
     }
+    // The order of the document.
+    let alone = |name: &str, n: u32| !elsewhere(name) || !all.iter().any(|(o, m)| *m == n && o != name);
+    let rows = all.iter().filter(|(name, n)| alone(name, *n)).cloned().collect();
     Ok((rows, left_out))
 }
 

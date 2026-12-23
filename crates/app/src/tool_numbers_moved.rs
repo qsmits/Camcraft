@@ -159,9 +159,11 @@ impl Moves {
         let prev = records(world, &entity);
         let first = |setup: &str, now: u32| prev.iter().find(|m| m.setup == setup && m.to == now).map(|m| m.from);
         // A question that stands in the new setup stays as it is.
-        if left == here || before == after || first(&here, after).is_some() {
+        if left == here || first(&here, after).is_some() {
             return Self::default();
         }
+        // The number that the programs had first, also when the two machines
+        // have the same changed one.
         let started = first(&left, before).unwrap_or(before);
         let mut next = prev.clone();
         next.retain(|m| m.setup != here);
