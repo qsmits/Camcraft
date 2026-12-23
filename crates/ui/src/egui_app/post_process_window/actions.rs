@@ -162,8 +162,22 @@ pub(crate) fn add_copy(state: &mut State, dir: &Path, name: &str, text: &str) {
             p.note = Some(format!("Saved {free}.cps in My posts"));
             super::library::open_group_of(state, &id);
         }
-        Err(why) => state.post_pane.note = Some(format!("Not saved: {why}")),
+        Err(why) => state.post_pane.note = Some(not_saved(text, &why)),
     }
+}
+
+/// Why a copy of a shipped post is not saved: the app takes a post file only
+/// when it also runs without a machine, and this one asks for its control.
+pub(crate) const NEEDS_CONTROL: &str = "Not saved: this post runs only with the control of its own machine. A copy could not be selected for a setup.";
+
+/// What the page says of a copy that was not written, in one line: never the
+/// trace of the script.
+fn not_saved(text: &str, why: &str) -> String {
+    let shipped = posting::BUILTINS.iter().any(|(n, _)| posting::builtin_post_text(n).is_ok_and(|t| t == text));
+    if shipped && post_store::runs_alone(text).is_err() {
+        return NEEDS_CONTROL.to_owned();
+    }
+    format!("Not saved: {}", why.lines().next().unwrap_or_default().trim())
 }
 
 /// The Remove question: a kit prompt over the window.
