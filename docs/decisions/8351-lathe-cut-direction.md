@@ -24,3 +24,13 @@
 6. **The path itself is checked again at the post.** `nose_contacts` reads the leading contact from the moves, so a
    path from an older file cannot post the wrong way. The generation stamp has the orientation too: such a path
    reads out of date and is made again.
+
+## #8352 - The fixture check of a turning tool
+
+**Decided:**
+
+1. **The edge is read with its full nose** and turning steel is read revolved, on each move. This only adds
+   findings. One finding for each move.
+2. **Steel that turns is one ring for each fixture**, from its nearest to its farthest point. This is the reading
+   that the holder check has. A chuck is one box, thus a disc: a cut below the end of the jaws is refused, also in
+   the hole of the chuck. That was so before.

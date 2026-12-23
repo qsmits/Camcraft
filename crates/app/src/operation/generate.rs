@@ -4998,11 +4998,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
             warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, rotary_axis, spindle, mesh_steel));
-            for w in super::turning_pick_steel::hits(
+            // #8352: the tool's edge from its real nose, against revolved steel.
+            let edge = super::turning_pick_steel::hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
-            ).map_err(GenError::Invalid)? {
-                if !warns.contains(&w) { warns.push(w); }
-            }
+            ).map_err(GenError::Invalid)?;
+            let edge = super::turning_pick_steel::unnamed(&warns, edge);
+            warns.extend(edge);
             // ...and the lathe holder against that steel (#1037): the chuck
             // revolved, the tailstock standing.
             if let Some(b) = lathe_body.as_deref() {
