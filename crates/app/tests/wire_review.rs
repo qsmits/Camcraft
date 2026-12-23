@@ -224,7 +224,9 @@ fn a_tie_lost_in_an_unturned_setup() {
     assert!(said.contains("the hole operation 'Drill1' is gone"), "refused by name: {said}");
     h.execute(&w, SetStartHoles::new(&w, "Setup2", Vec::new()).expect("cleared"));
     let c = posting::wire_clause(&w);
-    assert!(c.problems.is_empty() && gate(&w).is_empty(), "the limit: no hole, no tie, no word: {c:?}");
+    assert!(c.problems.is_empty() && gate(&w).is_empty(), "no refusal: {c:?}");
+    // ...but the start in solid steel is a Review row (the post still writes).
+    assert!(rows(&w).iter().any(|m| m.contains("Die1: no start hole is known at X10.000 Y5.000: make sure that it is drilled")), "{:?}", rows(&w));
 }
 
 /// B5: a through hole drilled beside the tab (Ø8 at X0 Y-14.05 reaches
@@ -268,4 +270,64 @@ fn a_start_outside_the_stock_is_threaded_there() {
         assert!(!text.contains("AT THE START HOLE"), "{name}: no start hole here:\n{text}");
         assert!(text.contains("OUTSIDE THE STOCK AT X-31.5"), "{name}: the place is said:\n{text}");
     }
+}
+
+/// The post gate's Review rows of the wire cuts.
+fn rows(w: &World) -> Vec<String> {
+    posting::verification_report(w).warnings.into_iter().filter(|g| g.kind == "wire_start_unknown").map(|g| g.message).collect()
+}
+
+/// After the final review: a start inside the stock on no known hole is a
+/// Review row (a wire cannot be threaded in solid steel), and the post
+/// still writes. A drilled hole, a start hole set by hand and a start
+/// outside the stock say nothing.
+#[test]
+fn a_start_in_solid_steel_is_a_review_row() {
+    use camcraft_app::commands::setup_start_holes::SetStartHoles;
+    // Solid: the punch's start at X-23 Y0 in the 60 x 40 plate.
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, camcraft_app::commands::LoadMachine::new(&world, "wire-iso.mch".into(), Some(parse_mch(&machine()).expect("mch"))).expect("mount"));
+    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
+    h.execute(&world, ImportModel::from_mesh("shape", block()));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, Location::default()).expect("stock"));
+    let wc = WireContourOp { tabs: None, capture: true, ..op() };
+    h.execute(&world, CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Punch1"));
+    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
+    assert_eq!(rows(&world), vec!["Punch1: no start hole is known at X-23.000 Y0.000: make sure that it is drilled".to_owned()]);
+    let out = std::env::temp_dir().join(format!("camcraft-wire-review-solid-{}.nc", std::process::id()));
+    let posted = posting::post_script(&world, &out, posting::builtin_post_text("Generic ISO Wire EDM").expect("registered"));
+    let _ = std::fs::remove_file(&out);
+    assert!(posted.is_ok(), "a row, not a refusal: {:?}", posted.err());
+    // Drilled: the Ø8 at X-25 Y0 of Setup1, no start hole stated.
+    let (w, mut h2) = doc(&[[-25.0, 0.0]], None);
+    h2.execute(&w, SetStartHoles::new(&w, "Setup2", Vec::new()).expect("no start holes"));
+    let mut wc = WireContourOp { tabs: None, capture: true, ..op() };
+    wc.picks.start[0].xy = Point2::new(-25.0, 0.0);
+    h2.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Punch1"));
+    h2.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
+    assert!(rows(&w).is_empty(), "drilled: {:?}", rows(&w));
+    // Set by hand: a start hole of the setup there, no drilling.
+    h2.execute(&w, camcraft_app::commands::DeleteOperation::new(&w, "Drill1").expect("delete"));
+    h2.execute(&w, SetStartHoles::new(&w, "Setup2", vec![StartHole { at: [-25.0, 0.0], made_by: None }]).expect("by hand"));
+    assert!(rows(&w).is_empty(), "set by hand: {:?}", rows(&w));
+    // Outside the stock: the start from the stock's edge.
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Punch1").expect("delete"));
+    let mut wc = WireContourOp { tabs: None, capture: true, ..op() };
+    wc.picks.start = vec![PathPick::xy(Point2::new(-31.5, 0.0))];
+    h.execute(&world, CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Punch1"));
+    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
+    assert!(rows(&world).is_empty(), "outside the stock: {:?}", rows(&world));
+}
+
+/// A die opening of a plate model: its start stands in the model's own
+/// hole - known, no row.
+#[test]
+fn a_start_in_a_modeled_hole_says_nothing() {
+    let plate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/agie/die-pair.obj");
+    let script = include_str!("../../../examples/agie/die-pair.camscript").replace("examples/agie/die-pair.obj", plate);
+    let at = script.find("cam.post(").expect("the example posts");
+    let out = camcraft_app::script::run(&format!("{}cam.verify();", &script[..at]));
+    let warnings = out.result["gate"]["warnings"].to_string();
+    assert!(!warnings.contains("no start hole is known"), "{warnings} / {:?}", out.errors);
 }

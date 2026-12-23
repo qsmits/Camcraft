@@ -357,7 +357,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.causes.retain(|name| out.iter().any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty()));
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
-    out.extend(super::seat_rows::rows(state)); // #8305
+    out.extend(super::seat_rows::rows(state)); out.extend(super::wire_start_rows::rows(state)); // #8305, a wire start on no hole
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
