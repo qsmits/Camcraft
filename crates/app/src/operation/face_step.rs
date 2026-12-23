@@ -97,3 +97,17 @@ pub(crate) fn follow(params: &mut OpParams, (old, prev): (&Tool, Option<WorkMate
         _ => false,
     }
 }
+
+/// A Face's stepover is a share of the cutter: with another diameter it keeps
+/// that share, typed or not (owner, 23 Dec). A stepover in the new tool's row
+/// still wins (`cutting_rows::retargeted_params`). `true` when it moved.
+pub(super) fn stepover_follows(params: &mut OpParams, old: &Tool, tool: &Tool) -> bool {
+    let OpParams::Face { stepover, .. } = params else { return false };
+    match (usable(old.diameter), usable(tool.diameter)) {
+        (Some(was), Some(now)) if was != now && stepover.is_finite() => {
+            *stepover = ((*stepover * now / was * 1000.0).round() / 1000.0).max(0.001);
+            true
+        }
+        _ => false,
+    }
+}

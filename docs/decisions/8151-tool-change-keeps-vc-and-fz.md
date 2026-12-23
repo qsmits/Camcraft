@@ -1,0 +1,37 @@
+## #8151 - Another tool on an operation keeps the surface speed and the feed per tooth
+
+**What was decided:** (owner, 23 Dec) when an operation gets another tool:
+- a typed spindle speed is a typed surface speed (Vc): it stays, and the
+  rpm is calculated for the new diameter, held to the machine's range;
+- a typed feed keeps its feed per tooth (a Drill: its feed per revolution),
+  also when it was typed in mm/min. The feed is calculated for the new
+  number of flutes and the speed that posts, held to the machine's maximum;
+- when the new tool cannot take that feed per tooth (the chip table of
+  #8151), its own is taken, never a higher one;
+- the stepover of a Face is a share of the cutter and keeps that share. A
+  stepover in the new tool's cutting data still wins;
+- the page and the status line say what stayed: "Vc 120 kept: 6366 rpm".
+
+**Taken unattended, inside that rule:**
+- With a typed speed the feed belongs to that pair, so it keeps its feed per
+  tooth also where it was the old tool's number. Without a typed speed, a
+  feed that is the old tool's own becomes the new tool's own, as before.
+- The other cutting feeds that the operation states (plunge, ramp entry,
+  finish, boundary) go the same way. Retract and "Auto" feeds do not move.
+- A tool that states no flutes: the feed per revolution stays, and the words
+  say "/rev".
+- A tapping cycle (its feed is pitch x speed), turning, and a tool without a
+  spindle are not touched by this rule.
+- Typed stepdowns and stepovers of the other kinds go as before.
+
+**Why:** the same rpm on another diameter is another cut: S3820 of a 10 mm
+end mill is Vc 120, and Vc 72 on 6 mm. The same mm/min with half the flutes
+is twice the chip.
+
+**Dropped:** storing Vc and feed per tooth in the operation. It would change
+the file format; the operation keeps its rpm and mm/min, so saved projects
+load and post as they did. The cost is whole-number rounding: a change to
+another tool and back can end a few rpm beside the first number.
+
+**Cost to change later:** one function (`app/src/tool_change.rs`), with its
+table in `app/tests/tool_change.rs`.

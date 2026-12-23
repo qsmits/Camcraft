@@ -124,6 +124,10 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
         let tip = if t.tip_angle.is_finite() && t.tip_angle > 0.0 { format!(" · {:.0}°", t.tip_angle) } else { String::new() };
         let u = state.units();
         grammar::result(ui, &format!("{number}{} \u{d8}{}{tip}", t.kind, units::len(t.diameter, u, 3)));
+        // What another tool kept of this operation (owner, 23 Dec).
+        if let Some(words) = state.kept_words() {
+            grammar::line(ui, words);
+        }
     }
 }
 

@@ -189,7 +189,7 @@ pub fn plunge_stepdown(p: &OpParams) -> Option<f64> {
 /// Seed `params` from `tool`'s rows for `material`: the feed from a
 /// row naming it, the stepdown / stepover from the row in force (each
 /// missing one from the `Unknown` row). `true` when anything moved.
-fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) -> bool {
+pub(crate) fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) -> bool {
     let mut moved = false;
     if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(params))
         && *feed != r.feed

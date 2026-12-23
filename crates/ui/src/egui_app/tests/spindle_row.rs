@@ -162,11 +162,11 @@ fn a_typed_speed_over_the_machine_maximum_is_held_and_said() {
     assert_eq!(live_op(&h, &name).spindle_rpm, Some(6000.0));
 }
 
-/// Coordinator, 22 Dec: a typed surface speed is stored as the operation's
-/// rpm (as on main), so a tool change keeps the rpm; the surface speed then
-/// follows the new diameter (what differs from a stored Vc: reported).
+/// Owner, 23 Dec: a typed surface speed stays with another tool; the rpm that
+/// the operation stores follows the new diameter, and the page says so. A
+/// speed typed again after that is the operation's, also the old number.
 #[test]
-fn a_typed_surface_speed_survives_a_tool_change_as_its_rpm() {
+fn a_typed_surface_speed_survives_a_tool_change() {
     let mut h = shell_harness();
     h.run();
     open_tool(&mut h);
@@ -186,7 +186,23 @@ fn a_typed_surface_speed_survives_a_tool_change_as_its_rpm() {
     let other = "EM-1000-4FL".to_owned();
     h.state_mut().state.put_tool_in_draft(&other);
     h.run_steps(3);
-    assert_eq!(h.state().state.op_ui.spindle_rpm, Some(rpm), "the tool change keeps the operation's rpm");
+    let kept = (rpm * d / 10.0).round();
+    assert_eq!(h.state().state.op_ui.spindle_rpm, Some(kept), "Vc 150 on 10 mm");
+    let words = format!("Vc 150 kept: {kept:.0} rpm");
+    assert!(h.query_by_label_contains(&words).is_some(), "the page says what stayed: {words}, {:?}", h.state().state.kept_words());
+    // The document gets the page's numbers, one step, not calculated twice.
+    apply(&mut h);
+    let name = h.state().state.op_ui.name.clone();
+    let op = live_op(&h, &name);
+    assert_eq!((op.tool.as_str(), op.spindle_rpm), (other.as_str(), Some(kept)));
+    // Back to the first tool, and the first rpm typed again: it is what lands.
+    let first = h.state().state.tool_names().into_iter().find(|n| *n != other).expect("the first tool");
+    h.state_mut().state.put_tool_in_draft(&first);
+    h.state_mut().state.op_ui.spindle_rpm = Some(kept);
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("kept:").is_none(), "a typed speed ends the words");
+    apply(&mut h);
+    assert_eq!(live_op(&h, &name).spindle_rpm, Some(kept), "the number of the page, not a speed calculated over it");
 }
 
 /// #5172 (kept): the surface speed and the feed per tooth read the speed the

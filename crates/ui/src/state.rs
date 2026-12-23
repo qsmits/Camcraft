@@ -2401,9 +2401,9 @@ impl State {
                 let links = EditOperationLinks::new(&self.world, &name, tool.as_deref(), src);
                 match links {
                     Ok(command) => {
+                        *self.status = command.kept().map_or_else(|| format!("links updated for {name}"), |kept| format!("{name}: {kept}"));
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        *self.status = format!("links updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Operation, format!("links not updated: {err}"));

@@ -29,7 +29,7 @@ pub fn base_feed(s: &Suggestion) -> f64 {
 }
 
 /// The plunge feed of `p`, for the kinds that state one.
-fn plunge_mut(p: &mut OpParams) -> Option<&mut f64> {
+pub(crate) fn plunge_mut(p: &mut OpParams) -> Option<&mut f64> {
     match p {
         OpParams::Contour { plunge_feed, .. }
         | OpParams::Pocket { plunge_feed, .. }

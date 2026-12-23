@@ -220,8 +220,12 @@ pub(super) fn set_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let key = find_op(env, req_str(a, "operation")?)?;
     let tool = req_str(a, "tool")?;
     let cmd = EditOperationLinks::new(&env.world, &key, Some(tool), None).map_err(cmd_err)?;
+    let kept = cmd.kept().map(str::to_owned);
     env.history.execute(&env.world, cmd);
     let mut out = json!({ "operation": key, "tool": tool });
+    if let Some(kept) = kept {
+        out["kept"] = json!(kept);
+    }
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
