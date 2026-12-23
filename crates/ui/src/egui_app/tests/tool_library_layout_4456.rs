@@ -205,3 +205,52 @@ fn a_jump_shows_the_holder_with_the_drawing_beside_it() {
     assert!(picker.right() < view.left(), "beside each other: {picker:?} {view:?}");
     assert!(h.state().state.pending.is_empty(), "a jump queues no command");
 }
+
+/// A tool with a component stack: its table takes the whole width, and after
+/// the jump the drawing stands over it, both in view at 1366 x 768.
+#[test]
+fn a_jump_shows_the_stack_table_with_the_drawing_over_it() {
+    use super::tool_library_components as parts;
+    use crate::egui_app::tool_library_dialog::{preview, stack, tool_editor};
+    use crate::state::ToolSection;
+    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    parts::shop(&mut h, true);
+    open_in_window(&mut h, parts::A);
+    let jump = tool_editor::go_to(ToolSection::Holder);
+    library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
+    h.run_steps(40);
+    let top = library_window(&h).get_by_role_and_label(Role::Tab, "This document").rect().bottom();
+    let foot = library_window(&h).get_by_role_and_label(Role::Button, "Close editor").rect().top();
+    let view = library_window(&h).get_by_label(preview::DIMS).rect();
+    let swap = library_window(&h).get_by_label(&stack::swap_label("fly-25")).rect();
+    assert!(view.top() > top && view.bottom() < swap.top(), "the drawing is over the table: {view:?} {swap:?}");
+    assert!(swap.bottom() < foot, "the table is in view: {swap:?}, footer {foot}");
+}
+
+/// The words of the drawing stand apart: none covers another, with a library
+/// holder and its name too.
+#[test]
+fn the_words_of_the_tool_drawing_do_not_touch() {
+    for holder in [None, Some("BT30 ER20"), Some("BT40 ER32")] {
+        let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+        h.run_steps(2);
+        open_in_window(&mut h, "EM-0600-4FL");
+        if let Some(name) = holder {
+            super::tool_library_assembly::pick(&mut h, name);
+        }
+        h.run_steps(3);
+        let starts = ["gauge length ", "holder Ø ", "stick-out ", "shank Ø ", "flute ", "spindle nose"];
+        let words: Vec<(String, egui::Rect)> = super::tool_shape_size::texts(&h)
+            .into_iter()
+            .filter(|(t, r, clip, _)| clip.intersects(*r) && t.len() < 40 && (starts.iter().any(|s| t.starts_with(s)) || Some(t.as_str()) == holder && r.left() > 900.0))
+            .map(|(t, r, ..)| (t, r))
+            .collect();
+        assert!(words.iter().any(|(t, _)| t.starts_with("gauge length ")) && words.iter().any(|(t, _)| t.starts_with("holder Ø ")), "{words:?}");
+        for (i, (a, ra)) in words.iter().enumerate() {
+            for (b, rb) in &words[i + 1..] {
+                assert!(!ra.expand2(egui::vec2(2.0, 0.0)).intersects(*rb), "{holder:?}: {a:?} {ra:?} touches {b:?} {rb:?}");
+            }
+        }
+    }
+}

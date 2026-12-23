@@ -208,7 +208,7 @@ fn dims(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, u: Unit, hol
     // The diameter under the tip.
     let r = d.diameter.max(0.0) * 0.5;
     let y = s.base_y + GAP;
-    horizontal(p, labels, s.at(0.0, -r), s.at(0.0, r), y, format!("Ø {}", len(d.diameter)), Align2::CENTER_TOP);
+    horizontal(p, labels, s.at(0.0, -r), s.at(0.0, r), y, format!("Ø {}", len(d.diameter)));
     // Right: the flute length, then the shank above it; values right.
     let xr = s.at(0.0, r_max).x + GAP;
     let zs = d.flute_len + d.shank_len;
@@ -229,19 +229,22 @@ fn dims(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, u: Unit, hol
     }
     if let Some((hd, hl)) = d.holder.filter(|_| holder) {
         if vertical(p, s, xl - GAP, 0.0, d.gauge, false).is_some() {
-            let y = s.at(d.gauge, 0.0).y - 8.0;
+            // Under the gauge line, beside the holder: over it stands the
+            // spindle nose with the holder's name.
+            let y = s.at(d.gauge, 0.0).y + 8.0;
             labels.put(p, Pos2::new(xt, y), Align2::RIGHT_CENTER, format!("gauge length {}", super::assembly_group::short(d.gauge, u)));
         }
-        let hr = hd.max(0.0) * 0.5;
-        let y = s.at(d.gauge, 0.0).y - GAP * 0.5;
-        let text = format!("holder Ø {} × {}", len(hd), len(hl));
-        horizontal(p, labels, s.at(d.gauge, -hr), s.at(d.gauge, hr), y, text, Align2::CENTER_BOTTOM);
+        // The holder's size stands right of it, as the shank's: over the gauge
+        // line it crossed the outline of the spindle nose.
+        let short = |v: f64| super::assembly_group::short(v, u);
+        let mid = s.at(d.gauge - hl * 0.5, 0.0).y;
+        labels.put(p, Pos2::new(xr + 4.0, mid), Align2::LEFT_CENTER, format!("holder Ø {} × {}", short(hd), short(hl)));
     }
 }
 
-/// A horizontal dimension between the x of `a` and `b` at height `y`,
-/// with extension lines from the two points.
-fn horizontal(p: &Painter, labels: &mut Labels, a: Pos2, b: Pos2, y: f32, text: String, align: Align2) {
+/// A horizontal dimension between the x of `a` and `b` at height `y`, its value
+/// under it, with extension lines from the two points.
+fn horizontal(p: &Painter, labels: &mut Labels, a: Pos2, b: Pos2, y: f32, text: String) {
     if !(a.x.is_finite() && b.x.is_finite() && y.is_finite()) || (b.x - a.x).abs() < 1.0 {
         return;
     }
@@ -249,8 +252,7 @@ fn horizontal(p: &Painter, labels: &mut Labels, a: Pos2, b: Pos2, y: f32, text: 
     p.line_segment([a, Pos2::new(a.x, y)], thin);
     p.line_segment([b, Pos2::new(b.x, y)], thin);
     line_with_ticks(p, Pos2::new(a.x, y), Pos2::new(b.x, y));
-    let dy = if align == Align2::CENTER_TOP { 2.0 } else { -2.0 };
-    labels.put(p, Pos2::new((a.x + b.x) * 0.5, y + dy), align, text);
+    labels.put(p, Pos2::new((a.x + b.x) * 0.5, y + 2.0), Align2::CENTER_TOP, text);
 }
 
 /// A vertical dimension line from height `z0` to `z1` at screen `x`, with
