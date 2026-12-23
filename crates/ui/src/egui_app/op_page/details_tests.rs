@@ -250,3 +250,46 @@ fn a_new_warning_at_the_same_move_count_expires_stale_lines() {
     assert!(Arc::ptr_eq(&new, &read()));
     assert_eq!(builds(), n + 1);
 }
+
+#[test]
+fn the_display_hold_matches_a_fresh_check_after_same_length_warning_edits() {
+    use camcraft_app::operation::{PostHold, post_hold};
+
+    let state = document();
+    let w = &state.world;
+    let e = model::find_by_name(w, OP).expect("operation");
+    let path = model::toolpath_of(w, &e).expect("generated").path;
+    let check = || {
+        let displayed = PostHold::for_display(w, &e);
+        assert_eq!(displayed, post_hold(w, &e));
+        assert_eq!(displayed, PostHold::for_display(w, &e));
+        displayed
+    };
+    let put = |warnings| {
+        e.entity_view(w).set(Toolpath::new(path.clone(), warnings));
+    };
+    let _ = check();
+    put(vec![]);
+    let plain = check();
+    put(vec![Warning::FluteShort { at: 1, flute_mm: 15.0, depth_mm: 22.0 }]);
+    let note = check();
+    assert_eq!(note.flute_notes, plain.flute_notes + 1);
+    assert_eq!(note.blocking, plain.blocking);
+
+    // Same path, warning count and history. Only the kind changed.
+    put(vec![Warning::Gouge { at: 1 }]);
+    let blocked = check();
+    assert_eq!(blocked.warnings, note.warnings);
+    assert_eq!(blocked.blocking, note.blocking + 1);
+    assert!(blocked.holds());
+    let mut op = model::operation_of(w, &e).expect("operation");
+    op.suppressed = true;
+    e.entity_view(w).set(op.clone());
+    let hidden = check();
+    assert!(hidden.suppressed && !hidden.holds());
+    op.suppressed = false;
+    e.entity_view(w).set(op);
+    assert_eq!(check(), blocked);
+    put(vec![]);
+    assert_eq!(check(), plain);
+}
