@@ -218,6 +218,8 @@ impl State {
         // Flow v2 2.2: "Fits <setup>" is on when the window opens for a setup.
         let fits = camcraft_app::setup::active(&self.world).is_some();
         let mut shelf = ShelfView { fits, by_machine: true, ..ShelfView::default() };
+        self.reload_my_tools();
+        shelf.library.browse.source = crate::egui_app::tool_library_dialog::shelf_rows::start_source(self);
         shelf.library.browse.focus = source == ToolSource::Catalog;
         self.tool_library = Some(ToolLibraryView { source, shelf, ..ToolLibraryView::default() });
         // #3898: a new window reads the user library file again.

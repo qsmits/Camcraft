@@ -22,6 +22,9 @@ pub struct LibraryPrefs {
     /// Workholding ids that carry a star (slice 42c: "shipped:<name>" or
     /// "mine:<name>").
     pub favorite_fixtures: Vec<String>,
+    /// Tool ids that carry a star (flow slice 35: "shipped:<name>" or
+    /// "mine:<name>").
+    pub favorite_tools: Vec<String>,
     /// The post the person made the default, if any.
     pub default_post: Option<String>,
     /// Whether the one-time migration ran that stars the machine files that
@@ -55,6 +58,8 @@ pub(crate) struct LibraryDisk {
     default_post: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     favorite_fixtures: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    favorite_tools: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     machine_stars_seeded: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -86,6 +91,7 @@ impl LibraryPrefs {
             favorite_posts: self.favorite_posts.clone(),
             default_post: self.default_post.clone(),
             favorite_fixtures: self.favorite_fixtures.clone(),
+            favorite_tools: self.favorite_tools.clone(),
             machine_stars_seeded: self.machine_stars_seeded,
             new_project_inch: self.new_project_inch,
             show_machine_type: self.show_machine_type,
@@ -103,6 +109,7 @@ impl LibraryPrefs {
             favorite_posts: clean(d.favorite_posts),
             default_post: d.default_post.filter(|i| !i.trim().is_empty()),
             favorite_fixtures: clean(d.favorite_fixtures),
+            favorite_tools: clean(d.favorite_tools),
             machine_stars_seeded: d.machine_stars_seeded,
             new_project_inch: d.new_project_inch,
             show_machine_type: d.show_machine_type,
@@ -156,6 +163,22 @@ impl LibraryPrefs {
     /// is starred). Returns whether the marks changed.
     pub fn star_fixture(&mut self, id: &str) -> bool {
         !self.fixture_is_favorite(id) && toggle(&mut self.favorite_fixtures, id)
+    }
+
+    /// Star or unstar tool `id` (flow slice 35). Returns whether it is starred now.
+    pub fn toggle_tool(&mut self, id: &str) -> bool {
+        toggle(&mut self.favorite_tools, id)
+    }
+
+    /// Star tool `id` if it is not starred yet (a tool that the user adds is
+    /// starred). Returns whether the marks changed.
+    pub fn star_tool(&mut self, id: &str) -> bool {
+        !self.tool_is_favorite(id) && toggle(&mut self.favorite_tools, id)
+    }
+
+    #[must_use]
+    pub fn tool_is_favorite(&self, id: &str) -> bool {
+        self.favorite_tools.iter().any(|i| i == id)
     }
 
     #[must_use]

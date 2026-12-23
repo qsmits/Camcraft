@@ -7,6 +7,7 @@
 use egui::accesskit::Role;
 use super::*;
 
+mod my_tools;
 mod shelf;
 use crate::egui_app::tool_library_dialog::list::{NO_MATCH, SEARCH};
 
