@@ -51,6 +51,8 @@ use crate::{fixture, model, setup};
 mod carriers;
 #[path = "seat_check_other.rs"]
 mod other;
+#[path = "seat_check_shims.rs"]
+mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
 #[path = "seat_check_vise.rs"]

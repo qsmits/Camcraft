@@ -11,6 +11,9 @@
 //!   are too low: not a clamp, a stop or a fixture beside it. With nothing
 //!   proven and nothing perhaps, the nearest one holds the post.
 //!
+//! A part that touches its carriers in a line only (a bar that lies) is said:
+//! it needs a vise or a V-block.
+//!
 //! Not judged here: a gap between a carrier and what is under it, and whether
 //! the part tips on the carriers that touch. Both are said ([`stack`]).
 //!
@@ -24,6 +27,9 @@ use crate::geometry::Aabb;
 use crate::held_stock::{Foot, Plan, Range, TOL};
 use crate::schema::FixtureDef;
 use crate::vise_grip::around;
+
+/// The most that a carrier is lifted when less was cut off under the part, mm.
+const LIFT: f64 = 10.0;
 
 /// The top of a carrier, and where it is seen from above.
 struct Top {
@@ -147,16 +153,16 @@ pub(super) fn gap_over_top(s: &Scene, t: &Steel) -> Option<(f64, f64)> {
 
 /// Has a fixture with an unknown top steel right under the piece: in its
 /// outline, and not over its lowest face there? A clamp has only its toe over
-/// the part, and its foot beside it.
+/// the part, and its foot beside it. A mesh that cannot be read (it is open)
+/// may have it: it is said, and it neither carries nor holds.
 fn steel_under(s: &Scene, t: &Steel) -> bool {
-    let Some(mesh) = &t.mesh else { return false };
-    let Some(b) = t.solid else { return false };
+    let (Some(mesh), Some(b)) = (&t.mesh, t.solid) else { return true };
     let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
     let lows = s.held.lows(((b.min.x, b.max.x), (b.min.y, b.max.y)));
     let step = lows.len().div_ceil(4096).max(1);
-    lows.iter().step_by(step).any(|(x, y, low)| {
-        mesh.steel_on_line(*x, *y, &mut budget).is_some_and(|steel| steel.iter().any(|z| z.1 <= low + TOL))
-    })
+    lows.iter()
+        .step_by(step)
+        .any(|(x, y, low)| mesh.steel_on_line(*x, *y, &mut budget).is_none_or(|steel| steel.iter().any(|z| z.1 <= low + TOL)))
 }
 
 /// Who carries the piece.
@@ -219,14 +225,15 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
+        let line = on_a_line(s, &c, holders);
         if low.is_empty() {
-            return Vec::new();
+            return line.into_iter().collect();
         }
         let what = format!(
             "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
             low.join(", ")
         );
-        return vec![lower(s, first, what)];
+        return std::iter::once(lower(s, first, what)).chain(line).collect();
     }
     if let Some(first) = c.perhaps.first() {
         if !low.is_empty() {
@@ -268,6 +275,11 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     } else {
         format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -up)
     };
+    // More than the earlier setups cut off under the part: a fixture is missing
+    // there, and no plate is lifted off its base into its place.
+    if up > (s.all.min.z - s.held.raw_low).max(LIFT) + TOL {
+        f.refusal = Some(format!("it stands {up:.3} mm lower, more than was cut off under the part: place it by position"));
+    }
     // The stack goes up as one; what is bolted to a plate goes with the plate.
     let names: Vec<&str> = c.tops.iter().map(|(t, _)| t.name.as_str()).collect();
     for (t, _) in &c.tops {
@@ -283,6 +295,23 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
     s.unless_said(f, nearest).into_iter().collect()
+}
+
+/// The part touches what carries it in a line only (a bar that lies on a
+/// plate): it touches, and it rolls. Said, not held.
+fn on_a_line(s: &Scene, c: &Carriers, holders: &[&Steel]) -> Option<Finding> {
+    if !holders.is_empty() || !c.perhaps.is_empty() {
+        return None;
+    }
+    let touching: Vec<&Steel> = c.tops.iter().filter(|(_, gap)| gap.abs() <= TOL).map(|(t, _)| *t).collect();
+    let first = touching.first()?;
+    let seats: Vec<f64> = touching.iter().filter_map(|t| top_of(t)).map(|t| t.z).collect();
+    if !s.held.on_a_line(&seats) {
+        return None;
+    }
+    let mut f = s.unchecked(&first.name, "the part touches it in a line only, as a round bar does: it does not carry the part alone. Hold the part in a vise or in a V-block".into());
+    f.kind = "fixture_carrier_line";
+    Some(f)
 }
 
 fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
