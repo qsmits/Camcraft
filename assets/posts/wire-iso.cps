@@ -243,6 +243,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   else if (name === "WireSkimSection" && has(value)) skimOpen = Number(value);
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
@@ -331,6 +332,9 @@ function onSection() {
 // threaded there; it ends at its run-out point past the stock's far
 // edge, where onSectionEnd cuts the wire - the post writes the path's
 // moves only, so no return to the threading point is ever written.
+// S11: a closed cut threaded outside the stock (a punch's start from
+// the stock's edge), stated by WireThreadOutside for its section.
+var threadOutside = false;
 function openRun() { return side === "left" || side === "right" || side === "centre"; }
 function startCut(p) {
   if (threaded) return skimPending ? startSkim() : true;
@@ -342,7 +346,7 @@ function startCut(p) {
   block(["G0", wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY)]);
   if (awt) block([code("thread")], true);
   else {
-    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : "THREAD THE WIRE AT THE START HOLE");
+    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
     block(["M00"]);
   }
   // Flow 53b: a die's skims after its tab cut-off open their own
@@ -536,6 +540,7 @@ function onSectionEnd() {
   skimOpen = null;
   condition = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   fourAxis = "";

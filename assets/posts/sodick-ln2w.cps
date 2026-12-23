@@ -383,6 +383,7 @@ function onParameter(name, value) {
     if (inSection && threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   // Flow 53b: a die's skims after its tab cut-off open their own
   // section; this post does not number and select a skim that opens a
   // section yet - refused by name, never posted as a rough pass.
@@ -569,6 +570,9 @@ function uvWords(w) {
 // point with U0. V0. on the same line (the taper axes upright), Z0. (the
 // upper head height the operator set), T91 (or the operator at an M00),
 // flushing, tank, the condition, then the first cut.
+// S11: a closed cut threaded outside the stock (a punch's start from
+// the stock's edge), stated by WireThreadOutside for its section.
+var threadOutside = false;
 function openRun() { return side === "left" || side === "right"; }
 function startCut(p) {
   if (threaded) {
@@ -590,7 +594,7 @@ function startCut(p) {
   block(["Z0."]);
   if (awt) block(["T91"]);
   else {
-    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : "THREAD THE WIRE AT THE START HOLE");
+    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
     block(["M00"]);
   }
   if (flushWord !== "") block([flushWord]);
@@ -807,6 +811,7 @@ function onSectionEnd() {
   condition = "";
   conditionId = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   dialect = "";
