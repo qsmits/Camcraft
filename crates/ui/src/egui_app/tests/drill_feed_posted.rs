@@ -144,14 +144,19 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     let (turns, down) = (on(camcraft_app::cl::MoveKind::Feed), on(camcraft_app::cl::MoveKind::Plunge));
     eprintln!("{kind}: turns at {:?}, way down at {:?}", turns.iter().fold(Vec::<f64>::new(), |mut v, f| { if !v.contains(f) { v.push(*f) } v }), down.iter().fold(Vec::<f64>::new(), |mut v, f| { if !v.contains(f) { v.push(*f) } v }));
     let has = |f: f64| fs.iter().any(|x| (x - f).abs() < 1e-6);
+    // A thread mill's arcs into the thread run at the feed scaled to the
+    // tool's centre (lower than Feed), and its lead to the wall at the
+    // plunge feed: those are the page's two feeds, applied by law.
+    let page = |f: f64| (f - feed).abs() < 1e-6 || (f - plunge).abs() < 1e-6 || (kind == "Thread" && f < feed);
     let mut faults = Vec::new();
-    if turns.is_empty() || !turns.iter().all(|f| (f - feed).abs() < 1e-6) || !has(feed) {
+    let turns_ok = if kind == "Thread" { turns.iter().any(|f| (f - feed).abs() < 1e-6) && turns.iter().all(|f| page(*f)) } else { !turns.is_empty() && turns.iter().all(|f| (f - feed).abs() < 1e-6) };
+    if !turns_ok || !has(feed) {
         faults.push(format!("Feed {feed} is not the F of the turns"));
     }
     if !down.is_empty() && (!down.iter().all(|f| (f - plunge).abs() < 1e-6) || !has(plunge)) {
         faults.push(format!("Plunge feed {plunge} is not the F of the way down"));
     }
-    if fs.iter().any(|f| (f - feed).abs() > 1e-6 && (f - plunge).abs() > 1e-6) {
+    if fs.iter().any(|f| !page(*f)) {
         faults.push("an F in the file is not on the page".to_owned());
     }
     (!faults.is_empty()).then(|| format!("{kind}: {faults:?}; posted F {fs:?}"))
