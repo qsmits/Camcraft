@@ -46,6 +46,7 @@ fn job(tp: &Toolpath, side: CutSide, skims: Vec<f64>, tabbed: TabbedCut) -> Wire
         burnout: false,
         verify_tol: 0.0,
         taper_chord: false,
+        wire_diameter: Some(0.25),
     })
 }
 

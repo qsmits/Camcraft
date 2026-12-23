@@ -62,6 +62,7 @@ fn run(tp: &Toolpath, taper: bool) -> WireVerdict {
         taper,
         verify_tol: 0.0,
         taper_chord: false,
+        wire_diameter: Some(0.25),
     })
 }
 
@@ -126,6 +127,7 @@ fn arcs_read_from_facets_pass_under_the_model_chord_on_a_vertical_cut() {
             taper: false,
             verify_tol: tol,
             taper_chord: chord,
+            wire_diameter: Some(0.25),
         })
     };
     let bare = judged(0.0, false);

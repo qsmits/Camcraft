@@ -55,6 +55,11 @@ fn untabbed() -> Toolpath {
 }
 
 fn run(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture: bool) -> WireVerdict {
+    run_wire(tp, cutoff, stock, capture, Some(0.25))
+}
+
+/// [`run`] with the cutting wire's diameter `wire`.
+fn run_wire(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture: bool, wire: Option<f64>) -> WireVerdict {
     let part = rect(-20.0, -10.0, 20.0, 10.0);
     let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.clone() }).collect();
     judge(&WireJob {
@@ -70,6 +75,7 @@ fn run(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture: boo
         burnout: false,
         verify_tol: 0.0,
         taper_chord: false,
+        wire_diameter: wire,
     })
 }
 
@@ -119,15 +125,65 @@ fn a_tab_on_a_sliver_at_the_plate_edge_holds_nothing() {
 /// The plate edge cuts the sliver off from the left up to X`a`; right
 /// of it the plate goes on, joining the sliver to the plate by a neck
 /// of `1 - a` mm (between the notch and the kerf's round end at X1.0).
+/// The least link is the cutting wire's diameter (#8347, the owner).
+fn notched(a: f64) -> Region {
+    poly(&[(-30.0, -10.1), (a, -10.1), (a, -15.0), (30.0, -15.0), (30.0, 30.0), (-30.0, 30.0)])
+}
+
+fn notched_with(a: f64, wire: f64) -> WireVerdict {
+    let (tp, m) = punch_path(0.0);
+    run_wire(&tp, Some(m), Some(notched(a)), false, Some(wire))
+}
+
 #[test]
 fn a_plate_edge_over_part_of_the_tab_holds_by_the_link_left() {
-    let notched = |a: f64| poly(&[(-30.0, -10.1), (a, -10.1), (a, -15.0), (30.0, -15.0), (30.0, 30.0), (-30.0, 30.0)]);
-    for a in [0.0, 0.95] {
-        let v = tabbed(notched(a));
-        assert!(held(&v), "a link of {:.2} mm > {LINK_MIN} mm: {v:?}", 1.0 - a);
+    // 1.0 and 0.26 mm of steel hold on a 0.25 mm wire.
+    for a in [0.0, 0.74] {
+        let v = notched_with(a, 0.25);
+        assert!(held(&v), "a link of {:.2} mm > 0.25 mm: {v:?}", 1.0 - a);
     }
-    let v = tabbed(notched(0.97));
-    assert!(refused(&v), "a link of 0.03 mm < {LINK_MIN} mm: {v:?}");
+    // 0.24 and 0.05 mm do not, and the finding says how much is left.
+    for (a, left) in [(0.76, "0.240"), (0.95, "0.050")] {
+        let v = notched_with(a, 0.25);
+        assert!(refused(&v), "a link of {left} mm < 0.25 mm: {v:?}");
+        let want = format!("{left} mm of steel is left, at least 0.250 mm is needed");
+        assert!(said(&v).contains(&want) && said(&v).contains("the tabs do not hold it"), "{}", said(&v));
+    }
+}
+
+/// The limit follows the wire: 0.28 mm of steel holds on a 0.25 mm
+/// wire and not on a 0.30 mm one; an unknown wire is not judged.
+#[test]
+fn the_least_link_is_the_cutting_wires_diameter() {
+    assert!(held(&notched_with(0.72, 0.25)), "0.28 mm on a 0.25 mm wire");
+    let v = notched_with(0.72, 0.30);
+    assert!(refused(&v) && said(&v).contains("0.280 mm of steel is left, at least 0.300 mm is needed"), "{}", said(&v));
+    let (tp, m) = punch_path(0.0);
+    let v = run_wire(&tp, Some(m), Some(notched(0.0)), false, None);
+    assert!(!v.held && v.findings.iter().any(|f| f.describe().contains("the cutting wire's diameter is not stated")), "{v:?}");
+    assert_eq!(link_min(Some(0.25)), Ok(0.25));
+    assert!(link_min(Some(0.0)).is_err() && link_min(Some(f64::NAN)).is_err() && link_min(None).is_err());
+}
+
+/// A tab narrower than the wire (the generator refuses it by name; a
+/// path that states one anyway) holds nothing: the tab is the link.
+#[test]
+fn a_tab_narrower_than_the_wire_holds_nothing() {
+    // A gap of 0.1 + 2k in the wire path leaves a 0.1 mm tab.
+    let (l, r) = (-0.05 - K, 0.05 + K);
+    let main = [
+        (-X, 0.0), (-X, -Y), (l, -Y), (-X, -Y), (-X, 0.0), (-X, Y), (X, Y),
+        (X, -Y), (r, -Y), (X, -Y), (X, Y), (-X, Y), (-X, 0.0), (-23.0, 0.0),
+    ];
+    let off = [(-X, 0.0), (-X, -Y), (l, -Y), (r, -Y), (l, -Y), (-X, -Y), (-X, 0.0), (-23.0, 0.0)];
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(-23.0, 0.0));
+    for &(x, y) in main.iter().chain(off.iter()) {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    let tp = b.finish();
+    let v = run(&tp, Some(main.len()), Some(plate(5.0)), false);
+    assert!(refused(&v) && said(&v).contains("mm of steel is left, at least 0.250 mm is needed"), "{}", said(&v));
 }
 
 #[test]
@@ -159,16 +215,21 @@ fn loose_reads_the_plate_and_the_link() {
     let stock = rect(0.0, 0.0, 10.0, 10.0);
     // A cut across the plate at X4..4.5: the narrow side drops.
     let rest = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
-    let l = loose(&rest, &stock, &Region::empty()).expect("reads").expect("judged");
-    assert_eq!(l.len(), 1, "{l:?}");
-    assert!((l[0].area() - 40.0).abs() < 0.01, "{}", l[0].area());
-    // A neck of 0.03 mm parts; one of 0.05 mm joins.
-    for (neck, parts) in [(0.03, 1), (0.05, 0)] {
+    let l = loose(&rest, &stock, &Region::empty(), 0.25).expect("reads").expect("judged");
+    assert_eq!(l.pieces.len(), 1);
+    assert!((l.pieces[0].0.area() - 40.0).abs() < 0.02, "{}", l.pieces[0].0.area());
+    // On a 0.25 mm wire a neck of 0.24 mm parts and one of 0.26 mm joins;
+    // the parted one says the steel left.
+    for (neck, parts) in [(0.24, 1), (0.26, 0)] {
         let rest = stock.difference(&rect(4.0, neck, 4.5, 11.0)).expect("cut");
-        let l = loose(&rest, &stock, &Region::empty()).expect("reads").expect("judged");
-        assert_eq!(l.len(), parts, "a neck of {neck} mm: {l:?}");
+        let l = loose(&rest, &stock, &Region::empty(), 0.25).expect("reads").expect("judged");
+        assert_eq!(l.pieces.len(), parts, "a neck of {neck} mm");
+        if let (Some((_, core)), Some(plate)) = (l.pieces.first(), l.plate.as_ref()) {
+            let link = super::link_of(&rest, core, plate, 0.25).expect("reads").expect("joined");
+            assert!((link.left - neck).abs() < 1e-3 && link.need == 0.25, "{link:?}");
+        }
     }
-    assert!(loose(&rest, &Region::empty(), &Region::empty()).expect("reads").is_none());
+    assert!(loose(&rest, &Region::empty(), &Region::empty(), 0.25).expect("reads").is_none());
 }
 
 /// The plate edge a loose piece stands on, in the finding's words: one
@@ -177,14 +238,14 @@ fn loose_reads_the_plate_and_the_link() {
 fn edge_of_names_the_side_or_the_corner() {
     let stock = rect(0.0, 0.0, 10.0, 10.0);
     let corner = stock.difference(&rect(2.0, -1.0, 2.5, 2.5).union(&rect(-1.0, 2.0, 2.5, 2.5)).expect("L")).expect("cut");
-    let l = loose(&corner, &stock, &Region::empty()).expect("reads").expect("judged");
-    assert_eq!(l.len(), 1, "{l:?}");
-    let e = edge_of(&l[0], &stock);
+    let l = loose(&corner, &stock, &Region::empty(), 0.25).expect("reads").expect("judged");
+    assert_eq!(l.pieces.len(), 1);
+    let e = edge_of(&l.pieces[0].0, &stock);
     assert_eq!(e, Some(PlateEdge::Corner(0.0, 0.0)));
     assert_eq!(e.map(PlateEdge::said).as_deref(), Some("at the plate corner X0.000 Y0.000"));
     let side = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
-    let l = loose(&side, &stock, &Region::empty()).expect("reads").expect("judged");
-    assert_eq!(l.iter().map(|p| edge_of(p, &stock)).collect::<Vec<_>>(), vec![Some(PlateEdge::Edge)]);
+    let l = loose(&side, &stock, &Region::empty(), 0.25).expect("reads").expect("judged");
+    assert_eq!(l.pieces.iter().map(|(p, _)| edge_of(p, &stock)).collect::<Vec<_>>(), vec![Some(PlateEdge::Edge)]);
     let inner = rect(4.0, 4.0, 6.0, 6.0);
     assert_eq!(edge_of(&inner, &stock), None, "a piece off the outline: the plate edge is not why");
     assert_eq!(PlateEdge::X(20.1).said(), "at X20.100");

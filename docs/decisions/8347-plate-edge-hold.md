@@ -5,8 +5,10 @@ height. Besides the pieces inside the cut's closed outline (the law as
 before), a piece of material is freed when the kerf parts it from the
 clamped plate. The clamped plate is the piece of the stock, after every
 kerf, that keeps the most of the stock's outline (a band 1 mm deep). A
-piece is joined to it only by a link wider than `LINK_MIN` = 0.04 mm (a
-morphological opening by half of it: a neck of 0.04 mm or less parts). A
+piece is joined to it only by a link of steel wider than the least link
+(a morphological opening by half of it: a thinner neck parts). The least
+link is the diameter of the operation's cutting wire (the owner's
+decision, last delta below; first written as 0.04 mm). A
 tabbed main cut that frees such a piece is refused with the same finding
 and words as any tab that does not hold (TabsDoNotHold), so the post
 refuses by name. A job with no stock section keeps the law as before,
@@ -20,10 +22,10 @@ the most outline is the plate the clamps can reach. When the cut splits
 the plate into two pieces that both reach the outline, the smaller one is
 read as dropping: a refusal, never a silent claim.
 
-**Owner question (provisional).** `LINK_MIN` = 0.04 mm is a value of our
-own: main had no thinnest-link value in the slug law. The owner sets the
-real value (a material, thickness and wire question); the tests sit on
-both sides of it (0.03 mm parts, 0.05 mm joins).
+**Owner question - closed.** Main had no least-link value in the slug
+law; the first commit used 0.04 mm of our own. The owner decided: the
+least steel that holds is the diameter of the operation's cutting wire
+(last delta below).
 
 **Dropped.** Taking the largest piece as the plate (a punch can be larger
 than the frame left around it); counting a touch of the outline as a
@@ -31,9 +33,9 @@ hold (the sliver touches the plate edge too); a new finding with its own
 words (the brief asked for the words main uses for a tab that does not
 hold; the delta below gives the plate-edge case its own words).
 
-**Cost to change.** `LINK_MIN` and the band depth are constants in
-`crates/sim/src/verify/wire/plate.rs`; the tests name both sides of the
-link.
+**Cost to change.** The least link is one function, `link_min`, and the
+band depth one constant, both in `crates/sim/src/verify/wire/plate.rs`;
+the tests name both sides of the link.
 
 **Delta (second commit): the finding names the plate edge.** When the
 plate edge parts the strip, the finding (`TabsDoNotHold` with `edge`)
@@ -77,8 +79,7 @@ held line (it holds nothing to name there) and a separate finding kind
   outside the whole cut's filled outline: the outline band inside it
   does not count. A stock box equal to the part, or up to 0.3 mm larger,
   leaves nothing outside the cut, so nothing holds the punch: refused.
-- `LINK_MIN` stays 0.04 mm until the owner speaks (the review advises
-  not below the wire diameter).
+- The least link stayed 0.04 mm in this commit (the next delta sets it).
   With the earlier cuts taken out, a third die work that cuts a die
   opening again (the agie die-group test's "three die works") is now
   refused first by the slug law ("frees no material") instead of the
@@ -96,3 +97,21 @@ and the wire laws slice the model and the stock at up to nine heights
 and run polygon booleans at each, now also over the earlier contours of
 the plate - for a real contour that is far from free. It wants its own
 background job, keyed like the Post dialog's hold job.
+
+**Delta (fifth commit): the least link is the cutting wire's diameter -
+the owner's decision.** One law in one place, `verify::wire::link_min`,
+which the 53c work can call: the least steel that holds a piece is the
+diameter of the operation's cutting wire (the condition's wire, given as
+`WireJob::wire_diameter`). It applies alike at the plate edge, a pocket
+mouth, a neighbour contour and the tab itself. A wire diameter that is
+not stated or not positive is not judged at a guess: the slug law says
+by name that the least steel is not known (an unreadable finding, as for
+any missing input), and the post refuses. When too thin a link joins the
+piece, the finding measures it (the widest opening that still joins the
+piece to the plate, by halving) and says both numbers: "0.050 mm of
+steel is left, at least 0.250 mm is needed (the cutting wire's
+diameter)". A piece the kerf parts outright keeps its own words. A tab
+whose stated width is under the wire's diameter is refused by name at
+generation (the generate command); the command door that creates or
+edits the operation does not read the wire's diameter, so it is not
+refused there. The earlier 0.05 mm "held" pin is now refused.

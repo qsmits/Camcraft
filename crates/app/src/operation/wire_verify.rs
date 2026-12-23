@@ -149,6 +149,8 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
                 None => taper_chord(world, &op.src, w)?,
             },
             taper_chord: w.four_axis.is_none() && (w.taper_deg != 0.0 || facet_arcs),
+            // #8347: the least steel that holds is the cutting wire's diameter.
+            wire_diameter: Some(cond.wire_diameter),
         }))
     })())
 }

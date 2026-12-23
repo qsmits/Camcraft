@@ -40,6 +40,7 @@ fn judged(h: f64, start: Point2, verify_tol: f64) -> WireVerdict {
         taper: false,
         verify_tol,
         taper_chord: false,
+        wire_diameter: Some(0.25),
     })
 }
 
