@@ -58,6 +58,8 @@ pub struct Pane {
     /// Why the library file did not read, if it did not (the shipped
     /// entries still show).
     pub read_error: Option<String>,
+    /// The entries of the file that this version cannot read, in one line.
+    pub left_out: Option<String>,
     /// The selected row, an index into `list`.
     pub selected: Option<usize>,
     /// The row that the next frame scrolls into view.
@@ -115,6 +117,7 @@ pub(crate) fn refresh(state: &mut State) {
         Ok(lib) => (lib, None),
         Err(why) => (Default::default(), Some(why)),
     };
+    let left_out = lib.left_out();
     let list = rows::catalogue(lib);
     let p = &mut state.workholding;
     if std::mem::take(&mut p.start) {
@@ -122,6 +125,7 @@ pub(crate) fn refresh(state: &mut State) {
         p.browse.source = rows::start_source(&list, &state.session_prefs.library.favorite_fixtures);
     }
     p.read_error = error;
+    p.left_out = left_out;
     p.list = Some(Arc::new(list));
 }
 

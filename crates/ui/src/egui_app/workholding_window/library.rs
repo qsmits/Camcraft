@@ -80,6 +80,9 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, setup: &str) {
             refresh = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the library file again").clicked();
             fits_check(ui, state);
         });
+        if let Some(words) = &state.workholding.left_out {
+            status_line(ui, words, StatusTone::Warning);
+        }
         if let Some(why) = &state.workholding.read_error {
             status_line(ui, &format!("My fixtures did not read: {why}"), StatusTone::Error);
         } else if let Some(note) = &state.workholding.note {

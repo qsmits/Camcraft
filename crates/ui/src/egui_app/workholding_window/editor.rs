@@ -153,28 +153,27 @@ fn save(state: &mut State) {
     let name = d.name.trim().to_owned();
     let note = Some(d.note.trim().to_owned()).filter(|n| !n.is_empty());
     let done = state.fixture_library_path().and_then(|path| {
-        // Alone, from the read to the write: another window's new entry stays.
-        camcraft_app::file_change::alone(&path, |why| why, || {
-            let mut lib = fixture_library::load_library(&path).map_err(|e| e.to_string())?;
+        let change = fixture_library::change_library(&path, |lib| {
             if name != d.was && lib.has(&name) {
-                return Err(LibraryError::Exists(vec![name.clone()]).to_string());
+                return Err(LibraryError::Exists(vec![name.clone()]));
             }
             match &d.kind {
                 Some(kind) => {
                     let item = LibraryItem { name: name.clone(), note, kind: kind.clone(), fits: d.fits.clone() };
-                    check_item(&item)?;
+                    check_item(&item).map_err(LibraryError::Refused)?;
                     lib.items.retain(|e| e.name != d.was);
                     lib.items.push(item);
                 }
                 None => {
-                    let f = lib.fixtures.iter_mut().find(|f| f.name == d.was).ok_or_else(|| LibraryError::NotFound(d.was.clone()).to_string())?;
+                    let f = lib.fixtures.iter_mut().find(|f| f.name == d.was).ok_or_else(|| LibraryError::NotFound(d.was.clone()))?;
                     f.name.clone_from(&name);
                     f.note = note;
                     f.fits.clone_from(&d.fits);
                 }
             }
-            fixture_library::save_library(&path, &lib).map_err(|e| e.to_string())
-        })
+            Ok(())
+        });
+        change.map_err(|e| e.to_string())
     });
     match done {
         Ok(()) => {

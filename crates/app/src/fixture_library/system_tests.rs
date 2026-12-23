@@ -130,6 +130,7 @@ fn systems_and_what_fits_them_round_trip_the_library_file() {
             LibraryItem { name: "My plates".into(), note: None, kind: ItemKind::System(own), fits: None },
             LibraryItem { name: "Vise on a pallet".into(), fits: Some(fits), ..vise },
         ],
+        ..Library::default()
     };
     let text = library_text(&lib).expect("written");
     let back = parse_library(&text).expect("reads");

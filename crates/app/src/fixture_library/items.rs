@@ -85,20 +85,52 @@ pub struct LibraryItem {
 pub struct Library {
     pub fixtures: Vec<FixtureEntry>,
     pub items: Vec<LibraryItem>,
+    /// The entries of the file that this version cannot read.
+    pub unread: Vec<Unread>,
+}
+
+/// An entry of the file that this version cannot read (a kind of a newer
+/// CamCraft, a wrong figure). It is left out by name, and each save writes it
+/// back as it stood.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unread {
+    /// Its name, or "#3" for one without a name.
+    pub name: String,
+    pub why: String,
+    pub(super) row: Value,
+    /// The version of the file it came from (the rows of version 1 name no kind).
+    pub(super) from: u64,
+}
+
+impl Unread {
+    /// The entry as one line of the file. A version 2 file names each kind.
+    pub(super) fn text(&self, v2: bool) -> Result<String, String> {
+        let mut row = self.row.clone();
+        if v2
+            && self.from == super::VERSION
+            && let Some(o) = row.as_object_mut()
+        {
+            o.entry("kind").or_insert_with(|| json!(MESH));
+        }
+        serde_json::to_string(&row).map_err(|e| format!("fixture library not written: {e}"))
+    }
 }
 
 impl Library {
-    /// The lowest version whose readers know each entry (`VERSION_3`).
+    /// The lowest version whose readers know each entry (`VERSION_3`). An entry
+    /// that is not read keeps the version of the file it came from: only that
+    /// one says for certain who can read it.
     #[must_use]
     pub fn version(&self) -> u64 {
         let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_) | ItemKind::Accessory(Accessory::ShankHolder(_)));
-        if self.fixtures.iter().any(|e| e.fits.is_some()) || self.items.iter().any(new) {
+        let own = if self.fixtures.iter().any(|e| e.fits.is_some()) || self.items.iter().any(new) {
             super::VERSION_3
         } else if self.items.is_empty() {
             super::VERSION
         } else {
             super::VERSION_2
-        }
+        };
+        self.unread.iter().map(|u| u.from).fold(own, u64::max)
     }
 
     /// Whether each entry of the file names its kind (version 2 and later).
@@ -107,10 +139,24 @@ impl Library {
         self.version() >= super::VERSION_2
     }
 
-    /// Whether `name` is an entry of either list.
+    /// Whether `name` is an entry of the file, also one that is not read.
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
-        self.fixtures.iter().any(|e| e.name == name) || self.items.iter().any(|e| e.name == name)
+        self.fixtures.iter().any(|e| e.name == name) || self.items.iter().any(|e| e.name == name) || self.cannot_read(name)
+    }
+
+    /// Whether `name` is an entry that this version cannot read.
+    #[must_use]
+    pub fn cannot_read(&self, name: &str) -> bool {
+        self.unread.iter().any(|e| e.name == name)
+    }
+
+    /// What is left out, and why, in one line; `None` when each entry reads.
+    #[must_use]
+    pub fn left_out(&self) -> Option<String> {
+        let n = self.unread.len();
+        let why: Vec<&str> = self.unread.iter().map(|u| u.why.as_str()).collect();
+        (n > 0).then(|| format!("{n} not shown and kept in the file: {}", why.join("; ")))
     }
 }
 
