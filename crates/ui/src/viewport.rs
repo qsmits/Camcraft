@@ -19,6 +19,8 @@ mod pipes;
 mod readback;
 mod render;
 mod shader;
+mod tool;
+pub(crate) use tool::digest as tool_digest;
 mod upload;
 mod wide;
 // #2261: the filled direction arrows of the toolpaths.
@@ -132,6 +134,8 @@ pub struct View3D {
     /// with a model face cannot weld the two into a seam-less blob.
     edge_count: u32,
     model_edge_count: u32,
+    /// The running tool of a playback (`tool.rs`).
+    tool: Option<tool::ToolBufs>,
     overlay_buf: wgpu::Buffer,
     /// Overlay segments (instances), not vertices (#2958).
     overlay_count: u32,

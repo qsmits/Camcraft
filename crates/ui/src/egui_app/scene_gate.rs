@@ -205,16 +205,16 @@ pub(crate) fn identity(scene: &Scene) -> Identity {
 pub(crate) struct Changed {
     /// The parts and their shade: camera-independent.
     pub document: bool,
-    /// The lines, the arrows and the marks: the ground grid moves with the
-    /// camera, so a pan or a zoom frame lands here.
+    /// The lines, the arrows and the marks; the ground grid follows the camera.
     pub overlay: bool,
+    pub tool: bool, // the running tool of a playback
 }
 
 impl Changed {
     /// True when the frame uploads anything.
     #[cfg(test)]
     pub(crate) fn any(self) -> bool {
-        self.document || self.overlay
+        self.document || self.overlay || self.tool
     }
 }
 
@@ -252,6 +252,7 @@ impl Half {
 pub(crate) struct SceneGate {
     document: Half,
     overlay: Half,
+    tool: Option<u64>,
 }
 
 impl SceneGate {
@@ -268,7 +269,8 @@ impl SceneGate {
         let overlay = self.overlay.changed(id, || {
             crate::frame_cost::time("scene/gate.digest.overlay", || scene.digest_overlay())
         });
-        Changed { document, overlay }
+        let now = scene.tool.as_ref().map(crate::viewport::tool_digest);
+        Changed { document, overlay, tool: std::mem::replace(&mut self.tool, now) != now }
     }
 
     /// Document content walks so far: one for each changed document identity.

@@ -115,6 +115,7 @@ impl View3D {
         pass.set_bind_group(0, &self.bind_group, &[]);
         use crate::draw_list::Pipe;
         let plan = crate::draw_list::plan_with(display, &self.counts(), stock.is_some(), self.shade.effects);
+        self.draw_tool(&mut pass, display);
         if self.index_count > 0 {
             pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
         }

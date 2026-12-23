@@ -339,3 +339,33 @@ fn the_border_waits_for_the_stock_and_the_window_does_not() {
     state.drain_actions();
     assert!(!state.incoming_view.job.busy());
 }
+
+/// A playback costs the moving tool, not the document: over 60 frames in the
+/// setup that takes the stock over, the sheet is converted once, and the models
+/// and the stock are uploaded once. A new measurement converts again.
+#[test]
+fn sixty_frames_convert_and_upload_the_carried_stock_once() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let sc = play(&mut state, 0.0);
+    let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
+    let mut gate = crate::egui_app::scene_gate::SceneGate::default();
+    let mut run = |state: &mut State| {
+        let (mut documents, mut tools) = (0, 0);
+        for i in 0..60 {
+            play(state, border + 0.05 + f64::from(i) * 0.02);
+            state.drain_actions();
+            let scene = crate::egui_app::world::collect(state);
+            assert!(scene.parts.iter().any(crate::viewport::is_incoming) && scene.tool.is_some());
+            let changed = gate.changed(&scene);
+            documents += usize::from(changed.document);
+            tools += usize::from(changed.tool);
+        }
+        (documents, tools > 40, gate.document_walks())
+    };
+    assert_eq!(run(&mut state), (1, true, 1), "one upload, one walk, and the tool moves");
+    assert_eq!(state.incoming_view.converted, 1);
+    assert_eq!(run(&mut state), (0, true, 1), "the next 60 frames cost none");
+    state.doc_version += 1;
+    run(&mut state);
+    assert_eq!(state.incoming_view.converted, 2, "a new measurement is a new sheet");
+}

@@ -192,7 +192,7 @@ fn the_simulation_draws_the_tool_with_its_holder_cylinder_or_its_body() {
     let f = sc.at(0.0);
     let local: Vec<[f32; 3]> = verts.iter().map(|p| [p[0] - f.pos.x as f32, p[1] - f.pos.y as f32, p[2]]).collect();
     assert!((r_at(&local, tip + top + tool.holder_len) - tool.holder_d * 0.5).abs() < 1e-3, "Ø holder_d at its top");
-    let parts_no_body = world::collect(st).parts.len();
+    let parts = world::collect(st).parts.len();
     // With a body: the same one part, now ending at the body's top.
     let path = temp_stl("sim");
     prism_stl(&path, 15.0, 0.0, 30.0, 24);
@@ -202,7 +202,7 @@ fn the_simulation_draws_the_tool_with_its_holder_cylinder_or_its_body() {
     st.drain_actions();
     assert!(body_source(st).is_some(), "status: {}", st.status);
     super::super::shell::cached_script(st);
-    assert_eq!(world::collect(st).parts.len(), parts_no_body, "the body replaces the holder, one part");
+    assert_eq!(world::collect(st).parts.len(), parts, "the body is in the tool, no part of the document");
     let (verts, _) = tool_part(st).expect("the posed tool part");
     let (lo, hi) = zr(&verts);
     assert!((lo - tip).abs() < 1e-3, "tip at {tip}: {lo}");
@@ -218,7 +218,7 @@ fn the_simulation_draws_the_tool_with_its_holder_cylinder_or_its_body() {
     assert!((r_at(&local, tip + top + 30.0) - band.r).abs() < 1e-3, "the judged band's radius at the body's top");
     assert!(!st.sim_tool_cache.lock().unwrap().is_empty(), "the mesh is held while simulating");
     st.sim = None;
-    assert_eq!(world::collect(st).parts.len(), parts_no_body - 1, "no transport, no tool drawn");
+    assert!(world::collect(st).tool.is_none(), "no transport, no tool drawn");
     assert!(st.sim_tool_cache.lock().unwrap().is_empty(), "and the mesh is dropped with the transport");
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -227,15 +227,12 @@ fn the_simulation_draws_the_tool_with_its_holder_cylinder_or_its_body() {
 /// catalog end mill, Face1 generated (project v56, our own fixture).
 const STEP_BLOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/egui_app/tests/step_block_371.camproj");
 
-/// The posed tool part of the scene (the one model part that is no
-/// document model) and the frame's tip height.
+/// The posed tool of the scene, which is no part of the document, and the frame's tip height.
 fn tool_part(state: &State) -> Option<(Vec<[f32; 3]>, f64)> {
-    let models = model::model_entities(&state.world).len();
-    let scene = world::collect(state);
-    let solids: Vec<_> = scene.parts.into_iter().filter(|p| !p.stock && !p.fill).collect();
+    let tool = world::collect(state).tool?;
     let (_, sc) = state.sim_script_cache.as_ref()?;
     let tip = sc.at(state.sim?.t).pos.z;
-    (solids.len() == models + 1).then(|| (solids.last().map(|p| p.verts.clone()).unwrap_or_default(), tip))
+    Some((tool.verts, tip))
 }
 
 /// #371 feedback: on the user's document the collar floated a shank
