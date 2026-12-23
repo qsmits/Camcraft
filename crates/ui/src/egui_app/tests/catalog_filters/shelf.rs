@@ -81,7 +81,7 @@ fn layout_window_tool_library_list_pages() {
             rects[0]
         };
         let pages = row(&[(Role::Tab, "This document"), (Role::Tab, "Library"), (Role::Tab, "Holders")]);
-        let head = row(&[(Role::TextInput, list::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "In project"), (Role::CheckBox, "Fits Setup1"), (Role::Button, "Refresh")]);
+        let head = row(&[(Role::TextInput, list::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "My tools"), (Role::Button, "In project"), (Role::Button, "Favourites"), (Role::CheckBox, "Fits Setup1"), (Role::Button, "Refresh")]);
         let heads = row(&["Name", "Ø mm", "Flute mm", "Fl.", "Material", "T", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
             (Role::ComboBox, item_actions::NEW), (Role::Button, item_actions::DUPLICATE), (Role::Button, item_actions::EDIT),
