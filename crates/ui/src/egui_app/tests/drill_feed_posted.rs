@@ -4,6 +4,7 @@
 //! Provenance: our own page law over the post.
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, SetStock};
 use camcraft_app::operation::{self, KindInfo, OpParams, SrcRef};
