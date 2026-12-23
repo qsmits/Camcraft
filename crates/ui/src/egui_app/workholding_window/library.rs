@@ -84,7 +84,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, setup: &str) {
             status_line(ui, words, StatusTone::Warning);
         }
         if let Some(why) = &state.workholding.read_error {
-            status_line(ui, &format!("My fixtures did not read: {why}"), StatusTone::Error);
+            crate::egui_app::unread_file::line(ui, "My fixtures", state.fixture_library_path().ok().as_deref(), why);
         } else if let Some(note) = &state.workholding.note {
             status_line(ui, note, StatusTone::Dim);
         }
