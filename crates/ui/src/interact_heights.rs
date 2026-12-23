@@ -20,7 +20,7 @@ pub(crate) fn operation_shown(state: &State) -> bool {
     !name.is_empty()
         && !state.hidden_paths.contains(name)
         && crate::stock_as_left::operation(state).is_some()
-        && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
+        && model::find_by_name(&state.world, name).is_some_and(|e| model::is_operation(&state.world, &e))
 }
 
 /// How far a height's shape reaches past the stock: the open tool's radius

@@ -12,6 +12,8 @@ use camcraft_app::sketch_data::SketchData;
 use camcraft_app::units::Unit;
 use flecs_ecs::prelude::{Entity, World};
 
+#[path = "height_inputs.rs"]
+mod height_inputs;
 #[path = "pocket_fit_memo.rs"]
 pub(crate) mod pocket_fit;
 
@@ -64,7 +66,7 @@ impl Key {
             default_definition: camcraft_app::setup::effective(world, None)
                 .and_then(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def))),
             tilt,
-            excluded_part: camcraft_app::stock_source::stock_only_model(world),
+            excluded_part: height_inputs::excluded_part(world),
             // Include furniture origins, geometry membership and fixture tags as well
             // as mesh/pose changes. No facet traversal occurs while taking this key.
             bodies: model::named_entities(world)
@@ -120,7 +122,7 @@ struct AdviceKey {
 struct UnresolvedKey {
     geometry: Key,
     src: Option<SrcRef>,
-    params: OpParams,
+    params: height_inputs::Inputs,
 }
 
 struct Entry {
@@ -149,7 +151,7 @@ pub(crate) fn unresolved_note(
     let key = UnresolvedKey {
         geometry: Key::of(world, setup, None),
         src: src.cloned(),
-        params: params.clone(),
+        params: height_inputs::Inputs::of(params),
     };
     let hit = UNRESOLVED.with(|memo| {
         let mut memo = memo.borrow_mut();

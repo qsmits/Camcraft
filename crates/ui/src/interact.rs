@@ -1019,9 +1019,9 @@ pub(crate) struct HeightPlane {
 /// CreateOperation would declare - never a locally chosen default.
 pub(crate) fn shown_setup(state: &State) -> Option<String> {
     match model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e))
+        .and_then(|e| model::with_operation(&state.world, &e, |op| op.setup.clone()))
     {
-        Some(op) => op.setup,
+        Some(setup) => setup,
         None => camcraft_app::setup::active(&state.world),
     }
 }
@@ -1466,8 +1466,8 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
     if crate::stock_as_left::page_left(state) || state.op_ui.name.is_empty() || state.hidden_paths.contains(&state.op_ui.name) {
         return Vec::new(); // nothing open: nothing picked to pin down
     }
-    let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
-    match op.map(|o| o.src) {
+    let src = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::with_operation(&state.world, &e, |op| op.src.clone()));
+    match src {
         Some(operation::SrcRef::Selection(items)) => items,
         _ => Vec::new(),
     }
