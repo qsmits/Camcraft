@@ -218,8 +218,7 @@ fn fix_page_b15_css_speed_and_clamp_are_shown_until_fixed_rpm_is_chosen() {
     mirror(&mut state);
     let mut h = show(state);
     assert!(h.query_by_label_contains("G96").is_some(), "the spindle is in CSS");
-    assert!(h.query_by_label_contains("170 m/min").is_some(), "the tool's actual CSS ask");
-    assert!(h.query_by_label_contains("2500 rpm").is_some(), "the lower tool clamp");
+    assert!(h.query_by_label_contains("G96 S170 m/min · max 2500 rpm").is_some(), "the tool's actual CSS ask and lower clamp");
     assert!(h.query_by_role_and_label(Role::TextInput, "Spindle speed").is_none(), "CSS is read-only");
     assert_eq!(h.state().op_ui.spindle_rpm, None, "opening the page keeps G96");
     h.get_by_role_and_label(Role::Button, "Use fixed rpm").click();
@@ -239,10 +238,10 @@ fn fix_page_b15_css_speed_and_clamp_are_shown_until_fixed_rpm_is_chosen() {
     assert!((rpm - 100_000.0 / (std::f64::consts::PI * 34.0)).abs() < 1e-6, "work diameter conversion: {rpm}");
 }
 
-/// Turning kinds share the same Tool card as milling. It must not
-/// offer its numeric field as a second way to unset constant surface speed.
+/// The full turning page must provide the same explicit switch and then
+/// expose the fixed-rpm field on its Feeds tab.
 #[test]
-fn the_turning_tool_card_keeps_css_until_fixed_speed_is_chosen() {
+fn the_full_turning_page_keeps_css_until_fixed_speed_is_chosen() {
     use camcraft_app::commands::EditOperationParams;
     let mut state = prepared();
     state.history.execute(&state.world, EditOperationParams::with_spindle_rpm(&state.world, "Op", None).expect("automatic"));
@@ -259,10 +258,10 @@ fn the_turning_tool_card_keeps_css_until_fixed_speed_is_chosen() {
     let mut h = super::super::dialog_tests::page(state);
     h.run();
     assert!(h.query_by_label_contains("G96 S170 m/min").is_some());
-    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_none());
+    assert!(h.query_by_role_and_label(Role::TextInput, "Spindle speed").is_none());
     assert_eq!(h.state().op_ui.spindle_rpm, None);
     h.get_by_role_and_label(Role::Button, "Use fixed rpm").click();
     h.run_steps(3);
     assert_eq!(h.state().op_ui.spindle_rpm, Some(1592.0));
-    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_some());
+    assert!(h.query_by_role_and_label(Role::TextInput, "Spindle speed").is_some());
 }
