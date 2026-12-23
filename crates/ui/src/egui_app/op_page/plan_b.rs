@@ -100,7 +100,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // Let the group scroll shrink as the status and notes wrap, so the
     // measured action bar keeps its space even at the minimum window size.
     let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(0.0);
-    let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
+    let out = ScrollArea::vertical().id_salt(("op_page_scroll", target)).max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
         if details_open {
             let focus: Vec<Option<[f64; 3]>> = entity
