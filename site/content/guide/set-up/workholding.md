@@ -96,8 +96,9 @@ key, or studs on a grid), the stud diameter, the clamping height, the datum,
 the turns that the key permits and an optional body. The three shipped
 systems are generic patterns with round figures; **Duplicate** one and enter
 yours. **Edit…** on an item of your own has **Fits**: the system it fits. The
-card of a system lists the items that fit it. CamCraft does not place a
-fixture by a system and does not take the work zero from it.
+card of a system lists the items that fit it. A system only says what fits
+together: it is not checked for collisions, also not its body, it places no
+fixture and it sets no work zero.
 
 ## Fixture plates and mod vises
 
