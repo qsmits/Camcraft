@@ -53,7 +53,7 @@ fn a_stop_between_operations_is_a_refusal_never_a_pass() {
             let watch = Arc::new(Watch::default());
             watch.stop_at(stage);
             let end = checked(&live, request(&dir.0), &watch);
-            assert!(matches!(&end, Checked::Refused(why) if why == CANCELLED), "{stage:?}: {end:?}");
+            assert!(matches!(&end, Checked::Refused(why) if why.reason == CANCELLED), "{stage:?}: {end:?}");
             assert_eq!(watch.reading().stage, stage, "the post went on after its stop");
             assert_eq!(std::fs::read_dir(&dir.0).expect("folder").count(), 1, "{stage:?}: no file more");
             assert_eq!(std::fs::read_to_string(dir.0.join("job.nc")).expect("read"), "OLD");
@@ -123,7 +123,7 @@ fn progress_never_reaches_complete_on_a_refusal() {
     ] {
         let watch = Arc::new(Watch::default());
         let end = checked(&live, program(&dir.0), &watch);
-        assert!(matches!(&end, Checked::Refused(why) if why != CANCELLED), "{tag}: {end:?}");
+        assert!(matches!(&end, Checked::Refused(why) if why.reason != CANCELLED), "{tag}: {end:?}");
         assert_eq!(watch.reading().stage, last, "{tag}");
         assert!(watch.reading().fraction() < 0.97, "{tag}: {:?}", watch.reading());
     }
@@ -167,7 +167,7 @@ fn a_stop_ends_a_post_inside_the_script_run() {
     });
     let end = checked(&live, program(&dir.0), &watch);
     let took = stopper.join().expect("the stopper").elapsed();
-    assert!(matches!(&end, Checked::Refused(why) if why == CANCELLED), "{end:?}");
+    assert!(matches!(&end, Checked::Refused(why) if why.reason == CANCELLED), "{end:?}");
     assert_eq!(watch.reading().stage, Stage::Mount { at: 2, of: 2 });
     assert!(took < Duration::from_secs(20), "the stop took {took:?}");
 }

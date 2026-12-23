@@ -223,6 +223,8 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
     let tool_field = Some(TOOL_FIELD);
     match w {
         Warning::Crossing { .. } => say("crossing", "the path crosses itself at one depth", "", None),
+        // #5566 (main): advisory - the checks run with the real groove tool.
+        Warning::GrooveThreadPattern { .. } => say("groove thread", "the thread is cut with a groove tool, not a thread insert", "", None),
         Warning::Gouge { .. } => say("gouge", "the tool cuts into the finished part", "", None),
         Warning::StockChamferGouge { .. } => say("chamfer", "the chamfer cuts into the part", "take the part as the source, not the stock", None),
         Warning::StockDeburrGouge { .. } => say("deburr", "the deburr cut goes into the part", "take the part as the source, not the stock", None),

@@ -61,6 +61,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
+                // #8143: the material this setup's operations read: its stock's, else the document's.
+                "material_in_force": crate::stock_material::in_force(w, d).map(|m| m.word()),
                 "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),

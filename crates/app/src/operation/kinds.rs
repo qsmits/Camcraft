@@ -760,15 +760,23 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 // verbatim out of `crates/ui/src/operations.rs::retype` (M5.0.2) - the
 // comments there explain every default.
 
+/// The depth of one facing cut of a NEW facing operation, mm: the
+/// handbook rough-facing infeed that the lathe Facing states. The milling
+/// Face takes the same number (#7910), not the 5 mm of the pocket kinds:
+/// that one is sized for no tool. A size from the tool is #8132.
+pub const FACING_STEPDOWN: f64 = 0.5;
+
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
-        cut_z: Height::of(HeightReference::TopOfStock, 0.0),
-        // A fresh face cuts one level; staging is opt-in in the
-        // panel, never a surprise default.
+        // #7910 (the maintainer's decision): a fresh face removes the
+        // stock over the part - from the stock top (Top Z empty, #6549)
+        // down to the part top, in steps. `seed::seed_face_plane` keeps
+        // the stock top where the document has no part.
+        cut_z: Height::of(HeightReference::TopOfModel, 0.0),
         top_z: None,
-        stepdown: None,
+        stepdown: Some(FACING_STEPDOWN),
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
@@ -1394,7 +1402,7 @@ fn seed_facing(c: &Carried) -> OpParams {
         // 0.8 mm nose the moment a user created the op. 0.5 is the
         // handbook rough-facing infeed, and it stands under 2r of
         // every TN row in the catalog.
-        stepdown: 0.5,
+        stepdown: FACING_STEPDOWN,
         feed: c.feed,
         plunge_feed: c.plunge,
         picks: crate::path_picks::PathPicks::default(),
@@ -1695,36 +1703,11 @@ fn seed_rotary_contour(c: &Carried) -> OpParams {
     }
 }
 
-fn seed_rotary_parallel(c: &Carried) -> OpParams {
-    OpParams::RotaryParallel {
-        tolerance: 0.05,
-        chord_tolerance: None,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        // #2774 + #3490 review F3: the same radial rapids as the contour
-        // twin, with the retract hop SEEDED BELOW clearance (the #4005
-        // rule) so the relink's `min(retract, clearance)` does not drop it.
-        // The band's Top/Bottom stay the author's planes: a stated radius
-        // there moves the raster's radial window, and that is the author's
-        // choice, not a seed's.
-        clearance_r: Some(RadialHeight::of(RadialSource::StockOd, 10.0)),
-        retract_r: Some(RadialHeight::of(RadialSource::StockOd, 5.0)),
-        top_r: None,
-        bottom_r: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        stock_to_leave: 0.0,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #7472: the Rotary Parallel seed lives in its own file (the 400-line
+// law).
+#[path = "kinds_rotary_parallel.rs"]
+mod rotary_parallel_seed;
+use rotary_parallel_seed::seed_rotary_parallel;
 
 /// The flow seed (#2826): the parallel's pose at rest and the twins'
 /// carried pace, with NO station window to carry - the picked guide
@@ -2217,7 +2200,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_parallel,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_PARALLEL,
         },
         KindInfo {
             ty: OpType::RotaryOffset,
@@ -2666,7 +2649,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: super::rotary_guided_arm::seed_rotary_guided,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_GUIDED,
         },
     ];
 

@@ -80,7 +80,7 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             let line = st.refusal_line().unwrap_or_default();
             // The first word after the name is a colon in the old text: keep it.
             let mut row = found_row(state, Level::Failed, st.word, name.clone(), e, String::new());
-            row.cause = row.cause.replacen(&format!("{name} "), &format!("{name}: the post refuses it - {line}."), 1);
+            row.cause = row.cause.replacen(&format!("{name} "), &format!("{name}: the post refuses it - {line}.{}", crate::operation_state::chip_tail(state, e)), 1);
             row
         }
         // Review notes alone: the page has them, with "Mark reviewed".
@@ -90,7 +90,7 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             let title = notes.first().map_or_else(|| format!("{name}: {line}."), |n| format!("{name}: {}.", plain(&name, n)));
             let lines: String = notes.iter().map(|n| format!("\n{n}")).collect();
             let say = Say::state(st.word, title, "read it, then mark it reviewed on its page".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{lines}"), Fix::Open(name), say)
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}{lines}", crate::operation_state::chip_tail(state, e)), Fix::Open(name), say)
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason. The same inputs fail again, so
@@ -124,22 +124,20 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             // #6387: the lead sentence and the fix come from the edit state.
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
             let say = Say::state(st.word, super::edit_words::title(&name, &words), facts.clone());
-            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix, say)
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}{}", crate::operation_state::chip_tail(state, e)), fix, say)
         }
         // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
             let line = st.incomplete_detail().unwrap_or_default();
             let short = line.strip_prefix("Incomplete: ").unwrap_or(&line);
             let say = Say::state(st.word, format!("{name}: {}.", short.trim_end_matches('.')), "see the path notes".to_owned());
-            op_row(Level::Review, name.clone(), format!("{name}: {line}. See the path notes."), Fix::Open(name), say)
+            op_row(Level::Review, name.clone(), format!("{name}: {line}. See the path notes.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name), say)
         }
         Word::Review if st.warnings > 0 => {
-            found_row(state, Level::Review, st.word, name, e, format!("has {} to review.", st.warning_count_text()))
+            found_row(state, Level::Review, st.word, name, e, format!("has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e)))
         }
-        Word::Review => {
-            let title = format!("{name} has entry notes to review.");
-            op_row(Level::Note, name.clone(), title.clone(), Fix::Open(name), Say::state(st.word, title, String::new()))
-        }
+        // Main's entry notes: the row names them, one line each.
+        Word::Review => super::entry_lines::review_row(state, e, name, &st),
         // Out of the program: its path holds no post, so it is no failure of
         // the document. A refused run is still told, once, as a note.
         Word::Suppressed if st.path == Word::Failed => {

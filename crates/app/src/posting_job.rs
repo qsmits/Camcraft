@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own code over our own post path; no HSMWorks material.
 
-use super::super::{mounts, preview, write, PostedMount};
+use super::super::{mounts, preview, write, PostedMount, Refusal};
 use super::{hold, leftover_files, per_op_by_setup, PerOpMode, PostedFile};
 use crate::document_copy::{NotCopyable, Staged};
 use crate::jobs::BeforeRun;
@@ -87,7 +87,7 @@ pub fn early_refusal(world: &World, request: &PostRequest) -> Option<String> {
             mounts::refuse_per_op(world, "one file per mount").and_then(|()| preview::option_conflicts(world)).err()
         }
         PostRequest::PerOp { dir, program } if !dir.is_dir() => {
-            per_op_by_setup(world, dir, program, None, PerOpMode::Check).err()
+            per_op_by_setup(world, dir, program, None, PerOpMode::Check).err().map(Into::into)
         }
         PostRequest::PerOp { .. } => None,
     }
@@ -114,8 +114,8 @@ enum Files {
 #[derive(Debug)]
 pub enum Checked {
     Passed(Unwritten),
-    /// The post refuses, in its own words.
-    Refused(String),
+    /// The post refuses, in its own words and with its findings (#5859).
+    Refused(Refusal),
     /// The copy could not be made: no verdict on the program.
     NotCopied(NotCopyable),
 }
@@ -154,7 +154,7 @@ fn check_inner(
             before();
         }
         if let Err(why) = watch.enter(Stage::Copying) {
-            return Checked::Refused(why);
+            return Checked::Refused(why.into());
         }
         match staged.into_world() {
             Ok(copy) => copy.run(|world| run(world, request, inputs, &watch)).map_or_else(Checked::Refused, Checked::Passed),
@@ -164,14 +164,14 @@ fn check_inner(
     .unwrap_or_else(|_| Checked::Refused(STOPPED.into()));
     // A stop wins over each other end: it is a refusal by name, whatever
     // the half-made check says.
-    let checked = if watch.stopped() { Checked::Refused(CANCELLED.to_owned()) } else { checked };
+    let checked = if watch.stopped() { Checked::Refused(CANCELLED.to_owned().into()) } else { checked };
     if let Checked::Refused(why) = &checked {
         tracing::warn!("NC program not written: {why}");
     }
     checked
 }
 
-fn run(world: &World, request: PostRequest, inputs: Option<Inputs>, watch: &Arc<Watch>) -> Result<Unwritten, String> {
+fn run(world: &World, request: PostRequest, inputs: Option<Inputs>, watch: &Arc<Watch>) -> Result<Unwritten, Refusal> {
     let started = crate::clock::Instant::now();
     watch.enter(Stage::Streams)?;
     let inputs = inputs.unwrap_or_else(|| Inputs::capture(world, &request));

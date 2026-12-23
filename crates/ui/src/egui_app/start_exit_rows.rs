@@ -117,17 +117,19 @@ pub(super) fn hole_order_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
     point_rows(ui, u, &e, &mut picks.exit, last.unwrap_or_default());
 }
 
-/// #3326: the Face's Start and Exit rows, in model X and Y.
-pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
+/// #3326, #8123: the Face's Start and Exit rows, in model X and Y. The
+/// automatic corners (main's #8123) name the side the raster takes, and
+/// "Type X Y" seeds that corner, so the path stays until the point moves.
+pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks, auto: (Point2, Point2), auto_words: (&str, &str)) {
     // F6: under the selection on the same group, the rows have their own
     // heading so the two read as two things.
     ui.separator();
     list_row(ui, RichText::new(ENDS_HEADING).strong());
     let help = "click the part or the stock in the viewport; the raster snaps to the corner of the face nearest the click";
-    let s = start("the raster's own first corner", "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner", Some(help));
-    let e = exit("where the last row ends", "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some(help));
-    point_rows(ui, u, &s, &mut picks.start, Point2::default());
-    point_rows(ui, u, &e, &mut picks.exit, Point2::default());
+    let s = start(auto_words.0, "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner", Some(help));
+    let e = exit(auto_words.1, "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some(help));
+    point_rows(ui, u, &s, &mut picks.start, auto.0);
+    point_rows(ui, u, &e, &mut picks.exit, auto.1);
 }
 
 /// #3325: the start and exit rows that seat a closed loop in model X/Y.
