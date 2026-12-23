@@ -56,6 +56,8 @@ mod carriers;
 mod other;
 #[path = "seat_check_own.rs"]
 mod own;
+#[path = "seat_check_shims.rs"]
+mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
 #[path = "seat_check_vise.rs"]

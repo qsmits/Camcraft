@@ -66,7 +66,7 @@ pub struct Rails {
 }
 
 impl Rails {
-    fn feet(self, jaws: Range) -> [(Range, Range); 2] {
+    pub(crate) fn feet(self, jaws: Range) -> [(Range, Range); 2] {
         let along = around(self.along, self.length);
         [(along, (jaws.0, jaws.0 + self.thickness)), (along, (jaws.1 - self.thickness, jaws.1))]
     }
@@ -97,7 +97,7 @@ impl Rails {
 }
 
 /// `seat`, when the part lies flat there on `feet`.
-fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, String> {
+pub(crate) fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, String> {
     if h.steady(seat, &feet) {
         return Ok(seat);
     }
