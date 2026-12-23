@@ -12,7 +12,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::geometry::Aabb;
+use camcraft_app::accessory::ShankHolder;
+use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::seat_check::{self, Finding};
 
 use super::checks::{CheckRow, Verdict};
@@ -33,6 +34,8 @@ pub(crate) struct SeatRows {
     /// for, at the same document and revision.
     boxes: ByName<Option<Aabb>>,
     openings: ByName<Option<f64>>,
+    /// Where each shank holder belongs, or why that is not known (42k).
+    shanks: ByName<Result<Point3, String>>,
 }
 
 /// `read` for `key`, once for each change of the document.
@@ -57,6 +60,14 @@ pub(crate) fn box_of(state: &State, setup: Option<&str>) -> Option<Aabb> {
 pub(crate) fn opening_of(state: &State, name: &str) -> Option<f64> {
     once(state, &state.checks_cache.seats.openings, name, || {
         camcraft_app::commands::SetVise::opening_from_stock(&state.world, name).ok().and_then(|c| c.params().map(|p| p.opening))
+    })
+}
+
+/// Where the end of the shank of holder `name` (`h`, in `setup`) belongs, or
+/// why that is not known.
+pub(crate) fn shank_seat_of(state: &State, name: &str, setup: Option<&str>, h: &ShankHolder) -> Result<Point3, String> {
+    once(state, &state.checks_cache.seats.shanks, name, || {
+        camcraft_app::commands::shank_turn::seat(&state.world, setup, h).map_err(|e| e.to_string())
     })
 }
 

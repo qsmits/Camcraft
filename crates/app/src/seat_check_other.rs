@@ -1,9 +1,10 @@
-//! A placed chuck, and a fixture plate with the mod vise on it, against the
+//! A placed chuck, a shank holder, and a fixture plate with the mod vise on it, against the
 //! machined stock of their setup (#8305, `seat_check`).
 //! Provenance: our own geometry over `accessory::chuck` and `modvise`.
 
 use super::{Finding, Scene, Steel, Step};
-use crate::accessory::{Accessory, chuck};
+use crate::accessory::{Accessory, ShankHolder, chuck};
+use crate::commands::shank_turn;
 use crate::geometry::{Point3, transform_point};
 use crate::held_stock::{Plan, TOL, boxed};
 use crate::modvise::{JawParams, JawSide, reach};
@@ -72,6 +73,42 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     }
     out.extend(s.unless_said(f, c));
     out
+}
+
+/// The finding on shank holder `t`: the face that lies on the end of its
+/// shank, over it or in it. There is no word that lets the part hang: it is
+/// bolted to the shank.
+pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder) -> Option<Finding> {
+    let mut f = s.hold(&t.name);
+    if !shank_turn::upright(&t.at) {
+        f.what = TILTED.into();
+        f.refusal = Some("stand it upright, or give the setup its own stock".into());
+        return Some(f);
+    }
+    let mut to = t.at;
+    if let Some(face) = shank_turn::face_over(&s.held, h, t.at.pos) {
+        f.up = face - t.at.pos.z;
+        if f.up.abs() <= TOL {
+            return None;
+        }
+        f.what = gap_words(&s.held.from, f.up, "the end of its shank");
+        to.pos.z = face;
+    } else {
+        const NOTHING: &str = "no stock stands over the end of its shank";
+        if s.tagged.iter().any(|o| o.name != t.name && super::has_seat(&o.def)) {
+            return Some(super::note(s, t, &format!("it holds nothing: {NOTHING}")));
+        }
+        f.what = NOTHING.into();
+        match shank_turn::seat_in(&s.held, h) {
+            Ok(at) => (to.pos, f.up) = (at, at.z - t.at.pos.z),
+            Err(why) => {
+                f.refusal = Some(why);
+                return Some(f);
+            }
+        }
+    }
+    f.steps.push(Step::Move(t.name.clone(), to));
+    Some(f)
 }
 
 /// The finding on plate `t`: its top under the stock, and the faces of the

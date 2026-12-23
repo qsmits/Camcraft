@@ -20,7 +20,8 @@
 //!   an operation is held by that operation.
 //! - **A part can hang in the jaws** with nothing under it. The user says so
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
-//!   It never covers a jaw that does not touch.
+//!   It never covers a jaw that does not touch, and no shank holder: the
+//!   part is bolted to the end of the shank, so it cannot hang over it.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
@@ -219,7 +220,7 @@ const NOT_CHECKED: &str = "fixture_seat_not_checked";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
-    d.vise.is_some() || d.plate.plate.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+    d.vise.is_some() || d.plate.plate.is_some() || d.accessory.as_ref().is_some_and(Accessory::fits_to_stock)
 }
 
 /// A mesh that no parameters describe: an imported vise, a clamp.
@@ -292,6 +293,8 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     for s in &scene.tagged {
         if let Some(a) = s.def.accessory.as_ref().filter(|a| crate::accessory::chuck::is_chuck(a)) {
             out.extend(other::chuck(&scene, s, a));
+        } else if let Some(h) = s.def.accessory.as_ref().and_then(crate::accessory::shank::of) {
+            out.extend(other::shank(&scene, s, h));
         } else if let Some(plate) = &s.def.plate.plate {
             out.extend(other::plate(&scene, s, plate));
         }

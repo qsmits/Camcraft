@@ -67,7 +67,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fi
         // In the pages' 0.01 mm steps: float noise (21.7195) reads 21.72.
         let t = units::len(super::stock_info::snap_len(v), u, 3);
         let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_owned() } else { t };
-        t.replace('-', "\u{2212}")
+        // Dust under the shown step is a plain 0, never "-0".
+        if t == "-0" { "0".to_owned() } else { t.replace('-', "\u{2212}") }
     };
     let pos = format!("X {}  Y {}  Z {} {}", mm(loc.pos.x), mm(loc.pos.y), mm(loc.pos.z), u.suffix());
     super::layout::grammar::value(ui, POSITION, &pos);
@@ -95,7 +96,10 @@ fn item_line(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, def: Op
             let along = if (quat_yaw_deg(loc.rot).abs() / 90.0).round() as i64 % 2 == 0 { "X" } else { "Y" };
             format!("Built-in vise · jaws along {along} · opens {} {}", units::len(p, u, 3), u.suffix())
         }
-        Some(d) if d.accessory.is_some() => "Built-in accessory".to_owned(),
+        Some(d) if d.accessory.is_some() => match d.accessory.as_ref().and_then(camcraft_app::accessory::shank::of) {
+            Some(h) => format!("Block and shank · Ø{} {}", units::len(h.shank_diameter, u, 3), u.suffix()),
+            None => "Built-in accessory".to_owned(),
+        },
         _ => "Fixture".to_owned(),
     };
     let mut pick = None;
