@@ -34,6 +34,7 @@ mod app_bar_doc;
 mod app_bar_row;
 mod cmd;
 mod gates;
+pub(super) mod import_model;
 mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;

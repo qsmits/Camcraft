@@ -915,37 +915,17 @@ fn viewport_panel(
                 }
             }
         }
-        // Empty document: the viewport is the largest surface on screen,
-        // and on a fresh document it is a bare ground with an origin
-        // triad. One dim line names the door that fills it, so the shell
-        // never shows an unexplained void (the browser's empty groups say
-        // the same kind of thing one pane over).
-        let empty = {
-            use camcraft_app::model;
-            model::model_entities(&state.world).is_empty()
-                && !model::named_entities(&state.world)
-                    .iter()
-                    .any(|(_, e)| model::is_operation(&state.world, e))
-        };
-        // The bottom furniture (#1198 fix round): one placement, measured
-        // with the frame's fonts, decides where the ribbon's neighbours sit -
-        // the empty-document line and the control legend - so none of them
-        // lands on another or on the view cube.
         let furn = super::viewport_layout::furniture_with_bar(
             ui.ctx(),
             resp.rect,
-            !empty,
+            !state.empty_import_view(),
             hud.as_ref().map(|h| h.compass),
             &font,
             hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
             &super::nav_input::preset_of(state).legend(),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
-            ui.painter().galley_with_override_text_color(
-                r.min,
-                g.clone(),
-                super::theme::current().empty_hint,
-            );
+            super::panes::import_model::viewport(ui, state, r, g);
         }
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.

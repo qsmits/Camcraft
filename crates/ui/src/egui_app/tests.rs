@@ -402,7 +402,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
+mod browser_row_progress; mod browser_rows; mod browser_import; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
 // #7697: a fifteen-tool project builds no Browser row per tool; the tool

@@ -23,20 +23,6 @@ pub(super) fn rows(
         .filter(|(name, _)| model_group::group_of_model(&state.world, name).is_none())
         .collect();
     let profiles = profiles(state);
-    if groups.is_empty() && ungrouped.is_empty() && profiles.is_empty() {
-        push_row(
-            rows,
-            leaves,
-            "(no models yet)".into(),
-            String::new(),
-            tree_rows::Kind::Section,
-            None,
-            false,
-            true,
-            1,
-            Leaf::Section,
-        );
-    }
     for (key, def) in groups {
         let expanded = state.model_group_expanded(&key);
         let hidden = state.model_groups.hidden_model_groups.iter().any(|name| name == &key);

@@ -45,7 +45,7 @@ fn a_setup_is_a_node_with_its_four_rows_and_its_operations() {
     let row = |n: &str, d: usize| (n.to_owned(), d);
     // Owner, 22 Dec (D2 fallback): Stock, Work zero, Tools, Fixtures, then the operations.
     let props = [row("Stock", 1), row("Work zero", 1), row("Tools", 1), row("Fixtures", 1)];
-    let want: Vec<(String, usize)> = std::iter::once(row("Setup", 0)).chain(props).chain([row("(no operations yet)", 1), row("MODELS", 0), row("(no models yet)", 1)]).collect();
+    let want: Vec<(String, usize)> = std::iter::once(row("Setup", 0)).chain(props).chain([row("(no operations yet)", 1), row("MODELS", 0)]).collect();
     assert_eq!(labels(&state), want);
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     let node = |s: &State, n: &str| {

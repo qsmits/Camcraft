@@ -31,6 +31,7 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         return false;
     }
     match c {
+        Cmd::Model => !state.import_in_progress(),
         Cmd::Undo => state.history.can_undo() || state.can_undo_discard(),
         Cmd::Redo => state.history.can_redo(),
         Cmd::Run => state.selected_operation().is_some(),
@@ -75,6 +76,7 @@ pub(in crate::egui_app) fn disabled_reason(c: Cmd, state: &State) -> Option<&'st
         return None;
     }
     match c {
+        Cmd::Model => browser_refusal(c, state).or(Some("Import in progress")),
         Cmd::Undo => Some("Nothing to undo"),
         Cmd::Redo => Some("Nothing to redo"),
         Cmd::Run | Cmd::Copy => Some("Select an operation first"),

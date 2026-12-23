@@ -19,7 +19,11 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
     match c {
         Cmd::New => actions::new_document(state),
         // The recent files are submenus of the File menu (recent_drop.rs).
-        Cmd::Model => actions::open_model_dialog(state),
+        Cmd::Model => {
+            if super::enabled(c, state) {
+                actions::open_model_dialog(state);
+            }
+        }
         Cmd::Project => actions::open_project(state),
         Cmd::Save => actions::save_project(state),
         Cmd::SaveAs => actions::save_project_as(state),
