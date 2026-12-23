@@ -17,6 +17,15 @@ use super::{ErrorScope, FixtureLibDialog, State};
 /// The stock's default height over the jaws for parallels: 1/4 in.
 pub const DEFAULT_ABOVE: f64 = 6.35;
 
+/// Choose which measurement stays fixed if the stock changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ParallelFit {
+    #[default]
+    Above,
+    Fixed,
+    Floor,
+}
+
 /// "Add accessory…": the picked kind, its (editable) figures, and where
 /// it goes - at a typed pose, (parallels) under the stock in a vise, or
 /// (a lathe chuck, #1468; a shank holder, slice 42k) fitted to the stock.
@@ -31,6 +40,7 @@ pub struct AccessoryDraft {
     pub in_vise: Option<String>,
     /// The stock's top over the jaws, mm (the parallels fit).
     pub above: f64,
+    pub parallel_fit: ParallelFit,
     /// A lathe chuck or a shank holder: fit it to the setup's stock
     /// (`false` - by pose). Ticked when a kind is picked that the stock
     /// suits: round stock for a chuck, any stock for a shank holder.
@@ -66,6 +76,7 @@ impl AccessoryDraft {
             return Some(msg);
         };
         self.params = a;
+        self.parallel_fit = ParallelFit::Above;
         self.on_stock = suits(&self.params, self.round_stock);
         self.error = None;
         None
@@ -87,7 +98,12 @@ impl AccessoryDraft {
     pub fn placement(&self) -> Result<AccessoryPlacement, String> {
         Ok(match (&self.params, &self.in_vise) {
             (Accessory::Parallels { .. }, Some(vise)) => {
-                AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: self.above }
+                let vise = vise.clone();
+                match self.parallel_fit {
+                    ParallelFit::Above => AccessoryPlacement::UnderStockInVise { vise, above: self.above },
+                    ParallelFit::Fixed => AccessoryPlacement::FixedParallels { vise, above: None },
+                    ParallelFit::Floor => AccessoryPlacement::ViseFloor { vise },
+                }
             }
             _ if self.fits_stock() => AccessoryPlacement::OnStock,
             _ => AccessoryPlacement::At(Location {
@@ -147,6 +163,7 @@ impl State {
             vises,
             in_vise,
             above: DEFAULT_ABOVE,
+            parallel_fit: ParallelFit::Above,
             on_stock,
             round_stock,
             pos: [0.0; 3],

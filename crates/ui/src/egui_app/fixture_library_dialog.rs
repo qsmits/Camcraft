@@ -98,6 +98,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 /// app passes `accessory::KINDS`, so the pick refusal below has one honest
 /// test that clicks a kind with no default through the real window.
 pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &[&str]) {
+    if state.parallel_set.window(ctx) { return }
+    let preview = super::parallels::draft_preview(state);
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
@@ -145,7 +147,7 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
                 }
             }
             FixtureLibDialog::Accessory(d) => {
-                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds, &mut state.parallel_set, preview.as_ref());
             }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {

@@ -196,6 +196,7 @@ impl State {
             accessory_sizes: HashMap::new(),
             profile_edits: HashMap::new(),
             fixture_mesh_cache: Default::default(),
+            parallel_set: Default::default(),
             fixture_lib: None,
             fixture_lib_dir: None,
             vise_opening: HashMap::new(),

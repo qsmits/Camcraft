@@ -98,7 +98,14 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
 /// `kinds` is the list the kind buttons offer - `accessory::KINDS` in the
 /// app - a parameter so the caller's refusal branch has one honest test
 /// (the shape `open_accessory_dialog_on` uses for the opener's).
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str]) -> Option<String> {
+pub(crate) fn body(
+    ui: &mut Ui,
+    u: Unit,
+    d: &mut AccessoryDraft,
+    kinds: &[&str],
+    set: &mut super::parallels::Set,
+    preview: Option<&Result<camcraft_app::commands::accessory::Preview, String>>,
+) -> Option<String> {
     let mut refused = None;
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
@@ -114,10 +121,9 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
         refused = d.pick(k);
     }
     let parallels = matches!(d.params, Accessory::Parallels { .. });
-    let fitting = parallels && d.in_vise.is_some();
     if parallels && !d.vises.is_empty() {
         let mut on = d.in_vise.is_some();
-        if ui.checkbox(&mut on, "Under the stock in a vise (height set to fit)").changed() {
+        if super::layout::checkbox(ui, &mut on, "Under the stock in a vise").changed() {
             d.in_vise = if on { d.vises.first().cloned() } else { None };
         }
         if let Some(cur) = d.in_vise.clone() {
@@ -128,9 +134,12 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
                     }
                 }
             });
-            prop_row(ui, "Stock top over the jaws", |ui| num_row(ui, u, &mut d.above));
+            if d.in_vise.as_ref() == Some(&cur) {
+                super::parallels::fit_rows(ui, u, d, set, preview);
+            }
         }
     }
+    let fitting = parallels && d.in_vise.is_some();
     if d.params.fits_to_stock() {
         let inside = d.params.grip() == Some(accessory::chuck::Grip::Inside);
         if inside {
@@ -142,8 +151,10 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
         }
     }
     let on_stock = d.fits_stock();
-    let fitted = if fitting { Some("height") } else { on_stock.then(|| accessory::chuck::fitted_dim(&d.params)).flatten() };
-    dims_grid(ui, u, "accessory-dims", &mut d.params, fitted);
+    if !fitting {
+        let fitted = on_stock.then(|| accessory::chuck::fitted_dim(&d.params)).flatten();
+        dims_grid(ui, u, "accessory-dims", &mut d.params, fitted);
+    }
     if fitting {
         ui.label(RichText::new(FIT_SINKS_HINT).small());
     } else if on_stock {

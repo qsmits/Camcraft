@@ -43,6 +43,9 @@ pub(crate) struct SeatRows {
     /// for, at the same document and revision.
     boxes: ByName<Option<Aabb>>,
     openings: ByName<Option<f64>>,
+    parallels: ByName<Result<camcraft_app::commands::accessory::Preview, String>>,
+    #[cfg(test)]
+    preview_reads: std::cell::Cell<u64>,
     /// Where each shank holder belongs, or why that is not known (42k).
     shanks: ByName<Result<Point3, NoSeat>>,
     /// The holds on fixtures that were judged by the box round them.
@@ -68,6 +71,22 @@ pub(crate) fn box_of(state: &State, setup: Option<&str>) -> Option<Aabb> {
     once(state, &state.checks_cache.seats.boxes, setup.unwrap_or_default(), || {
         camcraft_app::held_stock::box_to_hold(&state.world, setup, "the vise to").ok()
     })
+}
+
+/// One measurement per vise at this revision, shared by both placement doors.
+pub(crate) fn parallels(state: &State, setup: Option<&str>, vise: &str) -> Result<camcraft_app::commands::accessory::Preview, String> {
+    let seats = &state.checks_cache.seats;
+    once(state, &seats.parallels, vise, || {
+        let _span = crate::frame_cost::span("parallel_preview");
+        #[cfg(test)]
+        seats.preview_reads.set(seats.preview_reads.get() + 1);
+        camcraft_app::commands::accessory::preview(&state.world, setup, vise)
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn preview_reads(state: &State) -> u64 {
+    state.checks_cache.seats.preview_reads.get()
 }
 
 /// The jaw opening that the stock asks for, as vise `name` stands.

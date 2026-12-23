@@ -92,6 +92,10 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
             state.fixture_lib = open;
             let FixtureLibDialog::Accessory(mut d) = draft? else { return None };
             d.params = params.clone();
+            // The library entry states a real pair, including its thickness and length.
+            if matches!(params, camcraft_app::accessory::Accessory::Parallels { .. }) {
+                d.parallel_fit = crate::state::ParallelFit::Fixed;
+            }
             match super::super::fixture_accessory_dialog::place_command(&d) {
                 Ok(c) => Some(c),
                 Err(why) => {
