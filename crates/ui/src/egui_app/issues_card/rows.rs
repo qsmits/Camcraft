@@ -105,8 +105,11 @@ pub(crate) enum Fix {
     RegenerateSetup(String),
     /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
     CheckStock(String),
-    /// #8305: seat the fixture at the machined stock again (`SeatFixture`).
-    SeatFixture(String),
+    /// #8305: seat the fixture at the stock again (`SeatFixture`); `true`: the
+    /// row has the other answer too, that the part hangs in it at this height.
+    SeatFixture(String, bool),
+    /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
+    ConfirmHang(String),
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -140,7 +143,8 @@ impl Fix {
             Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero",
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
-            Fix::SeatFixture(_) => "Seat on the stock",
+            Fix::SeatFixture(..) => "Seat on the stock",
+            Fix::ConfirmHang(_) => "Part hangs here",
         }
     }
 
@@ -148,6 +152,7 @@ impl Fix {
     pub(crate) fn or_else(&self) -> Option<Fix> {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            Fix::SeatFixture(name, true) => Some(Fix::ConfirmHang(name.clone())),
             Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
             _ => None,
         }
@@ -211,7 +216,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_) | Fix::SeatFixture(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -234,7 +239,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),

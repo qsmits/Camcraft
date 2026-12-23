@@ -5,7 +5,7 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
-use camcraft_app::commands::{InsertVise, SeatFixture, SetVise, VisePlacement};
+use camcraft_app::commands::{ConfirmHang, InsertVise, SeatFixture, SetVise, VisePlacement};
 use camcraft_app::fixture;
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
@@ -115,11 +115,21 @@ impl State {
         match SeatFixture::new(&self.world, name) {
             Ok(command) => {
                 let change = command.finding().change();
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.execute_edit(command);
                 *self.status = format!("{name} seated on the stock: {change}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not seated: {err}")),
+        }
+    }
+
+    /// The "Part hangs here" button (#8305): one `ConfirmHang`.
+    pub(crate) fn confirm_hang(&mut self, name: &str) {
+        match ConfirmHang::new(&self.world, name) {
+            Ok(command) => {
+                self.execute_edit(command);
+                *self.status = format!("{name}: the part hangs in the jaws at this height");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("height not confirmed: {err}")),
         }
     }
 

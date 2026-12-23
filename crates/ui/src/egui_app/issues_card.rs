@@ -260,7 +260,8 @@ fn hover(fix: &Fix) -> String {
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::RegenerateSetup(n) => format!("Generate the stale operations of {n} again"),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
-        Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
+        Fix::SeatFixture(n, _) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
+        Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
     }
 }
 
@@ -307,7 +308,8 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
-        Fix::SeatFixture(name) => state.seat_fixture(&name),
+        Fix::SeatFixture(name, _) => state.seat_fixture(&name),
+        Fix::ConfirmHang(name) => state.confirm_hang(&name),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

@@ -85,7 +85,7 @@ fn fixture_verdict(st: &State) -> (Verdict, String) {
 #[test]
 fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass() {
     let (mut st, name) = job();
-    let fix = Fix::SeatFixture(name.clone());
+    let fix = Fix::SeatFixture(name.clone(), true);
     let row = rows::collect(&st).into_iter().find(|r| r.fix == fix).expect("the row");
     assert!(row.level == Level::Failed && row.cause.contains("2.000 mm up"), "{row:?}");
     let (verdict, cause) = fixture_verdict(&st);
@@ -121,4 +121,15 @@ fn the_vise_dialog_fits_to_the_machined_stock_and_reads_it_once_for_each_change(
     st.doc_version += 1;
     st.read_vise_fit();
     assert!(matches!(fit(&st), Some(VisePreview::Fits { .. })), "a change reads it again");
+}
+
+#[test]
+fn the_user_says_that_the_part_hangs_and_the_row_goes() {
+    let (mut st, name) = job();
+    let about = |st: &State| rows::collect(st).into_iter().filter(|r| r.subject() == Some(name.as_str())).count();
+    assert!(about(&st) > 0);
+    crate::egui_app::issues_card::apply(&mut st, Fix::ConfirmHang(name.clone()));
+    assert_eq!(z(&st, &name), -2.0, "the word moves nothing");
+    assert_eq!(about(&st), 0, "{:?}", rows::collect(&st));
+    assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
 }
