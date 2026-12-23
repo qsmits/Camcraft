@@ -282,6 +282,15 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
         _ => fixture,
     };
+    // A pass against nothing is no pass (coordinator, 23 Dec).
+    let fixture = match super::fixture_cover::unheld(state, &p.judged_setups) {
+        Some(u) if matches!(fixture.verdict, Verdict::Passed | Verdict::Partial) => {
+            let verdict = if u.all && cover.checked.is_empty() { Verdict::DidNotRun } else { Verdict::Partial };
+            let more = if fixture.verdict == Verdict::Partial { format!(" {}", fixture.cause) } else { String::new() };
+            CheckRow { verdict, cause: format!("{}.{more}", u.words), ..fixture }
+        }
+        _ => fixture,
+    };
     let fixture = super::seat_rows::judged(state, fixture); // #8305
     (vec![collision, travel, fixture], cover)
 }

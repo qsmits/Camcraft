@@ -90,9 +90,14 @@ fn op_facts(state: &State) -> String {
     parts.join(" \u{b7} ")
 }
 
-/// The checks in one line: "Collision passed · Machine travel passed · ...".
+/// The checks in one line: "Collision passed · Machine travel passed · ...". A
+/// fixture check that had nothing to meet says that, never "passed".
 fn check_facts(checks: &[CheckRow]) -> (CheckStatus, String) {
-    let facts = checks.iter().map(|c| format!("{} {}", c.check.title(), c.verdict.word())).collect::<Vec<_>>().join(" \u{b7} ");
+    let words = |c: &CheckRow| {
+        let bare = c.cause.starts_with("No chuck") || c.cause.starts_with("No workholding");
+        if bare { c.cause.split('.').next().unwrap_or_default().to_owned() } else { format!("{} {}", c.check.title(), c.verdict.word()) }
+    };
+    let facts = checks.iter().map(words).collect::<Vec<_>>().join(" \u{b7} ");
     let status = if checks.iter().any(|c| c.verdict == CheckVerdict::Failed) {
         CheckStatus::Error
     } else if checks.iter().any(|c| matches!(c.verdict, CheckVerdict::DidNotRun | CheckVerdict::Partial)) {
