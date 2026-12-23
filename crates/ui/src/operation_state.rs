@@ -183,12 +183,17 @@ impl OperationState {
         }
     }
 
-    /// The warning part of the status line after a generation, built from the
-    /// fields: "93 warning(s)", or "93 warning(s), 92 stop the post".
+    /// The status line after a generation, in shop words and from the fields:
+    /// "Face1 is ready: 0:29, no warnings", "Face1 is ready: 0:29, 2
+    /// warnings (see Issues)", or "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
     #[must_use]
-    pub fn status_warnings_text(&self) -> String {
-        let count = format!("{} warning(s)", self.warnings);
-        if self.refusing > 0 { format!("{count}, {} stop the post", self.refusing) } else { count }
+    pub fn generated_text(&self, name: &str, est: Option<&str>) -> String {
+        let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
+        match (self.refusing, self.warnings) {
+            (0, 0) => format!("{name} is ready: {time}no warnings"),
+            (0, _) => format!("{name} is ready: {time}{} (see Issues)", self.warning_count_text()),
+            (r, n) => format!("{name} is refused: {r} of {n} warnings stop the post - see Issues"),
+        }
     }
 
     /// The one state word (`Word::text`) of this operation.

@@ -74,11 +74,11 @@ fn all_surfaces_show_the_same_count_and_state_for_the_seed() {
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(3);
     let status = h.state().state.status.clone();
-    assert!(status.contains(&format!("{n} warning(s)")), "the status line's count: {status}");
+    assert!(status.contains(&format!("of {n} warnings")), "the status line's count: {status}");
     assert!(status.contains("stop the post"), "the status line names the refusal: {status}");
     // Built from the state's own fields, not patched into the summary text.
-    assert!(status.contains(&os.status_warnings_text()), "the status line carries the state's own text: {status}");
-    assert_eq!(os.status_warnings_text(), format!("{n} warning(s), {} stop the post", os.refusing));
+    assert!(status.starts_with(&os.generated_text("Contour1", None)), "the status line carries the state's own text: {status}");
+    assert_eq!(os.generated_text("Contour1", None), format!("Contour1 is refused: {} of {n} warnings stop the post - see Issues", os.refusing));
 }
 
 #[test]
