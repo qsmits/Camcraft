@@ -105,6 +105,8 @@ pub(crate) enum Fix {
     RegenerateSetup(String),
     /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
     CheckStock(String),
+    /// #8305: seat the fixture at the machined stock again (`SeatFixture`).
+    SeatFixture(String),
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -138,6 +140,7 @@ impl Fix {
             Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero",
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
+            Fix::SeatFixture(_) => "Seat on the stock",
         }
     }
 
@@ -208,7 +211,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -231,7 +234,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
@@ -337,6 +340,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.causes.retain(|name| out.iter().any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty()));
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
+    out.extend(super::seat_rows::rows(state)); // #8305
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
