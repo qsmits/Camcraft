@@ -189,10 +189,7 @@ impl State {
         let Some(id) = model::find_by_name(w, name) else { return };
         if model::is_tool(w, &id) {
             // A row of a shared tool that already shows needs no other branch.
-            let shows = self.browser_children().setups.iter().any(|s| {
-                s.tools.iter().any(|t| t == name) && self.setup_open(&s.name) && self.prop_open(&s.name, Prop::Tools)
-            });
-            if !shows && let Some(owner) = self.browser_tool_owner(name) {
+            if !self.browser_tool_shows(name) && let Some(owner) = self.browser_tool_owner(name) {
                 self.set_setup_open(&owner, true);
                 self.set_prop_open(&owner, Prop::Tools, true);
             }
