@@ -183,7 +183,7 @@ mod bore_ahead;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
-pub mod wire_op;
+pub mod wire_op; pub mod wire_defaults; // flow slice 52d
 // #4134: the Wire Contour's control / wear offset spans.
 pub mod wire_comp;
 mod agie_profile;

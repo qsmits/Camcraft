@@ -114,9 +114,8 @@ fn wire_tabs_and_capture_expose_all_stated_fields() {
     press(&mut h, "Freed piece captured");
     // The cut-off condition is the stop row of the pass plan (slice 52b).
     assert!(draft(&h).capture);
+    // Flow slice 52d: "Hold with tabs" states one tab and its width.
     press(&mut h, "Hold with tabs");
-    press(&mut h, "Tab count stated");
-    press(&mut h, "Tab width stated");
     for label in ["Tab count", "Tab width", "Tab cut-off condition"] {
         assert!(h.query_by_label(label).is_some(), "{label} is editable");
     }

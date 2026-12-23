@@ -16,6 +16,8 @@ use crate::egui_app::machine_editor::MachineEditor;
 
 // Flow slice 52: the Wire Contour's page at the owner's screen size.
 mod page_layout;
+// Flow slice 52d: the start hole and the first tabs from the setup.
+mod start_holes;
 
 const FIXTURE: &str = include_str!("../../../../app/tests/edm/wire-iso-fixture.mch");
 
