@@ -43,8 +43,9 @@ fn face(cut: f64) -> OpParams {
     }
 }
 
-/// A 29 mm block faced to Z 27, turned over in Setup2, with the vise where
-/// the raw block ended (Z -2).
+/// A 29 mm block faced to Z 27 in a vise, turned over in Setup2, with the vise
+/// of that setup where the raw block ended (Z -2). Both setups hold the part:
+/// one without workholding never reads "Fixture passed".
 fn job() -> (State, String) {
     let mut st = State::new();
     let (w, h) = (&st.world, &mut st.history);
@@ -65,6 +66,9 @@ fn job() -> (State, String) {
     }
     let mut p = camcraft_app::vise::size("5 in").expect("5 in").params(53.72);
     (p.jaw_height, p.housing_height) = (12.0, 12.0);
+    let first = Location { pos: Point3::new(0.0, 26.86, 0.0), ..Default::default() };
+    let cmd = InsertVise::new(w, &p, Some("Setup1"), VisePlacement::At(first)).expect("vise of Setup1");
+    h.execute(w, cmd);
     let at = Location { pos: Point3::new(0.0, 26.86, -2.0), ..Default::default() };
     let cmd = InsertVise::new(w, &p, Some("Setup2"), VisePlacement::At(at)).expect("vise");
     let name = cmd.name().to_owned();
