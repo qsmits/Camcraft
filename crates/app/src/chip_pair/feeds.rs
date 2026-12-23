@@ -158,8 +158,9 @@ pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<Posted
 /// Does `path` run `f` on a move of the kind its row names (#8151 v7, S2)?
 /// A ramp entry is a cut that falls while it travels in XY (a ramp, a
 /// helix); a plunge feed counts on any cut that falls at it (straight down,
-/// or a trochoidal slope at the plunge feed); a lead-in is the move right
-/// after a ramp. The number alone matched an unstated ramp feed (it equals the
+/// or a trochoidal slope at the plunge feed); a lead-in is the first level
+/// move after the tool came down - a ramp, a plunge, a predrill dive or a
+/// rapid to a linked level. The number alone matched an unstated ramp feed (it equals the
 /// pass feed) on a path with no ramp at all.
 fn on_its_moves(f: &PostedFeed, moves: &[crate::cl::Move]) -> bool {
     use crate::cl::MoveKind;
@@ -171,7 +172,7 @@ fn on_its_moves(f: &PostedFeed, moves: &[crate::cl::Move]) -> bool {
     match f.what {
         "plunge feed" | "entry plunge feed" => moves.iter().any(|m| plunge(m) && at(m)),
         "ramp entry feed" => moves.iter().any(|m| ramp(m) && at(m)),
-        "lead-in feed" => moves.windows(2).any(|w| ramp(&w[0]) && !falls(&w[1]) && at(&w[1])),
+        "lead-in feed" => moves.windows(2).any(|w| falls(&w[0]) && !falls(&w[1]) && w[1].kind != MoveKind::Rapid && at(&w[1])),
         _ => moves.iter().any(at),
     }
 }
@@ -204,6 +205,30 @@ pub fn unlisted(p: &OpParams, path: &crate::cl::Toolpath) -> Vec<f64> {
     for v in path.moves.iter().filter_map(|m| m.feed) {
         let listed = known.iter().any(|f| same(f.feed, v)) || idle(p).into_iter().flatten().any(|f| same(f, v)) || v < slowed;
         if !listed && !out.iter().any(|o| same(*o, v)) {
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// The feeds on the feed moves of `path` that no row judged on this path
+/// (`posted_on`) covers: a gap between what the program runs and what the
+/// check reads. A ladder may run slower than its pass feed (never faster),
+/// and the idle moves cut nothing. The pins of S2 (#8151 v7) assert that
+/// every feed move belongs to a judged row.
+#[must_use]
+pub fn unjudged(p: &OpParams, path: &crate::cl::Toolpath) -> Vec<f64> {
+    let all = posted(p);
+    if all.is_empty() {
+        return Vec::new();
+    }
+    let judged = posted_on(p, Some(path));
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let slowed = if p.links().is_some() { all[0].feed } else { 0.0 };
+    let mut out: Vec<f64> = Vec::new();
+    for v in path.moves.iter().filter_map(|m| m.feed) {
+        let covered = judged.iter().any(|f| same(f.feed, v)) || idle(p).into_iter().flatten().any(|f| same(f, v)) || v < slowed;
+        if !covered && !out.iter().any(|o| same(*o, v)) {
             out.push(v);
         }
     }

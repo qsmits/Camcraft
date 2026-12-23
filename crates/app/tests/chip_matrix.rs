@@ -90,3 +90,56 @@ fn after_apply_suggestion_no_chip_finding_full_matrix() {
     eprintln!("judged {judged}, not made {skipped}, findings {}", bad.len());
     assert!(bad.is_empty(), "{} findings after our own Apply:\n{}", bad.len(), bad.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
 }
+
+/// S2 without a silent gap (coordinator, 23 Dec): on generated paths with
+/// each entry - a plunge, a ramp, a helix, a lead-in after a rapid to a
+/// linked level - every feed move belongs to a row the check judges on that
+/// path. Entry feeds of their own make each number tell its row.
+#[test]
+fn every_feed_move_of_a_generated_path_belongs_to_a_judged_row() {
+    use camcraft_app::commands::GenerateOperation;
+    use camcraft_app::machining3d::Entry3D;
+    use camcraft_app::operation::{Height, OpParams};
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool");
+    let mut gaps = Vec::new();
+    for kind in ["2D Pocket", "2D Adaptive", "2D Contour"] {
+        for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
+            let w = new_world();
+            let mut h = History::default();
+            h.execute(&w, AddTool::new(&w, "EM", tool.clone()).expect("tool"));
+            h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+            // A Contour runs around a part (and its lead-in follows a rapid to each level).
+            let part = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::new(-15.0, -15.0, 0.0), camcraft_app::geometry::Point3::new(15.0, 15.0, 20.0));
+            h.execute(&w, camcraft_app::commands::ImportModel::from_mesh("part", part));
+            let src = if kind == "2D Contour" { SrcRef::Entity("part".into()) } else { SrcRef::Stock };
+            let k = KindInfo::ALL.iter().position(|i| i.label == kind).expect("kind");
+            let mut p = seed_params(k);
+            seed_for_tool(&w, &mut p, &tool);
+            match &mut p {
+                OpParams::Pocket { feed, plunge_feed, entry: e, top_z, bottom_z, .. } | OpParams::Adaptive2D { feed, plunge_feed, entry: e, top_z, bottom_z, .. } => {
+                    (*feed, *plunge_feed, *e) = (200.0, 60.0, entry);
+                    (*top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(16.0));
+                }
+                OpParams::Contour { feed, plunge_feed, .. } => (*feed, *plunge_feed) = (200.0, 60.0),
+                _ => {}
+            }
+            if let Some(l) = p.links_mut() {
+                (l.approach.ramp_feed, l.approach.plunge_feed, l.approach.lead_feed_pct) = (150.0, 70.0, 50.0);
+            }
+            h.execute(&w, CreateOperation::new(&w, "Op1", "EM", src, p).expect("op"));
+            if let Err(e) = GenerateOperation::new(&w, "Op1").map(|g| h.execute(&w, g)) {
+                gaps.push(format!("{kind} {entry:?}: does not generate: {e}"));
+                continue;
+            }
+            let e = model::find_by_name(&w, "Op1").expect("op");
+            let (Some(op), Some(t)) = (model::operation_of(&w, &e), model::toolpath_of(&w, &e)) else { continue };
+            let odd = chip_pair::feeds::unjudged(&op.params, &t.path);
+            let judged: Vec<(&str, f64)> = chip_pair::feeds::posted_on(&op.params, Some(&t.path)).iter().map(|f| (f.what, f.feed)).collect();
+            eprintln!("{kind} {entry:?}: judged {judged:?}");
+            if !odd.is_empty() {
+                gaps.push(format!("{kind} {entry:?}: feed moves at {odd:?} belong to no judged row ({judged:?})"));
+            }
+        }
+    }
+    assert!(gaps.is_empty(), "{gaps:#?}");
+}
