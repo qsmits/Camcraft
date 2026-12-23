@@ -129,8 +129,9 @@ fn a_slower_ring_feed_is_a_note_to_look_at_in_the_issues_title() {
     let (_, _, details) = status_text(&state, OP);
     assert!(details.iter().any(|d| d.contains(words)), "{details:?}");
     for n in notes(&state) {
-        assert!(row.cause.contains(&n), "no note of the path is filtered away: {n}");
-        assert!(details.iter().any(|d| d.contains(&n)), "{n} / {details:?}");
+        let n = n.strip_prefix("entry: ").unwrap_or(&n);
+        assert!(row.cause.contains(n), "no note of the path is filtered away: {n}");
+        assert!(details.iter().any(|d| d.contains(n)), "{n} / {details:?}");
     }
 }
 
