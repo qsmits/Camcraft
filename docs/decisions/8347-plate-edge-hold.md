@@ -160,3 +160,21 @@ threading point. Each pass is swept by its own kerf offset (a skim's is
 smaller than the rough's) and a rapid (no wire through it) cuts
 nothing. Before, the whole path was swept with the widest offset, the
 rapids included: a skim at X60.145 (k 0.145) read as burning to X59.980.
+
+**Delta (final review B5): drilled holes are out of the plate.** Every
+drilling before the wire cut (in its setup or an earlier one, not
+suppressed) is taken out of the stock before the hold law: each hole
+where the drill really plunged (its toolpath), at the drill's own
+diameter, placed in the wire setup's frame, as a polygon round the
+circle (never inside it). A blind hole is taken out at every height, on
+the safe side: a tab that a blind hole weakens at one height is read as
+weakened through. A drilling whose holes cannot be placed (no toolpath,
+a tilted cut, the part on its side in either setup) leaves the tabs'
+steel unknown: a tabbed cut is refused by name ("the tabs are not
+judged: the holes of ... cannot be placed"); an untabbed one is judged
+without them. The least link (`link_min`) and the plate are read on the
+same steel, so a neck left between a hole and a kerf is held to the
+wire's diameter like any other. Limits, said: bores, threads and milled
+pockets are not taken out yet; a die whose part model is the whole
+plate judges its own wall against the model as drawn (D above), so a
+hole the model does not show is not in that wall.

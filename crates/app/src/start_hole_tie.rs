@@ -55,6 +55,21 @@ pub fn in_part(world: &World, declared: Option<&str>, xy: [f64; 2]) -> Option<[f
     Some([p.x, p.y])
 }
 
+/// The part point `xy` (a start hole as stored) in the frame of the setup
+/// `declared`: where the wire threads it there (final review B4). `None`
+/// when the part stands on its side there - its top face's holes are no
+/// start then. The one conversion every reader of a start hole takes.
+#[must_use]
+pub fn in_setup(world: &World, declared: Option<&str>, xy: [f64; 2]) -> Option<[f64; 2]> {
+    let map = alignment(world, declared).unwrap_or_default();
+    let up = quat_rotate_point(map.rot, Point3::new(0.0, 0.0, 1.0));
+    if up.z.abs() <= 1.0 - 1e-9 {
+        return None;
+    }
+    let p = transform_point(Point3::new(xy[0], xy[1], 0.0), map.pos, map.rot);
+    Some([p.x, p.y])
+}
+
 fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) <= SAME_HOLE
 }
@@ -97,6 +112,13 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
             DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through }
         })
         .collect()
+}
+
+/// The holes that the Drill operation `entity` (key `key`) makes, in the
+/// part frame (final review B5: the hold law takes them out of the plate).
+#[must_use]
+pub fn drilled_by(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
+    drilled(world, key, entity)
 }
 
 /// Whether the operation of `declared` runs before the setup `wire`.

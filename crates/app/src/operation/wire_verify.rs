@@ -104,6 +104,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         let mut drawn: Option<Vec<WireSection>> = None;
         // #8347: the earlier cuts taken out, and their names, for the words.
         let mut earlier_cut: Option<(crate::geo2d::Region, String)> = None;
+        let mut unplaced: Vec<String> = Vec::new();
         let sections = if selected {
             let name = model::name_of(world, e).ok_or("the selected wire operation has no name")?;
             let sketch = super::wire_sketch::resolve(world, &op, &name, &hs)?;
@@ -123,6 +124,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             }
             let sections = model_sections(world, &op, &hs, earlier.taken.as_ref())?;
             earlier_cut = earlier.taken.map(|t| (t, earlier.read.join(", ")));
+            unplaced = earlier.unplaced;
             sections
         };
         let side = cut_side(w.side);
@@ -134,6 +136,10 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             return Err(why);
         }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
+        // B5: a hole that cannot be placed leaves the tabs' steel unknown.
+        if tabbed.is_some() && !unplaced.is_empty() {
+            return Err(format!("the tabs are not judged: the holes of {} cannot be placed in this setup (no toolpath, a tilted cut, or the part on its side) - generate it, or judge the tabs without it", unplaced.join(", ")));
+        }
         let job = WireJob {
             path: &cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
