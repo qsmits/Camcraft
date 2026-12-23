@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::post::cnc::Record;
 use crate::posting::{self, Posted};
 use crate::schema::PostRef;
-use crate::{model, operation, tool_numbers};
+use crate::{model, operation};
 
 /// The built-in post that read-back reads.
 const KLARTEXT: &str = "Heidenhain Klartext";
@@ -185,16 +185,12 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
             return Err(format!("{name}: read-back cannot reproduce a posted pattern"));
         }
     }
-    let numbers = tool_numbers::numbers(world)?;
     let mut ops = Vec::new();
     let mut ctx = Vec::new();
     for (name, e) in active {
         let op = model::operation_of(world, &e).ok_or_else(|| format!("{name}: no operation"))?;
         let tp = model::toolpath_of(world, &e).ok_or_else(|| format!("{name}: no toolpath"))?;
-        let tool = numbers
-            .iter()
-            .find(|(n, _)| *n == op.tool)
-            .map(|(_, t)| *t)
+        let tool = crate::tool_numbers_on::in_setup(world, op.setup.as_deref(), &op.tool)?
             .ok_or_else(|| format!("{name}: tool {} has no number", op.tool))?;
         let setup = op.setup.as_deref();
         let (wcs, origin) = posting::wcs_context(world, setup);

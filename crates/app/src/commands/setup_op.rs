@@ -20,6 +20,8 @@ pub struct SetOperationSetup {
     next_meta: OperationMeta,
     /// Target siblings whose positions the append pins (key, before, after).
     pinned: Vec<(String, OperationMeta, OperationMeta)>,
+    /// D17: the tool number that the move changes.
+    moves: crate::tool_numbers_moved::Moves,
 }
 
 impl SetOperationSetup {
@@ -70,6 +72,7 @@ impl SetOperationSetup {
             pinned = siblings.into_iter().filter(|(key, _, _)| key != op_name).collect();
             next_meta.order = Some(order);
         }
+        let moves = crate::tool_numbers_moved::Moves::of_operation(world, &prev.tool, prev.setup.as_deref(), target);
         Ok(SetOperationSetup {
             name: op_name.to_string(),
             prev,
@@ -77,6 +80,7 @@ impl SetOperationSetup {
             prev_meta,
             next_meta,
             pinned,
+            moves,
         })
     }
 }
@@ -91,6 +95,7 @@ fn set_pinned(world: &World, rows: &[(String, OperationMeta, OperationMeta)], af
 
 impl Command for SetOperationSetup {
     fn apply(&self, world: &World) {
+        self.moves.apply(world);
         set_pinned(world, &self.pinned, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
@@ -99,6 +104,7 @@ impl Command for SetOperationSetup {
     }
 
     fn invert(&self, world: &World) {
+        self.moves.invert(world);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
             entity.entity_view(world).set(self.prev_meta.clone());

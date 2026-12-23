@@ -20,6 +20,8 @@ use crate::operation::planner_choice::PlannerChoice;
 use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
 use crate::schema::*;
+use crate::tool_numbers_moved::NumbersMoved;
+use crate::tool_numbers_on::NumbersOn;
 
 /// How a copy made through the project file holds a component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +152,8 @@ pub fn rows() -> Vec<Row> {
         row!(Sketch, entity),
         row!(WcsFlip, entity),
         row!(ToolDef, entity),
+        row!(NumbersOn, entity),
+        row!(NumbersMoved, entity),
         row!(ToolPickerRevisions, session),
         row!(FirstTraverseCache, derived),
         row!(ToolBody, entity),

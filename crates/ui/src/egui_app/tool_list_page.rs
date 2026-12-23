@@ -16,7 +16,7 @@
 use egui::{RichText, Ui};
 
 use camcraft_app::tool_list::TOOL_CHANGE_S;
-use camcraft_app::{model, op_time, setup, tool_numbers};
+use camcraft_app::{model, op_time, setup, setup_mount, tool_numbers, tool_numbers_on};
 
 use crate::state::{CommandKind, State};
 use camcraft_app::units;
@@ -190,10 +190,11 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     };
     ui.label(RichText::new(note).small().weak());
     let u = state.units();
+    let all = tool_numbers_on::numbers(&state.world, &setup_mount::machine_of(&state.world, ctx).0).unwrap_or_default();
     let rows: Vec<[String; 3]> = used
         .iter()
         .map(|(tool, _)| {
-            let number = tool_numbers::number_of(&state.world, tool).map_or_else(|| "?".to_owned(), |n| n.to_string());
+            let number = all.iter().find(|(name, _)| name == tool).map_or_else(|| "?".to_owned(), |(_, n)| n.to_string());
             let d = model::find_by_name(&state.world, tool)
                 .and_then(|e| model::tool_of(&state.world, &e))
                 .map_or_else(|| "missing".to_owned(), |t| units::len(t.diameter, u, 3));
@@ -236,7 +237,7 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         }
     });
     let names: Vec<String> = used.iter().map(|(t, _)| t.clone()).collect();
-    if let Some(why) = tool_numbers::clash(&state.world, &names) {
+    if let Some(why) = tool_numbers::clash(&state.world, &setup_mount::machine_of(&state.world, ctx).0, &names) {
         let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
         super::error_text::error_text(ui, ink, &why);
     }
@@ -291,7 +292,7 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
     if rows.is_empty() {
         rows = state.tool_names().into_iter().map(|t| (t, 0)).collect();
     }
-    let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
+    let numbers = tool_numbers_on::numbers(&state.world, &setup_mount::machine_of(&state.world, ctx).0).unwrap_or_default();
     let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);
     rows.sort_by_key(|(t, _)| number(t));
     rows

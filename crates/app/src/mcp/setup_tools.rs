@@ -321,7 +321,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         .as_ref()
         .map(|_| crate::machine_modes::switch_findings(&env.world, kind, target));
     Ok(json!({
-        "setup": target,
+        "setup": target, "tool_numbers_changed": super::tool_number_tools::changed_by_mount(&env.world, None),
         "switch_findings": super::switch_findings_view::view(findings.as_ref()),
         "post_offer": post_offer, "post_source": crate::post_source::view(&env.world, offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
         "machine": m.as_ref().map(|m| m.model.clone()),

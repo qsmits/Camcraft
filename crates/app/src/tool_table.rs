@@ -15,7 +15,7 @@ pub use camcraft_tools::tool_table::{RowGauge, ToolTableEntry, ToolTableExportRo
 use crate::model;
 use crate::tool_body;
 use crate::tool_library::{self, LibraryTool};
-use crate::tool_numbers;
+use crate::tool_numbers_on;
 use crate::tools::Tool;
 use crate::units::Unit;
 
@@ -94,7 +94,10 @@ pub fn export_for_path(
         .unwrap_or(ToolTableFormat::CamTools);
     let unit = export_unit(format, explicit_unit, crate::units::of(world));
     let text = export(world, format, unit)?;
-    let warnings = if format == ToolTableFormat::Hurco { tool_table_gauge::unknown_gauge_warnings(world)? } else { Vec::new() };
+    let mut warnings = if format == ToolTableFormat::CamTools { Vec::new() } else { table_tools(world)?.1 };
+    if format == ToolTableFormat::Hurco {
+        warnings.extend(tool_table_gauge::unknown_gauge_warnings(world)?);
+    }
     Ok(TableExport { format, text, warnings })
 }
 
@@ -111,6 +114,41 @@ pub fn parse_import_for(
     parse_import(text, explicit_format, path, unit, explicit_unit.is_some())
 }
 
+/// The tools of a table with their numbers, and what is left out of it.
+type TableTools = (Vec<(String, u32)>, Vec<String>);
+
+/// The tools of the table of the active machine with their numbers there, and
+/// a warning for each tool that is left out. A control has one tool for each T
+/// number (D17): a tool whose operations all run on other machines gives way
+/// to the one that has its number here, and two tools that stand here refuse
+/// the table by name. Without such a pair each tool of the document is in it.
+fn table_tools(world: &World) -> Result<TableTools, String> {
+    let mount = crate::machine::of(world);
+    let here = crate::setup_mount::machine_label(&mount);
+    let all = tool_numbers_on::numbers(world, &mount.0)?;
+    let elsewhere = |tool: &str| {
+        let on = tool_numbers_on::paths_of(world, tool);
+        !on.is_empty() && !on.contains(&mount.0)
+    };
+    let (away, stand): (Vec<_>, Vec<_>) = all.iter().partition(|(name, _)| elsewhere(name));
+    if let Some((a, b)) = stand.iter().enumerate().find_map(|(i, a)| stand.iter().skip(i + 1).find(|b| b.1 == a.1).map(|b| (a, b))) {
+        return Err(format!(
+            "T{} is '{}' and '{}' in the tool table of {here}: a control has one tool for each T number - give one of them another number on this machine",
+            a.1, a.0, b.0
+        ));
+    }
+    let mut left_out = Vec::new();
+    for (name, n) in &away {
+        if let Some((other, _)) = all.iter().find(|(o, m)| m == n && o != name) {
+            left_out.push(format!("tool '{name}' (T{n}) is not in the table: it runs on another machine only, and '{other}' has T{n} too"));
+        }
+    }
+    // The order of the document.
+    let alone = |name: &str, n: u32| !elsewhere(name) || !all.iter().any(|(o, m)| *m == n && o != name);
+    let rows = all.iter().filter(|(name, n)| alone(name, *n)).cloned().collect();
+    Ok((rows, left_out))
+}
+
 /// Export all document tools in `format` (`camtools`, `pathpilot`, or `hurco`).
 pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<String, String> {
     if format == ToolTableFormat::CamTools {
@@ -119,7 +157,7 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         }
         return tool_library::export_tool_library(world);
     }
-    let assigned = tool_numbers::numbers(world)?;
+    let (assigned, _) = table_tools(world)?;
     if assigned.is_empty() {
         return Err("the document has no tools to export".into());
     }

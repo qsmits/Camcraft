@@ -105,6 +105,10 @@ pub(crate) enum Fix {
     RegenerateSetup(String),
     /// Open the setup's stock, which is only proposed (`""`: the unnamed setup).
     CheckStock(String),
+    /// D17: the number of the tool changed with the machine of the setup: open
+    /// the tool. `NumberIsRight`: the new number is the one in the table.
+    CheckNumber(String, String),
+    NumberIsRight(String, String),
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -138,6 +142,8 @@ impl Fix {
             Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero",
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
+            Fix::CheckNumber(..) => "Open tool",
+            Fix::NumberIsRight(..) => "Number is right",
         }
     }
 
@@ -146,6 +152,7 @@ impl Fix {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
             Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
+            Fix::CheckNumber(tool, setup) => Some(Fix::NumberIsRight(tool.clone(), setup.clone())),
             _ => None,
         }
     }
@@ -218,7 +225,7 @@ impl IssueRow {
             | Fix::ShowStockSource(_)
             | Fix::CheckStock(_) | Fix::RegenerateSetup(_)
             | Fix::SetWorkZero(_)
-            | Fix::KeepModelOrigin(_)
+            | Fix::KeepModelOrigin(_) | Fix::CheckNumber(..) | Fix::NumberIsRight(..)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -228,7 +235,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
@@ -345,6 +352,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
+    out.extend(super::number_reasons::rows(state)); // D17
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);
