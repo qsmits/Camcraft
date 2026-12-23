@@ -14,18 +14,23 @@ use camcraft_app::setup_start_holes::StartHole;
 
 use super::*;
 
-/// The shell with a wire machine, a wire and a new Wire Contour that cuts
-/// the seeded part, on `side`; the setup's start holes are `holes` (given
+/// The shell with a wire machine, a part, a wire and a new Wire Contour
+/// that cuts the part, on `side`; the setup's start holes are `holes` (given
 /// as shares of the part's box: 0.5, 0.5 is its middle).
 fn wire_on(side: WireSide, holes: &[(f64, f64)]) -> (Harness<'static, ShellUi>, Vec<[f64; 2]>) {
-    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 900.0)).with_pixels_per_point(1.0).build_ui_state(frame, ShellUi::seeded());
-    h.run_steps(3);
-    mount(&mut h, wire_machine());
+    use super::super::setup_home_wire::wire_home;
+    use super::super::setup_home_wire_acts::{around, import};
+    // A new document on the built-in wire machine, with a declared setup,
+    // a part and a plate around it (the wire Setup home's own harness).
+    let mut h = wire_home(Vec2::new(1366.0, 900.0));
+    import(&mut h, "testdata/models/filleted_block.step");
+    around(&mut h);
     h.state_mut().state.pending.push_back(CommandKind::AddTool { name: "EDM-W025".into(), tool: camcraft_app::wire_tools::wire_tool(0.25) });
+    h.state_mut().state.drain_actions();
     h.run_steps(2);
     let st = &mut h.state_mut().state;
-    let setup = camcraft_app::setup::active(&st.world).or_else(|| camcraft_app::setup::names(&st.world).into_iter().next()).expect("the seeded setup");
-    let b = camcraft_app::setup_align::part_aabb_in(&st.world, None).expect("the seeded part");
+    let setup = camcraft_app::setup::active(&st.world).expect("the wire setup");
+    let b = camcraft_app::setup_align::part_aabb_in(&st.world, Some(&setup)).expect("the part");
     let at: Vec<[f64; 2]> = holes.iter().map(|(sx, sy)| [b.min.x + sx * (b.max.x - b.min.x), b.min.y + sy * (b.max.y - b.min.y)]).collect();
     // Holes set by hand: a tie must name a real drilling (slice 50).
     let stated: Vec<StartHole> = at.iter().map(|a| StartHole { at: *a, made_by: None }).collect();
@@ -33,10 +38,12 @@ fn wire_on(side: WireSide, holes: &[(f64, f64)]) -> (Harness<'static, ShellUi>, 
         let cmd = SetStartHoles::new(&st.world, &setup, stated).expect("the holes");
         st.execute_edit(cmd);
     }
+    let w = &st.world;
+    let part = camcraft_app::model::named_entities(w).into_iter().find(|(_, e)| camcraft_app::model::is_model(w, e)).map(|(n, _)| n).expect("the part's name");
     let kind = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Wire Contour").expect("the kind exists");
-    crate::actions::add_operation(&mut h.state_mut().state, kind);
+    crate::actions::add_operation(st, kind);
+    st.drain_actions();
     h.run_steps(3);
-    let part = camcraft_app::model::find_by_name(&h.state().state.world, "Block").map(|_| "Block").unwrap_or_default().to_owned();
     let st = &mut h.state_mut().state;
     st.op_ui.src_kind = 1;
     st.op_ui.src_name = part;
