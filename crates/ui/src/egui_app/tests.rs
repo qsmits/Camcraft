@@ -72,7 +72,7 @@ mod generate_progress;
 mod generate_cancel;
 mod view_notices;
 mod frame_cost_caches;
-mod frame_cost_probe;
+mod frame_cost_probe; mod plate_frame_cost;
 mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;

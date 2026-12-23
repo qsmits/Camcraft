@@ -21,10 +21,10 @@ pub(in crate::egui_app) const CHANGE: &str = "Change...";
 pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
     // #2380: the folder as last scanned - a removed file has no entry.
-    let scan = state.post_pane.with_mine(super::super::post_pick::scan());
+    let scan = crate::frame_cost::time("post/scan", || state.post_pane.with_mine(super::super::post_pick::scan()));
     // #6077: a post that does not match the mounted machine stays, and says so.
     let (_, machine) = camcraft_app::machine::of(&state.world);
-    let choice = super::super::post_pick::choose(&current, &scan, machine.as_ref(), false);
+    let choice = crate::frame_cost::time("post/choose", || super::super::post_pick::choose(&current, &scan, machine.as_ref(), false));
     // A shipped post says what it is; a file, a missing post or a post that
     // does not match the machine says what the list calls it.
     let words = if choice.entries.iter().any(|e| e.selected && e.matches) { posting::post_label(&state.world) } else { choice.text };

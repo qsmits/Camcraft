@@ -298,6 +298,7 @@ fn import_row(state: &State) -> Option<IssueRow> {
 /// Every open issue of the document: what stops the post first, then the
 /// failed actions, the reviews and the notes; program order inside each.
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
+    let _span = crate::frame_cost::span("issues/rows");
     let mut out = Vec::new();
     out.extend(refusal_row(state));
     out.extend(import_row(state));
