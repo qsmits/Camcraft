@@ -200,10 +200,11 @@ mod pages_model;
 /// the window opens above it, so the card its refusal word points to stays
 /// in sight.
 pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, clear: Option<egui::Rect>) {
-    let Some(_subject) = state.tool_shape_editor.clone() else {
+    if state.tool_shape_editor.is_none() {
         return;
-    };
+    }
     state.sync_tool_ui();
+    let (tool, from) = (state.tool_ui.name.clone(), state.pending.len());
     let exists = state.tool_ui.exists;
     let title = if exists {
         format!("Tool shape: {}", state.tool_ui.name)
@@ -228,9 +229,14 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, c
             if err.is_some() {
                 super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
+            // A tool that several operations use says where its edit goes.
+            if let Some(words) = state.edit_goes_to(&tool) {
+                super::layout::note(ui, format!("An edit here {words}."));
+            }
             super::tool_profile_page::editor(ui, state, exists, unit);
         },
     );
+    state.redirect_to_copy(&tool, from);
     if closed {
         state.close_tool_shape_editor();
     }

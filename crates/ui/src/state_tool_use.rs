@@ -11,7 +11,14 @@ use camcraft_app::operation::KindInfo;
 use camcraft_app::commands::{DuplicateTool, EditOperationPage, PageEdit};
 use camcraft_app::{model, operation};
 
-use super::{CommandKind, ComponentAction, ErrorScope, State, ToolSource};
+use super::{CommandKind, ComponentAction, ErrorScope, State, ToolSource, UiTarget};
+
+/// "A copy for one": the edits of `tool` go to a copy that `op` takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolCopy {
+    pub tool: String,
+    pub op: String,
+}
 
 /// What the tool library was opened for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,16 +132,30 @@ impl State {
     /// as they are. The other operations keep the tool. One undo step or none.
     pub(crate) fn run_copy_tool_for(&mut self, tool: &str, op: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
+        let shape = self.tool_shape_editor.as_deref() == Some(tool);
         self.history.begin_group(format!("a copy of {tool} for {op}"));
         match self.copy_tool_for(tool, op, steps) {
             Some(copy) => {
                 self.history.commit_group();
                 *self.status = format!("{op} uses {copy}, a copy of {tool}");
+                self.tool_copy = None;
                 // The user can be on the way out (`leave`): opening keeps that.
-                let leave = self.tool_library.as_mut().and_then(|v| v.leave.take());
-                self.open_tool_in_library(&copy);
+                // A window that is closed stays closed.
                 if let Some(v) = self.tool_library.as_mut() {
-                    v.leave = leave;
+                    let leave = v.leave.take();
+                    self.open_tool_in_library(&copy);
+                    if let Some(v) = self.tool_library.as_mut() {
+                        v.leave = leave;
+                    }
+                }
+                // The shape window goes on with the copy, not the shared tool.
+                if shape {
+                    if matches!(&self.ui_target, UiTarget::Tool(n) if n == tool) {
+                        crate::actions::target(self, UiTarget::Tool(copy.clone()));
+                    }
+                    let (column, cutter) = (self.tool_profile_ui.column, self.tool_cutter_ui.shown);
+                    crate::actions::open_tool_shape_editor(self, &copy);
+                    (self.tool_profile_ui.column, self.tool_cutter_ui.shown) = (column, cutter);
                 }
             }
             None => {
@@ -158,7 +179,10 @@ impl State {
         let mut copy = made.name().to_owned();
         self.execute_edit(made);
         for step in steps {
-            let step = for_copy(step, &copy);
+            let Some(step) = for_copy(step, &copy) else {
+                return refuse(self, "this edit cannot go to a copy: choose all operations, or apply the copy first".to_owned());
+            };
+            let Some(step) = self.without_no_change(step, &copy) else { continue };
             let renamed = if let CommandKind::RenameTool { to, .. } = &step { Some(to.clone()) } else { None };
             self.run_action(step);
             if self.feedback.is_some() {
@@ -177,6 +201,82 @@ impl State {
         Some(copy)
     }
 
+    /// `step` without the numbers that the copy has already: a copy starts on
+    /// a free number and with none on a machine, so a number that was cleared
+    /// for it, or that it got anyway, is done. `None`: nothing is left.
+    fn without_no_change(&self, step: CommandKind, copy: &str) -> Option<CommandKind> {
+        let e = model::find_by_name(&self.world, copy)?;
+        let has = model::tool_number_of(&self.world, &e);
+        match step {
+            CommandKind::SetToolNumber { number, .. } if number == has => None,
+            CommandKind::SetToolNumbers { name, own, mut on } => {
+                let stated = camcraft_app::tool_numbers_on::stated(&self.world, &e);
+                on.retain(|(path, n)| stated.iter().find(|(p, _)| p == path).map(|(_, n)| *n) != *n);
+                let own = own.filter(|n| Some(*n) != has);
+                (own.is_some() || !on.is_empty()).then_some(CommandKind::SetToolNumbers { name, own, on })
+            }
+            step => Some(step),
+        }
+    }
+
+    /// The editor of `tool` states its choice. The shape window can still be
+    /// open on another tool: the choice for that one stays with it.
+    pub(crate) fn set_copy_choice(&mut self, tool: &str, op: Option<&str>) {
+        let others = self.tool_copy.as_ref().is_some_and(|c| c.tool != tool && self.tool_shape_editor.as_ref() == Some(&c.tool));
+        if op.is_some() || !others {
+            self.tool_copy = op.map(|op| ToolCopy { tool: tool.to_owned(), op: op.to_owned() });
+        }
+    }
+
+    /// The shape window opens on `tool`: a choice comes along only from the
+    /// editor of that tool, never from a window of before.
+    pub(crate) fn keep_copy_choice_of(&mut self, tool: &str) {
+        if self.tool_library.as_ref().and_then(|v| v.open_tool()) != Some(tool) {
+            self.tool_copy = None;
+        }
+    }
+
+    /// The operation whose copy takes the edits of `tool` now, as the user
+    /// chose it in the editor ("A copy for one"). A choice that no longer fits
+    /// the document is none.
+    pub(crate) fn copy_target(&self, tool: &str) -> Option<String> {
+        let c = self.tool_copy.as_ref().filter(|c| c.tool == tool)?;
+        let users = crate::egui_app::tool_library_dialog::tool_card::users(self, tool);
+        (users.len() > 1 && users.contains(&c.op)).then(|| c.op.clone())
+    }
+
+    /// Send the edits of `tool` that a page queued since `from` to the copy,
+    /// when one is chosen: as one command, with the drafts that wait in the
+    /// editor of the library. This is the one gate of the editor and of the
+    /// shape window, so a button that queues a command needs no rule of its own.
+    pub(crate) fn redirect_to_copy(&mut self, tool: &str, from: usize) {
+        let Some(op) = self.copy_target(tool) else { return };
+        let queued: Vec<CommandKind> = self.pending.drain(from.min(self.pending.len())..).collect();
+        let (steps, rest): (Vec<_>, Vec<_>) = queued.into_iter().partition(|c| edits_tool(c, tool));
+        self.pending.extend(rest);
+        if steps.is_empty() {
+            return;
+        }
+        if self.tool_library.as_ref().and_then(|v| v.open_tool()) == Some(tool) {
+            crate::egui_app::tool_library_dialog::leave::apply_with(self, steps);
+        } else {
+            self.pending.push_back(CommandKind::CopyToolFor { tool: tool.to_owned(), op, steps });
+        }
+    }
+
+    /// What an edit of the shared `tool` itself does, in words; `None` when at
+    /// most one operation uses it.
+    pub(crate) fn changes_operations(&self, tool: &str) -> Option<String> {
+        let n = crate::egui_app::tool_library_dialog::tool_card::users(self, tool).len();
+        (n > 1).then(|| format!("changes {n} operations"))
+    }
+
+    /// Where an edit in the shape window goes, in words: to every operation of
+    /// a shared tool, or to the copy that is chosen.
+    pub(crate) fn edit_goes_to(&self, tool: &str) -> Option<String> {
+        self.copy_target(tool).map(|op| format!("goes to a copy for {op}")).or_else(|| self.changes_operations(tool))
+    }
+
     /// Whether the document has `tool`, after `add` ran.
     fn land_tool(&mut self, tool: &str, add: Option<CommandKind>) -> bool {
         if let Some(add) = add {
@@ -186,10 +286,33 @@ impl State {
     }
 }
 
-/// An edit of the shared tool, on its copy instead.
-fn for_copy(step: CommandKind, copy: &str) -> CommandKind {
-    let name = copy.to_owned();
+/// Whether `step` is an edit of the tool `name`: what "This edit goes to" is
+/// about.
+#[must_use]
+pub(crate) fn edits_tool(step: &CommandKind, tool: &str) -> bool {
     match step {
+        CommandKind::ChangeTool { name, .. }
+        | CommandKind::ReshapeTool { name, .. }
+        | CommandKind::SetToolNumber { name, .. }
+        | CommandKind::SetToolNumbers { name, .. }
+        | CommandKind::SetToolHolder { name, .. }
+        | CommandKind::SetToolProfile { name, .. }
+        | CommandKind::SetToolCutter { name, .. }
+        | CommandKind::SetToolBody { name, .. }
+        | CommandKind::SetLatheToolBody { name, .. }
+        | CommandKind::AttachToolBodyPiece { name, .. }
+        | CommandKind::RemoveToolBodyPiece { name, .. }
+        | CommandKind::RenameTool { from: name, .. }
+        | CommandKind::Component(ComponentAction::SetStack { tool: name, .. }) => name == tool,
+        _ => false,
+    }
+}
+
+/// An edit of the shared tool, on its copy instead. `None`: it is no edit of a
+/// tool, so it would write past the copy.
+fn for_copy(step: CommandKind, copy: &str) -> Option<CommandKind> {
+    let name = copy.to_owned();
+    Some(match step {
         CommandKind::ChangeTool { tool, .. } => CommandKind::ChangeTool { name, tool },
         CommandKind::ReshapeTool { tool, points, .. } => CommandKind::ReshapeTool { name, tool, points },
         CommandKind::SetToolNumber { number, .. } => CommandKind::SetToolNumber { name, number },
@@ -199,7 +322,10 @@ fn for_copy(step: CommandKind, copy: &str) -> CommandKind {
         CommandKind::SetToolBody { body, .. } => CommandKind::SetToolBody { name, body },
         CommandKind::SetLatheToolBody { body, .. } => CommandKind::SetLatheToolBody { name, body },
         CommandKind::Component(ComponentAction::SetStack { links, .. }) => CommandKind::Component(ComponentAction::SetStack { tool: name, links }),
+        CommandKind::SetToolCutter { points, .. } => CommandKind::SetToolCutter { name, points },
+        CommandKind::AttachToolBodyPiece { path, place, .. } => CommandKind::AttachToolBodyPiece { name, path, place },
+        CommandKind::RemoveToolBodyPiece { index, .. } => CommandKind::RemoveToolBodyPiece { name, index },
         CommandKind::RenameTool { to, .. } => CommandKind::RenameTool { from: name, to },
-        other => other,
-    }
+        _ => return None,
+    })
 }

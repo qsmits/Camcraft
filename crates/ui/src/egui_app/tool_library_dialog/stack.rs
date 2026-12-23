@@ -45,6 +45,8 @@ pub(crate) const HEADING: &str = "Component stack";
 pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
+/// Why a part is not edited while "A copy for one" is chosen.
+pub(crate) const PART_IS_SHARED: &str = "Each tool with this part takes the edit, a copy too. Choose all operations to edit it, or swap the part for the copy";
 /// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
 pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
 /// The labels of the derived values under the rows.
@@ -94,7 +96,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> f32 {
     if draft.links.is_empty() {
         ui.weak("No component stack: the tool is standalone.");
     } else {
-        let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps };
+        let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps, copy: state.copy_target(&name).is_some() };
         table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
     }
     let end = ui.cursor().top();
@@ -167,6 +169,8 @@ struct RowCtx<'a> {
     lathe: bool,
     applied: bool,
     swaps: &'a [Vec<SwapOffer>],
+    /// "A copy for one" is chosen.
+    copy: bool,
 }
 
 /// A head of the kit table, in the kit's heading face. Its id names the
@@ -244,8 +248,13 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
                 cells.cell(|ui| cell(ui, row.map_or("-", |(_, s, _)| super::components::status_text(s))));
                 cells.cell(|ui| {
                     let Some((r, _, users)) = row else { return };
-                    if revealed(ui, &mut reveal, |ui| named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name())))
+                    // The part is one record for each tool that has it: no copy
+                    // of the tool keeps an edit of it apart.
+                    let edit_button = |ui: &mut Ui| named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name()));
+                    let shown = if c.copy { ui.add_enabled_ui(false, edit_button).inner } else { revealed(ui, &mut reveal, edit_button) };
+                    if shown
                         .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
+                        .on_disabled_hover_text(PART_IS_SHARED)
                         .clicked()
                     {
                         *edit = Some(link.component.clone());
