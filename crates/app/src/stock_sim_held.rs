@@ -161,6 +161,36 @@ fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Re
     .map_err(|e| e.to_string())
 }
 
+/// Suppliers without a planned cut, in the order that the blank passes
+/// through them. Stop at the last setup with cuts or the first own block.
+pub(crate) fn uncut_sources(world: &World, last: Option<&str>, to: &str) -> Vec<String> {
+    use crate::setup_stock::{between, StockSource};
+    let order = crate::setup::names(world);
+    let mut sources = Vec::new();
+    let mut next = to;
+    for prev in order.iter().rev().skip_while(|s| s.as_str() != to).skip(1) {
+        if Some(prev.as_str()) == last || between(world, prev, next) != StockSource::FromPrevious {
+            break;
+        }
+        sources.push(prev.clone());
+        next = prev;
+    }
+    sources.reverse();
+    sources
+}
+
+/// Starting material for the incoming stock view when the first cut is
+/// already on a transferred blank. Validate each turn, including empty setups.
+pub(crate) fn incoming_start(world: &World, to: &str, min_r: f64) -> Result<CarriedStock, String> {
+    let sources = uncut_sources(world, None, to);
+    let origin = sources.first().ok_or_else(|| format!("No setup supplies stock to {to}."))?;
+    let mut held = first_carried(world, Some(origin), min_r)?;
+    for (from, into) in sources.iter().zip(sources.iter().skip(1).map(String::as_str).chain([to])) {
+        held = held.carry_through(&super::carry::carry_turn(world, from, into)?)?;
+    }
+    Ok(held)
+}
+
 /// The stock of `setup` as a program first holds it, on this thread's
 /// engine, its lattice resolving `min_r`.
 ///

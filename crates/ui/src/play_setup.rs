@@ -50,7 +50,8 @@ pub(crate) fn elsewhere(state: &State, op: &str) -> bool {
 pub(crate) fn one_of_several(state: &State) -> Option<String> {
     let (_, of) = playing(state)?;
     let (_, sc) = state.sim_script_cache.as_ref()?;
-    sc.ops.iter().any(|op| setup_of(state, op).as_deref() != Some(of.as_str())).then_some(of)
+    // An uncut supplier has no operation in the playback script.
+    (takes_over(state, &of) || sc.ops.iter().any(|op| setup_of(state, op).as_deref() != Some(of.as_str()))).then_some(of)
 }
 
 /// What the view says of the stock when it draws no cuts in a program with more
