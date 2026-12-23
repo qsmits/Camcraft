@@ -127,3 +127,39 @@ fn a_punch_without_a_hole_starts_from_the_stock_edge() {
     assert!(camcraft_app::operation::wire_defaults::outside_stock(w, setup.as_deref(), at), "outside the stock: {at:?}");
     assert!(h.query_by_label("= from the stock's edge").is_some(), "the Start row says where it comes from");
 }
+
+fn tabs_of(h: &Harness<'static, ShellUi>) -> (Option<u32>, usize) {
+    draft(h).tabs.as_ref().map_or((None, 0), |t| (t.count, t.at.len()))
+}
+
+/// Walk f12: with stated places the count IS their number - Add raises it,
+/// Remove lowers it, a typed count up adds automatic places along the
+/// profile, a typed count down drops the last places; Apply is one undo
+/// step.
+#[test]
+fn the_tab_count_follows_the_places() {
+    let (mut h, _) = wire_on(WireSide::Die, &[(0.5, 0.5)]);
+    h.state_mut().state.op_tab = crate::egui_app::op_tabs::SEC_TABS;
+    h.run_steps(3);
+    let press = |h: &mut Harness<'static, ShellUi>, label: &str| {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(2);
+        h.get_by_label(label).click();
+        h.run_steps(3);
+    };
+    press(&mut h, "Hold with tabs");
+    assert_eq!(tabs_of(&h), (Some(1), 1), "one tab, one place");
+    press(&mut h, "Add tab position");
+    assert_eq!(tabs_of(&h), (Some(2), 2), "Add raises the count");
+    press(&mut h, "Remove tab position 2");
+    assert_eq!(tabs_of(&h), (Some(1), 1), "Remove lowers it");
+    crate::egui_app::grammar_test_util::type_into(&mut h, "Tab count", "3");
+    assert_eq!(tabs_of(&h), (Some(3), 3), "a typed count up adds places along the profile");
+    crate::egui_app::grammar_test_util::type_into(&mut h, "Tab count", "2");
+    assert_eq!(tabs_of(&h), (Some(2), 2), "a typed count down drops the last place");
+    let done = h.state().state.history.done_len();
+    press(&mut h, "Apply");
+    h.state_mut().state.drain_actions();
+    h.run_steps(2);
+    assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step: {}", *h.state().state.status);
+}

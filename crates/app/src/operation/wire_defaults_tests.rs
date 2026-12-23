@@ -9,6 +9,7 @@ use crate::stock::StockShape;
 use crate::world::new_world;
 
 use super::*;
+use crate::operation::{OpParams, WireTabs};
 
 #[cfg(test)]
 fn doc(holes: Vec<StartHole>) -> crate::world::World {
@@ -106,4 +107,37 @@ fn a_punch_starts_from_the_nearest_stock_edge_outside_the_kerf() {
     assert_eq!(edge_start(&world, None, &big, kerf), None);
     let bare = new_world();
     assert_eq!(edge_start(&bare, None, &near_x, kerf), None, "no stock: no rule");
+}
+
+#[test]
+fn with_stated_positions_the_count_is_the_number_of_positions() {
+    let mut w = match crate::operation::seed_params(crate::operation::OpType::WireContour.ordinal()) {
+        OpParams::WireContour(w) => w,
+        _ => panic!("the seed of a Wire Contour is one"),
+    };
+    w.tabs = Some(WireTabs { count: Some(1), width: Some(1.0), at: vec![[0.0, 10.0], [0.0, -10.0]], cutoff_condition: "C110".into() });
+    let why = tab_count_refusal(&w).expect("a contradiction");
+    assert!(why.contains("the tab count is 1 but 2 tab position(s) are stated") && why.contains("set the count to 2"), "{why}");
+    if let Some(t) = w.tabs.as_mut() {
+        t.count = Some(2);
+    }
+    assert_eq!(tab_count_refusal(&w), None);
+    if let Some(t) = w.tabs.as_mut() {
+        t.at.clear();
+        t.count = Some(3);
+    }
+    assert_eq!(tab_count_refusal(&w), None, "no positions: the count stands alone");
+}
+
+#[test]
+fn tab_places_step_the_profile_from_the_first_tab() {
+    // The 40 x 20 square's length is 120; three places 40 apart.
+    let at = tab_places(&square(), 3, [0.0, -10.0]);
+    assert_eq!(at.len(), 3);
+    assert!((at[0][0] - 0.0).abs() < 1e-9 && (at[0][1] + 10.0).abs() < 1e-9, "{at:?}");
+    for p in &at {
+        let on_side = (p[0].abs() - 20.0).abs() < 1e-9 || (p[1].abs() - 10.0).abs() < 1e-9;
+        assert!(on_side, "each place is on the profile: {p:?}");
+    }
+    assert!(tab_places(&square(), 0, [0.0, 0.0]).is_empty());
 }

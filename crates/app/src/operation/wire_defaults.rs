@@ -182,6 +182,69 @@ pub fn outside_stock(world: &World, setup: Option<&str>, at: [f64; 2]) -> bool {
         .is_some_and(|s| at[0] < s.min.x || at[0] > s.max.x || at[1] < s.min.y || at[1] > s.max.y)
 }
 
+/// The law of a wire cut's tabs (flow slice 52e, walk f12): with stated
+/// positions the count IS the number of positions. Refused at the command
+/// door (the page and MCP alike), not first at Generate.
+#[must_use]
+pub fn tab_count_refusal(w: &WireContourOp) -> Option<String> {
+    let t = w.tabs.as_ref()?;
+    let (c, n) = (t.count?, t.at.len());
+    (n > 0 && usize::try_from(c).ok() != Some(n)).then(|| {
+        format!(
+            "the tab count is {c} but {n} tab position(s) are stated - with stated positions the count is the number of positions: set the count to {n}, or state one position for each tab"
+        )
+    })
+}
+
+/// `n` places on `profile` at equal steps of its length, the first at the
+/// point of the profile nearest `from` (the first tab); the first place is
+/// `from`'s own, so callers take places 1.. as the new ones.
+#[must_use]
+pub fn tab_places(profile: &Loop, n: usize, from: [f64; 2]) -> Vec<[f64; 2]> {
+    let pts = profile.points();
+    let m = pts.len();
+    if m < 2 || n == 0 {
+        return Vec::new();
+    }
+    let seg = |i: usize| (pts[i % m], pts[(i + 1) % m]);
+    let len = |i: usize| {
+        let (a, b) = seg(i);
+        (b.x - a.x).hypot(b.y - a.y)
+    };
+    // The foot of `from` on the ring: the segment and the length before it.
+    let mut best = (f64::INFINITY, 0usize, 0.0_f64);
+    for i in 0..m {
+        let (a, b) = seg(i);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((from[0] - a.x) * dx + (from[1] - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let d = (a.x + t * dx - from[0]).hypot(a.y + t * dy - from[1]);
+        if d < best.0 {
+            best = (d, i, t * len(i));
+        }
+    }
+    let total: f64 = (0..m).map(len).sum();
+    if !(total.is_finite() && total > 0.0) {
+        return Vec::new();
+    }
+    let start: f64 = (0..best.1).map(len).sum::<f64>() + best.2;
+    (0..n)
+        .filter_map(|k| {
+            let mut s = (start + total * k as f64 / n as f64) % total;
+            for i in 0..m {
+                let l = len(i);
+                if s <= l || i + 1 == m {
+                    let (a, b) = seg(i);
+                    let t = if l > 0.0 { (s / l).min(1.0) } else { 0.0 };
+                    return Some([a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)]);
+                }
+                s -= l;
+            }
+            None
+        })
+        .collect()
+}
+
 /// The proposed tab width for a plate `thickness` mm thick: the share of
 /// the thickness, within the bounds, to 0.1 mm.
 #[must_use]
