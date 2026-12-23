@@ -2025,7 +2025,7 @@ impl State {
                 for name in names {
                     match DeleteEntity::new(&self.world, &name) {
                         Ok(command) => {
-                            self.history.execute(&self.world, command);
+                            self.execute_delete(command);
                             done.push(name); self.clear_reason("Delete");
                         }
                         Err(err) => self.fail("Delete", "delete failed", err.to_string()),
@@ -2047,7 +2047,7 @@ impl State {
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
             CommandKind::DeleteByName(name) => match DeleteEntity::new(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     self.doc_version += 1;
                     *self.status = format!("deleted {name}");
                 }
@@ -2414,7 +2414,7 @@ impl State {
             CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     self.doc_version += 1;
                     *self.status = format!("deleted operation {name}");
                 }

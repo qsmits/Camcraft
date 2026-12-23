@@ -133,8 +133,8 @@ impl State {
         }
         match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {
             Some(op) => {
-                // An operation made again under the same name (an undo of a
-                // delete) is another one: no edit of the old one comes back.
+                // A newly created entity cannot inherit an old draft. Undo of a
+                // delete has already restored its own draft and entity ID.
                 let found = model::find_by_name(&self.world, &name);
                 if self.op_ui.name == name && self.op_ui.entity.is_some_and(|e| Some(e) != found) {
                     self.op_ui.base = None;
@@ -142,8 +142,7 @@ impl State {
                 self.mirror_operation(&name, &op);
                 self.op_ui.entity = found;
             }
-            // The operation is gone: its edits go with it, and an undo brings
-            // it back as it was.
+            // The operation is gone: the delete history step holds its draft.
             None if self.op_ui.name == name => self.op_ui.base = None,
             None => {}
         }

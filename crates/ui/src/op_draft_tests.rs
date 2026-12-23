@@ -320,3 +320,27 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 
 #[path = "op_draft_door_tests.rs"]
 mod doors;
+
+#[test]
+fn review_s12_undo_delete_restores_pending_values() {
+    let mut state = two_pockets();
+    let initial = live(&state, "Rough").params;
+    if let OpParams::Pocket { feed, .. } = &mut state.op_ui.params {
+        *feed = 137.0;
+    }
+    let pending = state.op_ui.params.clone();
+    assert_ne!(initial, pending);
+    run(&mut state, CommandKind::DeleteOperation("Rough".into()));
+    assert!(model::find_by_name(&state.world, "Rough").is_none());
+    run(&mut state, CommandKind::Undo);
+    open(&mut state, "Rough");
+    assert_eq!(live(&state, "Rough").params, initial);
+    assert_eq!(state.op_ui.params, pending, "Undo restores the unapplied values");
+    assert!(state.has_page_edits());
+    run(&mut state, CommandKind::Redo);
+    assert!(model::find_by_name(&state.world, "Rough").is_none());
+    run(&mut state, CommandKind::Undo);
+    open(&mut state, "Rough");
+    assert_eq!(state.op_ui.params, pending);
+    assert!(state.has_page_edits());
+}
