@@ -4,10 +4,13 @@
 //! piece with the part.
 //! Provenance: plain connected-component labelling of the column body.
 
+use std::sync::Arc;
+
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
+use rayon::prelude::*;
 
-use super::TOL;
+use super::{Kept, TOL, Uncut};
 use crate::fixture_carried::MESH_VISIT_BUDGET;
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
@@ -19,14 +22,28 @@ const CRUMB: f64 = 1.0;
 /// How many columns a part is looked up in.
 const SAMPLES: usize = 4096;
 
+/// `body` with the piece of it that has the part, to keep.
+///
+/// # Errors
+/// As [`of_the_part`]: the inner one, which needs no other words.
+pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, whole: Option<Uncut>) -> Result<Read, String> {
+    Ok(of_the_part(world, name, from, &body).map(|(columns, pieces)| {
+        let whole = whole.filter(|_| pieces == 1); // of more pieces, only one is held
+        Arc::new(Kept { body, columns, pieces, whole })
+    }))
+}
+
+/// What was read: a refusal in its own words is kept too.
+pub(super) type Read = Result<Arc<Kept>, String>;
+
 /// The material of each column of the piece with the part, and in how many
 /// pieces the stock is.
 ///
 /// # Errors
 /// It is in pieces and the one with the part cannot be told: by name.
-pub(super) fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Vec<Spans>, usize), String> {
+fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Vec<Spans>, usize), String> {
     let d = &body.dex;
-    let mut columns: Vec<Spans> = (0..d.nx.saturating_mul(d.ny)).map(|k| material(body, k)).collect();
+    let mut columns: Vec<Spans> = (0..d.nx.saturating_mul(d.ny)).into_par_iter().map(|k| material(body, k)).collect();
     let labels = label(&columns, d.nx);
     let mut size = std::collections::BTreeMap::<usize, f64>::new();
     for (spans, ids) in columns.iter().zip(&labels) {

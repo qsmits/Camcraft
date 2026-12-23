@@ -31,7 +31,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::{Aabb, Point3};
+use crate::geometry::{Aabb, Point3, Triangle};
 use crate::operation::{self, OpStatus};
 use crate::setup;
 use crate::setup_stock::{self, StockSource};
@@ -46,17 +46,35 @@ mod faces;
 mod memo;
 #[path = "held_stock_piece.rs"]
 mod piece;
+#[path = "held_stock_uncut.rs"]
+mod uncut_faces;
 pub use faces::{ALL, Foot, Plan, Range};
 pub use memo::clear;
+pub(crate) use memo::Meshes;
 
 /// Less than this is contact, mm: over the chord error of a contoured wall.
 pub const TOL: f64 = 0.02;
 
-/// The stock that a setup takes over from the setups before it.
-pub struct Held {
-    body: Arc<Body>,
+/// The surface of an uncut stock: no column is read for its faces and heights.
+pub(crate) enum Uncut {
+    Box(Aabb),
+    /// A model, or a bar that lies.
+    Mesh(Vec<Triangle>),
+}
+
+/// The piece that is held, as it was read once ([`memo`]).
+pub(crate) struct Kept {
+    body: Body,
     /// The material of each column of the held piece.
     columns: Vec<Vec<(f64, f64)>>,
+    pieces: usize,
+    /// An uncut stock in one piece: its own surface.
+    whole: Option<Uncut>,
+}
+
+/// The stock that a setup takes over from the setups before it.
+pub struct Held {
+    kept: Arc<Kept>,
     /// The setup before it.
     pub from: String,
     /// The lowest Z of the box round the stock that no operation cut yet.
@@ -103,10 +121,13 @@ pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String>
         return Ok(None);
     };
     let unknown = |why: String| if name.is_empty() { format!("the stock is not known: {why}") } else { format!("the stock of '{name}' is not known: {why}") };
-    let key = memo::key(world, name, name, &crate::active_program::OpList::default());
-    let body = memo::or_read(key, || uncut(world, name, &crate::schema::Location::default()).map(Arc::new)).map_err(unknown)?;
-    let (columns, pieces) = piece::of_the_part(world, name, name, &body)?;
-    Ok(Some(Held { tol: tol_of(&body), body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
+    let key = memo::Key::of(world, name, name, &crate::active_program::OpList::default());
+    let read = || {
+        let (body, whole) = uncut(world, name, &crate::schema::Location::default())?;
+        piece::keep(world, name, name, body, whole)
+    };
+    let kept = memo::or_read(key, read).map_err(unknown)??;
+    Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from: name.to_owned(), raw_low: raw.min.z, own: true }))
 }
 
 /// The stock that `declared` takes over; `None` when it starts from a stock
@@ -126,7 +147,7 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
         let name = setup::effective(world, declared).unwrap_or_default();
         Err(format!(
             "'{name}' takes over the stock that '{}' leaves, and that stock is not known: its side faces are read to {:.3} mm only - give '{name}' its own stock",
-            h.from, h.body.dex.cell
+            h.from, h.cell()
         ))
     })
 }
@@ -153,28 +174,28 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
     let read = || {
         let planned = stock_sim::plan_ops(world, &ops)?;
         if planned.is_empty() {
-            return uncut(world, &origin, &turn).map(Arc::new);
+            let (body, whole) = uncut(world, &origin, &turn)?;
+            return piece::keep(world, &name, &from, body, whole);
         }
         stock_sim::refuse_unjudged(&planned)?;
         let w = stock_sim::carry::walk(world, &planned, Some(&name), false)?;
-        Ok(Arc::new(w.held.into_carried(world, w.origin.as_deref())?.into_body()?))
+        piece::keep(world, &name, &from, w.held.into_carried(world, w.origin.as_deref())?.into_body()?, None)
     };
-    let body = memo::or_read(memo::key(world, &origin, &name, &ops), read).map_err(unknown)?;
-    let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
-    Ok(Some(Held { tol: tol_of(&body), body, columns, from, raw_low: raw.min.z, pieces, own: false }))
+    let kept = memo::or_read(memo::Key::of(world, &origin, &name, &ops), read).map_err(unknown)??;
+    Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from, raw_low: raw.min.z, own: false }))
 }
 
 impl Held {
     /// Are its side faces exact?
     #[must_use]
     pub fn exact(&self) -> bool {
-        self.body.has_continuous_history()
+        self.kept.body.has_continuous_history()
     }
 
     /// How far its side faces are known, mm.
     #[must_use]
     pub fn cell(&self) -> f64 {
-        self.body.dex.cell
+        self.kept.body.dex.cell
     }
 }
 
@@ -189,24 +210,57 @@ pub fn signature(world: &World, name: &str) -> Option<[f64; 2]> {
     let declared = (!name.is_empty()).then_some(name);
     let key = if taken(world, declared).is_some() {
         let (origin, _, _) = setup_stock::carried_origin_stock(world, Some(name))?;
-        memo::key(world, &origin, name, &ahead(world, Some(&origin), name))?
+        memo::sum(world, &origin, name, &ahead(world, Some(&origin), name))?
     } else {
-        memo::key(world, name, name, &crate::active_program::OpList::default())?
+        memo::sum(world, name, name, &crate::active_program::OpList::default())?
     };
     Some([f64::from((key >> 32) as u32), f64::from(key as u32)])
 }
 
+/// The columns along the longer side of an uncut stock.
+const COLUMNS: f64 = 240.0;
+/// The simulation takes a cell of an eighth of the smallest tool radius.
+const CELLS_OF_A_TOOL: f64 = 8.0;
+
 /// The stock of setup `origin` that no operation cut yet, in the frame that
 /// `turn` leads to: a box, a bar or a model as it is, never the box round it.
-fn uncut(world: &World, origin: &str, turn: &crate::schema::Location) -> Result<Body, String> {
+/// With the faces of a box.
+fn uncut(world: &World, origin: &str, turn: &crate::schema::Location) -> Result<(Body, Option<Uncut>), String> {
     let turn = stock_sim::CarryTurn::from_matrix(stock_sim::carry::matrix_of(turn.rot), [turn.pos.x, turn.pos.y, turn.pos.z])?;
     let declared = (!origin.is_empty()).then_some(origin);
-    // No tool cut: the grid is sized by the stock alone.
-    let first = match bar::lying(world, declared)?.filter(|_| stock_sim::carry_engine() == stock_sim::Backend::Column) {
-        Some(body) => stock_sim::CarriedStock::Column(body),
-        None => stock_sim::held::first_carried(world, declared, f64::INFINITY)?,
+    let mut facets: Option<Vec<Triangle>> = None;
+    let mut build = |tool_r: f64| {
+        let first = match bar::lying(world, declared, tool_r)?.filter(|_| stock_sim::carry_engine() == stock_sim::Backend::Column) {
+            Some((body, prism)) => {
+                facets = Some(prism);
+                stock_sim::CarriedStock::Column(body)
+            }
+            None => stock_sim::held::first_carried(world, declared, tool_r)?,
+        };
+        first.carry_through(&turn)?.into_body()
     };
-    first.carry_through(&turn)?.into_body()
+    // No tool cut, so none sizes the grid. Its faces are exact between the
+    // columns too, and [`COLUMNS`] of them a side find each piece of steel.
+    let raw = crate::model::stock_world_aabb_for(world, declared).ok_or("it has no size")?;
+    let body = build(CELLS_OF_A_TOOL * (raw.max.x - raw.min.x).max(raw.max.y - raw.min.y) / COLUMNS)?;
+    if !body.has_continuous_history() {
+        // Here the cell is what is known of a face: the finest grid.
+        return Ok((build(f64::INFINITY)?, None));
+    }
+    let e = setup::stock_entity(world, declared).ok_or("it is not there")?;
+    let whole = match crate::model::stock_def_of(world, &e) {
+        Some(crate::stock::StockShape::Box { .. }) => body
+            .continuous_bounds()
+            .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
+            .map(|(min, max)| Uncut::Box(Aabb { min, max })),
+        Some(crate::stock::StockShape::FromModel { .. }) => crate::model::world_facets(world, &e).map(|f| Uncut::Mesh(turned(&f, &turn))),
+        _ => facets.map(|f| Uncut::Mesh(turned(&f, &turn))),
+    };
+    Ok((body, whole))
+}
+
+fn turned(facets: &[Triangle], turn: &stock_sim::CarryTurn) -> Vec<Triangle> {
+    facets.iter().map(|t| Triangle::new(turn.apply(t.a), turn.apply(t.b), turn.apply(t.c))).collect()
 }
 
 /// The box that a fit of `what` ("the vise to", "the shank holder under")

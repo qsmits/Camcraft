@@ -46,6 +46,7 @@
 
 use flecs_ecs::prelude::World;
 
+pub use self::kept::judgements;
 pub use self::seen::Hang;
 use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};
@@ -56,12 +57,13 @@ use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::shank_stock::Own;
-use crate::setup;
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_judged.rs"]
 mod judged;
+#[path = "seat_check_kept.rs"]
+mod kept;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
@@ -262,21 +264,11 @@ fn is_plain(d: &FixtureDef) -> bool {
 
 /// Every fixture that does not stand at the machined stock of its setup, or
 /// whose seat is not judged. It can run the program simulation: once for
-/// each change of the document, never on a frame.
+/// each change of the document, never on a frame. The answer is kept, for the
+/// gate, the warnings, the Issues and MCP ([`judgements`]).
 #[must_use]
 pub fn findings(world: &World) -> Vec<Finding> {
-    let mut out = Vec::new();
-    let names = setup::names(world);
-    if names.is_empty() {
-        own::judge(world, "", &mut out); // a document with no declared setup
-    }
-    for name in names {
-        match held_stock::taken(world, Some(&name)) {
-            Some((_, from)) => of_setup(world, name, from, &mut out),
-            None => own::judge(world, &name, &mut out),
-        }
-    }
-    out
+    kept::findings(world)
 }
 
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {

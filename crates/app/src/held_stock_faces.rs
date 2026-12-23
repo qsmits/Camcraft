@@ -3,7 +3,7 @@
 //! Provenance: plain bisection over the body's own exact ray reads, as
 //! `Body::holding_bounds` does it for the axes.
 
-use super::{Held, TOL, boxed};
+use super::{Held, TOL, boxed, uncut_faces as uncut};
 use crate::geometry::{Aabb, Point3, quat_rotate_point};
 use crate::schema::Location;
 use crate::stock_sim::Body;
@@ -95,6 +95,9 @@ impl Held {
     /// narrower than the grid reads the columns next to it.
     #[must_use]
     pub fn heights(&self, plan: &Plan, foot: Foot) -> Option<Range> {
+        if let Some(w) = &self.kept.whole {
+            return uncut::heights(w, plan, foot);
+        }
         let mut out: Option<[(f64, f64, Range); 2]> = None;
         self.over(plan, foot, |x, y, spans| {
             for &s in spans {
@@ -125,15 +128,15 @@ impl Held {
     /// The lowest face of the held piece over a point; `None` beside it.
     #[must_use]
     pub(crate) fn bottom_at(&self, x: f64, y: f64) -> Option<f64> {
-        let d = &self.body.dex;
+        let d = &self.kept.body.dex;
         let k = d.col(crate::geo2d::Point2::new(x, y))?;
         // Only what belongs to the held piece: a column of it here or next to here.
         let (i, j) = (k % d.nx, k / d.nx);
         let round = |v: usize, n: usize| v.saturating_sub(1)..(v + 2).min(n);
         let mine: Vec<(f64, f64)> =
-            round(j, d.ny).flat_map(|j| round(i, d.nx).map(move |i| j * d.nx + i)).filter_map(|k| self.columns.get(k)).flatten().copied().collect();
+            round(j, d.ny).flat_map(|j| round(i, d.nx).map(move |i| j * d.nx + i)).filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect();
         let lowest = |spans: &[(f64, f64)]| spans.iter().filter(|s| s.1 - s.0 > TOL).map(|s| s.0).min_by(f64::total_cmp);
-        let Ok(mut exact) = self.body.continuous_spans_at(x, y) else { return lowest(self.columns.get(k)?) };
+        let Ok(mut exact) = self.kept.body.continuous_spans_at(x, y) else { return lowest(self.kept.columns.get(k)?) };
         exact.retain(|e| stands(&mine, *e));
         lowest(&exact)
     }
@@ -167,6 +170,9 @@ impl Held {
     /// # Errors
     /// The exact stock cannot be read.
     pub fn faces(&self, plan: &Plan, z: Range, along: Range) -> Result<Option<Range>, String> {
+        if let Some(w) = &self.kept.whole {
+            return Ok(uncut::faces(w, plan, z, along));
+        }
         let mut centres: Vec<(f64, f64, f64)> = Vec::new();
         self.over(plan, (along, ALL), |x, y, spans| {
             if stands(spans, z) {
@@ -176,12 +182,16 @@ impl Held {
         if centres.is_empty() {
             return Ok(None);
         }
-        let mut face = |side: f64| -> Result<f64, String> {
+        let reach = REACH * self.kept.body.dex.cell;
+        let face = |side: f64| -> Result<f64, String> {
+            // No column that ends inside the outermost centre can be the face.
+            let far = centres.iter().map(|c| c.2 * side).fold(f64::NEG_INFINITY, f64::max);
+            let mut centres: Vec<_> = centres.iter().filter(|c| c.2 * side + reach > far).copied().collect();
             centres.sort_by(|a, b| (b.2 * side).total_cmp(&(a.2 * side)));
-            let ray = Ray { body: &self.body, plan, side, z };
+            let ray = Ray { body: &self.kept.body, plan, side, z };
             let mut best = f64::NEG_INFINITY;
             for &(x, y, across) in &centres {
-                if across * side + REACH * self.body.dex.cell <= best {
+                if across * side + reach <= best {
                     break;
                 }
                 best = best.max(ray.face(x, y, across * side, best)?);
@@ -202,13 +212,13 @@ impl Held {
         self.over(plan, (along, ALL), |x, y, spans| {
             let (a, c) = plan.local(x, y);
             if stands(spans, z) {
-                let row = rows.entry((a / self.body.dex.cell).floor() as i64).or_insert((x, y, c));
+                let row = rows.entry((a / self.kept.body.dex.cell).floor() as i64).or_insert((x, y, c));
                 if c > row.2 {
                     *row = (x, y, c);
                 }
             }
         });
-        let ray = Ray { body: &self.body, plan, side: 1.0, z };
+        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z };
         rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }
 
@@ -216,7 +226,7 @@ impl Held {
     /// `feet`: is its centre of mass over what touches there?
     #[must_use]
     pub fn steady(&self, seat: f64, feet: &[(Plan, Foot)]) -> bool {
-        let grow = self.body.dex.cell;
+        let grow = self.kept.body.dex.cell;
         let (mut mass, mut mx, mut my) = (0.0_f64, 0.0_f64, 0.0_f64);
         let mut touch: Vec<(f64, f64)> = Vec::new();
         self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
@@ -245,8 +255,8 @@ impl Held {
 
     /// Visit the material columns whose centre is over a footprint.
     fn over(&self, plan: &Plan, foot: Foot, mut visit: impl FnMut(f64, f64, &[(f64, f64)])) {
-        let (d, foot) = (&self.body.dex, self.reach(foot));
-        for (k, spans) in self.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
+        let (d, foot) = (&self.kept.body.dex, self.reach(foot));
+        for (k, spans) in self.kept.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
             let p = d.center(k % d.nx, k / d.nx);
             let (a, c) = plan.local(p.x, p.y);
             if holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0) {
@@ -257,7 +267,7 @@ impl Held {
 
     /// `foot`, with the columns next to it when it is narrower than the grid.
     fn reach(&self, foot: Foot) -> Foot {
-        let cell = self.body.dex.cell;
+        let cell = self.kept.body.dex.cell;
         let grow = |r: Range| if r.1 - r.0 < 2.0 * cell { (r.0 - cell, r.1 + cell) } else { r };
         (grow(foot.0), grow(foot.1))
     }
@@ -268,7 +278,7 @@ impl Held {
     fn end(&self, plan: &Plan, foot: Foot, from: (f64, f64, Range), side: f64) -> f64 {
         let of = |s: Range| if side < 0.0 { s.0 } else { s.1 };
         let ((mut x, mut y, span), foot) = (from, self.reach(foot));
-        let (mut best, mut step) = (of(span), 0.5 * self.body.dex.cell);
+        let (mut best, mut step) = (of(span), 0.5 * self.kept.body.dex.cell);
         for _ in 0..8 {
             for (dx, dy) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
                 let (px, py) = (x + dx, y + dy);
@@ -276,7 +286,7 @@ impl Held {
                 if !(holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0)) {
                     continue;
                 }
-                let Ok(spans) = self.body.continuous_spans_at(px, py) else { continue };
+                let Ok(spans) = self.kept.body.continuous_spans_at(px, py) else { continue };
                 let same = spans.iter().filter(|s| s.1 - s.0 > TOL && s.1.min(span.1) - s.0.max(span.0) > TOL);
                 let Some(z) = same.map(|s| of(*s)).max_by(|a, b| (a * side).total_cmp(&(b * side))) else { continue };
                 if z * side > best * side {
