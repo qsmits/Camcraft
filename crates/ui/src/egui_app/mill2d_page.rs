@@ -81,6 +81,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         }
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
                         hint(ui, "Stepdown is the depth of one staged pass.");
+                        // Where the number comes from (owner, 23 Dec): the tool's values or the rule.
+                        let material = camcraft_app::stock_material::in_force(world, op_ctx.as_deref());
+                        if let Some(from) = cx.tool.zip(*stepdown).and_then(|(t, step)| camcraft_app::operation::face_step_source(t, material, step, u)) {
+                            super::layout::grammar::result(ui, &from);
+                        }
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
                 });

@@ -61,12 +61,13 @@ fn seeded(world: &World) -> OpParams {
     params
 }
 
-/// The most a Face made with its tool takes per pass: the tool's cutting
-/// length (the owner's Face rule, UI flow F; main's #7910 0.5 mm stays the
-/// seed of a Face made without a tool, `FACING_STEPDOWN`).
+/// The most a Face made with its end mill takes per pass: half its diameter,
+/// never deeper than the cutting length (owner, 23 Dec; main's #7910 0.5 mm
+/// stays the seed of a Face made without a tool, `FACING_STEPDOWN`).
 fn per_pass(world: &World) -> f64 {
     let e = model::find_by_name(world, TOOL).expect("tool entity");
-    model::tool_of(world, &e).expect("tool").flute_len
+    let t = model::tool_of(world, &e).expect("tool");
+    (0.5 * t.diameter).min(t.flute_len)
 }
 
 /// The levels of a skin of `over` over `top` in equal passes no deeper

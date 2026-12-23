@@ -80,17 +80,15 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
 }
 
 /// #7910 (F3, F5): a new Face steps over 75 % of the real cutter, and
-/// takes at most the tool's cutting length (its flutes or inserts) per pass:
+/// takes at most the depth of [`super::face_step`] per pass:
 /// `seed_for_part` lays equal steps under it. A tool's stated cutting-data
 /// row, seeded after this, still wins.
 pub(crate) fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
-    let OpParams::Face { stepover, stepdown, .. } = params else { return };
+    let OpParams::Face { stepover, .. } = params else { return };
     if tool.diameter.is_finite() && tool.diameter > 0.0 {
         *stepover = FACE_STEPOVER * tool.diameter;
     }
-    if tool.flute_len.is_finite() && tool.flute_len > 0.0 {
-        *stepdown = Some(tool.flute_len);
-    }
+    super::face_step::seed(params, tool);
 }
 
 /// The numbers a NEW operation of `params`' kind took from `tool` under
