@@ -153,6 +153,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    let cmd = if auto { cmd.with_proposed_source(&env.world) } else { cmd };
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     let made = model::find_by_name(&env.world, &name).and_then(|e| model::operation_of(&env.world, &e));

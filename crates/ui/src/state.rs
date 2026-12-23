@@ -2273,7 +2273,7 @@ impl State {
                 params,
             } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.history.execute(&self.world, command.with_proposed_source(&self.world));
                     self.doc_version += 1;
                     *self.status = format!("operation {name} created");
                 }

@@ -45,6 +45,19 @@ fn read_patch(
 }
 
 impl CreateOperation {
+    /// The window's New button and MCP source "auto" both propose the
+    /// part's outside. An explicit source keeps its authored ring set.
+    #[must_use]
+    pub fn with_proposed_source(mut self, world: &World) -> Self {
+        self.operation.area.outside_outline_only = matches!(
+            (&self.operation.params, &self.operation.src),
+            (OpParams::Contour { tilt: None, .. }, SrcRef::Entity(name))
+                if model::find_by_name(world, name).is_some_and(|e|
+                    model::is_model(world, &e) && crate::sketch::sketch_of(world, &e).is_none())
+        );
+        self
+    }
+
     /// A new operation from the draft `seed` and an optional params patch
     /// over it. The patch's tool diameter seeds a rest group that is turned
     /// on; a patch that names `entry` keeps it as stated (#3863).

@@ -63,7 +63,7 @@ pub fn contour_finish_whole(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at)
+        let plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at, false)
             .map_err(|e| in_band(e, k + 1, count, band))?;
         plans.push(plan);
         params.push(bp);

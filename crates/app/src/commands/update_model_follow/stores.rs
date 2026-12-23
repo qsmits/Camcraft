@@ -41,6 +41,7 @@ pub(super) fn for_each_pick(op: &Operation, mut f: impl FnMut(&GeoSel)) {
         items.iter().for_each(&mut f);
     }
     let AreaControls {
+        outside_outline_only: _,
         containment: _,
         offset: _,
         outer_offset: _,
@@ -88,6 +89,7 @@ pub(super) fn for_each_pick_mut(op: &mut Operation, mut f: impl FnMut(&mut GeoSe
         items.iter_mut().for_each(&mut f);
     }
     let AreaControls {
+        outside_outline_only: _,
         containment: _,
         offset: _,
         outer_offset: _,

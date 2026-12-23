@@ -163,7 +163,7 @@ fn add_now(state: &mut State, i: usize) {
         };
         match CreateOperation::new(&state.world, &name, &tool, src, params) {
             Ok(command) => {
-                state.execute_edit(command);
+                state.execute_edit(command.with_proposed_source(&state.world));
                 *state.status = format!("operation {name} created");
             }
             Err(err) => state.refuse(ErrorScope::Operation, format!("operation not created: {err}")),

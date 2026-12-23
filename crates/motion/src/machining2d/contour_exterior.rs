@@ -27,7 +27,8 @@ pub(in crate::machining2d) fn ladder_picked(
     notes: &mut Vec<String>,
 ) -> Ladder {
     let hull = bound(facets);
-    super::ladder_in(rings, facets, bodies, zs, top, r, leave, notes, hull, false)
+    let mut sec = super::Sections::new(facets, bodies);
+    super::ladder_in(rings, facets, &mut sec, zs, top, r, leave, notes, hull, false)
 }
 
 /// The XY hull contains every triangle at every height. An unavailable

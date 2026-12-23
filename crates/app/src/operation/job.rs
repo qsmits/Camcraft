@@ -154,8 +154,8 @@ pub struct GenJob {
     /// the plain solid law (`keep_law::neighbour_parts`); empty for a
     /// stock source and a one-part document.
     pub(super) neighbour_parts: Vec<Triangle>,
-    /// The area controls resolved against the world (M11.5); `None` for
-    /// the identity - an untouched operation carries nothing new.
+    pub(super) outside_only: bool,
+    /// The area controls resolved against the world, absent at identity.
     pub(super) area: Option<Result<AreaCtx, GenError>>,
     /// Protected "Do not touch" items resolved into job coordinates (#2055), plus requested clearance (mm).
     pub(super) avoid: Option<Result<(Vec<verify::AvoidItem>, f64), GenError>>,
@@ -404,7 +404,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                 && sketch_plasma.is_none()
                 && wire_sketch.is_none() =>
         {
-            Some(selection_geometry_impl(world, setup, items, &op.params, None))
+            Some(super::seed_contour::picked_geometry(world, setup, items, &op.params, &op.area))
         }
         // #4081: a Laser Profile on a whole DXF profile cuts all its chains.
         (OpParams::LaserProfile(_), src @ SrcRef::Entity(_)) => super::laser_sketch::whole_profile(world, src),
@@ -645,7 +645,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         keep_parts,
         keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
-        area,
+        area, outside_only: part_solid && super::seed_contour::outside_only(op),
         avoid,
         wcs_origin,
         spindle_note,

@@ -197,6 +197,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
                 super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
                 super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
+                if tilt.is_none() && *side != Side::Inside
+                    && let Some(words) = camcraft_app::vise_jaws::contour_advice(world, ctx, cx.op_src, *bottom_z)
+                {
+                    consequence(ui, &words);
+                }
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
             }
             if tab == adv(SEC_HEIGHTS) {

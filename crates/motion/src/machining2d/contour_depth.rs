@@ -209,14 +209,35 @@ pub(super) fn ladder(
 ) -> Ladder {
     // A whole-model ring clear of the part's XY hull still reads its planes (an unreadable
     // plane refuses, #3518), but needs no clearance test at them (#6534).
-    ladder_in(rings, facets, bodies, zs, top, r, leave, notes, exterior::bound(facets), true)
+    let mut sec = Sections::new(facets, bodies);
+    ladder_in(rings, facets, &mut sec, zs, top, r, leave, notes, exterior::bound(facets), true)
+}
+
+/// On the first whole-model band, preserve the complete plan whenever
+/// it would have fit the original budget. None requests a new plan over
+/// just the outside. The scope keeps both the actual spend and the planes.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn first_ladder(
+    rings: &[Vec<Point2>],
+    facets: &[Triangle],
+    bodies: &[Range<usize>],
+    zs: &[f64],
+    top: f64,
+    r: f64,
+    leave: f64,
+    notes: &mut Vec<String>,
+) -> Option<Ladder> {
+    let mut sec = Sections::new(facets, bodies);
+    sec.try_all_rings();
+    let lad = ladder_in(rings, facets, &mut sec, zs, top, r, leave, notes, exterior::bound(facets), true);
+    (!sec.retry_outside()).then_some(lad)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn ladder_in(
     rings: &[Vec<Point2>],
     facets: &[Triangle],
-    bodies: &[Range<usize>],
+    sec: &mut Sections,
     zs: &[f64],
     top: f64,
     r: f64,
@@ -227,7 +248,6 @@ fn ladder_in(
 ) -> Ladder {
     let need = r + leave - LEGAL_SLACK;
     let heights = vertex_heights(facets);
-    let mut sec = Sections::new(facets, bodies);
     let mut per_ring: Vec<Vec<f64>> = Vec::with_capacity(rings.len());
     let mut unread: Vec<Option<String>> = Vec::with_capacity(rings.len());
     for ring in rings {
@@ -245,7 +265,7 @@ fn ladder_in(
         let mut above = f64::INFINITY;
         let mut why = None;
         for (k, &z_bad) in zs.iter().enumerate() {
-            let stop = legal_at(&mut sec, &pts, &heights, z_bad, above, leave, need, proven);
+            let stop = legal_at(sec, &pts, &heights, z_bad, above, leave, need, proven);
             if matches!(stop, Ok(true)) {
                 mine.push(z_bad);
                 above = z_bad;
@@ -259,7 +279,7 @@ fn ladder_in(
                     above
                 } else if top.is_finite()
                     && top > z_bad + SAME_LEVEL
-                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need, proven)?
+                    && legal_at(sec, &pts, &heights, top, f64::INFINITY, leave, need, proven)?
                 {
                     top
                 } else {
@@ -271,7 +291,7 @@ fn ladder_in(
                     if c >= ceiling - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
                         continue;
                     }
-                    if !legal_at(&mut sec, &pts, &heights, c, ceiling, leave, need, proven)? {
+                    if !legal_at(sec, &pts, &heights, c, ceiling, leave, need, proven)? {
                         break;
                     }
                     floor = Some(c);
