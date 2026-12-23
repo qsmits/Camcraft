@@ -75,3 +75,21 @@ fn a_thin_plate_is_refused_at_the_field_and_in_issues() {
     assert!(!rows.iter().any(|r| matches!(r.fix, Fix::SetupField(..))), "and its Issues row");
 }
 
+
+/// Flow slice 52g: a plate has its room around the part as a mill's box
+/// has: "Add sides", and each side on its own; the bottom stays at 0.
+#[test]
+fn a_plate_adds_sides_and_each_side_on_its_own() {
+    let mut h = wire_home(Vec2::new(1366.0, 1400.0));
+    import(&mut h, "testdata/models/filleted_block.step");
+    around(&mut h);
+    assert!(has(&h, crate::egui_app::stock_page::ADD_SIDES), "Add sides on a plate");
+    assert!(has(&h, "Each side on its own"));
+    h.state_mut().state.stock_ui.fit_per_side = true;
+    h.run_steps(3);
+    for side in ["Add -X", "Add +X", "Add -Y", "Add +Y"] {
+        assert!(has(&h, side), "{side}");
+    }
+    assert!(!has(&h, "Add bottom"), "the plate's bottom stays on the part's");
+    assert_eq!(h.state().state.stock_ui.fit_sides[4], 0.0);
+}

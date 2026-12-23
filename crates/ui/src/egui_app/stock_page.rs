@@ -197,11 +197,20 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
             (1, _) => vec![(lx, &mut s.dx), (wy, &mut s.dy), (hz, &mut s.dz)],
             (_, 1) if lathe => vec![("Add all round", &mut s.fit_margin), (CLAMP, &mut s.fit_clamp)],
             (_, 1) => vec![("Add all round", &mut s.fit_margin)],
-            _ if plate => vec![(hz, &mut thick)],
+            // Flow slice 52g: a plate has its room around the part too (the
+            // bottom stays on the part's bottom: 0).
+            _ if plate && s.fit_per_side => {
+                let [x0, x1, y0, y1, _, _] = &mut s.fit_sides;
+                vec![(SIDES[0], x0), (SIDES[1], x1), (SIDES[2], y0), (SIDES[3], y1), (hz, &mut thick)]
+            }
+            _ if plate => {
+                let [x0, _, _, _, _, _] = &mut s.fit_sides;
+                vec![(ADD_SIDES, x0), (hz, &mut thick)]
+            }
             _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
             _ => {
                 let [x0, _, _, _, bottom, top] = &mut s.fit_sides;
-                vec![("Add sides", x0), ("Add top", top), ("Add bottom", bottom)]
+                vec![(ADD_SIDES, x0), ("Add top", top), ("Add bottom", bottom)]
             }
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
@@ -211,7 +220,14 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         }
         let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
         drop(fields);
+        if plate {
+            s.fit_sides[4] = 0.0;
+        }
         let top = thick - part_h - s.fit_sides[4];
+        if edited && plate && !s.fit_per_side {
+            let side = s.fit_sides[0];
+            s.fit_sides[..4].fill(side);
+        }
         if edited && plate {
             // A plate thinner than the part is refused by name, never clamped.
             if top.is_finite() && top >= 0.0 {
@@ -250,7 +266,7 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
             state.stock_ui.edit = Some(StockEdit::Fit);
         }
     }
-    if mode == 0 && state.stock_ui.shape == 0 && !words.plate {
+    if mode == 0 && state.stock_ui.shape == 0 {
         let r = if grammar::label_column().is_some() {
             super::layout::check_row(ui, "Each side on its own", &mut state.stock_ui.fit_per_side)
         } else {
@@ -259,6 +275,9 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         r.on_hover_text("A room of its own on each side of the box"); // #198
     }
 }
+
+/// The row of the room on every side (milling and a wire's plate).
+pub(super) const ADD_SIDES: &str = "Add sides";
 
 /// The row of a plate's thickness, where its refusal stands (Issues fix key).
 pub(super) const THICKNESS: &str = "Thickness";
