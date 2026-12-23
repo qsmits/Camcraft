@@ -57,3 +57,7 @@ pub(super) fn axial_hole_rows(
         }
     });
 }
+
+#[cfg(test)]
+#[path = "axial_tests.rs"]
+mod tests;

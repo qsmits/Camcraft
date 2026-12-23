@@ -376,3 +376,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
 }
+
+#[cfg(test)]
+#[path = "issues_card/group_keys.rs"]
+mod group_keys;
