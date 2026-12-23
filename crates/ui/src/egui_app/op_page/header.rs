@@ -12,7 +12,15 @@ use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid
 /// in its own fold group).
 pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
     prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, live, exists));
+    kept_line(ui, state);
     prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live));
+}
+
+/// What another tool kept of this operation, while those numbers stand.
+pub(super) fn kept_line(ui: &mut Ui, state: &State) {
+    if let Some(words) = state.kept_words() {
+        super::super::layout::list_row_wrapped(ui, words.to_owned());
+    }
 }
 
 /// The Tool and Coolant rows (call inside a property grid).

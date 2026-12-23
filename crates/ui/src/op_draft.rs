@@ -34,6 +34,9 @@ pub(crate) use esc::NextEsc;
 use esc::Discarded;
 #[path = "op_draft_names.rs"]
 mod names;
+#[path = "op_draft_tool.rs"]
+mod tool;
+pub use tool::Kept;
 pub(crate) use names::Mark;
 
 /// Fields edited on the operation page.
@@ -81,7 +84,9 @@ impl Fields {
             params: (tool.is_some() || self.params != from.params).then(|| self.params.clone()),
             area: (self.area != from.area).then(|| self.area.clone()),
             coolant: (self.coolant != from.coolant).then_some(self.coolant),
-            spindle_rpm: (self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            // As the params: the link part calculates a speed for the new tool,
+            // and the page's number (also the old one, typed again) goes over it.
+            spindle_rpm: (tool.is_some() || self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
             tool,
         }
     }
@@ -140,24 +145,6 @@ impl State {
     /// The label of the operation `name`, as the Browser shows it.
     fn op_label(&self, name: &str) -> String {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
-    }
-
-    /// Another tool on the open page. The page shows what the document will
-    /// have: the tool's own feeds, and no speed for a tool that does not spin
-    /// (`EditOperationLinks` seeds the same).
-    pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
-        let old = model::find_by_name(&self.world, &self.op_ui.tool).and_then(|e| model::tool_of(&self.world, &e));
-        self.op_ui.tool = tool.to_owned();
-        let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
-        if !camcraft_app::posting::spins_spindle(t.kind) {
-            self.op_ui.spindle_rpm = None;
-        }
-        let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
-        let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
-        let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, old.as_ref(), &t, material, document) {
-            self.op_ui.params = params;
-        }
     }
 
     /// The open page's draft as an operation, for the rows that read one;

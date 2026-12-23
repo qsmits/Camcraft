@@ -15,6 +15,7 @@ use super::table::{GroupId, Rows};
 
 pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     prop_grid(ui, "op_header_tool", |ui| header::tool_rows(ui, state, rows.live, rows.live.is_some()));
+    header::kept_line(ui, state);
     params_fields(ui, state, GroupId::Tool.section());
     // M13.2: material, edge, flutes and the suggestion.
     feeds_page::cutting_group(ui, state, rows.target);
