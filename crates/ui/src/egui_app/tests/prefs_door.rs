@@ -207,3 +207,25 @@ fn a_pick_keeps_the_external_mcp_servers() {
     let written = std::fs::read_to_string(&store).expect("read back");
     assert!(written.contains(&block), "the stated list is kept byte for byte:\n{written}");
 }
+
+/// A pick over a file that does not read: the old file is copied beside it
+/// first, and the Issues card says where; the next pick makes no second copy.
+#[test]
+fn a_pick_over_a_broken_file_keeps_it_and_says_where() {
+    let d = temp_dir("kept");
+    let store = d.join(FILE_NAME);
+    let broken = r#"{ "format": "camcraft-prefs/1", "favoriteTools": ["shipped:EM-0800"#;
+    std::fs::write(&store, broken).expect("write");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    assert_eq!(std::fs::read_dir(&d).expect("list").count(), 1, "a start writes nothing");
+    run(&mut state, CommandKind::SelectTheme(light()));
+    assert_eq!(prefs::load(&store).0.theme, light(), "the pick is written");
+    let copy = d.join("prefs-unread-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).expect("the copy"), broken);
+    let said = state.issues_view.reasons.text().to_string();
+    assert!(said.contains("prefs-unread-1.json") && said.contains("did not read"), "{said}");
+    run(&mut state, CommandKind::SelectColorVision(ColorVision::Deutan));
+    assert_eq!(std::fs::read_dir(&d).expect("list").count(), 2, "one copy, and the file");
+    let _ = std::fs::remove_dir_all(&d);
+}

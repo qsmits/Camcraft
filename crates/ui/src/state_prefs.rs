@@ -96,7 +96,7 @@ impl State {
         // either way, and the next pick writes again. The failed reason
         // stands as one Issues-card row until a write lands (#6303).
         match self.save_prefs() {
-            Ok(()) => self.prefs_save_failure = None,
+            Ok(kept) => self.prefs_saved(kept),
             Err(why) => {
                 // The word only; the reason is the row of the Issues card.
                 diag_warn!("preferences not saved: {why}");
@@ -106,10 +106,19 @@ impl State {
         }
     }
 
+    /// The write landed. An old file that did not read was copied first: say
+    /// where, as its favourites and settings are not in force.
+    pub(super) fn prefs_saved(&mut self, kept: Option<PathBuf>) {
+        self.prefs_save_failure = None;
+        if let Some(copy) = kept {
+            self.fail("Preferences", "the old preferences did not read: a copy is kept", format!("the old preferences file did not read and new preferences are in force; the old file is kept as {}", copy.display()));
+        }
+    }
+
     /// Write the preferences file now; the refusal when it cannot be
     /// written (#5957: the Settings window's Apply and OK name it).
-    pub(super) fn save_prefs(&self) -> Result<(), String> {
-        let Some(path) = &self.prefs_store else { return Ok(()) };
+    pub(super) fn save_prefs(&self) -> Result<Option<PathBuf>, String> {
+        let Some(path) = &self.prefs_store else { return Ok(None) };
         // #1873, #3812: the cadmpeg path is kept by its own setter
         // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
         // servers yet, so a save keeps what the file states: the external
@@ -136,7 +145,7 @@ impl State {
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
-        prefs::save(path, &now)
+        prefs::save_keeping(path, &now)
     }
 
     /// Choose the theme. The cheap existence law (`check_theme`) and the
@@ -329,11 +338,15 @@ impl State {
         let Some(store) = self.prefs_store.clone() else { return Ok(()) };
         let (mut stated, _) = prefs::load(&store);
         stated.cadmpeg_path = path;
-        prefs::save(&store, &stated).map_err(|why| {
+        let kept = prefs::save_keeping(&store, &stated).map_err(|why| {
             let why = format!("cadmpeg path not kept: {why}");
             self.refuse(ErrorScope::Setup, why.clone());
             why
-        })
+        })?;
+        if kept.is_some() {
+            self.prefs_saved(kept);
+        }
+        Ok(())
     }
 }
 
