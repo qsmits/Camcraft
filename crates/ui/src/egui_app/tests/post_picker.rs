@@ -180,6 +180,25 @@ fn show_all_posts_names_each_reason_and_a_hidden_post_can_be_used() {
     assert_eq!(h.state().state.post_pane.selected, None);
 }
 
+/// What `seen` reads before and after `act`, in a stretch in which no other
+/// test read the post folder. The scan counter is one for the process, and the
+/// list is right to follow it: a "Refresh" of a test on another thread would
+/// count as a build here. `act` gets the number of the try.
+pub(super) fn undisturbed<T>(h: &mut Harness<'static, ShellUi>, seen: impl Fn(&Harness<'static, ShellUi>) -> T, act: impl Fn(&mut Harness<'static, ShellUi>, usize)) -> (T, T) {
+    for time in 0..50 {
+        let scans = posting::scan_reads();
+        // One frame takes over a scan of before.
+        h.run_steps(1);
+        let before = seen(h);
+        act(h, time);
+        let after = seen(h);
+        if posting::scan_reads() == scans {
+            return (before, after);
+        }
+    }
+    panic!("another test read the post folder during each of 50 tries");
+}
+
 /// A user script follows the same rule, and a still frame builds no row.
 #[test]
 fn a_user_script_for_another_machine_is_hidden_until_show_all_posts() {
@@ -197,12 +216,15 @@ fn a_user_script_for_another_machine_is_hidden_until_show_all_posts() {
     let id = jet.display().to_string();
     let has = |h: &Harness<'static, ShellUi>| h.state().state.post_pane.rows.view().row(&id).is_some();
     assert!(!has(&h), "a waterjet script on a mill");
-    let builds = h.state().state.post_pane.rows.builds;
-    h.run_steps(10);
-    assert_eq!(h.state().state.post_pane.rows.builds, builds, "a still frame");
-    show_all(&mut h);
+    let builds = |h: &Harness<'static, ShellUi>| h.state().state.post_pane.rows.builds;
+    let (before, after) = undisturbed(&mut h, builds, |h, _| h.run_steps(10));
+    assert_eq!(after, before, "a still frame");
+    let (before, after) = undisturbed(&mut h, builds, |h, _| show_all(h));
+    assert_eq!(after, before + 1, "the toggle builds the rows one time");
+    if !h.state().state.post_pane.show_all {
+        show_all(&mut h);
+    }
     assert!(has(&h) && among_others(&h, &id));
-    assert_eq!(h.state().state.post_pane.rows.builds, builds + 1, "the toggle builds the rows one time");
     crate::egui_app::post_pick::SCAN_FOR_TEST.with(|s| *s.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
 }
