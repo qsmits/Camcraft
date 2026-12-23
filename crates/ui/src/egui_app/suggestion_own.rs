@@ -25,9 +25,19 @@ pub(crate) const USE: &str = "Use suggestion";
 /// The quiet link: the suggestion into the tool's row.
 pub(crate) const SAVE: &str = "Save in the tool";
 
+/// The table's feed without the raise for a thin chip: what a cut at full
+/// engagement (a helix, a ramp, a plunge) may run. F itself without a raise.
+#[must_use]
+pub(crate) fn table_feed(s: &Suggestion) -> f64 {
+    s.thinning.map_or(s.feed, |f| (s.feed * f).round().min(s.feed))
+}
+
 /// `params` with the suggestion as the operation's own feeds: a hole cycle
 /// posts its plunge feed, so both its feeds take F; a milling kind's cutting
-/// feed takes F, and its plunge, ramp and helix feeds stay unless above F.
+/// feed takes F (raised for a thin chip at a low load), and its plunge, ramp
+/// and helix feeds - which cut at full engagement - take at most the table's
+/// feed without that raise; an Auto ramp or helix feed (it would follow the
+/// raised F) is stated at the table's feed (coordinator, 23 Dec).
 #[must_use]
 pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
     let mut p = params.clone();
@@ -38,9 +48,10 @@ pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
     if let Some(feed) = cutting::feed_mut(&mut p) {
         *feed = s.feed;
     }
+    let table = table_feed(s);
     let cap = |v: &mut f64| {
-        if v.is_finite() && *v > s.feed {
-            *v = s.feed;
+        if v.is_finite() && *v > table {
+            *v = table;
         }
     };
     match &mut p {
@@ -57,7 +68,12 @@ pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
         _ => {}
     }
     if let Some(links) = p.links_mut() {
-        // 0 is "Auto" (the cutting or plunge feed): it follows on its own.
+        // The ramp / helix / arc feed's 0 is "Auto, the cutting feed": under
+        // a raised F it is stated at the table's feed. The entry plunge's 0
+        // follows the plunge feed, capped above.
+        if links.approach.ramp_feed == 0.0 && table < s.feed {
+            links.approach.ramp_feed = table;
+        }
         cap(&mut links.approach.ramp_feed);
         cap(&mut links.approach.plunge_feed);
     }
