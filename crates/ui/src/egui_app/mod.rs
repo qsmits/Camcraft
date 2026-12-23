@@ -71,6 +71,7 @@ pub(crate) mod ui_scale;
 mod update_notice;
 mod machine_page;
 mod tool_list_page;
+mod cutting_record;
 mod stock_page;
 mod stock_profiles;
 mod stock_text;
