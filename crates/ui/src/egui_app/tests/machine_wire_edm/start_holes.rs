@@ -22,7 +22,7 @@ fn wire_on(side: WireSide, holes: &[(f64, f64)]) -> (Harness<'static, ShellUi>, 
     use super::super::setup_home_wire_acts::{around, import};
     // A new document on the built-in wire machine, with a declared setup,
     // a part and a plate around it (the wire Setup home's own harness).
-    let mut h = wire_home(Vec2::new(1366.0, 900.0));
+    let mut h = wire_home(Vec2::new(1366.0, 1400.0));
     import(&mut h, "testdata/models/filleted_block.step");
     around(&mut h);
     h.state_mut().state.pending.push_back(CommandKind::AddTool { name: "EDM-W025".into(), tool: camcraft_app::wire_tools::wire_tool(0.25) });
