@@ -369,10 +369,10 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     state.tool_ui.name = name.to_owned();
     state.sync_tool_ui();
     state.tool_shape_editor = Some(name.to_owned());
+    state.keep_copy_choice_of(name);
     // #371: a fresh body draft per opening; it mirrors the tool's body.
     state.tool_body_ui = crate::state::ToolBodyUi::default();
-    state.tool_profile_ui = crate::state::ToolProfileUi::default();
-    state.tool_cutter_ui = crate::state::ToolCutterUi::default();
+    (state.tool_profile_ui, state.tool_cutter_ui) = Default::default();
 }
 
 /// Quick-add an operation of `kind` (index into the registry the ribbon's

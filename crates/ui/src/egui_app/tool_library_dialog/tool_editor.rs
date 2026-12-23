@@ -89,6 +89,11 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let (changed, fresh) = (state.library_draft_changed(), state.library_draft_is_new());
     let users = if fresh { Vec::new() } else { state.tool_library.as_ref().and_then(|v| v.open_tool()).map(|n| super::tool_card::users(state, n)).unwrap_or_default() };
     let mut copy_for = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
+    // The editor is out of the state while it is drawn, so the choice is stated
+    // beside it: the shape window and the stack read it there.
+    let name = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned).unwrap_or_default();
+    state.set_copy_choice(&name, copy_for.as_deref());
+    let from = state.pending.len();
     let after = state
         .with_library_draft(|state, face| {
             if !state.tool_ui.exists && !fresh {
@@ -109,8 +114,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         })
         .unwrap_or(After::None);
     if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
-        e.copy_for = copy_for;
+        e.copy_for.clone_from(&copy_for);
     }
+    state.set_copy_choice(&name, copy_for.as_deref());
+    state.redirect_to_copy(&name, from);
     match after {
         After::None => {}
         After::Gone => state.close_tool_in_library(),
