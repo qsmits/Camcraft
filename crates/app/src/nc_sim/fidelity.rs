@@ -22,7 +22,7 @@ pub(super) fn tol_of(opts: &NcSimOptions) -> Result<f64, NcSimError> {
 /// the setup's stock always comes from the document.
 pub(super) fn prepare(world: &World, opts: &NcSimOptions, requested: f64) -> Result<f64, String> {
     let setup = opts.setup.as_deref();
-    let stock = crate::setup::stock_entity_name(world, setup);
+    let stock = crate::setup_stock::effective_stock_entity_name(world, setup).unwrap_or_else(|| crate::setup::stock_entity_name(world, setup));
     if let Some(entity) = model::find_by_name(world, &stock)
         && fidelity::chord_of(world, &entity).is_none()
         && !fidelity::stock_fidelity_known(world, setup)

@@ -226,8 +226,7 @@ fn radial_context_by(
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };
     let part_rho = rho_max(&part, &ax).ok_or_else(|| "the model has no radius about its axis".to_string())?;
-    let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| crate::model::world_facets(world, &e));
+    let stock = crate::setup_stock::effective_stock_facets(world, setup);
     let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
     let span = stock.as_deref().and_then(|s| stations(s, &ax)).or_else(|| stations(&part, &ax));
     Ok(RadialContext { axis: ax, part_rho, stock_rho, span })

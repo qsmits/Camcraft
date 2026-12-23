@@ -199,9 +199,7 @@ pub(super) fn selection_geometry_in(
         if chain_only || items.iter().any(|g| matches!(g.feature, FeatureSel::Chain(_))) {
             let material = material_of(world, setup, &SrcRef::Selection(items.to_vec()))?;
             let sil = silhouette(&material.facets);
-            let stock_name = crate::setup::stock_entity_name(world, setup);
-            envelope = model::find_by_name(world, &stock_name)
-                .and_then(|e| opframe.furniture_facets(world, &e))
+            envelope = crate::setup_stock::effective_stock_facets(world, setup)
                 .and_then(|f| slice::project(&f, FOOTPRINT_SAMPLES).ok())
                 .filter(|r| !r.is_empty())
                 .or_else(|| sil.clone());

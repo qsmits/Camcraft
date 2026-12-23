@@ -49,6 +49,7 @@ pub fn of(world: &World, setups: &[String]) -> u64 {
         put(&crate::setup_post_options::of(world, declared));
         let stock = setup::stock_entity_name(world, declared);
         put(&(model::find_by_name(world, &stock).and_then(|e| model::stock_def_of(world, &e)), at(&stock)));
+        put(&crate::setup_stock_standing::standing(world, declared).map(|b| (b.shape, b.at)));
         put(&(setup::wcs_name(world, declared), at(&setup::wcs_entity_name(world, declared)), crate::setup_wcs_flip::of_setup(world, declared)));
         for (fixture, entity) in fixture::tagged(world, declared) {
             put(&(at(&fixture), fixture::def_of(world, &entity), fixture));

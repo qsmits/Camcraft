@@ -15,7 +15,7 @@ use super::spindle_law::{SPINDLE_TOL, spindle_reading};
 use crate::geometry::Point3;
 use crate::machine::Kind;
 use crate::stock::StockShape;
-use crate::{model, setup, setup_align};
+use crate::{model, setup_align};
 
 /// The zero that the declared setup proposes, placed or not. `None` where its
 /// machine is no lathe, or neither its one part nor its bar has an
@@ -55,8 +55,8 @@ pub fn spindle_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
     // A part that reads as no revolve (a spline, a square) is turned from its
     // bar: the bar's axis, when the part stands in the middle of it.
     let z = at(middle);
-    let bar = model::stock_def_of(world, &setup::stock_entity(world, declared)?)?;
-    let b = model::stock_world_aabb_for(world, declared)?;
+    let bar = crate::setup_stock_standing::standing(world, declared)?.shape;
+    let b = crate::setup_stock::effective_stock_aabb(world, declared)?;
     let centred = (0.5 * (b.min.x + b.max.x) - z.x).abs() < 1e-3 && (0.5 * (b.min.y + b.max.y) - z.y).abs() < 1e-3;
     (turns(&z).is_none() && matches!(bar, StockShape::Cylinder { .. }) && centred).then_some(z)
 }

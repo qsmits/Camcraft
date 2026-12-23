@@ -57,9 +57,14 @@ pub fn review(world: &World, ctx: Option<&str>) -> Option<String> {
     if saved.is_some_and(|s| !s.stock) {
         return None;
     }
-    let (name, from) = held_stock::taken(world, ctx)?;
     let p = model::transform_of(world, &e)?.pos;
     let stamp = saved.and_then(|s| s.signature);
+    let Some((name, from)) = held_stock::taken(world, ctx) else {
+        // Placed on what a setup before it left, and that is gone: this setup starts
+        // from its own block now.
+        let own = stamp.and_then(|_| model::stock_world_aabb_for(world, ctx)).filter(|b| !on_boundary(p, b))?;
+        return Some(format!("The work zero was placed on what an earlier setup left. It is {} of the stock now.", off(p, &own)));
+    };
     let was_raw = || {
         model::stock_world_aabb_for(world, ctx).is_some_and(|b| on_boundary(p, &b))
             || crate::setup_stock::effective_stock_aabb(world, ctx).is_some_and(|b| on_boundary(p, &b))
@@ -77,6 +82,11 @@ pub fn review(world: &World, ctx: Option<&str>) -> Option<String> {
     } else if stock.machined.is_none() || !was_raw() || stock.touches([p.x, p.y, p.z]) {
         return None;
     }
+    Some(format!("Check what {from} leaves. The work zero is {}.", off(p, b)))
+}
+
+/// Where `p` is against the box `b`, in words.
+fn off(p: Point3, b: &Aabb) -> String {
     let gap = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
     let dx = gap(p.x, b.min.x, b.max.x);
     let dy = gap(p.y, b.min.y, b.max.y);
@@ -95,7 +105,7 @@ pub fn review(world: &World, ctx: Option<&str>) -> Option<String> {
     if distances.is_empty() {
         distances.push(format!("X {:.3}, Y {:.3}, Z {:.3} mm ({:.3} mm below the top)", p.x, p.y, p.z, (b.max.z - p.z).abs()));
     }
-    Some(format!("Check what {from} leaves. The work zero is {}.", distances.join(" and ")))
+    distances.join(" and ")
 }
 
 /// Where the active WCS origin of setup `ctx` sits, in words, lengths

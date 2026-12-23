@@ -15,7 +15,11 @@ use flecs_ecs::prelude::World;
 /// against it (#904; `operation::material::judged_material` is the same
 /// pair at generation).
 fn op_sources(world: &World, op: &Operation) -> Vec<Coarse> {
-    let mut names = vec![crate::setup::stock_entity_name(world, op.setup.as_deref())];
+    // The block that the setup stands on, and its declared stock: the cover of a
+    // carried contour reads that one too.
+    let setup = op.setup.as_deref();
+    let mut names = vec![crate::setup::stock_entity_name(world, setup)];
+    names.extend(crate::setup_stock::effective_stock_entity_name(world, setup).filter(|n| *n != names[0]));
     match &op.src {
         SrcRef::Stock => {}
         SrcRef::Entity(n) => names.push(n.clone()),

@@ -48,12 +48,7 @@ pub fn fold_height(
             if matches!(h.reference, HeightReference::TopOfModel) { hi } else { lo }
         }
         HeightReference::TopOfStock | HeightReference::BottomOfStock => {
-            let name = crate::setup::stock_entity_name(world, setup);
-            let entity = model::find_by_name(world, &name)?;
-            if !model::is_stock(world, &entity) {
-                return None;
-            }
-            let (lo, hi) = span(&model::world_facets(world, &entity)?)?;
+            let (lo, hi) = span(&crate::setup_stock::effective_stock_facets(world, setup)?)?;
             if matches!(h.reference, HeightReference::TopOfStock) { hi } else { lo }
         }
         HeightReference::WorkOffset => {

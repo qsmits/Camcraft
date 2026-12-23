@@ -62,9 +62,7 @@ fn band_kind(params: &OpParams) -> bool {
 
 /// The setup's stock outline in world XY.
 fn stock_outline(world: &World, setup: Option<&str>) -> Option<Region> {
-    let name = crate::setup::stock_entity_name(world, setup);
-    model::find_by_name(world, &name)
-        .and_then(|e| model::world_facets(world, &e))
+    crate::setup_stock::effective_stock_facets(world, setup)
         .and_then(|f| slice::project(&f, FOOTPRINT_SAMPLES).ok())
         .filter(|r| !r.is_empty())
 }

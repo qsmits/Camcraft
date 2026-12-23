@@ -65,6 +65,8 @@ struct Reads {
     effective: Option<String>,
     def: Option<SetupDef>,
     stock_def: Option<crate::stock::StockShape>,
+    /// The block that the setup stands on, and where: the source's when it takes over.
+    stock_at: Option<(Entity, Location)>,
     kind: Kind,
     wcs: Option<Location>,
     wcs_word: String,
@@ -92,8 +94,9 @@ impl Reads {
         if !names.contains(&stock.as_str()) {
             names.push(&stock);
         }
-        let stock_def = crate::setup::stock_entity(world, setup)
-            .and_then(|e| model::stock_def_of(world, &e));
+        let block = crate::setup_stock_standing::standing(world, setup);
+        let stock_at = block.as_ref().map(|b| (b.entity, b.at));
+        let stock_def = block.map(|b| b.shape);
         let bodies = names
             .into_iter()
             .map(|name| {
@@ -114,6 +117,7 @@ impl Reads {
             effective,
             def,
             stock_def,
+            stock_at,
             kind: crate::setup_mount::kind_of_setup(world, setup),
             wcs: crate::setup::wcs_entity(world, setup).and_then(|e| model::transform_of(world, &e)),
             wcs_word: crate::setup::wcs_name(world, setup),

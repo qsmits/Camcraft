@@ -133,7 +133,7 @@ pub(super) fn stream(
     let setup = op.setup.as_deref();
     let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params).map_err(|err| format!("{name}: {err}"))?;
     let (wcs, origin) = super::wcs_context(world, setup);
-    let (stock, stock_top_z) = match model::stock_world_aabb_for(world, setup) {
+    let (stock, stock_top_z) = match crate::setup_stock::effective_stock_aabb(world, setup) {
         Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
         None => ([0.0; 4], 0.0),
     };

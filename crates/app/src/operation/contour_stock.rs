@@ -9,13 +9,14 @@ use crate::geometry::{Point3, Triangle, cube, transform_point};
 
 /// No declared stock, or no proven mesh error, gives no clearance proof.
 pub(super) fn allowance(world: &World, setup: Option<&str>) -> Option<f64> {
+    // The declared stock itself, also in a setup that takes over: the cover reads both.
     let entity = crate::setup::stock_entity(world, setup)?;
     let shape = crate::model::stock_def_of(world, &entity)?;
     if let Some(chord) = camcraft_geometry::geometry::stock_cover::mesh_chord_error(&shape) {
         return Some(chord);
     }
     if !matches!(shape, crate::stock::StockShape::FromModel { .. })
-        || !crate::model_fidelity::stock_fidelity_known(world, setup)
+        || !crate::model_fidelity::copy_fidelity_known(world, &entity)
     {
         return None;
     }
@@ -125,7 +126,7 @@ fn placed_incoming(world: &World, setup: Option<&str>, origin: Option<&str>) -> 
         |name: &str| crate::setup::def_of(world, name).map(|d| d.part_alignment.unwrap_or_default());
     let (from, to) = (placement(&origin)?, placement(&setup)?);
     let t = crate::setup_relative::transform_between(world, &origin, &setup).ok()?;
-    let stock = crate::model::stock_world_aabb_for(world, Some(&origin))?;
+    let stock = crate::setup_stock::effective_stock_aabb(world, Some(&origin))?;
     let corners = (0..8).map(|i: usize| {
         Point3::new(
             [stock.min.x, stock.max.x][(i >> 2) & 1],

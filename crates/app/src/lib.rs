@@ -252,6 +252,7 @@ pub mod setup_stock_copy;
 pub mod setup_stock_view;
 // #406 (hand check of #519): the incoming stock closed into a block.
 pub mod setup_stock_shell;
+pub mod setup_stock_standing;
 // #606: the pivot of a typed part-alignment turn.
 pub mod setup_turn;
 pub use camcraft_sim::solid_rest;

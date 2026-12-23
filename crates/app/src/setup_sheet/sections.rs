@@ -12,7 +12,11 @@ use crate::stock::StockShape;
 
 pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
     out.push_str("STOCK\n");
-    render_source(world, ctx, out);
+    if render_source(world, ctx, out) {
+        // The setup takes over what comes in; its own old copy is no block to clamp.
+        out.push('\n');
+        return;
+    }
     let name = setup::stock_entity_name(world, ctx);
     let Some(entity) = setup::stock_entity(world, ctx) else {
         out.push_str(&format!("  {name}: (none)\n\n"));
@@ -65,18 +69,22 @@ pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
 
 /// #320: where a setup after the first takes its stock from, and what
 /// reaches it when it takes what the setup before leaves. The first
-/// setup prints nothing (sheets of one-setup documents unchanged).
-fn render_source(world: &World, ctx: Option<&str>, out: &mut String) {
+/// setup prints nothing (sheets of one-setup documents unchanged). True when the
+/// setup takes that over: then it is the whole answer.
+fn render_source(world: &World, ctx: Option<&str>, out: &mut String) -> bool {
     use crate::setup_stock::{self, StockSource};
-    let Some(name) = setup::effective(world, ctx) else { return };
-    let Some(words) = setup_stock::describe(world, &name) else { return };
+    let Some(name) = setup::effective(world, ctx) else { return false };
+    let Some(words) = setup_stock::describe(world, &name) else { return false };
     out.push_str(&format!("  source   {words}\n"));
     if setup_stock::effective(world, &name) != Some(StockSource::FromPrevious) {
-        return;
+        return false;
     }
     match setup_stock::incoming(world, &name) {
         Ok(i) => out.push_str(&format!(
-            "  incoming min ({}, {}, {})  max ({}, {}, {})  volume {} mm3 - the block below is not cut from\n",
+            "  box      X {}  Y {}  Z {}\n  incoming min ({}, {}, {})  max ({}, {}, {})  volume {} mm3\n",
+            mm(i.max[0] - i.min[0]),
+            mm(i.max[1] - i.min[1]),
+            mm(i.max[2] - i.min[2]),
             mm(i.min[0]),
             mm(i.min[1]),
             mm(i.min[2]),
@@ -87,6 +95,7 @@ fn render_source(world: &World, ctx: Option<&str>, out: &mut String) {
         )),
         Err(why) => out.push_str(&format!("  incoming not known: {why}\n")),
     }
+    true
 }
 
 pub(super) fn render_wcs(world: &World, ctx: Option<&str>, out: &mut String) {

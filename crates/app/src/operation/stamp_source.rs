@@ -141,6 +141,11 @@ pub(super) fn write(
     if !matches!(src, SrcRef::Stock) && super::super::stamp_stock::carried_heights_salt(world, setup) {
         h.write(b"carried-heights-7859");
     }
+    // #8305: a tilted height, a profile and the first cut read the setup's own
+    // copy. What was made from a copy that does not agree with its source is old.
+    if crate::setup_stock_standing::copy_is_old(world, setup) {
+        h.write(b"carried-block-8305");
+    }
     Some(())
 }
 

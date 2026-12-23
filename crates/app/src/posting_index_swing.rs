@@ -68,7 +68,7 @@
 //!   clause `posting_swing_standing.rs`.
 
 use crate::rotary_stack::Rise;
-use crate::{fixture, model, setup, setup_align};
+use crate::{fixture, model, setup_align};
 use flecs_ecs::prelude::World;
 
 /// The clearance the tip must keep over the swept radius, mm (5 mm,
@@ -239,24 +239,14 @@ pub(super) struct Swept {
     pub span: Option<(f64, f64)>,
 }
 
-/// The setup's bodies that turn with the work: its stock, the parts and
-/// its tagged fixtures that are not fixed.
-fn turning_bodies(world: &World, declared: Option<&str>) -> Vec<flecs_ecs::prelude::Entity> {
-    let mut bodies: Vec<flecs_ecs::prelude::Entity> = Vec::new();
-    bodies.extend(setup::stock_entity(world, declared));
-    bodies.extend(
-        model::model_entities(world)
-            .into_iter()
-            .filter(|(_, e)| setup_align::is_part(world, e))
-            .map(|(_, e)| e),
-    );
-    bodies.extend(
-        fixture::tagged(world, declared)
-            .into_iter()
-            .filter(|(_, e)| !fixture::def_of(world, e).is_some_and(|d| d.fixed))
-            .map(|(_, e)| e),
-    );
-    bodies
+/// The steel that turns with the work, in the setup's frame: the block that it
+/// stands on, the parts and its tagged fixtures that are not fixed.
+fn turning_facets(world: &World, declared: Option<&str>) -> Vec<crate::geometry::Triangle> {
+    let parts = model::model_entities(world).into_iter().filter(|(_, e)| setup_align::is_part(world, e));
+    let loose = fixture::tagged(world, declared).into_iter().filter(|(_, e)| !fixture::def_of(world, e).is_some_and(|d| d.fixed));
+    let mut out = crate::setup_stock::effective_stock_facets(world, declared).unwrap_or_default();
+    out.extend(parts.chain(loose).filter_map(|(_, e)| setup_align::facets_in(world, &e, declared)).flatten());
+    out
 }
 
 /// The highest point of the setup's turning bodies above `origin`, in
@@ -264,13 +254,9 @@ fn turning_bodies(world: &World, declared: Option<&str>) -> Vec<flecs_ecs::prelu
 /// (0 with nothing stated, infinite for a vertex nobody can place).
 pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -> f64 {
     let mut top: f64 = 0.0;
-    for e in turning_bodies(world, declared) {
-        for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
-            for p in [t.a, t.b, t.c] {
-                let h = p.z - origin[2];
-                top = if h.is_finite() { top.max(h) } else { f64::INFINITY };
-            }
-        }
+    for p in turning_facets(world, declared).iter().flat_map(|t| [t.a, t.b, t.c]) {
+        let h = p.z - origin[2];
+        top = if h.is_finite() { top.max(h) } else { f64::INFINITY };
     }
     top
 }
@@ -279,19 +265,15 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -
 /// None, from `origin`), and their span along it.
 pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
     let mut out = Swept { r: 0.0, span: None };
-    for e in turning_bodies(world, declared) {
-        for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
-            for p in [t.a, t.b, t.c] {
-                // A vertex nobody can place sweeps without bound: refused.
-                let d = distance([p.x, p.y, p.z], origin, line);
-                out.r = if d.is_finite() { out.r.max(d) } else { f64::INFINITY };
-                if let Some(u) = line {
-                    let a = (p.x - origin[0]) * u[0] + (p.y - origin[1]) * u[1] + (p.z - origin[2]) * u[2];
-                    // A non-finite one already made `r` infinite: every check strikes.
-                    if a.is_finite() {
-                        out.span = Some(out.span.map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))));
-                    }
-                }
+    for p in turning_facets(world, declared).iter().flat_map(|t| [t.a, t.b, t.c]) {
+        // A vertex nobody can place sweeps without bound: refused.
+        let d = distance([p.x, p.y, p.z], origin, line);
+        out.r = if d.is_finite() { out.r.max(d) } else { f64::INFINITY };
+        if let Some(u) = line {
+            let a = (p.x - origin[0]) * u[0] + (p.y - origin[1]) * u[1] + (p.z - origin[2]) * u[2];
+            // A non-finite one already made `r` infinite: every check strikes.
+            if a.is_finite() {
+                out.span = Some(out.span.map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))));
             }
         }
     }
