@@ -121,7 +121,7 @@ fn bench(word: &str, part: Option<Mesh>, stock: &StockShape, turned: bool) -> (W
     h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
     for name in [DRILL, WIDE] {
         let mut tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry");
-        tool.flute_len = 30.0; // long series: the mouths on the raw stock stand 16 mm above the floors
+        tool.flute_len = 30.0; // the mouths on the raw stock stand 16 mm above the floors
         h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     if let Some(part) = part {
@@ -264,7 +264,7 @@ fn mcp_generate(tag: &str, part: &Mesh) -> Result<Value, String> {
     pocket_support::write_stl(&Mesh::from_facets(lifted), &stl);
     let mut params = drill();
     if let OpParams::Drill { cross, clearance_z, top_z, .. } = &mut params {
-        // The jobber drill's 12 mm flute: the r12 raw bar puts the mouth
+        // The jobber drill's 43 mm flute: the r12 raw bar puts the mouth
         // 8 mm above the floor.
         cross[0].origin.z = 50.0;
         *clearance_z = Height::fixed(110.0);

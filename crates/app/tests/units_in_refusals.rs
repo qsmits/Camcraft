@@ -89,7 +89,7 @@ fn mill_world(stock_top: Option<f64>) -> (World, History) {
         let s = SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: top }, at);
         history.execute(&world, s.expect("stock"));
     }
-    history.execute(&world, AddTool::new(&world, "DR-0400", tool("DR-0400", |_| {})).expect("tool"));
+    history.execute(&world, AddTool::new(&world, "DR-0400", tool("DR-0400", |t| t.flute_len = 12.0)).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0))));
     (world, history)
 }
@@ -163,7 +163,7 @@ fn raw_cross_op() -> Operation {
 
 #[test]
 fn a_cross_reach_refusal_speaks_the_document_unit() {
-    let (world, _h) = turret_world("lathe", true, |_| {});
+    let (world, _h) = turret_world("lathe", true, |t| t.flute_len = 12.0);
     let op = raw_cross_op();
     let e = refusal(&world, &op, "the 16 mm raw-bar cross hole must refuse in mm");
     for s in ["cross hole 0 at (10.000, 0.000, 0.000)", "16.000 mm deep from the stock surface", "DR-0400", "12.000 mm"] {

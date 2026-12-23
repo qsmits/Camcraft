@@ -73,9 +73,10 @@ Open **Setup > Tools** and add two catalog cutters:
   `15 mm` flutes clear the `12 mm` sheet with margin, whereas an `18 mm` sheet
   would push the wider `8 mm` shank against uncut stock wall and trip a reach
   refusal.
-- **Drill (`DR-0600`):** `6 mm` twist drill (`18 mm` flute length, `7500 RPM`,
+- **Drill (`DR-0600`):** `6 mm` twist drill (`57 mm` flute length, `7500 RPM`,
   `620 mm/min` feed) for the four `Ø6.2 mm` corner mounting holes.
-  The twist drill makes the through-holes before the milling cuts loosen the part.
+  The saved example retains its original `18 mm` flutes. Both drills reach
+  the same depth. The twist drill makes the through-holes before the milling cuts loosen the part.
 
 On dry wood, MDF or plywood, set **Coolant = Off** in each operation so the
 post does not switch on flood coolant (`M8`). See

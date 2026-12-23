@@ -76,3 +76,37 @@ fn every_catalog_case_posts_its_program_as_opened() {
     }
     assert!(bad.is_empty(), "cases that post another program as opened: {bad:#?}");
 }
+
+/// Old jobs own the drill dimensions, even when the name matches the library.
+/// Swapping only the two lengths must leave the generated moves and cycles intact.
+#[test]
+fn saved_drills_keep_their_lengths_and_cut_the_same_path_as_jobbers() {
+    use camcraft_app::commands::{ChangeTool, GenerateOperation, History};
+    use camcraft_app::{model, project, tools, world};
+
+    let (_, jobber) = tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("drill");
+    for (file, op, flute) in [
+        ("first-part", "Drill1", 18.0),
+        ("first-router-part", "Drill1", 18.0),
+        ("catalog/2d/first-part/first-part", "Drill1", 18.0),
+        ("catalog/2d/drill-overfeed/drill-overfeed", "Drill1", 18.0),
+        ("catalog/2d/hole-work/hole-work", "Bolt circle", 25.0),
+    ] {
+        let w = world::new_world();
+        project::load_noted(&w, &repo(&format!("examples/{file}.camproj"))).expect("open example");
+        let entity = model::find_by_name(&w, "DR-0600").expect("saved drill");
+        let mut drill = model::tool_of(&w, &entity).expect("tool");
+        assert_eq!((drill.flute_len, drill.shank_len), (flute, 40.0), "{file}");
+        let mut h = History::default();
+        let generate = |h: &mut History| {
+            h.execute(&w, GenerateOperation::new(&w, op).expect("regenerate"));
+            let e = model::find_by_name(&w, op).expect("operation");
+            model::toolpath_of(&w, &e).expect("generated path").path
+        };
+        let original = generate(&mut h);
+        assert!(!original.moves.is_empty(), "{file}");
+        (drill.flute_len, drill.shank_len) = (jobber.flute_len, jobber.shank_len);
+        h.execute(&w, ChangeTool::new(&w, "DR-0600", drill).expect("fit jobber"));
+        assert_eq!(generate(&mut h), original, "{file}");
+    }
+}

@@ -92,8 +92,6 @@ fn a_bolt_circle_with_a_spot_drill_is_one_undo_step_and_posts_g81() {
 fn a_grid_pecks_with_g83_and_round_trips_the_project_file() {
     let mut c = stock_only();
     c.ok("add_tool", json!({ "catalog": "DR-0400" }));
-    // A long-series drill: the catalog's 12 mm flute does not reach 18 mm.
-    c.ok("edit_tool", json!({ "name": "DR-0400", "patch": { "flute_len": 22.0 } }));
     // 18 mm deep with a 4 mm drill is past 4 x D: the Auto cycle is G83.
     let add = c.ok("add_hole_pattern", json!({
         "kind": "Drill", "tool": "DR-0400", "name": "GRID",

@@ -30,7 +30,7 @@ fn drill_tool() -> Tool {
 
 /// One through hole of 6 mm in the stock beside the part: entry at the stock
 /// top (Z 20), floor at Z 6, so the tip stays above the stock bottom (Z 0)
-/// and the 16.8 mm depth within the drill's 18 mm flute.
+/// and the 16.8 mm depth within the drill's 57 mm flute.
 fn drill() -> OpParams {
     let hole = Hole { xy: Point2::new(-24.0, 0.0), radius: 3.0, entry_z: 20.0, floor_z: 6.0, through: true, stepped: false };
     OpParams::Drill {

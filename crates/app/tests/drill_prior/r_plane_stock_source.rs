@@ -29,7 +29,8 @@ fn bench() -> (World, History) {
     let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: STOCK_TOP };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     for name in ["EM-0600-4FL", "DR-0600", "DR-0400"] {
-        let (_, tool) = catalog().into_iter().find(|(n, _)| *n == name).expect("catalog");
+        let (_, mut tool) = catalog().into_iter().find(|(n, _)| *n == name).expect("catalog");
+        if name == "DR-0400" { tool.flute_len = 12.0; }
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     // No ImportModel: the stock is the only material, the source of every operation.
