@@ -51,6 +51,12 @@ pub(super) fn classify(paths: &[PathBuf]) -> Result<PathBuf, String> {
     Ok(path.clone())
 }
 
+/// A CamCraft project, by its extension.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_project(path: &Path) -> bool {
+    path.extension().is_some_and(|e| camcraft_app::project::extension::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
 /// Once a frame: take a finished drop (queue the import or refuse it).
 /// Disk paths run through `classify` -> `CommandKind::ImportFile`;
 /// bare-name drops with bytes (browser drops, or in-memory drops) route
@@ -69,6 +75,15 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
         return;
     }
     let owner = state.document_id();
+    // One project file opens, as File > Open does (in its own document).
+    #[cfg(not(target_arch = "wasm32"))]
+    if let [file] = files.as_slice()
+        && file.path().is_file()
+        && is_project(file.path())
+    {
+        state.pending.push_back(CommandKind::OpenProjectFile(file.path().to_path_buf()));
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if files.len() != 1 || files[0].path().is_file() {
         let paths: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect();

@@ -63,6 +63,16 @@ fn a_dropped_mesh_imports_through_the_model_command_and_undoes() {
     assert_eq!(names(&h), before, "one undo removes the dropped model");
 }
 
+/// A dropped project file opens, as File > Open does; it is no model.
+#[test]
+fn a_dropped_project_opens() {
+    let mut h = shell_harness();
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-part.camproj");
+    drop_files(&mut h, &[&project]);
+    let st = &h.state().state;
+    assert!(st.project_path.as_ref().is_some_and(|p| p.ends_with("first-part.camproj")), "{}", st.status);
+}
+
 #[test]
 fn a_corrupt_file_is_refused_by_name_and_changes_nothing() {
     let mut h = shell_harness();
