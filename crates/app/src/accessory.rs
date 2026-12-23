@@ -38,6 +38,7 @@ pub use shank::ShankHolder;
 pub mod chuck;
 pub mod jaw;
 pub mod mesh;
+pub(crate) use mesh::contact_facets;
 pub mod nest;
 pub mod parallels;
 pub mod shank;

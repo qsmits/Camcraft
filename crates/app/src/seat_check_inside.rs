@@ -16,7 +16,6 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use super::{Finding, Level, NOT_CHECKED, Scene, Steel, finding};
-use crate::accessory::Accessory;
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::fixture_carried::{MESH_VISIT_BUDGET, mesh_penetration_within};
 use crate::geometry::{Point3, Triangle};
@@ -39,10 +38,7 @@ pub(super) fn steel_inside(world: &World, s: &Scene, out: &mut Vec<Finding>) {
         // The end of a shank has its own rule; the thread or stub that the part has
         // in the holder is no fault.
         let ends = t.def.accessory.as_ref().is_some_and(|a| crate::accessory::shank::of(a).is_some());
-        // A collet is drawn with flats that stand inside its bore; it is judged all
-        // round by its grip.
-        let collet = matches!(t.def.accessory, Some(Accessory::ColletChuck(_)));
-        if collet || ends || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
+        if ends || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
             continue;
         }
         let Some((level, kind, what)) = found_in(world, s, t) else { continue };
@@ -68,7 +64,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     if model_fidelity::is_unknown(chord) {
         return unchecked("nobody knows how exact its mesh is");
     }
-    let Some(facets) = model::world_facets(world, &e) else { return unchecked("its mesh cannot be read") };
+    let Some(facets) = crate::accessory::contact_facets(world, &e) else { return unchecked("its mesh cannot be read") };
     match met(s, &facets, tol + chord) {
         Met::Clear => None,
         // The document does not say if a box is one block or only the size round

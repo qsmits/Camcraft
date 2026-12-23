@@ -218,6 +218,15 @@ impl ColletChuck {
         t
     }
 
+    /// The shells for the question if the work stands in the steel of the closed
+    /// collet: the flats of the drawn bore lie on its circle, not inside it. The
+    /// moving tool is judged against [`Self::solid`].
+    #[must_use]
+    pub fn contact_solid(mut self) -> Vec<Triangle> {
+        self.collet_bore = 2.0 * flats_on(0.5 * self.collet_bore);
+        self.solid()
+    }
+
     /// The same chuck's collet closed on round stock `diameter` across.
     #[must_use]
     pub fn gripping(mut self, diameter: f64) -> Self {

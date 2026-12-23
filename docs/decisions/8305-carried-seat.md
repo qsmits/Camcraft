@@ -128,3 +128,7 @@
    | 3 mm | refused | refused | refused | refused |
 
    The tool, its holder and its rapids are judged against the jaws as before.
+28. **A looser check: a closed collet touches its work with its true bore** (#8432). The owner of this line said yes on
+   2026-12-23. It stays out of a PR to main until the maintainer decides. The bore is drawn with 64 flats inside its circle, 0.024 mm on
+   a bore of 40, so a collet closed on a cut bar was refused as steel in the stock. Only the question if the work stands
+   in the collet reads the true bore. The tool, its holder and its rapids are judged against the drawn chuck as before.

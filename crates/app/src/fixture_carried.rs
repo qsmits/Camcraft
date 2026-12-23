@@ -318,7 +318,7 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
     if chord > KNOWN_ERROR + 1e-9 {
         return Some(boxed);
     }
-    let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
+    let Some(tris) = crate::accessory::contact_facets(world, fe) else { return Some(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
