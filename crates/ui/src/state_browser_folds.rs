@@ -188,7 +188,11 @@ impl State {
         let w = &self.world;
         let Some(id) = model::find_by_name(w, name) else { return };
         if model::is_tool(w, &id) {
-            if let Some(owner) = self.browser_tool_owner(name) {
+            // A row of a shared tool that already shows needs no other branch.
+            let shows = self.browser_children().setups.iter().any(|s| {
+                s.tools.iter().any(|t| t == name) && self.setup_open(&s.name) && self.prop_open(&s.name, Prop::Tools)
+            });
+            if !shows && let Some(owner) = self.browser_tool_owner(name) {
                 self.set_setup_open(&owner, true);
                 self.set_prop_open(&owner, Prop::Tools, true);
             }
@@ -200,10 +204,12 @@ impl State {
             let owner = program_entry::effective_setup(w, &id).unwrap_or_default();
             self.set_setup_open(&owner, true);
         } else if model::is_stock(w, &id) || model::is_wcs(w, &id) {
-            let owner = setup::names(w).into_iter().find(|s| {
+            let owners: Vec<_> = setup::names(w).into_iter().filter(|s| {
                 setup::stock_entity_name(w, Some(s)) == name || setup::wcs_entity_name(w, Some(s)) == name
-            });
-            self.set_setup_open(&owner.unwrap_or_default(), true);
+            }).collect();
+            if !owners.iter().any(|s| self.setup_open(s)) {
+                self.set_setup_open(owners.first().map_or("", String::as_str), true);
+            }
         } else if model::is_model(w, &id) || model_group::is_group(w, &id) || sketch::is_sketch(w, &id) {
             if let Some((group, _)) = model_group::group_of_model(w, name) {
                 self.set_model_group_expanded(&group, true);

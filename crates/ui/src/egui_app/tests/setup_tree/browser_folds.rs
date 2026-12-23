@@ -288,3 +288,23 @@ fn replacing_a_jaws_facets_clears_the_folded_warning_without_a_document_edit() {
     assert_eq!(mark(state), None);
     assert_eq!(state.browser_children_builds(), before + 1);
 }
+
+/// A click selects the tool, so that Delete means the tool and not the model
+/// behind. Its row shows under Setup2: the folded Tools of Setup1 stay folded.
+#[test]
+fn a_click_on_a_visible_shared_tool_selects_it_and_opens_no_other_branch() {
+    let mut h = job();
+    let st = &mut h.state_mut().state;
+    let contour = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("contour");
+    run(st, CommandKind::ActivateSetup(Some("Setup2".into())));
+    let again = camcraft_app::commands::CreateOperation::new(&st.world, "Contour2", &contour.tool, contour.src, contour.params).expect("operation");
+    st.history.execute(&st.world, again);
+    st.set_prop_open("Setup1", Prop::Tools, false);
+    h.run_steps(3);
+    assert!(has(&h, tool()), "the row under Setup2");
+    h.get_all_by_label("Browser: EM-0600-4FL").next().expect("one row").click();
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert_eq!(st.selected_names(), ["EM-0600-4FL"]);
+    assert!(!st.prop_open("Setup1", Prop::Tools), "it stays folded");
+}
