@@ -98,6 +98,7 @@ impl ImportFixture {
                 vise: None,
                 mod_jaw: None,
                 accessory: None,
+                fixed_parallels: false,
                 profile: None,
                 hangs: None,
                 plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },

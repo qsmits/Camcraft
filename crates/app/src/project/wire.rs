@@ -122,6 +122,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 .try_get::<&FixtureDef>(|d| FixtureDto {
                     setup: d.setup.clone(),
                     fixed: d.fixed,
+                    fixed_parallels: d.fixed_parallels,
                     vise: d.vise.as_ref().and_then(super::fixture_keys::vise_value),
                     accessory: d.accessory.as_ref().and_then(super::fixture_keys::accessory_value),
                     hangs: d.hangs.as_ref().and_then(|h| serde_json::to_value(h).ok()),

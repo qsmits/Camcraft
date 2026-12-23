@@ -352,9 +352,7 @@ impl AlignmentDto {
 pub struct FixtureDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<String>,
-    /// Stands still while a rotary turns the part (M13.8 (2)); absent
-    /// reads false - it turns with the part, every older file's law -
-    /// and false saves as no key, so such files round-trip unchanged.
+    /// Stands still while a rotary turns the part (M13.8 (2)); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed: bool,
     /// A built-in vise's parameters (#788); absent - plain steel. Kept
@@ -374,6 +372,8 @@ pub struct FixtureDto {
     /// A built-in accessory's kind and dimensions (#789). Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_parallels: bool,
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,

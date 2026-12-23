@@ -158,31 +158,13 @@ impl State {
     /// `CommandKind::InsertAccessory`: one `InsertAccessory`. Closes the
     /// dialog on success; a refusal is named in it and in the status.
     pub(super) fn insert_accessory(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement) {
-        use camcraft_app::commands::{BatchCommand, Command, DeleteFixture};
-        // Card grammar (owner point 4): a new height above the jaws where
-        // parallels already stand refits them - the old pair goes and the new
-        // one is fitted, one undo step. The fit reads the vise and the stock
-        // only, so both are planned against the world as it stands.
-        let old = match &placement {
-            AccessoryPlacement::UnderStockInVise { .. } => self.parallels_in(setup.as_deref()),
-            _ => None,
-        };
-        let planned = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(not_placed).and_then(|insert| {
-            let name = insert.name().to_owned();
-            let command = match &old {
-                Some(old) => {
-                    let delete = DeleteFixture::new(&self.world, old).map_err(not_placed)?;
-                    BatchCommand::new("raise the stock on parallels", vec![Box::new(delete) as Box<dyn Command>, Box::new(insert)])
-                }
-                None => BatchCommand::new("place an accessory", vec![Box::new(insert) as Box<dyn Command>]),
-            };
-            Ok((command, name))
-        });
-        match planned {
-            Ok((command, name)) => {
+        let floor = matches!(placement, AccessoryPlacement::ViseFloor { .. });
+        match InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(not_placed) {
+            Ok(command) => {
+                let name = command.name().to_owned();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                *self.status = format!("placed {name}");
+                *self.status = if floor { "Stock seated on the vise floor".into() } else { format!("placed {name}") };
                 self.fixture_lib = None;
             }
             Err(msg) => {
@@ -192,13 +174,6 @@ impl State {
                 self.refuse(ErrorScope::Setup, msg);
             }
         }
-    }
-
-    /// The parallels that stand in `setup`, by name.
-    fn parallels_in(&self, setup: Option<&str>) -> Option<String> {
-        fixture::tagged(&self.world, setup).into_iter().find_map(|(name, e)| {
-            matches!(fixture::def_of(&self.world, &e)?.accessory?, Accessory::Parallels { .. }).then_some(name)
-        })
     }
 
     /// `CommandKind::SetAccessory`: one `SetAccessory`.

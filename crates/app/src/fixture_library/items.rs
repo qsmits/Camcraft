@@ -124,7 +124,7 @@ impl Library {
     /// one says for certain who can read it.
     #[must_use]
     pub fn version(&self) -> u64 {
-        if self.parallels.is_some() {
+        if self.parallels.is_some() || self.items.iter().any(|e| matches!(&e.kind, ItemKind::Setup(s) if s.fixed_parallels)) {
             return super::VERSION_4;
         }
         let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_) | ItemKind::Accessory(Accessory::ShankHolder(_)));
