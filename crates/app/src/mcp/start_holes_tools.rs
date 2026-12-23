@@ -68,7 +68,7 @@ fn set_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     let holes = list.iter().enumerate().map(|(i, v)| hole_of(i, v)).collect::<Result<Vec<_>, _>>()?;
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (start holes belong to a setup)")?;
     let cmd = SetStartHoles::new(&env.world, &name, holes).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    super::workholding_tools::run(env, cmd);
     Ok(json!({ "setup": name, "holes": view(&store::of(&env.world, &name)) }))
 }
 
