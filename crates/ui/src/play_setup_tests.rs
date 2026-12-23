@@ -161,10 +161,14 @@ fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
         if let Some(Err(why)) = &state.field_view {
             panic!("at {t}: {why}");
         }
-        if state.field_play.as_ref().is_some_and(|p| !p.needs_poll())
+        // The picture stays uncut while the removal is calculated.
+        if !crate::play_precalc::holds_playhead(state)
+            && state.field_play.as_ref().is_some_and(|p| !p.needs_poll())
             && let Some(Ok(view)) = &state.field_view
         {
-            return view.stock.distance(Point3::new(x, 30.0, z)) < 0.0;
+            let d = view.stock.distance(Point3::new(x, 30.0, z));
+            println!("t {t:.3} at ({x}, 30, {z}): {d:.3}, cell {:.3}, {:?}", view.cell, state.field_play.as_ref().map(|p| p.precalc()));
+            return d < 0.0;
         }
         assert!(since.elapsed() < std::time::Duration::from_secs(120), "the removal does not land at {t}");
         std::thread::sleep(std::time::Duration::from_millis(5));
