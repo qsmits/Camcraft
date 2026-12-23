@@ -200,6 +200,7 @@ fn b16_only_ladder_kinds_with_adaptive_load_below_half_or_feed_optimization_move
             after: Default::default(),
             suppressed: false,
             spindle_rpm: None,
+            origins: Default::default(),
         };
         (
             old_stamp(&world, &op),
