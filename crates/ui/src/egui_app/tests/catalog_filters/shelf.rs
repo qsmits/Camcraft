@@ -131,13 +131,14 @@ fn the_window_opens_on_the_documents_tools_t1_first() {
 fn fits_hides_the_other_machine_kinds_and_says_how_many() {
     let mut h = library(Vec2::new(1366.0, 768.0));
     let all = h.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.clone();
-    let (kind, setup) = rows::target(&h.state().state);
-    let unfit: Vec<String> = all.iter().filter(|r| !rows::fits(r, kind)).map(|r| r.name.clone()).collect();
+    let to = rows::target(&h.state().state);
+    let setup = to.words.clone();
+    let unfit: Vec<String> = all.iter().filter(|r| !rows::fits(r, &to)).map(|r| r.name.clone()).collect();
     assert!(!unfit.is_empty() && unfit.len() < all.len(), "the catalog has tools for other machines");
     let v = view(&h);
     assert_eq!(v.count, format!("{} of {} tools · {} do not fit {setup}", all.len() - unfit.len(), all.len(), unfit.len()));
     assert!(names(&v).iter().all(|n| !unfit.contains(n)));
-    let shortest = all.iter().filter(|r| rows::fits(r, kind)).min_by(|a, b| a.tool.flute_len.total_cmp(&b.tool.flute_len)).expect("a tool");
+    let shortest = all.iter().filter(|r| rows::fits(r, &to)).min_by(|a, b| a.tool.flute_len.total_cmp(&b.tool.flute_len)).expect("a tool");
     assert!(names(&v).contains(&shortest.name), "a flute length hides no tool");
     library_window(&h).get_by_role_and_label(Role::CheckBox, "Fits Setup1").click();
     h.run_steps(3);

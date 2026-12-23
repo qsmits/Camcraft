@@ -82,7 +82,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // The settings page is also a way to post with them (the walk of 22 Dec:
     // a window named "Post process" had no way to post).
     let gate = if on_library { library::gate(state) } else { library::Gate { label: POST.to_owned(), ..Default::default() } };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close" };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close", third: None };
     let (closed, action) = frame::window(
         ctx,
         &frame,

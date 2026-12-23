@@ -107,7 +107,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.machines_pane.page == Page::Library;
     let gate = if on_library { library::gate(state) } else { Default::default() };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close" };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", third: None };
     let (closed, action) = frame::window(
         ctx,
         &frame,

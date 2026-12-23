@@ -9,84 +9,77 @@
 //! Provenance: our own structural tests over the AccessKit tree; no HSMWorks
 //! material involved.
 
-use camcraft_app::component::{ComponentKind, CuttingItem, ToolComponent};
-use camcraft_app::component_geometry::ComponentGeometry;
-use camcraft_app::component_library::{LibraryComponent, store};
-use camcraft_app::connection_code::ConnectionCode;
 use camcraft_app::tool_cutting_rows::CuttingRow;
 use camcraft_app::tools::WorkMaterial;
 use egui::accesskit::Role;
 
-use super::tool_library_components::{lib_dir, shell};
 use super::tool_library_editor::{H, draft, library_window, open_in_window, two_tools};
 use super::tool_library_mockup::seeded_in_holder;
 use super::tool_library_recipes::{mill, set_material};
 use super::*;
-use crate::egui_app::tool_library_dialog::rail::{DOCUMENT, LIBRARY};
 use crate::egui_app::tool_library_dialog::recipes_speeds::{FZ, VC};
 use crate::egui_app::tool_library_dialog::recipes_tab::TAB;
-use crate::state::ToolSource;
-
-const MINE: &str = "my-own-cutter";
-
-/// A library with one user tool (a solid tool on a plain shank).
-fn library_with_a_tool(test: &str) -> H {
-    let dir = lib_dir(test);
-    let Some((_, base)) = camcraft_app::tools::catalog().into_iter().next() else {
-        panic!("the catalog has a tool");
-    };
-    let mcs = ConnectionCode::Cylindrical { d: base.shank_d };
-    let kind = ComponentKind::CuttingItem(CuttingItem::Solid { tool: Box::new(base), mcs });
-    let Ok(component) = ToolComponent::new(MINE, MINE, kind) else {
-        panic!("a solid tool component");
-    };
-    if let Err(e) = store::put(&store::library_path(&dir), LibraryComponent::new(component, ComponentGeometry::default())) {
-        panic!("library file: {e}");
-    }
-    shell(&dir)
-}
 
 fn click(h: &mut H, label: &str) {
     library_window(h).get_by_role_and_label(Role::Button, label).click();
     h.run_steps(3);
 }
 
-/// The rail under an open tool has the groups "Document" and "My library".
-/// A tool of the document opens in the editor; a library tool opens the
-/// My library list with that row picked (where Add to document is).
+/// The body has its own Apply: a row click never drops an unapplied draft.
+/// The edits that Apply lands are applied when another row opens (V13).
 #[test]
-fn the_rail_groups_the_document_and_the_library_tools() {
-    let mut h = library_with_a_tool("4457-rail-groups");
-    let (a, _) = two_tools(&mut h);
-    open_in_window(&mut h, &a);
-    let win = library_window(&h);
-    let doc = win.get_by_label(DOCUMENT).rect();
-    let lib = win.get_by_label(LIBRARY).rect();
-    let mine = win.get_by_role_and_label(Role::Button, MINE).rect();
-    assert!(doc.top() < lib.top() && lib.top() < mine.top(), "Document {doc:?}, then My library {lib:?}, then its tool {mine:?}");
-    click(&mut h, MINE);
-    let v = h.state().state.tool_library.as_ref();
-    assert!(v.is_some_and(|v| v.editor.is_none() && v.source == ToolSource::Library), "the My library list shows");
-    assert_eq!(v.and_then(|v| v.components.selected.as_deref()), Some(MINE), "the library tool is picked");
-    assert!(h.state().state.pending.is_empty(), "a click queues no command");
-}
-
-/// A switch to another tool keeps a draft with unapplied edits and says so.
-#[test]
-fn the_rail_keeps_an_unapplied_draft_on_a_switch() {
-    let mut h = library_with_a_tool("4457-rail-draft");
+fn another_row_applies_the_draft_and_opens_its_tool() {
+    let mut h = shell_harness();
+    h.run_steps(2);
     let (a, b) = two_tools(&mut h);
     open_in_window(&mut h, &a);
     let typed = draft(&mut h).diameter + 0.5;
     draft(&mut h).diameter = typed;
+    let done = h.state().state.history.done_len();
     h.run_steps(2);
     click(&mut h, &b);
-    assert_eq!(draft(&mut h).name, a, "the editor stays on {a}");
-    assert!((draft(&mut h).diameter - typed).abs() < 1e-9, "the typed diameter stays");
-    assert!(h.state().state.error_for(crate::state::ErrorScope::Tool).is_some_and(|m| m.contains("Apply or Cancel")), "the refusal says what to do");
-    click(&mut h, crate::egui_app::tool_library_dialog::frame::APPLY);
-    click(&mut h, &b);
-    assert_eq!(draft(&mut h).name, b, "after Apply the rail opens {b}");
+    h.run_steps(3);
+    assert_eq!(draft(&mut h).name, b, "the row opens its tool");
+    assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step");
+    assert!((super::tool_library_editor::tool(&h, &a).diameter - typed).abs() < 1e-9, "the typed diameter landed");
+}
+
+/// A refused edit keeps the editor open with the typed value.
+#[test]
+fn a_refused_edit_keeps_the_editor_open() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let (a, b) = two_tools(&mut h);
+    open_in_window(&mut h, &a);
+    draft(&mut h).diameter = -1.0;
+    let done = h.state().state.history.done_len();
+    h.run_steps(2);
+    for to in [b.as_str(), crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR] {
+        click(&mut h, to);
+        h.run_steps(3);
+        assert_eq!(draft(&mut h).name, a, "{to}: the editor stays on {a}");
+        assert!((draft(&mut h).diameter + 1.0).abs() < 1e-9, "{to}: the typed diameter stays");
+        assert!(h.state().state.error_for(crate::state::ErrorScope::Tool).is_some(), "{to}: the refusal is said");
+    }
+    assert_eq!(h.state().state.history.done_len(), done);
+    click(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
+    click(&mut h, crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR);
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "after Revert it closes");
+}
+
+/// Opening and closing the editor without an edit changes nothing.
+#[test]
+fn a_look_at_a_tool_is_no_edit() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let (a, b) = two_tools(&mut h);
+    let done = h.state().state.history.done_len();
+    for name in [&a, &b] {
+        open_in_window(&mut h, name);
+        click(&mut h, crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR);
+    }
+    assert_eq!(h.state().state.history.done_len(), done);
+    assert!(h.state().state.pending.is_empty());
 }
 
 fn recipes_open(stock: Option<WorkMaterial>) -> (H, String) {

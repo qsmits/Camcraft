@@ -170,11 +170,17 @@ pub(crate) struct Split {
 /// Split `page`: list and count at the left, detail at the right; a narrow
 /// page stacks them. The detail takes the room that the list leaves.
 pub(crate) fn split(ui: &Ui, page: Rect) -> Split {
+    split_at(ui, page, LIST_SHARE)
+}
+
+/// The same with the list `share` of a wide page (an editor needs more room
+/// than a detail card).
+pub(crate) fn split_at(ui: &Ui, page: Rect, share: f32) -> Split {
     let gap = Tokens::get().space_16;
     let foot = solidcraft_ui_kit::catalog_footer_height(ui);
     let wide = page.width() >= WIDE;
     let left = if wide {
-        Rect::from_min_size(page.min, vec2(((page.width() - gap) * LIST_SHARE).round(), page.height()))
+        Rect::from_min_size(page.min, vec2(((page.width() - gap) * share).round(), page.height()))
     } else {
         Rect::from_min_size(page.min, vec2(page.width(), (page.height() * 0.5).round()))
     };

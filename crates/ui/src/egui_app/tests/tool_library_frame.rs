@@ -90,21 +90,24 @@ fn the_tool_list_has_the_header_and_the_close_footer() {
     assert_eq!(h.state().state.history.done_len(), done, "Close is view state: no command");
 }
 
-/// The tool editor: the way back and the tool's name head the window; the
-/// footer has Duplicate (#4340: enabled), Cancel and Apply, and no Close.
+/// Flow v2 slice 36: the tool editor stands beside the list; the footer has
+/// Duplicate (#4340: enabled), Close editor, Revert and Apply, and no Close.
 #[test]
-fn the_tool_editor_has_the_back_button_and_the_apply_footer() {
+fn the_tool_editor_stands_beside_the_list_with_its_own_footer() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = first_tool(&h);
     open_in_window(&mut h, &name);
-    assert_eq!(button(&h, frame::BACK), Some(true), "the header has the way back");
+    assert_eq!(button(&h, frame::BACK), None, "the list stays, so there is no way back");
+    let list = h.state().state.tool_library.as_ref().map(|v| v.shelf.document.selected.clone());
+    assert_eq!(list, Some(Some(name.clone())), "the list marks the open tool");
     assert!(has(&h, &name), "the header names the tool");
     assert!(PAGES.iter().all(|p| has(&h, p)), "the pages stay above the editor");
-    assert!(has(&h, frame::HINT_APPLY), "the footer says that Apply is one undo step");
     assert_eq!(button(&h, frame::APPLY), Some(true), "Apply is enabled");
-    assert_eq!(button(&h, frame::CANCEL), Some(true), "Cancel is enabled");
+    assert_eq!(button(&h, frame::CLOSE_EDITOR), Some(true));
+    assert_eq!(button(&h, frame::REVERT), Some(true));
     assert_eq!(button(&h, frame::DUPLICATE), Some(true), "Duplicate is enabled");
+    assert_eq!(button(&h, "Edit..."), Some(false), "the editor is open");
     assert_eq!(button(&h, frame::CLOSE), None, "an editor page has no Close in its footer");
     assert_eq!(title_close(&h), Some(true), "the title row still closes the window");
 }
@@ -164,10 +167,10 @@ fn a_dirty_draft_disables_duplicate_until_apply() {
     assert_eq!(button(&h, frame::DUPLICATE), Some(true), "after Apply Duplicate is enabled");
 }
 
-/// Cancel drops the unapplied draft and goes back to the list: no command
-/// lands and the tool keeps its numbers. Apply stays one undo step.
+/// Revert drops the unapplied draft and the editor stays: no command lands
+/// and the tool keeps its numbers. Apply stays one undo step.
 #[test]
-fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
+fn revert_drops_the_draft_and_apply_stays_one_undo_step() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = first_tool(&h);
@@ -176,9 +179,10 @@ fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
     let done = h.state().state.history.done_len();
     draft(&mut h).diameter = before.diameter + 0.5;
     h.run_steps(2);
-    click_window_button(&mut h, frame::CANCEL);
-    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), None, "Cancel goes back to the list");
-    assert_eq!(h.state().state.history.done_len(), done, "Cancel queues no command");
+    click_window_button(&mut h, frame::REVERT);
+    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(name.as_str()), "the editor stays");
+    assert!((draft(&mut h).diameter - before.diameter).abs() < 1e-12, "the draft is the tool again");
+    assert_eq!(h.state().state.history.done_len(), done, "Revert queues no command");
     assert!((tool(&h, &name).diameter - before.diameter).abs() < 1e-12, "the tool keeps its diameter");
     open_in_window(&mut h, &name);
     draft(&mut h).diameter = before.diameter + 0.5;
@@ -192,15 +196,15 @@ fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
     assert!((tool(&h, &name).diameter - before.diameter).abs() < 1e-12, "one undo restores the tool");
 }
 
-/// The header's way back leaves the tool editor for its list; the header's close button closes the window from an editor.
+/// Close editor gives the detail card back; the header's close button closes the window from an editor.
 #[test]
-fn back_leaves_each_editor_and_the_header_closes_the_window() {
+fn close_editor_leaves_the_editor_and_the_header_closes_the_window() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = first_tool(&h);
     open_in_window(&mut h, &name);
-    click_window_button(&mut h, frame::BACK);
-    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), None, "back closes the tool editor");
+    click_window_button(&mut h, frame::CLOSE_EDITOR);
+    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), None, "it closes the tool editor");
     open_in_window(&mut h, &name);
     click_close(&mut h, true);
     assert!(h.state().state.tool_library.is_none(), "the header's button closes the window");
@@ -211,11 +215,7 @@ fn back_leaves_each_editor_and_the_header_closes_the_window() {
 fn each_face_has_its_hint() {
     let faces = [
         (Face::List(LibraryPage::Tools, ToolSource::Library), frame::HINT_LIBRARY, false),
-        (
-            Face::Tool { name: "EM".into(), kind: camcraft_app::tools::ToolKind::EndMill, number: 1 },
-            frame::HINT_APPLY,
-            true,
-        ),
+        (Face::Tool { name: "EM".into() }, "", true),
         (Face::Component("holder".into()), frame::HINT_COMPONENT, true),
         (Face::UserHolder { name: "BT40 ER32".into(), users: 0 }, frame::HINT_USER_HOLDER, true),
     ];
@@ -232,8 +232,8 @@ fn each_face_has_its_hint() {
 fn the_header_and_the_footer_name_their_frame_cost() {
     let mut h = shell_harness();
     h.run_steps(2);
-    let name = first_tool(&h);
-    open_in_window(&mut h, &name);
+    // A holder of the document has the header and the footer of its form.
+    super::tool_library_holder_form::open_a_user_holder(&mut h);
     let ((), costs) = crate::frame_cost::record(|| {
         for _ in 0..4 {
             h.step();
@@ -258,7 +258,7 @@ fn a_small_screen_keeps_the_card_and_the_footer_buttons_reachable() {
     let screen = h.ctx.content_rect();
     assert!(screen.contains_rect(win), "the card {win:?} stays on the screen {screen:?}");
     let live = h.ctx.interactive_rects_last_pass();
-    for label in [frame::APPLY, frame::CANCEL, frame::DUPLICATE] {
+    for label in [frame::APPLY, frame::REVERT, frame::CLOSE_EDITOR, frame::DUPLICATE] {
         let r = library_window(&h).get_by_role_and_label(Role::Button, label).rect();
         assert!(win.contains_rect(r), "{label} {r:?} stays in the card {win:?}");
         assert!(live.iter().any(|hit| hit.contains(r.center())), "{label} {r:?} has a live pointer target");

@@ -117,8 +117,10 @@ fn st_tool(h: &H, name: &str) -> camcraft_app::tools::Tool {
     super::tool_library_editor::tool(h, name)
 }
 
+/// Flow v2 slice 36: the cutting data table has the whole editor, so its last
+/// column needs no horizontal scroll at the size of the window.
 #[test]
-fn the_window_shows_the_recipes_table_and_the_preview_side_by_side() {
+fn the_cutting_data_table_fits_the_editor() {
     let mut h = wide_harness();
     h.run_steps(2);
     let Some(name) = h.state().state.tool_names().into_iter().next() else {
@@ -127,18 +129,17 @@ fn the_window_shows_the_recipes_table_and_the_preview_side_by_side() {
     open_in_window(&mut h, &name);
     click_window_button(&mut h, recipes_tab::TAB);
     let win = library_window(&h).rect();
-    assert!(win.width() >= dialog::WIDE_W - 1.0, "the window {win:?} opens {} wide", dialog::WIDE_W);
     // #4337: Stepover is the table's last column of numbers.
     let fz = "Stepover";
     let node = library_window(&h);
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
-    let (head, view) = (rect(fz), rect("3D"));
-    assert!(head.right() <= view.left(), "the table's {fz} column {head:?} stands left of the preview {view:?}");
-    assert!(win.expand(1.0).contains_rect(head) && win.expand(1.0).contains_rect(view), "both stay in the window {win:?}");
+    let head = rect(fz);
+    assert!(head.right() <= win.right() - 16.0, "the {fz} column {head:?} stays in the window {win:?}");
+    assert!(head.left() > node.get_by_label("Name").rect().right(), "the editor stands right of the list");
 }
 
 /// A shell on a 960 px screen (the #3943 review): the window is narrower
-/// than [`dialog::WIDE_W`], with the seeded tool in a holder and open in
+/// than its full size, with the seeded tool in a holder and open in
 /// the window's Side view.
 fn narrow_side() -> H {
     let mut h = Harness::builder().with_size(egui::Vec2::new(960.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
@@ -165,15 +166,14 @@ fn draws(h: &mut H) -> egui::Vec2 {
 fn the_side_view_draws_the_tool_on_a_960_px_screen() {
     let mut h = narrow_side();
     let win = library_window(&h).rect();
-    assert!(win.width() < dialog::WIDE_W, "the window {win:?} is narrow");
+    assert!(win.width() < 960.0, "the window {win:?} is narrow");
     assert!(win.expand(1.0).contains_rect(library_window(&h).get_by_role_and_label(egui::accesskit::Role::CheckBox, preview::HOLDER).rect()), "the toggles stay in the window");
     draws(&mut h);
-    // The layout rule: the rail folds, and the preview keeps its least width.
-    assert!(dialog::rail_w(600.0) < dialog::rail_w(dialog::WIDE_W), "the rail folds on a narrow page");
-    for avail in [420.0, 560.0, 700.0, 1100.0] {
-        let (rows, preview) = dialog::columns(avail);
-        assert!(preview >= 160.0 && rows >= 200.0, "{avail}: rows {rows}, preview {preview}");
-        assert!(avail < 560.0 || preview >= dialog::PREVIEW_MIN, "{avail}: the preview {preview} keeps {}", dialog::PREVIEW_MIN);
+    // The layout rule: beside the rows, or under them on a narrow page.
+    assert!(dialog::tool_editor::columns(420.0).is_none(), "a narrow editor puts the drawing under the rows");
+    for avail in [dialog::tool_editor::BESIDE, 700.0, 1100.0] {
+        let (rows, preview) = dialog::tool_editor::columns(avail).expect("beside the rows");
+        assert!(preview >= 320.0 && rows >= 300.0, "{avail}: rows {rows}, preview {preview}");
     }
     assert!(painted_texts(&h).iter().any(|t| t.starts_with("dimensions in")), "the dimension lines stay on");
 }

@@ -97,8 +97,10 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
+#[path = "state_tool_add.rs"]
+mod tool_add;
 pub use tool_library_dialog::{
-    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
+    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
 };
 pub use tool_library_dialog::{DerivedKey, RecipesView};
 #[path = "state_tool_convert.rs"]
@@ -138,8 +140,6 @@ pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
-#[path = "state_guided_tool.rs"]
-pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
 #[path = "state_first_setup.rs"]
@@ -481,10 +481,7 @@ pub enum CommandKind {
     AddTool { name: String, tool: Tool },
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
-    /// Flow slice 35: import this tool of the user's own library.
     AddMyTool(String),
-    /// Add the reviewed guide draft through the existing AddTool command.
-    FinishGuidedTool,
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
@@ -1667,7 +1664,6 @@ pub struct State {
     pub tool_shape_editor: Option<String>,
     /// #3892: the tool library window - `None` closed (view state).
     pub tool_library: Option<ToolLibraryView>,
-    pub(crate) guided_tool: Option<guided_tool::GuidedTool>,
     /// #3898: the component library the tool library window reads (a
     /// cached read of the built-ins and the user's file).
     pub component_lib: ComponentLib,
@@ -1675,11 +1671,6 @@ pub struct State {
     pub component_views: ComponentViews,  pub(crate) stock_dims: crate::egui_app::browser_stock_dims::StockDims, // #7018 Browser Stock row text
     /// #4335: the tool list's rows and the search's hits.
     pub tool_list: ToolListCache,
-    /// #2397: Properties is showing the blank new-tool form. The Tool
-    /// target with the empty name is the destination; this says which of
-    /// its two faces shows - the pointer to the library, or the draft.
-    /// Ephemeral like [`State::tool_ui`]; a retarget drops it.
-    pub new_tool_form: bool,
     /// #371: the tool editor's body draft (imported mesh, placement,
     /// pick mode). Ephemeral like `tool_ui`; Apply body is the command.
     pub tool_body_ui: ToolBodyUi,
@@ -2198,7 +2189,6 @@ impl State {
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::AddMyTool(name) => self.add_my_tool(&name),
-            CommandKind::FinishGuidedTool => self.finish_guided_tool(),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {

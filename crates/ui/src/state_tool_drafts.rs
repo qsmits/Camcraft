@@ -42,16 +42,28 @@ impl State {
         if d.custom != spun.is_some() || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice())) {
             return true;
         }
-        let stored = landed.as_ref().and_then(|b| b.library.as_ref());
+        self.holder_pick_changed()
+    }
+
+    /// The library pick of the holder draft is not the holder the tool has.
+    #[must_use]
+    pub(crate) fn holder_pick_changed(&self) -> bool {
+        let Some((e, name)) = self.library_editor() else {
+            return false;
+        };
+        let stored = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x)).and_then(|b| b.library);
+        e.holder.tool == name && e.holder.library.is_some() && stored.is_none_or(|r| !self.pick_is(&e.holder, &r))
+    }
+
+    /// Whether the pick of `d` is the stored reference `r`: the entry (a Weldon
+    /// row resolves by the tool's shank), its gauge length and the stick-out.
+    pub(super) fn pick_is(&self, d: &super::ToolProfileUi, r: &holder_library::HolderRef) -> bool {
         let Some(pick) = d.library.as_deref() else {
             return false;
         };
-        let Some(r) = stored else {
-            return true;
-        };
-        let shank = entity.as_ref().and_then(|x| model::tool_of(&self.world, x)).map_or(0.0, |t| t.shank_d);
+        let shank = model::find_by_name(&self.world, &d.tool).and_then(|x| model::tool_of(&self.world, &x)).map_or(0.0, |t| t.shank_d);
         let same_entry = pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry);
-        !same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS
+        same_entry && (d.gauge - r.gauge_len).abs() <= EPS && (d.projection - r.projection).abs() <= EPS
     }
 
     /// The body draft (an imported mesh, or a placement edit of the landed
@@ -97,8 +109,8 @@ impl State {
         d.links != stored
     }
 
-    /// Each draft of the open editor with unapplied edits, by the name of
-    /// its Apply button, in the order of the tabs. The footer reads the
+    /// Each draft of the open editor with unapplied edits, in the order of
+    /// the sections; the footer's one Apply lands them all (#8275). The footer reads the
     /// holder, body and stack drafts as of the previous frame (the page
     /// draw mirrors them after the footer); the lag is one frame at most.
     #[must_use]
@@ -108,13 +120,13 @@ impl State {
             out.push("the tool form");
         }
         if self.holder_draft_changed() {
-            out.push("the holder (Apply holder or Apply profile)");
+            out.push("the holder");
         }
         if self.body_draft_changed() {
-            out.push("the body (Apply body)");
+            out.push("the body");
         }
         if self.stack_draft_changed() {
-            out.push("the component stack (Apply stack)");
+            out.push("the component stack");
         }
         out
     }
