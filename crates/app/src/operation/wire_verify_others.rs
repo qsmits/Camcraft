@@ -40,6 +40,9 @@ pub(super) struct Earlier {
     pub(super) unread: Vec<String>,
     /// B5: the drillings whose holes cannot be placed in this setup.
     pub(super) unplaced: Vec<String>,
+    /// The earlier operations of other kinds (milling, boring, ...): what
+    /// they take out of the plate is not judged (a named limit).
+    pub(super) unjudged: Vec<String>,
 }
 
 pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
@@ -59,7 +62,12 @@ pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String>
             holes(world, setup.as_deref(), &name, &other, &mut out)?;
             continue;
         }
-        let OpParams::WireContour(w) = &o.params else { continue };
+        let OpParams::WireContour(w) = &o.params else {
+            if !o.suppressed {
+                out.unjudged.push(model::operation_label(world, &name, &other));
+            }
+            continue;
+        };
         if o.suppressed || crate::program_entry::effective_setup(world, &other) != setup {
             continue;
         }
@@ -136,6 +144,9 @@ pub fn others_said(world: &World, e: &Entity) -> Option<String> {
     }
     if !earlier.unread.is_empty() {
         said.push(format!("not judged against the other contours in this plate: {}", earlier.unread.join("; ")));
+    }
+    if !earlier.unjudged.is_empty() {
+        said.push(format!("the steel that {} took out before is not judged - only drilled holes and earlier wire cuts are taken out of the plate", earlier.unjudged.join(", ")));
     }
     (!said.is_empty()).then(|| said.join("; "))
 }

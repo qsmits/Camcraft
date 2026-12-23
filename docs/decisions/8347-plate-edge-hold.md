@@ -178,3 +178,9 @@ wire's diameter like any other. Limits, said: bores, threads and milled
 pockets are not taken out yet; a die whose part model is the whole
 plate judges its own wall against the model as drawn (D above), so a
 hole the model does not show is not in that wall.
+- *Only drill cycles (a named limit).* The plate law takes out drilled
+  holes and earlier wire cuts only. Steel that an earlier Bore, Thread,
+  Circular or 2D Pocket/Contour (or any other machining) takes out is
+  not judged; the wire line names those operations ("the steel that
+  ... took out before is not judged - only drilled holes and earlier
+  wire cuts are taken out of the plate"), so it never claims more.

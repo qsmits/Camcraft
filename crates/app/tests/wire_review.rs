@@ -83,6 +83,12 @@ fn op() -> WireContourOp {
 /// wire setup, its part turned by `angles` (degrees about X, Y, Z) on its
 /// own 60 x 40 x 12 stock, its start holes tied to those holes.
 fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
+    doc_with(at, angles, -3.0, true)
+}
+
+/// [`doc`] drilled to `floor` (below Z0: through), generated or not; the
+/// start holes are tied to the holes only when they go through and are made.
+fn doc_with(at: &[[f64; 2]], angles: Option<[f64; 3]>, floor: f64, generate: bool) -> (World, History) {
     use camcraft_app::commands::setup_start_holes::SetStartHoles;
     let world = new_world();
     let mut h = History::default();
@@ -91,14 +97,15 @@ fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0800").expect("a drill").1;
     h.execute(&world, AddTool::new(&world, "DR-0800", t).expect("drill"));
-    let holes = at.iter().map(|p| Hole { xy: Point2::new(p[0], p[1]), radius: 4.0, entry_z: 12.0, floor_z: -3.0, through: true, stepped: false }).collect();
+    let through = floor < 0.0;
+    let holes = at.iter().map(|p| Hole { xy: Point2::new(p[0], p[1]), radius: 4.0, entry_z: 12.0, floor_z: floor, through, stepped: false }).collect();
     let drill = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
         clearance_z: Height::fixed(22.0),
         retract_z: None,
         top_z: Height::fixed(12.0),
-        bottom_z: Some(Height::fixed(-3.0)),
+        bottom_z: Some(Height::fixed(floor)),
         cycle: CycleChoice::Drill,
         peck: 0.0,
         dwell: 0.0,
@@ -109,7 +116,9 @@ fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0800", SrcRef::Stock, drill).expect("Drill1"));
-    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("drills"));
+    if generate {
+        h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("drills"));
+    }
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(("wire-iso.mch".into(), Some(parse_mch(&machine()).expect("mch"))))).expect("wire machine"));
     h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
@@ -117,8 +126,10 @@ fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
         h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", a).expect("turn"));
         h.execute(&world, camcraft_app::commands::SetSetupStockSource::new(&world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
     }
-    let starts = at.iter().map(|p| StartHole { at: *p, made_by: Some(HoleTie { op: "Drill1".into(), at: *p }) }).collect();
-    h.execute(&world, SetStartHoles::new(&world, "Setup2", starts).expect("start holes"));
+    if through && generate {
+        let starts = at.iter().map(|p| StartHole { at: *p, made_by: Some(HoleTie { op: "Drill1".into(), at: *p }) }).collect();
+        h.execute(&world, SetStartHoles::new(&world, "Setup2", starts).expect("start holes"));
+    }
     (world, h)
 }
 
@@ -330,4 +341,27 @@ fn a_start_in_a_modeled_hole_says_nothing() {
     let out = camcraft_app::script::run(&format!("{}cam.verify();", &script[..at]));
     let warnings = out.result["gate"]["warnings"].to_string();
     assert!(!warnings.contains("no start hole is known"), "{warnings} / {:?}", out.errors);
+}
+
+/// B5: a drilled hole that does not go through (to Z6 of the 12 mm part)
+/// beside the tab is taken out at every height, on the safe side: the tab
+/// it weakens at its depth is read as weakened through - refused.
+#[test]
+fn a_blind_hole_beside_the_tab_is_taken_out_on_the_safe_side() {
+    let (w, mut h) = doc_with(&[[0.0, -14.05]], None, 6.0, true);
+    h.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(op())).expect("Punch1"));
+    h.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
+    let c = posting::wire_clause(&w);
+    assert!(c.problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains("the tabs do not hold it")), "{c:?}");
+}
+
+/// B5: a drilling whose holes cannot be placed (no toolpath yet) leaves the
+/// tabs' steel unknown: a tabbed cut is refused by name, never certified.
+#[test]
+fn a_drilling_that_cannot_be_placed_leaves_the_tabs_not_judged() {
+    let (w, mut h) = doc_with(&[[0.0, -14.05]], None, -3.0, false);
+    h.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(op())).expect("Punch1"));
+    h.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
+    let said = posting::wire_clause(&w).problems.join("\n");
+    assert!(said.contains("Punch1") && said.contains("the tabs are not judged: the holes of Drill1 cannot be placed"), "{said}");
 }
