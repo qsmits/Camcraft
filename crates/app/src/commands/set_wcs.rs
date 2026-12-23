@@ -14,7 +14,8 @@ use crate::commands::{Command, CommandError};
 use crate::geometry::{Point3, normalize_quat};
 use crate::model;
 use crate::posting::swing_pivot;
-use crate::schema::{Location, Wcs};
+use crate::schema::{Location, Wcs, ZeroSource};
+use crate::setup_origin;
 
 pub struct SetWcsOrigin {
     /// The entity this command places - the active setup's WCS at
@@ -22,6 +23,8 @@ pub struct SetWcsOrigin {
     /// `Setup2/WCS` when the active setup owns its own). The G-code word
     /// is never stored here: it is the setup's label at post time.
     entity_name: String,
+    source: ZeroSource,
+    previous_source: Option<ZeroSource>,
     location: Location,
     /// The previous placement, if the entity existed. An existing WCS
     /// without a placement is distinct from a WCS created by this edit.
@@ -65,7 +68,32 @@ impl SetWcsOrigin {
         let location = Self::normalized_pose(&label, location)?;
         let prev = Self::previous(world, &entity_name)?;
         let pivots = Self::kept_pivots(world, &entity_name, prev, location.pos)?;
-        Ok(Self { entity_name, location, prev, pivots })
+        let previous_source = model::find_by_name(world, &entity_name).and_then(|e| setup_origin::source(world, &e));
+        Ok(Self { entity_name, location, prev, pivots, source: ZeroSource::default(), previous_source })
+    }
+
+    /// Mark a resolved stock choice, including an offset measured from it.
+    #[must_use]
+    pub fn with_stock_source(mut self, world: &World, ctx: Option<&str>) -> Self {
+        self.source = setup_origin::stock_source(world, ctx);
+        self
+    }
+
+    /// A named box or pick. Reconfirming a stock point after machining
+    /// changed is a new choice even if the coordinates still match.
+    pub fn placed(world: &World, setup: &str, at: &OriginAt) -> Result<(Self, Location), CommandError> {
+        let loc = place_setup_origin(world, setup, at)?;
+        let ctx = Some(setup);
+        let mut cmd = Self::for_setup(world, ctx, loc)?;
+        if matches!(at, OriginAt::StockBox(_)) {
+            cmd = cmd.with_stock_source(world, ctx);
+        }
+        if cmd.prev.flatten() == Some(loc)
+            && (cmd.previous_source == Some(cmd.source) || crate::setup_origin::review(world, ctx).is_none())
+        {
+            return Err(CommandError::Needs(format!("setup '{setup}' already holds that origin")));
+        }
+        Ok((cmd, loc))
     }
 
     /// Place the NAMED setup's WCS at `location` as a move (#6883): the
@@ -93,7 +121,8 @@ impl SetWcsOrigin {
         let location = Location { pos, ..prev.flatten().unwrap_or_default() };
         let location = Self::normalized_pose(label, location)?;
         let pivots = Self::kept_pivots(world, entity_name, prev, location.pos)?;
-        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots })
+        let previous_source = model::find_by_name(world, entity_name).and_then(|e| setup_origin::source(world, &e));
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots, source: ZeroSource::default(), previous_source })
     }
 
     /// Restate the `wcs_from_pivot` of each setup placed by this WCS so
@@ -220,7 +249,7 @@ pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<L
             "there is no model to read a box from - import one first",
         ),
         OriginAt::StockBox(point) => box_point(
-            model::stock_world_aabb_for(world, Some(setup)),
+            crate::held_stock::reference(world, Some(setup)).map_err(CommandError::Invalid)?.map(|s| s.bounds),
             *point,
             &format!("setup '{setup}' has no stock placed - place one on the Stock page"),
         ),
@@ -254,6 +283,7 @@ impl Command for SetWcsOrigin {
         let view = entity.entity_view(world);
         view.add(Wcs); // tags add, not set (zero-sized)
         view.set(self.location);
+        view.set(self.source);
         for (setup, _, moved) in &self.pivots {
             write_pivot(world, setup, Some(*moved));
         }
@@ -266,6 +296,7 @@ impl Command for SetWcsOrigin {
         let Some(entity) = model::find_by_name(world, &self.entity_name) else {
             return; // already undone (idempotent undo path)
         };
+        setup_origin::set_source(world, &entity, self.previous_source);
         match self.prev {
             Some(Some(location)) => {
                 entity.entity_view(world).set(location);

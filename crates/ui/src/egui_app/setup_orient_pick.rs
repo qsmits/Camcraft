@@ -1,20 +1,7 @@
-//! The Setups orientation section (#771): two dropdowns - "Plane
-//! orientation" and "Orientation point" - each expanding its method's
-//! controls below it, replacing the five scattered alignment rows. The
-//! methods are the existing flows drawn verbatim (axes #769, points
-//! #555, face #330, the preset/angles picker #326/#606); the
-//! completing work is the cylinder angle (two curved walls name an
-//! axis; it lands on a chosen world axis, turned by an angle about it)
-//! and the origin point (a box reading - the parts' bounds or the
-//! setup's stock - or a picked vertex; the WCS's rotation is kept,
-//! the frame comes from the plane side).
+//! Setup orientation (#771): a plane from axes, points, a face, an
+//! alignment or a cylinder, and an origin from a box or a vertex.
 //!
-//! ONE section, mounted everywhere a setup's orientation is edited:
-//! the Setups overview (every setup stacked) and each setup's own
-//! Settings page - same dropdowns, same options, same look (#771, the
-//! user's law). View state only; Apply queues the undoable commands
-//! (`CommandKind::AlignPartCylinder`, `CommandKind::PlaceSetupOrigin`).
-//!
+//! Shared by the Setups overview and each setup's Settings page.
 //! Provenance: our own UI over plain fixture practice (the 3-2-1
 //! setup: plane first, then the point); no vendor material consulted.
 
@@ -240,6 +227,15 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
+    let reference = if stock {
+        match camcraft_app::held_stock::reference(&state.world, Some(setup)) {
+            Ok(r) => r,
+            Err(why) => {
+                super::layout::note(ui, format!("{why} Pick a point on the part or type the coordinates."));
+                return;
+            }
+        }
+    } else { None };
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
     let words = ui.horizontal(|ui| {
@@ -250,7 +246,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
         let _ = super::fields::named(r, "Box point");
         ui.data_mut(|m| m.insert_temp(id, point));
         let read = if stock {
-            camcraft_app::model::stock_world_aabb_for(&state.world, Some(setup))
+            reference.as_ref().map(|s| s.bounds)
         } else {
             camcraft_app::setup_align::solid_aabb_in(&state.world, Some(setup))
         };
@@ -270,6 +266,11 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     });
     // On its own line, so it wraps inside the pane.
     super::layout::note(ui, words.inner);
+    if point == BoxPoint::Corner && let Some(s) = &reference
+        && let Some(note) = s.corner_note(camcraft_app::model::anchor_point(&s.bounds, [0; 3]))
+    {
+        super::layout::note(ui, note);
+    }
     let at = if stock { OriginAt::StockBox(point) } else { OriginAt::ModelBox(point) };
     if ui.button("Place origin").clicked() {
         state.pending.push_back(CommandKind::PlaceSetupOrigin {

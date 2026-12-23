@@ -103,6 +103,10 @@ impl Held {
     /// # Errors
     /// No material is left, or the exact stock cannot be read.
     pub fn whole(&self) -> Result<Aabb, String> {
+        self.kept.bounds.get_or_init(|| self.measure()).clone()
+    }
+
+    fn measure(&self) -> Result<Aabb, String> {
         let gone = || format!("'{}' leaves no material", self.from);
         let z = self.heights(&Plan::WORLD, (ALL, ALL)).ok_or_else(gone)?;
         self.section(z)?.map(|(x, y)| boxed(x, y, z)).ok_or_else(gone)

@@ -56,7 +56,16 @@ impl State {
         *self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
     }
 
-    pub(super) fn dispatch_set_wcs(&mut self, pos: [f64; 3], rpy_deg: [f64; 3]) {
+    pub(super) fn dispatch_stock_cell(&mut self, index: [usize; 3], angles: [f64; 3]) {
+        let active = camcraft_app::setup::active(&self.world);
+        match camcraft_app::held_stock::reference(&self.world, active.as_deref()) {
+            Ok(Some(stock)) => self.dispatch_set_wcs(camcraft_app::model::anchor_point(&stock.bounds, index), angles, true),
+            Ok(None) => self.refuse(ErrorScope::Setup, "Set the stock before placing the work zero.".to_owned()),
+            Err(why) => self.refuse(ErrorScope::Setup, why),
+        }
+    }
+
+    pub(super) fn dispatch_set_wcs(&mut self, pos: [f64; 3], rpy_deg: [f64; 3], stock: bool) {
         // #6884: the finite-angle law is the app's, not a copy kept here.
         let rot = match from_euler_degrees(rpy_deg) {
             Ok(rot) => rot,
@@ -65,6 +74,8 @@ impl State {
         let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         match SetWcsOrigin::new(&self.world, location) {
             Ok(command) => {
+                let active = camcraft_app::setup::active(&self.world);
+                let command = if stock { command.with_stock_source(&self.world, active.as_deref()) } else { command };
                 self.history.execute(&self.world, command);
                 self.wcs_pick = None; // #701: a landed frame ends the role draft
                 self.wcs_placed_status();

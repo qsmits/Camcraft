@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 use super::setup::StockSnap;
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::schema::{Location, STOCK_NAME, SetupDef, StockDef, LEGACY_WCS_NAMES, Wcs};
+use crate::schema::{STOCK_NAME, SetupDef, StockDef, LEGACY_WCS_NAMES, Wcs};
 use crate::setup;
 
 /// Delete a setup, its private furniture, and its claim on the program.
@@ -20,7 +20,7 @@ pub struct DeleteSetup {
     /// another setup points at are NOT deleted.
     stock: Option<StockSnap>,
     /// The owned WCS: its name, placement and (#1720) flipped axes.
-    wcs: Option<(String, Location, [bool; 3])>,
+    wcs: Option<crate::setup_origin::Snapshot>,
     prev_active: Option<String>,
     /// Flow slice 51b: the setup's start holes, put back by undo.
     holes: Vec<crate::setup_start_holes::StartHole>,
@@ -87,7 +87,7 @@ impl DeleteSetup {
                 .filter(|e| model::is_wcs(world, e))
                 .and_then(|e| {
                     let flip = crate::setup_wcs_flip::of_entity(world, &e);
-                    model::transform_of(world, &e).map(|loc| (def.wcs.clone(), loc, flip))
+                    model::transform_of(world, &e).map(|loc| (def.wcs.clone(), loc, flip, crate::setup_origin::source(world, &e)))
                 })
         } else {
             None
@@ -155,7 +155,7 @@ impl Command for DeleteSetup {
         {
             model::remove(world, &e);
         }
-        if let Some((wname, _, _)) = &self.wcs
+        if let Some((wname, ..)) = &self.wcs
             && let Some(e) = model::find_by_name(world, wname)
         {
             model::remove(world, &e);
@@ -184,10 +184,11 @@ impl Command for DeleteSetup {
             crate::stock_material::land_entity(world, &e, s.material);
             crate::stock_proposal::land_entity(world, &e, s.proposed);
         }
-        if let Some((wname, loc, flip)) = &self.wcs {
+        if let Some((wname, loc, flip, source)) = &self.wcs {
             let e = model::spawn(world, wname);
             e.entity_view(world).add(Wcs);
             model::set_transform(world, &e, *loc);
+            crate::setup_origin::set_source(world, &e, *source);
             crate::setup_wcs_flip::set(world, &e, *flip);
         }
         setup::set_active(world, self.prev_active.clone());

@@ -237,6 +237,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 model_group: super::model_group_dto::collect(world, &entity),
                 geometry: super::shared_geometry_dto::collect(world, &entity),
                 sketch: super::sketch_dto::collect(world, &entity),
+                zero_source: crate::setup_origin::source(world, &entity),
                 flip: matches!(kind, Some(EntityKind::Wcs))
                     .then(|| crate::setup_wcs_flip::of_entity(world, &entity))
                     .filter(|f| f.iter().any(|v| *v))

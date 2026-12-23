@@ -48,6 +48,10 @@ mod faces;
 mod memo;
 #[path = "held_stock_piece.rs"]
 mod piece;
+#[path = "held_stock_reference.rs"]
+mod reference;
+pub(crate) use reference::datum_signature;
+pub use reference::{Reference, reference};
 #[path = "held_stock_uncut.rs"]
 mod uncut_faces;
 pub use faces::{ALL, Foot, Plan, Range, overlap};
@@ -77,6 +81,8 @@ pub(crate) struct Kept {
     cut: bool,
     /// An uncut stock in one piece: its own surface.
     whole: Option<Uncut>,
+    bounds: std::sync::OnceLock<Result<Aabb, String>>,
+    anchors: [std::sync::OnceLock<bool>; 27],
 }
 
 /// The stock that a setup takes over from the setups before it.

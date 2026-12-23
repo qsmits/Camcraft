@@ -212,7 +212,9 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
     let mut clicked = false;
     let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
         // Right to left: the second answer, then the fix, so the fix reads first.
+        // Confirming model zero is only an option before placement.
         if let Some(other) = row.fix.or_else()
+            && !matches!(&other, Fix::KeepModelOrigin(s) if camcraft_app::setup::wcs_entity(&state.world, (!s.is_empty()).then_some(s.as_str())).is_some())
             && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
                 ui.label(hover(&other));
             }).clicked()

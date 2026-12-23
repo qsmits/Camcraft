@@ -839,7 +839,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             EntityKind::Stock => super::stock_apply::apply(world, &entity, &mut dto, &model_names, &mut notes)?,
             EntityKind::Wcs => {
                 entity.entity_view(world).add(Wcs);
-                // #1720: absent is no flip (every pre-v67 file).
+                crate::setup_origin::set_source(world, &entity, dto.zero_source);
                 if let Some(f) = dto.flip {
                     crate::setup_wcs_flip::set(world, &entity, [f.x, f.y, f.z]);
                 }

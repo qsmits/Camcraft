@@ -465,6 +465,8 @@ pub enum CommandKind {
     /// gated (separation + readability through the simulated eye)
     /// before it is set, so a failing mode is never worn or stored.
     SelectColorVision(ColorVision),
+    /// Resolve a stock marker at command time, with the pane's angles.
+    SetStockCell { index: [usize; 3], angles: [f64; 3] },
     /// The active setup's WCS (#342: one per setup): origin plus full
     /// orientation as yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx). The world
     /// stores a unit quaternion; pure-yaw setups use roll = pitch = 0.
@@ -2172,8 +2174,9 @@ impl State {
                 // or non-finite allowance is refused by name.
                 self.apply_stock_fit(StockFitKind::Sides(sides));
             }
+            CommandKind::SetStockCell { index, angles } => self.dispatch_stock_cell(index, angles),
             CommandKind::SetWcs { pos, roll_deg, pitch_deg, yaw_deg } => {
-                self.dispatch_set_wcs(pos, [roll_deg, pitch_deg, yaw_deg]);
+                self.dispatch_set_wcs(pos, [roll_deg, pitch_deg, yaw_deg], false);
             }
             CommandKind::SetWcsCircle { pick, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
@@ -2528,23 +2531,18 @@ impl State {
                 }
             }
             CommandKind::PlaceSetupOrigin { setup, at } => {
-                match camcraft_app::commands::place_setup_origin(&self.world, &setup, &at) {
-                    Ok(location) => match SetWcsOrigin::moved_for_setup(&self.world, &setup, location) {
-                        Ok(command) => {
-                            let label = camcraft_app::setup::wcs_label(&self.world, Some(&setup));
-                            self.history.execute(&self.world, command);
-                            self.doc_version += 1;
-                            *self.status = format!(
-                                "{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)",
-                                location.pos.x,
-                                location.pos.y,
-                                location.pos.z
-                            );
-                        }
-                        Err(err) => {
-                            self.refuse(ErrorScope::Setup, format!("origin not placed: {err}"));
-                        }
-                    },
+                match SetWcsOrigin::placed(&self.world, &setup, &at) {
+                    Ok((command, location)) => {
+                        let label = camcraft_app::setup::wcs_label(&self.world, Some(&setup));
+                        self.history.execute(&self.world, command);
+                        self.doc_version += 1;
+                        *self.status = format!(
+                            "{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)",
+                            location.pos.x,
+                            location.pos.y,
+                            location.pos.z
+                        );
+                    }
                     Err(err) => {
                         self.refuse(ErrorScope::Setup, format!("origin not placed: {err}"));
                     }

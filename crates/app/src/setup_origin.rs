@@ -8,7 +8,10 @@
 //! is given as signed distances from the box's left side, front and top,
 //! so the words never claim a corner the origin is not on.
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
+use flecs_ecs::core::EntityViewGet;
+use crate::schema::ZeroSource;
+use crate::held_stock;
 
 use crate::geometry::{Aabb, Point3};
 use crate::{model, setup, setup_align};
@@ -17,6 +20,84 @@ use crate::{model, setup, setup_align};
 /// The page's anchor buttons write the exact point.
 const NEAR: f64 = 1e-3;
 
+pub(crate) type Snapshot = (String, crate::schema::Location, [bool; 3], Option<ZeroSource>);
+
+pub(crate) fn source(world: &World, e: &Entity) -> Option<ZeroSource> {
+    e.entity_view(world).try_get::<&ZeroSource>(|s| *s)
+}
+
+pub(crate) fn set_source(world: &World, e: &Entity, source: Option<ZeroSource>) {
+    if let Some(s) = source {
+        e.entity_view(world).set(s);
+    } else {
+        e.entity_view(world).remove(world.component::<ZeroSource>());
+    }
+}
+
+/// A signature belongs to the stock choice, never the pose. Replaying a
+/// command or loading a file must restore the signature taken at placement.
+pub(crate) fn stock_source(world: &World, ctx: Option<&str>) -> ZeroSource {
+    let signature = held_stock::taken(world, ctx)
+        .and_then(|(name, _)| held_stock::datum_signature(world, &name));
+    ZeroSource { stock: true, signature }
+}
+
+fn on_boundary(p: Point3, b: &Aabb) -> bool {
+    let axes = [(p.x, b.min.x, b.max.x), (p.y, b.min.y, b.max.y), (p.z, b.min.z, b.max.z)];
+    axes.iter().all(|&(v, lo, hi)| v >= lo - NEAR && v <= hi + NEAR)
+        && axes.iter().any(|&(v, lo, hi)| (v - lo).abs() <= NEAR || (v - hi).abs() <= NEAR)
+}
+
+/// An old file has no placement source. Only infer a missing touch on
+/// the surface of a former blank. Never infer one for typed or part points.
+#[must_use]
+pub fn review(world: &World, ctx: Option<&str>) -> Option<String> {
+    let e = setup::wcs_entity(world, ctx)?;
+    let saved = source(world, &e);
+    if saved.is_some_and(|s| !s.stock) {
+        return None;
+    }
+    let (name, from) = held_stock::taken(world, ctx)?;
+    let p = model::transform_of(world, &e)?.pos;
+    let stamp = saved.and_then(|s| s.signature);
+    let was_raw = || {
+        model::stock_world_aabb_for(world, ctx).is_some_and(|b| on_boundary(p, &b))
+            || crate::setup_stock::effective_stock_aabb(world, ctx).is_some_and(|b| on_boundary(p, &b))
+    };
+    let stock = match held_stock::reference(world, ctx) {
+        Ok(Some(s)) => s,
+        Err(why) if stamp.is_some() || was_raw() => return Some(format!("Check the work zero. {why}")),
+        _ => return None,
+    };
+    let b = &stock.bounds;
+    if let Some(old) = stamp {
+        if held_stock::datum_signature(world, &name) == Some(old) {
+            return None;
+        }
+    } else if stock.machined.is_none() || !was_raw() || stock.touches([p.x, p.y, p.z]) {
+        return None;
+    }
+    let gap = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+    let dx = gap(p.x, b.min.x, b.max.x);
+    let dy = gap(p.y, b.min.y, b.max.y);
+    let mut distances = Vec::new();
+    if dx >= NEAR {
+        distances.push(format!("{dx:.3} mm beside it in X"));
+    }
+    if dy >= NEAR {
+        distances.push(format!("{dy:.3} mm beside it in Y"));
+    }
+    if p.z > b.max.z + NEAR {
+        distances.push(format!("{:.3} mm above it", p.z - b.max.z));
+    } else if p.z < b.min.z - NEAR {
+        distances.push(format!("{:.3} mm below it", b.min.z - p.z));
+    }
+    if distances.is_empty() {
+        distances.push(format!("X {:.3}, Y {:.3}, Z {:.3} mm ({:.3} mm below the top)", p.x, p.y, p.z, (b.max.z - p.z).abs()));
+    }
+    Some(format!("Check what {from} leaves. The work zero is {}.", distances.join(" and ")))
+}
+
 /// Where the active WCS origin of setup `ctx` sits, in words, lengths
 /// written by `len` (mm in, text out). An unplaced WCS is at the world
 /// origin and is read there.
@@ -24,7 +105,29 @@ pub fn origin_words(world: &World, ctx: Option<&str>, len: &dyn Fn(f64) -> Strin
     let pos = setup::wcs_entity(world, ctx)
         .and_then(|e| model::transform_of(world, &e))
         .map_or(Point3::new(0.0, 0.0, 0.0), |l| l.pos);
-    let stock = model::stock_world_aabb_for(world, ctx).map(|b| (b, "stock"));
+    let stock = match held_stock::reference(world, ctx) {
+        Err(why) => return format!("Stock position unknown. {why}"),
+        Ok(Some(s)) if s.machined.is_some() => {
+            let b = &s.bounds;
+            if on_boundary(pos, b) && !s.touches([pos.x, pos.y, pos.z]) {
+                let corner = [(pos.x, b.min.x, b.max.x), (pos.y, b.min.y, b.max.y)]
+                    .iter().all(|&(v, lo, hi)| (v - lo).abs() <= NEAR || (v - hi).abs() <= NEAR);
+                let what = if corner { "corner" } else { "point" };
+                let from = s.machined.as_ref().map_or("", |h| h.from.as_str());
+                return format!("{what} of the box round what {from} leaves: no steel there to touch");
+            }
+            if let Some(why) = review(world, ctx) {
+                return why;
+            }
+            Some((s.bounds, "remaining stock"))
+        }
+        Ok(s) => {
+            if let Some(why) = review(world, ctx) {
+                return why;
+            }
+            s.map(|r| (r.bounds, "stock"))
+        }
+    };
     match stock.or_else(|| setup_align::solid_aabb_in(world, ctx).map(|b| (b, "model"))) {
         Some((b, what)) => words_on(pos, &b, what, len),
         None => "no stock or model to place it against".to_owned(),

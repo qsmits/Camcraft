@@ -51,6 +51,7 @@ pub struct DeleteEntity {
     wcs: bool,
     /// #1720: a deleted WCS's flipped axes come back with its undo.
     wcs_flip: [bool; 3],
+    source_of_zero: Option<crate::schema::ZeroSource>,
     /// A deleted tool's records (number, body, cutter, component stack):
     /// the one list `DeleteTool` keeps too (#4201 review).
     tool: Option<ToolRecords>,
@@ -118,6 +119,7 @@ impl DeleteEntity {
             stock_material: crate::stock_material::of_entity(world, &entity),
             stock_proposed: crate::stock_proposal::is_proposed(world, &entity),
             wcs: model::is_wcs(world, &entity),
+            source_of_zero: crate::setup_origin::source(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
             operation: model::operation_of(world, &entity),
@@ -193,6 +195,7 @@ impl Command for DeleteEntity {
         }
         if self.wcs {
             entity.entity_view(world).add(Wcs);
+            crate::setup_origin::set_source(world, &entity, self.source_of_zero);
             crate::setup_wcs_flip::set(world, &entity, self.wcs_flip);
         }
         if let Some(sketch) = &self.sketch {

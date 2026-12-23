@@ -157,7 +157,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
             if let Some(k) = sp.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
                 return Err(format!("\"stock_point\" has no axis \"{k}\" - give x, y and z"));
             }
-            let b = model::stock_world_aabb_for(w, active.as_deref())
+            let b = crate::held_stock::reference(w, active.as_deref())?.map(|s| s.bounds)
                 .ok_or("the active setup has no stock to measure from - set_stock first")?;
             let word = |k: &str| sp.get(k).and_then(Value::as_str);
             let d = offset.unwrap_or([0.0; 3]);
@@ -170,13 +170,13 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         (None, Some(other)) => return Err(format!("\"stock_point\" must be an object {{x, y, z}}, got {other}")),
         _ => return Err("give exactly one of \"origin\" or \"stock_point\"".into()),
     };
-    // Omitted rotation keeps the WCS's current one (identity when unplaced).
     let current = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e));
     let rot = match opt_nums::<4>(a, "rotation")? {
         Some(q) => q,
         None => current.map_or(IDENTITY_Q, |l| l.rot),
     };
     let cmd = SetWcsOrigin::new(w, Location { pos, rot }).map_err(cmd_err)?;
+    let cmd = if origin.is_none() { cmd.with_stock_source(w, active.as_deref()) } else { cmd };
     env.history.execute(&env.world, cmd);
     let w = &env.world;
     let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
