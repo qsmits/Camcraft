@@ -51,6 +51,7 @@ web-time = { workspace = true }
 testkit = []
 
 [dev-dependencies]
+syn = { version = "2", features = ["full"] }
 tempfile = "3"
 
 # >>> test targets (#7004). A file of tests/ is a module of one root in tests/roots/, or has a target

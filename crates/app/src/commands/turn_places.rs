@@ -213,14 +213,21 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         }
         _ => {}
     }
-    let tabs = match params {
-        OpParams::WaterjetProfile(o) => o.tabs.as_ref(),
-        OpParams::LaserProfile(o) => o.tabs.as_ref(),
-        OpParams::PlasmaProfile(o) => o.tabs.as_ref(),
+    let sheet = match params {
+        OpParams::WaterjetProfile(o) => Some((&o.tabs, &mut o.rules)),
+        OpParams::LaserProfile(o) => Some((&o.tabs, &mut o.rules)),
+        OpParams::PlasmaProfile(o) => Some((&o.tabs, &mut o.rules)),
         _ => None,
     };
-    if tabs.is_some_and(|t| t.carries_xy()) {
-        return Err("clear the individual tab positions before this move");
+    if let Some((tabs, rules)) = sheet {
+        if tabs.as_ref().is_some_and(|t| t.carries_xy()) {
+            return Err("clear the individual tab positions before this move");
+        }
+        // Feed, torch height control and the signal belong to the same
+        // stretch of the cut, even on an exactly symmetric profile.
+        for action in &mut rules.actions {
+            xy(&mut action.at).map_err(|_| "the action point cannot follow this move. Pick it again after moving the part")?;
+        }
     }
     // The wire start belongs to the setup's threading hole.
     // Its exit, however, is an independent path pick.

@@ -1,5 +1,7 @@
 //! B1. Operation places before and after a turn, from our setup frame rules.
 
+mod point_fields;
+
 use super::{carry_points, holes::Recognised};
 use crate::drilling::{CrossHole, Hole};
 use crate::geo2d::Point2;
