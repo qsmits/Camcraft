@@ -16,7 +16,8 @@ use camcraft_app::tool_cutting_rows::material_label;
 use camcraft_app::tool_library::LibraryTool;
 use camcraft_app::tools::{self, Tool};
 use camcraft_app::units::Unit;
-use camcraft_app::{model, tool_body};
+use camcraft_app::schema::{ToolAssembly, ToolBody};
+use camcraft_app::{model, tool_assembly, tool_body, tool_cutter};
 
 use super::shelf_rows::size;
 use crate::egui_app::browser_tree::kind_name;
@@ -28,9 +29,6 @@ pub(crate) const DIFFERS: &str = "differs from library";
 pub(crate) const UPDATE: &str = "Update from library…";
 const NONE: &str = "No library tool has this name";
 const SAME: &str = "It is the same as in the library";
-
-/// The holder of a tool: the entry, its gauge length and the stick-out.
-type Holder = Option<(String, f64, f64)>;
 
 /// The library's tool that a copy came from.
 pub(crate) enum Source {
@@ -64,22 +62,18 @@ pub(crate) fn source(state: &State, mine: &[LibraryTool], name: &str) -> Option<
     Some(Source::Shipped(Box::new(AddTool::catalog_tool_here(&state.world, name, &tool))))
 }
 
-fn holder_of(body: Option<camcraft_app::schema::ToolBody>) -> Holder {
-    body.and_then(|b| b.library).map(|r| (r.entry, r.gauge_len, r.projection))
-}
-
 /// Whether the copy `tool` of the document is not what its library has.
 pub(crate) fn differs(state: &State, mine: &[LibraryTool], name: &str, tool: &Tool) -> bool {
     match source(state, mine, name) {
         None => false,
-        Some(Source::Mine(t)) => t.tool != *tool || holder_of(t.body.clone()) != stored_holder(state, name),
+        Some(Source::Mine(t)) => t.tool != *tool || model::find_by_name(&state.world, name).is_some_and(|e| {
+            t.body != tool_body::body_of(&state.world, &e)
+                || t.cutter != tool_cutter::cutter_of(&state.world, &e)
+                || t.assembly.as_ref().map(|a| &a.stack) != tool_assembly::assembly_of(&state.world, &e).as_ref()
+        }),
         // The machine of the document can have changed since the copy was made.
         Some(Source::Shipped(t)) => *t != *tool && tools::catalog().into_iter().all(|(n, raw)| n != name || raw != *tool),
     }
-}
-
-fn stored_holder(state: &State, name: &str) -> Holder {
-    holder_of(model::find_by_name(&state.world, name).and_then(|e| tool_body::body_of(&state.world, &e)))
 }
 
 /// One value that differs: its name, the document's and the library's.
@@ -150,8 +144,56 @@ pub(crate) fn changes(here: &Tool, lib: &Tool, u: Unit) -> Vec<Change> {
     out
 }
 
-fn holder_words(h: &Holder, u: Unit) -> String {
-    h.as_ref().map_or_else(|| "none".to_owned(), |(n, g, p)| format!("{n} · gauge {} · stick-out {}", size(*g, u), size(*p, u)))
+fn holder_words(body: Option<&ToolBody>, u: Unit) -> String {
+    let Some(b) = body else { return "No holder".to_owned() };
+    match &b.library {
+        Some(r) => format!("{} · gauge {} · stick-out {} {}", r.entry, size(r.gauge_len, u), size(r.projection, u), u.suffix()),
+        None => super::list::holder::read(Some(b.clone())).map(|r| r.name).unwrap_or_default(),
+    }
+}
+
+/// ImportTools retains a fitted body and a drawn cutter when the source
+/// omits them. A component stack, in contrast, follows the incoming tool.
+fn geometry(state: &State, name: &str, lib: &Source, rows: &mut Vec<Change>) -> Vec<String> {
+    let mut kept = Vec::new();
+    let Some(e) = model::find_by_name(&state.world, name) else { return kept };
+    let mine = match lib {
+        Source::Mine(t) => Some(t),
+        Source::Shipped(_) => None,
+    };
+    let body = tool_body::body_of(&state.world, &e);
+    let incoming = mine.and_then(|t| t.body.as_ref());
+    if body.as_ref() != incoming {
+        let here = holder_words(body.as_ref(), state.units());
+        if incoming.is_none() {
+            kept.push(format!("Holder stays fitted · {here}"));
+        } else {
+            let mut library = holder_words(incoming, state.units());
+            if library == here {
+                library.push_str(" (different shape or setting)");
+            }
+            rows.push(Change { what: "Holder".to_owned(), here, library });
+        }
+    }
+    let cutter = tool_cutter::cutter_of(&state.world, &e);
+    let profile = mine.and_then(|t| t.cutter.as_ref());
+    if cutter.as_ref() != profile {
+        if profile.is_none() {
+            kept.push("The drawn cutter profile stays.".to_owned());
+        } else {
+            let here = if cutter.is_some() { "Document profile" } else { "From dimensions" };
+            rows.push(Change { what: "Cutter".into(), here: here.into(), library: "Library profile".into() });
+        }
+    }
+    if let Some(t) = mine {
+        let before = tool_assembly::assembly_of(&state.world, &e);
+        let after = t.assembly.as_ref().map(|a| &a.stack);
+        if before.as_ref() != after {
+            let parts = |stack: Option<&ToolAssembly>| stack.map_or_else(|| "No stack".into(), |s| s.0.iter().map(|l| l.component.as_str()).collect::<Vec<_>>().join(", "));
+            rows.push(Change { what: "Component stack".into(), here: parts(before.as_ref()), library: parts(after) });
+        }
+    }
+    kept
 }
 
 /// Why "Update from library…" waits for the document's tool `name`.
@@ -175,24 +217,27 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut State) {
     };
     let u = state.units();
     let mut rows = changes(&here, lib.tool(), u);
-    if let Source::Mine(t) = &lib {
-        let (a, b) = (holder_words(&stored_holder(state, &name), u), holder_words(&holder_of(t.body.clone()), u));
-        if a != b {
-            rows.push(Change { what: "Holder".to_owned(), here: a, library: b });
-        }
-    }
+    let kept = geometry(state, &name, &lib, &mut rows);
+    let update = !rows.is_empty();
     let users = super::tool_card::users(state, &name);
     let ok = kit_prompt::named("Update", std::slice::from_ref(&name));
-    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
+    let labels = Labels { ok: if update { &ok } else { "Close" }, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
     let answer = kit_prompt::ask(ctx, Id::unique("tool-update-prompt"), ("refresh", "Update from library", Tone::Info), &labels, keys, |ui| {
-        table(ui, &rows, lib.words());
-        ui.add_space(8.0);
-        kit_prompt::message(ui, toolpaths(&users));
+        if update {
+            table(ui, &rows, lib.words());
+            ui.add_space(8.0);
+            kit_prompt::message(ui, toolpaths(&users));
+        } else {
+            kit_prompt::message(ui, "There are no values to update.");
+        }
+        for line in kept {
+            kit_prompt::message(ui, line);
+        }
     });
     let Some(answer) = answer else { return };
     drop_question(state);
-    if answer == Action::Ok {
+    if update && answer == Action::Ok {
         state.pending.push_back(match lib {
             Source::Mine(_) => CommandKind::UpdateFromMyTools(name),
             Source::Shipped(tool) => CommandKind::ChangeTool { name, tool: *tool },
@@ -206,7 +251,7 @@ pub(crate) fn toolpaths(users: &[String]) -> String {
     if users.is_empty() { "No operation uses this tool.".to_owned() } else { format!("These operations will need a new toolpath: {}.", users.join(", ")) }
 }
 
-fn table(ui: &mut Ui, rows: &[Change], from: &str) {
+pub(super) fn table(ui: &mut Ui, rows: &[Change], from: &str) {
     egui::ScrollArea::both().id_salt("tool-update-rows").max_height(280.0).show(ui, |ui| {
         egui::Grid::new("tool-update-values").num_columns(3).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
             for head in ["Value", "This document", from] {
