@@ -59,6 +59,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     inspection(ui, state, target, live, edited);
     let generate = "Compute the toolpath (applies the edits first)";
     let apply = format!("Apply the edits of this page ({} undoes)", chord("Z"));
+    let mut below = None;
     let picked = super::super::layout::pane_row(ui, |ui| {
         let row = egui::vec2(ui.available_width(), solidcraft_ui_kit::row_height().max(ui.spacing().interact_size.y));
         let layout = egui::Layout::right_to_left(egui::Align::Center);
@@ -79,13 +80,24 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
                 picked = Some(Verb::Close);
             }
             // D34: the quiet line beside the buttons, only when it says something.
+            // Flow slice 52d: words that do not fit beside the buttons go on a
+            // line of their own under them, never cut.
             if let Some(line) = state.esc_footer() {
-                ui.add(egui::Label::new(egui::RichText::new(line).small().weak()).truncate());
+                let text = egui::RichText::new(line).small().weak();
+                let w = egui::WidgetText::from(text.clone()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x;
+                if w <= ui.available_width() {
+                    ui.add(egui::Label::new(text));
+                } else {
+                    below = Some(text);
+                }
             }
             picked
         })
         .inner
     });
+    if let Some(text) = below {
+        ui.add(egui::Label::new(text).wrap());
+    }
     match picked {
         Some(Verb::Generate) => {
             start_exit_pick::disarm(state);

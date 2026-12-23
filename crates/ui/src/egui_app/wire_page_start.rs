@@ -28,38 +28,42 @@ fn hole_at(holes: &[Hole], at: Point2) -> Option<&Hole> {
     holes.iter().find(|h| (h.hole.at[0] - at.x).abs() < 1e-9 && (h.hole.at[1] - at.y).abs() < 1e-9)
 }
 
-/// Under the Start row: take the one fitting hole, say which hole the
-/// start is, or ask with the list of the holes on the threading side.
-pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+/// Before the Start row: take the one fitting hole when the start is open,
+/// and give the row's words when the start is a hole of the setup ("start
+/// hole 1", "start hole 1, Drill1 of Setup1"); `None`: the start is the
+/// user's own pick, or open.
+pub(super) fn take(world: &World, p: &mut WireContourOp, cx: &Cx<'_>) -> Option<String> {
     if p.side.is_open_side() {
+        return None;
+    }
+    let setup = cx.op_ctx.as_deref();
+    let name = wire_defaults::setup_name(world, setup);
+    if p.picks.start.is_empty() && !matches!(cx.op_src, SrcRef::Stock) {
+        let profile = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p)?;
+        if let [one] = wire_defaults::holes_on_side(world, setup, p.side, &profile).as_slice() {
+            p.picks.start = vec![PathPick::xy(Point2::new(one.hole.at[0], one.hole.at[1]))];
+        }
+    }
+    let at = p.picks.start.first().map(|s| s.xy)?;
+    let all: Vec<Hole> = camcraft_app::setup_start_holes::of(world, &name)
+        .into_iter()
+        .enumerate()
+        .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
+        .collect();
+    hole_at(&all, at).map(|h| h.words(&name))
+}
+
+/// Under the Start row, while the start is open: what is missing, or the
+/// list of the setup's holes on the threading side to choose from.
+pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+    if p.side.is_open_side() || !p.picks.start.is_empty() || matches!(cx.op_src, SrcRef::Stock) {
         return;
     }
     let setup = cx.op_ctx.as_deref();
     let name = wire_defaults::setup_name(world, setup);
     let who = if name.is_empty() { "the setup".to_owned() } else { name.clone() };
-    // A start that is a hole of the setup says which (no profile read: the
-    // profile is read only while the start is open).
-    if let Some(at) = p.picks.start.first().map(|s| s.xy) {
-        let all: Vec<Hole> = camcraft_app::setup_start_holes::of(world, &name)
-            .into_iter()
-            .enumerate()
-            .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
-            .collect();
-        if let Some(h) = hole_at(&all, at) {
-            grammar::fact(ui, &format!("= {}", h.words(&name)));
-        }
-        return;
-    }
-    if matches!(cx.op_src, SrcRef::Stock) {
-        return;
-    }
     let Some(profile) = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p) else { return };
     let holes = wire_defaults::holes_on_side(world, setup, p.side, &profile);
-    if let [one] = holes.as_slice() {
-        p.picks.start = vec![PathPick::xy(Point2::new(one.hole.at[0], one.hole.at[1]))];
-        grammar::fact(ui, &format!("= {}", one.words(&name)));
-        return;
-    }
     let inside = if p.side == camcraft_app::operation::WireSide::Die { "inside" } else { "outside" };
     if holes.is_empty() {
         grammar::fact(ui, &format!("no start hole of {who} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));

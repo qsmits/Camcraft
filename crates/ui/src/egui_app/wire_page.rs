@@ -24,6 +24,9 @@ pub(super) mod tests;
 #[cfg(test)]
 #[path = "wire_page_plan_tests.rs"]
 mod plan_tests;
+#[cfg(test)]
+#[path = "wire_page_rule_tests.rs"]
+mod rule_tests;
 
 // The groups with many rows (the 400-line law).
 #[path = "wire_page_passes.rs"]
@@ -37,12 +40,15 @@ mod taper;
 #[path = "wire_page_start.rs"]
 mod start;
 
-const SIDES: [&str; 5] = [
-    "Die - the wire runs inside the profile",
-    "Punch - the wire runs outside the profile",
-    "Left - an open run's kerf left of travel",
-    "Right - an open run's kerf right of travel",
-    "Centre - a slit along the run's line (the kerf burns both sides)",
+/// The side's short word in the list, and what it means as the grey line
+/// under it (flow slice 52d: the list keeps to the field).
+const SIDES: [&str; 5] = ["Die", "Punch", "Left", "Right", "Centre"];
+const SIDE_SAYS: [&str; 5] = [
+    "the wire runs inside the outline",
+    "the wire runs outside the outline",
+    "an open run's kerf left of travel",
+    "an open run's kerf right of travel",
+    "a slit along the run's line (the kerf burns both sides)",
 ];
 const SIDE_OF: [WireSide; 5] = [WireSide::Die, WireSide::Punch, WireSide::Left, WireSide::Right, WireSide::Centre];
 const COMPS: [&str; 3] = ["In computer (offset path)", "In control (G41/G42)", "Wear (G41/G42)"];
@@ -68,7 +74,12 @@ fn geometry(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     let mut si = SIDE_OF.iter().position(|s| *s == p.side).unwrap_or(0);
     prop_row(ui, "Side", |ui| combo(ui, "wire.side", &mut si, &SIDES));
     p.side = SIDE_OF.get(si).copied().unwrap_or(WireSide::Die);
-    super::start_exit_rows::wire_start_group(ui, u, &mut p.picks);
+    if let Some(says) = SIDE_OF.iter().position(|s| *s == p.side).and_then(|i| SIDE_SAYS.get(i)) {
+        super::layout::grammar::line(ui, says);
+    }
+    // Flow slice 52d: a start that is a setup's start hole says which.
+    let from_hole = start::take(world, p, cx);
+    super::start_exit_rows::wire_start_group(ui, u, &mut p.picks, from_hole.as_deref());
     start::rows(ui, world, p, cx);
     hint(ui, "pick the one closed profile to cut; the wire is threaded at the start hole - inside the profile for a die, outside it for a punch; a closing overlap rides the cut past its seam that far before the lead-out, to burn over the start (not with tabs)");
 }

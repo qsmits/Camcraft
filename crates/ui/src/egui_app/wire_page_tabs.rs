@@ -11,6 +11,35 @@ use super::super::layout::grammar;
 use camcraft_app::operation::wire_defaults;
 use camcraft_app::operation::{WireContourOp, WireSide};
 
+/// The rows' labels and the count the rule gives.
+pub(crate) const TAB_COUNT: &str = "Tab count";
+pub(crate) const TAB_WIDTH: &str = "Tab width";
+pub(crate) const FROM_RULE: &str = "= from the rule";
+const TAB_COUNT_RULE: u32 = 1;
+
+/// The value dot of a typed field and its menu's "Back to automatic"
+/// (as the milling pages'): true when the user asks for the rule's value.
+fn typed_field(ui: &mut Ui, r: &egui::Response, typed: bool) -> bool {
+    if typed {
+        grammar::typed_dot(ui, r.rect, "typed - the field's menu has Back to automatic");
+    }
+    let items = [solidcraft_ui_kit::Item::action(BACK, BACK, "").on_if(typed)];
+    typed && solidcraft_ui_kit::Menu::context_items(r, &items).is_some()
+}
+
+/// The grey line under a field (G3, under it, not in it): where its value
+/// comes from.
+fn rule_line(ui: &mut Ui, from_rule: bool, rule: &str, typed: &str) {
+    if from_rule {
+        grammar::line(ui, &format!("{FROM_RULE} \u{b7} {rule}"));
+    } else {
+        grammar::line(ui, &format!("typed \u{b7} {typed}"));
+    }
+}
+
+/// The field menu's way back to the rule's value.
+pub(crate) const BACK: &str = "Back to automatic";
+
 fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     let (u, setup) = (cx.u, cx.op_ctx.as_deref());
     let mut on = p.tabs.is_some();
@@ -25,26 +54,29 @@ fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
         p.tabs = Some(wire_defaults::tab_defaults(world, setup, cx.tool_name, cx.op_src, p));
     }
     let thick = wire_defaults::thickness(world, setup, cx.op_src, p);
+    let rule_width = thick.map_or(wire_defaults::TAB_WIDTH_MIN, wire_defaults::tab_width);
     let Some(t) = p.tabs.as_mut() else { return };
-    let mut stated = t.count.is_some();
-    check_row(ui, "Tab count stated", &mut stated);
-    if stated {
-        let count = t.count.get_or_insert(1);
-        prop_row(ui, "Tab count", |ui| drag_row(ui, count, 0..=u32::MAX, super::super::fields::numeric::Field::new(1.0)));
-    } else {
-        t.count = None;
+    // Flow slice 52d: the fields stand filled from the rule; a typed value
+    // is the user's own (the value dot), "Back to automatic" in the field's
+    // menu gives the rule's back. A file without a count or a width takes
+    // the rule's into the draft.
+    let count = t.count.get_or_insert(TAB_COUNT_RULE);
+    let r = prop_row(ui, TAB_COUNT, |ui| drag_row(ui, count, 0..=u32::MAX, super::super::fields::numeric::Field::new(1.0)));
+    if typed_field(ui, &r, *count != TAB_COUNT_RULE) {
+        *count = TAB_COUNT_RULE;
     }
-    let mut stated = t.width.is_some();
-    check_row(ui, "Tab width stated", &mut stated);
-    if stated {
-        let width = t.width.get_or_insert(wire_defaults::TAB_WIDTH_MIN);
-        prop_row(ui, "Tab width", |ui| num(ui, u, width));
-        if let Some(th) = thick.filter(|th| (wire_defaults::tab_width(*th) - *width).abs() < 1e-9) {
-            grammar::result(ui, &format!("{} \u{d7} thickness {} {}", wire_defaults::TAB_WIDTH_SHARE, units::len(th, u, 3), u.suffix()));
-        }
-    } else {
-        t.width = None;
+    rule_line(ui, *count == TAB_COUNT_RULE, "one tab", &format!("the rule gives {TAB_COUNT_RULE}"));
+    let width = t.width.get_or_insert(rule_width);
+    let r = prop_row(ui, TAB_WIDTH, |ui| num_field(ui, u, width));
+    let typed = (*width - rule_width).abs() > 1e-6;
+    if typed_field(ui, &r, typed) {
+        *width = rule_width;
     }
+    let rule = match thick {
+        Some(th) => format!("{} \u{d7} thickness {} {}", wire_defaults::TAB_WIDTH_SHARE, units::len(th, u, 3), u.suffix()),
+        None => format!("{} {} (the plate's thickness is not known)", units::len(rule_width, u, 3), u.suffix()),
+    };
+    rule_line(ui, !typed, &rule, &format!("the rule gives {} {}", units::len(rule_width, u, 3), u.suffix()));
     let mut remove = None;
     for (i, xy) in t.at.iter_mut().enumerate() {
         prop_row(ui, &format!("Tab {} X", i + 1), |ui| num(ui, u, &mut xy[0]));

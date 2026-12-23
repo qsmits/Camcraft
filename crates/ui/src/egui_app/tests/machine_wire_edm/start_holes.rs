@@ -68,14 +68,14 @@ fn start(h: &Harness<'static, ShellUi>) -> Option<[f64; 2]> {
 fn a_die_takes_the_one_start_hole_inside_and_names_it() {
     let (h, at) = wire_on(WireSide::Die, &[(0.5, 0.5), (1.5, 0.5)]);
     assert_eq!(start(&h), at.first().copied(), "the die threads at the hole in its slug: {}", h.state().state.status);
-    assert!(h.query_by_label_contains("= start hole 1").is_some(), "the page names the hole");
+    assert!(h.query_by_label_contains("start hole 1").is_some(), "the Start row names the hole");
 }
 
 #[test]
 fn a_punch_takes_the_one_start_hole_outside() {
     let (h, at) = wire_on(WireSide::Punch, &[(0.5, 0.5), (1.5, 0.5)]);
     assert_eq!(start(&h), at.get(1).copied(), "the punch threads outside its profile");
-    assert!(h.query_by_label_contains("= start hole 2").is_some(), "an untied hole is named by its number");
+    assert!(h.query_by_label_contains("start hole 2").is_some(), "an untied hole is named by its number");
 }
 
 #[test]

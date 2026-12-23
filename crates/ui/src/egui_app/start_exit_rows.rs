@@ -45,14 +45,17 @@ pub(super) struct Words<'a> {
     pub says: &'a str,
     /// The hover of the viewport Pick button; `None`: typed only.
     pub pick: Option<&'a str>,
+    /// What a stored point is called instead of "picked" (a wire cut's
+    /// setup start hole, flow slice 52d).
+    pub picked_as: Option<&'a str>,
 }
 
 pub(super) const fn start<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick }
+    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick, picked_as: None }
 }
 
 pub(super) const fn exit<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick }
+    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick, picked_as: None }
 }
 
 const VIEW_PICK: &str = "click a face, edge or corner in the viewport to place the point";
@@ -82,8 +85,8 @@ pub(super) fn start_exit_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
 }
 
 /// The wire's threading point, on Geometry.
-pub(super) fn wire_start_group(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
-    let s = Words { x: "Start hole X", y: "Start hole Y", ..start("none: a closed cut needs a start hole, an open run is threaded outside the stock", "the wire is threaded at this start hole", None) };
+pub(super) fn wire_start_group(ui: &mut Ui, u: Unit, picks: &mut PathPicks, from_hole: Option<&str>) {
+    let s = Words { x: "Start hole X", y: "Start hole Y", picked_as: from_hole, ..start("none: a closed cut needs a start hole, an open run is threaded outside the stock", "the wire is threaded at this start hole", None) };
     point_rows(ui, u, &s, &mut picks.start, Point2::default());
 }
 
@@ -194,7 +197,7 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
         let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
         // A plain row: its buttons keep their own names.
         super::layout::grammar::plain_row(ui, title, |ui| {
-            let words = if picked { "picked" } else { AUTOMATIC };
+            let words = if picked { w.picked_as.unwrap_or("picked") } else { AUTOMATIC };
             let r = list_row(ui, RichText::new(words).weak()).on_hover_text(w.auto);
             // The whole words for a screen reader, as the line said them.
             if !picked {

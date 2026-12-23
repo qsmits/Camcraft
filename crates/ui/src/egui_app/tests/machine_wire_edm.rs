@@ -131,7 +131,7 @@ fn a_wire_contour_quick_adds_with_the_first_condition_and_mounted_wire_tool() {
         .expect("the side combo")
         .click();
     h.run_steps(3);
-    press(&mut h, "Punch - the wire runs outside the profile");
+    press(&mut h, "Punch");
     press(&mut h, "Apply");
     let side = |h: &Harness<'static, ShellUi>| {
         let e = camcraft_app::model::find_by_name(&h.state().state.world, &name).expect("op");

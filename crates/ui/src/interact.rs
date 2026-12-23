@@ -979,7 +979,7 @@ pub(crate) fn ftoz(v: f64) -> f32 {
 /// #2201: the path lines moved to their cached home.
 pub use crate::path_overlay::{PathOverlay, toolpath_lines, toolpath_overlay};
 #[cfg(test)]
-pub(crate) use crate::overlay_parts::collect_overlay;
+pub(crate) use crate::overlay_parts::collect_overlay; pub(crate) use crate::wire_planes::height_planes; // by family, flow slice 52d
 
 /// An arc move as displayed 3-D chords - `Move::segments3`, the one
 /// plane-aware law (M11.2 A). A helical XY arc (the helix entry's half
@@ -1030,7 +1030,7 @@ pub(crate) fn shown_setup(state: &State) -> Option<String> {
 /// what the spinboxes point at right now, not what was last applied, so
 /// spinning Clearance visibly walks the plane before Apply commits it.
 /// No operation open (empty or unresolved name): no planes, ever.
-pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
+pub(crate) fn height_planes_of(state: &State) -> Vec<HeightPlane> {
     if !crate::interact_heights::operation_shown(state) {
         return Vec::new();
     }
