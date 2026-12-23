@@ -77,12 +77,11 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     let shank = state.tool_ui.shank_d;
     let resolved = holder_library::resolve(&entry, shank);
     let mut open = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
-        if let Ok(e) = &resolved {
-            open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
-        }
-    });
+    ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
+    // On its own line: beside the drawing the link would break in two.
+    if let Ok(e) = &resolved {
+        open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
+    }
     let check = clamp_check(&entry, resolved.as_ref().map_err(ToString::to_string), shank, u);
     // The page shows the state words; each reason is a hover text (#6300).
     // A pick is no issue of the document, so no Issues row.
