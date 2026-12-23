@@ -120,6 +120,7 @@ pub(crate) fn collect(state: &State) -> Vec<JobRow> {
     for (i, name) in state.gen_jobs.queued().into_iter().enumerate() {
         out.push(JobRow { name, kind: JobKind::Queued(i + 1) });
     }
+    let _span = crate::frame_cost::span("jobs/standing");
     let mut standing = Vec::new();
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e)
@@ -209,15 +210,14 @@ fn bar(ui: &mut Ui, p: &GenProgress, pal: &Tokens) {
 }
 
 /// Draw the Jobs tab's rows. Returns what a click asked for.
-pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
-    let rows = collect(state);
+pub(super) fn draw_rows(ui: &mut Ui, state: &State, pal: &Tokens, rows: &[JobRow]) -> Option<JobAsk> {
     if rows.is_empty() {
         ui.label(RichText::new("No job runs or waits.").color(pal.text_dim));
         return None;
     }
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut ask = None;
-    for row in &rows {
+    for row in rows {
         // #7054: the post’s row shares the card’s layout.
         if let JobKind::Post(p) = &row.kind {
             if post_row(ui, p, CANCEL) {
