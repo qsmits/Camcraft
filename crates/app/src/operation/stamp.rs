@@ -256,6 +256,7 @@ fn stamp_full(
         h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
+    super::stamp_8267::write(params, &mut h);
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }

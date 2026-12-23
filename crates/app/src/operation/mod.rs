@@ -106,6 +106,7 @@ mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; 
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
+mod stamp_8267;
 pub use stamp::*;
 mod stamp_stock;
 pub use stamp_stock::reads_setup_stock;
