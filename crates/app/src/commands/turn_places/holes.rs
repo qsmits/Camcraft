@@ -44,16 +44,22 @@ fn on_axis(a: &CrossHole, b: &CrossHole) -> bool {
         && (a.dir.x - b.dir.x).hypot(a.dir.y - b.dir.y).hypot(a.dir.z - b.dir.z) <= 1e-9
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Recognised(pub(super) Vec<Hole>, pub(super) Vec<CrossHole>);
 
 impl Recognised {
     pub(super) fn of(world: &World, op: &Operation) -> Self {
+        Self::read(world, op, false)
+    }
+
+    pub(super) fn read(world: &World, op: &Operation, page: bool) -> Self {
         let setup = op.setup.as_deref();
-        let cross = if directed(&op.params).is_empty() { Vec::new() } else {
+        let drill = matches!(op.params, OpParams::Drill { .. });
+        let cross = if !directed(&op.params).is_empty() || (page && drill) {
             operation::cross_holes_of(world, setup, &op.src).unwrap_or_default()
-        };
-        if list(&op.params).is_empty() {
+        } else { Vec::new() };
+        let can_pick = drill || matches!(op.params, OpParams::Bore { .. } | OpParams::Thread { .. });
+        if list(&op.params).is_empty() && !(page && can_pick) {
             return Self(Vec::new(), cross);
         }
         let found = if matches!(op.params, OpParams::Thread { external: true, .. }) {

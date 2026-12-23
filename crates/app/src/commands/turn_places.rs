@@ -13,6 +13,7 @@ use crate::setup_align::{alignment, compose, inverse};
 use crate::{model, setup};
 
 mod holes;
+mod draft;
 pub use holes::{CHECK, REPICK, place_note};
 pub(crate) use holes::{Review, check_loaded, generation_refusal, held, list_alignment};
 #[cfg(test)]
@@ -20,7 +21,7 @@ mod tests;
 
 /// A clipboard must remember the pose and recognised places at Copy.
 /// Reading the source setup at Paste would lose any intervening turn.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Places {
     pose: Location,
     holes: holes::Recognised,
@@ -175,18 +176,7 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         *tilt = moved;
         return Ok(());
     }
-    let at = |xy: Point2, z| transform_point(Point3::new(xy.x, xy.y, z), delta.pos, delta.rot);
-    let xy = |point: &mut Point2| {
-        if vertical(delta).is_none() {
-            return Err("a point without a height cannot follow this turn");
-        }
-        let p = at(*point, 0.0);
-        if !p.is_finite() {
-            return Err("the point would be outside the drawing");
-        }
-        *point = Point2::new(p.x, p.y);
-        Ok(())
-    };
+    let xy = |point: &mut Point2| carry_xy(point, delta);
     match params {
         OpParams::Circular { center, .. } => xy(center)?,
         OpParams::Slot { a, b, .. } | OpParams::TrochoidalSlot { a, b, .. } => {
@@ -230,22 +220,38 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         }
     }
     // The wire start belongs to the setup's threading hole.
-    // Its exit, however, is an independent path pick.
     let wire = matches!(params, OpParams::WireContour(_));
     if let Some(picks) = params.path_picks_mut() {
-        let start = picks.start.iter_mut().filter(|_| !wire);
-        for pick in start.chain(&mut picks.exit).chain(&mut picks.tabs) {
-            if let Some(z) = pick.z {
-                let p = at(pick.xy, z);
-                pick.xy = Point2::new(p.x, p.y);
-                pick.z = Some(p.z);
-            } else {
-                xy(&mut pick.xy)?;
-            }
+        carry_picks(picks, delta, wire)?;
+    }
+    Ok(())
+}
+
+fn carry_xy(point: &mut Point2, delta: Location) -> Result<(), &'static str> {
+    if vertical(delta).is_none() {
+        return Err("a point without a height cannot follow this turn");
+    }
+    let p = transform_point(Point3::new(point.x, point.y, 0.0), delta.pos, delta.rot);
+    if !p.is_finite() {
+        return Err("the point would be outside the drawing");
+    }
+    *point = Point2::new(p.x, p.y);
+    Ok(())
+}
+
+fn carry_picks(picks: &mut crate::path_picks::PathPicks, delta: Location, wire: bool) -> Result<(), &'static str> {
+    let start = picks.start.iter_mut().filter(|_| !wire);
+    for pick in start.chain(&mut picks.exit).chain(&mut picks.tabs) {
+        if let Some(z) = pick.z {
+            let p = transform_point(Point3::new(pick.xy.x, pick.xy.y, z), delta.pos, delta.rot);
+            pick.xy = Point2::new(p.x, p.y);
+            pick.z = Some(p.z);
+        } else {
+            carry_xy(&mut pick.xy, delta)?;
         }
-        if picks.refusal().is_some() {
-            return Err("a start, exit or tab would be outside the drawing");
-        }
+    }
+    if picks.refusal().is_some() {
+        return Err("a start, exit or tab would be outside the drawing");
     }
     Ok(())
 }

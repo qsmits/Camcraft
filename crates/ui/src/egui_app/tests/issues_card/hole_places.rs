@@ -153,3 +153,33 @@ fn b1_paste_uses_the_part_as_it_lay_when_copied() {
     st.run(CommandKind::Undo);
     assert!(model::find_by_name(&st.world, "Drill1 Copy").is_none(), "one undo removes the copy");
 }
+
+#[test]
+fn part_turn_1_pending_drill_follows_undo_redo_and_generate() {
+    use camcraft_app::setup_turn::TurnPivot;
+
+    let mut st = drill_plate();
+    st.run(CommandKind::SetStock { shape: StockShape::Box { dx: 48.0, dy: 183.0, dz: 19.0 }, pos: [22.0, 89.5, -2.0], yaw_deg: 0.0 });
+    st.run(CommandKind::TurnPart { setup: "Setup1".into(), angles: [0.0, 0.0, 90.0], pivot: TurnPivot::PartCentre });
+    crate::actions::target(&mut st, UiTarget::Operation("Drill1".into()));
+    st.sync_ops_ui();
+    let OpParams::Drill { holes, plunge_feed, .. } = &mut st.op_ui.params else { panic!("a drill") };
+    holes.retain(|h| h.xy.y > 100.0);
+    *plunge_feed = 137.0;
+    let check = |params: &OpParams, x: f64, y: f64| {
+        let OpParams::Drill { holes, plunge_feed, .. } = params else { panic!("a drill") };
+        assert_eq!(*plunge_feed, 137.0);
+        assert_eq!(holes.len(), 1);
+        assert!((holes[0].xy.x - x).hypot(holes[0].xy.y - y) < 0.001, "wanted ({x}, {y}), got {holes:?}");
+    };
+    check(&st.op_ui.params, -39.5, 105.5);
+    for (command, x, y) in [(CommandKind::Undo, 38.0, 151.0), (CommandKind::Redo, -39.5, 105.5), (CommandKind::Undo, 38.0, 151.0)] {
+        st.run(command);
+        st.sync_ops_ui();
+        check(&st.op_ui.params, x, y);
+    }
+    st.run(CommandKind::GenerateOperation("Drill1".into()));
+    st.settle();
+    let e = model::find_by_name(&st.world, "Drill1").unwrap();
+    check(&model::operation_of(&st.world, &e).unwrap().params, 38.0, 151.0);
+}

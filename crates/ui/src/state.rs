@@ -600,13 +600,12 @@ pub enum CommandKind {
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
-    /// The properties page's parameter draft.
-    /// The edits of an operation page, in one undo unit (`op_draft`), and how
-    /// many controls they are.
+    /// Keep the page in case an earlier command moves it before Apply.
     EditOperationPage {
         name: String,
         edit: Box<camcraft_app::commands::PageEdit>,
         count: usize,
+        draft: Box<OpUi>,
     },
     EditOperationParams {
         name: String,
@@ -2299,7 +2298,7 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
-            CommandKind::EditOperationPage { name, edit, count } => self.run_page_edit(&name, &edit, count),
+            CommandKind::EditOperationPage { draft, edit, count, .. } => self.run_page_edit(*draft, &edit, count),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {

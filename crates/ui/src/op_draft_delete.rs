@@ -42,8 +42,8 @@ impl State {
         if !restores_another || !self.has_page_edits() {
             return true;
         }
-        let draft = self.op_ui.clone();
-        let Some((edit, _)) = self.edit_of_draft(&draft) else { return true };
+        let mut draft = self.op_ui.clone();
+        let Some((edit, _)) = self.edit_of_draft(&mut draft) else { return true };
         if let Err(why) = camcraft_app::commands::EditOperationPage::new(&self.world, &draft.name, &edit) {
             self.refuse_page("undo", draft, &edit, &why);
             return false;
