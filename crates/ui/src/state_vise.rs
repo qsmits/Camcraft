@@ -41,7 +41,7 @@ pub struct ViseDraft {
     pub advice: Option<camcraft_app::commands::vise_turn_place::TurnAdvice>,
     /// What `fit` was read from: a fit to a machined stock runs the program
     /// simulation, so it is read again only when one of these changed.
-    fit_of: Option<(u64, u64, String, ViseParams, f64)>,
+    fit_of: Option<(u64, u64, String, ViseParams, f64, bool)>,
 }
 
 impl ViseDraft {
@@ -97,11 +97,11 @@ impl State {
     /// Refresh the vise dialog's `fit` when the document or its draft changed.
     pub(crate) fn read_vise_fit(&mut self) {
         let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() else { return };
-        let of = (self.history.identity(), self.doc_version, d.setup.clone(), d.params.clone(), d.yaw_deg);
+        let of = (self.history.identity(), self.doc_version, d.setup.clone(), d.params.clone(), d.yaw_deg, d.fit_stock);
         if d.fit.is_none() || d.fit_of.as_ref() != Some(&of) {
             let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
             d.fit = Some(vise_fit::preview(&self.world, &d.params, setup, d.yaw_deg));
-            d.advice = camcraft_app::commands::vise_turn_place::advice(&self.world, &d.params, setup, d.yaw_deg);
+            d.advice = d.fit_stock.then(|| camcraft_app::commands::vise_turn_place::advice(&self.world, &d.params, setup, d.yaw_deg)).flatten();
             d.fit_of = Some(of);
         }
     }
