@@ -25,6 +25,7 @@ mod sweep;
 // #4176: the medial axis and the one-sided offset of an open polyline.
 mod delaunay;
 mod medial;
+mod most_room; // flow 52h: the pole of inaccessibility.
 mod side_offset;
 // #4732: the convex loop of one contribution to `Region::union_all`.
 mod hull;
@@ -36,6 +37,7 @@ mod ring;
 pub use arc::{MAX_ARC_CHORDS, arc_points};
 pub use clip_line::RingClip;
 pub use medial::{MEDIAL_MAX_SAMPLES, MEDIAL_REF, MedialAxis, MedialCurve};
+pub use most_room::MOST_ROOM_TOL;
 pub use ring::Loop;
 pub use segments::{point_segment_distance, segment_gap, segments_cross};
 pub use side_offset::{SidePiece, offset_side};

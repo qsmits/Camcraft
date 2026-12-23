@@ -166,17 +166,44 @@ fn confirm(ui: &mut Ui, state: &mut State, ctx: Option<&str>, wire: &str) {
     }
 }
 
-/// Pick at the right, under the Start holes row; while it picks, Esc ends
-/// it and one hint line says what a click takes (G4).
+/// The rows of the next start hole.
+const HOLE_D: &str = "Hole \u{d8}";
+const HOLE_XY: &str = "Hole X, Y";
+/// The accessible names of the typed place and its button.
+pub(in crate::egui_app) const HOLE_X: &str = "Start hole X";
+pub(in crate::egui_app) const HOLE_Y: &str = "Start hole Y";
+pub(in crate::egui_app) const ADD_HOLE: &str = "Add the start hole";
+
+/// The next start hole (flow slice 52h): the diameter that it is judged with
+/// against the walls of the part, and its X and Y. The typed values are view
+/// state; "Add X Y" stores the hole as one undo step.
+fn typed_hole(ui: &mut Ui, state: &mut State) {
+    let u = state.units();
+    layout::prop_row(ui, HOLE_D, |ui| fields::num(ui, u, &mut state.stock_ui.hole_d));
+    grammar::plain_row(ui, HOLE_XY, |ui| {
+        let [x, y] = &mut state.stock_ui.hole_xy;
+        fields::named(fields::num_narrow(ui, u, x), HOLE_X);
+        fields::named(fields::num_narrow(ui, u, y), HOLE_Y);
+    });
+}
+
+/// The typed place, then "Add X Y" and Pick at the right, under the Start
+/// holes row; while it picks, Esc ends it and one hint line says what a click
+/// takes (G4).
 pub(super) fn start_holes_row(ui: &mut Ui, state: &mut State, _ctx: Option<&str>) {
+    typed_hole(ui, state);
     let picking = state.stock_ui.hole_pick;
     // On its own line under the row of slice 50 (a row is one line high).
-    let clicked = ui
+    let (clicked, add) = ui
         .with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             let (text, name) = if picking { (start_hole_pick::STOP, "Stop picking start holes") } else { (start_hole_pick::PICK, "Pick start holes") };
-            fields::named(layout::button(ui, text), name).clicked()
+            let pick = fields::named(layout::button(ui, text), name).clicked();
+            (pick, fields::named(layout::button(ui, "Add X Y"), ADD_HOLE).clicked())
         })
         .inner;
+    if add {
+        start_hole_pick::add_typed(state);
+    }
     if clicked {
         start_hole_pick::toggle(state);
     }
@@ -185,6 +212,6 @@ pub(super) fn start_holes_row(ui: &mut Ui, state: &mut State, _ctx: Option<&str>
         *state.status = "Stopped picking start holes".into();
     }
     if state.stock_ui.hole_pick {
-        grammar::fact(ui, "Click a hole or a flat face \u{b7} Esc ends");
+        grammar::fact(ui, "Click in an opening or on a flat face \u{b7} Esc ends");
     }
 }

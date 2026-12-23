@@ -54,7 +54,10 @@ fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
     assert_eq!(got.len(), 1, "one start hole: {}", *h.state().state.status);
     assert!((got[0][0] - hole.xy.x).abs() < 1e-6 && (got[0][1] - hole.xy.y).abs() < 1e-6, "the hole's centre, not the click: {got:?}");
     // A flat face: the top, away from the bore and the edges.
-    let flat = [b.min.x + 0.15 * (b.max.x - b.min.x), b.min.y + 0.15 * (b.max.y - b.min.y), b.max.z];
+    // Flow slice 52h: with room for the hole and the kerf to each finished wall.
+    let part = camcraft_app::start_hole_room::shape(&h.state().state.world, ctx(&h).as_deref(), "Milling-test").expect("the walls read");
+    let share = |s: f64| [b.min.x + s * (b.max.x - b.min.x), b.min.y + s * (b.max.y - b.min.y), b.max.z];
+    let flat = [0.15, 0.14, 0.16, 0.13, 0.17, 0.12, 0.18].map(share).into_iter().find(|p| part.room([p[0], p[1]]) >= 1.5).expect("a clear place");
     click_at(&mut h, flat);
     let got = stored(&h);
     assert_eq!(got.len(), 2, "a flat face gives a point: {}", *h.state().state.status);

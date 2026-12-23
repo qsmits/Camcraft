@@ -17,8 +17,9 @@ use crate::state::{ErrorScope, State};
 #[derive(Debug)]
 pub enum SetupWireEdit {
     /// The setup's start holes as they stand after one pick, and the
-    /// sentence the status line says once they are stored.
-    StartHoles { setup: String, holes: Vec<StartHole>, said: String },
+    /// sentence the status line says once they are stored. `diameter`: what
+    /// the new hole is judged with (`start_hole_room`).
+    StartHoles { setup: String, holes: Vec<StartHole>, diameter: f64, said: String },
     /// Put `wire` on every Wire Contour of `setup` (`None`: the unnamed one).
     Wire { setup: Option<String>, wire: String },
 }
@@ -26,7 +27,7 @@ pub enum SetupWireEdit {
 /// Run one edit as its command, or say why not.
 pub(crate) fn apply(state: &mut State, edit: SetupWireEdit) {
     match edit {
-        SetupWireEdit::StartHoles { setup, holes, said } => match SetStartHoles::new(&state.world, &setup, holes) {
+        SetupWireEdit::StartHoles { setup, holes, diameter, said } => match SetStartHoles::sized(&state.world, &setup, holes, diameter) {
             Ok(command) => {
                 state.execute_edit(command);
                 *state.status = said;
