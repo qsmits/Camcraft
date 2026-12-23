@@ -101,9 +101,7 @@ use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
 pub use finding::{scrap_said, slugs_said, WireFinding, WireUnder};
-pub use passes_tabbed::TabbedCut;
-pub use plate::{taken, PlateEdge, LINK_MIN};
-pub use slug::Slug;
+pub use {passes_tabbed::TabbedCut, plate::{link_min, taken, Link, PlateEdge}, slug::Slug};
 
 use kerf::{polyline, Wire};
 use passes::Pass;
@@ -199,6 +197,8 @@ pub struct WireJob<'a> {
     /// constant-taper cut (#3210), whose undercut law runs under it, or a
     /// vertical cut of arcs read from the facets (#3215).
     pub taper_chord: bool,
+    /// The cutting wire's diameter (mm): the least steel that holds (#8347).
+    pub wire_diameter: Option<f64>,
 }
 
 /// The verdict: every refusal, and the pieces the cut frees at the
