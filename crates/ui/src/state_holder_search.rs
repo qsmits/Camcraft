@@ -35,11 +35,6 @@ pub struct HolderHits {
 
 impl HolderHits {
     #[must_use]
-    pub fn shown(&self) -> usize {
-        self.library.len() + self.user.len()
-    }
-
-    #[must_use]
     pub fn total(&self) -> usize {
         self.library_total + self.user_total
     }

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::Unit;
 
-use super::{ToolCategory, ToolSource};
+use super::ToolSource;
 
 /// One row of the tool list.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,8 +36,6 @@ pub struct ToolHits {
     pub rows: Rc<Vec<ToolRow>>,
     /// The indexes of the rows that match the search, in the rows' order.
     pub hits: Vec<usize>,
-    /// For each category, the count of the matching rows.
-    pub counts: Vec<(ToolCategory, usize)>,
 }
 
 /// The reads and builds of the caches (the counter tests read them).
@@ -60,6 +58,10 @@ pub struct ToolListCache {
     pub(crate) hits: Option<(HitsKey, Rc<ToolHits>)>,
     pub(crate) library: Option<(LibraryKey, Rc<Vec<usize>>)>,
     pub(crate) builds: ListBuilds,
+    /// Flow v2 slice 34a: the list page as last built from the hits.
+    pub(crate) shelf: crate::egui_app::tool_library_dialog::shelf_rows::Cache,
+    /// Flow v2 slice 34b: the holder list as last built.
+    pub(crate) holders: crate::egui_app::tool_library_dialog::holder_shelf::Cache,
 }
 
 impl ToolListCache {

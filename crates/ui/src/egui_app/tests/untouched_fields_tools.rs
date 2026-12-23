@@ -80,14 +80,13 @@ fn recipe_speeds_left_untouched_keep_the_row() {
 #[test]
 fn holder_form_gauge_length_left_untouched_keeps_the_draft() {
     use super::tool_library_components::{lib_dir, shell};
-    use super::tool_library_editor::click_window_button;
     use super::tool_library_holder_form::{holder_shop, open_holders, set_filter};
     let dir = lib_dir("5038-holder");
     let mut h = shell(&dir);
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
-    click_window_button(&mut h, "Shrink 20");
+    super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     let gauge = |h: &H| {
         h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).and_then(|d| d.shape.as_ref()).map(|s| s.gauge_len.to_bits())
     };

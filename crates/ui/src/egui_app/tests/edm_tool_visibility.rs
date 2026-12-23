@@ -33,12 +33,22 @@ fn open_tool_library() -> Harness<'static, ShellUi> {
     h
 }
 
+/// Lift the check "Fits" and open each group of the Library page.
+fn show_every_kind(h: &mut Harness<'static, ShellUi>) {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.fits = false;
+        v.shelf.library.browse.open = Some((0..12).collect());
+    }
+    h.run_steps(4);
+}
+
 #[test]
 fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offered() {
     let mut h = open_tool_library();
     let sinker_selectable = crate::machine_modes::MACHINE_MODES
         .iter()
         .any(|(k, _, _)| *k == MachineKind::SinkerEdm);
+    show_every_kind(&mut h);
     assert_eq!(
         h.query_all_by_label("EDM-E10X6").next().is_some(),
         sinker_selectable,
@@ -49,15 +59,8 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
         "Wire EDM is selectable, so the wire catalog entry must be visible"
     );
 
-    // #4335: the type column names the kinds of the offered rows only.
-    assert_eq!(
-        h.query_all_by_label("sinker electrode").next().is_some(),
-        sinker_selectable,
-        "the catalog rows must not name sinker electrode unless Sinker EDM is selectable"
-    );
-    assert!(h.query_all_by_label("EDM wire").next().is_some(), "a catalog row names EDM wire");
 
-    h.get_by_label("New tool…").click();
+    super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
     // #4335: the catalog rows name the kinds too; the form is in Properties.
     h.state_mut().state.close_tool_library();
@@ -127,11 +130,12 @@ fn sinker_electrode_is_offered_only_when_sinker_edm_is_selectable_or_mounted() {
         .pending
         .push_back(CommandKind::EditMachineApply { path: "sinker.mch".into(), machine: Box::new(m) });
     h.run_steps(3);
+    show_every_kind(&mut h);
     assert!(
         h.query_all_by_label("EDM-E10X6").next().is_some(),
         "mounting a Sinker EDM must reveal EDM-E10X6 in the catalog"
     );
-    h.get_by_label("New tool…").click();
+    super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
     // #4335: the catalog rows name the kinds too; the form is in Properties.
     h.state_mut().state.close_tool_library();

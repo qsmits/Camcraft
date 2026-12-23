@@ -1,10 +1,9 @@
-//! #4334 (U8 of #3663): the frame of the tool library window. One header -
-//! the way back to the list while an editor is open, the title (the tool,
-//! holder or component name in an editor), the Cutting tools | Holders tabs
-//! and the close button - and one footer that all pages share: a hint on
-//! the left; Close on a list page; Duplicate, Cancel, Apply and (#7697)
-//! Delete on the tool editor. The pages draw between the two and do not
-//! change here.
+//! #4334 (U8 of #3663): the frame of the tool library's editors. A header
+//! with the way back to the list and the name (the tool, the holder or the
+//! component), and the editor's footer: a hint on the left; Duplicate,
+//! Cancel, Apply and (#7697) Delete on the tool editor. Flow v2 slice 34a:
+//! the pages stand under the shared library frame's page switch, and a list
+//! page has the item actions and Close in its footer (`window`).
 //! #4338 (U12): a user holder in the holder form has Duplicate, Cancel and
 //! Apply too, and the hint says how many tools Apply updates.
 //! Provenance: our own dialog frame after the #3663 mock-ups and the egui
@@ -21,7 +20,8 @@ use camcraft_app::tools::ToolKind;
 
 /// The way back from an editor to its list.
 pub(crate) const BACK: &str = "‹ List";
-/// The footer's button on a list page.
+/// The footer's button on a list page (the kit's own).
+#[cfg(test)]
 pub(crate) const CLOSE: &str = "Close";
 /// #5958: the kit title row's close button: its AccessKit name is the
 /// kit's `ui.close` word (`layout::kit_text`).
@@ -37,11 +37,7 @@ pub(crate) const DELETE: &str = "Delete";
 const DELETE_HOVER: &str = "delete this tool from the document; it asks first, and the delete is one undo step";
 const DELETE_NOT_OWNED: &str = "the document has no tool of this name";
 /// The footer hints.
-pub(crate) const HINT_TOOLS: &str = "Click a row to edit the tool.";
-pub(crate) const HINT_CATALOG: &str = "Add puts a catalog tool into the document.";
 pub(crate) const HINT_LIBRARY: &str = "Click a document component to edit it.";
-pub(crate) const HINT_HOLDERS: &str = "Click a holder to see its facts and the tools that use it.";
-pub(crate) const HINT_HOLDER: &str = "Copy as user holder to make a holder that you can edit.";
 pub(crate) const HINT_APPLY: &str = "Apply is one undo step.";
 pub(crate) const HINT_COMPONENT: &str = "Apply component changes each tool built from it in one undo step.";
 pub(crate) const HINT_USER_HOLDER: &str = "Apply updates each tool that uses the holder. It is one undo step.";
@@ -67,8 +63,6 @@ pub(crate) fn duplicate_dirty(drafts: &[&str]) -> String {
 pub(crate) enum Face {
     /// A list page: the tools (from a source) or the holders.
     List(LibraryPage, ToolSource),
-    /// A built-in holder's read-only view.
-    Holder(String),
     /// The tool editor: the name, the kind and the tool number (0: none).
     Tool { name: String, kind: ToolKind, number: u32 },
     /// The component editor, by the draft's name.
@@ -79,7 +73,7 @@ pub(crate) enum Face {
 }
 
 impl Face {
-    /// An editor (or a holder view) is open: the header offers the way back.
+    /// An editor is open: the header offers the way back.
     pub(crate) fn has_back(&self) -> bool {
         !matches!(self, Face::List(..))
     }
@@ -89,6 +83,8 @@ impl Face {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
     Page(LibraryPage),
+    /// Flow v2 slice 34a: a tool page of the window, by its source.
+    Source(ToolSource),
     Back,
     Close,
     Cancel,
@@ -114,21 +110,14 @@ pub(crate) fn face(state: &State) -> Option<Face> {
             Some(e) => Face::Tool { name: e.draft.name.clone(), kind: e.draft.tool_kind(), number: e.draft.number },
             None => Face::List(LibraryPage::Tools, v.source),
         },
-        LibraryPage::Holders => match &v.holders.open {
-            Some(n) => Face::Holder(n.clone()),
-            None => Face::List(LibraryPage::Holders, v.source),
-        },
+        LibraryPage::Holders => Face::List(LibraryPage::Holders, v.source),
     })
 }
 
-/// The header row: back, title, tabs, then the close button at the right.
-pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask> {
+/// The header row of an editor (and of the component list): the way back and
+/// the name. The other list pages have none: the kit window names them.
+pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
-    // A new frame: the pages below post the reasons that they draw (#6300).
-    if let Some(v) = state.tool_library.as_mut() {
-        v.begin_reasons();
-    }
-    let page = state.tool_library.as_ref().map_or(LibraryPage::Tools, |v| v.page);
     let mut ask = None;
     ui.horizontal(|ui| {
         if face.has_back() && button(ui, BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
@@ -136,16 +125,15 @@ pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask>
         }
         match face {
             Face::List(..) => {
-                ui.label(title(ui, super::TITLE));
+                if button(ui, BACK).on_hover_text("back to the tools").clicked() {
+                    ask = Some(Ask::Back);
+                }
+                ui.label(title(ui, super::item_actions::COMPONENTS.trim_end_matches('…')));
             }
             Face::Tool { name, kind, number } => {
                 ui.label(title(ui, name));
                 let t = if *number > 0 { format!("T{number}") } else { "T?".to_owned() };
                 ui.weak(format!("{} · {t}", super::super::browser_tree::kind_name(*kind)));
-            }
-            Face::Holder(name) => {
-                ui.label(title(ui, name));
-                ui.weak("holder");
             }
             Face::Component(name) => {
                 ui.label(title(ui, name));
@@ -155,15 +143,6 @@ pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask>
                 ui.label(title(ui, name));
                 ui.weak(format!("holder · used by {}", super::holder_view::count(*users)));
             }
-        }
-        ui.add_space(12.0);
-        let mut picked = page;
-        ui.selectable_value(&mut picked, LibraryPage::Tools, super::TOOLS_PAGE)
-            .on_hover_text("the tools: the document's and the catalog's");
-        ui.selectable_value(&mut picked, LibraryPage::Holders, super::HOLDERS_PAGE)
-            .on_hover_text("the built-in holders by spindle taper, with the tools that use each one");
-        if picked != page {
-            ask = Some(Ask::Page(picked));
         }
     });
     ask
@@ -206,11 +185,8 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| match face {
-            Face::List(..) | Face::Holder(_) => {
-                if button(ui, CLOSE).on_hover_text("close the tool library").clicked() {
-                    ask = Some(Ask::Close);
-                }
-            }
+            // The kit's own Close stands at the right of these pages.
+            Face::List(..) => {}
             Face::Tool { name, .. } => {
                 let refusal = tool_refusal(state);
                 if primary(ui, APPLY, refusal.is_none())
@@ -280,11 +256,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
 #[must_use]
 pub(crate) fn hint(face: &Face) -> &'static str {
     match face {
-        Face::List(LibraryPage::Tools, ToolSource::Document) => HINT_TOOLS,
-        Face::List(LibraryPage::Tools, ToolSource::Catalog) => HINT_CATALOG,
-        Face::List(LibraryPage::Tools, ToolSource::Library) => HINT_LIBRARY,
-        Face::List(LibraryPage::Holders, _) => HINT_HOLDERS,
-        Face::Holder(_) => HINT_HOLDER,
+        Face::List(..) => HINT_LIBRARY,
         Face::Tool { .. } => HINT_APPLY,
         Face::Component(_) => HINT_COMPONENT,
         Face::UserHolder { .. } => HINT_USER_HOLDER,
