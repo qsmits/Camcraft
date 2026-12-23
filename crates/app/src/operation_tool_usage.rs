@@ -19,7 +19,7 @@ type Index = HashMap<String, Usage>;
 type Slot = Mutex<Option<(u64, Arc<Index>)>>;
 
 #[derive(Component, Clone, Default)]
-struct UsageCache {
+pub(crate) struct UsageCache {
     revision: Arc<AtomicU64>,
     index: Arc<Slot>,
     #[cfg(test)]
