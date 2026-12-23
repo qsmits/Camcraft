@@ -56,6 +56,19 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     cutting_data(ui, state, rows.target, rows.pal);
 }
 
+/// The Tool group of a Wire Contour (flow slice 52): the wire and the way
+/// to the library, then the page's rows (the feed is the control's). A wire
+/// turns no spindle and has no coolant.
+pub(super) fn tool_wire(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    grammar::form(ui, |ui| {
+        tool_row(ui, state);
+        if rows.live.is_some() {
+            grammar::plain_row(ui, "", |ui| super::header::library_door(ui, state));
+        }
+        super::super::params_page::params_fields(ui, state, super::table::GroupId::Tool.section());
+    });
+}
+
 /// The Tool group of every other kind that mounts a library tool, on the
 /// Drill's pattern (coordinator, 22 Dec): Tool, one Spindle speed with Vc in
 /// it, the kind's own feed rows, Coolant; then Cutting data with the feed

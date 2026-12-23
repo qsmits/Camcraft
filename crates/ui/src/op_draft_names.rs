@@ -56,7 +56,10 @@ pub(super) fn changed(from: &Fields, to: &Fields) -> Vec<Mark> {
             SPINDLE => Some((Field::Spindle, "Spindle speed", SEC_FEEDS)),
             _ => None,
         };
-        let height = HEIGHTS.iter().find(|(p, _)| *p == path).map(|(_, label)| (*label, SEC_HEIGHTS));
+        // A height's row keeps its key; its group is the page's (a wire
+        // cut has its planes under Taper, flow slice 52).
+        let at = |p: &str| page.and_then(|page| page.control(ChangedField::Param(p))).map_or(SEC_HEIGHTS, |(group, _)| group.id.section());
+        let height = HEIGHTS.iter().find(|(p, _)| *p == path).map(|(p, label)| (*label, at(p)));
         let row = height.or_else(|| match (page, own) {
             (Some(page), own) => {
                 let field = own.map_or(ChangedField::Param(&path), |(field, ..)| ChangedField::Own(field));

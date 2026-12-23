@@ -81,8 +81,10 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     if let Some(note) = &unresolved {
         let r = ui.add(Label::new(RichText::new(note).color(inks.warn)).wrap().sense(Sense::click()));
         if r.on_hover_text("open Heights").clicked() {
-            state.op_groups.set_open(kind, SEC_HEIGHTS, true);
-            state.op_tab = SEC_HEIGHTS;
+            // The group of the planes: Heights, or a wire cut's Taper (slice 52).
+            let sec = table::page_of(kind).and_then(|p| p.control(table::ChangedField::Param("top_z"))).map_or(SEC_HEIGHTS, |(g, _)| g.id.section());
+            state.op_groups.set_open(kind, sec, true);
+            state.op_tab = sec;
         }
     }
     if !start_exit_pick::pick_tab(&state.op_ui.params).is_some_and(|t| state.op_groups.is_open(kind, t)) {
