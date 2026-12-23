@@ -40,3 +40,46 @@ through the hole. A program that is not posted holds nothing.
 
 Only Drill makes a source for now. A bore or a milled hole can follow in
 `start_hole_tie::drilled`. A tilted drilling makes none.
+
+**Delta (final review B4 and S2): a turned setup, in this version.** A
+start hole is stored in the part frame. Every reader now takes it
+through one conversion (`start_hole_tie::in_setup`, the setup alignment
+forward) before it filters by the profile, names the hole or copies it
+into a start; a click that adds a start hole in the viewport is read
+back into the part frame before it is stored; MCP's get_start_holes
+shows each hole's point in the setup (`in_setup`). A hole of the top
+face of a part that stands on its side in the setup is no start, said by
+its number on the Start row.
+
+Chosen for this version: in a setup that turns or flips the part, a
+drilled (tied) start hole is not taken - CamCraft cannot yet keep such a
+start on its hole if the setup is turned again later, because the
+operation carries no identity of the hole it was taken from. The Start
+row says which hole, that CamCraft cannot yet place it in a turned
+setup, where it stands there, and what to do: type the start as your
+own, or use a setup that does not turn the part. A start typed at that
+place is not caught (the threading check still finds the drilled hole
+under it). The old silent road - a start taken before the part was
+turned, generated again after - is refused by name at Generate's verify
+and at the post, in the same words: the start stands on the hole's part
+numbers, not where the hole stands now.
+
+Dropped for now: an identity key in the Wire Contour's parameters. The
+MCP pin (every WireContourDto key listed and named in the MCP skill)
+would need the skill file, a process file; the identity is no wire
+parameter either. The next round keeps it on the operation's record
+(saved, copied with Duplicate, one undo step, kept by an edit that keeps
+the start point). Until then, a tie lost in a setup that does not turn
+the part (the drilling deleted, moved or made smaller) is refused by
+name while the start hole still names it; once that start hole is
+cleared too, the start is a free start with no hole under it, and the
+program posts without a word (pinned in wire_review).
+
+S2: drawing the Geometry group writes no start. A start goes in at a
+choice only: at the event of a choice on the page (the profile picked,
+or the side changed, away from what is stored) the one fitting hole, or
+for a punch with none the start from the stock's edge, goes in with that
+same edit (one undo step); the hole list, "Take start hole N" and "Start
+from the stock's edge" on the Start row are choices. Revert, a reopened
+group and a hole added later write nothing; a cleared start (Automatic)
+stays clear. Generate with no start refuses as before.

@@ -122,6 +122,111 @@ fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
     (world, h)
 }
 
+fn die() -> OpParams {
+    OpParams::WireContour(WireContourOp { side: WireSide::Die, capture: true, tabs: None, picks: Default::default(), ..op() })
+}
+
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6
+}
+
+/// The post gate's wire problems (the drilling setup of these documents
+/// has no post of its own, so the gate's wire words are read).
+fn gate(w: &World) -> Vec<String> {
+    posting::verification_gate(w).into_iter().filter(|p| p.contains("Die1") || p.contains("Punch1")).collect()
+}
+
+/// The die "Die1" with its start typed at `at`, generated.
+fn die_at(w: &World, h: &mut History, at: [f64; 2]) {
+    let mut wc = WireContourOp { side: WireSide::Die, capture: true, tabs: None, ..op() };
+    wc.picks.start = vec![PathPick::xy(Point2::new(at[0], at[1]))];
+    h.execute(w, CreateOperation::new(w, "Die1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Die1"));
+    h.execute(w, GenerateOperation::new(w, "Die1").expect("generates"));
+}
+
+/// B4 (this version): a setup that turns or flips the part does not take
+/// a drilled start hole - CamCraft cannot yet keep such a start on its
+/// hole - and says so with the place where the hole stands there. A start
+/// typed at that place is the user's own: it is not caught, the 8 mm hole
+/// is found under it, the path threads there and the program posts.
+#[test]
+fn a_turned_or_flipped_setup_takes_no_drilled_hole_and_a_typed_start_posts() {
+    use camcraft_app::{operation::wire_defaults, start_hole_tie};
+    // (degrees about X, Y, Z), and where the hole drilled at part X10 Y5 stands.
+    for (angles, want) in [([0.0, 0.0, 180.0], [-10.0, -5.0]), ([0.0, 0.0, 90.0], [-5.0, 10.0]), ([180.0, 0.0, 0.0], [10.0, -5.0]), ([0.0, 180.0, 0.0], [-10.0, 5.0])] {
+        let (w, mut h) = doc(&[[10.0, 5.0]], Some(angles));
+        let mut params = die();
+        assert!(!wire_defaults::take_start_hole(&w, Some("Setup2"), "EDM-W025", &SrcRef::Entity("shape".into()), &mut params), "{angles:?}: no drilled hole is taken");
+        let said = wire_defaults::turned_drilled(&w, Some("Setup2")).join("\n");
+        let here = format!("it stands at X{:.3} Y{:.3} here", want[0], want[1]);
+        assert!(said.contains("start hole 1, Drill1 of Setup1:") && said.contains("cannot yet place a drilled start hole") && said.contains(&here), "{angles:?}: {said}");
+        let back = start_hole_tie::in_part(&w, Some("Setup2"), want).expect("readable");
+        assert!(near(back, [10.0, 5.0]), "{angles:?}: {want:?} reads back as {back:?}");
+        let found = start_hole_tie::threading_problem(&w, Some("Setup2"), want, 9.0).unwrap_or_default();
+        assert!(found.contains("8.000 mm"), "{angles:?}: the hole is found under the typed start: {found}");
+        die_at(&w, &mut h, want);
+        let e = camcraft_app::model::find_by_name(&w, "Die1").expect("op");
+        let first = camcraft_app::model::toolpath_of(&w, &e).expect("path").path.moves[0].from;
+        assert!(near([first.x, first.y], want), "{angles:?}: threads at {first:?}");
+        assert!(posting::wire_clause(&w).problems.is_empty() && gate(&w).is_empty(), "{angles:?}: a typed start at the hole is not caught: {:?}", gate(&w));
+    }
+}
+
+/// B4: a part turned onto its side has no start hole of its top face: the
+/// hole is not taken, and is said by its number.
+#[test]
+fn a_hole_on_its_side_is_no_start() {
+    use camcraft_app::operation::wire_defaults;
+    let (w, _) = doc(&[[10.0, 5.0]], Some([90.0, 0.0, 0.0]));
+    let mut params = die();
+    assert!(!wire_defaults::take_start_hole(&w, Some("Setup2"), "EDM-W025", &SrcRef::Entity("shape".into()), &mut params));
+    assert_eq!(wire_defaults::holes_on_their_side(&w, Some("Setup2")), vec![1]);
+}
+
+/// B4, the old silent road: the hole taken in a setup that does not turn
+/// the part, then the setup turned and the cut generated again. The start
+/// stands on the hole's part numbers, not where the hole stands now: it
+/// never posts, and Generate's verify and the post say the Start row's
+/// words.
+#[test]
+fn a_start_taken_before_the_turn_cannot_post() {
+    use camcraft_app::operation::wire_defaults;
+    let (w, mut h) = doc(&[[10.0, 5.0]], None);
+    let mut params = die();
+    assert!(wire_defaults::take_start_hole(&w, Some("Setup2"), "EDM-W025", &SrcRef::Entity("shape".into()), &mut params), "unturned: the hole is taken");
+    h.execute(&w, CreateOperation::new(&w, "Die1", "EDM-W025", SrcRef::Entity("shape".into()), params).expect("Die1"));
+    h.execute(&w, GenerateOperation::new(&w, "Die1").expect("generates"));
+    assert!(gate(&w).is_empty(), "unturned, the start stands on the hole: {:?}", gate(&w));
+    h.execute(&w, AlignPartToSetup::angles(&w, "Setup2", [0.0, 0.0, 180.0]).expect("turn"));
+    h.execute(&w, camcraft_app::commands::SetSetupStockSource::new(&w, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
+    h.execute(&w, GenerateOperation::new(&w, "Die1").expect("generates again"));
+    let said = posting::wire_clause(&w).problems.join("\n");
+    assert!(said.contains("Die1") && said.contains("start hole 1, Drill1 of Setup1:") && said.contains("cannot yet place a drilled start hole") && said.contains("X-10.000 Y-5.000"), "{said}");
+    let held = gate(&w).join("\n");
+    assert!(held.contains("Die1") && held.contains("cannot yet place a drilled start hole"), "the post gate holds it: {held}");
+}
+
+/// B4, a tie lost in a setup that does not turn the part: the drilling
+/// is deleted. While the start hole still names it, the threading check
+/// refuses by name. When the start hole is cleared too, the start is a
+/// free start with no hole under it: with automatic threading the program
+/// posts and threads at that point without a word - a limit of this
+/// version (no identity of the start on the operation), on the next
+/// round's list. Pinned so that it shows when it changes.
+#[test]
+fn a_tie_lost_in_an_unturned_setup() {
+    use camcraft_app::commands::setup_start_holes::SetStartHoles;
+    let (w, mut h) = doc(&[[10.0, 5.0]], None);
+    die_at(&w, &mut h, [10.0, 5.0]);
+    assert!(gate(&w).is_empty(), "{:?}", gate(&w));
+    h.execute(&w, camcraft_app::commands::DeleteOperation::new(&w, "Drill1").expect("delete"));
+    let said = posting::wire_clause(&w).problems.join("\n");
+    assert!(said.contains("the hole operation 'Drill1' is gone"), "refused by name: {said}");
+    h.execute(&w, SetStartHoles::new(&w, "Setup2", Vec::new()).expect("cleared"));
+    let c = posting::wire_clause(&w);
+    assert!(c.problems.is_empty() && gate(&w).is_empty(), "the limit: no hole, no tie, no word: {c:?}");
+}
+
 /// B5: a through hole drilled beside the tab (Ø8 at X0 Y-14.05 reaches
 /// Y-10.05 and, at Y-10.30, X±1.392 - past both kerf ends at X±1.165)
 /// parts the tab from the frame: the tab holds nothing.

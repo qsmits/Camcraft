@@ -137,7 +137,52 @@ pub fn others_said(world: &World, e: &Entity) -> Option<String> {
     if !earlier.unread.is_empty() {
         said.push(format!("not judged against the other contours in this plate: {}", earlier.unread.join("; ")));
     }
+    said.extend(own_start_said(world, e));
     (!said.is_empty()).then(|| said.join("; "))
+}
+
+/// How near (mm) a start stands on a start hole: the tie's own tolerance.
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) <= crate::start_hole_tie::SAME_HOLE
+}
+
+/// Why the start of `w` cannot be threaded where it stands (final review
+/// B4), by name: in a setup that turns or flips the part, a start on the
+/// part-frame numbers of a start hole and not where that hole stands
+/// here - a start taken before the part was turned. A drilled hole says
+/// the Start row's words. A start typed at the hole's place here passes.
+pub(super) fn start_problem(world: &World, setup: Option<&str>, w: &crate::operation::WireContourOp) -> Option<String> {
+    use crate::start_hole_tie::{hole_words, placed, turns};
+    if w.side.is_open_side() || !turns(world, setup) {
+        return None;
+    }
+    let pick = w.picks.start.first().map(|s| [s.xy.x, s.xy.y])?;
+    let wire = crate::setup::effective(world, setup)?;
+    let h = placed(world, setup).into_iter().find(|h| near(h.hole.at, pick) && h.xy.is_none_or(|xy| !near(xy, pick)))?;
+    Some(if h.hole.made_by.is_some() {
+        format!("this start stands where the part has its hole, not where the hole stands in this turned setup - {}", super::super::wire_defaults::turned_words(world, &wire, &h))
+    } else {
+        let here = h.xy.map_or_else(|| "it stands on its side here".to_owned(), |xy| format!("it stands at X{:.3} Y{:.3} here", xy[0], xy[1]));
+        format!("this start stands where the part has {}, not where it stands in this turned setup ({here}) - type the start there", hole_words(world, &wire, &h))
+    })
+}
+
+/// A start of the user's own that stands on no start hole of a setup that
+/// has drilled ones: a note on the line (B4), never a refusal.
+fn own_start_said(world: &World, e: &Entity) -> Option<String> {
+    let op = model::operation_of(world, e)?;
+    let OpParams::WireContour(w) = &op.params else { return None };
+    if w.side.is_open_side() {
+        return None;
+    }
+    let pick = w.picks.start.first().map(|s| [s.xy.x, s.xy.y])?;
+    if super::super::wire_defaults::outside_stock(world, op.setup.as_deref(), pick) {
+        return None;
+    }
+    let holes = crate::start_hole_tie::placed(world, op.setup.as_deref());
+    let tied = holes.iter().any(|h| h.hole.made_by.is_some());
+    let on = holes.iter().any(|h| h.xy.is_some_and(|xy| near(xy, pick)));
+    (tied && !on).then(|| format!("the start X{:.3} Y{:.3} stands on no start hole of the setup (a start of your own)", pick[0], pick[1]))
 }
 
 /// B5: the holes that the drilling `name` makes, out of the plate of the

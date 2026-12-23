@@ -70,6 +70,66 @@ pub fn in_setup(world: &World, declared: Option<&str>, xy: [f64; 2]) -> Option<[
     Some([p.x, p.y])
 }
 
+/// One start hole of a setup as its readers take it: its number (1-based,
+/// the order of the setup's list), the hole as stored (part frame) and
+/// where it stands in the setup's frame (`None`: the part stands on its
+/// side there).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub number: usize,
+    pub hole: StartHole,
+    pub xy: Option<[f64; 2]>,
+}
+
+/// The start holes of the setup `declared` (or the effective one), each
+/// placed in that setup's frame by [`in_setup`].
+#[must_use]
+pub fn placed(world: &World, declared: Option<&str>) -> Vec<Placed> {
+    let Some(name) = setup::effective(world, declared) else { return Vec::new() };
+    crate::setup_start_holes::of(world, &name)
+        .into_iter()
+        .enumerate()
+        .map(|(i, hole)| Placed { number: i.saturating_add(1), xy: in_setup(world, Some(&name), hole.at), hole })
+        .collect()
+}
+
+/// The words of a start hole, the one label every place shows it with:
+/// "start hole 2", or "start hole 2, Drill1 of Setup1" when a drilling
+/// makes it - named with the setup the DRILLING machines in (its
+/// effective setup), never the wire's.
+#[must_use]
+pub fn label(world: &World, number: usize, hole: &StartHole) -> String {
+    let Some(tie) = &hole.made_by else { return format!("start hole {number}") };
+    match model::find_by_name(world, &tie.op).filter(|e| model::is_operation(world, e)) {
+        Some(e) => {
+            let name = model::operation_label(world, &tie.op, &e);
+            match crate::program_entry::effective_setup(world, &e) {
+                Some(setup) => format!("start hole {number}, {name} of {setup}"),
+                None => format!("start hole {number}, {name}"),
+            }
+        }
+        None => format!("start hole {number}, {}", tie.op),
+    }
+}
+
+/// [`label`] of a placed hole.
+#[must_use]
+pub fn hole_words(world: &World, _wire: &str, p: &Placed) -> String {
+    label(world, p.number, &p.hole)
+}
+
+/// Whether the setup `declared` turns or flips the part (B4): its
+/// alignment does not carry the part's X and Y axes onto the setup's own.
+/// A part on its side counts as turned.
+#[must_use]
+pub fn turns(world: &World, declared: Option<&str>) -> bool {
+    let at = |xy: [f64; 2]| in_setup(world, declared, xy);
+    match (at([0.0, 0.0]), at([1.0, 0.0]), at([0.0, 1.0])) {
+        (Some(o), Some(x), Some(y)) => !(near([x[0] - o[0], x[1] - o[1]], [1.0, 0.0]) && near([y[0] - o[0], y[1] - o[1]], [0.0, 1.0])),
+        _ => true,
+    }
+}
+
 fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) <= SAME_HOLE
 }

@@ -55,6 +55,8 @@ pub(super) struct Cx<'a> {
     pub spacing_note: &'a Option<std::sync::Arc<str>>, // #6371: the 3D Finish Parallel spacing note
     /// #6893: the session's theme and colour vision (a page's text inks).
     pub session: camcraft_app::prefs::SessionPrefs,
+    /// S2: the wire draft's operation name, profile and side as stored (its choice events).
+    pub wire_base: Option<(String, SrcRef, Option<camcraft_app::operation::WireSide>)>,
 }
 
 /// The note explaining what `PocketStrategy::Auto` will generate: when rest
@@ -306,6 +308,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         picks: &picks,
         spacing_note: &spacing_note,
         session: state.session_prefs.clone(),
+        wire_base: super::wire_page::base_of(state),
     };
     let world = &state.world;
     let params = &mut state.op_ui.params;

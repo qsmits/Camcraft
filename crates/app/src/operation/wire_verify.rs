@@ -135,6 +135,10 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         if let Some(why) = start.and_then(|p| crate::start_hole_tie::threading_problem(world, setup, [p.x, p.y], cond.wire_diameter)) {
             return Err(why);
         }
+        // B4: a start taken before the part was turned, by name.
+        if let Some(why) = others::start_problem(world, setup, w) {
+            return Err(why);
+        }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
         // B5: a hole that cannot be placed leaves the tabs' steel unknown.
         if tabbed.is_some() && !unplaced.is_empty() {

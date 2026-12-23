@@ -66,10 +66,11 @@ pub(in crate::egui_app) fn wires(state: &State, ctx: Option<&str>) -> Vec<(Strin
 /// and the Start picks of its Wire Contours, a point that two of them
 /// share once.
 pub(in crate::egui_app) fn hole_points(state: &State, ctx: Option<&str>) -> Vec<[f64; 2]> {
-    let stored = ctx.map(|n| camcraft_app::setup_start_holes::of(&state.world, n)).unwrap_or_default();
+    // B4: each stored hole where it stands in this setup (a turned part).
+    let stored: Vec<[f64; 2]> = ctx.map(|n| camcraft_app::start_hole_tie::placed(&state.world, Some(n))).unwrap_or_default().into_iter().filter_map(|p| p.xy).collect();
     let picks: Vec<[f64; 2]> = wire_ops(state, ctx).into_iter().flat_map(|(_, op)| op.picks.start.into_iter().map(|p| [p.xy.x, p.xy.y])).collect();
     let mut at: Vec<[f64; 2]> = Vec::new();
-    for xy in stored.into_iter().map(|h| h.at).chain(picks) {
+    for xy in stored.into_iter().chain(picks) {
         if !at.iter().any(|q| (q[0] - xy[0]).hypot(q[1] - xy[1]) <= crate::start_hole_pick::SAME_MM) {
             at.push(xy);
         }
