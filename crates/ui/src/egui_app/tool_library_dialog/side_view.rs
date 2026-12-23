@@ -129,7 +129,9 @@ fn spindle_nose(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, top:
     };
     let face = s.at(m.dims.gauge, 0.0).y;
     let hw = hd.max(0.0) * 0.5 * NOSE_W;
-    let (l, r) = (s.at(m.dims.gauge, -hw).x, s.at(m.dims.gauge, hw).x);
+    // A wide holder in a narrow drawing: the outline ends at its edges.
+    let l = s.at(m.dims.gauge, -hw).x.max(labels.bounds.left() + 3.0);
+    let r = s.at(m.dims.gauge, hw).x.min(labels.bounds.right() - 3.0);
     let top = top.max(face - NOSE_H).min(face - 8.0);
     if ![face, l, r, top].iter().all(|v| v.is_finite()) || r - l < 4.0 {
         return;

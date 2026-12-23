@@ -239,15 +239,17 @@ fn goes_to(ui: &mut Ui, users: &[String], copy_for: &mut Option<String>) {
     ui.horizontal_wrapped(|ui| {
         ui.label(GOES_TO);
         solidcraft_ui_kit::segmented(ui, &mut one, &[all.as_str(), COPY], solidcraft_ui_kit::Segments { intrinsic: true, ..Default::default() });
-        if one == 1 {
-            let mut at = copy_for.as_ref().and_then(|c| users.iter().position(|u| u == c)).unwrap_or(0);
-            let names: Vec<&str> = users.iter().map(String::as_str).collect();
-            crate::egui_app::fields::named(crate::egui_app::fields::combo(ui, "tool-editor-copy-for", &mut at, &names), COPY_FOR);
-            *copy_for = users.get(at).cloned();
-        } else {
-            *copy_for = None;
-        }
     });
+    if one == 1 {
+        // A row of its own: beside the choice the name of the operation was
+        // cut, and two of one kind read the same.
+        let mut at = copy_for.as_ref().and_then(|c| users.iter().position(|u| u == c)).unwrap_or(0);
+        let names: Vec<&str> = users.iter().map(String::as_str).collect();
+        crate::egui_app::layout::prop_row(ui, COPY_FOR, |ui| crate::egui_app::fields::combo(ui, "tool-editor-copy-for", &mut at, &names));
+        *copy_for = users.get(at).cloned();
+    } else {
+        *copy_for = None;
+    }
     ui.add_space(t.space_4);
 }
 

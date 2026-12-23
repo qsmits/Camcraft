@@ -264,3 +264,14 @@ fn apply_still_goes_to_the_copy() {
         click_window_button(h, frame::APPLY);
     });
 }
+
+/// Two operations of one kind differ in their number only: the choice shows
+/// each name whole.
+#[test]
+fn the_operation_of_the_copy_is_named_in_full() {
+    let (h, goes, _) = chosen(parts::A, false);
+    let cut: Vec<_> = super::super::tool_shape_size::texts(&h).into_iter().filter(|(t, .., elided)| *t == goes && *elided).collect();
+    let field = library_window(&h).get_by_role_and_label(Role::ComboBox, tool_editor::COPY_FOR).rect();
+    let words = super::super::tool_shape_size::texts(&h).into_iter().find(|(t, r, ..)| *t == goes && field.expand(2.0).contains(r.center())).expect("its name in the field");
+    assert!(cut.is_empty() && field.contains_rect(words.1), "{goes} is whole: {:?} in {field:?}", words.1);
+}
