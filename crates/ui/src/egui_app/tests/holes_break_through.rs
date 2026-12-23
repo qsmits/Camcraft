@@ -60,22 +60,17 @@ fn hole_break_through_default_controls_and_document_units() {
                 "{kind}; text {:?}",
                 structural::painted(&h)
             );
-            let toggle = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Default");
-            assert_eq!(
-                toggle.accesskit_node().toggled(),
-                Some(egui::accesskit::Toggled::True)
-            );
             let expected = if kind == "Thread" {
                 "one pitch"
             } else {
                 derived
             };
-            assert!(
-                h.query_by_label(expected).is_some(),
-                "{kind} default {expected}"
-            );
+            // Card grammar C4 (no Default box): the field shows the default
+            // dimmed; a click takes it to edit.
+            let name = format!("Default: {expected}");
+            let shown = h.get_by_label(&name);
             assert_eq!(allowance(&h.state().state.op_ui.params), None);
-            toggle.click();
+            shown.click();
             h.run_steps(3);
             assert_eq!(
                 allowance(&h.state().state.op_ui.params),
@@ -92,8 +87,8 @@ fn hole_break_through_default_controls_and_document_units() {
                     .map(|n| n.value())
                     .collect::<Vec<_>>()
             );
-            h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Default")
-                .click();
+            // The small "Default" inside the typed field gives the default back.
+            h.get_by_label("Default Break-through").click();
             h.run_steps(3);
             assert_eq!(
                 allowance(&h.state().state.op_ui.params),

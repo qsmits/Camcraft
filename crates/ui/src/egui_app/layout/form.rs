@@ -334,6 +334,7 @@ pub fn auto_value(
     seed: f64,
     edit: impl FnOnce(&mut Ui, &mut f64),
 ) -> bool {
+    if super::grammar::label_column().is_some() { return super::auto_card::auto_value(ui, label, toggle, v, derived, seed, edit); }
     let before = *v;
     prop_row(ui, label, |ui| {
         // The model's 0 is the Auto sentinel, and the keys "0", "0." and
@@ -375,6 +376,7 @@ pub fn auto_opt(
     seed: f64,
     edit: impl FnOnce(&mut Ui, &mut f64),
 ) -> bool {
+    if super::grammar::label_column().is_some() { return super::auto_card::auto_opt(ui, label, toggle, v, derived, seed, edit); }
     let before = *v;
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();
