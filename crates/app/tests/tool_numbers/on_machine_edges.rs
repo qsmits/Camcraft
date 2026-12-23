@@ -163,6 +163,36 @@ fn a_tool_table_never_has_two_rows_with_one_number() {
     }
 }
 
+/// E2: a third tool that runs elsewhere does not hide a pair of this machine.
+#[test]
+fn a_tool_from_elsewhere_does_not_hide_a_pair_of_this_machine() {
+    // B runs in Setup2 only; A and C stand on the machine of Setup1.
+    let (world, mut h) = two_machines();
+    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool("EM-1000-4FL")).expect("C, not used yet"));
+    let at = path(&world, "Setup1");
+    let everyone = |world: &World, h: &mut History| {
+        // The commands refuse such a pair; a file or an older build can hold it.
+        let text = project::save_text(world).expect("save");
+        let mut json: serde_json::Value = serde_json::from_str(&text).expect("json");
+        for row in json["entities"].as_array_mut().expect("rows") {
+            if row["tool"].is_object() {
+                row["tool"]["number"] = serde_json::json!(1);
+            }
+        }
+        let back = new_world();
+        project::open(&back, &json.to_string()).expect("open");
+        *h = History::default();
+        back
+    };
+    let world = everyone(&world, &mut h);
+    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    assert_eq!(path(&world, "Setup1"), at);
+    for (format, file) in [(ToolTableFormat::PathPilot, "t.csv"), (ToolTableFormat::Hurco, "t.TCM")] {
+        let why = export_for_path(&world, std::path::Path::new(file), Some(format), None).map(|e| e.text).expect_err("A and C are both T1 here");
+        assert!(why.contains("T1") && why.contains(A) && why.contains("EM-1000-4FL") && !why.contains(B), "{format:?}: {why}");
+    }
+}
+
 /// An operation that goes to a setup on another machine changes its T number
 /// as a mount does: the same question stands, and undo takes it back.
 #[test]
@@ -182,6 +212,12 @@ fn an_operation_that_goes_to_another_machine_asks_about_its_number() {
     h.redo(&world);
     h.execute(&world, go(&world, "Setup2"));
     assert_eq!(asks(&world), [], "back where it has T12");
+    // E1: a question that stands goes with the operation, also to a setup where
+    // the tool has the changed number already.
+    h.execute(&world, mount(&world, "Setup2", "third.mch", reserved()));
+    assert_eq!(asks(&world), [(B.to_owned(), "Setup2".to_owned(), 12, 2)]);
+    h.execute(&world, go(&world, "Setup1"));
+    assert_eq!(asks(&world), [(B.to_owned(), "Setup1".to_owned(), 12, 2)], "it was T12 and it is T2");
 }
 
 /// S4: an import gives no tool a number that a tool has on a machine: a file
