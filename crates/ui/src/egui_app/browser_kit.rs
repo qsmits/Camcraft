@@ -103,7 +103,7 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
-        Leaf::Entry(name) => format!("entry:{name}"), Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()), Leaf::Tool(name) => format!("tool:{name}"), Leaf::Program => "program".to_owned(),
+        Leaf::Entry(name) => format!("entry:{name}"), Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()), Leaf::Tool(name) => format!("tool:{name}"), Leaf::Program(path) => format!("program:{}", path.display()),
     }
 }
 
@@ -232,9 +232,9 @@ pub(crate) fn show_with_menus(
             let setup = matches!(leaf, Leaf::Setup(_));
             let dots = under == Some(*id) && has_menu(leaf) && has_eye(row.kind) && row.live.is_none();
             let state = row.state.as_ref();
-            // A row in work says so in words; without the icon set (no GPU
-            // frame yet) the word stands for the glyph.
-            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
+            // A row in work says so in words; a row without an eye has no place
+            // for the glyph, and without the icon set (no GPU frame) there is none.
+            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none() && has_eye(row.kind)).zip(icons);
             // #8179 at the join (reader, 23 Dec): a stale or blocked row of a
             // V2 path says both, its state word and the mark.
             let marked = row.mark.zip(own).filter(|(_, (s, _))| !matches!(s.tone, Tone::Quiet | Tone::Refused)).map(|(m, (s, _))| format!("{} \u{b7} {m}", s.word));

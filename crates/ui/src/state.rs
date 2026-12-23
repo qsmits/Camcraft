@@ -1110,7 +1110,7 @@ pub use viewport_pick::{BoundaryPick, DragMode, GeoPick};
 
 #[path = "state_view_types.rs"]
 mod view_types;
-pub use view_types::{DisplayMode, ErrorScope, HoverHit, LayoutRequest, OperationClipboard, Panel, PanelSetupAsk, PanelsOpen, PostRecord, PostView, SetupPage, Sim, TreeMenuTarget, UiTarget};
+pub use view_types::{DisplayMode, ErrorScope, HoverHit, LayoutRequest, OperationClipboard, Panel, PanelSetupAsk, PanelsOpen, PostView, SetupPage, Sim, TreeMenuTarget, UiTarget};
 
 pub struct State {
     pub(crate) documents: Documents,
