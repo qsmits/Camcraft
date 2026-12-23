@@ -171,13 +171,21 @@ pub struct Summary {
     pub all_made: bool,
 }
 
-pub fn propose(world: &World, context: Option<&str>, src: &SrcRef, except: Option<&str>, tool: Option<&Tool>, params: &mut OpParams) -> Summary {
-    let remaining = Remaining::read(world, context, src, except, params);
+pub(crate) fn propose(world: &World, context: Option<&str>, src: &SrcRef, tool: Option<&Tool>, params: &mut OpParams) -> Summary {
+    let remaining = Remaining::read(world, context, src, None, params);
     let done = remaining.all_made();
     let holes = remaining.largest(params, tool, false);
     let summary = Summary { count: holes.len(), diameter: holes.first().map(|h| 2.0 * h.radius), all_made: done };
     replace(params, holes);
     summary
+}
+
+/// A source edit is not New or Detect. Discard the old model's proposal
+/// without selecting new coordinates until a tool change or explicit pick.
+pub fn retarget(op: &mut Operation) {
+    if automatic(op) {
+        replace(&mut op.params, Vec::new());
+    }
 }
 
 /// Same function for the page preview, link command and in-place resize.
