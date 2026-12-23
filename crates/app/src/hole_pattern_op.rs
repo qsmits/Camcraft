@@ -107,8 +107,16 @@ pub type ApplyFields<'a> = &'a dyn Fn(&OpParams, Map<String, Value>) -> Result<O
 /// The active setup's stock top, the default Z where the holes start.
 #[must_use]
 pub fn default_top(world: &World) -> Option<f64> {
+    start_height(world).ok().flatten()
+}
+
+/// The default mouth, with the reason a carried face cannot be read.
+///
+/// # Errors
+/// The stock left by an earlier setup is unknown.
+pub fn start_height(world: &World) -> Result<Option<f64>, String> {
     let setup = crate::setup::active(world);
-    model::stock_world_aabb_for(world, setup.as_deref()).map(|b| b.max.z).filter(|z| z.is_finite())
+    Ok(crate::held_stock::reference(world, setup.as_deref())?.map(|s| s.bounds.max.z).filter(|z| z.is_finite()))
 }
 
 /// Whole-field replace through the project format: the app's apply, for a
@@ -232,7 +240,9 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
     history.commit_group();
 
     let setup = crate::setup::active(world);
-    let off_stock = model::stock_world_aabb_for(world, setup.as_deref())
+    // Explicit mouth heights are allowed while the previous setup is
+    // stale. With no footprint there is no XY advice to give.
+    let off_stock = crate::held_stock::reference(world, setup.as_deref()).ok().flatten().map(|s| s.bounds)
         .map(|b| points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect())
         .unwrap_or_default();
     Ok(Made { operations: made, holes: points.len(), top, off_stock })

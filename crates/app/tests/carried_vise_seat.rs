@@ -6,9 +6,9 @@
 //! at that stock holds the post by name, does not move by itself, and one
 //! command (one undo step) seats it again.
 //! Provenance: our own fixtures over plain vise practice.
-//! Gate map (#8305): covers app::held_stock, app::vise_grip, app::vise_fit,
-//! app::seat_check, app::commands (accessory, builtin_vise, mod_vise,
-//! mod_vise_edit, seat_fixture), app::mcp::vise_tools, app::posting.
+//! Gate map (#8305): covers app::held_stock, app::vise_grip, app::vise_fit, app::seat_check,
+//! app::commands (accessory, builtin_vise, mod_vise, mod_vise_edit, seat_fixture), app::mcp::vise_tools,
+//! app::posting, app::operation::area_sketch, app::hole_pattern_op, app::mcp::hole_pattern_tools.
 //! Lane shape (M4.4): all tests here run in seconds.
 use flecs_ecs::prelude::World;
 
@@ -31,7 +31,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
-
+#[path = "carried_vise_seat/carried_depth.rs"]
+mod carried_depth;
 #[path = "carried_vise_seat/carriers.rs"]
 mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]
