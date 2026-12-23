@@ -189,7 +189,8 @@ pub fn outside_stock(world: &World, setup: Option<&str>, at: [f64; 2]) -> bool {
 pub fn tab_count_refusal(w: &WireContourOp) -> Option<String> {
     let t = w.tabs.as_ref()?;
     let (c, n) = (t.count?, t.at.len());
-    (n > 0 && usize::try_from(c).ok() != Some(n)).then(|| {
+    // A count of 0 is the generator's own refusal ("1 to 64"), by name.
+    (n > 0 && c > 0 && usize::try_from(c).ok() != Some(n)).then(|| {
         format!(
             "the tab count is {c} but {n} tab position(s) are stated - with stated positions the count is the number of positions: set the count to {n}, or state one position for each tab"
         )
