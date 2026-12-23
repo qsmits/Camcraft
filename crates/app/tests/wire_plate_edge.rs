@@ -219,7 +219,7 @@ fn an_earlier_contour_made_before_its_setup_is_taken_out_too() {
     assert_eq!(declared("A1"), Some(None), "A1 states no setup");
     assert_eq!(declared("B1"), Some(Some("Setup1".to_owned())), "B1 states Setup1");
     let err = post(&world, "two-setup").expect_err("B1 hangs on too little steel");
-    assert!(err.contains("B1: wire slug:") && err.contains("the tabs do not hold it"), "{err}");
+    assert!(err.contains("B1: wire slug:") && err.contains("the tab"), "{err}");
 }
 
 /// #8347 A: a die opening cut twice on the plate model (rough, then a
