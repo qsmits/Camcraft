@@ -79,3 +79,22 @@ fn a_drill_over_a_parallel_bar_is_still_a_fixture_strike() {
         assert!(!found.iter().any(|(l, _)| (3..=6).contains(l)), "Y {y}: above the bar is clear: {found:?}");
     }
 }
+
+#[test]
+fn bench_parallels_the_same_through_drill_sees_the_selected_thickness_and_undo() {
+    let mut c = job();
+    // Y23 with the 6 mm drill reaches Y26. Replacing the default pair by
+    // 8 mm bars puts their inside edge at Y23.75, in the drill's path.
+    assert!(drill_at(&mut c, 23.).is_empty());
+    c.ok("add_accessory", json!({
+        "kind":"parallels", "height":24., "under_stock_in_vise":"Vise 4 in", "dimensions":{"thickness":8.}
+    }));
+    for y in [23., -23.] {
+        let found = drill_at(&mut c, y);
+        for line in [7, 9, 11] {
+            assert!(found.iter().any(|(l, _)| *l == line), "Y {y}, line {line}: {found:?}");
+        }
+    }
+    c.ok("undo", json!({}));
+    assert!(drill_at(&mut c, 23.).is_empty(), "undo restores the earlier steel");
+}

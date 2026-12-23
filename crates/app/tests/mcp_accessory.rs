@@ -160,3 +160,23 @@ fn lathe_chucks_are_placed_fitted_to_the_stock_and_undone_over_mcp() {
     let why = c.refused("set_accessory", json!({ "name": "3-jaw chuck" }));
     assert!(why.contains("not a built-in accessory"), "undo removed the chuck: {why}");
 }
+
+#[test]
+fn bench_parallels_take_a_stated_height_and_refuse_conflicting_above_by_name() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 35.0 } }));
+    c.ok("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true }));
+    let args = json!({ "kind": "parallels", "under_stock_in_vise": "Vise 6 in", "height": 18.0, "dimensions": {"thickness":8.0} });
+    let mut conflict = args.clone();
+    conflict["above"] = json!(5.0);
+    let why = c.refused("add_accessory", conflict);
+    assert!(why.contains("height") && why.contains("above"), "{why}");
+    let fit = c.ok("add_accessory", args);
+    assert_eq!(fit["accessory"]["height"], json!(18.0), "{fit}");
+    assert_eq!(fit["accessory"]["thickness"], json!(8.0), "{fit}");
+    c.ok("undo", json!({}));
+    let fit = c.ok("add_accessory", json!({ "kind": "parallels", "under_stock_in_vise": "Vise 6 in",
+        "dimensions": {"height":16.0, "thickness":7.0}, "above": 6.55 }));
+    assert_eq!(fit["accessory"]["height"], json!(16.0), "{fit}");
+    assert_eq!(fit["accessory"]["thickness"], json!(7.0), "{fit}");
+}
