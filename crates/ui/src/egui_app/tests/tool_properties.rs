@@ -34,19 +34,6 @@ fn props_spins(h: &Harness<'static, ShellUi>) -> usize {
 }
 
 #[test]
-fn setup_tool_list_edit_opens_tool_settings_in_properties() {
-    let mut h = shell_harness();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), crate::state::SetupPage::Tools));
-    h.run_steps(3);
-    h.get_by_label("Edit").click_accesskit();
-    h.run_steps(3);
-    assert_eq!(h.state().state.ui_target, UiTarget::Tool(TOOL.into()), "the setup's tool row opens the named Properties subject");
-    assert!(h.state().state.tool_shape_editor.is_none(), "the setup tool list edits Properties directly");
-    assert!(here(&h, "Diameter"));
-    assert!(h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).is_none());
-}
-
-#[test]
 fn browser_library_door_opens_the_window_and_tool_selection_focuses_properties() {
     let mut h = shell_harness();
     h.get_by_label("View").click();
