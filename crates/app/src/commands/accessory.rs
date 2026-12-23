@@ -14,7 +14,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::accessory::{self, Accessory};
-use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, UpdateModel};
+use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, UpdateModel, shank_turn};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
 use crate::geometry::{IDENTITY_Q, Mesh, Point3};
@@ -33,7 +33,9 @@ pub enum AccessoryPlacement {
     /// Lathe chucks only (#1442): closed on the setup's round stock,
     /// standing on its axis - the grip (or collet bore) set to the
     /// stock's diameter, the face at its underside (a collet chuck's
-    /// nose face its nose length above, the stock that deep in it).
+    /// nose face its nose length above, the stock that deep in it). A shank
+    /// holder too (slice 42k): upright, the end of its shank under the
+    /// middle of the stock, whatever the stock's shape.
     OnStock,
 }
 
@@ -50,7 +52,7 @@ impl InsertAccessory {
     /// gone, the pose is not a finite rigid frame, or (fitting parallels)
     /// the vise is not a built-in vise, the setup has no stock, the
     /// stock already stands that high, or the pair does not fit the jaws;
-    /// (fitting a chuck on the stock) the accessory is not a chuck, the
+    /// (fitting on the stock) the accessory is no chuck or shank holder, the
     /// setup has no stock, the stock is not round about a vertical axis,
     /// or the chuck cannot close on it.
     pub fn new(
@@ -132,15 +134,20 @@ fn fit_under_stock(
     Ok((fitted, fit.parallels, Some(lift)))
 }
 
-/// A lathe chuck closed on the setup's round stock, and its pose.
+/// A lathe chuck closed on the setup's round stock, or a shank holder under
+/// the middle of it, and its pose.
 fn fit_on_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,
 ) -> Result<(Accessory, Location, Option<MoveFixture>), CommandError> {
+    if let Accessory::ShankHolder(_) = params {
+        let at = shank_turn::seat(world, setup)?;
+        return Ok((params.clone(), Location { pos: at, rot: IDENTITY_Q }, None));
+    }
     if !accessory::chuck::is_chuck(params) {
         return Err(CommandError::Invalid(format!(
-            "only a lathe chuck fits on the stock, not a {}",
+            "only a lathe chuck or a shank holder fits on the stock, not a {}",
             params.label().to_lowercase()
         )));
     }

@@ -113,6 +113,16 @@ fn lathe_chucks_are_placed_fitted_to_the_stock_and_undone_over_mcp() {
     let placed = c.ok("add_accessory", json!({ "kind": "three_jaw_chuck", "fit_to_stock": true }));
     assert_eq!(placed["fixture"], json!("3-jaw chuck"), "{placed}");
     assert_eq!(placed["accessory"]["grip_diameter"], json!(30.0), "{placed}");
+    // Slice 42k: a shank holder stands under the same stock, its key given.
+    let shank = c.ok("add_accessory", json!({ "kind": "shank_holder", "fit_to_stock": true, "key_positions": 2 }));
+    assert_eq!((&shank["accessory"]["key_positions"], &shank["accessory"]["key_turn"]), (&json!(2), &json!(0)), "{shank}");
+    let why = c.refused("turn_shank", json!({ "name": "Shank holder", "turn": 90 }));
+    assert!(why.contains("the key permits 0° and 180°"), "{why}");
+    let why = c.refused("turn_shank", json!({ "name": "3-jaw chuck", "turn": 90 }));
+    assert!(why.contains("not a shank holder"), "{why}");
+    let why = c.refused("set_accessory", json!({ "name": "3-jaw chuck", "key_positions": 2 }));
+    assert!(why.contains("has no key"), "{why}");
+    c.ok("undo", json!({}));
     let why = c.refused("add_accessory", json!({ "kind": "block", "fit_to_stock": true }));
     assert!(why.contains("only a lathe chuck"), "{why}");
     let set = c.ok("set_accessory", json!({ "name": "3-jaw chuck", "dimensions": { "jaw_height": 12.0 } }));

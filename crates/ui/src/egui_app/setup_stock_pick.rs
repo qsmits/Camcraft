@@ -125,7 +125,7 @@ fn size_row(ui: &mut Ui, state: &State, prev: &str, got: Result<Incoming, String
 /// The incoming stock's box and volume, measured once per document
 /// version (the program sim is not run every frame): the viewport
 /// sheet's measurement when it stands (#406), else measured here.
-fn incoming(ui: &Ui, state: &State, name: &str) -> Result<Incoming, String> {
+pub(super) fn incoming(ui: &Ui, state: &State, name: &str) -> Result<Incoming, String> {
     let id = egui::Id::unique(("setup_incoming_stock", name.to_owned(), state.doc_version));
     // #406: the viewport's sheet measured this version already - one sim.
     let cached = crate::incoming_view::measured(state, name).or_else(|| ui.ctx().data(|d| d.get_temp(id)));

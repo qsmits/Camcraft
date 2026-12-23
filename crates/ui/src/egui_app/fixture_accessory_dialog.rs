@@ -1,9 +1,10 @@
 //! The "Add accessory…" dialog body (#789), drawn inside the fixture
 //! library's window: pick a kind (parallels, 1-2-3 block, step block,
-//! strap clamp, soft jaw, rotary subplate, a lathe chuck), edit its
+//! strap clamp, soft jaw, rotary subplate, a lathe chuck, a shank
+//! holder), edit its
 //! figures, then type where its frame goes - or, for parallels, fit
 //! them under the stock in one of the setup's built-in vises, or, for
-//! a lathe chuck, fit it to the stock (#1468). Place queues one
+//! a lathe chuck (#1468) or a shank holder (slice 42k), fit it to the stock. Place queues one
 //! undoable `InsertAccessory`.
 //! Provenance: our own layout over our own accessory commands.
 
@@ -40,6 +41,10 @@ pub(crate) const FIT_STOCK_LABEL: &str = "Fit to the stock";
 pub(crate) const FIT_STOCK_HINT: &str = "The chuck closes on the setup's round stock (standing on a vertical axis): \
      its face at the stock's underside - stepped jaws take the stock on their step, a collet takes it its nose length deep.";
 
+/// What the shank holder's fit does, said before Place (slice 42k).
+pub(crate) const FIT_SHANK_HINT: &str = "The end of the shank goes under the middle of the stock and the block stands below it: \
+     the stock stays where it is. The work zero does not change.";
+
 /// Why an inside grip has no stock fit.
 pub(crate) const FIT_STOCK_INSIDE_HINT: &str =
     "An inside grip opens into the work's bore, which the stock does not give: set the grip diameter and place the chuck by position.";
@@ -74,6 +79,9 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
                 let r = super::fields::numeric::add(ui, steps, 1..=accessory::MAX_STEPS, field);
                 name_by_row(ui, r);
             });
+        }
+        if let Some(n) = a.key_positions_mut() {
+            super::fixture_shank_rows::key_positions(ui, n);
         }
         for d in a.dims_mut() {
             if fitted == Some(d.key) {
@@ -123,8 +131,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
             prop_row(ui, "Stock top over the jaws", |ui| num_row(ui, u, &mut d.above));
         }
     }
-    let chuck = accessory::chuck::is_chuck(&d.params);
-    if chuck {
+    if d.params.fits_to_stock() {
         let inside = d.params.grip() == Some(accessory::chuck::Grip::Inside);
         if inside {
             d.on_stock = false;
@@ -140,7 +147,8 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
     if fitting {
         ui.label(RichText::new(FIT_SINKS_HINT).small());
     } else if on_stock {
-        ui.label(RichText::new(FIT_STOCK_HINT).small());
+        let holder = accessory::shank::of(&d.params).is_some();
+        ui.label(RichText::new(if holder { FIT_SHANK_HINT } else { FIT_STOCK_HINT }).small());
     } else {
         for (k, axis) in ["Origin X", "Origin Y", "Origin Z"].iter().enumerate() {
             prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
