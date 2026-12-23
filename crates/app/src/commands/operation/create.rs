@@ -5,13 +5,11 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::Toolpath as ClPath;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::operation::{OpParams, SrcRef, origins::NumberOrigins};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
-use crate::verify::Warning;
 
 use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
@@ -337,7 +335,7 @@ impl Command for PasteOperation {
 pub struct DeleteOperation {
     name: String,
     operation: Operation,
-    cache: Option<(ClPath, Vec<Warning>)>,
+    cache: Option<Toolpath>,
     location: Location,
     meta: OperationMeta,
     /// #3012: the operation leaves its pattern folder; undo puts it back.
@@ -356,7 +354,7 @@ impl DeleteOperation {
         };
         let operation = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
-        let cache = model::toolpath_of(world, &entity).map(|t| (t.path, t.warnings));
+        let cache = model::toolpath_of(world, &entity);
         Ok(DeleteOperation {
             name: name.to_string(),
             operation,
@@ -395,8 +393,8 @@ impl Command for DeleteOperation {
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
         entity.entity_view(world).set(self.meta.clone());
-        if let Some((path, warnings)) = &self.cache {
-            entity.entity_view(world).set(Toolpath::new(path.clone(), warnings.clone()));
+        if let Some(cache) = &self.cache {
+            entity.entity_view(world).set(cache.clone());
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());
