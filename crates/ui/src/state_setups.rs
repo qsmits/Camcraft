@@ -43,13 +43,14 @@ impl State {
         self.panel_setups_store.as_deref()
     }
 
-    /// `Err` names a write that failed; the arrangement is in memory
-    /// either way, so the session keeps working.
-    fn persist_panel_setups(&self) -> Result<(), String> {
-        let Some(path) = &self.panel_setups_store else {
-            return Ok(());
-        };
-        prefs::save_setups(path, &self.panel_setups)
+    /// One change, in memory and in the file as it stands now (another window
+    /// may have written it). `Err` names a write that failed; the change is in
+    /// memory either way, so the session keeps working.
+    fn change_panel_setups<T>(&mut self, change: impl Fn(&mut prefs::PanelSetups) -> T) -> (T, Result<(), String>) {
+        match &self.panel_setups_store {
+            Some(path) => prefs::change_setups(path, &mut self.panel_setups, change),
+            None => (change(&mut self.panel_setups), Ok(())),
+        }
     }
 
     /// Save one arrangement under `name` (already validated by
@@ -59,24 +60,25 @@ impl State {
         name: &str,
         dock: serde_json::Value,
     ) -> Result<(), String> {
-        self.panel_setups.upsert(name, dock);
-        self.persist_panel_setups()
+        self.change_panel_setups(|s| s.upsert(name, dock.clone())).1
     }
 
     /// Remember the arrangement just loaded, so the next start can show it.
     pub(crate) fn remember_setup(&mut self, name: &str) {
-        self.panel_setups.last = Some(name.to_owned());
         self.clear_reason("Panel setup");
-        if let Err(why) = self.persist_panel_setups() {
+        if let Err(why) = self.change_panel_setups(|s| s.last = Some(name.to_owned())).1 {
             self.fail("Panel setup", "panel setup choice not written", why);
         }
     }
 
     /// Forget one saved arrangement.
     pub(crate) fn delete_panel_setup(&mut self, name: &str) -> bool {
-        let removed = self.panel_setups.remove(name);
+        if self.panel_setups.find(name).is_none() {
+            return false;
+        }
+        let (removed, wrote) = self.change_panel_setups(|s| s.remove(name));
         self.clear_reason("Panel setup");
-        if removed && let Err(why) = self.persist_panel_setups() {
+        if let Err(why) = wrote {
             self.fail("Panel setup", "panel setup not written", why);
         }
         removed
@@ -87,14 +89,13 @@ impl State {
         if self.panel_setups.auto_load == on {
             return;
         }
-        self.panel_setups.auto_load = on;
         self.clear_reason("Panel setup");
         *self.status = if on {
             String::from("panel setups: the last one loads at the next start")
         } else {
             String::from("panel setups: the default layout loads at the next start")
         };
-        if let Err(why) = self.persist_panel_setups() {
+        if let Err(why) = self.change_panel_setups(|s| s.auto_load = on).1 {
             self.fail("Panel setup", "panel setup choice not written", why);
         }
     }
