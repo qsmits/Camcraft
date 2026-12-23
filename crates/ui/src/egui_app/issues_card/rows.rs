@@ -212,7 +212,7 @@ impl IssueRow {
             _ if self.say.stops => 0,
             Level::Failed | Level::Stale | Level::Waiting => 1,
             Level::Review => 2,
-            Level::Note => 3,
+            Level::Note => 3 + u8::from(self.say.quiet),
         }
     }
 
