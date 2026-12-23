@@ -62,7 +62,7 @@ pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
     let g = separation_gap_of(&state.world, &inputs).map(|g| {
         Arc::new(IssueRow {
             level: Level::Note,
-            cause: g.cause,
+            cause: shop_words(&g.cause),
             fix: Fix::SetSeparation(g.setup),
             op: None,
             say: Default::default(),
@@ -84,6 +84,19 @@ pub(crate) fn post_row(ui: &mut egui::Ui, state: &State, words: &str) {
     if gap(state).is_some() {
         solidcraft_ui_kit::status_line(ui, NEEDS_SEPARATION, solidcraft_ui_kit::StatusTone::Warning);
     }
+}
+
+/// The reason in the user's words: the setting's name as the Post window
+/// shows it, never its option key (flow slice 52f).
+pub(crate) fn shop_words(reason: &str) -> String {
+    reason.replace("separation cut length (separationLengthMm)", "Separation cut length")
+}
+
+#[cfg(test)]
+#[test]
+fn the_reason_names_the_setting_not_its_key() {
+    let said = shop_words("Set the separation cut length (separationLengthMm) to 1.0 mm for this closed contour.");
+    assert_eq!(said, "Set the Separation cut length to 1.0 mm for this closed contour.");
 }
 
 /// The state word of the Post pane.

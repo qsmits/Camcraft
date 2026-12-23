@@ -255,7 +255,7 @@ fn checked(world: &World, op: &Operation, name: &str, source: Option<&str>) -> R
     let (lo, hi) = job.stock_aabb.ok_or("The Agie Wire EDM job requires finite stock bounds")?;
     let [ox, oy, oz] = job.wcs_origin;
     if job.hs.top != Some(hi.z) || job.hs.bottom != Some(lo.z) || oz != hi.z {
-        return Err("The Agie Wire EDM job requires a through cut from stock top to bottom and the setup Z origin at stock top".into());
+        return Err(format!("The Agie Wire EDM job requires a through cut from stock top to bottom and {}", agie::ZERO_AT_TOP));
     }
     // Guide heights and posted stock Z are in the setup frame (stock top Z0).
     // #4039: work that meets a guide plane is in reach (within the guide-reach tolerance).
