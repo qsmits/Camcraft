@@ -116,11 +116,13 @@ fn golden(name: &str, t: &Toolpath) {
     assert!(want.replace("\r\n", "\n") == text, "golden {} moved: the output of the Adaptive ring fallback changed", file.display());
 }
 
-/// Equivalence pin: with Auto, the Adaptive ring fallback posts the CL
-/// and the notes of the head before #3754. Each of the two levels falls
+/// Recorded pin: with Auto, the Adaptive ring fallback posts the moves of
+/// the head before #3754, point for point. Its feeds are lower since the
+/// #8151 v7 read (S1): the whole ring level runs at the ring law (F500 to
+/// F353.553 at 15 % load) and a note says so. Each of the two levels falls
 /// back, and each counts one time.
 #[test]
-fn an_auto_adaptive_ring_fallback_is_unchanged() {
+fn an_auto_adaptive_ring_fallback_keeps_its_moves_at_the_ring_law_feed() {
     let t = cut(PassStart::Auto);
     assert_eq!(rings_fallbacks(&t.notes), LEVELS.len(), "each level falls back to the rings: {:?}", t.notes);
     golden("pocket3d_adaptive_channel_auto.cl", &t);
