@@ -113,7 +113,7 @@ fn a_missing_shared_or_unsafe_die_work_writes_nothing() {
             "three different openings",
             SCRIPT.replace(
                 "cam.generate();",
-                "cam.import(\"examples/agie/pair-third.obj\", \"third\");\ncam.call(\"add_operation\", {kind: \"Wire Contour\", name: \"DieX\", source: \"third\", tool: \"EDM-W025\", params: {top_z: 20, bottom_z: 0, side: \"die\", condition: \"AGIE_QN2\", start: [-4, 1], capture: true}});\ncam.generate();",
+                "cam.import(\"examples/agie/pair-third.obj\", \"third\");\ncam.call(\"add_operation\", {kind: \"Wire Contour\", name: \"DieX\", source: \"third\", tool: \"EDM-W025\", params: {top_z: 20, bottom_z: 0, side: \"die\", condition: \"AGIE_QN2\", start: [-4, 1], capture: true, sharp_corners: true}});\ncam.generate();",
             ),
         ),
     ] {
