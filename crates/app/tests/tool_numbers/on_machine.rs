@@ -10,14 +10,14 @@ use camcraft_app::{setup_mount, tool_numbers_on};
 
 use super::*;
 
-const A: &str = "EM-0400-2FL";
-const B: &str = "EM-0600-4FL";
-const MILL: &str = "VMC 3-axis";
-const OTHER: &str = "Haas DM-1";
+pub(super) const A: &str = "EM-0400-2FL";
+pub(super) const B: &str = "EM-0600-4FL";
+pub(super) const MILL: &str = "VMC 3-axis";
+pub(super) const OTHER: &str = "Haas DM-1";
 
 /// Face1 (tool A, T1) in Setup1 on one mill, Face2 (tool B, T2) in Setup2 on
 /// another mill.
-fn two_machines() -> (World, History) {
+pub(super) fn two_machines() -> (World, History) {
     let (world, mut h) = two_tool_job();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
@@ -30,11 +30,11 @@ fn two_machines() -> (World, History) {
     (world, h)
 }
 
-fn path(world: &World, setup: &str) -> String {
+pub(super) fn path(world: &World, setup: &str) -> String {
     setup_mount::machine_of(world, Some(setup)).0
 }
 
-fn state_on(world: &World, tool: &str, setup: &str, n: Option<u32>) -> Result<SetToolNumberOn, String> {
+pub(super) fn state_on(world: &World, tool: &str, setup: &str, n: Option<u32>) -> Result<SetToolNumberOn, String> {
     SetToolNumberOn::new(world, tool, &path(world, setup), n).map_err(|e| e.to_string())
 }
 

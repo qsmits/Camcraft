@@ -716,7 +716,7 @@ pub struct ToolDto {
     /// Legacy files without it freeze to their name-sorted list position on load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, // D17 (v109)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v109)
     /// #368 (v58): the tool's modelled body. Absent is none - the
     /// holder cylinder, what every older tool judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -959,7 +959,7 @@ impl ToolDto {
             }),
             flutes: t.flutes,
             center_cutting: t.center_cutting,
-            number: None, numbers_on: Vec::new(),
+            number: None, numbers_on: Vec::new(), numbers_moved: Vec::new(),
             body: None,
             holder: None,
             cutter: None,

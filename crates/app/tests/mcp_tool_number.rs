@@ -149,3 +149,23 @@ fn a_tool_is_renumbered_read_posted_undone_and_refused_over_mcp() {
     let row = c.tool_row("EM-0600-4FL");
     assert_eq!((row["number"].clone(), row["posts_as"].clone()), (json!(2), json!(2)), "{row}");
 }
+
+/// D17: with "setup" the number counts on the machine of that setup only, and
+/// the answer says what the tool posts as there.
+#[test]
+fn a_number_for_one_setup_is_set_and_read_over_mcp() {
+    let mut c = Client::new();
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    c.ok("create_setup", json!({}));
+    c.ok("create_setup", json!({ "datum_from": "Setup1" }));
+    c.ok("load_machine", json!({ "setup": "Setup2", "builtin": "VMC 3-axis" }));
+    let set = c.ok("set_tool_number", json!({ "tool": "EM-0400-2FL", "number": 12, "setup": "Setup2" }));
+    assert_eq!((set["number"].clone(), set["posts_as"].clone()), (json!(1), json!(12)), "{set}");
+    let row = c.tool_row("EM-0400-2FL");
+    assert_eq!(row["number"], json!(1), "{row}");
+    let by_setup = |n: u32| json!([{ "setup": "Setup1", "number": 1 }, { "setup": "Setup2", "number": n }]);
+    assert_eq!(row["posts_as_in"], by_setup(12), "{row}");
+    assert!(c.refused("set_tool_number", json!({ "tool": "EM-0400-2FL", "number": 12, "setup": "Setup9" })).contains("Setup9"));
+    let back = c.ok("set_tool_number", json!({ "tool": "EM-0400-2FL", "number": null, "setup": "Setup2" }));
+    assert_eq!(back["posts_as"], json!(1), "{back}");
+}

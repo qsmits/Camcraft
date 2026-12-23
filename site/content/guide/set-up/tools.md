@@ -56,6 +56,18 @@ and the gauge length that comes from it. A clamping range check tells you
 when the shank is outside the clamping range of the holder. The default
 view is a side drawing of the tool to scale.
 
+With setups on more than one machine, the **Tool** tab has a row **On** with
+the name of each machine. A number there counts on that machine only; 0
+follows the tool number above. One **Apply** is one undo step, and a refused
+number changes nothing. A number for a machine that no setup uses now is
+marked "not used", and 0 clears it.
+
+When you change the machine of a setup and a tool has another number there,
+Issues says so, for example "Setup2: T12 is T2 now, EM-1000-4FL." Check the
+tool table of the control, then choose **Number is right**. The row stays
+until you do. A machine that you saved as a copy in this session keeps the
+numbers of its original.
+
 When you add a tool on a machine with reserved pockets, the window shows
 the same next tool number that **Add tool** gives. A machine whose probe
 pockets are all in use gets a refusal that says what to do. If the
@@ -533,6 +545,10 @@ generating toolpaths.
    or Hub profile). CamCraft writes the required `Mill Tool Table` header
    row and `Tool number,Description,Z offset,Diameter,...` columns with
    zeroed offsets.
+
+The table is for the machine of the active setup. CamCraft does not write a
+table in which two tools have one number: give one of them another number on
+that machine.
 3. In PathPilot or PathPilot Hub, open the **Offsets** tab, choose
    **Import**, and select the exported `.csv` file so the simulator or
    machine holds the same tool numbers and diameters as your posted `.nc`

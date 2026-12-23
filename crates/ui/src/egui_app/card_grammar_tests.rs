@@ -133,3 +133,23 @@ fn a_typed_spindle_speed_is_this_operations_own() {
     assert!(h.query_by_label_contains("typed for this operation").is_some(), "the result line says so");
     assert!(matches!(h.state().op_ui.params, OpParams::Drill { .. }));
 }
+
+/// D17: the T number of the card is the one that the program has: the number
+/// of the tool on the machine of the operation's setup.
+#[test]
+fn the_drill_card_shows_the_number_on_the_machine_of_its_setup() {
+    let mut h = drill_card();
+    let own = |h: &Harness<'static, State>| {
+        let w = &h.state().world;
+        camcraft_app::model::find_by_name(w, "DR-0600").and_then(|e| camcraft_app::model::tool_number_of(w, &e)).expect("a number")
+    };
+    let own = own(&h);
+    assert!(h.query_by_label_contains(&format!("T{own} \u{b7}")).is_some(), "its own number");
+    let st = h.state_mut();
+    let set = camcraft_app::commands::SetToolNumberOn::new(&st.world, "DR-0600", "", Some(777)).expect("T777 without a machine");
+    st.history.execute(&st.world, set);
+    st.doc_version += 1;
+    h.run();
+    assert!(h.query_by_label_contains("T777 \u{b7}").is_some(), "the number that the program has");
+    assert!(h.query_by_label_contains(&format!("T{own} \u{b7}")).is_none());
+}

@@ -4,6 +4,7 @@
 //!
 //! Provenance: our own tool surface over this repo's `SetToolNumber`.
 
+use flecs_ecs::prelude::World;
 use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj};
@@ -11,11 +12,11 @@ use super::tools::{Tool, opt_str, req_str};
 use crate::commands::{SetToolNumber, SetToolNumberOn};
 use crate::model;
 use crate::script::Env;
-use crate::tool_numbers;
+use crate::{tool_numbers, tool_numbers_on};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_tool_number",
-    description: "Give a document tool its controller number (the T.. / H.. a post writes, which must match the machine's tool table). Returns the tool's own number and the number it posts as (get_job's tool rows show both). One undoable step. Refused by name: an unknown or non-tool name, a number outside 1-99999, null, a number another tool already has on the same machine, and a no-op. With \"setup\" the number counts on the machine of that setup only (each control has its own tool table): the tool keeps its own number on every other machine, and null follows its own number there again.",
+    description: "Give a document tool its controller number (the T.. / H.. a post writes, which must match the machine's tool table). Returns the tool's own number and the number it posts as (get_job's tool rows show both). One undoable step. Refused by name: an unknown or non-tool name, a number outside 1-99999, null, a number another tool already has on the same machine, and a no-op. With \"setup\" the number counts on the machine of that setup only (each control has its own tool table): the tool keeps its own number on every other machine, and null follows its own number there again; posts_as is then the number in that setup. A tool row with a number on a machine has posts_as_in, the number in each setup; changed_by_mount names a number that load_machine changed (the control must have the tool at the new number).",
     schema,
     run: set_tool_number,
 }];
@@ -50,22 +51,38 @@ fn set_tool_number(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         let path = crate::setup_mount::machine_of(&env.world, Some(setup)).0;
         let cmd = SetToolNumberOn::new(&env.world, tool, &path, next).map_err(cmd_err)?;
         env.history.execute(&env.world, cmd);
-        return Ok(number_view(env, tool));
+        let mut view = number_view(env, tool);
+        view["posts_as"] = json!(tool_numbers_on::in_setup(&env.world, Some(setup), tool)?);
+        return Ok(view);
     }
     let cmd = SetToolNumber::new(&env.world, tool, next).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     Ok(number_view(env, tool))
 }
 
-/// The tool's own number, the number it posts as, and the numbers that it has
-/// on a machine (absent without one).
+/// D17: the numbers that a machine change changed and nobody confirmed, of one
+/// tool or of each.
+pub(super) fn changed_by_mount(world: &World, tool: Option<&str>) -> Value {
+    let all = crate::tool_numbers_moved::pending(world).into_iter().filter(|p| tool.is_none_or(|t| t == p.tool));
+    all.map(|p| json!({ "tool": p.tool, "setup": p.setup, "from": p.from, "to": p.to, "machine": p.machine })).collect()
+}
+
+/// The tool's own number and the number it posts as; with a number on a
+/// machine also those (`numbers_on`) and the number in each setup
+/// (`posts_as_in`).
 pub(super) fn number_view(env: &Env, tool: &str) -> Value {
     let entity = model::find_by_name(&env.world, tool);
     let own = entity.as_ref().and_then(|e| model::tool_number_of(&env.world, e));
     let mut view = json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(&env.world, tool) });
-    let on = entity.map(|e| crate::tool_numbers_on::stated(&env.world, &e)).unwrap_or_default();
+    let on = entity.map(|e| tool_numbers_on::stated(&env.world, &e)).unwrap_or_default();
     if !on.is_empty() {
         view["numbers_on"] = on.into_iter().map(|(machine, number)| json!({ "machine": machine, "number": number })).collect();
+        let by_setup = |s: String| tool_numbers_on::in_setup(&env.world, Some(&s), tool).ok().flatten().map(|n| json!({ "setup": s, "number": n }));
+        view["posts_as_in"] = crate::setup::names(&env.world).into_iter().filter_map(by_setup).collect();
+    }
+    let changed = changed_by_mount(&env.world, Some(tool));
+    if changed.as_array().is_some_and(|c| !c.is_empty()) {
+        view["changed_by_mount"] = changed;
     }
     view
 }

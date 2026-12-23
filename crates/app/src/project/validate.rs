@@ -185,7 +185,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             let Some(tool) = &dto.tool else {
                 return Err(corrupt("tool entity without a definition"));
             };
-            if let Some(why) = super::tool_numbers_on_version::refusal(&tool.numbers_on) { return Err(corrupt(format!("tool '{}': {why}", dto.name))); } let def = tool.to_tool();
+            if let Some(why) = super::tool_numbers_on_version::refusal(tool) { return Err(corrupt(format!("tool '{}': {why}", dto.name))); } let def = tool.to_tool();
             if let Some(why) = def.why_not_sane() {
                 // #4691: check the other rules against the stored profile.
                 if let Some(other) = def.why_not_sane_for_project_load() {

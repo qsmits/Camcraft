@@ -128,7 +128,7 @@ fn a_refused_tool_edit_stops_rename_and_keeps_the_draft_and_error() {
 }
 
 #[test]
-fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
+fn a_refused_number_stops_the_whole_apply() {
     let mut h = shell_harness();
     h.run_steps(2);
     let (name, other) = two_tools(&mut h);
@@ -139,6 +139,8 @@ fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
     let (before, taken) = (number(&h, &name), number(&h, &other));
     open_in_window(&mut h, &name);
     let new = format!("{name} renamed");
+    let vendor = tool(&h, &name).catalog.vendor;
+    assert_ne!(vendor.as_deref(), Some("Acme"));
     draft(&mut h).vendor = "Acme".into();
     draft(&mut h).number = taken;
     h.state_mut().state.set_library_name_text(&name, new.clone());
@@ -146,23 +148,25 @@ fn a_refused_number_stops_rename_even_after_a_field_edit_lands() {
     click_window_button(&mut h, frame::APPLY);
 
     let state = &h.state().state;
-    assert_eq!(state.history.done_len(), done + 1, "only the field edit lands");
-    assert_eq!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"));
+    assert_eq!(state.history.done_len(), done, "one Apply lands whole or not at all");
+    assert_eq!(tool(&h, &name).catalog.vendor, vendor);
     assert_eq!(number(&h, &name), before);
     assert!(matches!(&state.feedback, Some((ErrorScope::Tool, text))
         if text.starts_with("tool number not set: ") && text == &state.status),
         "{:?}", state.feedback);
     assert!(!state.tool_names().contains(&new));
     assert_eq!(state.library_name_text(&name), new);
-    assert_eq!(draft(&mut h).number, taken, "the refused number survives the earlier document change");
+    assert_eq!(draft(&mut h).number, taken, "the refused number stays in the draft");
 
     draft(&mut h).number = before;
     click_window_button(&mut h, frame::APPLY);
     assert_eq!(open_tool(&h).as_deref(), Some(new.as_str()), "correcting the draft lets the rename land");
+    assert_eq!(tool(&h, &new).catalog.vendor.as_deref(), Some("Acme"));
+    assert_eq!(h.state().state.history.done_len(), done + 1, "as one step");
     crate::actions::undo(&mut h.state_mut().state);
     h.run_steps(3);
     assert_eq!(open_tool(&h).as_deref(), Some(name.as_str()));
-    assert_eq!(tool(&h, &name).catalog.vendor.as_deref(), Some("Acme"), "undoing the rename keeps the earlier field edit");
+    assert_eq!(tool(&h, &name).catalog.vendor, vendor, "one undo takes the field edit back too");
 }
 
 /// A rename of another tool (an agent's `rename_tool`, its undo and its

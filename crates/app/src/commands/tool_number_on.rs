@@ -1,17 +1,22 @@
 //! `SetToolNumberOn`: the number of a tool on one machine (flow v2 4.6, D17),
-//! or its own number again. The tool's own number and its number on the other
-//! machines stay as they are. Undoable: the inverse writes the previous list.
+//! or its own number again; [`SetToolNumberOn::all`] writes the own number and
+//! the ones of several machines in one step, judged as they stand together.
+//! Undoable: the inverse writes the previous numbers.
 //! Provenance: our own command, in the shape of `SetToolNumber`.
 
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
+use crate::schema::ToolDef;
 use crate::{model, tool_numbers, tool_numbers_on};
+
+/// The own number of a tool and the ones stated for machines.
+type Numbers = (Option<u32>, Vec<(String, u32)>);
 
 pub struct SetToolNumberOn {
     tool: String,
-    prev: Vec<(String, u32)>,
-    next: Vec<(String, u32)>,
+    prev: Numbers,
+    next: Numbers,
 }
 
 impl SetToolNumberOn {
@@ -19,44 +24,83 @@ impl SetToolNumberOn {
     /// number there again.
     ///
     /// # Errors
-    /// By name: a name that is no tool, a machine that no setup mounts, a
-    /// number out of range, reserved on that machine or taken there by another
-    /// tool, and a change that changes nothing.
+    /// Those of [`Self::all`].
     pub fn new(world: &World, tool: &str, path: &str, number: Option<u32>) -> Result<Self, CommandError> {
+        Self::all(world, tool, None, &[(path.to_owned(), number)])
+    }
+
+    /// The tool's own number (`None`: it stays) and its numbers on machines,
+    /// in one step. The numbers are judged as they are after all of it.
+    ///
+    /// # Errors
+    /// By name: a name that is no tool, a machine that no setup mounts (only a
+    /// number that is stated there can be cleared), a number out of range,
+    /// reserved on a machine or taken there by another tool, and a change that
+    /// changes nothing.
+    pub fn all(world: &World, tool: &str, own: Option<u32>, on: &[(String, Option<u32>)]) -> Result<Self, CommandError> {
+        let refuse = |why: String| CommandError::Invalid(why);
         let entity = model::find_by_name(world, tool).ok_or_else(|| CommandError::NotFound(tool.to_owned()))?;
-        let def = model::tool_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{tool}' is not a tool")))?;
+        let def = model::tool_of(world, &entity).ok_or_else(|| refuse(format!("'{tool}' is not a tool")))?;
         let machines = tool_numbers_on::machines(world);
-        let Some((_, machine)) = machines.iter().find(|(p, _)| p == path) else {
-            return Err(CommandError::Invalid(format!("no setup of the document is on the machine '{path}'")));
-        };
-        let prev = tool_numbers_on::stated(world, &entity);
+        let prev: Numbers = (model::tool_number_of(world, &entity), tool_numbers_on::stated(world, &entity));
         let mut next = prev.clone();
-        next.retain(|(p, _)| p != path);
-        next.extend(number.map(|n| (path.to_owned(), n)));
+        if own.is_some() {
+            next.0 = own;
+        }
+        for (path, number) in on {
+            let stated = next.1.iter().any(|(p, _)| p == path);
+            if !machines.iter().any(|(p, _)| p == path) && (number.is_some() || !stated) {
+                return Err(refuse(format!("no setup of the document is on the machine '{path}'")));
+            }
+            // One that is stated already keeps its place, so the same number
+            // again is no change.
+            match (next.1.iter_mut().find(|(p, _)| p == path), number) {
+                (Some(there), Some(n)) => there.1 = *n,
+                (_, None) => next.1.retain(|(p, _)| p != path),
+                (None, Some(n)) => next.1.push((path.clone(), *n)),
+            }
+        }
         if next == prev {
-            return Err(CommandError::Invalid(format!("'{tool}' already has that tool number on {machine}")));
+            let there = on.first().and_then(|(path, _)| machines.iter().find(|(p, _)| p == path)).map_or_else(String::new, |(_, m)| format!(" on {m}"));
+            return Err(refuse(format!("'{tool}' already has that tool number{there}")));
         }
-        // What it posts there from now on: the stated number, or its own.
-        let own = tool_numbers::number_of(world, tool);
-        let Some(n) = number.or(own) else {
-            return Err(CommandError::Invalid(format!("tool '{tool}' has no tool number of its own")));
-        };
-        if !tool_numbers::valid(n) {
-            return Err(CommandError::Invalid(format!("tool number {n} is out of range - tool numbers run {}", tool_numbers::RANGE_TEXT)));
+        for n in own.iter().chain(on.iter().filter_map(|(_, n)| n.as_ref())) {
+            if !tool_numbers::valid(*n) {
+                return Err(refuse(format!("tool number {n} is out of range - tool numbers run {}", tool_numbers::RANGE_TEXT)));
+            }
         }
-        if let Some(m) = mounted(world, path) {
-            crate::tool_reservations::on_machine(&m, tool, def.kind, n).map_err(CommandError::Invalid)?;
-        }
-        if let Some(other) = tool_numbers_on::owner(world, path, n, tool).map_err(CommandError::Invalid)? {
-            return Err(CommandError::Invalid(format!("tool number {n} is already '{other}''s on {machine}")));
+        let used = tool_numbers_on::paths_of(world, tool);
+        let own_now = next.0.or_else(|| tool_numbers::number_of(world, tool));
+        for (path, machine) in &machines {
+            let named = on.iter().any(|(p, _)| p == path);
+            let stated = next.1.iter().find(|(p, _)| p == path).map(|(_, n)| *n);
+            // The own number is judged on each machine that states none, where
+            // the tool can stand.
+            let follows = own.is_some() && stated.is_none() && (used.is_empty() || used.contains(path));
+            if !named && !follows {
+                continue;
+            }
+            let Some(n) = stated.or(own_now) else {
+                return Err(refuse(format!("tool '{tool}' has no tool number of its own")));
+            };
+            if let Some(m) = mounted(world, path) {
+                crate::tool_reservations::on_machine(&m, tool, def.kind, n).map_err(refuse)?;
+            }
+            if let Some(other) = tool_numbers_on::owner(world, path, n, tool).map_err(refuse)? {
+                return Err(refuse(format!("tool number {n} is already '{other}''s on {machine}")));
+            }
         }
         Ok(Self { tool: tool.to_owned(), prev, next })
     }
 
-    fn write(&self, world: &World, numbers: &[(String, u32)]) {
-        if let Some(entity) = model::find_by_name(world, &self.tool) {
-            tool_numbers_on::land(world, &entity, numbers.to_vec());
+    fn write(&self, world: &World, (own, on): &Numbers) {
+        let Some(entity) = model::find_by_name(world, &self.tool) else { return };
+        if self.prev.0 != self.next.0
+            && let Some(tool) = model::tool_of(world, &entity)
+        {
+            entity.entity_view(world).set(ToolDef { tool, number: *own });
         }
+        tool_numbers_on::land(world, &entity, on.clone());
     }
 }
 

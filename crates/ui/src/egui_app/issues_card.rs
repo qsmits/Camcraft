@@ -26,6 +26,7 @@ mod op_rows;
 mod say;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
+pub(crate) mod number_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
@@ -249,6 +250,8 @@ fn hover(fix: &Fix) -> String {
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::RegenerateSetup(n) => format!("Generate the stale operations of {n} again"),
+        Fix::CheckNumber(tool, _) => format!("Open {tool}, where its number on each machine is"),
+        Fix::NumberIsRight(..) => "The tool stands at the new number in the control: this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
@@ -296,6 +299,8 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
+        Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

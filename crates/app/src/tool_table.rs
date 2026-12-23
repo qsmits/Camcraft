@@ -144,6 +144,17 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         items.push(OwnedRow { number, name, tool, gauge });
     }
     items.sort_by_key(|r| (r.number, r.name.clone()));
+    // A control loads one tool for each T number (D17: another tool of the
+    // document can have the number on another machine).
+    if let Some([a, b]) = items.windows(2).find(|w| w[0].number == w[1].number) {
+        return Err(format!(
+            "T{} is '{}' and '{}' in the tool table of {}: a control has one tool for each T number - give one of them another number on this machine",
+            a.number,
+            a.name,
+            b.name,
+            crate::setup_mount::machine_label(&crate::machine::of(world))
+        ));
+    }
     let rows: Vec<ToolTableExportRow<'_>> = items
         .iter()
         .map(|r| ToolTableExportRow {

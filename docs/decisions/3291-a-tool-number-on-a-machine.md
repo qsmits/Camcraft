@@ -14,12 +14,30 @@ key, no version step.
 by name. A clash that a later change makes (another machine, a moved
 operation) holds the post by name, as before.
 
-**File.** The key `numbers_on` on a tool steps the project version to 109. An
+**A machine change never changes a T number without a word.** A mount that
+changes the number of a tool that the setup uses records it on the tool, in the
+same undo step ("Setup2: T12 is T2 now"). The Issues row stands, also in the
+saved file, until the user says that the number is right, types another one or
+mounts the old machine again. It is a review row and does not hold the post. A
+copy of a machine (Save as in the machine editor) takes over the numbers that
+are stated for its original, in the undo step of the mount. The app knows a copy
+in the session that made it; a file from elsewhere gets the row instead. A
+number for a machine that no setup uses stays visible in the tool editor and can
+be cleared.
+
+**One Apply of the tool editor is one undo step.** All of it lands or none of
+it, and the numbers are judged as they stand together.
+
+**A tool table with two tools at one T number is not written**, also when the
+two run on separate machines: a control has one tool for each number.
+
+**File.** The keys `numbers_on` and `numbers_moved` on a tool step the project version to 109. An
 older build ignores an unknown key and would post the tool's own number, which
 can load another tool, so it must refuse the file.
 
 **Readers without a machine.** The NC simulation does not know the machine of a
-program. A number that is two tools on two machines is not mapped, and the
+program. This holds in a document that states a number on a machine; without one
+it maps the tools as before. A number that is two tools on two machines is not mapped, and the
 reason names both; the tool map of the caller decides. The controller tool
 tables are written for the machine of the active setup.
 
@@ -28,6 +46,7 @@ more than one; 0 follows the tool's own number. MCP: `set_tool_number` with
 `setup`.
 
 **Dropped.** Numbers for each setup: two setups on one machine are one tool
-table. An import keeps its rules for the tool's own numbers.
+table. An import also takes no number that a tool has on a
+machine: it refuses it by name, or renumbers when the import renumbers.
 
 **Cost to change later.** Medium: a file key and a version step.

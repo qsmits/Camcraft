@@ -121,6 +121,18 @@ pub fn machines(world: &World) -> Vec<(String, String)> {
     out
 }
 
+/// The stated numbers of a tool on machines that no setup mounts any more, each
+/// with a name for the machine: the shipped one's, else the file's.
+#[must_use]
+pub fn unused(world: &World, entity: &Entity) -> Vec<(String, String, u32)> {
+    let mounted = machines(world);
+    let name = |path: &str| {
+        let shipped = path.strip_prefix(&crate::posting::builtin_path("")).map(str::to_owned);
+        shipped.or_else(|| std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_else(|| "no machine".to_owned())
+    };
+    stated(world, entity).into_iter().filter(|(p, _)| !mounted.iter().any(|(m, _)| m == p)).map(|(p, n)| (name(&p), p, n)).map(|(name, p, n)| (p, name, n)).collect()
+}
+
 /// The machine paths that the operations with `tool` run on.
 #[must_use]
 pub fn paths_of(world: &World, tool: &str) -> Vec<String> {

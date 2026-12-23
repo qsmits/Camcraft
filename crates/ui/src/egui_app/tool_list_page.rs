@@ -186,10 +186,11 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         "Tools live in the document's tool library: editing one here edits it in every setup that uses it."
     };
     ui.label(RichText::new(note).small().weak());
+    let all = tool_numbers_on::numbers(&state.world, &setup_mount::machine_of(&state.world, ctx).0).unwrap_or_default();
     let rows: Vec<[String; 4]> = used
         .iter()
         .map(|(tool, ops)| {
-            let number = tool_numbers_on::in_setup(&state.world, ctx, tool).ok().flatten().map_or_else(|| "?".to_owned(), |n| n.to_string());
+            let number = all.iter().find(|(name, _)| name == tool).map(|(_, n)| n).map_or_else(|| "?".to_owned(), |n| n.to_string());
             let size = model::find_by_name(&state.world, tool)
                 .and_then(|e| model::tool_of(&state.world, &e))
                 .map_or_else(|| "missing".to_owned(), |t| format!("Ø{} {}", t.diameter, kind_name(t.kind)));

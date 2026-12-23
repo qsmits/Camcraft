@@ -22,6 +22,8 @@ pub(crate) struct ToolRecords {
     number: Option<u32>,
     /// D17: its numbers on machines.
     numbers_on: Vec<(String, u32)>,
+    /// D17: its numbers that a mount changed and nobody confirmed.
+    numbers_moved: Vec<crate::tool_numbers_moved::Moved>,
     /// #368: its modelled body.
     body: Option<ToolBody>,
     /// #93: its drawn cutter.
@@ -37,6 +39,7 @@ impl ToolRecords {
             tool: model::tool_of(world, entity)?,
             number: model::tool_number_of(world, entity),
             numbers_on: crate::tool_numbers_on::stated(world, entity),
+            numbers_moved: crate::tool_numbers_moved::records(world, entity),
             body: crate::tool_body::body_of(world, entity),
             cutter: crate::tool_cutter::cutter_of(world, entity),
             assembly: crate::tool_assembly::assembly_of(world, entity),
@@ -71,6 +74,7 @@ impl ToolRecords {
     pub(crate) fn renumbered(mut self, number: u32) -> Self {
         self.number = Some(number);
         self.numbers_on.clear();
+        self.numbers_moved.clear();
         self
     }
 
@@ -80,6 +84,7 @@ impl ToolRecords {
             .entity_view(world)
             .set(ToolDef { tool: self.tool.clone(), number: self.number });
         crate::tool_numbers_on::land(world, entity, self.numbers_on.clone());
+        crate::tool_numbers_moved::land(world, entity, self.numbers_moved.clone());
         crate::tool_body::set_body(world, entity, self.body.as_ref());
         crate::tool_cutter::set_cutter(world, entity, self.cutter.as_ref());
         crate::tool_assembly::set_assembly(world, entity, self.assembly.as_ref());

@@ -126,7 +126,7 @@ mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 // D17: a tool number on one machine (v109).
 mod tool_numbers_on_version;
-pub use tool_numbers_on_version::{NumberOnDto, TOOL_NUMBERS_ON_PROJECT_VERSION};
+pub use tool_numbers_on_version::{NumberMovedDto, NumberOnDto, TOOL_NUMBERS_ON_PROJECT_VERSION};
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;

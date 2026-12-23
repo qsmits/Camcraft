@@ -4,8 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use flecs_ecs::prelude::{Entity, World};
+
 use super::file::PROJECT_VERSION;
 use super::proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
+use crate::tool_numbers_moved::{self, Moved};
+use crate::tool_numbers_on;
 
 /// One stated number: the machine by its mount path, and the number there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +19,31 @@ pub struct NumberOnDto {
     pub number: u32,
 }
 
-/// v109, conditional: a tool has another number on a machine (`numbers_on`).
+/// One number that a machine change changed and nobody confirmed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumberMovedDto {
+    pub setup: String,
+    pub from: u32,
+    pub to: u32,
+}
+
+/// The keys of the tool `entity`: its stated numbers and its unconfirmed changes.
+pub(super) fn read(world: &World, entity: &Entity) -> (Vec<NumberOnDto>, Vec<NumberMovedDto>) {
+    let on = tool_numbers_on::stated(world, entity).into_iter().map(|(machine, number)| NumberOnDto { machine, number });
+    let moved = tool_numbers_moved::records(world, entity).into_iter().map(|m| NumberMovedDto { setup: m.setup, from: m.from, to: m.to });
+    (on.collect(), moved.collect())
+}
+
+/// Write the two keys back onto the tool `entity`.
+pub(super) fn land(world: &World, entity: &Entity, tool: &super::ToolDto) {
+    tool_numbers_on::land(world, entity, tool.numbers_on.iter().map(|n| (n.machine.clone(), n.number)).collect());
+    let moved = tool.numbers_moved.iter().map(|m| Moved { setup: m.setup.clone(), from: m.from, to: m.to });
+    tool_numbers_moved::land(world, entity, moved.collect());
+}
+
+/// v109, conditional: a tool has another number on a machine (`numbers_on`),
+/// or a change of its number that nobody confirmed (`numbers_moved`).
 /// An older reader ignores the unknown key and would post the tool's own
 /// number there, which can load another tool. It must refuse the file by its
 /// version instead. A file without such a number keeps the version it had.
@@ -49,7 +77,11 @@ pub(super) fn read_natively(version: u32) -> u32 {
 
 /// Why the stated numbers of a file cannot be meant: a number that no tool can
 /// have, or two numbers on one machine.
-pub(super) fn refusal(numbers: &[NumberOnDto]) -> Option<String> {
+pub(super) fn refusal(tool: &super::ToolDto) -> Option<String> {
+    let numbers = &tool.numbers_on;
+    if let Some(m) = tool.numbers_moved.iter().find(|m| !crate::tool_numbers::valid(m.from) || !crate::tool_numbers::valid(m.to)) {
+        return Some(format!("a changed tool number of '{}' is outside {}", m.setup, crate::tool_numbers::RANGE_TEXT));
+    }
     numbers.iter().enumerate().find_map(|(i, n)| {
         if !crate::tool_numbers::valid(n.number) {
             return Some(format!("tool number {} on '{}' is outside {}", n.number, n.machine, crate::tool_numbers::RANGE_TEXT));

@@ -84,24 +84,30 @@ impl State {
         }
     }
 
-    /// Each successful step remains independently undoable. Stop at the
-    /// first refusal so later steps cannot replace its feedback.
+    /// One Apply is one undo step: all of `steps` land, or none of them. A
+    /// refusal keeps its words, and the draft keeps the typed values.
     pub(crate) fn run_library_tool_apply(&mut self, name: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
+        self.history.begin_group(format!("Edit tool {name}"));
         for step in steps {
-            self.run(step);
+            // Not `run`: it closes the open group. The command that holds
+            // these steps came through `run` itself.
+            self.run_action(step);
             if self.feedback.is_some() {
-                // If an earlier step landed, keep this draft current so
-                // the next draw does not discard the refused values.
+                self.history.rollback_group(&self.world);
+                self.doc_version += 1;
+                // Keep this draft current, so the next draw does not discard
+                // the refused values.
                 if let Some(editor) = self.tool_library.as_mut().and_then(|view| view.editor.as_mut())
                     && editor.synced.0 == name
                     && editor.synced.1 == before
                 {
                     editor.synced.1 = self.doc_version;
                 }
-                break;
+                return;
             }
         }
+        self.history.commit_group();
     }
 
     /// The tool entities the views show now (only views that show a tool

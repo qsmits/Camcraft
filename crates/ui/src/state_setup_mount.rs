@@ -15,7 +15,7 @@
 use std::path::Path;
 
 use camcraft_app::commands::setup::DefaultMachineOutcome;
-use camcraft_app::commands::{CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::{CarryToolNumbers, CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
 use camcraft_app::machine::library::{self, MachineSource};
 use camcraft_app::machine::Machine;
 use camcraft_app::schema::PostRef;
@@ -116,7 +116,39 @@ impl State {
         (setup::names(&self.world).len() > 1).then_some(active)
     }
 
+    /// D17: a copy of a machine takes over the tool numbers of its original.
+    /// Runs before the mount, in its undo group: the mount then changes none.
+    pub(super) fn carry_tool_numbers(&mut self, path: &str) {
+        for original in self.machines_pane.originals(path) {
+            if let Some(carry) = CarryToolNumbers::new(&self.world, &original, path) {
+                self.execute_edit(carry);
+                return;
+            }
+        }
+    }
+
     fn route_machine(&mut self, verb: MachineVerb<'_>, done: &str, refused: &str) -> bool {
+        let path = match &verb {
+            MachineVerb::Builtin(_) => String::new(),
+            MachineVerb::File(p) => p.display().to_string(),
+            MachineVerb::Mount(p, _) => p.clone(),
+        };
+        if self.machines_pane.originals(&path).is_empty() {
+            return self.route_mount(verb, done, refused);
+        }
+        self.history.begin_group(done);
+        self.carry_tool_numbers(&path);
+        let mounted = self.route_mount(verb, done, refused);
+        if mounted {
+            self.history.commit_group();
+        } else {
+            self.history.rollback_group(&self.world);
+            self.doc_version += 1;
+        }
+        mounted
+    }
+
+    fn route_mount(&mut self, verb: MachineVerb<'_>, done: &str, refused: &str) -> bool {
         let executed: Result<(), CommandError> = match self.machine_target() {
             Some(s) => match verb {
                 MachineVerb::Builtin(n) => SetSetupMachine::builtin(&self.world, &s, n),

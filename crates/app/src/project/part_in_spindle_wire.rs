@@ -98,7 +98,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // A stock that is only proposed steps above every other step (v107).
     let proposed = super::proposed_stock_version::written(tabs, entities.iter().any(|entity| entity.stock_proposed));
     // D17: a tool number on one machine steps above every other step (v109).
-    let holds_number = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| !tool.numbers_on.is_empty());
+    let holds_number = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| !tool.numbers_on.is_empty() || !tool.numbers_moved.is_empty());
     super::tool_numbers_on_version::written(proposed, holds_number)
 }
 

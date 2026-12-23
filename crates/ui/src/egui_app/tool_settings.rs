@@ -285,7 +285,8 @@ pub(super) fn push_number_if_changed(state: &mut State, name: &str) {
     state.pending.extend(commands);
 }
 
-/// D17: the numbers on the machines come with it, each as its own command.
+/// D17: the numbers on the machines come with it, in one command: they are
+/// judged as they stand together.
 pub(super) fn number_if_changed(state: &State, name: &str) -> Vec<CommandKind> {
     let want = (state.tool_ui.number > 0).then_some(state.tool_ui.number);
     let have = model::find_by_name(&state.world, name)
@@ -295,6 +296,9 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Vec<CommandKind> {
     } else {
         want.is_some() && want != camcraft_app::tool_numbers::next_free_for(&state.world, name, state.tool_ui.tool_kind())
     };
-    let own = changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want });
-    own.into_iter().chain(state.tool_ui.number_on_changes(&state.world, name)).collect()
+    let on = state.tool_ui.number_on_changes(&state.world, name);
+    if on.is_empty() {
+        return changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want }).into_iter().collect();
+    }
+    vec![CommandKind::SetToolNumbers { name: name.to_owned(), own: want.filter(|_| changed), on }]
 }

@@ -59,8 +59,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> bool {
 fn number_on_rows(ui: &mut Ui, state: &mut State) {
     let mut rows = std::mem::take(&mut state.tool_ui.numbers_on);
     for on in &mut rows {
-        let help = format!("T and H words on {}; 0 is the tool number above", on.machine);
-        prop_row_hint(ui, &format!("On {}", on.machine), &help, |ui| int_range_row(ui, &mut on.number, 0..=camcraft_app::tool_numbers::MAX));
+        let (label, help) = if on.used {
+            (format!("On {}", on.machine), format!("T and H words on {}; 0 is the tool number above", on.machine))
+        } else {
+            (format!("On {} (not used)", on.machine), "no setup is on this machine now; 0 clears the number".to_owned())
+        };
+        prop_row_hint(ui, &label, &help, |ui| int_range_row(ui, &mut on.number, 0..=camcraft_app::tool_numbers::MAX));
     }
     state.tool_ui.numbers_on = rows;
 }

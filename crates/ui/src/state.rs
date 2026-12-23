@@ -494,8 +494,8 @@ pub enum CommandKind {
         name: String,
         number: Option<u32>,
     },
-    /// D17: the number of a tool on the machine of this mount path; `None`: its own.
-    SetToolNumberOn { name: String, machine: String, number: Option<u32> },
+    /// D17: a tool's own number (`None`: it stays) and its numbers by mount path, in one step.
+    SetToolNumbers { name: String, own: Option<u32>, on: Vec<(String, Option<u32>)> },
     DeleteTool(String),
     /// #4340: copy a stored tool with its holder and component stack
     /// (`DuplicateTool`) and open the copy in the tool library's editor.
@@ -2205,7 +2205,7 @@ impl State {
             CommandKind::SetToolNumber { name, number } => {
                 self.set_tool_number(&name, number);
             }
-            CommandKind::SetToolNumberOn { name, machine, number } => self.set_tool_number_on(&name, &machine, number),
+            CommandKind::SetToolNumbers { name, own, on } => self.set_tool_numbers(&name, own, &on),
             CommandKind::SetToolBody { name, body } => self.run_set_tool_body(&name, body),
             CommandKind::SetLatheToolBody { name, body } => self.run_set_lathe_tool_body(&name, body),
             CommandKind::AttachToolBodyPiece { name, path, place } => {

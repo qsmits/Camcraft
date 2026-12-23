@@ -914,7 +914,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 entity.entity_view(world).set(ToolDef {
                     tool: tdto.to_tool(),
                     number: tdto.number,
-                }); crate::tool_numbers_on::land(world, &entity, tdto.numbers_on.iter().map(|n| (n.machine.clone(), n.number)).collect());
+                }); super::tool_numbers_on_version::land(world, &entity, &tdto);
                 // #3645: the stack, read and checked before any write.
                 let stack = assemblies.remove(&dto.name);
                 // #368: validate_kind already refused a body that is no body.
