@@ -28,10 +28,9 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    material you want faced off. A value applies when you leave its field.
 2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
    pass width you want.
-3. Add **Face** from the 2D group. On **Heights**, set **Cut Z** at the depth
-   to remove. To face in several cuts, tick **Stage down to Cut Z** under
-   **Levels**, then set **Top Z (first cut level)** and **Stepdown**. On
-   **Passes**, set **Stepover (Y spacing)**.
+3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
+   top of the part, in steps. To change this, use **Cut Z** and, under
+   **Levels**, **Stepdown** on **Heights**. On **Passes**, set **Stepover**.
 4. Click **Generate**, then **Simulate**: the tool must clear the whole top
    of the stock. **Deviate** shows any material left.
 

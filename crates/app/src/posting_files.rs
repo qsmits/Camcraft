@@ -143,10 +143,9 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")),
     // #3244: Mikron WF3 DCM 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
     ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")),
-    // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
-    ("Grbl 3-axis", AssetFile("grbl-3axis.mch")),
-    // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
-    ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")),
+    ("Grbl 3-axis", AssetFile("grbl-3axis.mch")), // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
+    ("Grbl 4-axis", AssetFile("grbl-4axis.mch")), // #8076: the same with an A about X (an EXAMPLE template).
+    ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")), // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
     // #620: the PathPilot routers, each from its own manual / spec sheet
     // (the plain xsTECH from its spec sheet and knowledge base: no manual).
     ("Tormach 24R", AssetFile("tormach-24r.mch")),
@@ -226,6 +225,10 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #4081: the generic Grbl laser cutter template (X and Y; no travel and no
     // rate invented); names the "Grbl 1.1 Laser" post.
     ("Grbl laser cutter (template)", AssetFile("grbl-laser.mch")),
+    // #7522: a horizontal A-swivel / B-rotary table-table (G550 layout) for
+    // the Fanuc post's G43.4 output; it matches the five-axis mill of the
+    // game Milling Machine Simulator 2. Unknown values say EXAMPLE.
+    ("Horizontal 5-axis A/B (G550-style, MMS2)", AssetFile("horizontal-ab-5axis-g550style.mch")),
 ];
 
 fn post_dir() -> &'static DataFiles {
@@ -464,6 +467,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "linuxcnc-3axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-3axis.mch")),
         ("machines", "linuxcnc-4axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-4axis.mch")),
         ("machines", "mikron-wf3-dcm-linuxcnc.mch") => Some(include_str!("../../../assets/machines/mikron-wf3-dcm-linuxcnc.mch")),
+        ("machines", "grbl-4axis.mch") => Some(include_str!("../../../assets/machines/grbl-4axis.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
         ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),
         ("machines", "ooznest-workbee-1000x1500.mch") => Some(include_str!("../../../assets/machines/ooznest-workbee-1000x1500.mch")),
@@ -508,6 +512,9 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "brother-hs70a.mch") => Some(include_str!("../../../assets/machines/brother-hs70a.mch")),
         ("machines", "ac-trunnion-mach4.mch") => Some(include_str!("../../../assets/machines/ac-trunnion-mach4.mch")),
         ("machines", "grbl-laser.mch") => Some(include_str!("../../../assets/machines/grbl-laser.mch")),
+        ("machines", "horizontal-ab-5axis-g550style.mch") => {
+            Some(include_str!("../../../assets/machines/horizontal-ab-5axis-g550style.mch"))
+        }
         ("machines", "3axis-vmc.mch") => Some(include_str!("../../../assets/machines/3axis-vmc.mch")),
         _ => None,
     }

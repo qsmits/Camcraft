@@ -324,6 +324,13 @@ machine it starts with a copy of the raw block, without the cuts before it.
 new setup from a copy of the active setup's stock and work-offset placement;
 re-place the copy to describe how the part is re-clamped.
 
+The copy is made one time. If the first setup's stock is made larger later
+and the new setup still uses its own, unedited copy, the post is held: the
+message names both setups and how far the larger stock stands past the copy.
+Set the stock of the new setup again, or let it take what the setup before
+it leaves behind. A copy of a copy is compared with the first stock it came
+from. A stock that you set yourself is not compared.
+
 In the **Stock** group of any setup after the first, **Stock** is **As Setup1
 leaves it** (what the setup before it leaves) or **Its own stock**. For the
 first one, **Size** and **State** say what comes in and if it is up to date;

@@ -187,7 +187,7 @@ thread_local! {
 
 /// The model of the tool `name` as it is stored: `in_document` reads the
 /// document's landed cutter and body; a library tool has none.
-pub(super) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
+pub(crate) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
     let e = in_document.then(|| model::find_by_name(&state.world, name)).flatten();
     let key = Key {
         holder: None,

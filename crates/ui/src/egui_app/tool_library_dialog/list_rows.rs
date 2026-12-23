@@ -15,24 +15,20 @@ use super::super::browser_tree::kind_name;
 use super::categories;
 use super::components::{kind_text, sides};
 use super::search::{Facts, Query, haystack};
-use crate::state::{LoadedLibrary, State, ToolHits, ToolRow, ToolSource};
+use crate::state::{LoadedLibrary, RowHolder, State, ToolHits, ToolRow, ToolSource};
 
 /// A row with its search text.
-fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<(String, f64)>, in_document: bool) -> ToolRow {
-    let (holder, gauge) = match holder {
-        Some((h, g)) => (Some(h), g.is_finite().then_some(g)),
-        None => (None, None),
-    };
+fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>, in_document: bool) -> ToolRow {
     let c = &tool.catalog;
     let text = haystack([
         name.as_str(),
         kind_name(tool.kind),
         categories::label(categories::category_of(tool.kind)),
-        holder.as_deref().unwrap_or_default(),
+        holder.as_ref().map_or("", |h| h.name.as_str()),
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, gauge, in_document, mine: false, differs: false, text }
+    ToolRow { name, tool, number, holder, in_document, mine: false, differs: false, text }
 }
 
 impl State {
@@ -49,7 +45,7 @@ impl State {
                         let e = model::find_by_name(&self.world, &name)?;
                         let tool = model::tool_of(&self.world, &e)?;
                         let number = numbers.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
-                        let holder = tool_body::body_of(&self.world, &e).and_then(|b| b.library).map(|r| (r.entry, r.gauge_len + r.projection));
+                        let holder = super::list::holder::read(tool_body::body_of(&self.world, &e));
                         let differs = super::library_diff::differs(self, &mine, &name, &tool);
                         Some(ToolRow { differs, ..row(name, tool, number, holder, true) })
                     })
@@ -65,7 +61,7 @@ impl State {
                 let held = |n: &str| (model::find_by_name(&self.world, n).is_some(), numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
                 // Flow v2 slice 35: the user's own tools stand before the shipped ones.
                 let own = mine.iter().map(|t| {
-                    let holder = t.body.as_ref().and_then(|b| b.library.as_ref()).map(|r| (r.entry.clone(), r.gauge_len + r.projection));
+                    let holder = super::list::holder::read(t.body.clone());
                     let (in_doc, number) = held(&t.name);
                     ToolRow { mine: true, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });

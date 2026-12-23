@@ -95,9 +95,11 @@ fn the_detail_card_draws_the_selected_tool_once_and_says_its_gauge_length() {
         .and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e))
         .and_then(|b| b.library)
         .unwrap_or_else(|| panic!("{name} is in a library holder"));
-    let gauge = format!("{} mm", dialog::shelf_rows::size(r.gauge_len + r.projection, st.units()));
+    let gauge = dialog::list::compact(r.gauge_len + r.projection, st.units());
+    let held = format!("{HOLDER} x {gauge}");
+    let gauge = format!("{gauge} mm");
     let has = |h: &H, words: &str| library_window(h).query_all_by_label(words).next().is_some();
-    assert!(has(&h, &gauge) && has(&h, HOLDER), "the card says the holder and the gauge length {gauge}");
+    assert!(has(&h, &gauge) && has(&h, &held), "the card says the holder and the gauge length {gauge}");
     let (drawn, _) = side_view::drawn();
     let b = dialog::model::builds();
     h.run_steps(3);

@@ -53,6 +53,7 @@ struct Prev {
     file_tolerance: bool,
     coarse_cause: crate::schema::CoarseCause,
     proposed: bool,
+    copied: bool,
 }
 
 impl SetStock {
@@ -192,6 +193,9 @@ impl SetStock {
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
                     coarse_cause: crate::model_fidelity::cause_of(world, &entity),
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
+                    copied: entity
+                        .entity_view(world)
+                        .has(crate::schema::CopiedStock),
                 })
             }
             None => None,
@@ -228,6 +232,9 @@ impl Command for SetStock {
             .entity_view(world)
             .set(StockDef { shape: self.shape.clone() });
         crate::stock_proposal::land_entity(world, &entity, self.proposed);
+        entity
+            .entity_view(world)
+            .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
     }
 
@@ -263,6 +270,11 @@ impl Command for SetStock {
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
                 view.set(StockDef { shape: prev.shape.clone() });
                 crate::stock_proposal::land_entity(world, &entity, prev.proposed);
+                if prev.copied {
+                    view.add(crate::schema::CopiedStock);
+                } else {
+                    view.remove(world.component::<crate::schema::CopiedStock>());
+                }
             }
             None => model::remove(world, &entity), // we created it
         }

@@ -10,6 +10,7 @@ use super::*;
 mod copies;
 mod my_tools;
 mod shelf;
+mod stock_row;
 mod tool_use;
 use crate::egui_app::tool_library_dialog::list::{NO_MATCH, SEARCH};
 

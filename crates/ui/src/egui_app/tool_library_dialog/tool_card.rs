@@ -1,6 +1,6 @@
 //! Flow v2 slice 34a: the detail card of the Tool library's list pages: the
 //! selected tool's name, one about line, one verdict line, then Geometry,
-//! Cutting data and "In this document" as value rows, with the side view to
+//! Holder (#7024), Cutting data and "In this document" as value rows, with the side view to
 //! scale at the right. The verdict names what was compared (the machine kind)
 //! and says no more: no line says that a tool is long enough or free of
 //! collision (D33). The card reads the tool and queues nothing.
@@ -60,6 +60,7 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
         .allocate_ui(vec2(facts_w, 0.0), |ui| {
             ui.set_width(facts_w);
             geometry(ui, r, u);
+            holder(ui, source, r, u);
             // A fact, not a mark (D33): such a tool can be used.
             if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
                 text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
@@ -141,10 +142,22 @@ fn geometry(ui: &mut Ui, r: &ToolRow, u: Unit) {
         if let Some(m) = t.tool_material {
             value_row(ui, "Material", m.label());
         }
-        if let (Some(h), Some(g)) = (&r.holder, r.gauge) {
-            value_row(ui, "Holder", h);
-            value_row(ui, "Gauge length", &mm(g));
-        }
+    });
+}
+
+/// #7024: the holder of a tool of the document or of My tools. A library
+/// holder, a drawn profile, another body and no holder each say what they are,
+/// and the line under them says what the collision checks read. A shipped tool
+/// states no holder.
+fn holder(ui: &mut Ui, source: ToolSource, r: &ToolRow, u: Unit) {
+    if source == ToolSource::Catalog && !r.mine {
+        return;
+    }
+    let [(name, checks), (gauge, why)] = super::list::holder_words(r, u);
+    section(ui, ("tool-holder", &r.name), "Holder", true, |ui| {
+        value_row(ui, "Holder", &name).on_hover_text(&checks);
+        text(ui, &checks, Text::Note("tool-holder-checks"));
+        value_row(ui, "Gauge length", &gauge).on_hover_text(why);
     });
 }
 

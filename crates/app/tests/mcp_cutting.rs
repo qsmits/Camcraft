@@ -162,3 +162,40 @@ fn lathe_catalog_tools_suggest_cutting_data_on_aluminium_6061() {
         assert_eq!(entry["definition"]["tool_material"], json!("carbide"), "{name}: {entry}");
     }
 }
+
+/// #8143 over MCP: a library tool on an operation of a mild steel stock, in a
+/// document whose own material is brass, posts the S and the F of its steel
+/// row. The brass row, the tool's running speed (which the document's material
+/// sets) and the document's material do not reach the program.
+#[test]
+fn a_library_tool_on_a_steel_stock_in_a_brass_document_posts_its_steel_row() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok("set_work_material", json!({ "material": "brass" }));
+    c.ok("set_stock_material", json!({ "material": "mild_steel" }));
+    c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    let rows = json!([
+        { "material": "mild_steel", "rpm": 3000.0, "feed": 333.0 },
+        { "material": "brass", "rpm": 7000.0, "feed": 777.0 },
+    ]);
+    c.ok("edit_tool", json!({ "name": "EM-1000-4FL", "patch": { "cutting_data": rows } }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-1000-4FL" }));
+    c.ok("generate", json!({}));
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["work_material"], json!("brass"), "the document stays brass");
+    assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(333.0), "the operation's feed: {}", job["operations"][0]["params"]);
+
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-steel-row-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a test folder");
+    let nc = dir.join("steel.nc");
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    let text = std::fs::read_to_string(&nc).expect("the program");
+    let _ = std::fs::remove_dir_all(&dir);
+    let words = |letter: char| -> Vec<&str> {
+        text.split_whitespace().filter(|w| w.starts_with(letter) && w[1..].starts_with(|d: char| d.is_ascii_digit())).collect()
+    };
+    let speeds = words('S');
+    assert!(!speeds.is_empty() && speeds.iter().all(|s| s.trim_end_matches('.') == "S3000"), "the steel row's speed: {speeds:?}\n{text}");
+    let feeds = words('F');
+    assert!(feeds.iter().any(|f| f.trim_end_matches('.') == "F333") && !feeds.iter().any(|f| f.starts_with("F777")), "the steel row's feed: {feeds:?}");
+}

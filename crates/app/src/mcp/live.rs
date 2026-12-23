@@ -55,7 +55,7 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
-    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
+    /// File writes (`save_project`, `export_sim_job`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
     /// `convert_tool_step_to_profile` with `dxf_out_path`, and the cut recipe library writes
     /// `save_cut_recipe`, `rename_cut_recipe`, `delete_cut_recipe`).
     FileWrite,
@@ -101,6 +101,7 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "export_tool_library"
         | "export_holders"
         | "export_setup_sheet_pdf"
+        | "export_sim_job"
         | "save_library_component"
         | "delete_library_component"
         | "save_post_script"
@@ -204,24 +205,34 @@ impl LiveGate {
     }
 }
 
-fn refusal_message(tool: &str, kind: GateKind) -> String {
+/// How long a live single-call approval request or grant stays valid.
+pub const APPROVAL_LIFETIME: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Window title of the CamCraft live-approval dialog for `tool`.
+#[must_use]
+pub fn approval_dialog_title(tool: &str) -> String {
+    format!("Approve {tool}?")
+}
+
+fn refusal_reason(kind: GateKind) -> &'static str {
     match kind {
-        GateKind::Posting => format!(
-            "{tool}: explicit user approval is required before posting G-code (auto-approval is forbidden)"
-        ),
-        GateKind::MachineEdit => format!(
-            "{tool}: explicit user approval is required before changing machine configuration (auto-approval is forbidden)"
-        ),
-        GateKind::LimitEdit => format!(
-            "{tool}: explicit user approval is required before changing post or workholding limits"
-        ),
-        GateKind::FileWrite => format!(
-            "{tool}: explicit user approval is required before writing files"
-        ),
-        GateKind::FilePathAccess => format!(
-            "{tool}: explicit user approval is required before accessing file-path arguments"
-        ),
+        GateKind::Posting => "before posting G-code (auto-approval is forbidden)",
+        GateKind::MachineEdit => "before changing machine configuration (auto-approval is forbidden)",
+        GateKind::LimitEdit => "before changing post or workholding limits",
+        GateKind::FileWrite => "before writing files",
+        GateKind::FilePathAccess => "before accessing file-path arguments",
     }
+}
+
+fn refusal_message(tool: &str, kind: GateKind) -> String {
+    let reason = refusal_reason(kind);
+    let dialog = approval_dialog_title(tool);
+    let ttl_secs = APPROVAL_LIFETIME.as_secs();
+    format!(
+        "{tool}: explicit user approval is required {reason}; waiting for approval in the \
+         CamCraft window (\"{dialog}\"). Approve it there, then send the same call again with \
+         the same arguments. The approval covers that one call and expires after {ttl_secs} s."
+    )
 }
 
 /// Caller-supplied live gate, UI selection context and read-only state for

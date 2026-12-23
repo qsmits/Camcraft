@@ -59,28 +59,29 @@ impl ChangeTool {
     /// flutes, or no readable feed) is skipped: the refusal is for the
     /// pair the edit lands, not for data the tool does not state.
     fn chip_load_refusal(world: &World, name: &str, tool: &Tool, top: f64) -> Option<CommandError> {
-        let material = crate::cutting::material_of(world)?;
         let tool_material = tool.tool_material?;
         let flutes = tool.flutes?;
         if flutes == 0 {
             return None;
         }
-        // #3068's reading: a V-bit on a router material cuts near its tip.
-        let d = if material.router() && tool.kind == crate::tools::ToolKind::Taper {
-            0.5 * tool.diameter
-        } else {
-            tool.diameter
-        };
-        if !(d.is_finite() && d > 0.0) {
-            return None;
-        }
-        let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
         let named = crate::model::named_entities(world);
         for (op_name, e) in &named {
             let Some(op) = crate::model::operation_of(world, e) else { continue };
             if op.tool != name || op.spindle_rpm.is_some() {
                 continue;
             }
+            // #8143: each operation is judged on the material in force on its setup.
+            let Some(material) = crate::stock_material::in_force(world, op.setup.as_deref()) else { continue };
+            // #3068's reading: a V-bit on a router material cuts near its tip.
+            let d = if material.router() && tool.kind == crate::tools::ToolKind::Taper {
+                0.5 * tool.diameter
+            } else {
+                tool.diameter
+            };
+            if !(d.is_finite() && d > 0.0) {
+                continue;
+            }
+            let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
             let Some(feed) = crate::cutting::feed_of(&op.params) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;

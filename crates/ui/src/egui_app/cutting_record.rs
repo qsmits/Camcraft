@@ -44,11 +44,18 @@ pub(crate) fn value_words(op: &Operation, tool: &Tool, material: Option<WorkMate
     let r = cutting_rows::row_in(tool, material)?;
     let from = format!("the {} row", material_label(r.material));
     let unit = u.feed_suffix();
-    let rpm = op.spindle_rpm.unwrap_or(tool.rpm);
+    let rpm = posted_rpm(op, tool, material);
     let speed = if same(rpm, r.rpm) { format!("Speed: value from {from}") } else { format!("Speed: {rpm:.0} rpm, {from} has {:.0}", r.rpm) };
     let feed = cutting::feed_of(&op.params)?;
     let feed = if same(feed, r.feed) { format!("Feed: value from {from}") } else { format!("Feed: {} {unit}, {from} has {}", units::feed(feed, u), units::feed(r.feed, u)) };
     Some(format!("{speed} · {feed}"))
+}
+
+/// The speed that posts (#8143): the operation's own, else that of the tool's
+/// row for the material in force, as `cutting_rows::rpm_in` reads it.
+fn posted_rpm(op: &Operation, tool: &Tool, material: Option<WorkMaterial>) -> f64 {
+    let row = || cutting_rows::row_in(tool, material).map(|r| r.rpm).filter(|v| v.is_finite() && *v > 0.0);
+    op.spindle_rpm.or_else(row).unwrap_or(tool.rpm)
 }
 
 fn same(a: f64, b: f64) -> bool {
@@ -61,7 +68,7 @@ fn short_words(op: &Operation, tool: &Tool, material: Option<WorkMaterial>, u: U
     let r = cutting_rows::row_in(tool, material)?;
     let feed = cutting::feed_of(&op.params)?;
     let mut has = Vec::new();
-    if !same(op.spindle_rpm.unwrap_or(tool.rpm), r.rpm) {
+    if !same(posted_rpm(op, tool, material), r.rpm) {
         has.push(format!("S{:.0}", r.rpm));
     }
     if !same(feed, r.feed) {

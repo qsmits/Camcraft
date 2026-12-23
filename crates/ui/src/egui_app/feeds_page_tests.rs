@@ -129,3 +129,20 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
         button.accesskit_node().description()
     );
 }
+
+/// #8143: the page reads the material in force and offers no pick of its own.
+#[test]
+fn the_page_shows_the_material_in_force_read_only_and_names_its_source() {
+    let mut state = prepared();
+    mirror(&mut state);
+    let mut harness = show(state);
+    assert!(harness.query_by_label("Workpiece material").is_none(), "no material pick on the operation page");
+    assert!(harness.query_by_label_contains("Mild steel (document)").is_some(), "the document's material, named as such");
+    assert!(harness.query_by_label("Open Stock page").is_some(), "the way to the Stock page");
+
+    let st = harness.state_mut();
+    st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
+    st.drain_actions();
+    harness.run();
+    assert!(harness.query_by_label_contains("Brass (stock").is_some(), "the stock's material outranks the document's");
+}

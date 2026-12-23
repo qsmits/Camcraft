@@ -5,13 +5,15 @@
 //! whole row is the click target; a double click or Enter opens the editor
 //! on "This document" and adds the tool on "Library". The detail card shows
 //! the selected tool (`tool_card`); the item actions are in the footer
-//! (`item_actions`). The search matches the name, the type, the diameters,
+//! (`item_actions`). #7024: the holder's words on that card are in
+//! `list_holder`. The search matches the name, the type, the diameters,
 //! the holder, the tool number, the part number and the vendor (`search`).
 //! Provenance: our own pages over the SolidCraft kit's public controls
 //! (flow v2 design 2.1); no HSMWorks material involved.
 
 use std::rc::Rc;
 
+use camcraft_app::units::{self, Unit};
 use egui::{Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
@@ -38,6 +40,29 @@ const PICK_FIRST: &str = "Select a tool first";
 /// needs about 700 pt.
 const BESIDE_EDITOR: f32 = 0.38;
 const HOST: &str = "tool-library";
+
+#[path = "list_holder.rs"]
+pub(crate) mod holder;
+
+/// A length in the document's unit, without the zeros at the end.
+#[must_use]
+pub(crate) fn compact(v_mm: f64, u: Unit) -> String {
+    let prec = if u == Unit::Inches { 4 } else { 3 };
+    let s = format!("{:.prec$}", units::to_display(v_mm, u));
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-" { "0".to_owned() } else { s.to_owned() }
+}
+
+/// #7024: what the card says of the row's holder: its text with what the
+/// collision checks read for it, and its gauge length with why it is unknown.
+pub(super) fn holder_words(r: &ToolRow, u: Unit) -> [(String, String); 2] {
+    let h = r.holder.as_ref();
+    let mut gauge = holder::gauge(h, u);
+    if h.is_some_and(|h| h.gauge.is_some()) {
+        gauge = format!("{gauge} {}", u.suffix());
+    }
+    [(holder::cell(h, u), holder::cell_hint(h, &r.tool, u)), (gauge, holder::gauge_hint(h).to_owned())]
+}
 
 /// The list page that the window shows now: its rows and its view.
 pub(super) fn shown(state: &mut State) -> Option<(ToolSource, Rc<ToolHits>, Rc<View>)> {

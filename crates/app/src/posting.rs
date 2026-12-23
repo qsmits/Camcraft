@@ -59,7 +59,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 mod spindle_rpm;
 #[path = "posting_belt_range.rs"]
 pub mod belt_range;
-pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
+pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, posted_rpm_in, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -509,7 +509,7 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
 
 #[path = "posting_cli_opts.rs"]
 mod cli_opts;
-pub use cli_opts::parse_cli_post_options;
+pub use cli_opts::{parse_cli_post_options, split_cli_post_option};
 #[path = "posting_serves.rs"]
 mod serves; pub(crate) use serves::registry_name as shipped_post;
 #[path = "posting_edm.rs"]
@@ -548,6 +548,10 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
 // #5859 I2: the kinds of the gate's problems and of a post's warnings, next to the gate's report.
 #[path = "posting_gate_kind.rs"] mod gate_kind;
+// #5859 I3: a refusal with the findings that made it.
+#[path = "posting_refusal.rs"]
+pub mod refusal;
+pub use refusal::Refusal;
 pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
 
 /// Post every operation of the document, in tree order, to one NC
@@ -569,9 +573,7 @@ pub fn post_setup_with_script_options(
     out_path: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
-    let post = mounts::single(world, true)?.post;
-    let (label, cps) = script_of(&post)?;
-    post_script_as(world, out_path, &cps, Some(&label), Some(&post), extra)
+    Ok(refusal::post_setup(world, out_path, extra)?)
 }
 
 /// The gate's post at a given script (M3.3 A): the stream and the
@@ -589,7 +591,7 @@ pub fn post_script_with_script_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
-    post_script_as(world, out_path, cps, None, None, extra)
+    Ok(post_script_as(world, out_path, cps, None, None, extra)?)
 }
 
 /// [`post_script`] for a resolved [`PostRef`] with temporary per-run script option overrides (#258, #2190).
@@ -601,7 +603,7 @@ pub fn post_script_for_post_with_options(
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
     let label = post_ref_label(post);
-    post_script_as(world, out_path, cps, Some(&label), Some(post), extra)
+    Ok(post_script_as(world, out_path, cps, Some(&label), Some(post), extra)?)
 }
 
 /// [`post_script`] with the script's label (a post file's path), for
@@ -613,13 +615,13 @@ fn post_script_as(
     label: Option<&str>,
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+) -> Result<Posted, Refusal> {
     let started = crate::clock::Instant::now();
     if post.is_some_and(agie::is_native) {
-        return agie::post(world, out_path, extra);
+        return Ok(agie::post(world, out_path, extra)?);
     }
     let posted = post_script_body_with(world, cps, label, post, extra)
-        .and_then(|p| write_program(out_path, p));
+        .and_then(|p| Ok(write_program(out_path, p)?));
     match &posted {
         Ok(p) => tracing::info!(
             file = %crate::logging::file_name(out_path),
@@ -640,17 +642,7 @@ fn post_script_as(
 /// to write to; a program over several mounts is refused by name, as the
 /// one-file post refuses it.
 pub fn post_setup_unwritten(world: &World) -> Result<Posted, String> {
-    let post = mounts::single(world, true)?.post;
-    if agie::is_native(&post) {
-        return Err("Agie Wire EDM jobs require a job directory on the desktop or CLI".into());
-    }
-    let (label, cps) = script_of(&post)?;
-    let posted = post_script_body_with(world, &cps, Some(&label), Some(&post), None);
-    match &posted {
-        Ok(p) => tracing::info!(bytes = p.program.len(), ops = p.ops, lines = p.lines, "NC program posted, not written"),
-        Err(why) => tracing::warn!("NC program not posted: {why}"),
-    }
-    posted
+    Ok(refusal::post_setup_unwritten(world)?)
 }
 
 /// Write a gated program to `out_path` atomically (#5852): a failed
@@ -666,7 +658,7 @@ fn post_script_body_with(
     label: Option<&str>,
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+) -> Result<Posted, Refusal> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
     let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
@@ -680,10 +672,7 @@ fn post_script_body_with(
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
-        return Err(format!(
-            "post blocked - {}{hint}",
-            crate::post_refusal_groups::warning_list(&out.warnings)
-        ));
+        return Err(Refusal::by_warnings("", &out, hint));
     }
     let ops = records
         .iter()
@@ -692,7 +681,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake);
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -928,17 +917,17 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
     // with no table station, a station's shared work offset - by name.
     gate.add(K::PartInSpindle, crate::part_in_spindle::program_problems(world));
-    // The carried-stock clause (#319): a feed move into carried material
-    // outside a setup's declared stock is engagement nothing verified.
+    // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
+    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
 
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
-    // #2598: a Drill or Thread op feeding above its tool's stated feed.
-    gate.add(K::FeedRating, crate::operation::feed_rating::problems(world));
-    // #5172: a spindle override on an op whose feed is tied to the tool's rpm.
+    gate.add(K::FeedRating, crate::operation::feed_rating::problems(world)); // #2598: a Drill or Thread op above its tool's stated feed.
+    // #5172: a spindle override on an op whose feed is tied to the tool's rpm; #8143: the posted S and F pair, with or without a machine.
     gate.add(K::SyncedFeed, spindle_rpm::synced_feed_problems(world));
+    gate.add(K::ChipLoad, crate::chip_pair::problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
     gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
@@ -1001,7 +990,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
     gate.warnings = plasma.warnings;
-    gate.warnings.extend(belt_range::warnings(world));
+    gate.warnings.extend(belt_range::warnings(world)); gate.warnings.extend(crate::chip_pair::warnings(world));
     gate.not_judged = not_judged;
     gate
 }
@@ -1259,7 +1248,7 @@ pub(crate) fn op_streams_through(
             }),
             _ => None,
         };
-        let rpm = posted_rpm_for(&op, &tool);
+        let rpm = posted_rpm_in(world, &op, &tool);
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).

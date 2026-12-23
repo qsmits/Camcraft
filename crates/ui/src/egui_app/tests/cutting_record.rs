@@ -46,9 +46,14 @@ fn each_value_says_if_it_is_the_records() {
     op.spindle_rpm = Some(8000.0);
     let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
     assert_eq!(line.matches("value from").count(), 2, "{line}");
-    op.spindle_rpm = None;
+    op.spindle_rpm = Some(10_000.0);
     let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
     assert!(line.contains("Speed: 10000 rpm") && line.contains("has 8000") && line.contains("Feed: value from"), "{line}");
+    // #8143: without a speed of its own the operation posts the row's.
+    op.spindle_rpm = None;
+    assert_eq!(camcraft_app::cutting_rows::row_in(&t, brass).map(|r| r.rpm), Some(8000.0));
+    let line = value_words(&op, &t, brass, Unit::Millimeters).expect("words");
+    assert_eq!(line.matches("value from").count(), 2, "{line}");
 }
 
 #[test]
