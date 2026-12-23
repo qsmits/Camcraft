@@ -688,7 +688,7 @@ fn viewport_panel(
             }
         }
     }
-    if !touch_frame.active && let Some(p) = pos {
+    if super::world_verts::hover_ready(ui.ctx(), state) && !touch_frame.active && let Some(p) = pos {
         crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
     }
 

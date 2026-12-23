@@ -155,10 +155,7 @@ fn contour_params() -> OpParams {
     }
 }
 
-/// Rebuild the frame's scene from the world. Mirrors `App::sync_gpu`'s
-/// per-frame work: parts from the document, overlay from selection and
-/// draft. Returns BOTH and lets the caller's digest gate decide what to
-/// upload.
+/// Collect parts and overlays together. The caller's gate decides what to upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene; `seen`: the setup that plays.
@@ -196,6 +193,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     let work_view = crate::work_turn::play_view(state);
     let mut bodies = Vec::new();
     let mut sources = Vec::new();
+    let mut preparing = false;
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
         .filter(|(name, _)| !state.hidden_in_view(name))
@@ -209,21 +207,22 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                 Some(s) => {
                     let turned = turned_cached(state, &s.verts, view);
                     sources.push((at, Arc::clone(&turned)));
-                    // The shadow and the occlusion read the body's
-                    // source: the shadow mesh is built from the TURNED
-                    // vertices (one display frame), the occlusion from
-                    // the facets (turn-invariant, same vertex order).
+                    // Shadows read turned vertices, occlusion the original facets.
                     (turned.as_ref().clone(), Some(ModelSrc { view: view_bits(view), verts: turned, ..s }))
                 }
                 None => (Vec::new(), None),
             };
-            bodies.extend(body);
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
             let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
+            if let Some(body) = body {
+                preparing |= state.gen_jobs.background && camcraft_app::pick::prepare_picks(&body.facets, source.as_ref());
+                bodies.push(body);
+            }
             GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
+    state.frame_cache.preparing_picks.store(preparing, std::sync::atomic::Ordering::Relaxed);
     drop(models);
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() && crate::incoming_view::calculating(state).is_none() && !crate::play_setup::removal_carries(state) {

@@ -295,4 +295,68 @@ mod indexed {
             assert!(hit(&left, x));
         }
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn prepared_picks_reuse_the_graph_until_the_mesh_or_source_faces_change() {
+        use camcraft_app::geometry::{Triangle, cylinder};
+        use camcraft_app::pick::{EdgeUnit, PickBody, SourcePartition, pick_bodies, prepare_picks, selection_of};
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        assert!(!prepare_picks(&blocks(1, 0.0).facets, None), "small meshes need no worker");
+        let mesh = |x| {
+            let mut tris = blocks(342, x).facets.to_vec();
+            tris.extend_from_slice(&cylinder(20.0, 10.0, 48).facets);
+            Arc::<[Triangle]>::from(tris)
+        };
+        let ready = |tris: &Arc<[Triangle]>, source: Option<&SourcePartition>| {
+            let start = Instant::now();
+            assert!(prepare_picks(tris, source), "new large mesh or new partition must start work");
+            while prepare_picks(tris, source) {
+                assert!(start.elapsed() < Duration::from_secs(60), "pick worker did not land");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let digests = model::feature_digests();
+            let _ = model::features_of_shared(tris);
+            assert_eq!(digests, model::feature_digests());
+            let body = PickBody::sourced("part", Arc::clone(tris), Location::default(), source);
+            assert!(!prepare_picks(tris, source), "a still frame started a worker");
+            assert!(Arc::ptr_eq(&body.graph, &pick::feature_graph_shared_in(tris, source)));
+            body
+        };
+        let hit = |b: &PickBody, at, kinds| {
+            let mut q = query(at, [0.0, 0.0, -1.0]);
+            q.kinds = kinds;
+            pick_bodies(std::slice::from_ref(b), &q)
+        };
+        let original = mesh(40.0);
+        let a = ready(&original, None);
+        let top = [50.0, 10.0, 20.0];
+        let face = hit(&a, top, PickKinds::FACES).expect("top");
+        assert!(matches!(face.target, PickTarget::Face { facet: 2, .. }), "first facet wins a tie");
+        let edge = hit(&a, [50.0, 0.0, 20.0], PickKinds::EDGES).expect("top edge");
+        assert!(matches!(edge.target, PickTarget::Edge { .. }));
+        assert!(selection_of(&a.graph, &edge, EdgeUnit::Run).is_some());
+
+        let shifted = mesh(60.0);
+        assert_eq!(original.len(), shifted.len());
+        let b = ready(&shifted, None);
+        assert!(!Arc::ptr_eq(&a.graph, &b.graph));
+        assert!(hit(&b, top, PickKinds::FACES).is_none());
+        assert!(hit(&b, [70.0, 10.0, 20.0], PickKinds::FACES).is_some());
+
+        // The same mesh picks one more edge on each side of the cylinder
+        // when a source partition names its two half walls separately.
+        let mut seam = query([20.0, 0.0, 5.0], [-1.0, 0.0, 0.0]);
+        seam.kinds = PickKinds::EDGES;
+        assert!(pick_bodies(std::slice::from_ref(&b), &seam).is_none());
+        let faces: Vec<_> = shifted.iter().map(|t| u32::from(t.a.y + t.b.y + t.c.y < 0.0)).collect();
+        let split = SourcePartition::of_tri_face(&faces);
+        let c = ready(&shifted, Some(&split));
+        assert!(!Arc::ptr_eq(&b.graph, &c.graph));
+        assert_eq!(c.graph.edges.len(), b.graph.edges.len() + 2);
+        let edge = pick_bodies(std::slice::from_ref(&c), &seam).expect("near seam");
+        assert!(selection_of(&c.graph, &edge, EdgeUnit::Run).is_some());
+    }
 }
