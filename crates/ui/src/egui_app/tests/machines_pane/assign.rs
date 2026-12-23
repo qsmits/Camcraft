@@ -54,6 +54,7 @@ fn selected_machine_names_the_unapplied_selection() {
     assert_no_commands(&h);
     h.get_by_label(USE_FOR_SETUP).click();
     h.run_steps(3);
+    open_machines(&mut h);
     assert_eq!(state(&h).as_deref(), Some("in use"));
     assert!(button_disabled(&h));
 }
@@ -82,6 +83,7 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
     let at = h.get_by_label(USE_FOR_SETUP).rect().center();
     click(&mut h, at);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world).0, entry.source.mount_path());
+    open_machines(&mut h);
     assert!(button_disabled(&h));
     ctrl_z(&mut h);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before);
@@ -116,7 +118,7 @@ fn double_click_uses_the_clicked_rows_guard_and_skips_the_mounted_machine() {
     double_click(&mut h, &row_label(&mounted));
     assert_no_commands(&h);
     assert_eq!(h.state().state.status, before_status, "already mounted does not queue an assignment");
-    h.get_by_label("Cannot assign: it is already this setup's machine");
+    h.get_by_label("The setup uses this machine");
     let entry = h.state().state.machines_pane.list.as_ref().expect("catalogue")
         .iter().find(|entry| entry.name != "Lathe" && entry.is_valid()).cloned()
         .expect("another valid machine");

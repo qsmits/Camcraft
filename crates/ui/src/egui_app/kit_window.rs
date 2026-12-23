@@ -248,7 +248,7 @@ pub(super) fn any_open(ctx: &Context) -> bool {
 /// Whether `id` was the topmost of the kit windows shown last frame. Only
 /// kit windows count: the viewport's own areas come to the top when they
 /// are clicked, and they are no window that Escape closes.
-fn is_top(ctx: &Context, id: Id) -> bool {
+pub(crate) fn is_top(ctx: &Context, id: Id) -> bool {
     let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
     let me = LayerId::new(Order::Middle, id);
     ctx.memory(|m| {

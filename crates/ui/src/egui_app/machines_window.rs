@@ -8,7 +8,8 @@
 //! The Browser's Machine node, the Browser's View menu, the Issues card and
 //! the gate route open it through `actions::target` / `open_machines_window`.
 //! Flow v2 slice 31: the frame, the grouped list and the detail card are the
-//! shared library scaffold (`library_view`).
+//! shared library scaffold (`library_view`). Slice 32: the window opens on
+//! the library when its setup has no machine, and "Use for" closes it.
 //! Provenance: our own window over the kit `Window` glue (`kit_window`) and
 //! the kit's `PageSwitch`;
 //! no HSMWorks material involved.
@@ -52,13 +53,33 @@ pub(crate) const SETUP_W: f32 = 600.0;
 
 impl State {
     /// Open the Machines window for setup `name` (`""` - the implicit
-    /// context) on its "This setup" page. A second call retargets the open
-    /// window and keeps its page.
+    /// context): on "This setup" when the setup has a machine, else on the
+    /// library. A second call retargets the open window and keeps its page.
     pub(crate) fn open_machines_window(&mut self, name: &str) {
-        if self.machines_pane.window.is_none() || self.machines_pane.pick.take().is_some() {
+        let declared = (!name.is_empty()).then_some(name);
+        // A pick for a new setup is another question: the window starts over.
+        let first = self.machines_pane.pick.take().is_some() || self.machines_pane.window.is_none();
+        if first && camcraft_app::machine::of_setup(&self.world, declared).1.is_none() {
+            return self.open_machines_library(name);
+        }
+        if first {
             self.machines_pane.page = Page::Setup;
         }
         self.machines_pane.window = Some(name.to_owned());
+    }
+
+    /// Open the Machines window for setup `name` on its Library page, with
+    /// the cursor in the search box ("Change..." of the setup's machine).
+    pub(crate) fn open_machines_library(&mut self, name: &str) {
+        self.machines_pane.window = Some(name.to_owned());
+        self.machines_pane.page = Page::Library;
+        self.machines_pane.pick = None;
+        // The library opens on the machine in use, not on an older
+        // pick or search.
+        self.machines_pane.selected = None;
+        self.machines_pane.browse.show_all();
+        library::show(self);
+        self.machines_pane.browse.focus = true;
     }
 
     /// The door of `actions::target`: a setup's Machine node opens the window
@@ -82,7 +103,8 @@ fn window_id() -> Id {
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
 /// then. The footer's primary action and its file actions belong to the
-/// Library page.
+/// Library page; the primary mounts the machine and closes the window (flow
+/// v2 slice 32).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.machines_pane.window.clone() else { return };
     let title = match &state.machines_pane.pick {
@@ -92,7 +114,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let on_library = state.machines_pane.page == Page::Library;
     let gate = if on_library { library::gate(state) } else { Default::default() };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready() };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close" };
     let (closed, action) = frame::window(
         ctx,
         &frame,
@@ -102,14 +124,15 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             if on_library {
                 super::kit_window::primary_hint(ui, || gate.hint());
                 actions::file_actions(ui, s, HOST);
+                super::library_view::item_menu::reason(ui, gate.reason());
             }
         },
     );
-    if closed || action == Action::Cancel {
+    actions::confirms(ctx, state);
+    let used = action == Action::Ok && on_library && library::assign(state);
+    if closed || action == Action::Cancel || used {
         state.machines_pane.window = None;
         state.machines_pane.pick = None;
-    } else if action == Action::Ok && on_library {
-        library::assign(state);
     }
 }
 

@@ -2,7 +2,8 @@
 //! library window (machines first, workholding next). A row is one Tab stop
 //! and the whole row is the click target: a click selects it, a double
 //! click asks for the page's primary action, and the star cell toggles the
-//! row's favourite mark without selecting it. The caller owns its rows and
+//! row's favourite mark without selecting it. Enter on the selected row is
+//! the double click. The caller owns its rows and
 //! applies the [`Hit`] after the table is drawn; nothing here queues a
 //! command.
 //! Provenance: our own glue over the SolidCraft kit's `Table` and icon
@@ -128,7 +129,10 @@ fn row<R: ListRow>(ui: &mut Ui, table: &mut Table<'_>, r: &R, (shown, marks): (&
     if response.clicked() {
         hit.chose = Some(r.index());
     }
-    if response.double_clicked() {
+    // Enter on the row that is selected already is the primary action, as a
+    // double click is; on another row it selects (egui's own click).
+    let enter = selected && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if response.double_clicked() || enter {
         hit.assign = Some(r.index());
     }
     response

@@ -10,7 +10,9 @@ use crate::state::SetupPage;
 type H = Harness<'static, ShellUi>;
 
 #[path = "machines_window/library.rs"]
-mod library;
+pub(super) mod library;
+#[path = "machines_window/item_actions.rs"]
+mod item_actions;
 
 /// The right edge of the setup page's column in the 1280 px shell: the
 /// window is centred and the column stands in its middle (`SETUP_W`).
@@ -60,6 +62,18 @@ pub(super) fn open_window(h: &mut H, setup: &str) {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(setup.into(), SetupPage::Machine));
     h.run_steps(3);
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some(setup), "the window is open for {setup}");
+    // A setup without a machine opens the library (slice 32): the tests of
+    // the setup's own page take the page switch.
+    h.state_mut().state.machines_pane.page = crate::egui_app::machines_window::Page::Setup;
+    h.run_steps(3);
+}
+
+/// Bring the page "This setup" to the front: a setup without a machine opens
+/// the library (slice 32).
+pub(super) fn to_setup_page(h: &mut H) {
+    let at = h.get_by_role_and_label(egui::accesskit::Role::Tab, "This setup").rect().center();
+    super::machines_pane::click_steps(h, at);
+    assert_eq!(h.state().state.machines_pane.page, crate::egui_app::machines_window::Page::Setup);
 }
 
 /// Close the window with Escape (the title row's Close shares its name with
@@ -93,6 +107,10 @@ fn the_setup_machine_node_opens_the_window_and_keeps_the_properties_subject() {
     h.run_steps(3);
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
+    // No machine yet: the window opens on the library. The first page is a click away.
+    assert_eq!(h.state().state.machines_pane.page, crate::egui_app::machines_window::Page::Library);
+    let at = h.get_by_role_and_label(egui::accesskit::Role::Tab, "This setup").rect().center();
+    super::machines_pane::click_steps(&mut h, at);
     assert!(h.query_by_label("A machine for this setup only").is_some(), "the setup's machine page is in the window");
     assert!(h.query_by_label("Change...").is_some());
     for page in crate::egui_app::machines_window::PAGES {

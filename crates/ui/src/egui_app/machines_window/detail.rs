@@ -18,9 +18,9 @@ use crate::egui_app::machines_pane::VIEWED_HINT;
 /// What the card says with no machine picked.
 pub(crate) const NOTHING: &str = "Select a machine to see its properties.";
 
-/// Draw the card's content for `e` (its list row is `row`). `why`: why it
-/// cannot be assigned, if it cannot.
-pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) {
+/// Draw the card's content for `e` (its list row is `row`). Why it cannot be
+/// assigned stands beside the footer's primary action.
+pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row) {
     let t = Tokens::get();
     text(ui, &e.name, Text::Heading("machine-name"));
     text(ui, &row.about, Text::Note("machine-about"));
@@ -29,9 +29,6 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     check_status_line(ui, "machine-verdict", &row.verdict, status);
     if row.refused {
         status_line(ui, if row.in_use { "See Issues" } else { VIEWED_HINT }, StatusTone::Dim);
-    }
-    if let Some(why) = why {
-        status_line(ui, why, StatusTone::Dim);
     }
     ui.add_space(t.space_4);
     for g in &e.groups {
