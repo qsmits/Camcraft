@@ -132,10 +132,15 @@ pub(crate) struct ChecksCache {
 }
 
 impl ChecksCache {
+    /// Only a result for the current inputs belongs on the operation.
+    pub(super) fn current_fixture(&self, key: &Key) -> Option<checks::Verdict> {
+        self.fixture.filter(|_| self.key.as_ref() == Some(key))
+    }
+
     /// A complete fixture walk of these inputs may clear Check again without
     /// machining a new path. A partial or refused check never clears it.
     pub(crate) fn fixture_confirmed(&self, key: &Key) -> bool {
-        self.key.as_ref() == Some(key) && self.fixture == Some(checks::Verdict::Passed)
+        self.current_fixture(key) == Some(checks::Verdict::Passed)
     }
 
     /// How many times the rows were computed.
@@ -146,6 +151,15 @@ impl ChecksCache {
 }
 
 impl State {
+    pub(crate) fn fixture_not_run(&self) -> Option<String> {
+        let cache = &self.checks_cache;
+        if cache.current_fixture(&Key::of(self)) != Some(checks::Verdict::DidNotRun) {
+            return None;
+        }
+        let row = cache.rows.iter().find(|r| r.check == checks::Check::Fixture)?;
+        Some(format!("Fixture check did not run. {}", row.cause))
+    }
+
     /// The Checks rows: from the cache while their inputs are unchanged.
     pub(crate) fn check_rows(&mut self) -> Vec<CheckRow> {
         let key = Key::of(self);

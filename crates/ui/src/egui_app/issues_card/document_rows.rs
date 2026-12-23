@@ -9,7 +9,7 @@ use super::op_rows::operation_row;
 use super::rows::{Fix, IssueRow, Level, Say, row};
 use crate::state::State;
 
-type Reading = (Key, bool, Arc<Vec<IssueRow>>);
+type Reading = (Key, Option<super::checks::Verdict>, Arc<Vec<IssueRow>>);
 
 #[derive(Default)]
 pub(crate) struct DocumentRows(RefCell<Option<Reading>>);
@@ -17,7 +17,7 @@ pub(crate) struct DocumentRows(RefCell<Option<Reading>>);
 pub(super) fn get(state: &State) -> Arc<Vec<IssueRow>> {
     let key = Key::of(state);
     let cache = &state.checks_cache.document_rows.0;
-    let checked = state.checks_cache.fixture_confirmed(&key);
+    let checked = state.checks_cache.current_fixture(&key);
     if let Some((was, was_checked, rows)) = cache.borrow().as_ref()
         && *was == key && *was_checked == checked
     {

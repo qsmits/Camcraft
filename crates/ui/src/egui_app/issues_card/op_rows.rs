@@ -186,7 +186,10 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             op_row(Level::Note, name, title.clone(), fix, Say::state(st.word, title, String::new()))
         }
         Word::CheckAgain => {
-            let cause = format!("{name}: the workholding check is out of date. Check again before posting.");
+            let cause = match state.fixture_not_run() {
+                Some(why) => format!("{name} · {why} Check again before posting."),
+                None => format!("{name}: the workholding check is out of date. Check again before posting."),
+            };
             let detail = st.incomplete_detail().map_or_else(String::new, |line| format!("\n{line}"));
             if st.warnings > 0 {
                 let mut row = found_row(state, Level::Review, st.word, name, e, cause.clone());

@@ -193,6 +193,9 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
         }
         Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
         None => match sim.not_judged {
+            Some(line) if line.contains(camcraft_app::posting::NOT_JUDGED) => {
+                CheckRow { check, verdict: Verdict::DidNotRun, cause: line }
+            }
             Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
             None => row,
         },
@@ -212,19 +215,23 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
     if checks.is_empty() {
         return CheckRow { check, verdict: Verdict::DidNotRun, cause: "No machine: the travel limits are not known.".to_owned() };
     }
-    let (mut problems, mut notes) = (Vec::new(), Vec::new());
+    let (mut problems, mut notes, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for (_, c) in checks {
         match c {
             Ok(c) => {
                 problems.extend(c.problems);
                 notes.extend(c.notes);
             }
-            Err(err) => return CheckRow { check, verdict: Verdict::Failed, cause: format!("The check refused: {err}.") },
+            Err(err) => errors.push(err),
         }
     }
     if let Some(first) = problems.first() {
         let more = if problems.len() > 1 { format!(" (+{} more)", problems.len() - 1) } else { String::new() };
         return CheckRow { check, verdict: Verdict::Failed, cause: format!("{first}{more}") };
+    }
+    if !errors.is_empty() {
+        errors.dedup();
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: errors.join(". ") };
     }
     // Each setup is judged against its own machine: a setup with none was
     // not judged, so the program's travel did not run for it.
@@ -276,9 +283,10 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
             for (name, _) in live.hits {
                 if !p.fixture.contains(&name) { p.fixture.push(name); }
             }
-            live.unjudged
+            (!live.unjudged.is_empty()).then(|| live.unjudged.join(". "))
         }
-        Err(_) => Vec::new(), // The path coverage below already says it did not run.
+        // With no active operations the coverage row explains the empty program.
+        Err(why) => (p.ops > 0).then_some(why),
     };
     let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
@@ -287,9 +295,13 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
-    let fixture = if !live_fixture_unjudged.is_empty() && fixture.verdict != Verdict::Failed {
-        CheckRow { verdict: Verdict::DidNotRun, cause: live_fixture_unjudged.join(". "), ..fixture }
-    } else { fixture };
+    let fixture = match live_fixture_unjudged {
+        Some(why) if fixture.verdict == Verdict::Failed => {
+            CheckRow { cause: format!("{} Fixture check did not run to the end. {why}", fixture.cause), ..fixture }
+        }
+        Some(cause) => CheckRow { verdict: Verdict::DidNotRun, cause, ..fixture },
+        None => fixture,
+    };
     let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
     // #6372: a pass that skipped a body is "partly checked", never "passed".
     let fixture = match cover.partial_cause() {
@@ -332,7 +344,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) 
                 ui.label(RichText::new(format!("({})", cover.cover().short())).color(pal.text_dim)).on_hover_text(cover.names_text());
             }
             let cause = egui::Label::new(RichText::new(row.cause.as_str()).color(pal.text_dim));
-            let cause = if row.verdict == Verdict::Failed { cause.wrap() } else { cause.truncate() };
+            let cause = if matches!(row.verdict, Verdict::Failed | Verdict::DidNotRun) { cause.wrap() } else { cause.truncate() };
             ui.add(cause).on_hover_text(row.cause.as_str());
         });
     }
