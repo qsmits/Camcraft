@@ -9,6 +9,8 @@
 //! by `vise::mesh::triangulate`) and a circumscribed polygonal cylinder;
 //! our own code.
 
+use flecs_ecs::prelude::{Entity, World};
+
 use crate::geometry::{Point3, Triangle};
 use crate::vise::mesh::triangulate;
 
@@ -108,6 +110,17 @@ pub fn steps_profile(steps: u32, rise: f64, run: f64) -> Vec<(f64, f64)> {
     }
     // The last corner pushed is (0, rise); the ring closes to (0, 0).
     poly
+}
+
+/// The steel of fixture `e` for the question if the work stands in it, in the
+/// setup's frame: a collet with its true bore, each other one as it is drawn.
+pub(crate) fn contact_facets(world: &World, e: &Entity) -> Option<Vec<Triangle>> {
+    let Some(Accessory::ColletChuck(c)) = crate::fixture::def_of(world, e).and_then(|d| d.accessory) else {
+        return crate::model::world_facets(world, e);
+    };
+    let at = crate::model::transform_of(world, e).unwrap_or_default();
+    let place = |p: Point3| crate::geometry::transform_point(p, at.pos, at.rot);
+    Some(c.contact_solid().iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect())
 }
 
 /// The accessory's shells in its own frame (see `accessory`'s frames).

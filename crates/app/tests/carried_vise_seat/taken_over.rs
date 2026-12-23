@@ -111,3 +111,42 @@ fn a_deleted_setup_comes_back_with_its_copy_as_a_copy() {
     h.execute(&world, DeleteSetup::new(&world, "Setup3").expect("delete"));
     assert!(h.undo(&world) && copied(), "nobody edited it");
 }
+
+/// A bar of 40 faced in Setup1, held in a collet that is closed on it in Setup2.
+#[test]
+fn a_collet_closed_on_a_cut_bar_does_not_stand_in_it() {
+    for (off, held) in [(0.0, false), (0.5, true)] {
+        let (world, mut h) = bare(
+            Some(cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 48.0))),
+            None,
+            StockShape::Cylinder { diameter: 40.0, height: 50.0 },
+        );
+        let small = catalog().into_iter().filter(|(_, t)| (t.diameter - 5.0).abs() < 1.5).map(|(n, t)| (n.to_owned(), t)).find(|(n, _)| n.starts_with("EM-")).expect("a small end mill");
+        h.execute(&world, AddTool::new(&world, &small.0, small.1.clone()).expect("tool"));
+        if setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
+            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("takes it over"));
+        }
+        let cut = |h: &mut History, setup: &str, name: &str, z: f64| {
+            activate(&world, h, setup);
+            let mut p = face(z);
+            if let OpParams::Face { stepover, clearance_z, .. } = &mut p {
+                (*stepover, *clearance_z) = (2.0, Height::fixed(70.0));
+            }
+            h.execute(&world, CreateOperation::new(&world, name, &small.0, SrcRef::Stock, p).expect(name));
+            h.execute(&world, GenerateOperation::new(&world, name).expect(name));
+        };
+        cut(&mut h, "Setup1", "Top", 49.0);
+        activate(&world, &mut h, "Setup2");
+        let collet = Accessory::default_of("collet_chuck").expect("collet");
+        let cmd = InsertAccessory::new(&world, &collet, Some("Setup2"), AccessoryPlacement::OnStock).expect("fits");
+        let name = cmd.name().to_owned();
+        h.execute(&world, cmd);
+        if off != 0.0 {
+            let to = pose(&world, &name);
+            h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, &name, at(to.x + off, to.y, to.z)).expect("move"));
+        }
+        cut(&mut h, "Setup2", "Next", 48.0);
+        let inside = posting::verification_gate(&world).into_iter().filter(|p| p.contains("stands inside the stock")).count();
+        assert_eq!(inside > 0, held, "{off} off, tool {}: {:?}", small.0, posting::verification_gate(&world));
+    }
+}
