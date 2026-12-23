@@ -46,6 +46,7 @@ fn a_lathe_proposes_the_front_face_on_the_axis_and_places_it_on_the_click_only()
     let read = operation::spindle_reading(&facets, [at.x, at.y, at.z]).expect("an axis");
     assert!(read.worst() <= operation::SPINDLE_TOL, "the turning kinds take it: {read:?}");
     assert!(proposal(&state, ctx).is_none(), "a placed zero needs no proposal");
+    assert_eq!(placed_words(&state, ctx), Some("spindle axis, front face"), "the page says where it stands");
 }
 
 #[test]

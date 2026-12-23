@@ -12,4 +12,4 @@ Facing of each new job was refused.
 **Dropped.** To place it at once: a zero that nobody confirmed would read as a
 stated one in the program and in a saved file.
 
-**Cost to change later.** Small: one function (`proposed_zero`).
+**Cost to change later.** Small: one function (`spindle_zero`).

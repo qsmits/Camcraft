@@ -14,14 +14,14 @@ use flecs_ecs::prelude::World;
 use super::spindle_law::{SPINDLE_TOL, spindle_reading};
 use crate::geometry::Point3;
 use crate::machine::Kind;
-use crate::{model, setup, setup_align};
+use crate::{model, setup_align};
 
-/// The proposed zero of the declared setup. `None` where its zero is placed,
-/// its machine is no lathe, or its one part has no axis along Z that the
+/// The zero that the declared setup proposes, placed or not. `None` where its
+/// machine is no lathe, or its one part has no axis along Z that the
 /// lathe can turn about.
 #[must_use]
-pub fn proposed_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
-    if setup::wcs_entity(world, declared).is_some() || crate::part_in_spindle::work_kind(world, declared) != Kind::Lathe {
+pub fn spindle_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
+    if crate::part_in_spindle::work_kind(world, declared) != Kind::Lathe {
         return None;
     }
     let mut parts = model::model_entities(world).into_iter().filter(|(_, e)| setup_align::is_part(world, e));

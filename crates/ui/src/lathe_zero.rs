@@ -1,4 +1,4 @@
-//! The proposed work zero of a lathe setup in the window (`proposed_zero`):
+//! The proposed work zero of a lathe setup in the window (`spindle_zero`):
 //! the page shows it with a button, and nothing is placed before the click.
 //! The fit reads each facet of the part, so one answer is kept for the state
 //! of the document.
@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 
 use camcraft_app::geometry::Point3;
+use camcraft_app::{model, setup};
 
 use crate::state::{CommandKind, State};
 
@@ -22,13 +23,27 @@ pub(crate) const PROPOSED: &str = "proposed: spindle axis, front face";
 /// The button that places it.
 pub(crate) const USE: &str = "Use this work zero";
 
-/// The proposal of the setup `ctx`, if it has one.
+/// The words of a zero that stands there.
+const PLACED: &str = "spindle axis, front face";
+
+/// The proposal of the setup `ctx`, if it has one: its zero is not placed.
 pub(crate) fn proposal(state: &State, ctx: Option<&str>) -> Option<Point3> {
+    setup::wcs_entity(&state.world, ctx).is_none().then(|| spindle_zero(state, ctx)).flatten()
+}
+
+/// Where the setup's zero stands, when that is the proposed place.
+pub(crate) fn placed_words(state: &State, ctx: Option<&str>) -> Option<&'static str> {
+    let at = setup::wcs_entity(&state.world, ctx).and_then(|e| model::transform_of(&state.world, &e))?.pos;
+    let z = spindle_zero(state, ctx)?;
+    [at.x - z.x, at.y - z.y, at.z - z.z].iter().all(|d| d.abs() < 1e-3).then_some(PLACED)
+}
+
+fn spindle_zero(state: &State, ctx: Option<&str>) -> Option<Point3> {
     let key = (state.history.identity(), state.doc_version, ctx.map(str::to_owned));
     if let Some(hit) = LAST.with_borrow(|l| l.as_ref().filter(|(k, _)| *k == key).map(|(_, p)| *p)) {
         return hit;
     }
-    let found = camcraft_app::operation::proposed_zero(&state.world, ctx);
+    let found = camcraft_app::operation::spindle_zero(&state.world, ctx);
     LAST.set(Some((key, found)));
     found
 }

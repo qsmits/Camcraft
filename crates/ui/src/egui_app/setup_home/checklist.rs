@@ -92,7 +92,7 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
         return (if asked { Check::Issue } else { Check::Open }, offset);
     }
     let shared = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) if n == ctx.unwrap_or_default()));
-    let point = setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2));
+    let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2)), str::to_owned);
     (if shared { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
 }
 
