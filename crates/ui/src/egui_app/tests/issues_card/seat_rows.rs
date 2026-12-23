@@ -190,8 +190,8 @@ fn the_button_opens_the_import_detail() {
     let (mut st, _) = job();
     crate::egui_app::issues_card::run_fix(&ctx, &mut st, Fix::ImportFiner("part".into()));
     let shown = std::cell::Cell::new(false);
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    ctx.run_ui(egui::RawInput::default(), |ui| {
         crate::egui_app::layout::grammar::fold_as(ui, ("model-import", "part"), "Import detail", &[], |_| shown.set(true));
-    });
+    }).textures_delta.clear();
     assert!(shown.get(), "the fold is open");
 }
