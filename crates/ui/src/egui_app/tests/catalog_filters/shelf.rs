@@ -277,3 +277,46 @@ fn the_documents_tools_stand_under_the_machine_that_carries_them() {
     assert_eq!(group.map_or(0, |g| g.rows.len()), free.len(), "{free:?}");
     assert_eq!(numbers(&h), before, "the grouping changes no tool number");
 }
+
+#[test]
+fn the_same_cutter_sorts_and_searches_independently_on_two_controls() {
+    use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetOperationSetup, SetSetupMachine, SetToolNumber, SetToolNumberOn};
+    use camcraft_app::{model, setup_mount};
+    let mut h = open_at(Vec2::new(1366.0, 768.0));
+    let st = &mut h.state_mut().state;
+    let op = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("seeded contour");
+    let cutter = model::find_by_name(&st.world, &op.tool).and_then(|e| model::tool_of(&st.world, &e)).expect("cutter");
+    st.execute_edit(AddTool::new(&st.world, "Other", cutter).expect("other cutter"));
+    st.execute_edit(SetToolNumber::new(&st.world, &op.tool, Some(3)).expect("T3"));
+    for (name, tool) in [("Contour2", op.tool.as_str()), ("Contour3", "Other")] {
+        st.execute_edit(CreateOperation::new(&st.world, name, tool, op.src.clone(), op.params.clone()).expect("another contour"));
+    }
+    st.execute_edit(CreateSetup::new(&st.world, None, Some("Setup1")).expect("Setup2"));
+    st.execute_edit(SetSetupMachine::builtin(&st.world, "Setup1", "VMC 3-axis").expect("mill"));
+    st.execute_edit(SetSetupMachine::builtin(&st.world, "Setup2", "Haas DM-1").expect("another mill"));
+    for name in ["Contour2", "Contour3"] {
+        st.execute_edit(SetOperationSetup::new(&st.world, name, Some("Setup2")).expect("move"));
+    }
+    let path = setup_mount::machine_of(&st.world, Some("Setup2")).0;
+    st.execute_edit(SetToolNumberOn::new(&st.world, &op.tool, &path, Some(12)).expect("T12"));
+    st.execute_edit(SetToolNumberOn::new(&st.world, "Other", &path, Some(15)).expect("T15"));
+    st.tool_library.as_mut().expect("library").shelf.by_machine = true;
+    let done = st.history.done_len();
+    h.run_steps(4);
+    let shown = |h: &H| -> Vec<String> {
+        view(h).groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::T].clone())).collect()
+    };
+    assert_eq!(shown(&h), ["3", "12", "15"]);
+    for order in [["3", "12", "15"], ["3", "15", "12"]] {
+        library_window(&h).get_by_role_and_label(Role::Button, "T").click();
+        h.run_steps(3);
+        assert_eq!(shown(&h), order);
+    }
+    for (term, setup) in [("3", "Setup1"), ("12", "Setup2")] {
+        h.state_mut().state.tool_search = format!("T{term}");
+        h.run_steps(3);
+        assert_eq!(shown(&h), [term]);
+        assert!(view(&h).groups[0].label.contains(setup));
+    }
+    assert_eq!(h.state().state.history.done_len(), done);
+}

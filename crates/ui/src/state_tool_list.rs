@@ -50,6 +50,8 @@ pub struct ToolRow {
     pub tool: Tool,
     /// The tool number (a document row only).
     pub number: Option<u32>,
+    /// Posted numbers and machine labels of the groups carrying this tool.
+    pub(crate) on: Vec<(String, String, Option<u32>)>,
     /// The holder on the tool (a document row only); `None` without one.
     pub holder: Option<RowHolder>,
     /// The document has a tool of this name.
@@ -95,6 +97,7 @@ pub struct ToolListCache {
     pub(crate) read_at: Option<(u64, ToolSource)>,
     pub(crate) rev: u64,
     pub(crate) rows: Rc<Vec<ToolRow>>,
+    pub(crate) carriers: Vec<camcraft_app::tool_machines::Carrier>,
     pub(crate) hits: Option<(HitsKey, Rc<ToolHits>)>,
     pub(crate) library: Option<(LibraryKey, Rc<Vec<usize>>)>,
     pub(crate) builds: ListBuilds,

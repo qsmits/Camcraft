@@ -184,7 +184,10 @@ fn in_document(ui: &mut Ui, state: &State, r: &ToolRow) {
             return;
         }
         let number = r.number.map_or_else(|| "none".to_owned(), |n| format!("T{n}"));
-        value_row(ui, "Number", &number);
+        value_row(ui, if r.on.is_empty() { "Number" } else { "Document number" }, &number);
+        for (_, machine, posted) in &r.on {
+            value_row(ui, machine, &posted.map_or_else(|| "?".to_owned(), |n| format!("T{n}")));
+        }
         let used = users(state, &r.name);
         value_row(ui, "Used by", &if used.is_empty() { "no operation".to_owned() } else { used.join(", ") });
     });

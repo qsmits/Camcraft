@@ -14,7 +14,7 @@ use std::rc::Rc;
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::{KindInfo, OpType};
 use camcraft_app::units::{self, Unit};
-use camcraft_app::tool_machines::{self, Carrier};
+use camcraft_app::tool_machines::Carrier;
 use camcraft_app::tools::ToolKind;
 use camcraft_app::{machine, setup};
 
@@ -205,19 +205,19 @@ pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_
     let unit = state.units();
     let fits = (fits_on && source == ToolSource::Catalog).then(|| target(state));
     let by_machine = source == ToolSource::Document && state.tool_library.as_ref().is_some_and(|v| v.shelf.by_machine);
-    let carriers = by_machine.then(|| tool_machines::of(&state.world));
+    let carriers = by_machine.then_some(&state.tool_list.carriers);
     let stars = &state.session_prefs.library.favorite_tools;
     let c = &mut state.tool_list.shelf;
     let same = c.key.as_ref().is_some_and(|k| {
-        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.place() && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.stars == *stars && k.unit == unit
+        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.place() && k.order == browse.order && k.fits == fits && k.used == used && k.carriers.as_ref() == carriers && k.stars == *stars && k.unit == unit
     });
     if !same {
         c.view = Rc::new(match source {
-            ToolSource::Document => document(&hits, browse, carriers.as_deref(), &used, unit),
+            ToolSource::Document => document(&hits, browse, carriers.map(Vec::as_slice), &used, unit),
             _ => build(&hits, browse, fits.as_ref(), (&used, stars), unit),
         });
         c.builds = c.builds.saturating_add(1);
-        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.place(), order: browse.order, fits, used, carriers, stars: stars.clone(), unit });
+        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.place(), order: browse.order, fits, used, carriers: carriers.cloned(), stars: stars.clone(), unit });
     }
     (hits, Rc::clone(&state.tool_list.shelf.view))
 }
@@ -282,23 +282,47 @@ pub(crate) const UNUSED: &str = "Not used by an operation";
 /// The page "This document": the tools in the order of their numbers, in one
 /// plain list, or under the machine that carries them (`tool_machines`).
 fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used: &[(String, usize)], u: Unit) -> View {
-    let mut rows: Vec<Row> = hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| row(*i, r, used, u))).collect();
-    sort::apply(&mut rows, browse.order, |r, column| r.cells.get(column).map_or("", String::as_str));
-    let mut words = vec![count(rows.len(), hits.rows.len())];
-    let differ = hits.rows.iter().filter(|r| r.differs).count();
-    let mut groups: Vec<Group> = match carriers {
-        None => vec![Group { slot: 0, label: String::new(), rows }],
-        Some(machines) => {
-            words.extend((machines.len() > 1).then(|| format!("{} machines", machines.len())));
-            let under = |c: &Carrier| rows.iter().filter(|r| c.tools.contains(&r.name)).cloned().collect();
-            let mut out: Vec<Group> = machines.iter().enumerate().map(|(i, c)| Group { slot: i + 1, label: c.label(), rows: under(c) }).collect();
-            let free = rows.iter().filter(|r| !machines.iter().any(|c| c.tools.contains(&r.name))).cloned().collect();
-            out.push(Group { slot: 0, label: UNUSED.to_owned(), rows: free });
-            out
+    let mut groups = Vec::new();
+    let mut shown = std::collections::BTreeSet::new();
+    let query = super::search::Query::parse(&browse.query);
+    let mut group = |slot, label, machine: Option<&Carrier>| {
+        // A search for T12 may hit just one of two rows for the same cutter.
+        // Match and order on that row's actual number, including Listed order.
+        let mut rows: Vec<Row> = hits.rows.iter().enumerate().filter_map(|(i, r)| {
+            let number = match machine {
+                Some(c) => r.on.iter().find(|(path, _, _)| path == &c.path)?.2,
+                None if carriers.is_some() && !r.on.is_empty() => return None,
+                None => r.number,
+            };
+            let found = if number == r.number { hits.hits.binary_search(&i).is_ok() } else { r.matches(&query, u, number) };
+            if !found {
+                return None;
+            }
+            shown.insert(i);
+            let mut display = row(i, r, used, u);
+            display.cells[T] = number.map_or_else(|| "?".to_owned(), |n| n.to_string());
+            Some(display)
+        }).collect();
+        rows.sort_by_key(|r| r.cells[T].parse::<u32>().unwrap_or(u32::MAX));
+        sort::apply(&mut rows, browse.order, |r, column| r.cells.get(column).map_or("", String::as_str));
+        if !rows.is_empty() {
+            groups.push(Group { slot, label, rows });
         }
     };
+    if let Some(machines) = carriers {
+        for (i, c) in machines.iter().enumerate() {
+            group(i + 1, c.label(), Some(c));
+        }
+        group(0, UNUSED.to_owned(), None);
+    } else {
+        group(0, String::new(), None);
+    }
+    let mut words = vec![count(shown.len(), hits.rows.len())];
+    if let Some(machines) = carriers.filter(|m| m.len() > 1) {
+        words.push(format!("{} machines", machines.len()));
+    }
+    let differ = hits.rows.iter().filter(|r| r.differs).count();
     words.extend((differ > 0).then(|| format!("{differ} differ{} from the library", if differ == 1 { "s" } else { "" })));
-    groups.retain(|g| !g.rows.is_empty());
     View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · "), more: 0 }
 }
 

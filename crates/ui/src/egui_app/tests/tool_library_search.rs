@@ -336,3 +336,27 @@ fn the_catalog_add_button_holds_the_speed_to_the_machine_and_says_so() {
     let tool = super::tool_library_editor::tool(&h, TOOL);
     assert_eq!((tool.rpm, tool.feed), (10000.0, 600.0));
 }
+
+#[test]
+fn libs_red_b9_machine_rows_show_and_find_the_posted_number() {
+    use camcraft_app::{tool_machines, tool_numbers_on};
+    let mut h = open_on(ToolSource::Document);
+    let st = &mut h.state_mut().state;
+    let carrier = tool_machines::of(&st.world).remove(0);
+    let name = carrier.tools[0].clone();
+    st.tool_library.as_mut().expect("library").shelf.by_machine = true;
+    st.pending.push_back(crate::state::CommandKind::SetToolNumbers {
+        name: name.clone(),
+        own: None,
+        on: vec![(carrier.path.clone(), Some(777))],
+    });
+    h.run_steps(3);
+    let st = &h.state().state;
+    let posted = tool_numbers_on::in_setup(&st.world, carrier.setups.first().map(String::as_str), &name).expect("machine table");
+    assert_eq!(posted, Some(777), "{}", st.status);
+    let shown = |h: &H| h.state().state.tool_list.shelf.view().groups.iter().find(|g| g.label == carrier.label())
+        .and_then(|g| g.rows.iter().find(|r| r.name == name)).map(|r| r.cells[0].clone());
+    assert_eq!(shown(&h).as_deref(), Some("777"), "the group must show the posted number");
+    search(&mut h, "T777");
+    assert_eq!(shown(&h).as_deref(), Some("777"), "search by the posted number");
+}
