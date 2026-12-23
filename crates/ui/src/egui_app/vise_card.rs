@@ -47,16 +47,12 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, s
 }
 
 /// The opening that the stock asks for, as the vise stands.
-fn automatic(state: &State, name: &str, setup: Option<&str>) -> Option<f64> {
-    let e = model::find_by_name(&state.world, name)?;
-    let pose = model::transform_of(&state.world, &e)?;
-    let stock = model::stock_world_aabb_for(&state.world, setup)?;
-    camcraft_app::vise::opening_from_stock(&pose, &stock).ok()
+fn automatic(state: &State, name: &str) -> Option<f64> {
+    super::issues_card::seat_rows::opening_of(state, name)
 }
 
 fn jaw_opening(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, u: Unit) {
-    let setup = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)).and_then(|d| d.setup);
-    let auto = automatic(state, name, setup.as_deref());
+    let auto = automatic(state, name);
     let typed = auto.is_some_and(|a| (a - p.opening).abs() > 1e-3);
     // Shown as the Stock page shows the stock (0.01 mm steps): float noise of
     // the stock box (53.7195) reads 53.720, and is no typed value.
@@ -112,7 +108,7 @@ fn parallels(state: &State, setup: Option<&str>) -> Option<f64> {
 
 fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>, u: Unit) {
     let ctx = setup.as_deref();
-    let (Some(jaws), Some(stock)) = (vise_jaws::jaw_top_z(&state.world, ctx), model::stock_world_aabb_for(&state.world, ctx)) else { return };
+    let (Some(jaws), Some(stock)) = (vise_jaws::jaw_top_z(&state.world, ctx), super::issues_card::seat_rows::box_of(state, ctx)) else { return };
     let now = stock.max.z - jaws;
     let under = parallels(state, ctx);
     let id = ui.make_persistent_id(("above-jaws", name));
