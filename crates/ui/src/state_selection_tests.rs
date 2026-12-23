@@ -134,10 +134,10 @@ fn frame_all_leaves_out_the_workholding_of_a_setup_that_is_not_displayed() {
     let Some(crate::state::FixtureLibDialog::Vise(d)) = &state.fixture_lib else { panic!("the vise dialog") };
     let place = crate::egui_app::fixture_vise_dialog::place_command(d);
     run(&mut state, place);
-    state.frame_all();
+    run(&mut state, CommandKind::FrameAll);
     let with_vise = state.cam.dist;
     state.history.execute(&state.world, CreateSetup::new(&state.world, None, None).expect("Setup2"));
     run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
-    state.frame_all();
+    run(&mut state, CommandKind::FrameAll);
     assert!(state.cam.dist < 0.6 * with_vise, "the part alone: {} of {with_vise}", state.cam.dist);
 }

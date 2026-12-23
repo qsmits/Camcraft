@@ -46,7 +46,7 @@ impl View3D {
             // mesh of columns: each step of a round wall is a crease, and the
             // wall was black with lines, so the incoming stock adds none.
             if !part.fill {
-                if !is_incoming(part) {
+                if !super::is_incoming(part) {
                     edges.extend(feature_edges(&part.verts, part.source.as_ref()).into_iter().map(|i| i + vertex_count));
                 }
                 stock_end = idx.len() as u32;
