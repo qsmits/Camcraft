@@ -1,9 +1,9 @@
 //! The pass ranges of a tabbed cut with skims (#539 x #538, flow slice
 //! 53b): a die's main cut frees nothing, its tab cut-off frees the slug
 //! with no capture stated, and its skims after the slug is out are
-//! judged each at its own kerf; a punch with skims, a skim count the
-//! path does not hold, and ranges out of the die's order are refused by
-//! name, never judged at a guess.
+//! judged each at its own kerf; a skim count the path does not hold and
+//! ranges out of the side's order are refused by name, never judged at a
+//! guess (a punch's own order: `punch_tests`).
 //! Provenance: our own fixtures (the square of `hold_tests`).
 
 use super::super::*;
@@ -118,7 +118,7 @@ fn unreadable(v: &WireVerdict) -> String {
 }
 
 /// A skim count the path does not hold, ranges out of the die's order,
-/// and a punch with skims are each refused by name.
+/// and a die's ranges read as a punch's are each refused by name.
 #[test]
 fn passes_that_cannot_be_read_are_refused_by_name() {
     let (pts, cut) = die_path(1);
@@ -134,7 +134,8 @@ fn passes_that_cannot_be_read_are_refused_by_name() {
     // A path that ends past the last range.
     let short = TabbedCut { cutoff: cut.cutoff.clone(), skims: std::iter::once(s.start..s.end - 1).collect() };
     assert!(unreadable(&job(&tp, CutSide::Die, vec![KS], short)).contains("regenerate"));
-    // A punch with skims is not cut yet.
+    // A die's ranges read as a punch's (flow 53c-2: main, skims, the tab
+    // cut last) do not tile: refused, never judged at a guess.
     let why = unreadable(&job(&tp, CutSide::Punch, vec![KS], cut));
-    assert!(why.contains("a tabbed punch cut states 1 skim pass(es)") && why.contains("cannot be skimmed yet"), "{why}");
+    assert!(why.contains("the skims and the tab cut do not follow the main cut in order") && why.contains("regenerate"), "{why}");
 }

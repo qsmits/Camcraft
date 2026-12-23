@@ -61,8 +61,9 @@ pub enum WireFinding {
     /// stated (#290 D6, #539).
     Unsupported { z: f64, side: CutSide, at: Point2 },
     /// The main cut of a tabbed path already frees a piece: the tabs do
-    /// not hold it (#539).
-    TabsDoNotHold { z: f64, at: Point2 },
+    /// not hold it (#539). `pass`: 0 the main cut, `j` skim `j` of a
+    /// punch cut back and forth from one tab (flow slice 53c-2).
+    TabsDoNotHold { z: f64, at: Point2, pass: usize },
     /// A burnout (#540) frees a piece: a core is left to drop.
     Core { z: f64, at: Point2, area: f64 },
 }
@@ -130,8 +131,12 @@ impl WireFinding {
                 at.x,
                 at.y
             ),
-            WireFinding::TabsDoNotHold { z, at } => format!(
+            WireFinding::TabsDoNotHold { z, at, pass: 0 } => format!(
                 "slug: the main cut already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it; place them on the cut that encloses it",
+                at.x, at.y
+            ),
+            WireFinding::TabsDoNotHold { z, at, pass } => format!(
+                "slug: skim {pass} already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tab does not hold it through every pass; regenerate the cut",
                 at.x, at.y
             ),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(

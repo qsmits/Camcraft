@@ -11,7 +11,8 @@
 //!
 //! With skims (#538) each later pass is announced mid-section by its
 //! own `PARAM EdmCondition`; a tabbed cut posts its passes as sections
-//! in cut order (`posting_wire_passes`).
+//! in cut order, a punch held by one tab as one section, its passes
+//! back and forth (`posting_wire_passes`).
 //!
 //! Provenance: our own design over the stream contract
 //! (docs/CNC-INTERMEDIATE.md) and #290's decisions D2, D5 and D10.
@@ -72,7 +73,11 @@ pub fn wire_clause(world: &World) -> WireClause {
                     Some(hint) => format!("{name}: wire {} - {hint}", f.describe()),
                     None => format!("{name}: wire {}", f.describe()),
                 }));
-                let (how, tail) = if v.held {
+                // Flow slice 53c-2: a punch cut back and forth is held by its one tab after every pass.
+                let shuttle = matches!(&op.params, OpParams::WireContour(w) if w.side == operation::WireSide::Punch && !w.skims.is_empty());
+                let (how, tail) = if v.held && shuttle {
+                    ("holds the punch by one tab through every pass; the tab cut, last, ", "")
+                } else if v.held {
                     ("holds its slug by tabs through the main cut; the tab cut-off ", "")
                 } else if v.captured {
                     ("", " into the stated capture")
