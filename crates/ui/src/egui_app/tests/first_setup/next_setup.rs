@@ -54,7 +54,7 @@ fn the_next_setup_on_the_same_machine_shows_what_is_not_confirmed() {
     assert_ne!(zero, Check::Set, "nobody placed its zero");
     assert!(words.starts_with("G55") && words.contains("not placed"), "{words}");
     assert_eq!(checklist::workholding(state, ctx).0, Check::None);
-    assert!(state.status.contains("stock as Setup1 leaves it"), "{}", *state.status);
+    assert!(state.status.contains("Its stock is as Setup1 leaves it."), "{}", *state.status);
     let shared = crate::egui_app::issues_card::rows::collect(state).into_iter().any(|r| r.cause.contains("both post"));
     assert!(!shared, "the offset is its own");
 }
