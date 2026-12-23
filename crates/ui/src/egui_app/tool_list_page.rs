@@ -157,7 +157,11 @@ fn op_cells(state: &State, op: &str) -> [String; 8] {
     let w = &state.world;
     let e = model::find_by_name(w, op);
     let name = format!("  {op}");
-    match e.as_ref().and_then(|e| op_time::estimate(w, e)) {
+    match e.as_ref().and_then(|e| {
+        let reading = crate::operation_state::OperationState::read(state, e);
+        let current = crate::operation_state::OperationState::generation_status(state, e) == camcraft_app::operation::OpStatus::Ok;
+        if current && reading.blocked.is_none() { op_time::cached(w, e) } else { None }
+    }) {
         Some(t) => {
             let mins = camcraft_app::setup_sheet::minutes;
             let u = state.units();

@@ -88,6 +88,14 @@ fn a_drill_whose_speed_nobody_checked_for_the_material_has_a_review_row() {
         }
         st.history.execute(&st.world, CreateOperation::new(&st.world, "Drill1", "DR-1000", SrcRef::Stock, p).expect("drill"));
         st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill1").expect("generate"));
+        // The kept rows follow their cause: stated, the row goes; undone, it is back.
+        let asks = |st: &State| collect(st).iter().filter(|r| r.cause.contains("not checked for")).count();
+        let before = asks(&st);
+        let stated = camcraft_app::tools::Tool { tool_material: Some(camcraft_app::tools::ToolMaterial::Hss), ..tool.clone() };
+        st.history.execute(&st.world, camcraft_app::commands::ChangeTool::new(&st.world, "DR-1000", stated).expect("state it"));
+        assert_eq!(asks(&st), 0, "a stated tool material takes the row away");
+        st.history.undo(&st.world);
+        assert_eq!(asks(&st), before, "undo brings it back");
         collect(&st).into_iter().filter(|r| r.cause.contains("not checked for")).map(|r| (r.level, r.cause.clone(), r.fix.label())).collect::<Vec<_>>()
     };
     let steel = Some(WorkMaterial::MildSteel);

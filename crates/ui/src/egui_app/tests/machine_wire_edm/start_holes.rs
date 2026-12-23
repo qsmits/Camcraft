@@ -213,3 +213,24 @@ fn a_cleared_start_stays_clear() {
     h.run_steps(4);
     assert_eq!(start(&h), None, "the user's clear stands");
 }
+
+/// The Review row of a start in solid steel stands in the kept rows of the
+/// Issues card: a start hole set there takes it away, undo brings it back.
+#[test]
+fn the_row_of_a_start_in_solid_steel_goes_with_its_cause() {
+    use crate::egui_app::issues_card::rows::collect;
+    let (mut h, at) = wire_on(WireSide::Punch, &[(1.02, 0.5)]);
+    let st = &mut h.state_mut().state;
+    crate::actions::apply_operation(st);
+    st.drain_actions();
+    let setup = camcraft_app::setup::active(&st.world).expect("the wire setup");
+    let name = st.op_ui.name.clone();
+    st.execute_edit(camcraft_app::commands::GenerateOperation::new(&st.world, &name).expect("generates"));
+    let asks = |st: &crate::state::State| collect(st).iter().filter(|r| r.cause.contains("no start hole is known")).count();
+    assert_eq!(asks(st), 0, "the hole is known: {:?}", collect(st).iter().map(|r| r.cause.clone()).collect::<Vec<_>>());
+    st.history.execute(&st.world, SetStartHoles::new(&st.world, &setup, Vec::new()).expect("no holes"));
+    assert_eq!(asks(st), 1, "{:?}", collect(st).iter().map(|r| r.cause.clone()).collect::<Vec<_>>());
+    let known = vec![StartHole { at: at[0], made_by: None }];
+    st.history.execute(&st.world, SetStartHoles::new(&st.world, &setup, known).expect("set by hand"));
+    assert_eq!(asks(st), 0, "the hole is set: the row goes");
+}

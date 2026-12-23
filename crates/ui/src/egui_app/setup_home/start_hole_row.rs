@@ -35,7 +35,7 @@ pub(in crate::egui_app) struct Facts {
 }
 
 /// The document, its revision, and the facts read from it.
-type Read = (u64, u64, Arc<Vec<Facts>>);
+type Read = (crate::egui_app::issues_card::checks_cache::Key, Arc<Vec<Facts>>);
 
 /// The facts of the wire setups, read once for each change of the document
 /// (the #2238 frame-cost rule): they walk the toolpaths of the drillings.
@@ -43,17 +43,17 @@ type Read = (u64, u64, Arc<Vec<Facts>>);
 pub(crate) struct StartHoleFacts(Mutex<Option<Read>>);
 
 pub(in crate::egui_app) fn facts(state: &State) -> Arc<Vec<Facts>> {
-    let (id, docs) = (state.history.identity(), state.doc_version);
+    let key = crate::egui_app::issues_card::checks_cache::Key::of(state);
     let read = || {
         let wire = |n: &String| setup_mount::kind_of_setup(&state.world, Some(n)) == Kind::WireEdm;
         Arc::new(setup::names(&state.world).iter().filter(|n| wire(n)).map(|n| of(state, n)).collect::<Vec<_>>())
     };
     let Ok(mut slot) = state.checks_cache.start_holes.0.lock() else { return read() };
     match slot.as_ref() {
-        Some((i, d, seen)) if (*i, *d) == (id, docs) => Arc::clone(seen),
+        Some((was, seen)) if *was == key => Arc::clone(seen),
         _ => {
             let found = read();
-            *slot = Some((id, docs, Arc::clone(&found)));
+            *slot = Some((key, Arc::clone(&found)));
             found
         }
     }

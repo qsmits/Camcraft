@@ -411,7 +411,7 @@ fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() 
         let cmd = TagFixture::new(&st.world, "Clamp1", None).expect("tag");
         st.history.execute(&st.world, cmd);
     }
-    assert_eq!(contour_state(&h).word, Word::UpToDate);
+    assert_eq!(contour_state(&h).word, Word::CheckAgain);
 
     // Raise fixture over clearance without regenerating Contour1.
     {
@@ -445,9 +445,9 @@ fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() 
         st.history.execute(&st.world, cmd);
     }
     let os_low = contour_state(&h);
-    assert_eq!((os_low.word, os_low.warnings, os_low.refusing), (Word::UpToDate, 0, 0), "{os_low:?}");
+    assert_eq!((os_low.word, os_low.warnings, os_low.refusing), (Word::CheckAgain, 0, 0), "{os_low:?}");
     let (line, tone, details) = op_page::status_text(&h.state().state, "Contour1");
-    assert!(line.starts_with("Up to date"), "{line}");
-    assert_eq!(tone, Tone::Ok);
+    assert!(line.starts_with("Check again"), "{line}");
+    assert_eq!(tone, Tone::Warn);
     assert!(!details.iter().any(|d| d.contains("fixture top")), "{details:?}");
 }

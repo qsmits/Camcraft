@@ -120,9 +120,44 @@ fn of_check(c: Check) -> CheckStatus {
     }
 }
 
+/// Keep the readiness list with the current document and the live rows that
+/// can change independently of it (a refused action, a draft or the hold).
+#[derive(Default)]
+pub(crate) struct ReadinessCache(std::cell::RefCell<Option<Reading>>);
+
+struct Reading {
+    key: crate::egui_app::issues_card::checks_cache::Key,
+    setup: Option<String>,
+    default_machine: Option<String>,
+    verdict: Verdict,
+    checks: Vec<CheckRow>,
+    issues: Vec<IssueRow>,
+    lines: Vec<Line>,
+}
+
 /// The four lines for the setup `ctx` under the hold's verdict `v`.
 pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[CheckRow]) -> Vec<Line> {
     let all = rows::collect(state);
+    let key = crate::egui_app::issues_card::checks_cache::Key::of(state);
+    let default_machine = &state.session_prefs.library.default_machine;
+    let cache = &state.checks_cache.readiness.0;
+    if let Some(reading) = cache.borrow().as_ref()
+        && reading.key == key && reading.setup.as_deref() == ctx
+        && &reading.default_machine == default_machine && &reading.verdict == v
+        && reading.checks == checks && reading.issues == all
+    {
+        return reading.lines.clone();
+    }
+    let _span = crate::frame_cost::span("post_readiness/build");
+    let lines = build_lines(state, ctx, v, checks, &all);
+    *cache.borrow_mut() = Some(Reading {
+        key, setup: ctx.map(str::to_owned), default_machine: default_machine.clone(), verdict: v.clone(),
+        checks: checks.to_vec(), issues: all, lines: lines.clone(),
+    });
+    lines
+}
+
+fn build_lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[CheckRow], all: &[IssueRow]) -> Vec<Line> {
     // The hold's own text (the Issues rows have it too), only when no other
     // row says what holds the post.
     let own = post_verdict::issue_row(state, &[]).filter(|r| r.level == Level::Failed);

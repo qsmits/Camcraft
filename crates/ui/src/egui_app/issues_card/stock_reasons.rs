@@ -4,12 +4,9 @@
 //! are here.
 //!
 //! The refusals are built once per input (the #2238 frame-cost rule in
-//! `crates/ui/AGENTS.md`), not on each frame: the key holds, for each
-//! setup in program order, what the carry reads of its record (stock
-//! pick, alignment, the setup it is placed relative to) and the kind of
-//! its machine, plus the edit revision for the rest (the machines
-//! themselves, the datum chain). Only the page gate of the Note is read
-//! on each frame.
+//! `crates/ui/AGENTS.md`), not on each frame: the shared input key tracks
+//! the document, direct world edits and the mounted files. Only the page
+//! gate of the Note is read on each frame.
 //! Provenance: our own code; no HSMWorks material involved.
 
 use std::sync::{Arc, Mutex};
@@ -18,6 +15,7 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::machine::Kind;
 use camcraft_app::{part_in_spindle, setup, setup_mount, stock_fit, stock_proposal};
 
+use super::checks_cache::Key;
 use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{SetupPage, State, UiTarget};
 
@@ -45,33 +43,8 @@ impl Refusal {
     }
 }
 
-/// What a setup's carry reads of its record: pick, alignment, relative-to.
-type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
-
-/// What the refusals were built from.
-#[derive(PartialEq)]
-struct Key {
-    docs: u64,
-    setups: Vec<(String, Inputs, camcraft_app::machine::Kind)>,
-}
-
-impl Key {
-    fn of(state: &State) -> Self {
-        let w = &state.world;
-        let setups = setup::names(w)
-            .into_iter()
-            .map(|n| {
-                let inputs = setup_stock::carry_inputs(w, &n);
-                let kind = setup_mount::kind_of_setup(w, Some(&n));
-                (n, inputs, kind)
-            })
-            .collect();
-        Self { docs: state.doc_version, setups }
-    }
-}
-
-/// The document, its revision, and the setups whose stock misses the parts.
-type Outside = (u64, u64, Arc<Vec<String>>);
+/// The document input revision and the setups whose stock misses the parts.
+type Outside = (Key, Arc<Vec<String>>);
 
 /// The one slot: the key, the refusals built from it, and how often they were built.
 #[derive(Default)]
@@ -129,7 +102,7 @@ pub(crate) fn refusals(state: &State) -> Arc<Vec<Refusal>> {
 /// The setups with a stock that somebody stated and that does not hold their
 /// parts. Read once for each change of the document: it measures the parts.
 pub(crate) fn outside(state: &State) -> Arc<Vec<String>> {
-    let (id, docs) = (state.history.identity(), state.doc_version);
+    let key = Key::of(state);
     let read = || {
         let w = &state.world;
         contexts(w)
@@ -142,10 +115,10 @@ pub(crate) fn outside(state: &State) -> Arc<Vec<String>> {
     };
     match state.checks_cache.stock.outside.lock() {
         Ok(mut slot) => match slot.as_ref() {
-            Some((i, d, names)) if (*i, *d) == (id, docs) => Arc::clone(names),
+            Some((was, names)) if *was == key => Arc::clone(names),
             _ => {
                 let names = Arc::new(read());
-                *slot = Some((id, docs, Arc::clone(&names)));
+                *slot = Some((key, Arc::clone(&names)));
                 names
             }
         },

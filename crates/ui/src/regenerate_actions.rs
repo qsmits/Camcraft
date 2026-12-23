@@ -1,6 +1,6 @@
 //! The ribbon's two regeneration commands, one entry point each (#6827); our own design, the shape of `actions.rs`.
 
-use camcraft_app::operation::{OpStatus, status_of};
+use camcraft_app::operation::OpStatus;
 use camcraft_app::{model, setup};
 
 use crate::state::{CommandKind, State};
@@ -21,7 +21,7 @@ fn stale(state: &State, keep: impl Fn(bool) -> bool, ctx: Option<&str>) -> Vec<S
     let w = &state.world;
     setup::operation_order(w)
         .into_iter()
-        .filter(|(_, e)| status_of(w, e) == OpStatus::Stale)
+        .filter(|(_, e)| crate::operation_state::OperationState::generation_status(state, e) == OpStatus::Stale)
         .filter(|(_, e)| {
             let declared = model::operation_of(w, e).and_then(|op| op.setup);
             keep(ctx.is_none_or(|name| setup::belongs(w, declared.as_deref(), name)))

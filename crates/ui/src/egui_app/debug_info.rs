@@ -79,7 +79,7 @@ fn report_with(state: &State, names_only: bool) -> String {
     // #6123: a current op the post refuses is not counted "ok"; the hold
     // comes from the per-change cache, one word per op per frame.
     let holds = &state.checks_cache.holds;
-    let words: Vec<&str> = ops.iter().map(|(_, e)| operation::status_word(operation::status_of(world, e), &holds.get(world, e, state.doc_version))).collect();
+    let words: Vec<&str> = ops.iter().map(|(_, e)| operation::status_word(crate::operation_state::OperationState::generation_status(state, e), &holds.get(world, e, state.doc_version))).collect();
     let status = |s: &str| words.iter().filter(|w| **w == s).count();
     lines.push(format!(
         "Document: {} setup(s), {} model(s), {} tool(s), {} operation(s) ({} ok, {} post refused, {} stale, {} never generated, {} failed)",

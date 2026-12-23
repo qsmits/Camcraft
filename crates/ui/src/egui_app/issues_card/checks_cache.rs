@@ -1,78 +1,83 @@
-//! The Checks rows' cache (#5504, review of #5700; the #2238 frame-cost
-//! rule in `crates/ui/AGENTS.md`). The machine's limit check walks every
-//! move and the collision row may run the stock sim (#6238), so the rows
-//! are computed only when their inputs change. The key
-//! is the inputs themselves, read cheaply each frame: for each operation
-//! its name, state word, stored generation stamp, whether it is suppressed, warning counts and the
-//! live work offset the machine check judges it in (the WCS index, origin
-//! and axis flips: `machine::check_ops` reads them, and moving the offset
-//! changes no stamp); for each setup its machine; and the document's edit
-//! revision (`doc_version`), so an edit to any other input the machine
-//! check reads (tools, numbers, bodies, speeds) computes the rows again.
-//! `doc_version` is never the key alone: a value that changes without an
-//! edit still counts. `State` owns the cache (never a widget), and with it
-//! each operation's post hold (#6123, `PostHoldCache`). The post gate
-//! never reads either.
-//! Provenance: our own code; no HSMWorks material.
+//! Display caches for Checks, Issues and the Post hold. The post gate itself
+//! judges the live document. History and the app's input observers invalidate
+//! a reading on edits, including writes that do not advance the UI counter.
+//! File inputs are checked independently, since a mounted file can change
+//! outside the application. Provenance: CamCraft #2238, #5504 and #7054.
 
-use camcraft_app::operation::GenStamp;
-use camcraft_app::{model, posting, program_entry, setup, setup_mount, setup_wcs_flip};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use camcraft_app::{model, operation, program_print, setup};
 
 use super::checks::{self, CheckRow};
-use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
-/// What the rows read of one operation.
-#[derive(Clone, Debug, PartialEq)]
-struct OpKey {
-    name: String,
-    word: Word,
-    stamp: Option<GenStamp>,
-    /// Out of the program: the rows count it as not judged (#6583).
-    suppressed: bool,
-    warnings: usize,
-    refusing: usize,
-    /// The work offset its travel is judged in: (index, origin), flips.
-    wcs: (u32, [f64; 3]),
-    flip: [bool; 3],
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Revision {
+    history: u64,
+    docs: u64,
+    world: u64,
+    geometry: u64,
+    names: u64,
+    planner: bool,
 }
 
-/// Everything the Checks rows read.
-#[derive(Clone, Debug, PartialEq)]
+impl Revision {
+    fn of(state: &State) -> Self {
+        Self {
+            history: state.history.revision().get(),
+            docs: state.doc_version,
+            world: operation::display_revision(&state.world),
+            geometry: model::geometry_revision(),
+            names: model::model_revision(),
+            planner: operation::planner_choice::planner_choice(&state.world),
+        }
+    }
+}
+
+/// The mounted files for a revision. Enumerate setups only when their inputs
+/// change. File metadata is read in place on every lookup, like HoldInputs.
+#[derive(Default)]
+struct FileInputs(RefCell<Option<(Revision, Vec<PathBuf>)>>);
+
+type FileMeta = (PathBuf, Option<(u64, Option<SystemTime>)>);
+
+impl FileInputs {
+    fn read(&self, state: &State, revision: Revision) -> Vec<FileMeta> {
+        let mut slot = self.0.borrow_mut();
+        if slot.as_ref().is_none_or(|(was, _)| *was != revision) {
+            let mut names = setup::names(&state.world);
+            if names.is_empty() { names.push(String::new()); }
+            *slot = Some((revision, program_print::files(&state.world, &names)));
+        }
+        slot.as_ref().into_iter().flat_map(|(_, paths)| paths).map(|path| {
+            let metadata = std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok()));
+            (path.clone(), metadata)
+        }).collect()
+    }
+}
+
+/// A reading is valid only for the same document, world inputs and files.
+/// Session files cannot change under an existing name; a new name can make
+/// a previously missing mount readable, so the session lists count too.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Key {
-    ops: Vec<OpKey>,
-    machines: Vec<(String, Option<camcraft_app::machine::Machine>)>,
-    /// The document's edit revision: the catch-all for the inputs that are
-    /// not named above.
-    docs: u64,
+    revision: Revision,
+    files: Vec<FileMeta>,
+    session_posts: Vec<String>,
+    session_machines: Vec<String>,
 }
 
 impl Key {
     pub(crate) fn of(state: &State) -> Self {
-        let w = &state.world;
-        let ops = program_entry::sequence(w)
-            .into_iter()
-            .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
-            .map(|(name, e)| {
-                let st = OperationState::read(state, &e);
-                let op = model::operation_of(w, &e);
-                let setup = op.as_ref().and_then(|o| o.setup.as_deref());
-                OpKey {
-                    name,
-                    word: st.word,
-                    stamp: op.as_ref().and_then(|o| o.stamp),
-                    suppressed: op.as_ref().is_some_and(|o| o.suppressed),
-                    warnings: st.warnings,
-                    refusing: st.refusing,
-                    wcs: posting::wcs_context(w, setup),
-                    flip: setup_wcs_flip::of_setup(w, setup),
-                }
-            })
-            .collect();
-        let names = setup::names(w);
-        let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
-        let machines = ctxs.into_iter().map(|ctx| setup_mount::machine_of(w, ctx)).collect();
-        Self { ops, machines, docs: state.doc_version }
+        let revision = Revision::of(state);
+        Self {
+            revision,
+            files: state.checks_cache.files.read(state, revision),
+            session_posts: camcraft_app::session_files::post_names(),
+            session_machines: camcraft_app::session_files::machine_names(),
+        }
     }
 }
 
@@ -81,6 +86,10 @@ impl Key {
 pub(crate) struct ChecksCache {
     key: Option<Key>,
     rows: Vec<CheckRow>,
+    files: FileInputs,
+    pub(crate) operations: crate::operation_state::DerivedStates,
+    pub(crate) document_rows: super::document_rows::DocumentRows,
+    pub(crate) readiness: crate::egui_app::post_dialog_tabs::readiness::ReadinessCache,
     /// The Stale rows' warning lines (#6185): the same owner, no new field
     /// on `State`.
     pub(crate) stale_lines: super::stale_lines::StaleLines,
@@ -113,8 +122,6 @@ pub(crate) struct ChecksCache {
     fixture: Option<checks::Verdict>,
     /// #6372: the bodies the Fixture row covered, from the same computation.
     pub(crate) cover: std::sync::Arc<super::fixture_cover::Coverage>,
-    /// The `doc_version` at which the readout last asked for it.
-    fixture_docs: Option<u64>,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
@@ -125,6 +132,12 @@ pub(crate) struct ChecksCache {
 }
 
 impl ChecksCache {
+    /// A complete fixture walk of these inputs may clear Check again without
+    /// machining a new path. A partial or refused check never clears it.
+    pub(crate) fn fixture_confirmed(&self, key: &Key) -> bool {
+        self.key.as_ref() == Some(key) && self.fixture == Some(checks::Verdict::Passed)
+    }
+
     /// How many times the rows were computed.
     #[cfg(test)]
     pub(crate) fn computed(&self) -> usize {
@@ -149,15 +162,10 @@ impl State {
         self.checks_cache.rows.clone()
     }
 
-    /// The Fixture row's verdict without the rows' clone (#6372). It reads
-    /// the stored word; the rows are computed again first only when the
-    /// document changed since the readout last asked. A change that moves
-    /// no `doc_version` is picked up when `check_rows` runs (the Issues
-    /// card runs it each frame), so the word never outlives its rows.
+    /// A playback reader also verifies the input key before showing the mark.
     pub(crate) fn fixture_verdict(&mut self) -> Option<checks::Verdict> {
-        if self.checks_cache.fixture_docs != Some(self.doc_version) {
+        if self.checks_cache.key.as_ref() != Some(&Key::of(self)) {
             let _ = self.check_rows();
-            self.checks_cache.fixture_docs = Some(self.doc_version);
         }
         self.checks_cache.fixture
     }

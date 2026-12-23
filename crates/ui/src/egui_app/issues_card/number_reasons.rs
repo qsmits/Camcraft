@@ -9,11 +9,12 @@ use std::sync::{Arc, Mutex};
 
 use camcraft_app::tool_numbers_moved::{self, Pending};
 
+use super::checks_cache::Key;
 use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::State;
 
 /// The document, its revision, and its changes that nobody confirmed.
-type Read = (u64, u64, Arc<Vec<Pending>>);
+type Read = (Key, Arc<Vec<Pending>>);
 
 /// The one slot of the last reading.
 #[derive(Default)]
@@ -21,14 +22,14 @@ pub(crate) struct NumberReasons(Mutex<Option<Read>>);
 
 /// The changes that nobody confirmed, read once for each document revision.
 pub(crate) fn pending(state: &State) -> Arc<Vec<Pending>> {
-    let (id, docs) = (state.history.identity(), state.doc_version);
+    let key = Key::of(state);
     let read = || Arc::new(tool_numbers_moved::pending(&state.world));
     let Ok(mut slot) = state.checks_cache.numbers.0.lock() else { return read() };
     match slot.as_ref() {
-        Some((i, d, seen)) if (*i, *d) == (id, docs) => Arc::clone(seen),
+        Some((was, seen)) if *was == key => Arc::clone(seen),
         _ => {
             let found = read();
-            *slot = Some((id, docs, Arc::clone(&found)));
+            *slot = Some((key, Arc::clone(&found)));
             found
         }
     }

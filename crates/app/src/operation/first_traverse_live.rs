@@ -340,10 +340,13 @@ fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     observe_rev::<crate::schema::ToolDef>(world, rev);
     observe_rev::<crate::schema::Operation>(world, rev);
     observe_rev::<crate::schema::Toolpath>(world, rev);
+    display_revision_inputs::observe(world, rev);
     cache
 }
 
-pub(super) fn cache_revision(world: &World) -> u64 {
+/// World-input revision for derived display reads. The post still judges fresh.
+#[must_use]
+pub fn cache_revision(world: &World) -> u64 {
     use flecs_ecs::core::WorldGet;
     use std::sync::atomic::Ordering;
 
@@ -364,13 +367,15 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
         .unwrap_or(0);
     let key = (entity.0, sig);
+    let inputs = super::hold_inputs(world, entity);
     {
         let slots = match cache.slots.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
         if slots.0 == rev
-            && let Some(hit) = slots.1.get(&key)
+            && let Some((was, hit)) = slots.1.get(&key)
+            && *was == inputs
         {
             return std::sync::Arc::clone(hit);
         }
@@ -384,6 +389,9 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         slots.0 = rev;
         slots.1.clear();
     }
-    slots.1.insert(key, std::sync::Arc::clone(&computed));
+    slots.1.insert(key, (inputs, std::sync::Arc::clone(&computed)));
     computed
 }
+
+#[path = "display_revision_inputs.rs"]
+mod display_revision_inputs;

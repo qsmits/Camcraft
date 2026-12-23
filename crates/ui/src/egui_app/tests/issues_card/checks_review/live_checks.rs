@@ -167,3 +167,146 @@ fn review_s1_moved_fixture_is_not_passed() {
     assert_ne!(verdicts(&state).2, Word::CheckAgain, "undo restores the judged workholding");
 }
 
+#[test]
+fn review_s2_release_frame_probe() {
+    use std::time::Instant;
+    use crate::egui_app::tests::{ShellUi, frame};
+    let mut sh = ShellUi::blank();
+    sh.state = first_traverse_job(30.0, None);
+    let mut h = crate::egui_app::tests::Harness::builder()
+        .with_size(egui::vec2(1366.0, 768.0)).build_ui_state(frame, sh);
+    let idle = |label: &str, h: &mut crate::egui_app::tests::pane_fold::H| {
+        h.run_steps(3);
+        let started = Instant::now();
+        let (_, costs) = crate::frame_cost::record(|| {
+            for _ in 0..30 { h.step(); }
+        });
+        println!("REVIEW S2 {label} mean {:.3}ms costs {costs:?}", started.elapsed().as_secs_f64()*1000.0/30.0);
+        costs.iter().filter(|c| c.name == "operation_state/derive").map(|c| c.count).sum::<u32>()
+    };
+    let one = idle("one setup one face", &mut h);
+    h.state_mut().state = super::two_setups(false);
+    let two = idle("two setups two faces", &mut h);
+    crate::egui_app::tests::issues_card::open_card(&mut h);
+    let issues = idle("Issues open", &mut h);
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::PostProgramDialog);
+    let post = idle("Post open", &mut h);
+    assert_eq!([one, two, issues, post], [0; 4], "idle frames must reuse derived operation states");
+}
+
+/// The hold and Checks rows must expire even when a writer bypassed the
+/// UI edit counter. Repeat the same request to prove it is cached.
+fn check_changed_input(edit: impl FnOnce(&mut State)) {
+    use crate::egui_app::issues_card::checks_cache::Key;
+    use crate::egui_app::post_dialog::PostDialogState;
+    let mut state = first_traverse_job(30.0, None);
+    state.post_jobs.background = false;
+    let initial = PostDialogState::open(&state);
+    let _ = state.hold_verdict(&initial);
+    let _ = state.check_rows();
+    let key = Key::of(&state);
+    let (holds, checks) = (state.post_jobs.hold.in_window, state.checks_cache.computed());
+    let _ = state.hold_verdict(&initial);
+    let _ = state.check_rows();
+    assert_eq!((state.post_jobs.hold.in_window, state.checks_cache.computed()), (holds, checks));
+    edit(&mut state);
+    assert_ne!(Key::of(&state), key, "the display cache must see this input change");
+    let changed = PostDialogState::open(&state);
+    let _ = state.hold_verdict(&changed);
+    let _ = state.check_rows();
+    assert_eq!((state.post_jobs.hold.in_window, state.checks_cache.computed()), (holds + 1, checks + 1));
+    let _ = state.hold_verdict(&changed);
+    let _ = state.check_rows();
+    assert_eq!((state.post_jobs.hold.in_window, state.checks_cache.computed()), (holds + 1, checks + 1));
+}
+
+#[test]
+fn review_s2_document_invalidates_cached_verdict() {
+    check_changed_input(|state| state.doc_version += 1);
+}
+
+#[test]
+fn review_s2_tool_invalidates_cached_verdict() {
+    check_changed_input(|state| {
+        let w = &state.world;
+        let mut tool = model::tool_of(w, &model::find_by_name(w, TOOL).expect("tool")).expect("tool data");
+        tool.diameter *= 0.9;
+        state.history.execute(w, camcraft_app::commands::ChangeTool::new(w, TOOL, tool).expect("change tool"));
+    });
+}
+
+#[test]
+fn review_s2_machine_invalidates_cached_verdict() {
+    check_changed_input(|state| {
+        let w = &state.world;
+        let (_, mut mill) = camcraft_app::setup_mount::document_machine(w);
+        mill.as_mut().expect("machine").axes[0].travel = Some((-20.0, 20.0));
+        state.history.execute(w, LoadMachine::new(w, "smaller.mch".into(), mill).expect("machine"));
+    });
+}
+
+#[test]
+fn review_s2_post_invalidates_cached_verdict() {
+    check_changed_input(|state| {
+        let w = &state.world;
+        state.history.execute(w, camcraft_app::commands::SelectPost::new(w, camcraft_app::schema::PostRef::Named("Heidenhain Klartext".into())).expect("post"));
+    });
+}
+
+#[test]
+fn review_s2_settings_invalidate_cached_verdict() {
+    check_changed_input(|state| {
+        let w = &state.world;
+        let mut options = camcraft_app::posting::post_options(w);
+        options.per_op = !options.per_op;
+        camcraft_app::posting::post_options_set(w, options);
+    });
+}
+
+#[test]
+fn review_s2_external_post_edit_invalidates_cached_verdict() {
+    use camcraft_app::schema::PostRef;
+    use crate::egui_app::issues_card::checks_cache::Key;
+    use crate::egui_app::post_dialog::PostDialogState;
+    let mut state = first_traverse_job(30.0, None);
+    state.post_jobs.background = false;
+    let path = std::env::temp_dir().join(format!("camcraft-review-s2-{}.cps", std::process::id()));
+    let script = camcraft_app::posting::builtin_post_text("Fanuc").expect("shipped post");
+    std::fs::write(&path, script).expect("write test post");
+    struct Remove(std::path::PathBuf);
+    impl Drop for Remove {
+        fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+    }
+    let _remove = Remove(path.clone());
+    let post = PostRef::File(path.to_string_lossy().into_owned());
+    state.history.execute(&state.world, camcraft_app::commands::SelectPost::new(&state.world, post).expect("select post"));
+    let dlg = PostDialogState::open(&state);
+    let _ = state.hold_verdict(&dlg);
+    let key = Key::of(&state);
+    let count = state.post_jobs.hold.in_window;
+    std::fs::write(&path, "function invalid(").expect("change mounted script outside the app");
+    assert_ne!(Key::of(&state), key, "the mounted file changed without a document edit");
+    let dlg = PostDialogState::open(&state);
+    let verdict = state.hold_verdict(&dlg);
+    assert_eq!(state.post_jobs.hold.in_window, count + 1);
+    assert!(matches!(verdict, crate::egui_app::post_dialog_tabs::post_verdict::Verdict::Failed { .. }), "{verdict:?}");
+    assert!(camcraft_app::posting::post_hold(&state.world, false).is_err(), "fresh posting refuses the broken script too");
+}
+
+#[test]
+fn review_s1_a_clear_fixture_recheck_needs_no_regeneration() {
+    use camcraft_app::commands::MoveFixture;
+    use camcraft_app::geometry::IDENTITY_Q;
+    let mut state = first_traverse_job(30.0, Some(10.0));
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("face");
+    let before = model::with_toolpath(w, &e, |tp| tp.path_sig()).expect("path");
+    let moved = Location { pos: Point3::new(10.0, 0.0, 0.0), rot: IDENTITY_Q };
+    state.history.execute(w, MoveFixture::new(w, "Clamp1", moved).expect("move clamp"));
+    state.doc_version += 1;
+    assert_eq!(OperationState::read(&state, &e).word, Word::CheckAgain);
+    let rows = state.check_rows();
+    assert_eq!(rows.iter().find(|r| r.check == checks::Check::Fixture).expect("fixture check").verdict, Verdict::Passed);
+    assert_ne!(OperationState::read(&state, &e).word, Word::CheckAgain);
+    assert_eq!(model::with_toolpath(&state.world, &e, |tp| tp.path_sig()), Some(before));
+}
