@@ -173,6 +173,7 @@ pub mod raster;
 pub mod prefs;
 mod prefs_setups;
 mod prefs_library;
+mod prefs_kept;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
