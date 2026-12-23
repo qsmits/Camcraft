@@ -303,10 +303,14 @@ fn scrap_that_holds_none_of_the_part_is_said_not_refused() {
 /// outside the cut to hold the punch - the punch is no plate.
 #[test]
 fn a_stock_no_larger_than_the_kerf_holds_nothing() {
-    for d in [0.0, 0.1, 0.3] {
+    // #8347 C: 0.46 to 0.57 mm larger leaves a frame of 0.13 to 0.24 mm
+    // beyond the 0.33 mm kerf - thinner than the 0.25 mm wire: no plate.
+    for d in [0.0, 0.1, 0.3, 0.46, 0.5, 0.57] {
         let v = tabbed(rect(-20.0 - d, -10.0 - d, 20.0 + d, 10.0 + d));
         assert!(refused(&v), "stock {d} mm larger than the part: {v:?}");
     }
+    let v = tabbed(rect(-20.7, -10.7, 20.7, 10.7));
+    assert!(held(&v), "a frame of 0.37 mm holds: {v:?}");
     let v = tabbed(rect(-25.0, -15.0, 25.0, 15.0));
     assert!(held(&v), "the control, 5 mm of plate all round: {v:?}");
 }
