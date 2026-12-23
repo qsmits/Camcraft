@@ -3,18 +3,24 @@
 //! starts in front of the free end and feeds toward the chuck; orientation
 //! 1 cuts away from it; a tool that cannot follow the profile is refused by
 //! name, and the post refuses a path of the wrong way whoever made it.
+//! #8352: the fixture check reads the insert from its real nose and turning
+//! steel revolved.
 //!
 //! Gate map (M4.4): covers camcraft_app::operation (generate, turning_stock,
-//! stamp_tool), camcraft_app::posting (nose).
+//! turning_pick_steel, stamp_tool), camcraft_app::posting (nose),
+//! camcraft_app::fixture_struck.
 //! Lane shape (M4.4): all tests here run in seconds.
 //!
 //! Provenance: our own fixtures; no vendor material consulted.
 
 use flecs_ecs::prelude::World;
 
+use camcraft_app::accessory::chuck::Grip;
+use camcraft_app::accessory::{Accessory, JawChuck};
 use camcraft_app::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use camcraft_app::commands::{
-    ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetStock, SetWcsOrigin,
+    AccessoryPlacement, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine,
+    SelectPost, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{Mesh, Point3, IDENTITY_Q};
 use camcraft_app::model;
@@ -22,6 +28,7 @@ use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting::{self, nose};
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
+use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
 use super::common::bore::*;
@@ -208,4 +215,47 @@ fn a_boring_bar_enters_at_the_mouth_and_cuts_toward_the_chuck() {
     let cuts: Vec<&Move> = c.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     assert!(cuts.iter().all(|m| m.to.z <= m.from.z + 1e-9), "{cuts:?}");
     assert!(c.path.moves[0].to.z > 50.0, "in front of the bar's end at Z 50: {:?}", c.path.moves[0]);
+}
+
+/// A chuck on the 44 mm bar with its jaws ending at program Z `jaws`.
+fn chucked(world: &World, history: &mut History, jaws: f64) {
+    let chuck = Accessory::ThreeJawChuck(JawChuck {
+        body_diameter: 160.0, body_length: 70.0, bore_diameter: 46.0, grip_diameter: 44.0, jaw_length: 35.0, jaw_width: 20.0,
+        jaw_height: 30.0, grip: Grip::Outside, step_height: 0.0, step_depth: 0.0,
+    });
+    let place = AccessoryPlacement::At(at(0.0, 0.0, ZERO + jaws - 30.0));
+    history.execute(world, InsertAccessory::new(world, &chuck, None, place).expect("a sane chuck"));
+}
+
+#[test]
+fn the_jaws_are_read_from_the_real_nose() {
+    // The nose centre ends at Z-40, its edge at Z-40.8.
+    for (jaws, clear) in [(-39.9, false), (-40.1, false), (-40.5, false), (-40.7, false), (-40.9, true)] {
+        let (world, mut history) = doc(step(), -34.0);
+        chucked(&world, &mut history, jaws);
+        run(&world, &mut history, "R1", INSERT, rough()).expect("generates");
+        let hits: Vec<usize> = cache(&world, "R1").expect("cached").warnings.iter()
+            .filter_map(|w| if let Warning::FixtureHit { at, .. } = w { Some(*at) } else { None }).collect();
+        let posted = post(&world, "jaws");
+        if clear {
+            assert!(hits.is_empty() && posted.is_ok(), "jaws at Z{jaws}: {hits:?} {posted:?}");
+        } else {
+            assert!(!hits.is_empty(), "jaws at Z{jaws} went unnamed");
+            assert!(hits.windows(2).all(|w| w[0] != w[1]), "one finding for each move: {hits:?}");
+            let e = posted.expect_err("the tip in the jaws posted");
+            assert!(e.contains("post blocked") && e.contains("3-jaw chuck"), "{e}");
+        }
+    }
+}
+
+#[test]
+fn a_block_that_turns_with_the_part_is_struck_on_every_side() {
+    for (side, x, y) in [("+X", 63.6, 0.0), ("-X", -63.6, 0.0), ("+Y", 0.0, 50.9), ("-Y", 0.0, -50.9)] {
+        let (world, mut history) = doc(step(), -2.0);
+        let block = Accessory::default_of("block").expect("a block");
+        history.execute(&world, InsertAccessory::new(&world, &block, None, AccessoryPlacement::At(at(x, y, 15.0))).expect("placed"));
+        run(&world, &mut history, "R1", INSERT, rough()).expect("generates");
+        let e = post(&world, "block").expect_err(side);
+        assert!(e.contains("post blocked") && e.contains("1-2-3 block"), "{side}: {e}");
+    }
 }
