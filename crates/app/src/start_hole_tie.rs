@@ -43,34 +43,18 @@ pub struct DrilledHole {
     /// The height of the drill's point (mm); `None` when its angle is not
     /// stated (the plate law then takes the full diameter).
     pub cone: Option<f64>,
-    /// Where its full diameter runs, part frame Z (low, high); `None` when
-    /// the full diameter is never reached (a spot). Third read R6: a
-    /// wire setup reads it against the stock it cuts (`goes_through`).
-    pub span: Option<[f64; 2]>,
+    /// Part frame Z of the drill's tip and of where it came in: a wire
+    /// setup reads the hole's real section against the stock it cuts
+    /// ([`goes_through`]).
+    pub run: [f64; 2],
+    /// The height of the drill's point (mm), the standard point when its
+    /// angle is not stated; 0 for a flat one.
+    pub point: f64,
 }
 
-/// Third read R6: whether the drilled hole `h` goes through the stock that
-/// the wire setup `wire` cuts, at its full diameter, in that setup's frame
-/// (a part turned or flipped between the setups included): a blank with
-/// steel left under the drill's point is not gone through. It needs the
-/// part's own test too (`through`), so no tie or row reads looser.
-#[must_use]
-pub fn goes_through(world: &World, wire: Option<&str>, h: &DrilledHole) -> bool {
-    if !h.through {
-        return false;
-    }
-    let map = alignment(world, wire).unwrap_or_default();
-    // The part on its side there: its top face's holes are no start at all,
-    // said by B4's own words (`placed`, `holes_on_their_side`) - not here.
-    if quat_rotate_point(map.rot, Point3::new(0.0, 0.0, 1.0)).z.abs() <= 1.0 - 1e-9 {
-        return true;
-    }
-    let Some([low, high]) = h.span else { return false };
-    let Some(stock) = crate::setup_stock::effective_stock_aabb(world, wire) else { return false };
-    let z = |z: f64| transform_point(Point3::new(h.at[0], h.at[1], z), map.pos, map.rot).z;
-    let (a, b) = (z(low), z(high));
-    a.min(b) <= stock.min.z + DEPTH_TOL && a.max(b) >= stock.max.z - DEPTH_TOL
-}
+#[path = "start_hole_through.rs"]
+mod through;
+pub use through::{FALLBACK_WIRE, THREAD_MARGIN, goes_through, meant_through, short_of, wire_for};
 
 /// From the frame of the setup `declared` to the part; `None` when the part
 /// stands on its side there, for an x and y of the part names no hole then.
@@ -229,13 +213,10 @@ fn drilled(world: &World, key: &str, entity: &Entity, deep: bool) -> Vec<Drilled
             let p = transform_point(Point3::new(at[0], at[1], 0.0), map.pos, map.rot);
             let through = part.is_some_and(|b| end + height <= b.min.z + DEPTH_TOL && top >= b.max.z - DEPTH_TOL);
             let reach = entry(at).map(|t| t - end);
-            // The full diameter's run, from the drilling setup to the part frame.
+            // The tip and the way in, from the drilling setup to the part frame.
             let part_z = |z: f64| transform_point(Point3::new(at[0], at[1], z), map.pos, map.rot).z;
-            let span = (end + height < top).then(|| {
-                let (a, b) = (part_z(end + height), part_z(top));
-                [a.min(b), a.max(b)]
-            });
-            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through, reach, cone, span }
+            let run = [part_z(end), part_z(top)];
+            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through, reach, cone, run, point: height }
         })
         .collect()
 }
@@ -254,15 +235,41 @@ fn before(world: &World, declared: Option<&str>, wire: &str) -> bool {
     matches!((at(setup::effective(world, declared)), at(Some(wire.to_owned()))), (Some(a), Some(b)) if a < b)
 }
 
-/// The holes that a start hole of the setup `wire` can be tied to: through the
-/// part, drilled in a setup before it by an operation of the program.
+/// The holes that a start hole of the setup `wire` can be tied to: a way
+/// through for its wire ([`wire_for`]), drilled in a setup before it by an
+/// operation of the program.
 #[must_use]
 pub fn sources(world: &World, wire: &str) -> Vec<DrilledHole> {
+    let need = wire_for(world, wire).0 * 0.5 + THREAD_MARGIN;
+    earlier_holes(world, wire).into_iter().filter(|h| goes_through(world, Some(wire), h, need)).collect()
+}
+
+/// The holes drilled through the part before the setup `wire` that are no
+/// way through for its wire, each said once: "'Drill1' does not go through
+/// the stock: it ends 1.400 mm above the bottom - drill at least ... deeper
+/// (judged for the wire of 0.250 mm)". A blind hole of the part says nothing.
+#[must_use]
+pub fn not_through(world: &World, wire: &str) -> Vec<String> {
+    let (d, which) = wire_for(world, wire);
+    let need = d * 0.5 + THREAD_MARGIN;
+    let mut out: Vec<String> = Vec::new();
+    for h in earlier_holes(world, wire).into_iter().filter(|h| meant_through(world, Some(wire), h)) {
+        if let Some(why) = short_of(world, Some(wire), &h, need) {
+            let line = format!("'{}' does not go through the stock: {why} (judged for {which})", h.label);
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+    }
+    out
+}
+
+fn earlier_holes(world: &World, wire: &str) -> Vec<DrilledHole> {
     let mut out = Vec::new();
     for (key, entity) in setup::operation_order(world) {
         let earlier = model::operation_of(world, &entity).is_some_and(|op| before(world, op.setup.as_deref(), wire));
         if earlier && !active_program::is_suppressed(world, &entity) {
-            out.extend(drilled(world, &key, &entity, false).into_iter().filter(|h| goes_through(world, Some(wire), h)));
+            out.extend(drilled(world, &key, &entity, false));
         }
     }
     out
@@ -297,8 +304,9 @@ pub fn made(world: &World, wire: &str, hole: &StartHole) -> Option<Result<Drille
         let Some(found) = found else {
             return Err(format!("'{name}' has no hole at X{:.3} Y{:.3} any more", tie.at[0], tie.at[1]));
         };
-        if !goes_through(world, Some(wire), &found) {
-            return Err(format!("the hole of '{name}' does not go through the part (and the stock the wire cuts)"));
+        let (d, which) = wire_for(world, wire);
+        if let Some(why) = short_of(world, Some(wire), &found, d * 0.5 + THREAD_MARGIN) {
+            return Err(format!("'{name}' does not go through the stock: {why} (judged for {which})"));
         }
         if !near(hole.at, found.at) {
             return Err(format!("the start hole does not stand on the hole of '{name}'"));
