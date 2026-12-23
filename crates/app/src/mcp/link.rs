@@ -24,7 +24,6 @@
 //! public sources only.
 
 use std::ffi::OsString;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -336,19 +335,7 @@ fn bind(_dir: &Path, _pid: u32) -> std::io::Result<(Listener, &'static str, Stri
 /// by the user only on Unix.
 fn write_entry(file: &Path, entry: &Entry) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(entry).map_err(std::io::Error::other)?;
-    let tmp = file.with_extension("json.tmp");
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut out = options.open(&tmp)?;
-    out.write_all(text.as_bytes())?;
-    out.sync_all()?;
-    drop(out);
-    std::fs::rename(&tmp, file)
+    crate::machine::store::replace_atomic_private(file, &text)
 }
 
 /// Every readable discovery file in `dir`, by process id. A file that is

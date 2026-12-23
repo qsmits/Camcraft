@@ -114,6 +114,8 @@ pub mod posting;
 pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
+// The one check of a typed file name (machines, posts).
+pub mod file_name;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;

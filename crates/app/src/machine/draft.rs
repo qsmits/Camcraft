@@ -171,7 +171,7 @@ impl MachineDraft {
             s = s.replace("--", "-");
         }
         let s = s.trim_matches('-');
-        if s.is_empty() { "machine".to_owned() } else { s.to_owned() }
+        if s.is_empty() { "machine".to_owned() } else { crate::file_name::usable(s) }
     }
 
     /// The property grid for the file as it stands.
@@ -343,10 +343,11 @@ impl MachineDraft {
         if !refusals.is_empty() {
             return Err(SaveError::Refused(refusals));
         }
-        if path.exists() && !replace && self.path.as_deref() != Some(path.as_path()) {
-            return Err(SaveError::Exists(path));
+        if replace || self.path.as_deref() == Some(path.as_path()) {
+            store::save_text(&path, &self.text())?;
+        } else {
+            store::save_text_new(&path, &self.text())?;
         }
-        store::save_text(&path, &self.text())?;
         self.path = Some(path.clone());
         self.read_only = false;
         self.dirty = false;
