@@ -10,7 +10,8 @@ use crate::world::new_world;
 
 use super::*;
 
-fn doc(holes: Vec<StartHole>) -> flecs_ecs::prelude::World {
+#[cfg(test)]
+fn doc(holes: Vec<StartHole>) -> crate::world::World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 80.0, dz: 20.0 }, Default::default()).expect("stock"));
