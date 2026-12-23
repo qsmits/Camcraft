@@ -122,8 +122,7 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
     assert_eq!(short["machine"]["definition_omitted"], json!(true));
     assert_eq!(short["summary"], json!(true));
 
-    // F2 changed its stepover: the summary keeps that field and those that its
-    // tool gave it (cut plane, S and F pair, depth), and drops the rest.
+    // F2 changed its stepover: the summary keeps that and what its tool gave, not the rest.
     let ops = short["operations"].as_array().expect("operations");
     assert_eq!(ops.len(), 3);
     let f2 = ops.iter().find(|o| o["name"] == json!("F2")).expect("F2");
