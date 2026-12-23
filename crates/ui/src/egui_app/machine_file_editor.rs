@@ -62,6 +62,9 @@ pub struct MachineFileEditor {
     /// The "add axis" form (#2756).
     pub axis_form: AxisForm,
     pub prompt: Option<Prompt>,
+    /// The question that was brought into view: the footer that asks it stays
+    /// in reach while the editor is scrolled down.
+    shown: Option<Prompt>,
     /// The last save's outcome: (it worked, the words).
     pub status: Option<(bool, String)>,
     /// The draft's refusals as the last frame drew them (#6300): rows of
@@ -97,6 +100,7 @@ impl MachineFileEditor {
             new_coolant_code: String::new(),
             axis_form: AxisForm::default(),
             prompt: None,
+            shown: None,
             status: None,
             reasons: Vec::new(),
             save_error: None,
@@ -144,8 +148,10 @@ pub(crate) const LOADED_REFUSED: &str = "Refused - see Issues";
 pub(crate) const SAVE_FAILED: &str = "Save failed - see Issues";
 
 fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut EditorOut, pal: &Tokens) {
+    let new = ed.prompt != ed.shown;
+    ed.shown.clone_from(&ed.prompt);
     let Some(p) = ed.prompt.clone() else { return };
-    ui.group(|ui| match p {
+    let asked = ui.group(|ui| match p {
         Prompt::Save(path) => {
             list_row_wrapped(ui, format!("Write {}?", path.display()));
             ui.horizontal(|ui| {
@@ -203,6 +209,9 @@ fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut
             });
         }
     });
+    if new {
+        asked.response.scroll_to_me(Some(egui::Align::Center));
+    }
 }
 
 /// The pick that leaves a dropdown field's key unstated.
