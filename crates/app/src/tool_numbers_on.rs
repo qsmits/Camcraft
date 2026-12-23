@@ -86,7 +86,8 @@ pub fn across(world: &World) -> Result<Vec<(String, u32)>, String> {
         let on = model::find_by_name(world, &name).map(|e| stated(world, &e)).unwrap_or_default();
         let paths = paths_of(world, &name);
         let own_counts = on.is_empty() || paths.is_empty() || paths.iter().any(|p| !on.iter().any(|(m, _)| m == p));
-        let there = on.iter().filter(|(m, _)| paths.contains(m)).map(|(_, n)| *n);
+        // A tool that no operation uses can stand at each of its numbers.
+        let there = on.iter().filter(|(m, _)| paths.is_empty() || paths.contains(m)).map(|(_, n)| *n);
         for n in own_counts.then_some(own).into_iter().chain(there) {
             if !out.contains(&(name.clone(), n)) {
                 out.push((name.clone(), n));

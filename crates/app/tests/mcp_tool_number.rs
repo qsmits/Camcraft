@@ -156,8 +156,8 @@ fn a_tool_is_renumbered_read_posted_undone_and_refused_over_mcp() {
 fn a_number_for_one_setup_is_set_and_read_over_mcp() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("create_setup", json!({}));
-    c.ok("create_setup", json!({ "datum_from": "Setup1" }));
+    c.ok("add_setup", json!({}));
+    c.ok("add_setup", json!({ "datum_from": "Setup1" }));
     c.ok("load_machine", json!({ "setup": "Setup2", "builtin": "VMC 3-axis" }));
     let set = c.ok("set_tool_number", json!({ "tool": "EM-0400-2FL", "number": 12, "setup": "Setup2" }));
     assert_eq!((set["number"].clone(), set["posts_as"].clone()), (json!(1), json!(12)), "{set}");

@@ -114,12 +114,15 @@ pub fn parse_import_for(
     parse_import(text, explicit_format, path, unit, explicit_unit.is_some())
 }
 
+/// The tools of a table with their numbers, and what is left out of it.
+type TableTools = (Vec<(String, u32)>, Vec<String>);
+
 /// The tools of the table of the active machine with their numbers there, and
 /// a warning for each tool that is left out. A control has one tool for each T
 /// number (D17): a tool whose operations all run on other machines gives way
 /// to the one that has its number here, and two tools that stand here refuse
 /// the table by name. Without such a pair each tool of the document is in it.
-fn table_tools(world: &World) -> Result<(Vec<(String, u32)>, Vec<String>), String> {
+fn table_tools(world: &World) -> Result<TableTools, String> {
     let mount = crate::machine::of(world);
     let here = crate::setup_mount::machine_label(&mount);
     let all = tool_numbers_on::numbers(world, &mount.0)?;
