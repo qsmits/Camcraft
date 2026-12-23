@@ -66,9 +66,8 @@ pub(crate) fn carried_setup(state: &State) -> Option<String> {
 }
 
 /// The words for a program whose toolpaths stand in several setups while a
-/// setup takes the stock the one before it leaves: the simulation view
-/// draws one setup's stock only, so it shows the raw box there, and the
-/// operations still use the carried stock. `None` when that does not apply.
+/// setup takes the stock the one before it leaves: the simulation view shows
+/// that stock without the cuts of the setup. `None` when that does not apply.
 #[must_use]
 pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String> {
     if let Some(note) = crate::play_setup::uncut_note(state) {
@@ -90,7 +89,7 @@ pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String>
         return None;
     }
     let prev = camcraft_app::setup_stock::previous(w, &setup).unwrap_or_else(|| "the setup before".to_owned());
-    Some(format!("the simulation view shows the raw box; the operations use the stock left by {prev}"))
+    Some(format!("The operations use the stock left by {prev}. The simulation shows it, and not the cuts of {setup} yet; the checks do cover them."))
 }
 
 /// The status line when the simulation view refuses: for a program of

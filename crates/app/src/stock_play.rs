@@ -40,6 +40,23 @@ impl PlaySeed {
         Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
     }
 
+    /// The part of a program with more setups that runs in `setup`: its own
+    /// operations on its own block. Everything is in the frame of `setup`, the
+    /// model too. For a setup that takes the stock over it would be the wrong
+    /// block: the caller does not ask then.
+    pub fn gather_setup(world: &flecs_ecs::prelude::World, judged: bool, texels: f64, setup: &str) -> Result<Self, String> {
+        let here = |s: Option<&str>| crate::setup::effective(world, s).as_deref() == Some(setup);
+        let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
+        let planned = planned.into_iter().filter(|p| here(p.setup.as_deref())).collect();
+        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, Some(setup.to_owned()))?;
+        let part = judged.then(|| crate::setup_align::parts_facets_in(world, Some(setup)));
+        let tol = crate::model_fidelity::program_tol(world);
+        let of = |e: &flecs_ecs::prelude::Entity| crate::model::operation_of(world, e).and_then(|op| op.setup);
+        let rest = rest.into_iter().filter(|(_, e)| here(of(e).as_deref())).map(|(name, _)| name).collect();
+        let ops = planned.into_iter().map(op_plan).collect();
+        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
+    }
+
     /// The move table the transport maps onto (cheap; no field built).
     #[must_use]
     pub fn index(&self) -> PlayIndex {
