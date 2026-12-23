@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, Command, CreateOperation, DeleteEntity, EditOperationLinks, EditOperationParams, EditTool, ImportModel,
-    SetAccessory, SetStock, SetToolBody, SetVise, SetWcsOrigin,
+    AccessoryPlacement, AddTool, ChangeTool, Command, CreateOperation, DeleteEntity, EditOperationLinks, EditOperationParams,
+    ImportModel, SetAccessory, SetStock, SetToolBody, SetVise, SetWcsOrigin,
 };
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::{fixture, project};
@@ -189,7 +189,7 @@ fn what_is_kept_follows_the_tools_the_holes_and_another_project() {
     });
     change(&mut st, v, "a tool of another size", |st| {
         let next = camcraft_app::tools::Tool { diameter: 7.0, ..tool("DR-0800") };
-        let cmd = EditTool::new(&st.world, "DR-0800", next).expect("size");
+        let cmd = ChangeTool::new(&st.world, "DR-0800", next).expect("size");
         run(st, cmd);
     });
     change(&mut st, v, "a drill chuck", |st| {

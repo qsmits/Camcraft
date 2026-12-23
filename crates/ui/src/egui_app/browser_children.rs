@@ -138,6 +138,12 @@ impl State {
             .min_by_key(|s| s.name != active).map(|s| s.name.clone())
     }
 
+    /// Does a row of `tool` show under an open Tools branch now?
+    pub(crate) fn browser_tool_shows(&self, tool: &str) -> bool {
+        self.browser_children().setups.iter()
+            .any(|s| s.tools.iter().any(|n| n == tool) && self.setup_open(&s.name) && self.prop_open(&s.name, Prop::Tools))
+    }
+
     pub(crate) fn fixture_issue_for(&self, leaf: &Leaf) -> Option<String> {
         let tree = self.browser_children();
         tree.setups.iter().find_map(|s| {

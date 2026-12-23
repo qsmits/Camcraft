@@ -75,8 +75,6 @@ pub(super) struct StockSnap {
     pub(super) material: Option<crate::tools::WorkMaterial>,
     /// A proposal stays one in the copy (`stock_proposal`).
     pub(super) proposed: bool,
-    /// Nobody edited this copy yet (`schema::CopiedStock`).
-    pub(super) copied: bool,
 }
 
 /// Create a setup, optionally transferring a datum: cloning the named
@@ -251,7 +249,6 @@ impl CreateSetup {
                     hole: crate::mesh_open::hole_of(world, &entity),
                     material: crate::stock_material::of_entity(world, &entity),
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
-                    copied: true,
                 });
             }
             if let Some((loc, flip, source)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
