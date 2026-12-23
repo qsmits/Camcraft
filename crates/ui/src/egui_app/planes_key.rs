@@ -16,6 +16,8 @@ use camcraft_app::operation::Family;
 use camcraft_app::{model, posting, setup, setup_align, setup_wcs_flip};
 use camcraft_app::world::World;
 
+use crate::egui_app::ground_ink::light_ground;
+use crate::egui_app::theme::{self, LineInks};
 use crate::interact::HeightPlane;
 use crate::state::State;
 
@@ -27,9 +29,12 @@ pub(crate) const PLANES_TITLE: &str = "Planes";
 pub(crate) const UPPER_GUIDE: &str = "Upper guide";
 pub(crate) const PART_TOP: &str = "Part top";
 pub(crate) const PART_BOTTOM: &str = "Part bottom";
-/// The upper guide's sample: a neutral grey, a part of the machine and no
+
+/// The upper guide's sample: the ink of the machine, a part of it and no
 /// plane of the cut.
-const GUIDE_RGB: [f32; 3] = [0.62, 0.62, 0.62];
+fn guide_ink() -> [f32; 3] {
+    LineInks::for_ground(light_ground(theme::current().viewport)).machine
+}
 
 /// Whether the open operation is of the wire family.
 pub(crate) fn wire(state: &State) -> bool {
@@ -75,7 +80,7 @@ pub(super) fn rows(state: &State, setup: Option<&str>, planes: &[HeightPlane], v
         return rows;
     }
     if let Some(z) = upper_guide(state, setup) {
-        rows.push(Row { rgb: GUIDE_RGB, name: UPPER_GUIDE.to_owned(), value: value(z) });
+        rows.push(Row { rgb: guide_ink(), name: UPPER_GUIDE.to_owned(), value: value(z) });
     }
     for (plane, name) in [("Top", PART_TOP), ("Bottom", PART_BOTTOM)] {
         if let Some(p) = planes.iter().find(|p| p.name == plane) {
