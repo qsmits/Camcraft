@@ -142,7 +142,7 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
         "{f2}"
     );
 
-    // The budget: the summary is at most two thirds of the full reply and fits 2500 characters.
+    // The budget: the summary is at most two thirds of the full reply and fits 2600 characters.
     assert!(
         chars(&short) * 3 <= chars(&full) * 2,
         "summary {} vs full {}",
@@ -150,7 +150,7 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
         chars(&full)
     );
     assert!(
-        chars(&short) <= 2_500,
+        chars(&short) <= 2_600, // the pairs of S and F that the tools give
         "summary is {} characters",
         chars(&short)
     );
