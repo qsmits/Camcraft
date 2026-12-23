@@ -56,8 +56,8 @@ impl PostDialogState {
         // Options can follow the document while the active setup owns its post.
         // Keep the write target separate from the post whose schema is edited.
         let post = posting::post_of(&state.world);
-        let end_units_words = posting::end_units_words(&post).ok().flatten();
-        let schema = posting::declared_options_for_post(&post).unwrap_or_default();
+        let data = post_script_options::declarations(state, &post);
+        let (end_units_words, schema) = (data.end_units_words.clone(), data.schema.clone());
         let baseline =
             setup_post_options::script_for_post(&state.world, setup_target.as_deref(), &post);
         let values = post_script_options::resolved_values(&schema, &baseline);
@@ -66,7 +66,7 @@ impl PostDialogState {
             Some(s) => setup_post_options::of(&state.world, Some(s)),
             None => setup_post_options::document(&state.world),
         };
-        let mut target = crate::post_file::dialog_target(state);
+        let mut target = crate::post_file::target_with_extension(state, data.extension.as_deref());
         if posting::agie::is_native(&post) && !posting::agie::valid_name(&target.file_name) {
             target.file_name = "WIREJOB".into();
         }
@@ -175,12 +175,12 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let id = egui::Id::unique("post-dialog");
     // Flow slice 27: the readiness list and the footer line read the hold;
     // Post is off while the hold refuses the program.
-    let verdict = state.hold_verdict(&dlg);
+    let verdict = crate::frame_cost::time("post/hold", || state.hold_verdict(&dlg));
     let checks = state.check_rows();
     // The list reads the hold's own words through the open window.
     let target = dlg.setup_target.clone();
     state.post_dialog = Some(dlg);
-    let ready = readiness::lines(state, target.as_deref(), &verdict, &checks);
+    let ready = crate::frame_cost::time("post/ready", || readiness::lines(state, target.as_deref(), &verdict, &checks));
     let Some(mut dlg) = state.post_dialog.take() else { return };
     let (tone, line) = readiness::footer_line(&ready, &verdict);
     let (closed, answer) = super::kit_window::under_escape_rule(ctx, id, || {
@@ -387,7 +387,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdic
     match dlg.tab {
         PostDialogTab::Settings => {
             readiness::show(ui, state, dlg, ready); // flow slice 27a: the list says the verdict
-            super::post_dialog_tabs::programs_list::show(ui, state, dlg, verdict); // flow slice 47a
+            crate::frame_cost::time("post/list", || super::post_dialog_tabs::programs_list::show(ui, state, dlg, verdict)); // flow slice 47a
             ui.separator();
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);

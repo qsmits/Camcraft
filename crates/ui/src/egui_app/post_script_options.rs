@@ -4,6 +4,8 @@
 //! Provenance: our own design over `layout::form` and `post::options`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use camcraft_app::schema::PostRef;
 
 use camcraft_app::post::options::{DeclaredOption, OptionKind, OptionValue};
 use camcraft_app::{posting, setup_post_options};
@@ -253,19 +255,20 @@ pub(super) fn render_draft(
 pub(super) fn section(ui: &mut Ui, state: &mut State) {
     let target = state.post_options_target();
     let post = posting::post_of(&state.world);
-    let schema = match posting::declared_options_for_post(&post) {
-        Ok(s) if !s.is_empty() => s,
-        _ => return,
-    };
+    let data = declarations(state, &post);
+    let schema = &data.schema;
+    if schema.is_empty() {
+        return;
+    }
     let stored = setup_post_options::script_for_post(&state.world, target.as_deref(), &post);
-    let mut values = resolved_values(&schema, &stored);
+    let mut values = resolved_values(schema, &stored);
     let mut reset = false;
     let mut changed = false;
     solidcraft_ui_kit::section(ui, "post-script-options", "Post script options", false, |ui| {
         changed = render_draft(
             ui,
             "post_page",
-            &schema,
+            schema,
             &mut values,
             !stored.is_empty(),
             false,
@@ -276,7 +279,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
         let overrides = if reset {
             BTreeMap::new()
         } else {
-            overrides_from_values(&schema, &values, &stored)
+            overrides_from_values(schema, &values, &stored)
         };
         if overrides != stored {
             state.pending.push_back(CommandKind::SetPostScriptOptions {
@@ -287,3 +290,32 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
         }
     }
 }
+
+/// UI declarations only. Both tables come from the exact same bytes.
+/// File posts can change without a document edit or a timestamp change.
+/// Neither the post job nor its verification uses this reading.
+#[derive(Default)]
+pub(crate) struct Declarations {
+    pub(super) schema: Vec<DeclaredOption>,
+    pub(super) end_units_words: Option<(String, String)>,
+    pub(super) extension: Option<String>,
+}
+
+pub(super) fn declarations(state: &State, post: &PostRef) -> Arc<Declarations> {
+    let Ok((_, source)) = posting::script_of(post) else {
+        return Arc::default();
+    };
+    let source = Arc::new(source);
+    state.checks_cache.declarations.get_or(Arc::clone(&source), || {
+        let _span = crate::frame_cost::span("post/declarations.build");
+        Declarations {
+            schema: camcraft_app::post::options::declared_options(&source).unwrap_or_default(),
+            end_units_words: camcraft_app::post::end_units::words(&source).ok().flatten(),
+            extension: camcraft_app::post::engine::extension_of(&source).ok(),
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "post_declarations_tests.rs"]
+mod tests;

@@ -159,7 +159,16 @@ impl State {
         if let Some(r) = fresh {
             return r.verdict.clone();
         }
-        let reading = if !Inputs::of(&PostDialogState::open(self)).same(dlg) {
+        // While an identical request waits or runs, there is still no
+        // verdict. Do not reopen the whole dialog to ask for it again.
+        let hold = &self.post_jobs.hold;
+        if self.post_jobs.background && matches!(dlg.post, camcraft_app::schema::PostRef::Builtin | camcraft_app::schema::PostRef::Named(_))
+            && (hold.waiting.as_ref().is_some_and(|w| w.key == key && w.inputs.same(dlg))
+            || hold.running.as_ref().is_some_and(|r| r.stamp == stamp && r.key == key && r.inputs.same(dlg)))
+        {
+            return Verdict::Checking;
+        }
+        let reading = if !crate::frame_cost::time("post/input", || Inputs::of(&PostDialogState::open(self))).same(dlg) {
             Reading::unapplied(self, key, dlg)
         } else if self.in_window_hold() {
             let hold = self.hold_here(dlg.options.per_op);
