@@ -161,7 +161,7 @@ fn add_now(state: &mut State, i: usize) {
             state.pending.push_back(action);
             continue;
         };
-        match CreateOperation::new(&state.world, &name, &tool, src, params) {
+        match CreateOperation::proposing(&state.world, &name, &tool, src, params, None).map(|(cmd, _)| cmd) {
             Ok(command) => {
                 state.execute_edit(command);
                 *state.status = format!("operation {name} created");

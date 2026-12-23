@@ -18,6 +18,9 @@ pub(crate) mod drill_tip_cache;
 #[path = "turning_diameter_cache.rs"]
 mod turning_diameter_cache;
 
+#[path = "hole_marks.rs"]
+pub(crate) mod hole_marks;
+
 const WORLD_VERTS_CAP: usize = 32;
 
 /// The bits of a body's view pose: position, then the rotation quaternion.
@@ -61,6 +64,7 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    pub(crate) hole_marks: hole_marks::Cache,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.

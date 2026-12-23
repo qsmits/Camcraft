@@ -2272,7 +2272,7 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
+            } => match CreateOperation::proposing(&self.world, &name, &tool, src, params, None).map(|(cmd, _)| cmd) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;

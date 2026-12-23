@@ -24,6 +24,7 @@ pub(super) struct Cx<'a> {
     pub cycle_note: &'a Option<String>,
     pub engrave: bool,
     pub detect_holes: bool,
+    pub empty_holes: &'static str,
     /// #6099: one hole row's Remove button was clicked (0-based index).
     pub remove_hole: Option<usize>,
     /// #1171: the Wire Contour sync pick is armed (in), and the page
@@ -267,6 +268,14 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         cycle_note: &cycle_note,
         engrave,
         detect_holes: false,
+        empty_holes: if tab == SEC_GEO
+            && camcraft_app::operation::hole_proposal::list(&state.op_ui.params).is_some_and(<[_]>::is_empty)
+            && crate::frame_cache::hole_marks::read(state).all_made
+        {
+            camcraft_app::operation::hole_proposal::ALL_MADE
+        } else {
+            "none yet - Detect holes reads them from the model"
+        },
         remove_hole: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,

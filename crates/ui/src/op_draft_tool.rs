@@ -74,6 +74,18 @@ impl State {
         model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e))
     }
 
+    /// Keep a pending source change consistent with EditOperationLinks.
+    pub(crate) fn follow_hole_source(&mut self) {
+        use camcraft_app::operation::hole_proposal;
+        let Some(op) = op_of(self, &self.op_ui.name) else { return };
+        let mut draft = self.drafted_operation(&self.op_ui.name, op);
+        if !hole_proposal::automatic(&draft) { return; }
+        let tool = self.tool_named(&draft.tool);
+        hole_proposal::propose(&self.world, draft.setup.as_deref(), &draft.src, Some(&self.op_ui.name), tool.as_ref(), &mut draft.params);
+        self.op_ui.params = draft.params;
+        self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), draft.origins)));
+    }
+
     /// Put `tool` in the draft, with the numbers that it brings and those that
     /// the operation keeps.
     pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
@@ -87,7 +99,10 @@ impl State {
             None => (camcraft_app::setup::active(&self.world), NumberOrigins::default()),
         };
         let Fields { tool: was, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        let draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm, origins };
+        let mut draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm, origins };
+        if draft.tool != tool {
+            camcraft_app::operation::hole_proposal::follow(&self.world, &self.op_ui.name, &mut draft, &new);
+        }
         let changed = camcraft_app::tool_change::on_tool_change(&self.world, &draft, old.as_ref(), tool, &new);
         self.op_ui.tool = tool.to_owned();
         self.op_ui.params = changed.params;

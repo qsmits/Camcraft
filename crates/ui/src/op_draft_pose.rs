@@ -20,6 +20,9 @@ impl OpUi {
     // The caller records the new pose once, after merging the fields.
     fn follow(&mut self, world: &World, op: &Operation) -> bool {
         let (Some(base), Some(places)) = (&mut self.base, &self.places) else { return false };
+        if let Some((given, _)) = self.followed.as_deref_mut() && places.moved(world, op) {
+            let _ = places.follow_page(world, op, &mut base.params.clone(), given);
+        }
         places.follow_page(world, op, &mut base.params, &mut self.params)
     }
 }
