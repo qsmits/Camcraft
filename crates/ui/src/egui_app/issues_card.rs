@@ -155,8 +155,19 @@ pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
         Fix::Field(name, key) => refusal_field::open(state, ctx, &name, key),
         // The same button on a blocked row lands on the same field.
         Fix::ChooseTool(name) => refusal_field::open(state, ctx, &name, causes::TOOL_FIELD),
+        // Flow slice 51a fix: the Stock group of the setup, at the field.
+        Fix::SetupField(setup, key) => {
+            apply(state, Fix::SetupField(setup.clone(), key));
+            crate::egui_app::layout::field_find::request(ctx, key);
+            crate::egui_app::layout::field_mark::set(ctx, &setup_page(&setup), key, 0, state.doc_version);
+        }
         fix => apply(state, fix),
     }
+}
+
+/// The page key of a setup's Setup home for its field marks.
+pub(crate) fn setup_page(setup: &str) -> String {
+    format!("setup home {setup}")
 }
 
 /// One row (`row_card`, the walk of 22 Dec): the level and the cause, wrapped,
@@ -259,6 +270,7 @@ fn hover(fix: &Fix) -> String {
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::RegenerateSetup(n) => format!("Generate the stale operations of {n} again"),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
+        Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }
 }
 
@@ -294,6 +306,12 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             // The command sets the zero of the active setup.
             super::browser_pane::focus(state, &setup);
             state.pending.push_back(CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        }
+        Fix::SetupField(setup, _) => {
+            super::browser_pane::focus(state, &setup);
+            state.setup_groups.set_open(crate::setup_groups::HomeGroup::Stock, true);
+            state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::Properties));
+            actions::target(state, UiTarget::Stock);
         }
         Fix::CheckStock(setup) => {
             super::browser_pane::focus(state, &setup);

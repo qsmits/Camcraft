@@ -17,7 +17,7 @@ use crate::egui_app::op_page::groups::Check;
 use crate::egui_app::setup_home::wire;
 use crate::state::SetupPage;
 
-type H = Harness<'static, ShellUi>;
+pub(super) type H = Harness<'static, ShellUi>;
 
 /// The built-in wire machine of the slice's mockup.
 const SODICK: &str = "Sodick AQ600L";
@@ -51,16 +51,16 @@ pub(super) fn to_top(h: &mut H) {
     h.run_steps(3);
 }
 
-fn ctx(h: &H) -> Option<String> {
+pub(super) fn ctx(h: &H) -> Option<String> {
     camcraft_app::setup::active(&h.state().state.world)
 }
 
-fn has(h: &H, label: &str) -> bool {
+pub(super) fn has(h: &H, label: &str) -> bool {
     h.query_all_by_label(label).next().is_some()
 }
 
 /// The Setup home of the active setup again.
-fn home_again(h: &mut H) {
+pub(super) fn home_again(h: &mut H) {
     let st = &mut h.state_mut().state;
     let name = camcraft_app::setup::active(&st.world).unwrap_or_default();
     crate::actions::target(st, UiTarget::SetupNode(name, SetupPage::Settings));
@@ -85,7 +85,7 @@ fn plate(h: &mut H) {
 
 /// A wire tool and a Wire Contour that uses it (on a plate); the
 /// operation's name. The Setup home is shown again after it.
-fn add_wire_contour(h: &mut H) -> String {
+pub(super) fn add_wire_contour(h: &mut H) -> String {
     if camcraft_app::setup::stock_entity(&h.state().state.world, ctx(h).as_deref()).is_none() {
         plate(h);
     }
