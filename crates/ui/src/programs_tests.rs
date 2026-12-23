@@ -44,8 +44,7 @@ fn words(state: &State) -> Vec<&'static str> {
 fn each_posted_file_is_a_row_with_its_own_state() {
     let mut state = job();
     let shown = rows(&state);
-    assert_eq!(shown.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["one.nc", "two.nc"]);
-    assert!(shown[0].1.starts_with("Setup1 \u{b7} ") && shown[1].1.starts_with("Setup2 \u{b7} "), "{shown:?}");
+    assert_eq!(shown.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Setup1 \u{b7} one.nc", "Setup2 \u{b7} two.nc"], "what tells them apart stands first");
     assert_eq!(words(&state), ["Posted", "Posted"]);
     let (_, leaves) = crate::egui_app::browser_tree::browser_rows(&state);
     let at = |f: &dyn Fn(&crate::egui_app::browser_tree::Leaf) -> bool| leaves.iter().position(f).expect("a row");
@@ -74,9 +73,10 @@ fn a_click_shows_that_program_and_a_new_post_of_one_keeps_the_others() {
     assert!(state.post_view.as_ref().is_some_and(|v| v.program.starts_with("two.nc")));
     assert_eq!(rows(&state).len(), 2, "both stay");
     state.take_programs(vec![file("again.nc", "Setup1")], false);
-    assert_eq!(rows(&state).iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["again.nc", "two.nc"]);
+    assert_eq!(rows(&state).iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Setup1 \u{b7} again.nc", "Setup2 \u{b7} two.nc"]);
     state.take_programs(vec![file("all.nc", "Setup1")], true);
-    assert_eq!(rows(&state).len(), 1, "a post of the whole document replaces them");
+    let alone: Vec<String> = rows(&state).into_iter().map(|r| r.0).collect();
+    assert_eq!(alone, ["all.nc"], "a post of the whole document replaces them, and one program needs no setup in front");
     run(&mut state, CommandKind::NewDocument);
     assert!(state.programs().is_empty());
 }
