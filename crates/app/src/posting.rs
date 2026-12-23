@@ -997,16 +997,16 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 
 /// The gate's fixture walk: one problem string per live collision,
 /// naming the op, the move, and the struck steel.
-/// Ops that lost their tool or path mid-session are skipped here -
-/// `stream_records` refuses those by name before this ever releases
-/// metal; the gate's job is the steel, not the bookkeeping.
+/// A refused walk has no verdict. Report its reason even when another
+/// gate already holds the program.
 fn fixture_problems(world: &World) -> Vec<String> {
     let mut collisions = Vec::new();
-    let Ok(mut problems) = walk_fixtures(world, |name, op, path, boxes, meshes, hits| {
+    let mut problems = match walk_fixtures(world, |name, op, path, boxes, meshes, hits| {
         let messages = crate::fixture_struck::live_messages(world, op, path, op.setup.as_deref(), boxes, meshes, &hits);
         collisions.extend(messages.into_iter().map(|message| format!("{name}: {message}")));
-    }) else {
-        return Vec::new();
+    }) {
+        Ok(problems) => problems,
+        Err(why) => return vec![format!("Fixture check did not run. {why}")],
     };
     problems.extend(collisions);
     problems
@@ -1042,12 +1042,8 @@ fn walk_fixtures(
     let ops = program_ops(world)?;
     let mut mesh_cache: std::collections::HashMap<Option<String>, Vec<MeshedFixture>> = std::collections::HashMap::new();
     for (name, e) in ops {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
-        let Some(cache) = model::toolpath_of(world, &e) else {
-            continue;
-        };
+        let op = model::operation_of(world, &e).ok_or_else(|| format!("{name} lost its operation"))?;
+        let cache = model::toolpath_of(world, &e).ok_or_else(|| format!("{name} lost its toolpath"))?;
         // Split by whether the steel turns with the part (M13.8 (2)):
         // fixed boxes are judged in the machine frame where the op's
         // rotary axis is known, in the path frame otherwise.

@@ -98,7 +98,14 @@ fn op_facts(state: &State) -> (String, CheckStatus) {
 fn check_facts(checks: &[CheckRow], confirmed: bool) -> (CheckStatus, String) {
     let words = |c: &CheckRow| {
         let bare = c.cause.starts_with("No chuck") || c.cause.starts_with("No workholding");
-        if bare { c.cause.split('.').next().unwrap_or_default().to_owned() } else { format!("{} {}", c.check.title(), if !confirmed && c.verdict == CheckVerdict::Passed { "not confirmed" } else { c.verdict.word() }) }
+        if bare {
+            c.cause.split('.').next().unwrap_or_default().to_owned()
+        } else if c.verdict == CheckVerdict::DidNotRun {
+            format!("{} did not run. {}", c.check.title(), c.cause)
+        } else {
+            let word = if !confirmed && c.verdict == CheckVerdict::Passed { "not confirmed" } else { c.verdict.word() };
+            format!("{} {word}", c.check.title())
+        }
     };
     let facts = checks.iter().map(words).collect::<Vec<_>>().join(" \u{b7} ");
     let status = if checks.iter().any(|c| c.verdict == CheckVerdict::Failed) {

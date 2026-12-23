@@ -318,10 +318,11 @@ fn not_judged_with_no_generator_verdict_blocks() {
     // the gate read standalone, the way the script API reads it.)
     let world = face_world(false);
     let problems = posting::verification_gate(&world);
-    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems.len(), 2, "{problems:?}");
     assert!(
         problems[0].starts_with(posting::NOT_JUDGED) && problems[0].contains("nothing judged it"),
         "{}",
         problems[0]
     );
+    assert!(problems[1].contains("Fixture check did not run") && problems[1].contains("Face1: no toolpath"), "{}", problems[1]);
 }

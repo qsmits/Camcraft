@@ -310,3 +310,76 @@ fn review_s1_a_clear_fixture_recheck_needs_no_regeneration() {
     assert_ne!(OperationState::read(&state, &e).word, Word::CheckAgain);
     assert_eq!(model::with_toolpath(&state.world, &e, |tp| tp.path_sig()), Some(before));
 }
+
+#[test]
+fn astra22_refused_fixture_walk_keeps_check_again_and_explains_why() {
+    use crate::egui_app::{issues_card::rows, op_page, post_dialog_tabs::{post_verdict, readiness}};
+    use camcraft_app::{commands::MoveFixture, geometry::IDENTITY_Q, posting};
+
+    let mut state = first_traverse_job(30.0, Some(10.0));
+    let w = &state.world;
+    let first = model::find_by_name(w, "Face1").expect("first face");
+    let op = model::operation_of(w, &first).expect("operation");
+    state.history.execute(w, CreateOperation::new(w, "Face2", TOOL, SrcRef::Stock, op.params).expect("second face"));
+    state.history.execute(w, GenerateOperation::new(w, "Face2").expect("generate second face"));
+    // Put the clamp beside the stock (X80), in the overrun of the face mill.
+    // Penetrating the stock would be an independent refusal by the seat check.
+    let moved = Location { pos: Point3::new(-69.9, -110.0, 0.0), rot: IDENTITY_Q };
+    state.history.execute(w, MoveFixture::new(w, "Clamp1", moved).expect("move clamp"));
+    let hits = posting::fixture_findings(w).expect("both paths are current");
+    assert!(hits.hits.iter().any(|(name, _)| name == "Face1"), "{hits:?}");
+
+    // A migration note on another operation stops the walk before Face1.
+    let second = model::find_by_name(w, "Face2").expect("second face");
+    let mut meta = model::operation_meta_of(w, &second);
+    meta.needs_review = vec!["Legacy rest settings were dropped".into()];
+    second.entity_view(w).set(meta);
+    state.doc_version += 1;
+    let why = posting::fixture_findings(w).expect_err("the walk was refused");
+    assert!(why.contains("Face2") && why.contains("needs review"), "{why}");
+    let hold = posting::post_hold(w, false);
+    assert!(hold.is_err());
+    let verdict = post_verdict::of_hold(&state, &hold);
+    assert_eq!(OperationState::read(&state, &first).word, Word::CheckAgain);
+    let _before = rows::collect(&state); // prime Issues before opening Checks
+
+    let checks = state.check_rows();
+    let fixture = checks.iter().find(|r| r.check == checks::Check::Fixture).expect("fixture row");
+    assert_eq!(fixture.verdict, Verdict::DidNotRun, "{fixture:?}, refused because {why}");
+    assert!(fixture.cause.contains(&why), "{fixture:?}");
+    assert_eq!(OperationState::read(&state, &first).word, Word::CheckAgain);
+    let explains = |s: &str| s.contains("did not run") && s.contains("Face2") && s.contains("needs review");
+    let issues = rows::collect(&state);
+    assert!(issues.iter().any(|r| r.operation() == Some("Face1") && explains(&r.cause)), "{issues:?}");
+    let (line, _, details) = op_page::status_text(&state, "Face1");
+    assert!(explains(&line) || details.iter().any(|d| explains(d)), "{line} {details:?}");
+    let lines = readiness::lines(&state, None, &verdict, &checks);
+    let check = lines.iter().find(|l| l.subject == readiness::CHECKS).expect("Checks line");
+    assert!(check.facts.contains("Fixture did not run") && explains(&check.facts), "{check:?}");
+
+    let travel = checks.iter().find(|r| r.check == checks::Check::Travel).expect("travel row");
+    assert_eq!(travel.verdict, Verdict::DidNotRun, "{travel:?}");
+    assert!(travel.cause.contains(&why), "{travel:?}");
+    let problems = posting::verification_report(&state.world).problems;
+    assert!(problems.iter().any(|p| p.contains("Fixture check did not run") && p.contains(&why)), "{problems:?}");
+}
+
+#[test]
+fn astra22_unjudged_stock_simulation_is_not_a_collision_pass() {
+    // The generator judged the path, but the stock simulation cannot check a tilted move.
+    let mut state = first_traverse_job(30.0, None);
+    let w = &state.world;
+    let face = model::find_by_name(w, "Face1").expect("face");
+    let mut path = model::toolpath_of(w, &face).expect("generated path").path;
+    let cut = path.moves.iter_mut().find(|m| m.kind == camcraft_app::cl::MoveKind::Feed).expect("cut");
+    cut.axis = Some([0.6, 0.0, 0.8]);
+    face.entity_view(w).set(Toolpath::new(path, Vec::new()));
+    let sim = camcraft_app::posting::sim_clause(w);
+    assert!(sim.problem.is_none(), "{sim:?}");
+    let reason = sim.not_judged.expect("the simulation could not finish");
+    assert!(reason.contains("posed moves"), "{reason}");
+    let rows = state.check_rows();
+    let collision = rows.iter().find(|r| r.check == checks::Check::Collision).expect("collision row");
+    assert_eq!(collision.verdict, Verdict::DidNotRun, "{collision:?}");
+    assert!(collision.cause.contains("posed moves"), "{collision:?}");
+}

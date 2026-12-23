@@ -100,10 +100,10 @@ fn heading(ui: &mut Ui, tab: CardTab, words: &str, pal: &Tokens) {
 /// list - the jobs that run or wait (so a Cancel is in view), the issue
 /// rows, then the checks.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    let check_rows = state.check_rows();
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
     let job_rows = jobs::collect(state);
-    let check_rows = state.check_rows();
     let words = counts.text();
     ui.label(RichText::new(if words.is_empty() { "No open issues.".to_owned() } else { words }).color(pal.text_dim));
     ui.separator();
