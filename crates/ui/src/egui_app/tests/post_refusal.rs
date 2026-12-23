@@ -121,7 +121,7 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
         .expect("the reported flute reach explains the attributed collision");
     let fix = labels
         .iter()
-        .position(|label| label == "Give the tool a neck, or use longer flutes.")
+        .position(|label| label == "Use a tool with at least 32 mm of flutes, or a shank not thicker than the cutter.")
         .expect("one fix");
     let shank = labels
         .iter()

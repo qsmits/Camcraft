@@ -42,7 +42,7 @@ fn a_refused_path_leads_with_its_cause_and_offers_the_tool() {
     // The path also has the shank in the uncut stock: the part is worse, so it leads.
     assert_eq!(row.title(), "Contour1: the shank of EM-0600-4FL goes into the part (flutes 15 mm, the cut is 32 mm deep).");
     let sub = row.subtitle();
-    assert!(sub.starts_with("Refused \u{b7} on ") && sub.ends_with(" moves \u{b7} give the tool a neck, or use longer flutes \u{b7} 1 more cause"), "{sub}");
+    assert!(sub.starts_with("Refused \u{b7} on ") && sub.ends_with(" moves \u{b7} use a tool with at least 32 mm of flutes, or a shank not thicker than the cutter \u{b7} 1 more cause"), "{sub}");
     assert_eq!((row.fix.clone(), row.fix.label()), (Fix::Field("Contour1".into(), "Tool"), "Choose tool"));
     assert!(row.say.stops && row.cause.contains("warnings stop the post"), "the whole reason stays: {}", row.cause);
     // The button opens the operation at the group that has the Tool row.
