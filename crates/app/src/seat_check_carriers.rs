@@ -273,7 +273,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         f.what = format!("{} does not lie on it, and nothing else carries it", s.held.stock());
         f.refusal = Some("it stands past the part: set it under the part".into());
         f.hang = Some(s.hang(Vec::new(), &c.past));
-        return s.unless_said(f, t).into_iter().collect();
+        return super::seen::unless_held(s, f, t, holders).into_iter().collect();
     }
     let Some(&(nearest, up)) = c.tops.iter().min_by(|a, b| a.1.total_cmp(&b.1)) else {
         return c
@@ -313,7 +313,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         let steel: Vec<&Steel> = c.tops.iter().map(|(t, _)| *t).collect();
         f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
-    s.unless_said(f, nearest).into_iter().collect()
+    super::seen::unless_held(s, f, nearest, holders).into_iter().collect()
 }
 
 /// The part touches what carries it in a line only (a bar that lies on a

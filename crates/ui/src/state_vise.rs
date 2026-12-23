@@ -127,8 +127,9 @@ impl State {
     pub(crate) fn confirm_hang(&mut self, name: &str, by_eye: bool) {
         match ConfirmHang::new(&self.world, name) {
             Ok(command) => {
+                let held = command.held_unseen();
                 self.execute_edit(command);
-                let what = if by_eye { "you checked its seat; a change of the stock, a part or a fixture asks again" } else { "the part hangs in the jaws at this height" };
+                let what = if held { "something that is not in the model holds the part; the post says it" } else if by_eye { "you checked its seat; a change of the stock, a part or a fixture asks again" } else { "the part hangs in the jaws at this height" };
                 *self.status = format!("{name}: {what}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("height not confirmed: {err}")),

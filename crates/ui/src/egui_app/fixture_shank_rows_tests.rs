@@ -180,7 +180,7 @@ fn a_raw_stock_off_the_shank_is_an_issue_that_seats_it() {
     let rows = seat_rows::rows(h.state());
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].title(), "Setup1: Shank holder is not on the stock.");
-    assert_eq!(rows[0].fix, Fix::SeatFixture(HOLDER.into(), false));
+    assert_eq!(rows[0].fix, Fix::SeatFixture(HOLDER.into(), None));
     assert!(rows[0].cause.contains("starts 2.000 mm over the end of its shank"), "{}", rows[0].cause);
     h.state_mut().seat_fixture(HOLDER);
     h.run_steps(3);

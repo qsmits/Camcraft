@@ -100,6 +100,7 @@ impl Command for SeatFixture {
 /// judge it is the word that the user looked at the machine.
 pub struct ConfirmHang {
     name: String,
+    unseen: bool,
     prev: FixtureDef,
     next: FixtureDef,
 }
@@ -113,12 +114,19 @@ impl ConfirmHang {
         all.retain(|f| f.fixture == name && f.hang.is_some());
         all.sort_by_key(|f| f.level != Level::Hold);
         let finding = all.into_iter().next().map_or_else(|| found(world, name), Ok)?;
+        let unseen = finding.held_unseen();
         let Some(hang) = finding.hang else {
             return Err(CommandError::Invalid(format!("'{name}': the word covers only a gap under the part: {}", finding.what)));
         };
         let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let prev = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        Ok(Self { name: name.to_owned(), next: FixtureDef { hangs: Some(hang), ..prev.clone() }, prev })
+        Ok(Self { name: name.to_owned(), unseen, next: FixtureDef { hangs: Some(hang), ..prev.clone() }, prev })
+    }
+
+    /// The word is that something which is not in the model holds the part.
+    #[must_use]
+    pub fn held_unseen(&self) -> bool {
+        self.unseen
     }
 
     fn write(&self, world: &World, def: &FixtureDef) {

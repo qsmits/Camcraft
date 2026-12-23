@@ -89,7 +89,7 @@ fn fixture_verdict(st: &State) -> (Verdict, String) {
 #[test]
 fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass() {
     let (mut st, name) = job();
-    let fix = Fix::SeatFixture(name.clone(), true);
+    let fix = Fix::SeatFixture(name.clone(), Some(rows::HeldBy::Jaws));
     let row = rows::collect(&st).into_iter().find(|r| r.fix == fix).expect("the row");
     assert!(row.level == Level::Failed && row.cause.contains("2.000 mm up"), "{row:?}");
     let (verdict, cause) = fixture_verdict(&st);

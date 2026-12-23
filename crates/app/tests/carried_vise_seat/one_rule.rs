@@ -156,6 +156,23 @@ fn a_spare_vise_does_not_hold_the_post_and_goes_up_with_the_one_that_holds() {
     assert!(note.len() == 1 && note[0].level == Level::Note && note[0].fixture == spare && !note[0].seats(), "{note:?}");
 }
 
+/// The only vise of a setup, beside the part: it is held, and one command puts it
+/// under the part. On main it posted with no word.
+#[test]
+fn a_vise_beside_the_part_alone_is_held_and_seated() {
+    for (x, y) in [(300.0, 26.86), (0.0, 250.0)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        let vise = insert_vise(&world, &mut h, &low_vise(12.0), at(x, y, 0.0));
+        op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
+        let found = holds(&world);
+        assert!(found.len() == 1 && found[0].seats() && found[0].hang.is_none(), "{found:?}");
+        assert!(!posting::verification_report(&world).problems.is_empty());
+        let cmd = SeatFixture::new(&world, &vise).expect("seats");
+        h.execute(&world, cmd);
+        assert!(seat_check::findings(&world).is_empty(), "{x} {y}: {:?}", seat_check::findings(&world));
+    }
+}
+
 #[test]
 fn a_tilted_vise_and_a_part_that_tips_are_not_passed_over() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));

@@ -135,9 +135,14 @@ fn a_carrier_with_an_unknown_top_is_said_and_a_tilted_one_holds() {
 fn the_word_for_a_height_covers_a_plate_too_and_ends_with_a_move() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let name = plate_at(&world, &mut h, -10.0);
+    op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
     let cmd = ConfirmHang::new(&world, &name).expect("a gap only");
+    assert!(cmd.held_unseen(), "no jaws are in the setup");
     h.execute(&world, cmd);
     assert!(holds(&world).is_empty());
+    // The post writes, and says each time what holds the part.
+    let gate = posting::verification_report(&world);
+    assert!(gate.warnings.iter().any(|w| format!("{w:?}").contains("something that is not in the model holds the part")), "{:?}", gate.warnings);
     h.execute(&world, MoveFixture::new(&world, &name, at(-150.0, -150.0, -9.0)).expect("move"));
     assert_eq!(holds(&world).len(), 1);
 }
