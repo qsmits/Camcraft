@@ -118,7 +118,8 @@ fn a_dxf_with_no_setup_plane_is_refused_by_name() {
 #[test]
 fn a_dxf_on_a_turned_stock_with_no_mesh_is_refused_as_no_stock_top() {
     let world = two_setups(true);
-    let stock = camcraft_app::setup::stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
+    // The block that Setup2 stands on: the one of Setup1, which it takes over.
+    let stock = camcraft_app::setup_stock::effective_stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
     stock.entity_view(&world).remove(Facets::id());
     assert_eq!(sketch::stock_face(&world, Some("Setup2")), Err(sketch::NO_STOCK_TOP));
     let refused = ImportDxf::from_bytes(&world, Some("Setup2"), "fence.dxf", FENCE, &opts("F"));

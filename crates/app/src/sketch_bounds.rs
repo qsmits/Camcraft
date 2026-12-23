@@ -42,9 +42,7 @@ impl StockFootprint {
 }
 
 fn stock_footprint(world: &World, declared: Option<&str>) -> Option<StockFootprint> {
-    let stock = crate::setup::stock_entity(world, declared)?;
-    let shape = model::stock_def_of(world, &stock)?;
-    let at = model::transform_of(world, &stock).unwrap_or_default();
+    let crate::setup_stock_standing::Standing { entity: stock, shape, at } = crate::setup_stock_standing::standing(world, declared)?;
     let face = sketch::stock_face(world, declared).ok().flatten()?;
     if matches!(shape, StockShape::FromModel { .. }) {
         let tris = model::facets_of(world, &stock)?;

@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 use super::setup::StockSnap;
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::schema::{STOCK_NAME, SetupDef, StockDef, LEGACY_WCS_NAMES, Wcs};
+use crate::schema::{CopiedStock, STOCK_NAME, SetupDef, StockDef, LEGACY_WCS_NAMES, Wcs};
 use crate::setup;
 
 /// Delete a setup, its private furniture, and its claim on the program.
@@ -77,6 +77,7 @@ impl DeleteSetup {
                     hole: crate::mesh_open::hole_of(world, &e),
                     material: crate::stock_material::of_entity(world, &e),
                     proposed: crate::stock_proposal::is_proposed(world, &e),
+                    copied: e.entity_view(world).has(CopiedStock),
                 })
             })
         } else {
@@ -183,6 +184,9 @@ impl Command for DeleteSetup {
             });
             crate::stock_material::land_entity(world, &e, s.material);
             crate::stock_proposal::land_entity(world, &e, s.proposed);
+            if s.copied {
+                e.entity_view(world).add(CopiedStock);
+            }
         }
         if let Some((wname, loc, flip, source)) = &self.wcs {
             let e = model::spawn(world, wname);

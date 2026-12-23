@@ -18,8 +18,6 @@
 use flecs_ecs::prelude::World;
 
 use crate::cutting::{Suggestion, TurnPlan};
-use crate::geometry::transform_point;
-use crate::model;
 use crate::operation::OpParams;
 use crate::post::Css;
 use crate::tools::{Tool, ToolKind, ToolMaterial, WorkMaterial};
@@ -87,15 +85,11 @@ pub fn css_of(p: &OpParams, tool: &Tool) -> Option<Css> {
 /// cut runs Vc at - every smaller diameter runs slower under G97.
 #[must_use]
 pub fn working_diameter(world: &World, setup: Option<&str>) -> Option<f64> {
-    let name = crate::setup::stock_entity_name(world, setup);
-    let e = model::find_by_name(world, &name).filter(|e| model::is_stock(world, e))?;
-    let tris = model::facets_of(world, &e)?;
-    let loc = model::transform_of(world, &e).unwrap_or_default();
+    let tris = crate::setup_stock::effective_stock_facets(world, setup)?;
     let (_, o) = crate::posting::wcs_context(world, setup);
     let r = tris
         .iter()
         .flat_map(|t| [t.a, t.b, t.c])
-        .map(|p| transform_point(p, loc.pos, loc.rot))
         .map(|p| (p.x - o[0]).hypot(p.y - o[1]))
         .filter(|r| r.is_finite())
         .fold(0.0f64, f64::max);

@@ -15,7 +15,7 @@ pub(super) type Travel = [Option<(f64, f64)>; 3];
 /// The stock box of `setup` in the work frame whose zero is the world point `origin`.
 /// `None` when the setup states no stock: the rule then says so by name.
 pub(super) fn stock_in_work(world: &World, setup: Option<&str>, origin: [f64; 3]) -> Option<StockBox> {
-    let b = model::stock_world_aabb_for(world, setup)?;
+    let b = crate::setup_stock::effective_stock_aabb(world, setup)?;
     let (lo, hi) = ([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]);
     Some(StockBox { min: std::array::from_fn(|k| lo[k] - origin[k]), max: std::array::from_fn(|k| hi[k] - origin[k]) })
 }

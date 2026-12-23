@@ -233,8 +233,7 @@ fn model_sections(
 ) -> Result<Vec<WireSection>, String> {
     let setup = op.setup.as_deref();
     let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
-    let stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|s| model::world_facets(world, &s))
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)
         .filter(|f| !f.is_empty());
     // The vertical wire cuts everything between its guides: the op's
     // planes, the part and the stock, whichever reaches farther.

@@ -4,7 +4,7 @@
 use flecs_ecs::prelude::World;
 
 use super::{Held, held, taken, untouched};
-use crate::geometry::Aabb;
+use crate::geometry::{Aabb, Point3};
 use crate::{model, setup_stock};
 
 /// Bounds in the receiving setup. Keep the piece for contact checks.
@@ -13,23 +13,23 @@ pub struct Reference {
     pub machined: Option<Held>,
 }
 
-/// The original placement for an own or untouched block, including its
-/// exact floating-point values. If there is no local copy, use the carried
-/// blank. A missing or unreadable carry is never a request for the copy.
+/// The own block, or the block that the setup takes over. A setup that takes over
+/// keeps an own copy, which does not follow its source: it is never read here.
 ///
 /// # Errors
 /// A preceding operation needs generating or the remaining piece is unknown.
 pub fn reference(world: &World, ctx: Option<&str>) -> Result<Option<Reference>, String> {
-    let own = || model::stock_world_aabb_for(world, ctx);
     let plain = |bounds| Reference { bounds, machined: None };
     let Some((name, from)) = taken(world, ctx) else {
-        return Ok(own().map(plain));
+        return Ok(model::stock_world_aabb_for(world, ctx).map(plain));
     };
     let original = || {
-        let blank = setup_stock::effective_stock_aabb(world, ctx)
+        let b = setup_stock::effective_stock_aabb(world, ctx)
             .ok_or_else(|| setup_stock::carry_refusal(world, &name)
                 .unwrap_or_else(|| format!("The stock left by {from} is not known.")))?;
-        Ok(Some(plain(own().unwrap_or(blank))))
+        // The turn leaves its last digits in the box.
+        let tidy = |p: Point3| Point3::new((p.x * 1e9).round() / 1e9 + 0.0, (p.y * 1e9).round() / 1e9 + 0.0, (p.z * 1e9).round() / 1e9 + 0.0);
+        Ok(Some(plain(Aabb { min: tidy(b.min), max: tidy(b.max) })))
     };
     if untouched(world, &name) {
         return original();

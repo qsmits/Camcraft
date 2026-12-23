@@ -44,7 +44,7 @@ pub(super) fn job_data(world: &World) -> JobData {
     for (_, e) in active {
         let setup = model::operation_of(world, &e).and_then(|op| op.setup);
         let setup = setup.as_deref();
-        stock.push(model::stock_world_aabb_for(world, setup).is_some());
+        stock.push(crate::setup_stock::effective_stock_aabb(world, setup).is_some());
         data.travel |= setup_mount::machine_of(world, setup)
             .1
             .is_some_and(|m| m.axes.iter().any(|a| !a.rotary && a.travel.is_some()));

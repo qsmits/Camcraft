@@ -75,6 +75,8 @@ pub(super) struct StockSnap {
     pub(super) material: Option<crate::tools::WorkMaterial>,
     /// A proposal stays one in the copy (`stock_proposal`).
     pub(super) proposed: bool,
+    /// Nobody edited this copy yet (`schema::CopiedStock`).
+    pub(super) copied: bool,
 }
 
 /// Create a setup, optionally transferring a datum: cloning the named
@@ -237,13 +239,11 @@ impl CreateSetup {
             if !setup::exists(world, from) {
                 return Err(CommandError::NotFound(from.to_string()));
             }
-            if let Some((entity, shape)) = setup::stock_entity(world, Some(from))
-                .and_then(|e| model::stock_def_of(world, &e).map(|s| (e, s)))
-            {
+            if let Some(crate::setup_stock_standing::Standing { entity, shape, at }) = crate::setup_stock_standing::standing(world, Some(from)) {
                 stock = Some(StockSnap {
                     name: format!("{name}/Stock"),
                     shape,
-                    location: model::transform_of(world, &entity).unwrap_or_default(),
+                    location: at,
                     facets: model::facets_of(world, &entity).unwrap_or_default(),
                     coarse_mm: crate::model_fidelity::chord_of(world, &entity),
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
@@ -251,6 +251,7 @@ impl CreateSetup {
                     hole: crate::mesh_open::hole_of(world, &entity),
                     material: crate::stock_material::of_entity(world, &entity),
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
+                    copied: true,
                 });
             }
             if let Some((loc, flip, source)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {

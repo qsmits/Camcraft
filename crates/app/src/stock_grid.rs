@@ -20,13 +20,11 @@ pub fn stock_grid(
     use crate::stock::StockShape;
     use crate::model;
 
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    let stock_e = model::find_by_name(world, &stock_name)
-        .ok_or_else(|| format!("no stock '{stock_name}' - the program sim judges material, not air"))?;
-    let shape = model::stock_def_of(world, &stock_e)
-        .ok_or("the stock entity lost its shape")?;
+    let block = crate::setup_stock_standing::standing(world, setup)
+        .ok_or_else(|| format!("no stock '{}' - the program sim judges material, not air", crate::setup::stock_entity_name(world, setup)))?;
+    let (stock_e, shape) = (block.entity, block.shape);
     // #2177: a square-turned stock is its unturned twin; oblique refused.
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &stock_e).unwrap_or_default())?;
+    let (shape, loc) = crate::stock_follow::sim_frame(&shape, block.at)?;
     let axis = transform_point(crate::geometry::Point3::new(0.0, 0.0, 1.0), crate::geometry::Point3::ZERO, loc.rot);
     let laid = matches!(shape, StockShape::Cylinder { .. }) && axis.z.abs() < 0.5;
     let along_x = axis.x.abs() > 0.5;
@@ -113,9 +111,9 @@ pub fn stock_bounds(
     use crate::geometry::{Point3, transform_point};
     use crate::model;
     use crate::stock::StockShape;
-    let stock_e = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))?;
-    let shape = model::stock_def_of(world, &stock_e)?;
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &stock_e).unwrap_or_default()).ok()?;
+    let block = crate::setup_stock_standing::standing(world, setup)?;
+    let stock_e = block.entity;
+    let (shape, loc) = crate::stock_follow::sim_frame(&block.shape, block.at).ok()?;
     let p = loc.pos;
     let (lo, hi) = match &shape {
         StockShape::Box { dx, dy, dz } => (Point3::new(p.x - dx * 0.5, p.y - dy * 0.5, p.z), Point3::new(p.x + dx * 0.5, p.y + dy * 0.5, p.z + dz)),
@@ -151,13 +149,9 @@ pub fn stock_box_xy(
     world: &flecs_ecs::prelude::World,
     setup: Option<&str>,
 ) -> Option<(f64, f64, f64, f64)> {
-    use crate::model;
     use crate::stock::StockShape;
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    let stock_e = model::find_by_name(world, &stock_name)?;
-    let shape = model::stock_def_of(world, &stock_e)?;
-    let (StockShape::Box { dx, dy, .. }, loc) =
-        crate::stock_follow::sim_frame(&shape, model::transform_of(world, &stock_e).unwrap_or_default()).ok()?
+    let block = crate::setup_stock_standing::standing(world, setup)?;
+    let (StockShape::Box { dx, dy, .. }, loc) = crate::stock_follow::sim_frame(&block.shape, block.at).ok()?
     else {
         return None;
     };

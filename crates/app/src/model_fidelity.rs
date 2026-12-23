@@ -338,13 +338,18 @@ pub fn excess_of(world: &World, name: &str) -> f64 {
 /// here instead of proving the source.
 #[must_use]
 pub fn stock_fidelity_known(world: &World, setup: Option<&str>) -> bool {
-    let Some(stock) = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)) else {
+    let Some(stock) = crate::setup_stock::effective_stock_entity(world, setup) else {
         return true;
     };
-    match model::stock_def_of(world, &stock) {
+    copy_fidelity_known(world, &stock)
+}
+
+/// The same for one stock entity.
+pub(crate) fn copy_fidelity_known(world: &World, stock: &Entity) -> bool {
+    match model::stock_def_of(world, stock) {
         // #1056: the chord lives on the source only - prove it is the source.
         Some(StockShape::FromModel { source }) => model::find_by_name(world, &source).is_some_and(|src| {
-            match (model::facets_of(world, &stock), model::facets_of(world, &src)) {
+            match (model::facets_of(world, stock), model::facets_of(world, &src)) {
                 (Some(copy), Some(now)) => same_mesh(&copy, &now),
                 _ => false,
             }

@@ -24,7 +24,7 @@ pub(super) const SALT: &[u8] = b"air-room-real-stock-5821";
 /// flange, so its output is unchanged).
 pub(super) fn applies(world: &World, setup: Option<&str>, params: &OpParams) -> bool {
     matches!(params, OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Adaptive2D { .. })
-        && crate::setup::stock_entity(world, setup)
+        && crate::setup_stock::effective_stock_entity(world, setup)
             .is_some_and(|e| matches!(model::stock_def_of(world, &e), Some(StockShape::FromModel { .. })))
 }
 

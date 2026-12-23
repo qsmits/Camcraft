@@ -21,9 +21,8 @@ pub(super) fn stock(world: &World, setup: Option<&str>, min_r: f64) -> Option<(u
     crate::operation::write_setup_stock(world, setup, &mut h)?;
     h.write(b"column");
     h.write(crate::machine::kind_of_setup(world, setup).word().as_bytes());
-    let e = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))?;
-    let shape = crate::model::stock_def_of(world, &e)?;
-    let (shape, loc) = crate::stock_follow::sim_frame(&shape, crate::model::transform_of(world, &e).unwrap_or_default()).ok()?;
+    let block = crate::setup_stock_standing::standing(world, setup)?;
+    let (shape, loc) = crate::stock_follow::sim_frame(&block.shape, block.at).ok()?;
     // Use the unplaced analytic dimensions, just as stock_grid does.
     // Subtracting placed endpoints can lose bits at large offsets.
     let (x, y) = match shape {
@@ -39,7 +38,7 @@ pub(super) fn stock(world: &World, setup: Option<&str>, min_r: f64) -> Option<(u
             }
         }
         StockShape::FromModel { .. } => {
-            let facets = crate::model::facets_of(world, &e)?;
+            let facets = crate::model::facets_of(world, &block.entity)?;
             // The stamp's geometry signature can survive a retessellation.
             // The raster reads the vertices and their order.
             h.write_usize(facets.len());

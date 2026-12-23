@@ -114,13 +114,11 @@ pub fn face_frame(world: &World, declared: Option<&str>) -> Option<Location> {
 /// # Errors
 /// [`NO_TOP_FACE`] for a laid cylinder or a stock tilted off the axes.
 pub fn stock_face(world: &World, declared: Option<&str>) -> Result<Option<Location>, &'static str> {
-    let Some(stock) = crate::setup::stock_entity(world, declared) else {
-        return Ok(None);
+    let Some(crate::setup_stock_standing::Standing { entity: stock, shape, at }) = crate::setup_stock_standing::standing(world, declared) else {
+        // The block that is taken over is there and can be carried: it lost its mesh.
+        let broken = crate::setup_stock::carried_origin_has_stock(world, declared) && crate::setup_stock::carry_refusal_for(world, declared).is_none();
+        return if broken { Err(NO_STOCK_TOP) } else { Ok(None) };
     };
-    let Some(shape) = model::stock_def_of(world, &stock) else {
-        return Ok(None);
-    };
-    let at = model::transform_of(world, &stock).unwrap_or_default();
     let up = crate::geometry::quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
     if matches!(shape, StockShape::FromModel { .. }) && up.z < 1.0 - 1e-9 {
         return turned_model_face(world, &stock, declared, at).map(Some);
