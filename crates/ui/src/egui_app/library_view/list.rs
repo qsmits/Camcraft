@@ -41,6 +41,8 @@ pub(crate) trait ListRow {
     fn refused(&self) -> bool;
     /// The hover words of the name cell (where the entry comes from).
     fn hover(&self) -> &str;
+    /// The entry's glyph, drawn before its name (a tool's kind).
+    fn glyph(&self, _ui: &mut Ui) {}
 }
 
 /// The special columns of a page: which cell is the star, the name and the
@@ -56,6 +58,7 @@ pub(crate) struct Marks {
 pub(crate) struct ListGroup<'a, R> {
     /// Its place in the page's group list (what [`Browse`] keeps open).
     pub slot: usize,
+    /// The words of its group row; empty: the rows stand without one.
     pub label: &'a str,
     pub rows: &'a [R],
 }
@@ -84,18 +87,23 @@ pub(crate) fn rows<'a, R: ListRow + 'a>(
 ) -> Hit {
     let mut hit = Hit::default();
     for g in groups {
-        let mut open = browse.is_open(g.slot, first);
-        if table.group(ui, g.label, g.label, g.rows.len(), &mut open).changed() {
+        // A page with one plain list has no group row (its label is empty).
+        let mut open = g.label.is_empty() || browse.is_open(g.slot, first);
+        if !g.label.is_empty() && table.group(ui, g.label, g.label, g.rows.len(), &mut open).changed() {
             browse.set_open(g.slot, open);
         }
         if !open {
             continue;
         }
         for r in g.rows {
-            // Two entries can state one name: the index keeps their ids apart.
-            let response = ui.push_id(r.index(), |ui| row(ui, table, r, (shown, marks), selected == Some(r.index()), &mut hit)).inner;
+            // Two entries can state one name, and one entry can stand in two
+            // groups: the group and the index keep their ids apart.
+            let response = ui.push_id((g.slot, r.index()), |ui| row(ui, table, r, (shown, marks), selected == Some(r.index()), &mut hit)).inner;
             if reveal == Some(r.index()) {
                 ui.scroll_to_rect(response.rect, Some(Align::Center));
+            } else if response.gained_focus() {
+                // A row that Tab reaches below the fold comes into view.
+                ui.scroll_to_rect(response.rect, None);
             }
         }
     }
@@ -118,6 +126,9 @@ fn row<R: ListRow>(ui: &mut Ui, table: &mut Table<'_>, r: &R, (shown, marks): (&
                 ui.style_mut().interaction.selectable_labels = false;
                 if r.refused() && column != marks.state {
                     ui.multiply_opacity(REFUSED_OPACITY);
+                }
+                if column == marks.name {
+                    r.glyph(ui);
                 }
                 let cell = text(ui, r.cell(column), Text::Inline);
                 if column == marks.name {

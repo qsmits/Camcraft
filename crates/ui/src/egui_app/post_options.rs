@@ -17,7 +17,7 @@ use egui::Ui;
 
 use solidcraft_ui_kit::{StatusTone, row, status_line, with_row_label_tooltip};
 
-use super::layout::{Look, Seg, button, checkbox, choice_line, kit_choice, kit_segments};
+use super::layout::{Look, Seg, button, checkbox, kit_choice, kit_segments};
 
 use crate::state::{CommandKind, State};
 
@@ -184,13 +184,6 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
 /// setting for every number shown and for the program every post
 /// writes (G21 / G20, Heidenhain G71 / G70, 840D G710 / G700). A click
 /// queues the undoable `SetUnits`; there is no mirror to keep in step.
-pub(super) fn units_row(ui: &mut Ui, state: &mut State, label: &str) {
-    choice_line(ui, true, |ui| {
-        ui.label(label).on_hover_text(UNITS_HINT);
-        units_segments(ui, state, label);
-    });
-}
-
 pub(super) fn program_units_row(ui: &mut Ui, state: &mut State) {
     let label = "Program units";
     with_row_label_tooltip(ui, UNITS_HINT, |ui| {
