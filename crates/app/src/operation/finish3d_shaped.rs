@@ -33,6 +33,11 @@ pub(super) struct Job<'a> {
     pub(super) stock_top: Option<f64>,
 }
 
+/// No stepdown that a level can take.
+fn no_step(stepdown: Option<f64>) -> bool {
+    stepdown.is_none_or(|s| !(s.is_finite() && s > 0.0))
+}
+
 /// Why this 3D Finish cannot run with a flat end mill or bull-nose, by
 /// name, or `None`.
 fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
@@ -59,6 +64,9 @@ fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
     let what = format!("3D Finish Waterline with the {kind} '{name}'");
     if stepdown.is_none() {
         return Some(format!("{what} steps down by a stated amount - set the stepdown"));
+    }
+    if no_step(*stepdown) {
+        return Some(format!("{what} needs a stepdown above 0 - set the stepdown"));
     }
     let unread = [
         (!*waterlines, "with the waterline pass off - enable waterlines"),
@@ -88,7 +96,10 @@ pub(super) fn generate(
     solid: &camcraft_motion::plunge_law::Solid,
 ) -> Result<Toolpath, GenError> {
     if let Some(why) = refusal(params, job, off) {
-        return Err(GenError::Invalid(why));
+        // A missing or a zero stepdown lands on its field (#6442).
+        let step = matches!(params, OpParams::Finish3D { stepdown, pattern, .. }
+            if no_step(*stepdown) && super::finish3d_tool::refusal(job.tool_name, job.tool, *pattern).is_none());
+        return Err(if step { GenError::invalid_field(why, GenError::STEPDOWN_FIELD) } else { GenError::Invalid(why) });
     }
     let OpParams::Finish3D { stepdown: Some(stepdown), feed, plunge_feed, climb, pattern: FinishPattern::Waterline, .. } =
         params
