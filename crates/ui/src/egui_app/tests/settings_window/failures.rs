@@ -181,10 +181,13 @@ fn cancel_keeps_a_change_made_outside_the_window() {
     let mut h = open_on(&dir, Section::Graphics);
     h.get_by_label("3 pt").click();
     h.run_steps(2);
-    // The window is not modal: the zoom keys still work while it is open.
+    // The document zoom shortcut stays behind Settings.
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Plus);
     h.run_steps(3);
-    assert_eq!(h.state().state.ui_scale, view::UiScale::P125, "Ctrl+Plus works with the window open");
+    assert_eq!(h.state().state.ui_scale, view::UiScale::P100, "Settings owns Ctrl+Plus");
+    // A separate preference change still survives cancellation.
+    h.state_mut().state.select_ui_scale(view::UiScale::P125);
+    h.run_steps(3);
     press(&mut h, settings::CANCEL);
     let st = &h.state().state;
     assert_eq!(st.line_width, LineWidth::Normal, "the window's change goes back");

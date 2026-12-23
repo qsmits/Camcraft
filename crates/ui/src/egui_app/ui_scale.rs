@@ -17,6 +17,9 @@ use crate::state::State;
 /// Read the zoom keys of this frame and give the setting to egui. Each
 /// frame of each shell calls it, from `shell::shell_layout`.
 pub(crate) fn frame(ctx: &Context, state: &mut State) {
+    if !super::panes::input_owner::document(ctx) {
+        return apply(ctx, state.ui_scale);
+    }
     let step = ctx.input_mut(|i| {
         if i.consume_key(Modifiers::COMMAND, Key::Plus) || i.consume_key(Modifiers::COMMAND, Key::Equals) {
             Some(1)

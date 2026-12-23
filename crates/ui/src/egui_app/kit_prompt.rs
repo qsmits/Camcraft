@@ -93,6 +93,10 @@ fn active(state: &State, p: Prompt) -> bool {
     }
 }
 
+pub(super) fn any_open(state: &State) -> bool {
+    ORDER.iter().any(|p| active(state, *p))
+}
+
 /// True when `me` is the topmost active prompt: only that one takes keys.
 pub(crate) fn takes_keys(state: &State, me: Prompt) -> bool {
     ORDER.iter().rev().find(|p| active(state, **p)).is_none_or(|top| *top == me)

@@ -35,6 +35,7 @@ mod app_bar_row;
 mod cmd;
 mod gates;
 pub(super) mod import_model;
+pub(super) mod input_owner;
 mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;
@@ -122,19 +123,21 @@ pub(crate) const TYPES: [&str; camcraft_app::operation::KIND_COUNT] =
 
 // ---------------------------------------------------------------- shortcuts
 
-/// The shell's keyboard layer: history keys always, destructive and file
+/// The shell's keyboard layer: inside the document, destructive and file
 /// keys only while no text field owns focus (imgui's io.WantTextInput
 /// guard - a dialog must never spawn mid-type). The keys are declared once,
 /// in the command table (#4484), and fire the menu bar's path, the same
 /// `crate::actions` entry the ribbon uses.
-pub fn shortcuts(ui: &mut Ui, state: &mut State) {
-    let typing = ui.memory(|m| m.focused().is_some());
+pub(super) fn shortcuts(ui: &mut Ui, state: &mut State) -> input_owner::Owner {
+    let owner = input_owner::capture(ui.ctx(), state);
+    let typing = owner == input_owner::Owner::Document && ui.memory(|m| m.focused().is_some());
     // A number that is typed on the operation page is part of what is saved,
     // posted or generated: these keys end the field and then run (`op_draft`).
     let in_page = state.op_page.typing;
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
+            .filter(|r| owner.allows(r.cmd))
             .filter(|r| r.keys().any(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .map(|r| r.cmd)
             .collect()
@@ -143,7 +146,10 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
         run::run_cmd(c, state);
     }
     // Flow slice 30a: F2, Cmd/Ctrl+D, Alt+Up and Alt+Down on the selected operation.
-    tree_keys::run(ui, state, typing);
+    if owner == input_owner::Owner::Document {
+        tree_keys::run(ui, state, typing);
+    }
+    owner
 }
 
 // ------------------------------------------------------------------ browser

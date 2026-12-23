@@ -26,7 +26,7 @@ pub(in crate::egui_app) const SEARCH_KEY: &str = "S";
 /// letter does not land in the field. A key with the command or alt
 /// modifier is a shortcut of the table and stays.
 pub(in crate::egui_app) fn take_key(ui: &mut Ui, state: &mut State) {
-    if state.ribbon_view.search_open {
+    if !super::input_owner::document(ui.ctx()) || state.ribbon_view.search_open {
         return;
     }
     if ui.memory(|m| m.focused().is_some()) {

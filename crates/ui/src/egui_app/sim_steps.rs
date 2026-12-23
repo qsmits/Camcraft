@@ -49,7 +49,7 @@ pub(crate) fn step_tip(next: bool, target: Option<&str>, held: bool) -> String {
 pub(crate) fn op_step(ui: &mut Ui, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, next: bool) {
     let target = if next { starts.next(sim.t) } else { starts.prev(sim.t) };
     let typing = ui.memory(|m| m.focused().is_some());
-    let key = !typing && ui.input(|i| i.key_pressed(if next { Key::PageDown } else { Key::PageUp }));
+    let key = !typing && super::panes::input_owner::document(ui.ctx()) && ui.input(|i| i.key_pressed(if next { Key::PageDown } else { Key::PageUp }));
     let (label, glyph) = if next { (NEXT_OP, Glyph::Forward) } else { (PREV_OP, Glyph::Back) };
     let name = target.and_then(|t| starts.op_at(t)).and_then(|op| sc.op_name(op));
     let live = !held && target.is_some();

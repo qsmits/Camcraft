@@ -13,7 +13,7 @@ use egui::{InputState, Key, Ui};
 use crate::state::{State, TreeMenuTarget};
 
 use super::table::Shortcut;
-use crate::egui_app::{kit_window, tree_menu};
+use crate::egui_app::tree_menu;
 
 /// What a key does to the selected operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,12 +55,7 @@ fn pressed(i: &InputState) -> Option<(TreeKey, Shortcut)> {
 /// has the keyboard.
 pub(in crate::egui_app) fn run(ui: &mut Ui, state: &mut State, typing: bool) {
     let ctx = ui.ctx().clone();
-    if typing
-        || kit_window::any_open(&ctx)
-        || solidcraft_ui_kit::Menu::any_open(&ctx)
-        || egui::Popup::is_any_open(&ctx)
-        || ctx.memory(|m| m.top_modal_layer().is_some())
-    {
+    if typing {
         return;
     }
     let Some((verb, k)) = ui.input(pressed) else { return };

@@ -175,3 +175,17 @@ fn the_delete_blocks_the_operation_that_used_the_tool_until_undo() {
     assert!(row.state.is_some(), "the row keeps its state word");
     assert_ne!(state(&h), crate::operation_state::Word::Blocked);
 }
+
+/// Regression for lost work when a tool is selected over a selected model.
+#[test]
+fn library_delete_does_not_remove_the_model_behind_it() {
+    let mut h = shell_harness();
+    h.get_by_label("Browser: Block").click();
+    h.run_steps(3);
+    open_in_window(&mut h, TOOL);
+    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(TOOL));
+    assert!(super::tool_library_editor::library_window(&h).query_all_by_label(TOOL).next().is_some());
+    assert!(exists(&h, "Block"));
+    key(&mut h, egui::Key::Delete);
+    assert!(exists(&h, "Block"), "Delete in Tool library removed Block behind it");
+}

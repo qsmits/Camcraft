@@ -86,12 +86,7 @@ pub(crate) fn shell_layout(
     viewport_points: &mut [f32; 2],
     left_press: &mut Option<[f32; 2]>,
 ) {
-    // The document's theme lands here, on the frame edge (M6.1 C): the
-    // world singleton is the truth (command law - undo, the picker, and
-    // a project load all move it between frames), and resolution lives
-    // on this side of the seam (layering). The per-frame cost is a
-    // clone and an equality test; the parse and the style swap happen
-    // only on the change edge, before `current()` is read below.
+    // Resolve the document theme before reading any panel tokens.
     state.sync_theme(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
@@ -100,9 +95,9 @@ pub(crate) fn shell_layout(
     // chip hovers then own it until the pointer moves on.
     state.geo_hover_drawn = state.geo_hover.take();
     state.geo_row_marked.clear();
+    let held = panes::input_owner::begin(ui, state);
     super::ui_scale::frame(ui.ctx(), state);
     let esc = super::sim_card::esc::before(ui.ctx(), state);
-    panes::shortcuts(ui, state);
     // #1450: a model file dropped on the window goes through Model's import;
     // #2950: a drop with a machine or post file goes to those lists instead.
     if !super::setup_file_drop::take(ui, state) {
@@ -195,6 +190,7 @@ pub(crate) fn shell_layout(
     // only kind of extra surface; the single-OS-window law stands. Closed
     // by default (`state.tool_shape_editor` is None on a fresh State), so
     // no panel below it ever moves in the snapshot until something opens it.
+    held.restore(ui.ctx());
     let windows = crate::frame_cost::span("ui/windows");
     // #7413: it opens above the Issues card, or its pill (drawn this frame).
     let clear = dock.rect_of(&Tab::Issues).or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row"));
@@ -592,7 +588,7 @@ fn viewport_panel(
 
     // #1198 b: Escape drops a body drag in flight - nothing reaches history.
     let handle_drag = state.body_drag.is_some() || state.body_turn.is_some();
-    if handle_drag
+    if handle_drag && panes::input_owner::document(ui.ctx())
         && ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Escape)
@@ -602,7 +598,7 @@ fn viewport_panel(
         crate::turn_drag::cancel(state);
     }
     // #4565: Escape drops the Model page's alignment draft and its preview.
-    if crate::model_align_pick::live(state).is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    if panes::input_owner::document(ui.ctx()) && crate::model_align_pick::live(state).is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         crate::model_align_pick::cancel(state);
     }
     // The window lost focus (Alt+Tab) or the pointer left it mid-drag: the

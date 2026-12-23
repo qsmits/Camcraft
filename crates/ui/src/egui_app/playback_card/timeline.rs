@@ -164,7 +164,7 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
     // Keyboard seek (the built-in slider had it): with the bar focused,
     // Left/Right move the playhead one second, Shift ten. Held while the
     // stock removal is calculated, like the pointer.
-    if !held && resp.has_focus() {
+    if !held && super::super::panes::input_owner::document(ui.ctx()) && resp.has_focus() {
         let d = ui.input_mut(|i| key_seek(|m, k| i.consume_key(m, k)));
         sim.t = seek_by(sim.t, d, total);
     }

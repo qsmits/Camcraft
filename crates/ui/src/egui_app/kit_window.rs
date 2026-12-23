@@ -5,7 +5,7 @@
 //! Provenance: our own glue over the SolidCraft ui-kit `panel::Window`
 //! (public crate); no HSMWorks material involved.
 
-use egui::{Context, Id, Key, LayerId, Modifiers, Order, Ui};
+use egui::{Context, Id, Key, Modifiers, Order, Ui};
 use solidcraft_ui_kit::Action;
 
 /// The kit window's width in kit card units for a body about `px` points
@@ -181,22 +181,19 @@ pub(crate) fn escape_closes(ctx: &Context, id: Id) -> bool {
 pub(crate) fn under_escape_rule<R>(ctx: &Context, id: Id, show: impl FnOnce() -> R) -> R {
     note_window(ctx, id);
     let top = is_top(ctx, id);
-    let held: Vec<egui::Event> = if top {
-        Vec::new()
-    } else {
-        ctx.input_mut(|i| {
-            let (escape, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut i.events)
-                .into_iter()
-                .partition(|e| matches!(e, egui::Event::Key { key: Key::Escape, .. }));
-            i.events = kept;
-            escape
-        })
-    };
+    use super::panes::input_owner::Held;
+    let inline = top && id == Id::unique("ai_key_editor");
+    if inline && let Some(keys) = Held::inline(ctx) {
+        keys.restore(ctx);
+    }
+    let held = (!top).then(|| Held::take(ctx));
     let shown = show();
-    if top {
+    if let Some(keys) = held {
+        keys.restore(ctx);
+    } else if inline {
+        drop(Held::take(ctx));
+    } else {
         ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-    } else if !held.is_empty() {
-        ctx.input_mut(|i| i.events.extend(held));
     }
     shown
 }
@@ -206,7 +203,7 @@ pub(crate) fn under_escape_rule<R>(ctx: &Context, id: Id, show: impl FnOnce() ->
 #[derive(Clone, Default)]
 struct KitWindows(Vec<Id>);
 
-fn note_window(ctx: &Context, id: Id) {
+pub(super) fn note_window(ctx: &Context, id: Id) {
     ctx.data_mut(|d| {
         let known = d.get_temp_mut_or_default::<KitWindows>(Id::unique("camcraft-kit-windows"));
         if !known.0.contains(&id) {
@@ -218,24 +215,23 @@ fn note_window(ctx: &Context, id: Id) {
 /// Whether a kit window is on the screen, as the last frame showed it: Esc is
 /// its key then.
 pub(super) fn any_open(ctx: &Context) -> bool {
-    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
-    ctx.memory(|m| known.0.iter().any(|id| m.areas().visible_last_frame(&LayerId::new(Order::Middle, *id))))
+    top(ctx).is_some()
 }
 
 /// Whether `id` was the topmost of the kit windows shown last frame. Only
 /// kit windows count: the viewport's own areas come to the top when they
 /// are clicked, and they are no window that Escape closes.
 pub(crate) fn is_top(ctx: &Context, id: Id) -> bool {
+    !ctx.memory(|m| m.top_modal_layer().is_some()) && top(ctx) == Some(id)
+}
+
+pub(super) fn top(ctx: &Context) -> Option<Id> {
     let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
-    let me = LayerId::new(Order::Middle, id);
     ctx.memory(|m| {
-        if m.top_modal_layer().is_some() {
-            return false;
-        }
         let areas = m.areas();
         m.layer_ids()
             .filter(|l| l.order == Order::Middle && known.0.contains(&l.id) && areas.visible_last_frame(l))
             .last()
-            == Some(me)
+            .map(|layer| layer.id)
     })
 }

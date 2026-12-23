@@ -65,7 +65,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, pane: egui::Rect) {
         crate::measure_pick::clear(state);
     }
     let ctx = ui.ctx();
-    let others_want_escape = state.display_menu_open
+    let others_want_escape = !crate::egui_app::panes::input_owner::document(ctx) || state.display_menu_open
         || egui::Popup::is_any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some() || m.focused().is_some());
     let escape = !others_want_escape && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
