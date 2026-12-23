@@ -187,6 +187,7 @@ mod pages_post;
 pub(super) use pages_post::{post_offer_banner, post_section};
 #[path = "pages_model.rs"]
 mod pages_model;
+pub(crate) use pages_model::show_import_detail;
 
 // The WCS page lives in `wcs_page` (#739 split it out at the 400-line law).
 

@@ -47,6 +47,13 @@ fn turn_model(state: &mut State, axis: usize, sign: f64) {
 /// The words of the model page's import fold.
 const IMPORT_DETAIL: &str = "Import detail";
 
+/// Unfold the import detail of model `name`, for a button that sends the user there
+/// (the fold of `grammar::fold_as`).
+pub(crate) fn show_import_detail(ctx: &egui::Context, name: &str) {
+    let id = egui::Id::unique("card-grammar-fold").with(("model-import", name));
+    ctx.data_mut(|d| d.insert_temp(id, true));
+}
+
 /// The import facts of a model: its facets and the budget of the next
 /// import. (A coarse import's warning stays on the
 /// page: it changes what the checks do.)

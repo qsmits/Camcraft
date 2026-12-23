@@ -96,3 +96,7 @@
    is held, and "I checked the seat" answers it until the stock, a part or the fixture changes. A stock from a model of
    the blanks needs no answer. With one part, or with steel against a part, there is no such answer. *Dropped:* to let
    the post write with a warning, because the steel is really in the blank when the box is one block.
+23. **A hold by the box says so and names the way out.** The #321 check judges a fixture with a known mesh error by the box
+   round it, so a right imported vise is refused. The refusal says that, with the error, and what helps: a larger STEP
+   facet budget where that makes the mesh finer, else a finer export or an STL. The Issues row opens the import detail
+   of the fixture. No verdict is changed here.

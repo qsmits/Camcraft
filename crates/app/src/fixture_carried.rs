@@ -68,6 +68,9 @@ use crate::stock_sim::{
 };
 use camcraft_sim::fixture_mesh::{FixtureMesh, PrismReading};
 
+#[path = "fixture_box_words.rs"]
+mod words;
+pub use words::{BoxHold, box_holds};
 /// The phrase every carried-workholding refusal carries.
 pub const FIXTURE_IN_CARRIED: &str = "stands inside the stock carried from";
 
@@ -345,9 +348,13 @@ pub fn carried_fixture_problems(world: &World) -> Vec<String> {
 /// carried fixture of the program (#7147). A fixture judged after `work`
 /// is spent is a "could not judge" problem, never a pass.
 #[must_use]
-pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut seen: Vec<Option<String>> = Vec::new();
+pub fn carried_fixture_problems_with(world: &World, work: ScanWork) -> Vec<String> {
+    problems(world, work).into_iter().map(|(_, text)| text).collect()
+}
+
+/// Each problem with the name of its fixture.
+fn problems(world: &World, mut work: ScanWork) -> Vec<(String, String)> {
+    let (mut out, mut seen) = (Vec::new(), Vec::<Option<String>>::new());
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let setup = crate::setup::effective(world, op.setup.as_deref());
@@ -370,19 +377,22 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
         for (fname, fe) in fixtures {
             let depth = fixture_depth(world, &fname, &fe, &body, &mut work);
             if work.spent() {
-                out.push(format!(
+                let text = format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the hold check spent its \
                      work budget ({} of {} history reads, {} regions) - the post is held; re-check the hold, or simplify \
                      the fixture mesh or the program",
                     work.used(),
                     work.total(),
                     work.regions()
-                ));
+                );
+                out.push((fname, text));
             } else if let Some(d) = depth {
-                out.push(format!(
+                let text = format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
-                     the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
-                ));
+                     the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{}",
+                    words::of(world, &fe)
+                );
+                out.push((fname, text));
             }
         }
     }

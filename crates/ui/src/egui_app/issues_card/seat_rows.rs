@@ -45,6 +45,8 @@ pub(crate) struct SeatRows {
     openings: ByName<Option<f64>>,
     /// Where each shank holder belongs, or why that is not known (42k).
     shanks: ByName<Result<Point3, NoSeat>>,
+    /// The holds on fixtures that were judged by the box round them.
+    boxed: ByName<Vec<camcraft_app::fixture_carried::BoxHold>>,
 }
 
 /// `read` for `key`, once for each change of the document.
@@ -112,7 +114,24 @@ pub(crate) fn off_the_stock(state: &State, setup: Option<&str>) -> bool {
     found(state).iter().any(|(f, _)| f.level == seat_check::Level::Hold && Some(&f.setup) == here.as_ref())
 }
 
+/// A fixture with a coarse mesh that the check of a cut stock holds by its box.
+fn boxed(state: &State) -> Vec<IssueRow> {
+    let holds = once(state, &state.checks_cache.seats.boxed, "", || camcraft_app::fixture_carried::box_holds(&state.world));
+    let row = |h: camcraft_app::fixture_carried::BoxHold| {
+        let fix = if h.finer { Fix::ImportFiner(h.fixture.clone()) } else { Fix::ShowFixture(h.fixture.clone()) };
+        let title = format!("{} is imported too coarsely for the fixture check.", h.fixture);
+        IssueRow { level: Level::Failed, cause: format!("{}.", h.text), fix, op: None, say: Say { title: Some(title), stops: true, ..Say::default() } }
+    };
+    holds.into_iter().map(row).collect()
+}
+
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
+    let mut out = boxed(state);
+    out.extend(seats(state));
+    out
+}
+
+fn seats(state: &State) -> Vec<IssueRow> {
     found(state)
         .iter()
         .map(|(f, holds)| {

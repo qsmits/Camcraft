@@ -171,6 +171,10 @@ pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
             crate::egui_app::layout::field_find::request(ctx, key);
             crate::egui_app::layout::field_mark::set(ctx, &setup_page(&setup), key, 0, state.doc_version);
         }
+        Fix::ImportFiner(name) => {
+            super::pages::show_import_detail(ctx, &name);
+            apply(state, Fix::ImportFiner(name));
+        }
         fix => apply(state, fix),
     }
 }
@@ -267,6 +271,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
         Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
+        Fix::ImportFiner(n) => format!("Open {n} at its import detail, where the STEP facet budget of the next import is"),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
         Fix::ToolLibrary(_) => "Open the tool library window".to_owned(),
         Fix::SetSeparation(_) => "Open the setup's Post page".to_owned(),
@@ -342,7 +347,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::SeatFixture(name, _) => state.seat_fixture(&name),
         Fix::ConfirmHang(name) => state.confirm_hang(&name, false), Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
-        Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
+        Fix::ShowFixture(name) | Fix::ShowModel(name) | Fix::ImportFiner(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
