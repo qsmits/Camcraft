@@ -115,7 +115,7 @@ pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: Mods) {
     // The WCS page's picks win over entity picking while armed: anchor
     // markers (a click beside one still picks normally) and the #739
     // circle-centre edge pick.
-    if crate::wcs_circle_pick::take_click(state, p) {
+    if crate::start_hole_pick::take_click(state, p) || crate::wcs_circle_pick::take_click(state, p) {
         return;
     }
     // #1514: off the Geometry tab the click is swallowed whole - no

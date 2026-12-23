@@ -22,13 +22,14 @@ pub(crate) enum Collector {
     SheetTabs,
     Text,
     WireSync,
+    StartHoles,
     WcsAnchor,
     WcsCircle,
     Boundary,
     Measure,
 }
 
-pub(crate) const ALL: [Collector; 18] = [
+pub(crate) const ALL: [Collector; 19] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
@@ -43,6 +44,7 @@ pub(crate) const ALL: [Collector; 18] = [
     Collector::SheetTabs,
     Collector::Text,
     Collector::WireSync,
+    Collector::StartHoles,
     Collector::WcsAnchor,
     Collector::WcsCircle,
     Collector::Boundary,
@@ -78,6 +80,7 @@ impl Collector {
             Collector::SheetTabs => crate::sheet_tab_pick::collecting(state),
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
+            Collector::StartHoles => crate::start_hole_pick::collecting(state),
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,
             Collector::Boundary => state.boundary_pick.is_some(),
@@ -153,6 +156,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::WireSync {
         crate::wire_sync_pick::disarm(state);
     }
+    if next != Collector::StartHoles {
+        crate::start_hole_pick::disarm(state);
+    }
     if next != Collector::WcsAnchor {
         state.wcs_ui.pick_anchor = false;
     }
@@ -201,6 +207,7 @@ mod tests {
                 state.sketch_ui.text.as_mut().expect("text draft").picking = true;
             }
             Collector::WireSync => crate::wire_sync_pick::arm(state),
+            Collector::StartHoles => crate::start_hole_pick::arm(state),
             Collector::WcsAnchor => crate::wcs_circle_pick::arm_anchor(state),
             Collector::WcsCircle => crate::wcs_circle_pick::arm_circle(state),
             Collector::Boundary => arm_boundary(state, crate::state::BoundaryPick::Include),
@@ -227,6 +234,7 @@ mod tests {
             Collector::SheetTabs => state.op_ui.picks.sheet_tabs,
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
+            Collector::StartHoles => state.stock_ui.hole_pick,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,
             Collector::Boundary => state.boundary_pick.is_some(),
