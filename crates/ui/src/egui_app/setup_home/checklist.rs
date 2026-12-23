@@ -84,6 +84,10 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
     let mut rows = Vec::new();
     setup_refusals::collect(state, &mut rows);
     if setup::wcs_entity(w, ctx).is_none() {
+        let offset = match crate::lathe_zero::proposal(state, ctx) {
+            Some(_) => format!("{} \u{b7} {}", setup::wcs_name(w, ctx), crate::lathe_zero::PROPOSED),
+            None => offset,
+        };
         let asked = rows.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
         return (if asked { Check::Issue } else { Check::Open }, offset);
     }

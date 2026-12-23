@@ -4,7 +4,7 @@
 
 use egui::Ui;
 
-use camcraft_app::{setup, setup_mount, setup_stock, stock_proposal};
+use camcraft_app::{setup, setup_mount, setup_stock, stock_proposal, units};
 
 use crate::state::{State, UiTarget};
 
@@ -89,6 +89,17 @@ pub(super) fn work_zero(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     setup_wcs_pick::picker(ui, state, ctx);
     wcs_page::zero_body(ui, state);
     wcs_footer::origin_line(ui, state);
+    if let Some(p) = crate::lathe_zero::proposal(state, ctx) {
+        let u = state.units();
+        let at = [p.x, p.y, p.z].map(|v| units::len(v, u, 3));
+        layout::grammar::result(ui, &format!("proposed: X {} \u{b7} Y {} \u{b7} Z {} {}", at[0], at[1], at[2], u.suffix()));
+        let hover = "Put the work zero on the part's axis at its front face. The turning operations need it there";
+        let next = !stock_proposal::of_setup(&state.world, ctx);
+        let r = if next { layout::kit_primary(ui, true, crate::lathe_zero::USE) } else { layout::button(ui, crate::lathe_zero::USE) };
+        if r.on_hover_text(hover).clicked() {
+            crate::lathe_zero::place(state, p);
+        }
+    }
     if setup::wcs_entity(&state.world, ctx).is_none()
         && layout::button(ui, MODEL_ORIGIN_RIGHT).on_hover_text("Set the work zero at the model origin").clicked()
     {
