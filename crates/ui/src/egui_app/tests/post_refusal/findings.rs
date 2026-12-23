@@ -55,12 +55,9 @@ fn a_script_warning_with_the_separator_keeps_the_cause_and_the_groups_from_the_w
         let cause = format!("Post refused: {HOSTILE}: the shank of EM-0600-4FL goes into the part (flutes 15 mm, the cut is 32 mm deep).");
         assert!(words.starts_with(&cause), "the toast names the cause: {words}");
         open_details(&mut h);
-        for group in [
-            "shank/holder collides with the part or an island on moves 48-58, 63-73, 78-88, 93-103 (44 moves, 88 findings)",
-            "tool meets the part on rapid move 59 \u{2014} moves 59, 74, 89, 104 (4 moves)",
-        ] {
-            assert!(h.query_by_label(&format!("{HOSTILE}: {group}")).is_some(), "{group}");
-        }
+        // The four lifts that only the shank spoils are in its one group.
+        let group = "shank/holder collides with the part or an island on moves 48-59, 63-74, 78-89, 93-104 (48 moves, 92 findings)";
+        assert!(h.query_by_label(&format!("{HOSTILE}: {group}")).is_some(), "{group}");
         assert!(h.query_by_label(SCRIPT).is_some(), "the script's warning is one whole line");
         let refusal = h.state().state.post_refusal.as_ref().expect("the refusal stands");
         said.push(refusal.reason.clone());

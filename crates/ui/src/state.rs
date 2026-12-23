@@ -290,6 +290,7 @@ pub enum CommandKind {
     },
     /// The same post at a known path - what the headless tests run.
     PostProgramFile(PathBuf),
+    PostOneProgram(PathBuf, Vec<String>), // flow slice 47a: only the file of these setups
     /// One file per operation into a known folder (#111) - the
     /// headless twin of the folder dialog.
     PostProgramFolder(PathBuf),
@@ -1110,7 +1111,7 @@ pub use viewport_pick::{BoundaryPick, DragMode, GeoPick};
 
 #[path = "state_view_types.rs"]
 mod view_types;
-pub use view_types::{DisplayMode, ErrorScope, HoverHit, LayoutRequest, OperationClipboard, Panel, PanelSetupAsk, PanelsOpen, PostRecord, PostView, SetupPage, Sim, TreeMenuTarget, UiTarget};
+pub use view_types::{DisplayMode, ErrorScope, HoverHit, LayoutRequest, OperationClipboard, Panel, PanelSetupAsk, PanelsOpen, PostView, SetupPage, Sim, TreeMenuTarget, UiTarget};
 
 pub struct State {
     pub(crate) documents: Documents,
@@ -1364,7 +1365,7 @@ pub struct State {
     /// What `field_view` was walked for: (transport up, Deviate armed,
     /// the document version a playback plan was frozen at). A change
     /// retires the view and the playback - never a stale picture.
-    pub field_mode: Option<(bool, bool, u64)>,
+    pub field_mode: Option<(bool, bool, u64, Option<String>)>,
     /// M7.2 D: the machined stock's mesh, one extraction per field view.
     pub stock_mesh: camcraft_app::stock_export::MeshCache,
     /// The open menu of an operation family on the ribbon (M6.2): its
@@ -2014,6 +2015,7 @@ impl State {
             CommandKind::ExportAgieInspection(name) => self.export_agie_inspection(&name),
             CommandKind::PostProgramDialog => self.post_program_dialog(),
             CommandKind::PostProgramFile(path) => self.post(PostRequest::Program(path)),
+            CommandKind::PostOneProgram(path, setups) => self.post(PostRequest::One { path, setups }),
             CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
@@ -2142,9 +2144,7 @@ impl State {
             CommandKind::SetPostScriptOptions { setup, post, overrides } => {
                 self.route_post_script_options(setup.as_deref(), &post, overrides);
             }
-            CommandKind::ApplyPostDialog { edit, post_path, per_op_dir, program_prefix } => {
-                self.apply_post_dialog(edit, post_path, per_op_dir, program_prefix);
-            }
+            CommandKind::ApplyPostDialog { edit, post_path, per_op_dir, program_prefix } => self.apply_post_dialog(edit, post_path, per_op_dir, program_prefix),
             CommandKind::SelectTheme(next) => self.select_theme(next),
             CommandKind::SelectColorVision(next) => self.select_color_vision(next),
             CommandKind::SelectThemeDialog => {

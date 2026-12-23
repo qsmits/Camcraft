@@ -127,7 +127,7 @@ impl OperationState {
         let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
-                crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
+                crate::path_notes::split(&tp.path.notes, &tp.path.lost).0.len(),
                 tp.path.skipped,
                 tp.path.lost.clone(),
             )

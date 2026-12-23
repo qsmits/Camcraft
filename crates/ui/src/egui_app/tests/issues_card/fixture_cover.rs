@@ -199,3 +199,28 @@ fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
     assert!(texts.iter().any(|t| t == "(2 of 3 bodies checked)"), "{texts:?}");
     assert!(!texts.iter().any(|t| t.ends_with("\u{2714} passed") && t.contains("Fixture")), "{texts:?}");
 }
+
+/// A pass against nothing is no pass: the Checks row and the Post window say
+/// that the setup holds nothing, and on a lathe that there is no chuck.
+#[test]
+fn a_setup_without_workholding_is_never_said_to_have_passed() {
+    use crate::egui_app::issues_card::fixture_cover::unheld;
+    let mut state = job(true, false);
+    assert!(unheld(&state, &[Some("Setup1".into())]).is_none(), "the clamp holds it");
+    let gone = camcraft_app::commands::DeleteEntity::new(&state.world, "clamp").expect("the clamp");
+    state.history.execute(&state.world, gone);
+    state.doc_version += 1;
+    let rows = state.check_rows();
+    let row = rows.iter().find(|r| r.check == Check::Fixture).cloned().expect("a Fixture row");
+    assert_eq!(row.verdict, Verdict::Partial, "the machine table alone was judged: {}", row.cause);
+    assert!(row.cause.starts_with("No workholding in Setup1: no fixture to check."), "{}", row.cause);
+    let lines = crate::egui_app::post_dialog_tabs::readiness::lines(&state, Some("Setup1"), &crate::egui_app::post_dialog_tabs::post_verdict::Verdict::Passed, &rows);
+    let checks = lines.iter().find(|l| l.subject == crate::egui_app::post_dialog_tabs::readiness::CHECKS).expect("the Checks line");
+    assert!(checks.facts.contains("No workholding in Setup1: no fixture to check") && !checks.facts.contains("Fixture passed"), "{}", checks.facts);
+    assert_eq!(checks.status, solidcraft_ui_kit::CheckStatus::Warning, "a point to look at");
+
+    let lathe = Machine { kind: Some("lathe".into()), ..Default::default() };
+    state.history.execute(&state.world, LoadMachine::new(&state.world, "lathe.mch".to_owned(), Some(lathe)).expect("lathe"));
+    let u = unheld(&state, &[Some("Setup1".into())]).expect("nothing holds the bar");
+    assert_eq!((u.words.as_str(), u.all), ("No chuck in Setup1: nothing is checked against it", true));
+}

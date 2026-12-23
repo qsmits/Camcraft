@@ -103,6 +103,8 @@ pub struct PostJobs {
     pub(crate) before: Option<BeforeRun>,
     /// The Post dialog's hold (#7054 S4).
     pub(crate) hold: hold::Hold,
+    /// The comparison of the posted programs (flow slice 46).
+    pub(crate) programs: crate::program_check::ProgramCheck,
 }
 
 /// What the card and the Jobs row show of the post.
@@ -227,7 +229,7 @@ impl State {
         let stopping = jobs.stopping.as_ref().filter(|s| !s.worker.is_finished()).map(|s| (&s.request, s.since, s.watch.reading()));
         let (request, since, reading) = live.or(queued).or(stopping)?;
         let what = match request {
-            PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            PostRequest::Program(path) | PostRequest::One { path, .. } => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
         };
         Some(PostProgress {
@@ -268,7 +270,7 @@ impl State {
     pub(crate) fn needs_post_timer(&self) -> bool {
         use crate::state::CommandKind;
         self.post_jobs.needs_poll() || self.pending.iter().any(|command| matches!(command,
-            CommandKind::PostProgramFile(_) | CommandKind::PostProgramFolder(_)
+            CommandKind::PostProgramFile(_) | CommandKind::PostOneProgram(..) | CommandKind::PostProgramFolder(_)
             | CommandKind::ApplyPostDialog { post_path: Some(_), .. }
             | CommandKind::ApplyPostDialog { per_op_dir: Some(_), .. }))
     }
@@ -299,6 +301,7 @@ impl State {
     pub fn drain_actions(&mut self) {
         self.drain_frame_actions();
         self.advance_hold();
+        self.advance_program_check();
         self.advance_post(false);
         self.resume_document_quit();
     }
@@ -311,7 +314,7 @@ impl State {
     /// Land only after the onscreen Cancel controls saw this frame's input.
     /// Returns whether another frame should show the outcome.
     pub(crate) fn finish_post_frame(&mut self) -> bool {
-        let advanced = self.advance_hold() | self.advance_post(true);
+        let advanced = self.advance_hold() | self.advance_program_check() | self.advance_post(true);
         self.resume_document_quit();
         advanced
     }
@@ -368,6 +371,7 @@ impl State {
             Checked::NotCopied(why) => return self.fallback_post(asked, Some(&why.cause)),
         };
         let out = match (published, asked.request) {
+            (published, PostRequest::One { path, .. }) => self.show_one_program(path, published),
             (Ok(Published::Mounts(files)), request) => self.show_program_post(request.target().to_path_buf(), Ok(files)),
             (Ok(Published::PerOp(files, left)), request) => self.show_per_op_post(request.target().to_path_buf(), Ok((files, left))),
             (Err(why), PostRequest::Program(path)) => self.show_program_post(path, Err(why)),

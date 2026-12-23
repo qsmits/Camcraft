@@ -4,10 +4,14 @@
 //!
 //! - One that touches the piece over its own footprint carries it. When none
 //!   does, the one with the smallest gap holds the post.
-//! - A fixture beside the piece, or over it, plays no part.
+//! - A fixture beside the piece, or over it, plays no part, and a clamp never
+//!   carries: [`carry`] is the one table of that.
+//! - When one touches and another under the piece is lower with nothing on it,
+//!   that is said: the part may lie on the lower one.
 //! - A fixture under the piece whose top the document does not know (an
 //!   imported vise, a step block) can be what carries it: that is said, and a
 //!   plate far below it does not hold. A tilted one carries nothing.
+//! - A shank holder is judged by the end of its shank (`other::shank`).
 //!
 //! Not judged here: what a carrier or a vise stands on, and whether the part
 //! tips on the ones that touch. A gap in such a stack is said ([`stack`]).
@@ -17,7 +21,9 @@
 
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
+use crate::geometry::Aabb;
 use crate::held_stock::{Foot, Plan, TOL};
+use crate::schema::FixtureDef;
 use crate::vise_grip::around;
 
 /// The top of a carrier, and where it is seen from above.
@@ -27,7 +33,47 @@ struct Top {
     feet: Vec<Foot>,
 }
 
-/// The top of `t` when it stands upright and the document knows it.
+/// Can a fixture carry the part from below?
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Carry {
+    /// Yes, on a flat top that the document knows.
+    Top,
+    /// Perhaps: the document does not know at what height.
+    Unknown,
+    /// No: it holds from the side or from above, or it is judged elsewhere.
+    Never,
+}
+
+/// The one table of what can carry. A new kind of accessory must decide here.
+pub(super) fn carry(d: &FixtureDef) -> Carry {
+    if d.plate.plate.is_some() {
+        return Carry::Top;
+    }
+    // A vise and its jaw blocks have their own rule (`seat_check_vise`, `seat_check_other`).
+    if d.vise.is_some() || d.mod_jaw.is_some() {
+        return Carry::Never;
+    }
+    let Some(kind) = &d.accessory else {
+        return Carry::Unknown; // a mesh: an imported vise, a riser, a clamp
+    };
+    match kind {
+        Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::RotarySubplate { .. } => Carry::Top,
+        // Several tops; the part lies on one of them.
+        Accessory::StepBlock { .. } => Carry::Unknown,
+        // It presses on the part from above; its foot stands beside it.
+        Accessory::StrapClamp { .. } => Carry::Never,
+        // It grips from the side. In a nest the part can sit on the floor of it.
+        Accessory::SoftJaw { spec, .. } if spec.nest.is_some() => Carry::Unknown,
+        Accessory::SoftJaw { .. } => Carry::Never,
+        // Judged as chucks.
+        Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => Carry::Never,
+        // The end of its shank carries, not its box: judged by that end
+        // (`other::shank`), and it has the piece as a chuck has.
+        Accessory::ShankHolder(_) => Carry::Never,
+    }
+}
+
+/// The top of `t`, a fixture that carries on one, when it stands upright.
 fn top_of(t: &Steel) -> Option<Top> {
     let plan = Plan::of(&t.at)?;
     let z = t.at.pos.z;
@@ -35,26 +81,26 @@ fn top_of(t: &Steel) -> Option<Top> {
     if let Some(plate) = &t.def.plate.plate {
         return Some(Top { z: z + plate.top_z, plan: Plan::WORLD, feet: slab? });
     }
-    match *t.def.accessory.as_ref()? {
+    match t.def.accessory.as_ref()? {
         Accessory::Block { length, width, height } => {
-            Some(Top { z: z + height, plan, feet: vec![(around(0.0, length), around(0.0, width))] })
+            Some(Top { z: z + height, plan, feet: vec![(around(0.0, *length), around(0.0, *width))] })
         }
         Accessory::Parallels { height, thickness, length, spacing } => {
-            let bar = |side: f64| (around(0.0, length), around(side * 0.5 * (spacing + thickness), thickness));
+            let bar = |side: f64| (around(0.0, *length), around(side * 0.5 * (spacing + thickness), *thickness));
             Some(Top { z: z + height, plan, feet: vec![bar(-1.0), bar(1.0)] })
         }
-        Accessory::RotarySubplate { .. } => Some(Top { z: t.solid?.max.z, plan: Plan::WORLD, feet: slab? }),
-        _ => None,
+        _ => Some(Top { z: t.solid?.max.z, plan: Plan::WORLD, feet: slab? }),
     }
 }
 
 /// Is this a fixture whose top the document knows?
-pub(super) fn has_top(d: &crate::schema::FixtureDef) -> bool {
-    d.plate.plate.is_some()
-        || matches!(
-            d.accessory,
-            Some(Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::RotarySubplate { .. })
-        )
+pub(super) fn has_top(d: &FixtureDef) -> bool {
+    carry(d) == Carry::Top
+}
+
+/// Do two fixtures lie over each other, seen from above?
+fn over(a: &Aabb, b: &Aabb) -> bool {
+    a.min.x < b.max.x - TOL && a.max.x > b.min.x + TOL && a.min.y < b.max.y - TOL && a.max.y > b.min.y + TOL
 }
 
 /// Is the held piece over the box of `t`, seen from above, and not under it?
@@ -71,9 +117,17 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
     let mut unknown: Vec<&Steel> = Vec::new();
     // Bars that stand wider than the part: it lies on neither.
     let mut past: Vec<&Steel> = Vec::new();
-    for t in s.tagged.iter().filter(|t| t.def.vise.is_none() && under_the_piece(s, t)) {
+    for t in s.tagged.iter().filter(|t| under_the_piece(s, t)) {
+        match carry(&t.def) {
+            Carry::Never => continue,
+            Carry::Unknown => {
+                unknown.push(t);
+                continue;
+            }
+            Carry::Top => {}
+        }
         let Some(top) = top_of(t) else {
-            if has_top(&t.def) { tilted.push(t) } else { unknown.push(t) }
+            tilted.push(t);
             continue;
         };
         let low = top.feet.iter().filter_map(|f| s.held.heights(&top.plan, *f)).map(|r| r.0).reduce(f64::min);
@@ -83,7 +137,7 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
         }
     }
     if known.iter().any(|(_, gap)| gap.abs() <= TOL) {
-        return Vec::new();
+        return lower_ones(s, &known);
     }
     if !unknown.is_empty() {
         // An imported fixture has its own line already.
@@ -134,30 +188,63 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
     s.unless_said(f, nearest).into_iter().collect()
 }
 
+/// Something touches the part. A carrier under it that is lower, and on which
+/// nothing stands, can be the one that really carries it: said, not judged.
+fn lower_ones(s: &Scene, known: &[(&Steel, f64)]) -> Vec<Finding> {
+    let stood_on = |low: &Steel| s.tagged.iter().any(|t| t.name != low.name && stands_on(t, low));
+    let lower: Vec<String> = known
+        .iter()
+        .filter(|(t, gap)| *gap > TOL && !stood_on(t))
+        .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
+        .collect();
+    let Some((touching, _)) = known.iter().find(|(_, gap)| gap.abs() <= TOL).filter(|_| !lower.is_empty()) else {
+        return Vec::new();
+    };
+    let what = format!(
+        "the part touches it, and other fixtures under the part are lower: {}. Check which one carries the part: CamCraft does not check yet if the part tips",
+        lower.join(", ")
+    );
+    let mut f = s.unchecked(&touching.name, what);
+    f.kind = "fixture_carrier_lower";
+    vec![f]
+}
+
+/// Does `a` stand on `b`: its underside at the top of `b`, or in a vise?
+fn stands_on(a: &Steel, b: &Steel) -> bool {
+    let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
+    if !over(&p, &q) {
+        return false;
+    }
+    let top = top_of(b).map_or(q.max.z, |t| t.z);
+    // What is between the jaws of a vise stands on its floor, inside its box.
+    let in_vise = b.def.vise.is_some() && p.min.z >= q.min.z && p.min.z < q.max.z;
+    in_vise || (p.min.z - top).abs() <= TOL
+}
+
 /// One warning for a setup in which a vise, or a carrier under the piece,
-/// stands over another fixture with a gap: on the machine it stands on it, so
-/// the lower one is higher than the checks read. Said, not judged.
+/// stands on nothing and has another fixture below it with a gap: on the
+/// machine it stands on that one, which is then higher than the checks read.
+/// Said, not judged.
 pub(super) fn stack(s: &Scene) -> Option<Finding> {
-    let upper = s.tagged.iter().filter(|t| t.def.vise.is_some() || under_the_piece(s, t));
-    upper.filter_map(|t| {
+    let upper = s.tagged.iter().filter(|t| t.def.vise.is_some() || (has_top(&t.def) && under_the_piece(s, t)));
+    let floats = |t: &&Steel| !s.tagged.iter().any(|o| o.name != t.name && stands_on(t, o));
+    let (t, low, gap) = upper.filter(floats).find_map(|t| {
         let a = t.solid?;
-        let below = s.tagged.iter().filter(|o| o.name != t.name).filter_map(|o| {
-            let b = o.solid?;
-            let over = a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y;
-            (over && a.min.z - b.max.z > TOL).then_some((o, a.min.z - b.max.z))
-        });
-        below.min_by(|x, y| x.1.total_cmp(&y.1)).map(|(o, gap)| (t, o, gap))
-    })
-    .next()
-    .map(|(t, o, gap)| {
-        let mut f = s.unchecked(
-            &t.name,
-            format!(
-                "check the heights of the fixtures that stand on each other: CamCraft does not check them yet (it stands {gap:.3} mm over '{}')",
-                o.name
-            ),
-        );
-        f.kind = "fixture_stack_not_checked";
-        f
-    })
+        s.tagged
+            .iter()
+            .filter(|o| o.name != t.name)
+            .filter_map(|o| o.solid.filter(|b| over(&a, b)).map(|b| (o, a.min.z - b.max.z)))
+            .filter(|(_, gap)| *gap > TOL)
+            .min_by(|x, y| x.1.total_cmp(&y.1))
+            .map(|(o, gap)| (t, o, gap))
+    })?;
+    let mut f = s.unchecked(
+        &t.name,
+        format!(
+            "check the heights of the fixtures that stand on each other: CamCraft does not check them yet (it stands {gap:.3} mm over '{}')",
+            low.name
+        ),
+    );
+    f.kind = "fixture_stack_not_checked";
+    Some(f)
 }

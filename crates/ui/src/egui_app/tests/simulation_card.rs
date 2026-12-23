@@ -229,5 +229,8 @@ fn the_card_names_the_setup_that_plays() {
     h.state_mut().state.sim = Some(Sim { t: end, playing: false, speed: 1.0 });
     h.run_steps(3);
     assert!(h.query_by_label("Setup2 \u{b7} Face2").is_some());
-    assert!(h.query_by_label_contains("the stock as Setup1 leaves it, without the cuts of Setup2").is_some());
+    assert!(h.query_by_label("Setup2: calculating what Setup1 leaves").is_some(), "nobody measured it yet");
+    crate::incoming_view::refresh(&mut h.state_mut().state);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("CamCraft does not show the cuts of Setup2 yet").is_some());
 }

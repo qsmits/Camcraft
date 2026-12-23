@@ -66,7 +66,7 @@ fn faced_state() -> State {
 fn view_the_program(state: &mut State) {
     let fv = field_view_with(&state.world, COARSE).expect("field view");
     state.field_view = Some(Ok(Arc::new(fv)));
-    state.field_mode = Some((false, true, 0));
+    state.field_mode = Some((false, true, 0, None));
 }
 
 #[test]

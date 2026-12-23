@@ -91,6 +91,7 @@ pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;
 pub mod frame_memo;
+pub(crate) mod incoming_job;
 pub mod incoming_view;
 pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
@@ -101,7 +102,7 @@ mod state_history;
 mod selection_undo;
 mod state_selection;
 mod state_active_setup;
-mod stock_as_left; mod lathe_zero; mod view_clear; mod fixture_fade;
+mod stock_as_left; mod lathe_zero; mod path_notes; mod view_clear; mod fixture_fade;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -120,6 +121,9 @@ pub(crate) mod sim_readout;
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod play_setup;
+pub(crate) mod program_check;
+pub(crate) mod program_files;
+pub(crate) mod programs;
 pub(crate) mod work_turn;
 mod setup_display;
 mod off_stock_memo;

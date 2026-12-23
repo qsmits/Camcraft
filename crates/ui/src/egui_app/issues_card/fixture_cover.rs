@@ -77,6 +77,36 @@ impl Coverage {
     }
 }
 
+/// What a judged setup without workholding says in place of "passed": there was
+/// no fixture to meet. The words end with the setups' own lack, so the Post
+/// window shows them as they are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Unheld {
+    pub words: String,
+    /// No judged setup holds anything.
+    pub all: bool,
+}
+
+/// [`Unheld`] of the setups of the operations that the check judged; `None`
+/// when each of them holds something.
+pub(crate) fn unheld(state: &State, judged: &[Option<String>]) -> Option<Unheld> {
+    let w = &state.world;
+    let mut setups: Vec<Option<String>> = Vec::new();
+    for j in judged {
+        let s = setup::effective(w, j.as_deref());
+        if !setups.contains(&s) {
+            setups.push(s);
+        }
+    }
+    let bare: Vec<&Option<String>> = setups.iter().filter(|s| fixture::tagged(w, s.as_deref()).is_empty()).collect();
+    let first = *bare.first()?;
+    let lathe = bare.iter().all(|s| camcraft_app::part_in_spindle::work_kind(w, s.as_deref()) == camcraft_app::machine::Kind::Lathe);
+    let names: Vec<&str> = bare.iter().filter_map(|s| s.as_deref()).collect();
+    let place = if first.is_none() { String::new() } else { format!(" in {}", names.join(", ")) };
+    let words = if lathe { format!("No chuck{place}: nothing is checked against it") } else { format!("No workholding{place}: no fixture to check") };
+    Some(Unheld { words, all: bare.len() == setups.len() })
+}
+
 /// The coverage of a Fixture row with `verdict`; `judged` holds the setup
 /// of each operation the check judged.
 pub(crate) fn of(state: &State, judged: &[Option<String>], verdict: Verdict) -> Coverage {

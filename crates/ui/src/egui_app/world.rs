@@ -226,7 +226,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
-    if !state.active_stock_hidden() {
+    if !state.active_stock_hidden() && crate::incoming_view::calculating(state).is_none() {
         match (state.program_sim.as_ref().filter(|_| crate::play_setup::verdict_fits(state)), crate::machined::mesh(state)) {
             // The machined stock's extracted mesh (M13.1 owed) takes the
             // slot when the whole-program field view has one: the closed

@@ -216,17 +216,12 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         .as_ref()
         .map(|e| camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, e))
         .unwrap_or_default();
-    let notes: Vec<String> = ent
-        .as_ref()
-        // #2201: read in place - a clone of the whole path each frame.
-        .and_then(|e| model::with_toolpath(&state.world, e, |tp| tp.path.notes.clone()))
-        .unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
     let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
-    details.extend(super::approach_page::entry_status_lines(&notes));
+    details.extend(ent.as_ref().map(|e| crate::path_notes::page_lines(&state.world, e)).unwrap_or_default());
     // #339 slice 4: who the fixture warnings strike, or that no single
     // fixture reproduces them - said, never guessed.
     details.extend(state.struck_lines(target));

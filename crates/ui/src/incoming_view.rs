@@ -34,7 +34,7 @@ pub const INCOMING_CLASS: f32 = 4.0;
 
 /// What one measurement answers for: the setup, the active setup (the
 /// viewport's frame) and the document version.
-type Key = (String, Option<String>, u64);
+pub(crate) type Key = (String, Option<String>, u64);
 
 /// The cache, held in `State::incoming_view`.
 #[derive(Default)]
@@ -44,12 +44,15 @@ pub struct IncomingView {
     /// Measurements taken so far - the tests' proof that a frame without
     /// a document change measures nothing.
     pub(crate) measured: u64,
+    /// The measurement of a playback, off the window's thread.
+    pub(crate) job: crate::incoming_job::IncomingJob,
 }
 
 impl IncomingView {
     fn clear(&mut self) {
         self.key = None;
         self.shape = None;
+        self.job.stop(None);
     }
 }
 
@@ -81,16 +84,40 @@ pub fn refresh(state: &mut State) {
     crate::play_setup::seen_mut(state, measure);
 }
 
+/// The setup that plays and whose stock is not measured yet: the playhead waits
+/// and no stock is drawn, neither the block of the setup nor the one before.
+#[must_use]
+pub(crate) fn calculating(state: &State) -> Option<String> {
+    crate::play_setup::playing(state)?;
+    crate::play_setup::seen(state, || {
+        let name = wanted(state)?;
+        (state.incoming_view.key.as_ref() != Some(&key_of(state, name.clone()))).then_some(name)
+    })
+}
+
 fn measure(state: &mut State) {
+    state.incoming_view.job.stop(Some(state.doc_version));
     let Some(name) = wanted(state) else {
-        state.incoming_view.clear();
+        // A playback that goes back to the first setup comes here again: the
+        // measured body stays for the way forward. It is not drawn meanwhile.
+        if crate::play_setup::playing(state).is_none() {
+            state.incoming_view.clear();
+        }
         return;
     };
     let key = key_of(state, name);
     if state.incoming_view.key.as_ref() == Some(&key) {
         return;
     }
-    let got = setup_stock_view::incoming_shape(&state.world, &key.0);
+    use crate::incoming_job::Answer;
+    // Headless runs see the result at once, as with the post job.
+    let on_worker = state.post_jobs.background && crate::play_setup::playing(state).is_some();
+    let answer = if on_worker { state.incoming_view.job.ask(&state.world, &key) } else { Answer::InWindow };
+    let got = match answer {
+        Answer::Running => return,
+        Answer::Done(got) => got,
+        Answer::InWindow => setup_stock_view::incoming_shape(&state.world, &key.0),
+    };
     if let Err(why) = &got {
         diag_warn!("incoming stock of {}: not drawn - {why}", key.0);
     }

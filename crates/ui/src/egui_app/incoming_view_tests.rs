@@ -152,7 +152,7 @@ fn no_incoming_stock_for_own_stock_or_another_page() {
 /// operation of the carried Setup2 selected, the view starts from the body
 /// Setup1 leaves (the teal incoming sheet), not from Setup2's raw box, and
 /// a program with toolpaths in both setups says in plain words that the
-/// simulation view shows the raw box while the operations use the carried stock.
+/// simulation shows the carried stock without the cuts of Setup2.
 #[test]
 fn an_operation_of_a_carried_setup_draws_the_stock_setup1_leaves() {
     let mut state = carried_setups();
@@ -164,7 +164,7 @@ fn an_operation_of_a_carried_setup_draws_the_stock_setup1_leaves() {
     let raw = std::sync::Arc::new(vec![[0.0_f32, 0.0, 18.0]; 3]);
     assert!(crate::stock_as_left::verts(&state, &raw).is_empty(), "the raw box gives way to it");
     let note = crate::stock_as_left::carried_note(&state, Some("Setup2")).expect("toolpaths in both setups");
-    assert!(note.contains("raw box") && note.contains("left by Setup1"), "{note}");
+    assert!(note.contains("left by Setup1") && note.contains("not the cuts of Setup2 yet"), "{note}");
     // "Show the raw stock" keeps the old picture.
     state.session_prefs.library.raw_stock = true;
     assert!(crate::stock_as_left::carried_setup(&state).is_none());

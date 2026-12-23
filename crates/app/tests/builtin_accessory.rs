@@ -122,6 +122,12 @@ fn expected(a: &Accessory) -> (f64, [f64; 3], [f64; 3]) {
             let r = flats_on(0.5 * c.body_diameter);
             (v, [-r, -r, -c.nose_length - c.body_length], [r, r, 0.0])
         }
+        // Slice 42k: the block, the shank's polygon and the key on the block.
+        Accessory::ShankHolder(h) => {
+            let v = h.block_length * h.block_width * h.block_height + stud_area(h.shank_diameter) * h.shank_length + h.key_size.powi(3);
+            let (x, y) = (0.5 * h.block_length, 0.5 * h.block_width);
+            (v, [-x, -y, -h.shank_length - h.block_height], [x, y, 0.0])
+        }
     }
 }
 
@@ -164,7 +170,8 @@ fn every_kind_builds_closed_shells_of_its_dimensions() {
             "rotary_subplate",
             "three_jaw_chuck",
             "four_jaw_chuck",
-            "collet_chuck"
+            "collet_chuck",
+            "shank_holder"
         ]
     );
     for kind in accessory::KINDS {
@@ -245,7 +252,7 @@ fn placing_and_resizing_are_one_undo_each_and_survive_a_save() {
     }
     assert_eq!(
         names,
-        ["Parallels", "1-2-3 block", "Step block", "Strap clamp", "Soft jaw", "Rotary subplate", "3-jaw chuck", "4-jaw chuck", "Collet chuck"]
+        ["Parallels", "1-2-3 block", "Step block", "Strap clamp", "Soft jaw", "Rotary subplate", "3-jaw chuck", "4-jaw chuck", "Collet chuck", "Shank holder"]
     );
     let clamp = "Strap clamp";
     let e = model::find_by_name(&world, clamp).expect("placed");
@@ -285,7 +292,7 @@ fn placing_and_resizing_are_one_undo_each_and_survive_a_save() {
     assert_eq!(model::rev_of(&world, &e), rev);
     assert_eq!(model::facets_of(&world, &e).expect("facets").to_vec(), before, "the steel comes back");
     assert!(history.undo(&world));
-    assert!(model::find_by_name(&world, "Collet chuck").is_none(), "one undo removes the last placement");
+    assert!(model::find_by_name(&world, "Shank holder").is_none(), "one undo removes the last placement");
     assert!(model::find_by_name(&world, clamp).is_some());
     assert!(history.redo(&world));
     assert!(history.redo(&world));

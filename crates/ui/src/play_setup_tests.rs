@@ -22,6 +22,12 @@ pub(crate) fn turned_job() -> State {
 
 /// [`turned_job`] with the Face of Setup1 at `cut`: the top of the part is 40.
 fn turned_job_to(cut: f64) -> State {
+    turned_job_in(2.0, cut)
+}
+
+/// The turned job in a block that is `over` larger than the part above and
+/// below; Face2 takes half of that.
+fn turned_job_in(over: f64, cut: f64) -> State {
     let mut state = State::new();
     let w = &state.world;
     let h = &mut state.history;
@@ -30,13 +36,13 @@ fn turned_job_to(cut: f64) -> State {
     mesh.facets = mesh.facets.iter().chain(step.facets.iter()).cloned().collect();
     h.execute(w, ImportModel::from_mesh("part", mesh));
     h.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
-    let at = Location { pos: Point3::new(50.0, 30.0, -2.0), ..Location::default() };
-    h.execute(w, SetStock::new(w, StockShape::Box { dx: 104.0, dy: 64.0, dz: 44.0 }, at).expect("stock"));
+    let at = Location { pos: Point3::new(50.0, 30.0, -over), ..Location::default() };
+    h.execute(w, SetStock::new(w, StockShape::Box { dx: 104.0, dy: 64.0, dz: 40.0 + 2.0 * over }, at).expect("stock"));
     h.execute(w, CreateSetup::new(w, None, Some("Setup1")).expect("Setup2"));
     h.execute(w, AlignPartToSetup::angles(w, "Setup2", [180.0, 0.0, 0.0]).expect("turned over"));
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("tool").1;
     h.execute(w, AddTool::new(w, "EM", tool).expect("tool"));
-    for (name, of, cut) in [("Face1", "Setup1", cut), ("Face2", "Setup2", 41.0)] {
+    for (name, of, cut) in [("Face1", "Setup1", cut), ("Face2", "Setup2", 40.0 + over * 0.5)] {
         let face = OpParams::Face {
             floor_stock: 0.0,
             holes: Default::default(),
@@ -151,6 +157,73 @@ fn the_region_of_the_selected_operation_stays_in_its_setup() {
     assert_eq!(drawn(&state), (1, true), "Setup2 plays");
 }
 
+/// Whether the cut stock of the view has material at `(x, 30, z)`, in the frame
+/// of the setup that plays, with the playhead at `t`.
+fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
+    play(state, t);
+    let since = std::time::Instant::now();
+    loop {
+        crate::actions::ensure_field_view(state);
+        if let Some(Err(why)) = &state.field_view {
+            panic!("at {t}: {why}");
+        }
+        // The picture stays uncut while the removal is calculated.
+        if !crate::play_precalc::holds_playhead(state)
+            && state.field_play.as_ref().is_some_and(|p| !p.needs_poll())
+            && let Some(Ok(view)) = &state.field_view
+        {
+            return view.stock.distance(Point3::new(x, 30.0, z)) < 0.0;
+        }
+        assert!(since.elapsed() < std::time::Duration::from_secs(120), "the removal does not land at {t}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// The stock removal of each setup that starts from its own block. The block is
+/// 10 mm over the part above and below and each Face takes 5 mm of it; the
+/// points are more than one cell of the drawn stock (1 mm) from each surface.
+#[test]
+fn a_setup_with_its_own_block_is_cut_in_the_view() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let own = camcraft_app::commands::SetSetupStockSource::new(&state.world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("its own block");
+    state.history.execute(&state.world, own);
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, "Face2").expect("Face2 again"));
+    state.doc_version += 1;
+    let sc = play(&mut state, 0.0);
+    let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
+    let (before, after, end, x) = (border - 1e-6, border + 1e-6, sc.total, 60.0);
+    let (top, under_the_cut, bottom) = (47.5, 42.5, -7.5);
+    assert!(stands(&mut state, 0.0, x, top), "the raw block of Setup1");
+    assert!(!stands(&mut state, before, x, top), "Face1 cut it");
+    assert!(stands(&mut state, before, x, under_the_cut) && stands(&mut state, before, x, bottom), "and no more");
+    assert!(stands(&mut state, after, x, top) && stands(&mut state, after, x, bottom), "the raw block of Setup2");
+    assert!(!stands(&mut state, end, x, top) && stands(&mut state, end, x, under_the_cut), "Face2 cut it");
+    assert!(!stands(&mut state, before, x, top), "back over the border: Setup1 again");
+    assert_eq!(super::uncut_note(&state), None, "the view draws the cuts");
+}
+
+/// A setup that takes the stock over shows it as Setup1 leaves it, without its
+/// own cuts, and says so: never the raw block, never without a word.
+#[test]
+fn a_setup_that_takes_the_stock_over_says_that_it_is_not_cut() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let end = play(&mut state, 0.0).total;
+    assert!(stands(&mut state, 0.0, 60.0, 47.5), "Setup1 is cut as with one setup");
+    play(&mut state, end);
+    crate::actions::ensure_field_view(&mut state);
+    crate::incoming_view::refresh(&mut state);
+    assert!(state.field_play.is_none() && matches!(state.field_view, Some(Err(_))));
+    let note = super::uncut_note(&state).expect("a word");
+    assert_eq!(note, "The view shows the stock as Setup1 leaves it. CamCraft does not show the cuts of Setup2 yet; the checks do cover them.");
+    // The lowest point of the body near the middle of the plate.
+    let low = super::seen(&state, || {
+        let body = crate::incoming_view::mesh(&state).expect("the body of Setup1");
+        let corners = body.iter().flat_map(|t| [t.a, t.b, t.c]).filter(|p| (p.x - 60.0).hypot(p.y - 30.0) < 5.0);
+        corners.map(|p| p.z).fold(f64::INFINITY, f64::min)
+    });
+    assert!((low + 5.0).abs() < 0.1, "what Setup1 cut is gone: {low}");
+}
+
 /// One setup: nothing changes, the simulation cuts its stock as before.
 #[test]
 fn a_job_with_one_setup_has_no_playing_setup() {
@@ -208,4 +281,61 @@ fn the_results_do_not_read_the_active_setup() {
             assert!(!hits.is_empty() && hits.iter().all(|h| h.starts_with("Face1: ")), "only Setup1 strikes it: {hits:?}");
         }
     }
+}
+
+/// At the border into a setup that takes the stock over, the body is measured on
+/// a worker: the playhead waits, no stock is drawn meanwhile, the card says why,
+/// and the result is the one of the window, kept for the document version.
+#[test]
+fn the_border_waits_for_the_stock_and_the_window_does_not() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let end = play(&mut state, 0.0).total;
+    play(&mut state, end);
+    state.drain_actions();
+    let body = |state: &State| super::seen(state, || crate::incoming_view::mesh(state).map(<[_]>::to_vec));
+    let here = body(&state).expect("measured in the window");
+    let stocks = |state: &State| crate::egui_app::world::collect(state).parts.iter().filter(|p| p.stock).count();
+    assert!(stocks(&state) > 0 && !crate::play_precalc::holds_playhead(&state));
+
+    state.post_jobs.background = true;
+    state.doc_version += 1;
+    let measured = state.incoming_view.measured;
+    play(&mut state, end);
+    for _ in 0..2 {
+        state.drain_actions();
+    }
+    assert!(state.incoming_view.job.busy(), "a worker measures");
+    assert!(crate::play_precalc::holds_playhead(&state), "the playhead waits");
+    crate::play_precalc::advance_playhead(&mut state, -1.0, end);
+    assert_eq!(state.sim.map(|s| s.t), Some(end));
+    assert_eq!((stocks(&state), body(&state)), (0, None), "no stock of the other setup and no old one");
+    assert_eq!(super::uncut_note(&state).as_deref(), Some("Setup2: calculating what Setup1 leaves"));
+
+    // A change of the document stops it; the next one is for the new version.
+    state.doc_version += 1;
+    play(&mut state, end);
+    let since = std::time::Instant::now();
+    while crate::play_precalc::holds_playhead(&state) {
+        state.drain_actions();
+        assert!(since.elapsed() < std::time::Duration::from_secs(120), "no answer");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(state.incoming_view.measured, measured + 1, "only the last version counts");
+    assert_eq!(body(&state).expect("the body"), here, "the same body as in the window");
+    assert!(!state.incoming_view.job.busy() && stocks(&state) > 0);
+    // Back into Setup1 and again over the border: kept.
+    play(&mut state, 0.0);
+    state.drain_actions();
+    play(&mut state, end);
+    state.drain_actions();
+    assert_eq!((state.incoming_view.measured, crate::play_precalc::holds_playhead(&state)), (measured + 1, false));
+    // The end of the playback stops a job.
+    state.doc_version += 1;
+    play(&mut state, end);
+    state.drain_actions();
+    assert!(state.incoming_view.job.busy());
+    state.sim = None;
+    state.pending.push_back(crate::state::CommandKind::Select(None));
+    state.drain_actions();
+    assert!(!state.incoming_view.job.busy());
 }

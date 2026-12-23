@@ -21,6 +21,8 @@ pub(crate) struct Say {
     /// The setup that the row is about, when the document has more than one
     /// and the title does not name it (`of_setup`).
     pub(crate) setup: Option<String>,
+    /// The row only reports: it stands in the list and does not count.
+    pub(crate) quiet: bool,
     /// The findings grouped by cause, listed in the opened row.
     pub(crate) groups: Arc<Vec<Group>>,
 }

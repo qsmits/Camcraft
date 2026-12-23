@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use camcraft_app::posting;
 
-use crate::state::{PostView, State};
+use crate::state::State;
 
 impl State {
     /// The file law's third effect (M1.7b): post, or be refused by name.
@@ -80,18 +80,8 @@ impl State {
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
                 // line highlights the move that line posts.
-                self.post_view = Some(PostView {
-                    path,
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: crate::post_file::OPEN_WINDOW_AFTER_POST,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged: posted.not_judged,
-                    record: Some(crate::state::PostRecord::now(self)),
-                });
-                self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
+                let setups = self.program_setups();
+                self.take_programs(vec![crate::programs::Written::new(path, posted, setups)], true); // flow slice 28: the post selects the program row
             }
             // A refused post leaves any previous program (file and viewer)
             // exactly as it was - the gate writes nothing on refusal. The
@@ -103,6 +93,26 @@ impl State {
                 return false;
             }
         }
+        true
+    }
+
+    /// The post of one program (flow slice 47a): the other programs keep their
+    /// files and their rows.
+    pub(super) fn show_one_program(&mut self, path: PathBuf, result: Result<posting::job::Published, posting::Refusal>) -> bool {
+        let file = match result {
+            Ok(posting::job::Published::Mounts(files)) => files.into_iter().next(),
+            Ok(posting::job::Published::PerOp(..)) => None,
+            Err(why) => return self.show_program_post(path, Err(why)),
+        };
+        let Some(posting::PostedMount { path: file, mount, posted }) = file else { return false };
+        self.post_refusal = None;
+        self.clear_reason("Post warning");
+        *self.status = format!("posted only {}: {} op(s), {} lines to {}", mount.setups.join(" + "), posted.ops, posted.lines, file.display());
+        if let Some(line) = &posted.not_judged {
+            self.warn_post(line);
+        }
+        self.append_post_warnings(posted.warnings.iter().map(String::as_str));
+        self.take_programs(vec![crate::programs::Written::new(file, posted, mount.setups)], false);
         true
     }
 }

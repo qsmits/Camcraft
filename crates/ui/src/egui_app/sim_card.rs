@@ -245,10 +245,8 @@ fn stock(ui: &mut Ui, state: &mut State) {
     let uncut = crate::play_setup::uncut_note(state);
     let refusal = refusal.filter(|_| uncut.is_none());
     let kind = playing.map_or_else(|| camcraft_app::machine::kind_of(&state.world), |(_, of)| camcraft_app::setup_mount::kind_of_setup(&state.world, Some(&of)));
-    // A job with more setups plays without cuts: said in shop words.
-    let missing = uncut
-        .map(|note| format!("In a job with several setups {note}. The program and the checks cover all setups."))
-        .or_else(|| missing_line(kind, refusal.as_deref()));
+    // A setup that plays without its cuts: said in shop words.
+    let missing = uncut.or_else(|| missing_line(kind, refusal.as_deref()));
     let calc = state.field_play.as_ref().and_then(|p| stock_line(&p.precalc()));
     let stop = state.field_play.as_ref().and_then(|p| p.index().stop().map(|op| format!("Stops before {op}: it has no toolpath.")));
     let hidden = crate::play_precalc::stock_hidden_note(state).map(|_| HIDDEN);

@@ -28,7 +28,7 @@ pub(crate) struct Counts {
 impl Counts {
     pub(crate) fn from_rows(rows: &[IssueRow]) -> Self {
         let mut c = Self::default();
-        for r in rows {
+        for r in rows.iter().filter(|r| !r.say.quiet) {
             c.stops += usize::from(r.say.stops);
             match r.level {
                 Level::Failed if r.fix == Fix::ShowRefusal => c.refused += 1,

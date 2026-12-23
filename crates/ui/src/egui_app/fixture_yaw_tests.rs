@@ -85,6 +85,7 @@ fn a_non_finite_accessory_yaw_is_refused_and_lands_nothing() {
             in_vise: None,
             above: 0.0,
             on_stock: false,
+            round_stock: None,
             pos: [0.0; 3],
             yaw_deg,
             error: None,

@@ -148,9 +148,9 @@ pub(crate) fn toggle_deviate(state: &mut State) {
 pub(crate) fn ensure_field_view(state: &mut State) {
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
-    let mode = (playing || judged).then_some((playing, judged, if playing { state.doc_version } else { 0 }));
+    let mode = (playing || judged).then(|| (playing, judged, if playing { state.doc_version } else { 0 }, crate::play_setup::one_of_several(state)));
     if mode != state.field_mode {
-        state.field_mode = mode;
+        state.field_mode.clone_from(&mode);
         state.field_view = None;
         state.field_play = None;
     }
@@ -192,10 +192,9 @@ fn walk_whole_program(state: &mut State) {
 /// newest picture. Never waits: the worker cuts (and packs) off this
 /// thread, and until its first publication the sheet stands.
 fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
-    use camcraft_app::stock_play::{progress, PlaySeed};
-    use camcraft_app::stock_view::DEFAULT_TEXELS;
+    use camcraft_app::stock_play::progress;
     if state.field_play.is_none() {
-        let seed = PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS)?;
+        let seed = crate::play_setup::seed(state, judged)?;
         // #2181: the removal is calculated once before playback, then
         // replayed from keyframes (the transport row shows the progress).
         // #3336: on the GPU layer when the eye can show it (`play_layer`).

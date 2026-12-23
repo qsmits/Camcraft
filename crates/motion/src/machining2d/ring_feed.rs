@@ -12,6 +12,11 @@ use crate::cl::PathBuilder;
 
 use super::pocket::{PocketParams, PocketStrategy};
 
+/// The words of the note that the rings run slower than the feed of the page.
+/// The operation page reads them: the number that it shows is not the number
+/// that cuts.
+pub const RING_FEED_WORDS: &str = "so they run at";
+
 /// The cutting feed for passes that `actual` planned in an op of
 /// `p.strategy`: `p.feed`, except an Adaptive op whose passes are the
 /// Offset rings, which runs without the chip thinning of its load (said
@@ -27,7 +32,7 @@ pub(super) fn ring_feed(b: &mut PathBuilder, p: &PocketParams, actual: PocketStr
     let feed = p.feed * factor;
     b.note_once(&format!(
         "adaptive: the op feed {:.0} mm/min holds chip thinning for an optimal load of {:.0}% of D; \
-         the Offset rings cut up to the full tool width, so they run at {feed:.0} mm/min",
+         the Offset rings cut up to the full tool width, {RING_FEED_WORDS} {feed:.0} mm/min",
         p.feed,
         p.optimal_load * 100.0
     ));

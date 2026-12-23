@@ -36,6 +36,8 @@ pub(crate) const BESIDE: f32 = 640.0;
 const GOES_TO: &str = "This edit goes to";
 pub(crate) const COPY: &str = "A copy for one";
 pub(crate) const COPY_FOR: &str = "Operation for the copy";
+/// Its list: wider than a number field, for the name of an operation.
+const COPY_FOR_W: f32 = 240.0;
 /// The heading over the draft of a new tool.
 pub(crate) const NEW: &str = "New tool";
 /// The gap between the rows and the drawing.
@@ -245,7 +247,10 @@ fn goes_to(ui: &mut Ui, users: &[String], copy_for: &mut Option<String>) {
         // cut, and two of one kind read the same.
         let mut at = copy_for.as_ref().and_then(|c| users.iter().position(|u| u == c)).unwrap_or(0);
         let names: Vec<&str> = users.iter().map(String::as_str).collect();
-        crate::egui_app::layout::prop_row(ui, COPY_FOR, |ui| crate::egui_app::fields::combo(ui, "tool-editor-copy-for", &mut at, &names));
+        crate::egui_app::layout::prop_row_wide(ui, COPY_FOR, COPY_FOR_W, |ui| {
+            let r = crate::egui_app::layout::kit_dropdown(ui, "tool-editor-copy-for", &mut at, &names, COPY_FOR_W);
+            crate::egui_app::layout::name_by_row(ui, r)
+        });
         *copy_for = users.get(at).cloned();
     } else {
         *copy_for = None;

@@ -123,31 +123,25 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
         .expect("the reported flute reach explains the attributed collision");
     let fix = labels
         .iter()
-        .position(|label| label == "Give the tool a neck, or use longer flutes.")
+        .position(|label| label == "Use a tool with at least 32 mm of flutes, or a shank not thicker than the cutter.")
         .expect("one fix");
     let shank = labels
         .iter()
         .position(|label| {
-            label == "Contour1: shank/holder collides with the part or an island on moves 48-58, 63-73, 78-88, 93-103 (44 moves, 88 findings)"
+            label == "Contour1: shank/holder collides with the part or an island on moves 48-59, 63-74, 78-89, 93-104 (48 moves, 92 findings)"
         })
         .expect("the repeated shank hits show the four exact ranges and both counts");
-    let rapid = labels
-        .iter()
-        .position(|label| {
-            label == "Contour1: tool meets the part on rapid move 59 — moves 59, 74, 89, 104 (4 moves)"
-        })
-        .expect("the four rapid moves are grouped separately");
     assert!(
-        cause < fix && fix < shank && fix < rapid,
-        "the cause and fix come before both groups"
+        cause < fix && fix < shank,
+        "the cause and fix come before the group"
     );
     assert_eq!(
         labels
             .iter()
             .filter(|label| label.starts_with("Contour1:"))
             .count(),
-        3,
-        "the notice shows one cause and two groups: {labels:?}"
+        2,
+        "the notice shows one cause and one group, the lifts of the shank in it: {labels:?}"
     );
     assert!(
         harness.query_by_label(&reason).is_none(),

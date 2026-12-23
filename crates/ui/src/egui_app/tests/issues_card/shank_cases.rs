@@ -48,12 +48,13 @@ fn case(stepdown: f64, shank_d: f64) -> (Word, Option<IssueRow>, bool) {
 }
 
 /// A: steps within the flutes and a shank of the cutter's diameter. It posts,
-/// and no row speaks of the flutes.
+/// and no row that counts speaks of the flutes: the note is a quiet row.
 #[test]
 fn a_deep_cut_in_small_steps_posts_without_a_row() {
     let (word, row, posts) = case(10.0, 10.0);
     assert!(posts);
-    assert_eq!((word, row), (Word::UpToDate, None));
+    assert_eq!(word, Word::UpToDate);
+    assert!(row.is_none_or(|r| r.say.quiet && r.cause.contains("flute length")), "a quiet row at most");
 }
 
 /// C and E: a step deeper than the flutes is refused, also with a shank thinner
@@ -78,7 +79,7 @@ fn a_wide_shank_sends_to_the_tool() {
     let (word, row, posts) = case(10.0, 12.0);
     let row = row.expect("a row");
     assert!(!posts && word == Word::PostRefused);
-    assert!(row.subtitle().contains("give the tool a neck, or clear the stock wider first"), "{}", row.subtitle());
+    assert!(row.subtitle().contains("use a tool with at least 34 mm of flutes, or clear the stock wider first"), "{}", row.subtitle());
     assert!(!row.subtitle().contains("steps"), "smaller steps do not help here: {}", row.subtitle());
     assert_eq!(row.fix.label(), "Choose tool");
 }

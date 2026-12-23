@@ -13,6 +13,8 @@
 //! the user's active setup.
 //! Provenance: our own view-state design; no vendor material.
 
+use camcraft_app::stock_play::PlaySeed;
+use camcraft_app::stock_view::DEFAULT_TEXELS;
 use camcraft_app::{model, program_entry, setup};
 
 use crate::state::State;
@@ -42,22 +44,61 @@ pub(crate) fn elsewhere(state: &State, op: &str) -> bool {
     playing(state).is_some_and(|(_, of)| setup_of(state, op) != Some(of))
 }
 
-/// What the view says of the stock when the playback runs through more than one
-/// setup: it draws what the playing setup starts from and no cuts (the field
-/// view holds one setup's stock).
+/// The setup that plays in a program that runs through more than one: the stock
+/// removal is calculated for one setup at a time.
 #[must_use]
-pub(crate) fn uncut_note(state: &State) -> Option<String> {
+pub(crate) fn one_of_several(state: &State) -> Option<String> {
     let (_, of) = playing(state)?;
     let (_, sc) = state.sim_script_cache.as_ref()?;
-    if sc.ops.iter().all(|op| setup_of(state, op).as_deref() == Some(of.as_str())) {
+    sc.ops.iter().any(|op| setup_of(state, op).as_deref() != Some(of.as_str())).then_some(of)
+}
+
+/// What the view says of the stock when it draws no cuts in a program with more
+/// setups (no 3D device, a refusal): what the playing setup starts from.
+#[must_use]
+pub(crate) fn uncut_note(state: &State) -> Option<String> {
+    let of = one_of_several(state)?;
+    if let Some(line) = calculating_line(state) {
+        return Some(line);
+    }
+    if state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))) {
         return None;
     }
-    let carried = camcraft_app::setup_stock::effective(&state.world, &of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
-    let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| carried);
+    let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| takes_over(state, &of));
+    let failed = crate::incoming_view::measured(state, &of).and_then(Result::err);
     Some(match from {
-        Some(prev) => format!("the view shows the stock as {prev} leaves it, without the cuts of {of}"),
-        None => format!("the view shows the raw block of {of}, without its cuts"),
+        Some(prev) if failed.is_some() => format!("The view cannot show what {prev} leaves for {of}: {}", failed.unwrap_or_default()),
+        Some(prev) => format!("The view shows the stock as {prev} leaves it. CamCraft does not show the cuts of {of} yet; the checks do cover them."),
+        None => format!("The view shows the raw block of {of}, without its cuts. The checks do cover them."),
     })
+}
+
+/// "Setup2: calculating what Setup1 leaves", while the playhead waits for it.
+fn calculating_line(state: &State) -> Option<String> {
+    let of = crate::incoming_view::calculating(state)?;
+    let prev = camcraft_app::setup_stock::previous(&state.world, &of).unwrap_or_else(|| "the setup before".to_owned());
+    Some(format!("{of}: calculating what {prev} leaves"))
+}
+
+/// Whether `of` starts from what the setups before it leave.
+fn takes_over(state: &State, of: &str) -> bool {
+    camcraft_app::setup_stock::effective(&state.world, of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious)
+}
+
+/// The stock removal that the playback starts: the whole program, or with more
+/// setups the operations of the playing one on its own block. The mode of the
+/// view names that setup, so a border starts the next removal.
+///
+/// # Errors
+/// A setup that takes the stock over: the carried body is drawn as columns with
+/// steps, which is no closed solid to cut. The view shows that body without the
+/// cuts, and `uncut_note` says so.
+pub(crate) fn seed(state: &State, judged: bool) -> Result<PlaySeed, String> {
+    match one_of_several(state) {
+        None => PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS),
+        Some(of) if takes_over(state, &of) => Err(format!("the view does not cut the stock that {of} takes over")),
+        Some(of) => PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of),
+    }
 }
 
 /// Whether the sheet of the program verdict stands in the shown frame: the

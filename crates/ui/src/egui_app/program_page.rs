@@ -1,18 +1,21 @@
 //! Flow slice 28 (flow v1 2.8, flow v2 4.4): the program row of the Browser
 //! and its page in Properties. After a post the Browser shows the program
-//! after the last setup, with its word: "Posted", or "Out of date" when the
-//! document moved since. Its page has the band, a find field (a text finds
+//! after the last setup that it holds, one row for each posted file (flow
+//! slice 46), with its word: "Posted", or "Out of date" when an input of its
+//! own setups moved since, and "Not checked" until the text of a post now was
+//! compared with it. Its page has the band, a find field (a text finds
 //! the next line that holds it; a number and Enter goes to that line), the
 //! listing, and Close and "Post again…". A click on a line marks its move in
 //! the view (`PostView::line`, the path of the G-code window). The record is
-//! the post's own, in memory (`PostRecord`); nothing here is a command.
+//! the post's own, in memory (`programs::PostRecord`); nothing here is a command.
 //! Provenance: our own design notes (flow v1 2.8) over the SolidCraft kit's
 //! banner, search field and table; no HSMWorks material consulted.
 
 use egui::{Id, Label, RichText, ScrollArea, Sense, Ui, Vec2};
 use solidcraft_ui_kit::AssistantTone;
 
-use crate::state::{State, UiTarget};
+use crate::programs::Word;
+use crate::state::{PostView, State, UiTarget};
 
 use super::browser_tree::{Leaf, push_row};
 use super::icons::Icon;
@@ -20,9 +23,11 @@ use super::layout::kit_button;
 use super::tree_rows;
 use super::tree_state::{RowState, Tone};
 
-/// The program row's two words (flow v1 2.10).
+/// The program row's words (flow v1 2.10).
 pub(crate) const POSTED: &str = "Posted";
 pub(crate) const OUT_OF_DATE: &str = "Out of date";
+/// The document moved, and the text of a post now is not compared yet.
+pub(crate) const NOT_CHECKED: &str = "Not checked";
 /// The find field's hint, also its accessible name.
 pub(crate) const FIND_HINT: &str = "Find, or type a line number";
 /// The footer's measured height (`layout::band_reserve`).
@@ -37,30 +42,56 @@ struct Facts {
     name: String,
     lines: usize,
     at: String,
-    current: bool,
+    word: Word,
     /// Issues rows to review now, and whether a check did not run at the post.
     review: usize,
     partial: bool,
 }
 
 fn facts(state: &State) -> Option<Facts> {
-    let view = state.post_view.as_ref()?;
+    facts_of(state, state.post_view.as_ref()?)
+}
+
+fn facts_of(state: &State, view: &PostView) -> Option<Facts> {
     let record = view.record.as_ref()?;
     let name = view.path.file_name().map_or_else(|| view.path.display().to_string(), |n| n.to_string_lossy().into_owned());
     // One entry per program line (`posting::Posted::line_pos`).
     let review = super::issues_card::rows::Counts::from_rows(&super::issues_card::rows::collect(state)).review;
-    Some(Facts { name, lines: view.line_pos.len(), at: record.ago(), current: record.stamp == state.post_stamp(), review, partial: view.not_judged.is_some() })
+    Some(Facts { name, lines: view.line_pos.len(), at: record.ago(), word: record.word(state), review, partial: view.not_judged.is_some() })
 }
 
-/// The program row, at the setups' level after the last setup; none before
-/// the first post of this document.
-pub(super) fn row(state: &State, t: &UiTarget, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
-    let Some(f) = facts(state) else { return };
-    let selected = matches!(t, UiTarget::Program);
-    push_row(rows, leaves, f.name, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program);
-    let (word, tone, glyph) = if f.current { (POSTED, Tone::Quiet, Icon::BadgeOk) } else { (OUT_OF_DATE, Tone::Warn, Icon::BadgeStale) };
-    if let Some(row) = rows.last_mut() {
-        row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program \u{b7} {} lines \u{b7} {}", f.lines, f.at) });
+/// The program rows whose last setup is `after` (`""`: the implicit one, and
+/// each program whose setups are gone), at the setups' level; none before the
+/// first post of this document.
+pub(super) fn rows(state: &State, t: &UiTarget, after: &str, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
+    let names = camcraft_app::setup::names(&state.world);
+    let shown = state.post_view.as_ref().map(|v| v.path.as_path());
+    let programs = state.programs();
+    let several = programs.len() > 1;
+    for view in programs {
+        let setups = view.record.as_ref().map(|r| r.setups.as_slice()).unwrap_or_default();
+        if names.iter().rfind(|n| setups.contains(n)).map_or("", String::as_str) != after {
+            continue;
+        }
+        let Some(f) = facts_of(state, view) else { continue };
+        let selected = matches!(t, UiTarget::Program) && shown == Some(view.path.as_path());
+        // The row cuts a long name at its end, and there the files of one job
+        // differ: with more programs the setup stands first.
+        let label = if several { format!("{} \u{b7} {}", setups.join(", "), f.name) } else { f.name.clone() };
+        push_row(rows, leaves, label, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program(view.path.clone()));
+        let (word, tone, glyph) = match f.word {
+            Word::Posted => (POSTED, Tone::Quiet, Icon::BadgeOk),
+            Word::OutOfDate => (OUT_OF_DATE, Tone::Warn, Icon::BadgeStale),
+            Word::NotChecked => (NOT_CHECKED, Tone::Warn, Icon::BadgeStale),
+        };
+        if let Some(row) = rows.last_mut() {
+            row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program {} \u{b7} {} lines \u{b7} {}", f.name, f.lines, f.at) });
+            // With more setups the row says which ones the file holds.
+            if names.len() > 1 {
+                let post = super::panes::status_chips::setup_post_words(&state.world, setups.first().map(String::as_str)).replace(" (built-in)", "");
+                row.subtitle = if several { post } else { format!("{} \u{b7} {post}", setups.join(", ")) };
+            }
+        }
     }
 }
 
@@ -147,11 +178,12 @@ pub(crate) const OPEN_IN_WINDOW: &str = "Open in window";
 /// The band: "Posted · 696 lines · 12 min ago", or "Out of date" with the same facts.
 fn band(ui: &mut Ui, f: &Facts) {
     // A post with rows to review, or with a check that did not run, is not green.
-    let (word, tone, icon) = match (f.current, f.review, f.partial) {
-        (false, ..) => (OUT_OF_DATE.to_owned(), AssistantTone::Warning, Icon::BadgeStale),
-        (true, 0, false) => (POSTED.to_owned(), AssistantTone::Success, Icon::BadgeOk),
-        (true, 0, true) => (format!("{POSTED}, not every check ran"), AssistantTone::Warning, Icon::BadgeStale),
-        (true, n, _) => (format!("{POSTED} with {n} to review"), AssistantTone::Warning, Icon::BadgeStale),
+    let (word, tone, icon) = match (f.word, f.review, f.partial) {
+        (Word::OutOfDate, ..) => (OUT_OF_DATE.to_owned(), AssistantTone::Warning, Icon::BadgeStale),
+        (Word::NotChecked, ..) => (format!("{NOT_CHECKED}: the document changed"), AssistantTone::Warning, Icon::BadgeStale),
+        (Word::Posted, 0, false) => (POSTED.to_owned(), AssistantTone::Success, Icon::BadgeOk),
+        (Word::Posted, 0, true) => (format!("{POSTED}, not every check ran"), AssistantTone::Warning, Icon::BadgeStale),
+        (Word::Posted, n, _) => (format!("{POSTED} with {n} to review"), AssistantTone::Warning, Icon::BadgeStale),
     };
     solidcraft_ui_kit::banner(ui, tone, |ui| {
         ui.horizontal_wrapped(|ui| {

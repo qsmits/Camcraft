@@ -37,8 +37,21 @@ pub const STOPPED: &str = "post failed: the check stopped without a result (a bu
 pub enum PostRequest {
     /// The program file (`post_mounts`: one file for each mount).
     Program(PathBuf),
+    /// One program of [`planned`] (flow slice 47a): the whole post is made and
+    /// judged as for `Program(path)`, and only the file of `setups` is written.
+    One { path: PathBuf, setups: Vec<String> },
     /// One file per operation in `dir`, named after `program`.
     PerOp { dir: PathBuf, program: String },
+}
+
+/// The programs that a post of the document writes, each by its setups, when it
+/// writes one file for each mount.
+#[must_use]
+pub fn planned(world: &World) -> Vec<Vec<String>> {
+    if mounts::refuse_per_op(world, "one file per mount").is_err() {
+        return Vec::new();
+    }
+    crate::posting::setup_change::split(world, crate::setup_mount::program_mounts(world, true)).into_iter().map(|m| m.setups).collect()
 }
 
 impl PostRequest {
@@ -46,7 +59,7 @@ impl PostRequest {
     #[must_use]
     pub fn target(&self) -> &Path {
         match self {
-            Self::Program(path) => path,
+            Self::Program(path) | Self::One { path, .. } => path,
             Self::PerOp { dir, .. } => dir,
         }
     }
@@ -67,7 +80,7 @@ pub enum InWindow {
 #[must_use]
 pub fn in_window(world: &World, request: &PostRequest) -> Option<InWindow> {
     match request {
-        PostRequest::Program(_) => {
+        PostRequest::Program(_) | PostRequest::One { .. } => {
             if mounts::refuse_per_op(world, "one file per mount").and_then(|()| preview::option_conflicts(world)).is_err() {
                 return Some(InWindow::Refuses);
             }
@@ -83,7 +96,7 @@ pub fn in_window(world: &World, request: &PostRequest) -> Option<InWindow> {
 /// the window. A per-operation check here cannot publish anything.
 pub fn early_refusal(world: &World, request: &PostRequest) -> Option<String> {
     match request {
-        PostRequest::Program(_) => {
+        PostRequest::Program(_) | PostRequest::One { .. } => {
             mounts::refuse_per_op(world, "one file per mount").and_then(|()| preview::option_conflicts(world)).err()
         }
         PostRequest::PerOp { dir, program } if !dir.is_dir() => {
@@ -108,6 +121,19 @@ pub struct Unwritten {
 enum Files {
     Mounts(Vec<PostedMount>),
     PerOp(Vec<PostedFile>),
+}
+
+impl Unwritten {
+    /// The setups and the text of each file for a mount (flow slice 46: the
+    /// text of a posted program is compared with it). None for a post with one
+    /// file per operation.
+    #[must_use]
+    pub fn texts(&self) -> Vec<(&[String], &str)> {
+        match &self.files {
+            Files::Mounts(files) => files.iter().map(|f| (f.mount.setups.as_slice(), f.posted.program.as_str())).collect(),
+            Files::PerOp(_) => Vec::new(),
+        }
+    }
 }
 
 /// How a check ended.
@@ -177,10 +203,31 @@ fn run(world: &World, request: PostRequest, inputs: Option<Inputs>, watch: &Arc<
     let inputs = inputs.unwrap_or_else(|| Inputs::capture(world, &request));
     let files = inputs.with_scripts(|| match &request {
         PostRequest::Program(path) => mounts::post_mounts_with(world, path, false, None, None).map(Files::Mounts),
+        PostRequest::One { path, setups } => one_of(world, path, setups).map(Files::Mounts),
         PostRequest::PerOp { dir, program } => per_op_by_setup(world, dir, program, None, PerOpMode::Check).map(Files::PerOp),
     })?;
     watch.enter(Stage::Checked)?;
     Ok(Unwritten { request, files, started, inputs, watch: Arc::clone(watch) })
+}
+
+/// The file of `setups` out of the whole post: a refusal of another program
+/// refuses this one too.
+fn one_of(world: &World, path: &Path, setups: &[String]) -> Result<Vec<PostedMount>, Refusal> {
+    let whole = mounts::post_mounts_with(world, path, false, None, None)?;
+    if whole.len() < 2 {
+        return Err("the document posts one program: post it as a whole".into());
+    }
+    let one: Vec<PostedMount> = whole.into_iter().filter(|file| file.mount.setups == setups).collect();
+    if one.is_empty() {
+        return Err(format!("the document has no program of {} on its own", setups.join(", ")).into());
+    }
+    Ok(one)
+}
+
+/// [`check`] on this thread and on the document itself, for a post that the job
+/// cannot take. It writes nothing.
+pub fn check_here(world: &World, request: PostRequest) -> Result<Unwritten, Refusal> {
+    run(world, request, None, &Arc::default())
 }
 
 /// What [`publish`] wrote.
@@ -229,7 +276,7 @@ pub fn publish(post: Unwritten) -> Result<Published, String> {
             write::write_all_to(texts, |new, target| std::fs::rename(new, target))?;
             let left = match request {
                 PostRequest::PerOp { program, .. } => leftover_files(dir, program, &files),
-                PostRequest::Program(_) => Vec::new(),
+                PostRequest::Program(_) | PostRequest::One { .. } => Vec::new(),
             };
             Ok(Published::PerOp(files, left))
         }

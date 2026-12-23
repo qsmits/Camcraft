@@ -270,8 +270,8 @@ fn apply_still_goes_to_the_copy() {
 #[test]
 fn the_operation_of_the_copy_is_named_in_full() {
     let (h, goes, _) = chosen(parts::A, false);
-    let cut: Vec<_> = super::super::tool_shape_size::texts(&h).into_iter().filter(|(t, .., elided)| *t == goes && *elided).collect();
     let field = library_window(&h).get_by_role_and_label(Role::ComboBox, tool_editor::COPY_FOR).rect();
-    let words = super::super::tool_shape_size::texts(&h).into_iter().find(|(t, r, ..)| *t == goes && field.expand(2.0).contains(r.center())).expect("its name in the field");
-    assert!(cut.is_empty() && field.contains_rect(words.1), "{goes} is whole: {:?} in {field:?}", words.1);
+    let texts = super::super::tool_shape_size::texts(&h);
+    let (_, words, clip, elided) = texts.iter().find(|(t, r, ..)| *t == goes && field.contains(r.center())).expect("its name in the field");
+    assert!(!elided && field.contains_rect(*words) && clip.expand(1.5).contains_rect(*words), "{goes} is whole: {words:?} in {field:?}, elided {elided}");
 }
