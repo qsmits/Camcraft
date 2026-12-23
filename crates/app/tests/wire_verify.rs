@@ -167,13 +167,13 @@ fn a_start_hole_that_is_not_drilled_blocks_the_post() {
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Entity("part".into()), params).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
     let at = [0.0, 0.0];
-    let tie = StartHole { at, made_by: Some(HoleTie { op: "Drill1".into(), at }) };
+    let tie = StartHole { at, made_by: Some(HoleTie { op: "Drill1".into(), at }), legacy: false };
     h.execute(&world, SetStartHoles::new(&world, "Setup2", vec![tie]).expect("the tie"));
     let held = |world: &World| posting::wire_clause(world).problems;
     assert!(held(&world).is_empty(), "{:?}", held(&world));
     h.execute(&world, EditOperationParams::with_suppressed(&world, "Drill1", true).expect("suppressed"));
     let why = held(&world);
     assert!(why.iter().any(|p| p.contains("Die1") && p.contains("'Drill1' is suppressed")), "{why:?}");
-    h.execute(&world, SetStartHoles::new(&world, "Setup2", vec![StartHole { at, made_by: None }]).expect("no tie"));
+    h.execute(&world, SetStartHoles::new(&world, "Setup2", vec![StartHole { at, made_by: None, legacy: false }]).expect("no tie"));
     assert!(held(&world).is_empty(), "a start hole without a tie says nothing of its making");
 }

@@ -136,7 +136,7 @@ fn take_over(state: &mut State, setup: &str, from: Vec<DrilledHole>) {
         let tie = HoleTie { op: s.op, at: s.at };
         match holes.iter_mut().find(|h| h.made_by.is_none() && (h.at[0] - s.at[0]).hypot(h.at[1] - s.at[1]) <= start_hole_tie::SAME_HOLE) {
             Some(hole) => hole.made_by = Some(tie),
-            None => holes.push(StartHole { at: s.at, made_by: Some(tie) }),
+            None => holes.push(StartHole { at: s.at, made_by: Some(tie), legacy: false }),
         }
     }
     match SetStartHoles::new(&state.world, setup, holes) {

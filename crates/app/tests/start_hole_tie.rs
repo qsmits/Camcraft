@@ -71,7 +71,7 @@ fn drill_op(world: &World, h: &mut History, name: &str, at: &[[f64; 2]], floor: 
 }
 
 fn tied(op: &str, at: [f64; 2]) -> StartHole {
-    StartHole { at, made_by: Some(HoleTie { op: op.into(), at }) }
+    StartHole { at, made_by: Some(HoleTie { op: op.into(), at }), legacy: false }
 }
 
 /// Setup2 with one start hole, tied to the first hole of Drill1.
@@ -104,7 +104,7 @@ fn a_start_hole_is_tied_to_a_through_hole_of_an_earlier_setup() {
     let refused = |holes: Vec<StartHole>| SetStartHoles::new(&world, "Setup2", holes).expect_err("refused").to_string();
     assert!(refused(vec![tied("Blind", [0.0, 20.0])]).contains("does not go through the part"));
     assert!(refused(vec![tied("Drill1", [11.0, 5.0])]).contains("'Drill1' has no hole at X11.000 Y5.000"));
-    let beside = StartHole { at: [12.0, 5.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [10.0, 5.0] }) };
+    let beside = StartHole { at: [12.0, 5.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [10.0, 5.0] }), legacy: false };
     assert!(refused(vec![beside]).contains("does not stand on the hole"));
     assert!(refused(vec![tied("plate", [10.0, 5.0])]).contains("'plate' is gone"), "a model drills nothing");
 }

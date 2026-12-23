@@ -146,8 +146,9 @@ pub(super) fn single(mut records: Vec<cnc::Record>, path: &crate::cl::Toolpath, 
 /// S11 of the final review: a closed cut threaded outside the stock (a
 /// punch's start from the stock's edge) says so before each section it
 /// opens (`WireThreadOutside`), so the M00 names the real place.
-pub(super) fn outside(world: &flecs_ecs::prelude::World, setup: Option<&str>, p: &WireContourOp, path: &crate::cl::Toolpath, records: Vec<cnc::Record>) -> Vec<cnc::Record> {
-    let out = !p.side.is_open_side() && path.moves.first().is_some_and(|m| crate::operation::wire_defaults::outside_stock(world, setup, [m.from.x, m.from.y]));
+pub(super) fn outside(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation, p: &WireContourOp, path: &crate::cl::Toolpath, records: Vec<cnc::Record>) -> Vec<cnc::Record> {
+    // Second read 3d: outside only when the whole wire with the margin is.
+    let out = !p.side.is_open_side() && path.moves.first().is_some_and(|m| crate::operation::wire_verify::threads_outside(world, op, [m.from.x, m.from.y]));
     if !out {
         return records;
     }

@@ -191,7 +191,7 @@ pub(super) fn stream(
         _ => passes::single(section(&cache.path, &d, name, &p.condition, p.side.word(), taper, four)?, &cache.path, &p.skims, p.side.is_open_side(), name)?,
     };
     // S11: a closed cut threaded outside the stock says so (`passes::outside`).
-    Ok(passes::outside(world, setup, p, &cache.path, records))
+    Ok(passes::outside(world, op, p, &cache.path, records))
 }
 
 /// How a leaning section's moves reach the control: as U/V offsets over

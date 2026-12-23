@@ -41,6 +41,10 @@ pub struct HoleTie {
 pub struct StartHole {
     pub at: [f64; 2],
     pub made_by: Option<HoleTie>,
+    /// Read from a file without the part-frame mark (the earlier test
+    /// version stored an untied hole's setup X Y): see
+    /// `start_hole_tie::Placed::legacy`. Every hole written now is false.
+    pub legacy: bool,
 }
 
 /// The start holes of one setup, on the setup entity; never empty (an
@@ -113,7 +117,7 @@ mod tests {
     use super::*;
 
     fn hole(x: f64, y: f64) -> StartHole {
-        StartHole { at: [x, y], made_by: None }
+        StartHole { at: [x, y], made_by: None, legacy: false }
     }
 
     #[test]
@@ -123,7 +127,7 @@ mod tests {
         assert!(why.contains("start hole 2") && why.contains("x is not a finite"), "{why}");
         let why = invalid(&[hole(0.0, 2.0e5)]).unwrap_or_default();
         assert!(why.contains("start hole 1") && why.contains("y 200000"), "{why}");
-        let tied = StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [f64::INFINITY, 0.0] }) };
+        let tied = StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [f64::INFINITY, 0.0] }), legacy: false };
         let why = invalid(&[tied]).unwrap_or_default();
         assert!(why.contains("the hole of 'Drill1'"), "{why}");
         let many = vec![hole(0.0, 0.0); MAX_START_HOLES + 1];

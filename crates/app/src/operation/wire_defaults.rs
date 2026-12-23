@@ -137,7 +137,14 @@ pub fn turned_words(world: &World, wire: &str, p: &crate::start_hole_tie::Placed
 /// (the part is turned onto a side): no start, said by name (B4).
 #[must_use]
 pub fn holes_on_their_side(world: &World, setup: Option<&str>) -> Vec<usize> {
-    crate::start_hole_tie::placed(world, setup).into_iter().filter(|p| p.xy.is_none()).map(|p| p.number).collect()
+    crate::start_hole_tie::placed(world, setup).into_iter().filter(|p| p.xy.is_none() && !p.legacy).map(|p| p.number).collect()
+}
+
+/// The numbers of the untied start holes saved by the earlier test version
+/// in a setup that turns the part (second read): not used, set again.
+#[must_use]
+pub fn holes_saved_before(world: &World, setup: Option<&str>) -> Vec<usize> {
+    crate::start_hole_tie::placed(world, setup).into_iter().filter(|p| p.legacy).map(|p| p.number).collect()
 }
 
 /// The setup's name as a hole's words say it.

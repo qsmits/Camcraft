@@ -104,6 +104,8 @@ mod f0_wire_post_alias;
 mod f0_wire_readers;
 #[path = "../wire_review.rs"]
 mod f0_wire_review;
+#[path = "../wire_review2.rs"]
+mod f0_wire_review2;
 #[path = "../wire_sharp_corners.rs"]
 mod f0_wire_sharp_corners;
 #[path = "../wire_stamp.rs"]

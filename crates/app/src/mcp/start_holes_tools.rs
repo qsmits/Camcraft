@@ -52,7 +52,7 @@ fn hole_of(i: usize, v: &Value) -> Result<StartHole, String> {
             Some(HoleTie { op: op.to_owned(), at: point(n, t.get("at"))? })
         }
     };
-    Ok(StartHole { at: point(n, o.get("at"))?, made_by })
+    Ok(StartHole { at: point(n, o.get("at"))?, made_by, legacy: false })
 }
 
 fn point(n: usize, v: Option<&Value>) -> Result<[f64; 2], String> {

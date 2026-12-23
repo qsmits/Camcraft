@@ -31,7 +31,7 @@ use camcraft_app::world::new_world;
 
 const FIXTURE: &str = include_str!("edm/wire-iso-fixture.mch");
 
-fn machine() -> String {
+pub(crate) fn machine() -> String {
     let mut v: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture json");
     let conds = v["edm"]["conditions"].as_array_mut().expect("conditions");
     conds.push(serde_json::json!({ "id": "C120", "name": "synthetic cut-off", "gap": 0.04, "wire_diameter": 0.25, "role": "rough", "notes": "SYNTHETIC" }));
@@ -39,7 +39,7 @@ fn machine() -> String {
 }
 
 /// The 40 x 20 x 12 block (X -20..20, Y -10..10).
-fn block() -> Mesh {
+pub(crate) fn block() -> Mesh {
     let pts = [(-20.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)];
     let p = |(x, y): (f64, f64), z: f64| Point3::new(x, y, z);
     let mut f = Vec::new();
@@ -56,7 +56,7 @@ fn block() -> Mesh {
     Mesh::from_facets(f)
 }
 
-fn op() -> WireContourOp {
+pub(crate) fn op() -> WireContourOp {
     WireContourOp {
         overlap: 0.0,
         lead_arc_radius: None,
@@ -82,13 +82,13 @@ fn op() -> WireContourOp {
 /// Setup1 drills through at `at` (part XY) with DR-0800; Setup2 is the
 /// wire setup, its part turned by `angles` (degrees about X, Y, Z) on its
 /// own 60 x 40 x 12 stock, its start holes tied to those holes.
-fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
+pub(crate) fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
     doc_with(at, angles, -3.0, true)
 }
 
 /// [`doc`] drilled to `floor` (below Z0: through), generated or not; the
 /// start holes are tied to the holes only when they go through and are made.
-fn doc_with(at: &[[f64; 2]], angles: Option<[f64; 3]>, floor: f64, generate: bool) -> (World, History) {
+pub(crate) fn doc_with(at: &[[f64; 2]], angles: Option<[f64; 3]>, floor: f64, generate: bool) -> (World, History) {
     use camcraft_app::commands::setup_start_holes::SetStartHoles;
     let world = new_world();
     let mut h = History::default();
@@ -127,28 +127,28 @@ fn doc_with(at: &[[f64; 2]], angles: Option<[f64; 3]>, floor: f64, generate: boo
         h.execute(&world, camcraft_app::commands::SetSetupStockSource::new(&world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
     }
     if through && generate {
-        let starts = at.iter().map(|p| StartHole { at: *p, made_by: Some(HoleTie { op: "Drill1".into(), at: *p }) }).collect();
+        let starts = at.iter().map(|p| StartHole { at: *p, made_by: Some(HoleTie { op: "Drill1".into(), at: *p }), legacy: false }).collect();
         h.execute(&world, SetStartHoles::new(&world, "Setup2", starts).expect("start holes"));
     }
     (world, h)
 }
 
-fn die() -> OpParams {
+pub(crate) fn die() -> OpParams {
     OpParams::WireContour(WireContourOp { side: WireSide::Die, capture: true, tabs: None, picks: Default::default(), ..op() })
 }
 
-fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+pub(crate) fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6
 }
 
 /// The post gate's wire problems (the drilling setup of these documents
 /// has no post of its own, so the gate's wire words are read).
-fn gate(w: &World) -> Vec<String> {
+pub(crate) fn gate(w: &World) -> Vec<String> {
     posting::verification_gate(w).into_iter().filter(|p| p.contains("Die1") || p.contains("Punch1")).collect()
 }
 
 /// The die "Die1" with its start typed at `at`, generated.
-fn die_at(w: &World, h: &mut History, at: [f64; 2]) {
+pub(crate) fn die_at(w: &World, h: &mut History, at: [f64; 2]) {
     let mut wc = WireContourOp { side: WireSide::Die, capture: true, tabs: None, ..op() };
     wc.picks.start = vec![PathPick::xy(Point2::new(at[0], at[1]))];
     h.execute(w, CreateOperation::new(w, "Die1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Die1"));
@@ -284,7 +284,7 @@ fn a_start_outside_the_stock_is_threaded_there() {
 }
 
 /// The post gate's Review rows of the wire cuts.
-fn rows(w: &World) -> Vec<String> {
+pub(crate) fn rows(w: &World) -> Vec<String> {
     posting::verification_report(w).warnings.into_iter().filter(|g| g.kind == "wire_start_unknown").map(|g| g.message).collect()
 }
 
@@ -320,7 +320,7 @@ fn a_start_in_solid_steel_is_a_review_row() {
     assert!(rows(&w).is_empty(), "drilled: {:?}", rows(&w));
     // Set by hand: a start hole of the setup there, no drilling.
     h2.execute(&w, camcraft_app::commands::DeleteOperation::new(&w, "Drill1").expect("delete"));
-    h2.execute(&w, SetStartHoles::new(&w, "Setup2", vec![StartHole { at: [-25.0, 0.0], made_by: None }]).expect("by hand"));
+    h2.execute(&w, SetStartHoles::new(&w, "Setup2", vec![StartHole { at: [-25.0, 0.0], made_by: None, legacy: false }]).expect("by hand"));
     assert!(rows(&w).is_empty(), "set by hand: {:?}", rows(&w));
     // Outside the stock: the start from the stock's edge.
     h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Punch1").expect("delete"));

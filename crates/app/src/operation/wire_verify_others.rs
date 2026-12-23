@@ -152,7 +152,7 @@ pub fn others_said(world: &World, e: &Entity) -> Option<String> {
 }
 
 /// How near (mm) a start stands on a start hole: the tie's own tolerance.
-fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+pub(super) fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) <= crate::start_hole_tie::SAME_HOLE
 }
 
@@ -168,7 +168,13 @@ pub(super) fn start_problem(world: &World, setup: Option<&str>, w: &crate::opera
     }
     let pick = w.picks.start.first().map(|s| [s.xy.x, s.xy.y])?;
     let wire = crate::setup::effective(world, setup)?;
-    let h = placed(world, setup).into_iter().find(|h| near(h.hole.at, pick) && h.xy.is_none_or(|xy| !near(xy, pick)))?;
+    let holes = placed(world, setup);
+    // Second read 1: a start that fits a placed hole exactly is that hole
+    // (a symmetric pair: the other hole's old place is this one's place).
+    if holes.iter().any(|h| h.xy.is_some_and(|xy| near(xy, pick))) {
+        return None;
+    }
+    let h = holes.into_iter().filter(|h| !h.legacy).find(|h| near(h.hole.at, pick) && h.xy.is_none_or(|xy| !near(xy, pick)))?;
     Some(if h.hole.made_by.is_some() {
         format!("this start stands where the part has its hole, not where the hole stands in this turned setup - {}", super::super::wire_defaults::turned_words(world, &wire, &h))
     } else {
@@ -177,83 +183,20 @@ pub(super) fn start_problem(world: &World, setup: Option<&str>, w: &crate::opera
     })
 }
 
-/// The Review rows of the wire cuts (after the final review): a start that
-/// lies inside the stock and on no known hole - a wire cannot be threaded
-/// in a solid plate. Known: a start hole of the setup (tied or set by
-/// hand), an earlier drilled hole at least as wide as the wire, or a hole
-/// of the part model. Not for a start outside the stock or on its edge,
-/// nor an open run (it runs in from outside); without a stated stock,
-/// nothing is said. A row, never a refusal: the post still writes.
-#[must_use]
-pub fn start_warnings(world: &World) -> Vec<crate::posting::GateWarning> {
-    let mut out = Vec::new();
-    for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else { continue };
-        let OpParams::WireContour(w) = &op.params else { continue };
-        if op.suppressed || w.side.is_open_side() {
-            continue;
-        }
-        let Some(pick) = w.picks.start.first().map(|s| [s.xy.x, s.xy.y]) else { continue };
-        if known_start(world, &e, &op, w, pick).is_some_and(|known| !known) {
-            let message = format!("{}: no start hole is known at X{:.3} Y{:.3}: make sure that it is drilled", model::operation_label(world, &name, &e), pick[0], pick[1]);
-            out.push(crate::posting::GateWarning { op: name, kind: "wire_start_unknown", message });
-        }
-    }
-    out
-}
-
-/// Whether a known hole stands under the start `pick` of `w` (the op
-/// `e`); `None` when nothing is to be said (no stock stated, the start
-/// outside the stock or on its edge).
-fn known_start(world: &World, e: &Entity, op: &crate::schema::Operation, w: &crate::operation::WireContourOp, pick: [f64; 2]) -> Option<bool> {
-    let setup = op.setup.as_deref();
-    let s = crate::setup_stock::effective_stock_aabb(world, setup)?;
-    let inside = pick[0] > s.min.x + EDGE && pick[0] < s.max.x - EDGE && pick[1] > s.min.y + EDGE && pick[1] < s.max.y - EDGE;
-    if !inside {
-        return None;
-    }
-    // A start hole of the setup, where it stands there.
-    if crate::start_hole_tie::placed(world, setup).iter().any(|h| h.xy.is_some_and(|xy| near(xy, pick))) {
-        return Some(true);
-    }
-    // An earlier drilled hole wider than the wire, around the start.
-    let wire = super::super::wire_op::condition_of(world, setup, &op.tool, w).map(|c| c.wire_diameter).unwrap_or(0.0);
-    let mine = crate::program_entry::effective_setup(world, e);
-    for (key, other) in crate::setup::operation_order(world) {
-        if other == *e {
-            break;
-        }
-        let drills = model::operation_of(world, &other).is_some_and(|o| matches!(o.params, OpParams::Drill { .. }) && !o.suppressed);
-        if !drills {
-            continue;
-        }
-        for h in crate::start_hole_tie::drilled_by(world, &key, &other) {
-            let at = crate::start_hole_tie::in_setup(world, mine.as_deref(), h.at);
-            if h.diameter > wire && at.is_some_and(|a| (a[0] - pick[0]).hypot(a[1] - pick[1]) <= h.diameter * 0.5) {
-                return Some(true);
-            }
-        }
-    }
-    // A hole of the part model: inside one of its outlines, in no steel of it.
-    let Ok(hs) = super::super::resolve_params(world, setup, Some(&op.src), &op.params) else { return Some(false) };
-    let Ok(sections) = super::model_sections(world, op, &hs, None) else { return Some(false) };
-    let at = crate::geo2d::Point2::new(pick[0], pick[1]);
-    let modeled = sections.iter().any(|s| {
-        !s.part.contains(at) && s.part.loops().iter().filter(|l| l.area() > 0.0).any(|l| crate::geo2d::Region::new(vec![l.clone()]).is_ok_and(|r| r.contains(at)))
-    });
-    Some(modeled)
-}
-
-/// How far inside the stock's edge (mm) a start must stand to be in it.
-const EDGE: f64 = 1e-6;
-
 /// B5: the holes that the drilling `name` makes, out of the plate of the
 /// wire setup `setup`. A drilling whose holes cannot be placed here (no
 /// path, a tilted cut, the part on its side in either setup) is named in
 /// `unplaced`. A blind hole is taken out at every height, on the safe side.
 fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut Earlier) -> Result<(), String> {
     let made = crate::start_hole_tie::drilled_by(world, name, e);
-    let stated = matches!(model::operation_of(world, e).map(|o| o.params), Some(OpParams::Drill { ref holes, .. }) if !holes.is_empty());
+    let params = model::operation_of(world, e).map(|o| o.params);
+    let stated = matches!(params, Some(OpParams::Drill { ref holes, .. }) if !holes.is_empty());
+    // Second read 3c: a cross drilling's plunges run in X or Y - no reader
+    // places them in a wire's plate: named, never left out in silence.
+    if matches!(params, Some(OpParams::Drill { ref cross, .. }) if !cross.is_empty()) {
+        out.unplaced.push(model::operation_label(world, name, e));
+        return Ok(());
+    }
     if made.is_empty() {
         if stated {
             out.unplaced.push(model::operation_label(world, name, e));
@@ -266,7 +209,14 @@ fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut E
             out.unplaced.push(h.label.clone());
             return Ok(());
         };
-        discs.push(disc(at, h.diameter * 0.5)?);
+        // Second read 3b: its real shape at its real depth (a spot is its
+        // cone), the widest section carried through the plate.
+        if let Some(r) = super::passage::footprint(h) {
+            discs.push(disc(at, r)?);
+        }
+    }
+    if discs.is_empty() {
+        return Ok(());
     }
     let region = crate::geo2d::Region::union_all(discs).map_err(|e| format!("the holes of {name} cannot be read: {e}"))?;
     out.taken = Some(match out.taken.take() {
@@ -279,7 +229,7 @@ fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut E
 
 /// A hole's footprint: a polygon round the circle (never inside it), so
 /// no steel the drill took is read as there.
-fn disc(at: [f64; 2], r: f64) -> Result<crate::geo2d::Loop, String> {
+pub(super) fn disc(at: [f64; 2], r: f64) -> Result<crate::geo2d::Loop, String> {
     const N: usize = 72;
     let out = r / (std::f64::consts::PI / N as f64).cos();
     let pts = (0..N)
