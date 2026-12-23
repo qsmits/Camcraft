@@ -68,8 +68,9 @@ fn fits(known: &str, note: &str) -> bool {
         '#' => number(note).is_some_and(|n| fits(rest, n)),
         '@' => number(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
         '&' => side(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
-        // A name is short and stands at the start: try each place where it ends.
-        '~' => note.char_indices().skip(1).any(|(i, _)| fits(rest, &note[i..])),
+        // A name stands at the start: try each place where it ends. No name goes
+        // on after ": ", so "warning: " before it is not a part of it.
+        '~' => note.char_indices().skip(1).any(|(i, _)| !note[..i].contains(": ") && fits(rest, &note[i..])),
         '[' => match wordings(rest) {
             Some((each, after)) => each.iter().any(|w| fits(&format!("{w}{after}"), note)),
             None => false,
