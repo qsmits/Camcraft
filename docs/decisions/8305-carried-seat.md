@@ -36,7 +36,11 @@
    A shank holder is shown to carry the part only where the end of its shank touches it. One with a gap or beside the
    part excuses nothing.
    *Dropped:* to let any unknown fixture end the hold, because a normal clamp then hid a plate that was too low.
-   In a vise with soft jaws, the faces of the soft jaws and their nest floor are judged. The grip in a nest is not.
+   A mesh that cannot be read (it is open) may have steel there: a warning, never the proof and never the fault.
+   In a vise with soft jaws both sides are judged: the face of a soft jaw, the wall of its nest with twice the
+   clearance as play, and the bare jaw of the vise on a side that has no soft jaw. A block between the jaws lifts the
+   part as parallels do. "Seat on the stock" lifts a plate or a block by what was cut off under the part or by 10 mm at
+   most. A larger gap means that a fixture is missing, so no move is offered.
    **Limit:** a gap between a carrier and what is under it, and whether the part tips on the carriers that touch, are
    not judged. Both give a warning in the Issues and in the post. The rule for them is #8329. *Why split:* the size of
    this change.
@@ -49,3 +53,9 @@
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.
+13. **An uncut stock is its real body.** When no operation cut the taken-over stock yet, a bar is read round and a model
+   stock with its own shape. *Dropped:* the box round the stock, because a block in the corner of that box touched
+   nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
+   warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
+   the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
+   cut has no exact round sides in the simulation. It is refused by name: the way out is a stock of the setup's own.
