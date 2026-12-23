@@ -78,7 +78,7 @@ impl Destination {
     pub(super) fn capture(request: &PostRequest, split: bool) -> Result<Self, String> {
         let target = request.target();
         let folder = match request {
-            PostRequest::Program(_) => parent(target),
+            PostRequest::Program(_) | PostRequest::One { .. } => parent(target),
             PostRequest::PerOp { .. } => target,
         };
         let original = Directory::read(folder).map_err(|err| format!("cannot write {}: {err}", target.display()))?;

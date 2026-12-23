@@ -229,7 +229,7 @@ impl State {
         let stopping = jobs.stopping.as_ref().filter(|s| !s.worker.is_finished()).map(|s| (&s.request, s.since, s.watch.reading()));
         let (request, since, reading) = live.or(queued).or(stopping)?;
         let what = match request {
-            PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            PostRequest::Program(path) | PostRequest::One { path, .. } => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
         };
         Some(PostProgress {
@@ -270,7 +270,7 @@ impl State {
     pub(crate) fn needs_post_timer(&self) -> bool {
         use crate::state::CommandKind;
         self.post_jobs.needs_poll() || self.pending.iter().any(|command| matches!(command,
-            CommandKind::PostProgramFile(_) | CommandKind::PostProgramFolder(_)
+            CommandKind::PostProgramFile(_) | CommandKind::PostOneProgram(..) | CommandKind::PostProgramFolder(_)
             | CommandKind::ApplyPostDialog { post_path: Some(_), .. }
             | CommandKind::ApplyPostDialog { per_op_dir: Some(_), .. }))
     }
@@ -371,6 +371,7 @@ impl State {
             Checked::NotCopied(why) => return self.fallback_post(asked, Some(&why.cause)),
         };
         let out = match (published, asked.request) {
+            (published, PostRequest::One { path, .. }) => self.show_one_program(path, published),
             (Ok(Published::Mounts(files)), request) => self.show_program_post(request.target().to_path_buf(), Ok(files)),
             (Ok(Published::PerOp(files, left)), request) => self.show_per_op_post(request.target().to_path_buf(), Ok((files, left))),
             (Err(why), PostRequest::Program(path)) => self.show_program_post(path, Err(why)),

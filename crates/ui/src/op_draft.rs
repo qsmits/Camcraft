@@ -382,7 +382,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
     use CommandKind as C;
     Some(match action {
         C::SaveProjectDialog | C::SaveProjectAsDialog | C::SaveProjectFile(_) | C::ResolveUnsaved(crate::unsaved::UnsavedChoice::Save) => "not saved",
-        C::PostProgramDialog | C::PostProgramFile(_) | C::PostProgramFolder(_) => "not posted",
+        C::PostProgramDialog | C::PostProgramFile(_) | C::PostOneProgram(..) | C::PostProgramFolder(_) => "not posted",
         C::ApplyPostDialog { post_path, per_op_dir, .. } if post_path.is_some() || per_op_dir.is_some() => "not posted",
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => "not exported",
         C::ExportStockDialog | C::ExportStockFile(_) => "not exported",
