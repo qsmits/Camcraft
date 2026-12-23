@@ -14,12 +14,14 @@
 use flecs_ecs::prelude::World;
 
 use crate::accessory::{self, Accessory};
-use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, UpdateModel};
+use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
-use crate::geometry::{IDENTITY_Q, Mesh, Point3};
+use crate::geometry::{Aabb, IDENTITY_Q, Mesh, Point3};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
+use crate::vise::ViseParams;
+use crate::{held_stock, vise_grip};
 
 /// Where a new accessory goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,8 +43,15 @@ pub enum AccessoryPlacement {
 /// implicit first setup).
 pub struct InsertAccessory {
     inner: InsertFixture,
-    /// The vise drop of a parallels fit, applied after the insert.
-    lift: Option<MoveFixture>,
+    /// The vise's part of a parallels fit, applied after the insert.
+    lift: Option<Lift>,
+}
+
+/// What a parallels fit does to the vise: its jaws close on what they now
+/// hold, and it drops to suit.
+struct Lift {
+    jaws: Option<SetVise>,
+    drop: MoveFixture,
 }
 
 impl InsertAccessory {
@@ -103,7 +112,7 @@ fn fit_under_stock(
     setup: Option<&str>,
     vise: &str,
     above: f64,
-) -> Result<(Accessory, Location, Option<MoveFixture>), CommandError> {
+) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
     let Accessory::Parallels { thickness, length, .. } = *params else {
         return Err(CommandError::Invalid(format!(
             "only parallels fit under the stock in a vise, not a {}",
@@ -122,13 +131,42 @@ fn fit_under_stock(
         )));
     }
     let pose = model::transform_of(world, &entity).unwrap_or_default();
-    let stock = model::stock_world_aabb_for(world, setup)
-        .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
-    let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above)
-        .map_err(|e| CommandError::Invalid(format!("parallels in '{vise}': {e}")))?;
+    let named = |e: String| CommandError::Invalid(format!("parallels in '{vise}': {e}"));
+    let was = vp.clone();
+    let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
+        Some(h) => on_machined_stock(&h, vp, pose, thickness, length, above).map_err(named)?,
+        None => {
+            let own = model::stock_world_aabb_for(world, setup)
+                .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
+            (own, vp, pose)
+        }
+    };
+    let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above).map_err(named)?;
     let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
-    let lift = MoveFixture::locating(world, vise, fit.vise)?;
+    let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
+    let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
     Ok((fitted, fit.parallels, Some(lift)))
+}
+
+/// #8305: the machined stock, and the vise closed on what stands between its
+/// jaws once the parallels lift it (a lower band can be narrower). The vise
+/// keeps its place along the jaws.
+fn on_machined_stock(
+    h: &held_stock::Held,
+    vise: ViseParams,
+    pose: Location,
+    thickness: f64,
+    length: f64,
+    above: f64,
+) -> Result<(Aabb, ViseParams, Location), String> {
+    let q = vise_grip::quarter_of(&pose).ok_or("the vise does not stand upright at a quarter turn")?;
+    let along = vise_grip::across_along(q, pose.pos.x, pose.pos.y).1;
+    let stock = vise_grip::on_parallels(h, &vise, q, vise_grip::Rails { thickness, length, along }, above)?;
+    let (vise, mut at) = crate::vise::fit_to_stock_turned(&vise, &stock, f64::from(q) * 90.0)?;
+    let across = vise_grip::across_along(q, at.pos.x, at.pos.y).0;
+    (at.pos.x, at.pos.y) = vise_grip::across_along(q, across, along);
+    at.pos.z = pose.pos.z;
+    Ok((stock, vise, at))
 }
 
 /// A lathe chuck closed on the setup's round stock, and its pose.
@@ -136,17 +174,20 @@ fn fit_on_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,
-) -> Result<(Accessory, Location, Option<MoveFixture>), CommandError> {
+) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
     if !accessory::chuck::is_chuck(params) {
         return Err(CommandError::Invalid(format!(
             "only a lathe chuck fits on the stock, not a {}",
             params.label().to_lowercase()
         )));
     }
-    let stock = model::stock_world_aabb_for(world, setup)
-        .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the chuck on")))?;
-    let (fit, at) = accessory::chuck::fit_to_stock(params, &stock)
-        .map_err(|e| CommandError::Invalid(format!("{} on the stock: {e}", params.label())))?;
+    let named = |e: String| CommandError::Invalid(format!("{} on the stock: {e}", params.label()));
+    let stock = match held_stock::held(world, setup).map_err(named)? {
+        Some(h) => accessory::chuck::box_in(params, &h).map_err(named)?,
+        None => model::stock_world_aabb_for(world, setup)
+            .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the chuck on")))?,
+    };
+    let (fit, at) = accessory::chuck::fit_to_stock(params, &stock).map_err(named)?;
     Ok((fit, Location { pos: at, rot: IDENTITY_Q }, None))
 }
 
@@ -154,13 +195,19 @@ impl Command for InsertAccessory {
     fn apply(&self, world: &World) {
         self.inner.apply(world);
         if let Some(lift) = &self.lift {
-            lift.apply(world);
+            if let Some(jaws) = &lift.jaws {
+                jaws.apply(world);
+            }
+            lift.drop.apply(world);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(lift) = &self.lift {
-            lift.invert(world);
+            lift.drop.invert(world);
+            if let Some(jaws) = &lift.jaws {
+                jaws.invert(world);
+            }
         }
         self.inner.invert(world);
     }

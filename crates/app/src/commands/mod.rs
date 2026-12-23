@@ -11,6 +11,8 @@ pub mod batch;
 mod history_read;
 mod history_undo;
 pub mod builtin_vise;
+// #8305: seat a placed fixture at the machined stock again.
+pub mod seat_fixture;
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -143,6 +145,7 @@ pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
 pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
+pub use seat_fixture::SeatFixture;
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
 pub use delete_entity::DeleteEntity;
 pub use duplicate_model::DuplicateModel;
