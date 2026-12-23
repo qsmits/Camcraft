@@ -87,6 +87,14 @@ pub(super) fn open_holders(h: &mut H) {
     click_window_button(h, HOLDERS_PAGE);
 }
 
+/// The window on the form of the user holder "Shrink 20".
+pub(super) fn open_a_user_holder(h: &mut H) {
+    holder_shop(h);
+    open_holders(h);
+    set_filter(h, "shrink 20");
+    super::tool_library_holders_ui::edit_holder(h, "Shrink 20");
+}
+
 pub(super) fn set_filter(h: &mut H, text: &str) {
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
         v.holders.filter = text.to_owned();

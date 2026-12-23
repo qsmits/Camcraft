@@ -12,6 +12,7 @@ use camcraft_app::undercut;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
+use super::tool_library_editor::{draft, library_window, pick_type};
 use super::*;
 
 fn open_new_tool_dialog() -> Harness<'static, ShellUi> {
@@ -25,9 +26,6 @@ fn open_new_tool_dialog() -> Harness<'static, ShellUi> {
     h.run_steps(3);
     super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
-    // #4335: the catalog rows name the kinds too; the form is in Properties.
-    h.state_mut().state.close_tool_library();
-    h.run_steps(2);
     h
 }
 
@@ -41,30 +39,25 @@ fn new_tool_undercut_kinds_seed_sane_defaults_and_dovetail_corner_radius() {
     ];
     for (label, kind, name) in cases {
         let mut h = open_new_tool_dialog();
-        h.query_all_by_role(Role::ComboBox)
-            .find(|n| n.value().as_deref() == Some("End mill"))
-            .expect("Type combo showing End mill")
-            .click();
-        h.run_steps(3);
-        h.get_by_label(label).click_accesskit();
+        pick_type(&mut h, label);
         h.run_steps(3);
 
-        assert_eq!(h.state().state.tool_ui.tool_kind(), kind);
+        assert_eq!(draft(&mut h).tool_kind(), kind);
         assert_eq!(
-            h.query_by_label("Corner radius").is_some(),
+            library_window(&h).query_by_label("Corner radius").is_some(),
             kind == ToolKind::Dovetail,
             "{label} Corner radius visibility"
         );
         assert_eq!(
-            h.query_by_label("Flank angle (deg)").is_some(),
+            library_window(&h).query_by_label("Flank angle (deg)").is_some(),
             kind == ToolKind::Dovetail,
             "{label} flank angle visibility"
         );
         if kind == ToolKind::Dovetail {
-            h.state_mut().state.tool_ui.corner_r = 0.254;
+            draft(&mut h).corner_r = 0.254;
         }
 
-        h.state_mut().state.tool_ui.name = name.into();
+        draft(&mut h).name = name.into();
         h.run_steps(2);
         h.get_by_label("Add tool").click_accesskit();
         h.run_steps(3);

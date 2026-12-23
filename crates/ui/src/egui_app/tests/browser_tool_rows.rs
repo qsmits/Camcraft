@@ -15,7 +15,8 @@ use egui_kittest::kittest::Queryable;
 use super::tool_library_editor::{H, library_window};
 use super::*;
 use crate::egui_app::browser_kit;
-use crate::egui_app::tool_library_dialog::frame::{APPLY, DELETE};
+use crate::egui_app::tool_library_dialog::frame::APPLY;
+use crate::egui_app::tool_library_dialog::item_actions::REMOVE;
 
 const TOOL: &str = "EM-0600-4FL";
 const FIFTEEN: usize = 15;
@@ -96,13 +97,7 @@ fn the_window_is_the_one_door_to_open_edit_and_delete() {
     );
 
     // Delete: the door Properties' page had, now in the window.
-    {
-        let window = library_window(&h);
-        window.get_by_role_and_label(Role::Button, DELETE).scroll_to_me();
-    }
-    h.run_steps(3);
-    library_window(&h).get_by_role_and_label(Role::Button, DELETE).click();
-    h.run_steps(3);
+    super::tool_library_editor::click_window_button(&mut h, REMOVE);
     let confirm = format!("Delete {TOOL}");
     assert!(h.query_by_label(&confirm).is_some(), "the delete asks first, naming the tool");
     assert!(model::find_by_name(&h.state().state.world, TOOL).is_some(), "one click deletes nothing");
