@@ -21,6 +21,10 @@ const HARMLESS: &[&str] = &[
     "2D Adaptive (Trochoidal): # corner/wall clean-up pass(es) emitted",
     "3D Finish boundary pass: one pass at # mm/min before the lines, within one stepover of each line end and of the first and the last line[, linked to the first line without a retract|; the link to the first line retracts (no clear straight route)]",
     "rest machining reads the stock that the previous operations leave (on a # mm grid, read large by one cell) at # cut depth(s) down to Z#: # of # mm2 is read as rest material",
+    // Arcs that stay lines: the path is the same to its tolerance.
+    "arc output: of # fitted arcs, # could not be proved inside the cutter-centre area, # would add a kink and # would cross another feed - those stay chords",
+    // What the round corners leave, only when it is less than 0.005 mm.
+    "adaptive: wall corners rounded at R# to keep the load - up to 0.00 mm corner scallop (worst at (#, #)) left for the finishing pass",
     // A cut deeper than the flutes in small steps is a normal way to work
     // (owner, 21 Dec); the shank that touches has its own finding.
     "~ has a flute length of # mm; this operation cuts # mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least # mm, or cut less deep",
@@ -38,6 +42,18 @@ const HARMLESS: &[&str] = &[
     "laser: requested power # % of the source's maximum at # mm/min",
     "[plasma|wire|waterjet|laser]: contour C# is cut on # mm past its start (overcut)",
 ];
+
+/// The generator held a helix pitch: of the entry, of the way between levels.
+const HELD: &[(&str, (bool, bool))] = &[
+    ("adaptive: helix pitch held at # mm (it was # mm for the entry, # mm for a level change) so that the lap after the helix stays inside the load cap", (true, true)),
+    ("adaptive: entry helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap", (true, false)),
+    ("adaptive: level-change helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap", (false, true)),
+];
+
+/// Which pitches `note` says that the generator held: (entry, between levels).
+pub(crate) fn held_pitch(note: &str) -> Option<(bool, bool)> {
+    HELD.iter().find(|(t, _)| fits(t, note)).map(|(_, of)| *of)
+}
 
 /// Is `note` one of the texts that only report?
 pub(crate) fn harmless(note: &str) -> bool {
@@ -115,6 +131,8 @@ mod tests {
         "2D Adaptive (Trochoidal): 4 corner/wall clean-up pass(es) emitted",
         "3D Finish boundary pass: one pass at 800.0 mm/min before the lines, within one stepover of each line end and of the first and the last line; the link to the first line retracts (no clear straight route)",
         "rest machining reads the stock that the previous operations leave (on a 0.250 mm grid, read large by one cell) at 2 cut depth(s) down to Z-5.000: 12.5 of 300.0 mm2 is read as rest material",
+        "arc output: of 77 fitted arcs, 3 could not be proved inside the cutter-centre area, 0 would add a kink and 2 would cross another feed - those stay chords",
+        "adaptive: wall corners rounded at R2.50 to keep the load - up to 0.00 mm corner scallop (worst at (-5.30, -5.30)) left for the finishing pass",
         "EM-1000-4FL has a flute length of 22.000 mm; this operation cuts 27.000 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 27.000 mm, or cut less deep",
         "facing staged from the stock top by the stepdown: no Top Z was set, so the stock top is the first level's top",
         "Rotary Parallel: radial stepdown 2.000 mm from the stock's 25.000 mm radius - 3 levels, held outside radii 23.000, 21.000 mm, the last one the part at its stock to leave",
@@ -148,6 +166,7 @@ mod tests {
         for n in [
             "sinker side burn: 0.300 mm to +X; side wear not compensated",
             "rest machining reads the stock that the previous operations leave (on a 0.250 mm grid, read large by one cell) at 2 cut depth(s) down to Z-5.000: residue thinner than 0.354 mm is the reading's own band along a cut wall, and no pass is planned for it",
+            "adaptive: wall corners rounded at R2.50 to keep the load - up to 0.01 mm corner scallop (worst at (-5.30, -5.30)) left for the finishing pass",
             "",
         ] {
             assert!(!harmless(n), "{n}");

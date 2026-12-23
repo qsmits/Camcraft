@@ -14,21 +14,28 @@ use camcraft_app::model;
 use camcraft_app::world::{Entity, World};
 
 use crate::egui_app::approach_page::entry_status_lines;
-use crate::path_notes_known::harmless;
+use crate::path_notes_known::{harmless, held_pitch};
 
 /// The lead of a line that is a note as the generator wrote it.
 const NOTE: &str = "Note: ";
 
 /// The lines of `notes` to look at and the quiet ones, each text once. `lost`:
 /// the notes about uncut material, which the incomplete state names itself.
-pub(crate) fn split(notes: &[String], lost: &[String]) -> (Vec<String>, Vec<String>) {
+/// `typed` says if the user typed the pitch of the entry helix and of the
+/// helix between levels: an automatic pitch that the generator holds is no
+/// change of a number of the page, a typed one is.
+fn split(notes: &[String], lost: &[String], typed: impl Fn() -> (bool, bool)) -> (Vec<String>, Vec<String>) {
     let (mut look, mut quiet): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for n in notes {
         if n.trim().is_empty() || lost.contains(n) {
             continue;
         }
         let known = entry_status_lines(std::slice::from_ref(n));
-        let harmless = known.is_empty() && harmless(n);
+        let held_by_itself = |(entry, level): (bool, bool)| {
+            let t = typed();
+            !((entry && t.0) || (level && t.1))
+        };
+        let harmless = known.is_empty() && (harmless(n) || held_pitch(n).is_some_and(held_by_itself));
         let lines = if known.is_empty() { vec![format!("{NOTE}{n}")] } else { known };
         let to = if harmless { &mut quiet } else { &mut look };
         for line in lines {
@@ -43,13 +50,21 @@ pub(crate) fn split(notes: &[String], lost: &[String]) -> (Vec<String>, Vec<Stri
 /// Each line of the path of the operation `e` for its page: the ones to look
 /// at, then the quiet ones. The notes about uncut material are among them.
 pub(crate) fn page_lines(w: &World, e: &Entity) -> Vec<String> {
-    let (look, quiet) = model::with_toolpath(w, e, |tp| split(&tp.path.notes, &[])).unwrap_or_default();
+    let (look, quiet) = model::with_toolpath(w, e, |tp| split(&tp.path.notes, &[], || typed_pitch(w, e))).unwrap_or_default();
     look.into_iter().chain(quiet).collect()
+}
+
+/// Whether the user typed the helix pitch of the entry (as a pitch or as an
+/// angle) and of the way between levels. 0 is the automatic one.
+fn typed_pitch(w: &World, e: &Entity) -> (bool, bool) {
+    let op = model::operation_of(w, e);
+    let Some(l) = op.as_ref().and_then(|o| o.params.links()) else { return (true, true) };
+    (l.approach.helix_pitch > 0.0 || l.approach.helix_angle > 0.0, l.helix_pitch > 0.0)
 }
 
 /// [`split`] of the path of the operation `e`.
 pub(crate) fn of(w: &World, e: &Entity) -> (Vec<String>, Vec<String>) {
-    model::with_toolpath(w, e, |tp| split(&tp.path.notes, &tp.path.lost)).unwrap_or_default()
+    model::with_toolpath(w, e, |tp| split(&tp.path.notes, &tp.path.lost, || typed_pitch(w, e))).unwrap_or_default()
 }
 
 /// A line without its lead, as the end of a title.
@@ -68,8 +83,26 @@ mod tests {
         let known = "through holes run 1.500 mm past the part bottom (Break-through), the deepest to Z-16.500".to_owned();
         let lost = "a pocket was left uncut".to_owned();
         let notes = [slow.clone(), unknown.clone(), unknown.clone(), known.clone(), lost.clone()];
-        let (look, quiet) = split(&notes, std::slice::from_ref(&lost));
+        let (look, quiet) = split(&notes, std::slice::from_ref(&lost), || (false, false));
         assert_eq!(look, vec![format!("warning: {slow}"), format!("Note: {unknown}")], "once, and not what another line has");
         assert_eq!(quiet, vec![format!("Note: {known}")]);
+    }
+
+    /// Coordinator, 23 Dec: a default Adaptive with our suggestion has no
+    /// issues; a pitch that the user typed and the generator changed counts.
+    #[test]
+    fn a_held_helix_pitch_counts_only_when_the_user_typed_it() {
+        let end = "so that the lap after the helix stays inside the load cap";
+        let both = format!("adaptive: helix pitch held at 0.586 mm (it was 4.000 mm for the entry, 4.000 mm for a level change) {end}");
+        let entry = format!("adaptive: entry helix pitch held at 0.586 mm (it was 4.000 mm) {end}");
+        let level = format!("adaptive: level-change helix pitch held at 0.586 mm (it was 4.000 mm) {end}");
+        let counts = |n: &String, typed: (bool, bool)| !split(std::slice::from_ref(n), &[], || typed).0.is_empty();
+        for n in [&both, &entry, &level] {
+            assert!(!counts(n, (false, false)), "automatic: {n}");
+            assert!(counts(n, (true, true)), "typed: {n}");
+            assert!(counts(&format!("{n}; a wall stands uncut"), (false, false)), "other words: {n}");
+        }
+        assert!(counts(&both, (true, false)) && counts(&both, (false, true)));
+        assert!(!counts(&entry, (false, true)) && !counts(&level, (true, false)));
     }
 }

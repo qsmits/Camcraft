@@ -124,15 +124,8 @@ impl OperationState {
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
-            (
-                tp.path.len(),
-                crate::path_notes::split(&tp.path.notes, &tp.path.lost).0.len(),
-                tp.path.skipped,
-                tp.path.lost.clone(),
-            )
-        })
-        .unwrap_or_default();
+        let (moves, skipped, lost) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.path.skipped, tp.path.lost.clone())).unwrap_or_default();
+        let notes = crate::path_notes::of(w, e).0.len();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
         // A cut deeper than the flutes is a normal way to work (owner, 21 Dec):
         // the note asks for no review. Beside a finding that stops the post it
