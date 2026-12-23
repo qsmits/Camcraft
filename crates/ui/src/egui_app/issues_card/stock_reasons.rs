@@ -188,6 +188,18 @@ fn older(state: &State) -> Vec<IssueRow> {
         .collect()
 }
 
+/// A start hole whose drilled hole is not made (flow slice 50). A wire that
+/// starts there is refused at the post by its own rule; the row says why before.
+fn start_holes(state: &State) -> Vec<IssueRow> {
+    let row = |(name, n, why): (String, usize, Vec<String>)| {
+        let title = format!("{name}: {} not made.", if n == 1 { "a start hole is".to_owned() } else { format!("{n} start holes are") });
+        let cause = format!("{title} {}.", why.join("; "));
+        let say = Say { title: Some(title), facts: why.into_iter().next().unwrap_or_default(), ..Say::default() };
+        IssueRow { level: Level::Review, cause, fix: Fix::CheckStock(name), op: None, say }
+    };
+    crate::egui_app::setup_home::start_hole_row::broken(state).into_iter().map(row).collect()
+}
+
 /// The reasons of the setups that take the carried stock: the stock
 /// simulation says the same reason, and does not say it again.
 pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
@@ -202,6 +214,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let mut out = proposals(state);
     out.extend(misfits(state));
     out.extend(older(state));
+    out.extend(start_holes(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());

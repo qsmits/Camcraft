@@ -94,6 +94,8 @@ pub(crate) struct ChecksCache {
     pub(crate) stock: super::stock_reasons::StockReasons,
     /// D17: the tool numbers that a machine change changed: one slot.
     pub(crate) numbers: super::number_reasons::NumberReasons,
+    /// Flow slice 50: the start holes of the wire setups, one slot.
+    pub(crate) start_holes: crate::egui_app::setup_home::start_hole_row::StartHoleFacts,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each
