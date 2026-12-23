@@ -15,6 +15,7 @@ use solidcraft_ui_kit::{CheckStatus, check_status_line};
 use super::post_verdict::{self, Verdict};
 use crate::egui_app::issues_card::checks::{CheckRow, Verdict as CheckVerdict};
 use crate::egui_app::issues_card::rows::{self, Fix, IssueRow, Level};
+use crate::egui_app::issues_card::turning_unreleased;
 use crate::egui_app::op_page::groups::Check;
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::egui_app::setup_home::checklist;
@@ -192,6 +193,10 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
         if let Some(c) = v.count() {
             out[0].facts = format!("{} \u{b7} {c}", out[0].facts);
         }
+    }
+    // Owner's version only (`turning_unreleased`): the first line of the list.
+    if turning_unreleased::applies(state) {
+        out.insert(0, Line { subject: turning_unreleased::SUBJECT, status: CheckStatus::Warning, facts: turning_unreleased::WORDS.to_owned(), button: None, rows: Vec::new() });
     }
     out
 }

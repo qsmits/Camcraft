@@ -17,7 +17,7 @@ fn failed(cause: String) -> IssueRow {
 /// open editor's draft.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let p = &state.machines_pane;
-    let mut out = Vec::new();
+    let mut out: Vec<IssueRow> = super::turning_unreleased::row(state).into_iter().collect(); // owner's version only
     // Only the machine in use: a refused file that is merely selected and
     // viewed raises no issue of the document (#6300).
     let mounted = camcraft_app::machine::of(&state.world).0;
