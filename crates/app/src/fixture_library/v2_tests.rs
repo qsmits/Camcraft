@@ -58,7 +58,7 @@ fn each_shipped_entry_passes_its_law_with_a_name_of_its_own() {
 fn a_parameter_entry_makes_version_2_and_it_reads_back_byte_stable() {
     let v1 = to_text(&[mesh("Jig")]).expect("v1");
     assert!(v1.contains("\"version\": 1") && !v1.contains("\"kind\""), "{v1}");
-    let lib = Library { fixtures: vec![mesh("Jig")], items: vec![vise("My vise", 160.0), shipped().remove(0)] };
+    let lib = Library { fixtures: vec![mesh("Jig")], items: vec![vise("My vise", 160.0), shipped().remove(0)], ..Library::default() };
     let text = library_text(&lib).expect("v2");
     assert!(text.contains("\"version\": 2") && text.contains("\"kind\": \"mesh\""), "{text}");
     let back = parse_library(&text).expect("reads");
@@ -72,7 +72,7 @@ fn a_parameter_entry_makes_version_2_and_it_reads_back_byte_stable() {
 /// missing parameter key, figures the vise law refuses, a name twice.
 #[test]
 fn a_bad_parameter_entry_is_refused_by_name() {
-    let text = library_text(&Library { fixtures: vec![], items: vec![vise("My vise", 160.0)] }).expect("v2");
+    let text = library_text(&Library { fixtures: vec![], items: vec![vise("My vise", 160.0)], ..Library::default() }).expect("v2");
     let refuse = |t: &str, says: &str| {
         let err = parse_library(t).expect_err(says);
         assert!(err.contains(says), "{err:?} should say {says:?}");
@@ -80,7 +80,7 @@ fn a_bad_parameter_entry_is_refused_by_name() {
     refuse(&text.replace("\"kind\":\"vise\"", "\"kind\":\"chuck\""), "kind 'chuck' is not known");
     refuse(&text.replace("\"vise\":{", "\"other\":{"), "has no \"vise\" key");
     refuse(&text.replace("\"jaw_width\":160.0", "\"jaw_width\":-1.0"), "'My vise'");
-    let lib = Library { fixtures: vec![mesh("A")], items: vec![vise("A", 160.0)] };
+    let lib = Library { fixtures: vec![mesh("A")], items: vec![vise("A", 160.0)], ..Library::default() };
     assert!(library_text(&lib).expect_err("twice").contains("'A' appears twice"));
 }
 
@@ -139,7 +139,7 @@ fn only_a_new_kind_or_key_makes_version_3() {
     let fits = Some(super::Fits { name: system.name.clone(), system: own });
     let fitted = LibraryItem { fits: fits.clone(), ..vise("Fitted", 160.0) };
     let of = |fixtures: Vec<FixtureEntry>, items: Vec<LibraryItem>| {
-        let lib = Library { fixtures, items };
+        let lib = Library { fixtures, items, ..Library::default() };
         let text = library_text(&lib).expect("text");
         assert_eq!(parse_library(&text).expect("reads"), lib);
         (1..=3).find(|v| text.contains(&format!("\"version\": {v}"))).expect("a version")
@@ -152,4 +152,87 @@ fn only_a_new_kind_or_key_makes_version_3() {
     assert_eq!(of(vec![FixtureEntry { fits, ..mesh("Jig") }], vec![]), 3);
     let later = to_text(&[mesh("Jig")]).expect("v1").replace("\"version\": 1", "\"version\": 4");
     assert!(parse_library(&later).expect_err("a later one").contains("version 4 is not supported"));
+}
+
+/// An entry of a newer CamCraft: it is left out by name, the others work, and
+/// each edit writes it back as it stood. Its name is not free.
+#[test]
+fn an_entry_that_does_not_read_is_left_out_by_name_and_kept_by_each_save() {
+    let dir = scratch("unread");
+    let path = library_path(&dir);
+    add_item(&path, vise("My vise", 160.0), false).expect("written");
+    let row = serde_json::json!({ "name": "Zero point", "kind": "of tomorrow", "of tomorrow": { "pitch": 0.1, "deep": [1, { "x": 1e-7 }], "text": "\u{d8}" }, "extra": null });
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    v["fixtures"].as_array_mut().expect("rows").insert(0, row.clone());
+    std::fs::write(&path, v.to_string()).expect("write");
+    let lib = load_library(&path).expect("the others read");
+    assert_eq!((lib.items.len(), lib.unread.len()), (1, 1));
+    assert!(lib.left_out().is_some_and(|w| w.starts_with("1 not shown") && w.contains("'Zero point'") && w.contains("'of tomorrow'")), "{:?}", lib.left_out());
+    let kept = || {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+        v["fixtures"].as_array().expect("rows").iter().filter(|r| r["name"] == "Zero point").cloned().collect::<Vec<_>>()
+    };
+    add_item(&path, vise("Other", 100.0), false).expect("added");
+    add_entries(&path, vec![mesh("Jig")], false).expect("added");
+    delete_entry(&path, "My vise").expect("removed");
+    delete_entry(&path, "Other").expect("removed");
+    assert_eq!(kept(), std::slice::from_ref(&row), "each value as it stood");
+    for replace in [false, true] {
+        let why = add_item(&path, vise("Zero point", 100.0), replace).expect_err("not free").to_string();
+        assert!(why.contains("cannot read"), "{why}");
+    }
+    assert!(delete_entry(&path, "Zero point").is_err());
+    delete_entry(&path, "Jig").expect("removed");
+    assert_eq!(kept(), [row], "also as the last one");
+    assert!(parse_library(&std::fs::read_to_string(&path).expect("reads")).is_err(), "a file to import is still read whole or not");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A mesh of a version 1 file that does not read stays a mesh, in the version
+/// 1 file and when a vise makes it version 2.
+#[test]
+fn a_version_1_entry_that_does_not_read_keeps_its_kind() {
+    let dir = scratch("unread-v1");
+    let path = library_path(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    std::fs::write(&path, r#"{"format":"camcraft-fixtures","version":1,"units":"mm","fixtures":[{"name":"Bad","facets":[]}]}"#).expect("write");
+    add_entries(&path, vec![mesh("Jig")], false).expect("added");
+    let text = std::fs::read_to_string(&path).expect("reads");
+    assert!(text.contains("\"version\": 1") && text.contains("\"Bad\"") && !text.contains("\"kind\""), "{text}");
+    add_item(&path, vise("My vise", 160.0), false).expect("added");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    let bad = v["fixtures"].as_array().expect("rows").iter().find(|r| r["name"] == "Bad").expect("kept").clone();
+    assert_eq!(bad, serde_json::json!({ "name": "Bad", "kind": "mesh", "facets": [] }));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A version 3 file with an entry that this version cannot read: a save never
+/// lowers its version, also when nothing else in it needs one, and it reads
+/// again with the entry as it stood.
+#[test]
+fn a_file_with_an_entry_that_does_not_read_keeps_its_version() {
+    let dir = scratch("unread-v3");
+    let path = library_path(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let row = serde_json::json!({ "name": "Tomorrow", "kind": "of tomorrow", "of tomorrow": { "x": 0.1 } });
+    for version in [super::super::VERSION_2, super::super::VERSION_3] {
+        let doc = serde_json::json!({ "format": super::super::FORMAT, "version": version, "units": "mm", "fixtures": [row] });
+        std::fs::write(&path, doc.to_string()).expect("write");
+        let version_now = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&path).expect("reads")).expect("json")["version"].as_u64();
+        add_entries(&path, vec![mesh("Jig")], false).expect("added");
+        assert_eq!(version_now(), Some(version), "a mesh alone would say 1");
+        add_item(&path, vise("My vise", 160.0), false).expect("added");
+        assert_eq!(version_now(), Some(version), "a vise alone would say 2");
+        delete_entry(&path, "My vise").expect("removed");
+        delete_entry(&path, "Jig").expect("removed");
+        assert_eq!(version_now(), Some(version));
+        let lib = load_library(&path).expect("reads again");
+        assert_eq!((lib.unread.len(), &lib.unread[0].row), (1, &row));
+    }
+    let system = shipped().into_iter().find(|e| matches!(e.kind, ItemKind::System(_))).expect("shipped");
+    let low = serde_json::json!({ "format": super::super::FORMAT, "version": 2, "units": "mm", "fixtures": [row] });
+    std::fs::write(&path, low.to_string()).expect("write");
+    add_item(&path, system, false).expect("added");
+    assert_eq!(load_library(&path).expect("reads").version(), 3, "a system raises it");
+    let _ = std::fs::remove_dir_all(&dir);
 }

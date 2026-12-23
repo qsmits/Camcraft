@@ -318,3 +318,27 @@ fn the_setup_page_opens_the_library_and_saves_the_set_up() {
 // Slices 42j and 42k.
 #[path = "workholding_zero.rs"]
 mod zero;
+
+/// An entry of a newer CamCraft hides no other: the window lists the rest and
+/// says in one line what it leaves out; an edit in the window keeps the entry.
+#[test]
+fn an_entry_that_does_not_read_hides_no_other_and_stays_in_the_file() {
+    let (mut h, dir) = open("unread");
+    click(&mut h, "Vise 150 mm");
+    click(&mut h, "Duplicate");
+    let path = camcraft_app::fixture_library::library_path(&dir);
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    let row = serde_json::json!({ "name": "My zero-point system", "kind": "of tomorrow", "pitch": 52.0 });
+    v["fixtures"].as_array_mut().expect("rows").push(row.clone());
+    std::fs::write(&path, v.to_string()).expect("write");
+    click(&mut h, "Refresh");
+    assert!(shown_names(&h).contains(&"Vise 150 mm copy".to_owned()), "the user's other item is listed");
+    assert!(h.query_by_label_contains("1 not shown and kept in the file: fixture 'My zero-point system'").is_some(), "the line names it");
+    click(&mut h, "Vise 125 mm");
+    click(&mut h, "Duplicate");
+    assert!(h.query_by_label_contains("Duplicated as Vise 125 mm copy").is_some(), "the edit is done, and said");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    let rows = v["fixtures"].as_array().expect("rows");
+    assert!(rows.contains(&row) && rows.len() == 3, "{rows:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}

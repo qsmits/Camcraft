@@ -27,11 +27,11 @@ mod stack;
 mod store;
 pub mod system;
 
-pub use items::{ItemKind, Library, LibraryItem, check_item, shipped};
+pub use items::{ItemKind, Library, LibraryItem, Unread, check_item, shipped};
 pub use stack::{SetupStack, capture};
 pub use system::{Fits, ZeroPointSystem};
 pub use store::{
-    BACKUP_FILE, ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, add_item, backup_path, delete_entry, library_path,
+    BACKUP_FILE, ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, add_item, backup_path, change_library, delete_entry, library_path,
     load, load_library, save, save_library, user_dir, user_dir_for,
 };
 
@@ -180,7 +180,7 @@ fn num3(p: Point3) -> Value {
 /// Refuses an entry the reader would refuse, so a written file always
 /// reads back.
 pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
-    library_text(&Library { fixtures: entries.to_vec(), items: Vec::new() })
+    library_text(&Library { fixtures: entries.to_vec(), ..Library::default() })
 }
 
 /// Library text for `lib`: version 1 while it holds meshes only (an older
@@ -242,7 +242,11 @@ pub fn library_text(lib: &Library) -> Result<String, String> {
         out.push_str(if i == 0 && sorted.is_empty() { "\n    " } else { ",\n    " });
         out.push_str(&items::item_text(e)?);
     }
-    out.push_str(if names.is_empty() { "]\n}\n" } else { "\n  ]\n}\n" });
+    for (i, u) in lib.unread.iter().enumerate() {
+        out.push_str(if i == 0 && names.is_empty() { "\n    " } else { ",\n    " });
+        out.push_str(&u.text(v2)?);
+    }
+    out.push_str(if names.is_empty() && lib.unread.is_empty() { "]\n}\n" } else { "\n  ]\n}\n" });
     Ok(out)
 }
 
@@ -319,8 +323,20 @@ pub fn parse(text: &str) -> Result<Vec<FixtureEntry>, String> {
     parse_library(text).map(|lib| lib.fixtures)
 }
 
-/// Read a library file's text, each entry of each version.
+/// Read a library file's text, each entry of each version. An entry that
+/// does not read refuses the whole text.
 pub fn parse_library(text: &str) -> Result<Library, String> {
+    let lib = read_library(text)?;
+    match lib.unread.first() {
+        Some(u) => Err(u.why.clone()),
+        None => Ok(lib),
+    }
+}
+
+/// [`parse_library`] for the user's own file: an entry that does not read is
+/// left out by name (`Library::unread`), the others work, and a save keeps it.
+/// A text that is no library, or one of a newer version, is refused whole.
+pub fn read_library(text: &str) -> Result<Library, String> {
     let root: Value = serde_json::from_str(text).map_err(|e| format!("not a fixture library (bad JSON: {e})"))?;
     let o = root.as_object().ok_or("not a fixture library: expected an object")?;
     match o.get("format").and_then(Value::as_str) {
@@ -328,9 +344,8 @@ pub fn parse_library(text: &str) -> Result<Library, String> {
         Some(other) => return Err(format!("not a fixture library: format is '{other}', not '{FORMAT}'")),
         None => return Err(format!("not a fixture library: no \"format\": \"{FORMAT}\"")),
     }
-    let v2 = match o.get("version").and_then(Value::as_u64) {
-        Some(VERSION) => false,
-        Some(VERSION_2 | VERSION_3) => true,
+    let version = match o.get("version").and_then(Value::as_u64) {
+        Some(v @ (VERSION | VERSION_2 | VERSION_3)) => v,
         Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_3})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     };
@@ -346,26 +361,26 @@ pub fn parse_library(text: &str) -> Result<Library, String> {
     let mut out = Library::default();
     for (i, row) in rows.iter().enumerate() {
         let n = i.saturating_add(1);
-        let kind = if v2 {
-            row.get("kind").and_then(Value::as_str).ok_or_else(|| format!("fixture #{n} has no \"kind\""))?
-        } else {
-            items::MESH
-        };
-        let name = if kind == items::MESH {
-            let entry = read_entry(row, n)?;
-            let name = entry.name.clone();
-            if out.has(&name) {
-                return Err(format!("fixture '{name}' appears twice in the library"));
-            }
-            out.fixtures.push(entry);
-            continue;
-        } else {
-            row.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).ok_or_else(|| format!("fixture #{n} has no name"))?
-        };
-        if out.has(name) {
-            return Err(format!("fixture '{name}' appears twice in the library"));
+        if let Err(why) = read_row(&mut out, row, n, version >= VERSION_2) {
+            let name = row.get("name").and_then(Value::as_str).map_or_else(|| format!("#{n}"), str::to_owned);
+            out.unread.push(Unread { name, why, row: row.clone(), from: version });
         }
-        out.items.push(items::read_item(row, name.to_owned(), kind)?);
     }
     Ok(out)
+}
+
+/// Read entry `n` into `out`, or say why it does not read.
+fn read_row(out: &mut Library, row: &Value, n: usize, v2: bool) -> Result<(), String> {
+    let kind = if v2 { row.get("kind").and_then(Value::as_str).ok_or_else(|| format!("fixture #{n} has no \"kind\""))? } else { items::MESH };
+    let twice = |out: &Library, name: &str| if out.has(name) { Err(format!("fixture '{name}' appears twice in the library")) } else { Ok(()) };
+    if kind == items::MESH {
+        let entry = read_entry(row, n)?;
+        twice(out, &entry.name)?;
+        out.fixtures.push(entry);
+        return Ok(());
+    }
+    let name = row.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).ok_or_else(|| format!("fixture #{n} has no name"))?;
+    twice(out, name)?;
+    out.items.push(items::read_item(row, name.to_owned(), kind)?);
+    Ok(())
 }

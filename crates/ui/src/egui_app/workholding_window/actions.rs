@@ -134,23 +134,22 @@ fn import_file(state: &mut State) {
     let Some(file) = crate::file_dialog::FileDialog::new().add_filter("Fixture library", &[fixture_library::EXTENSION]).pick_file() else { return };
     let done = state.fixture_library_path().and_then(|path| {
         let other = fixture_library::load_library(&file).map_err(|e| e.to_string())?;
-        camcraft_app::file_change::alone(&path, |why| why, || {
-            let mine = fixture_library::load_library(&path).map_err(|e| e.to_string())?;
+        let unread: String = other.unread.iter().map(|u| format!("; not imported: {}", u.why)).collect();
+        let change = fixture_library::change_library(&path, |lib| {
             let (mut added, mut kept) = (Vec::new(), 0_usize);
-            let mut lib = mine;
             for f in other.fixtures {
                 if lib.has(&f.name) { kept += 1 } else { added.push(f.name.clone()); lib.fixtures.push(f) }
             }
             for i in other.items {
                 if lib.has(&i.name) { kept += 1 } else { added.push(i.name.clone()); lib.items.push(i) }
             }
-            fixture_library::save_library(&path, &lib).map_err(|e| e.to_string())?;
             Ok((added, kept))
-        })
+        });
+        change.map(|(added, kept)| (added, kept, unread)).map_err(|e| e.to_string())
     });
-    let done = done.map(|(added, kept)| {
+    let done = done.map(|(added, kept, unread)| {
         super::star_added(state, &added);
-        format!("Imported {} items; {kept} kept their name in the library already", added.len())
+        format!("Imported {} items; {kept} kept their name in the library already{unread}", added.len())
     });
     finish(state, done, None);
 }
