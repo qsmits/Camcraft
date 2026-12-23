@@ -19,6 +19,7 @@ use crate::modeled_threads::ModeledThreads;
 use crate::operation::planner_choice::PlannerChoice;
 use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
+use crate::setup_start_holes::SetupStartHoles;
 use crate::schema::*;
 
 /// How a copy made through the project file holds a component.
@@ -176,6 +177,7 @@ pub fn rows() -> Vec<Row> {
         row!(WorkMaterialDef, singleton),
         row!(RibbonPins, singleton),
         row!(SetupDef, entity),
+        row!(SetupStartHoles, entity),
         row!(ActiveSetup, singleton),
         row!(FixtureDef, entity),
         row!(ModeledThreads, entity),
