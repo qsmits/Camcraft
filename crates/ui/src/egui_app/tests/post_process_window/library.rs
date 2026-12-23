@@ -12,6 +12,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 use super::super::machines_pane::click_steps;
+use super::super::post_picker::undisturbed;
 use super::*;
 use crate::egui_app::post_pick::SHOW_ALL_LABEL;
 use crate::egui_app::post_process_window::library as lib;
@@ -258,13 +259,14 @@ fn a_still_frame_reads_nothing_and_refresh_reads_again() {
     let mut h = page_at(Vec2::new(1280.0, 720.0), false);
     h.run_steps(5);
     let seen = |h: &H| (camcraft_app::post_store::library_reads(), h.state().state.post_pane.rows.builds);
-    let before = seen(&h);
-    h.run_steps(20);
-    assert_eq!(seen(&h), before, "a still frame");
-    h.state_mut().state.post_pane.browse.query = "fanuc".to_owned();
-    h.run_steps(4);
-    let (reads, builds) = seen(&h);
-    assert_eq!((reads, builds), (before.0, before.1 + 1), "a search builds the rows, reads no script");
+    let (before, after) = undisturbed(&mut h, seen, |h, _| h.run_steps(20));
+    assert_eq!(after, before, "a still frame");
+    let (before, after) = undisturbed(&mut h, seen, |h, time| {
+        h.state_mut().state.post_pane.browse.query = ["fanuc", "haas"][time % 2].to_owned();
+        h.run_steps(4);
+    });
+    assert_eq!(after, (before.0, before.1 + 1), "a search builds the rows, reads no script");
+    let reads = after.0;
     h.get_by_role_and_label(Role::Button, "Refresh").click();
     h.run_steps(4);
     assert!(seen(&h).0 > reads, "Refresh reads the scripts again");
