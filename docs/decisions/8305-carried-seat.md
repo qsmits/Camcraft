@@ -113,3 +113,18 @@
 26. **A part hangs only in jaws.** That word needs a vise, a chuck or a mod vise that has the part. Over a plate or a
    block with no jaws in the setup, the word is "Held by something else": something that is not in the model holds the
    part. The post then writes with a warning each time. A word that was given before for such a plate asks again.
+27. **A looser check: a known mesh error is the allowance of the #321 check** (#8432). The owner of this line said yes on
+   2026-12-23. It stays out of a PR to main until the maintainer decides. A fixture with a known mesh error of at most
+   0.1 mm is judged by its real faces, and the error widens the contact sideways. A larger or an unknown error keeps the box
+   round the fixture. *Why:* a right imported vise round a cut stock was refused. A vise with its jaws in the stock, each
+   side:
+
+   | In the stock | Error 0.01 mm, before | Now | Error 0.1 mm, before | Now |
+   |---|---|---|---|---|
+   | 0 | refused | posts | refused | posts |
+   | 0.015 mm | refused | posts | refused | posts |
+   | 0.05 mm | refused | refused | refused | posts |
+   | 0.15 mm | refused | refused | refused | refused |
+   | 3 mm | refused | refused | refused | refused |
+
+   The tool, its holder and its rapids are judged against the jaws as before.
