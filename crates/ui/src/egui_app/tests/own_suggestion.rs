@@ -20,6 +20,12 @@ const MILL: &str = "EM-0600-4FL";
 /// Two 2D Pockets on one carbide end mill, mild steel stock; "A" open on its
 /// Tool group.
 fn two_on_one_tool() -> Harness<'static, State> {
+    let mut h = super::super::dialog_tests::page(two_on_one_state());
+    h.run();
+    h
+}
+
+fn two_on_one_state() -> State {
     let mut st = State::new();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/hole_on_pocket_wall.step");
     st.pending.push_back(CommandKind::ImportFile(path));
@@ -42,9 +48,7 @@ fn two_on_one_tool() -> Harness<'static, State> {
     st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
     st.properties_shown = true;
     st.panels_open.properties = true;
-    let mut h = super::super::dialog_tests::page(st);
-    h.run();
-    h
+    st
 }
 
 /// (posted S, posted F) of `name`, and the tool as stored.
@@ -117,7 +121,7 @@ fn entry_feeds_after_use(kind: &str, edit: impl Fn(&mut camcraft_app::operation:
     }
     h.run_steps(3);
     let s = camcraft_app::cutting::suggest(&h.state().world, "C").expect("a suggestion");
-    let table = crate::egui_app::suggestion_own::table_feed(&s);
+    let table = camcraft_app::suggestion_feeds::base_feed(&s);
     h.get_by_role_and_label(Role::Button, crate::egui_app::suggestion_own::USE).click();
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, "Apply").click();
@@ -155,3 +159,25 @@ fn after_use_suggestion_the_entry_feeds_are_the_tables_and_no_chip_check_trips()
     entry_feeds_after_use("2D Contour", |_| {});
 }
 
+
+/// The walk of 23 Dec (1366 x 768): "the tool's general values" ran into
+/// "Change ›". At the narrowest pane the link keeps its place and the value
+/// wraps beside it; the value names what the general values are for.
+#[test]
+fn the_values_row_keeps_its_link_clear_at_the_narrowest_pane() {
+    let st = two_on_one_state();
+    let group = crate::egui_app::cutting_record::group_words(&tool(&st).material_group);
+    assert_eq!(crate::egui_app::cutting_record::group_words("aluminum"), "Aluminium", "the material list's spelling");
+    assert_eq!(crate::egui_app::cutting_record::group_words("unobtainium"), "unobtainium", "an unknown text as it is");
+    let mut h: Harness<'static, State> = Harness::builder()
+        .with_size(egui::Vec2::new(300.0, 2400.0))
+        .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), st);
+    h.run_steps(3);
+    let link = h.get_by_label("Change \u{203a}").rect();
+    let words = format!("{} ({group})", crate::egui_app::cutting_record::NO_RECORD);
+    let value = h.query_all_by(|n| [n.label(), n.value()].into_iter().flatten().any(|l| l == words)).next().unwrap_or_else(|| panic!("the value names its group: {words}")).rect();
+    eprintln!("value {value:?}, link {link:?}");
+    assert!(value.right() <= link.left() + 0.5 || value.top() >= link.bottom() - 0.5, "the value stays clear of the link: {value:?} {link:?}");
+    assert!(value.right() <= 300.0 + 0.5, "inside the pane");
+    assert!(h.query_by_label_contains("This tool has no values for mild steel").is_some(), "and why the suggestion differs");
+}

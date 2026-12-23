@@ -62,6 +62,19 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
+/// A tool's free-text material group in the words of the material list
+/// ("aluminum" reads "Aluminium", as the list spells it); a text the list
+/// does not know stays as it is.
+#[must_use]
+pub(crate) fn group_words(group: &str) -> String {
+    let g = group.trim().to_lowercase().replace("aluminum", "aluminium");
+    let known = WorkMaterial::ALL.iter().any(|m| m.label().to_lowercase().starts_with(&g));
+    match g.chars().next() {
+        Some(first) if known => first.to_uppercase().chain(g.chars().skip(1)).collect(),
+        _ => group.trim().to_owned(),
+    }
+}
+
 /// The row under "Material" of the operation page (card grammar R7: the value
 /// as text, the link to the place where it is edited at the right; then one
 /// line of facts, with the whole comparison on hover).
@@ -72,8 +85,11 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool, m
     let u = state.units();
     let row = cutting_rows::row_in(tool, material);
     // "Mild steel (this tool)" for a row of its own, else the general values.
+    // The general values say what they were picked for, when the tool says
+    // ("aluminum"): the user sees why they differ from the suggestion.
     let value = match row.as_ref().and_then(|r| r.material) {
         Some(m) => format!("{} (this tool)", m.label()),
+        None if !tool.material_group.trim().is_empty() => format!("{NO_RECORD} ({})", group_words(&tool.material_group)),
         None => NO_RECORD.to_owned(),
     };
     let change = grammar::value_link(ui, RECORD, &value, CHANGE);
