@@ -8,6 +8,10 @@
 
 use super::*;
 
+#[path = "drill_preview.rs"]
+mod drill_preview;
+pub use drill_preview::DrillPreview;
+
 /// The cutting region of an operation as the world stands now - the same
 /// construction `generate` runs, without the path (and without the tool,
 /// which the region never consults). This is the viewport's "what gets

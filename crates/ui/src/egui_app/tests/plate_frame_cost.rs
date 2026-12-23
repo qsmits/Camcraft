@@ -121,6 +121,7 @@ fn show(h: &mut H, page: &str) {
     // hover as though it had resolved the wall.
     let start = std::time::Instant::now();
     while h.state().state.frame_cache.preparing_picks.load(std::sync::atomic::Ordering::Relaxed)
+        || h.state().state.frame_cache.drill_regions.pending()
     {
         assert!(start.elapsed().as_secs() < 90, "viewport preparation did not settle");
         std::thread::sleep(std::time::Duration::from_millis(16));
@@ -262,7 +263,7 @@ fn still_plate_reuses_derivations_and_only_draws_visible_holes() {
         let calls = |name| costs.iter().find(|c| c.name == name).map_or(0, |c| c.count);
         for name in [
             "op/details.build", "op/estimate.build", "operation_state/derive", "jobs/standing",
-            "issues_rows/build", "issues/prune", "browser/sequence.build",
+            "scene/parts.region_fills.triangulate", "region/build", "region/queue", "issues_rows/build", "issues/prune", "browser/sequence.build",
             "view/move_kinds.build", "view/paths.build", "view/has_paths.build",
         ] {
             assert_eq!(calls(name), 0, "derived {name} on an unchanged frame");

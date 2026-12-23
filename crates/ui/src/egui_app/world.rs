@@ -158,6 +158,7 @@ fn contour_params() -> OpParams {
 /// Collect parts and overlays together. The caller's gate decides what to upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
+    state.frame_cache.drill_regions.begin();
     // #2235: one region build per operation for the whole scene; `seen`: the setup that plays.
     crate::play_setup::seen(state, || crate::frame_memo::scene_scope(|| {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || crate::fixture_fade::faded(state, collect_parts(state)));
