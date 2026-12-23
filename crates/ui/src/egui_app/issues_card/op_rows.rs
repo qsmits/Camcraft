@@ -192,7 +192,9 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             };
             let detail = st.incomplete_detail().map_or_else(String::new, |line| format!("\n{line}"));
             if st.warnings > 0 {
-                let mut row = found_row(state, Level::Review, st.word, name, e, cause.clone());
+                // The warnings keep their words beside the open check.
+                let lead = format!("has {} to review.{}", st.warning_count_text(), crate::operation_state::chip_tail(state, e));
+                let mut row = found_row(state, Level::Review, st.word, name, e, lead);
                 row.cause.push_str(&format!("\n{cause}{detail}"));
                 row.say.title = Some(cause);
                 // The open card has checked already: what is left stands there.
