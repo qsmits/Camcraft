@@ -139,6 +139,7 @@ impl State {
         }
         if !views.is_empty() {
             self.post_view = join(views, 0);
+            self.bind_post_warning();
             self.post_jobs.programs.disk.look_now();
             crate::program_files::check(self, camcraft_app::clock::Instant::now());
             self.ui_target = UiTarget::Program;
