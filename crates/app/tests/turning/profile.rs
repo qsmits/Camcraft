@@ -269,7 +269,7 @@ fn a_profile_finish_ride_generates_and_verifies_clean() {
 
 #[test]
 fn a_profile_ladder_runs_its_rungs_outermost_first() {
-    // The flanged bar's window is the whole body: two rungs at
+    // The flanged bar's window is the whole body: three rungs at
     // stepdown 0.8 against e_max 2.5 (the kernel's count, echoed by
     // the path), the outer one eating first - so the rungs' radius
     // maxima march DOWN the ladder, and the wall the last rung
@@ -304,7 +304,7 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
             *p = (*p).max(rho(w[1].to));
         }
     }
-    assert_eq!(rung_peaks.len(), 2, "e_max 2.5 past reach 1.85 at stepdown 0.8 is two rungs");
+    assert_eq!(rung_peaks.len(), 3, "2.25 mm to the leave at stepdown 0.8 is three rungs, each 0.8 at the most");
     // The outer rung's skyline is the wall plus its distance - the
     // deepest d the ladder rides at; the ladder then steps in by
     // exactly the stepdown.
@@ -314,8 +314,8 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
     let (_, _, r_min, _) = ride_signature(&t);
     assert!(r_min >= 3.5 + NOSE + 0.25 - 1e-3, "a rung bit past its leave wall: {r_min}");
     assert!(
-        (rung_peaks[0] - (6.0 + NOSE + 0.25 + 0.8)).abs() < 0.05,
-        "the outer rung rides at nose + leave + stepdown off the wall: {}",
+        (rung_peaks[0] - (6.0 + NOSE + 0.25 + 1.6)).abs() < 0.05,
+        "the outer rung rides at nose + leave + two stepdowns off the wall: {}",
         rung_peaks[0]
     );
     assert!(

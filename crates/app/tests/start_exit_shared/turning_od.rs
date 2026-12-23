@@ -156,9 +156,10 @@ fn cases() -> [Case; 3] {
         // from past the free end through the top face; the bad exit goes
         // back along the cone and through it.
         Case { label: "Taper Turning", params: taper(), start: (44.0, 10.0), exit: (-14.0, 12.0), bad_start: (44.0, 5.0), bad_exit: (41.0, 3.0) },
-        // The stepped bar in r 6 stock. The bad start and the bad exit feed
-        // through the neck to and from the front of the bar.
-        Case { label: "Multi-Pass Turning", params: multi_pass(), start: (19.0, 8.0), exit: (-14.0, 9.0), bad_start: (20.0, 3.0), bad_exit: (20.0, 3.0) },
+        // The stepped bar in r 6 stock. The bad start feeds over the r 6
+        // body with less than the nose and the leave; the bad exit goes
+        // through the neck to the front of the bar.
+        Case { label: "Multi-Pass Turning", params: multi_pass(), start: (19.0, 8.0), exit: (-14.0, 9.0), bad_start: (-14.0, 7.1), bad_exit: (20.0, 3.0) },
     ]
 }
 

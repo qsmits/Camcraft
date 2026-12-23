@@ -304,7 +304,7 @@ fn the_rough_ladder_leaves_a_constant_stock() {
         leave_touched |= (d - (NOSE + stock)).abs() < 1e-6;
     }
     let e_max = 6.0 - 3.0; // the deepest stock standing off the profile
-    let want = ((e_max - (2.0 * NOSE + stock)) / step).ceil() as usize + 1;
+    let want = ((e_max - (step + stock)) / step).ceil() as usize + 1;
     assert_eq!(rung_top.len(), want, "one rung per offset in the ladder");
     assert!(
         rung_top.windows(2).all(|w| w[0] >= w[1] - 1e-9),

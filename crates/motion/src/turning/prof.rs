@@ -226,7 +226,9 @@ pub fn profile_rough_in(
     // The deepest material point of the bar below its tallest
     // skin bounds what any rung must eat.
     let e_max = StockEnv::top(stock, prof.r_max, prof.r_max) - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
-    let reach = 2.0 * p.nose_radius + p.stock_to_leave;
+    // The first rung takes one stepdown at the most, as each rung after it
+    // does: the stepdown is a maximum.
+    let reach = p.stepdown + p.stock_to_leave;
     let rungs = if e_max <= reach {
         0.0
     } else {

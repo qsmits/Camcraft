@@ -127,7 +127,8 @@ fn the_passes_go_from_the_outside_to_the_inside_and_leave_the_bar_before_they_re
     let t = profile_rough_in(&part, &rough(40.0, 0.0), bar(&part, -2.0), CHUCK).expect("rough");
     // The radius each pass enters at: the feed after the rapid in front.
     let entries: Vec<f64> = t.moves.windows(2).filter(|w| w[0].kind == MoveKind::Rapid && w[1].kind == MoveKind::Feed).map(|w| rho(w[1].from)).collect();
-    assert_eq!(entries.len(), 12, "{entries:?}");
+    // 7 mm to the leave of 0.25 in steps of 0.5 at the most.
+    assert_eq!(entries.len(), 14, "{entries:?}");
     assert!(entries.windows(2).all(|w| w[1] < w[0]), "{entries:?}");
     // The move that ends each pass goes straight out, at feed: the bar runs
     // on 2 mm behind it.

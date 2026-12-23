@@ -13,8 +13,10 @@
 //!
 //! The limits:
 //! - to look at: more than [`LIGHT`] for one finishing pass; for a ladder
-//!   also more than its stepdown and than the nose's own width, which the
-//!   ladder's first rung may take by its design;
+//!   more than its stepdown, which is the most that each rung may take
+//!   (and the nose radius that the rung before left in a shoulder's corner),
+//!   read as the thickness of its shell: the least of the depth on radius
+//!   and the way to the air along the bar;
 //! - held: more than the insert's stated cutting length. The catalog states
 //!   half the insert's size there, the low end of the usual rule for a
 //!   turning insert (one half to two thirds of the edge). A boring bar
@@ -61,6 +63,14 @@ impl Skyline {
         (k >= 0.0 && k < self.r.len() as f64).then_some(k as usize)
     }
 
+    /// How far along the bar (mm) a point at station `s` and radius `r`
+    /// stands from the nearest air at its radius, `most` at the most.
+    fn along(&self, s: f64, r: f64, most: f64) -> f64 {
+        let Some(k) = self.index(s) else { return 0.0 };
+        let air = |k: Option<usize>| k.and_then(|k| self.r.get(k)).is_none_or(|&v| if self.inside { v >= r } else { v <= r });
+        (1..).map(|n| (n, self.step * n as f64)).find(|&(n, d)| d >= most || air(k.checked_sub(n)) || air(k.checked_add(n))).map_or(most, |(_, d)| d.min(most))
+    }
+
     /// Cut by an edge that rides `p` to `q` (station, radius) with its nose
     /// `nose` and half band `band` round it.
     fn cut(&mut self, p: (f64, f64), q: (f64, f64), nose: f64, band: f64) {
@@ -83,10 +93,10 @@ impl Skyline {
 }
 
 /// What a kind's pass may take unsaid, and how it is called.
-fn limit(params: &OpParams, nose: f64) -> Option<(f64, HeavyPass)> {
+fn limit(params: &OpParams) -> Option<(f64, HeavyPass)> {
     match params {
         OpParams::ProfileRough { stepdown, .. } | OpParams::MultiPassTurning { stepdown, .. } => {
-            Some((LIGHT.max(*stepdown).max(2.0 * nose), HeavyPass::Rough))
+            Some((*stepdown, HeavyPass::Rough))
         }
         OpParams::BoringTurning { .. } => Some((LIGHT, HeavyPass::Bore)),
         _ => params.nose_ride_tolerance().map(|_| (LIGHT, HeavyPass::Finish)),
@@ -98,7 +108,7 @@ fn limit(params: &OpParams, nose: f64) -> Option<(f64, HeavyPass)> {
 /// no readable stock, which the path's own note names.
 pub(super) fn judge(params: &OpParams, path: &Toolpath, cx: &Meridian, tool: &Tool, warns: &mut Vec<Warning>) {
     let nose = cx.nose;
-    let (Some((limit_mm, by)), Some(stock)) = (limit(params, nose), cx.stock) else { return };
+    let (Some((limit_mm, by)), Some(stock)) = (limit(params), cx.stock) else { return };
     let Ok(frame) = Frame::about(cx.part) else { return };
     let Some(stock) = Revolved::of(stock, &frame) else { return };
     let sm = SignedMeridian::of(&frame, path);
@@ -153,7 +163,12 @@ pub(super) fn judge(params: &OpParams, path: &Toolpath, cx: &Meridian, tool: &To
                 let t = j as f64 / k as f64;
                 let (s, r) = (p.0 + ds * t - ns * nose, p.1.abs() + dr * t - nr * nose);
                 let Some(stands) = sky.index(s).map(|k| sky.r[k]).filter(|v| v.is_finite()) else { continue };
-                let depth = (stands - r) * out * nr.abs();
+                let mut depth = (stands - r) * out * nr.abs();
+                // A rung takes a shell one stepdown thick, and at a shoulder
+                // that shell stands across the bar: it is thin along it.
+                if by == HeavyPass::Rough && depth > worst.0 {
+                    depth = sky.along(s, r, depth);
+                }
                 if depth > worst.0 {
                     worst = (depth, at);
                 }
@@ -165,10 +180,14 @@ pub(super) fn judge(params: &OpParams, path: &Toolpath, cx: &Meridian, tool: &To
         i = end + 1;
     }
     let (depth_mm, at) = worst;
+    // Each rung of a ladder stops one stepdown in front of the next at a
+    // shoulder, and its nose leaves its own radius in that corner: the next
+    // rung meets that much more there.
+    let corner = if by == HeavyPass::Rough { nose - (nose * nose - limit_mm * limit_mm).max(0.0).sqrt() } else { 0.0 };
     let edge = (tool.kind == ToolKind::Turning && tool.flute_len.is_finite() && tool.flute_len > 0.0).then_some(tool.flute_len);
     match edge {
         Some(e) if depth_mm > e + SOFT => warns.push(Warning::HeavyCut { at, depth_mm, limit_mm: e, by, held: true }),
-        _ if depth_mm > limit_mm + SOFT => warns.push(Warning::HeavyCut { at, depth_mm, limit_mm, by, held: false }),
+        _ if depth_mm > limit_mm + corner + SOFT => warns.push(Warning::HeavyCut { at, depth_mm, limit_mm, by, held: false }),
         _ => {}
     }
 }

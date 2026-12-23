@@ -8079,7 +8079,17 @@
               ]
             }
           ],
-          "warnings": [],
+          "warnings": [
+            {
+              "heavy_cut": {
+                "at": 419,
+                "depth_mm": 4.87603981171632,
+                "limit_mm": 1.0,
+                "by": "rough",
+                "held": false
+              }
+            }
+          ],
           "notes": [
             "holder not judged - the turning tool carries no modelled body, so only its cutting footprint was judged against the stock"
           ]

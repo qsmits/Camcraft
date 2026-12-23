@@ -55,6 +55,18 @@ fn a_rough_before_the_finish_leaves_nothing_to_say() {
 }
 
 #[test]
+fn a_ladder_with_steps_wider_than_the_nose_is_not_too_deep_at_a_shoulder() {
+    // Steps of 1.2 with a nose of 0.8: the rung before never reaches the last
+    // 0.4 mm in front of the shoulder, and 7 mm of bar stands over it there.
+    let (world, mut history) = doc(step(), -2.0);
+    let mut params = rough();
+    let OpParams::ProfileRough { stepdown, .. } = &mut params else { unreachable!() };
+    *stepdown = 1.2;
+    run(&world, &mut history, "R1", INSERT, params).expect("generates");
+    assert_eq!(heavy(&world, "R1"), None);
+}
+
+#[test]
 fn a_cut_deeper_than_the_edge_holds_the_post() {
     let (world, mut history) = doc(step(), -2.0);
     let mut small = catalog_tool(INSERT);

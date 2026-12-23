@@ -218,7 +218,7 @@ pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<Sto
     // innermost standing at nose + stock - the floor every
     // finishing ride then walks from.
     let e_max = StockEnv::top(stock, prof_pd.r_max, prof_pd.r_max) - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
-    let reach = 2.0 * p.nose_radius + p.stock_to_leave;
+    let reach = p.stepdown + p.stock_to_leave;
     let rungs = if e_max <= reach {
         0.0
     } else {
