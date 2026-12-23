@@ -111,14 +111,37 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// #8143 (main): the speed the post commands when the operation states
+/// none - the tool's row for the material in force on the operation's
+/// setup (`cutting_rows::rpm_in`, the same answer as `posted_rpm_in`).
+fn auto_rpm(state: &State, t: &Tool) -> f64 {
+    let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
+    let setup = match live {
+        Some(op) => op.setup,
+        None => camcraft_app::setup::active(&state.world),
+    };
+    camcraft_app::cutting_rows::rpm_in(&state.world, setup.as_deref(), t)
+}
+
+/// Where the automatic speed comes from, in words ("the Aluminium row").
+fn auto_source(state: &State, t: &Tool) -> String {
+    let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
+    let setup = match live {
+        Some(op) => op.setup,
+        None => camcraft_app::setup::active(&state.world),
+    };
+    camcraft_app::cutting_rows::speed_source(t, camcraft_app::stock_material::in_force(&state.world, setup.as_deref()))
+}
+
 fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
+    let auto = auto_rpm(state, t);
     // Owner rule of 22 Dec: the operation runs the tool's speed unless it
     // states its own; what is typed here is the operation's own (stored as
     // rpm, as on main), and "Back to automatic" gives the tool's back. The
     // field shows rpm or surface speed (#225's switch, coordinator 22 Dec);
     // the other one is the dim word in the field.
     let typed = state.op_ui.spindle_rpm;
-    let rpm_now = typed.unwrap_or(t.rpm);
+    let rpm_now = typed.unwrap_or(auto);
     let as_vc = state.spindle_as_vc;
     let vc_of = |rpm: f64| super::super::spindle_row::surface_speed(rpm, t.diameter, u);
     let shown = if as_vc { vc_of(rpm_now) } else { rpm_now };
@@ -172,7 +195,9 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
             Some(rpm) => {
                 let max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
                 let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
-                state.op_ui.spindle_rpm = (rpm > 0.0 && (rpm - t.rpm).abs() > 1e-6).then_some(rpm);
+                // A typed speed is the operation's own, also when it equals
+                // the tool's number or a row's: the post writes what was typed.
+                state.op_ui.spindle_rpm = (rpm > 0.0).then_some(rpm);
                 if let Some(note) = held {
                     *state.status = note;
                 }
@@ -180,8 +205,8 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
             None => *state.status = "a surface speed needs the tool's diameter".to_owned(),
         }
     }
-    let rpm_now = state.op_ui.spindle_rpm.unwrap_or(t.rpm);
-    let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation" } else { "from the tool" };
+    let rpm_now = state.op_ui.spindle_rpm.unwrap_or(auto);
+    let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation".to_owned() } else { format!("from {}", auto_source(state, t)) };
     let (text, short) = if as_vc {
         (format!("S {rpm_now:.0} rpm · {from}"), format!("S {rpm_now:.0}"))
     } else {
@@ -207,7 +232,7 @@ fn grammar_back() -> &'static str {
 }
 
 fn feed(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
-    let rpm = state.op_ui.spindle_rpm.unwrap_or(t.rpm);
+    let rpm = state.op_ui.spindle_rpm.unwrap_or_else(|| auto_rpm(state, t));
     // The feed keeps its own row in both densities: a machinist checks a
     // drill by its feed per revolution, which stands in the field.
     let OpParams::Drill { feed, .. } = &mut state.op_ui.params else { return };
@@ -287,7 +312,7 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
         state.pending.push_back(CommandKind::ChangeTool { name: tool_name.clone(), tool: Tool { tool_material: tm, flutes, ..tool.clone() } });
     } else if !matches!(state.op_ui.params, OpParams::Drill { .. }) {
         // A milling kind: the feed per tooth of its feeds, at the speed it runs.
-        let op_tool = Tool { rpm: state.op_ui.spindle_rpm.unwrap_or(tool.rpm), ..tool.clone() };
+        let op_tool = Tool { rpm: state.op_ui.spindle_rpm.unwrap_or_else(|| auto_rpm(state, &tool)), ..tool.clone() };
         super::super::feeds_page::op_chip_load_rows(ui, state, &op_tool, state.units(), false);
     }
     suggestion(ui, state, name, op, &tool);
@@ -299,21 +324,14 @@ fn suggestion(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sch
     let u = state.units();
     match cutting::suggest(&state.world, name) {
         Err(why) => {
-            // Walk 4 (#8143): under a stated stock material, "pick one first"
-            // points at a choice this page does not have: say what is true.
-            let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()).is_some();
-            let why = if in_force && why.to_string().starts_with("no workpiece material is stated") {
-                "it reads the document's material for now".to_owned()
-            } else {
-                why.to_string()
-            };
+            // #8151: the suggestion reads the stock's material; its own reason.
             let words = format!("No suggestion: {why}");
             solidcraft_ui_kit::check_status_line(ui, "drill-suggestion", &words, solidcraft_ui_kit::CheckStatus::Warning);
         }
         Ok(s) => {
             let mut params = op.params.clone();
             let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params).or_else(|| cutting::feed_mut(&mut params).map(|f| *f)).unwrap_or(0.0);
-            let rpm_now = op.spindle_rpm.unwrap_or(tool.rpm);
+            let rpm_now = camcraft_app::posting::posted_rpm_in(&state.world, op, tool);
             let same = (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let words = format!("Suggested S{:.0} · F{} ({})", s.rpm, units::feed(s.feed, u), s.material.label());
             let status = if same { solidcraft_ui_kit::CheckStatus::Ok } else { solidcraft_ui_kit::CheckStatus::Warning };
