@@ -133,34 +133,15 @@ pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
-/// A plain file name made into a `.cps` path in `dir`. Refused when it
-/// is empty, names a folder (`/`, `\`, `:`), starts with a dot (hidden
-/// files, `..`), names a Windows device, or has a control character - so a
-/// save lands only in the user posts folder.
+/// A plain file name made into a `.cps` path in `dir`, or why it is not one
+/// ([`crate::file_name`]) - so a save lands only in the user posts folder.
 pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let n = name.trim();
-    if n.is_empty() {
-        return Err("\"file\" is empty - give a plain file name such as my-post.cps".into());
-    }
-    if n.contains(['/', '\\', ':']) || n.starts_with('.') || n.chars().any(char::is_control) {
-        return Err(format!("\"file\" '{n}' must be a plain file name in the user posts folder, not a path"));
-    }
-    let lower = n.to_ascii_lowercase();
-    let device = lower
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(' ');
-    let reserved = matches!(device, "con" | "prn" | "aux" | "nul")
-        || ["com", "lpt"].iter().any(|prefix| {
-            let suffix = device.strip_prefix(prefix).unwrap_or_default();
-            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
-        });
-    if reserved {
-        return Err(format!("\"file\" '{n}' is a reserved Windows device name"));
-    }
-    let file = if lower.ends_with(".cps") { n.to_owned() } else { format!("{n}.cps") };
-    Ok(dir.join(file))
+    use crate::file_name::{plain, BadName};
+    plain(name, "cps").map(|file| dir.join(file)).map_err(|why| match why {
+        BadName::Empty => "\"file\" is empty - give a plain file name such as my-post.cps".to_owned(),
+        BadName::NotPlain(n) => format!("\"file\" '{n}' must be a plain file name in the user posts folder, not a path"),
+        why => format!("\"file\" {why}"),
+    })
 }
 
 /// Whether a script loads and runs on an empty stream without a machine: the
