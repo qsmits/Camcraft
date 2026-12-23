@@ -10,5 +10,5 @@ setup: the job posted from there and was refused from the other setup.
   now has the button "Write one file per setup".
 - MCP's `set_post_options` writes the setup that it names, as its text says.
 
-Dropped: to compare no longer. The refusal keeps a program from being posted
-half one way.
+Dropped: a post that takes the active setup's word without a comparison. The
+refusal keeps a program from being posted half one way.

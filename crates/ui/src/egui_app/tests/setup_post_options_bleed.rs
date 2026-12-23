@@ -136,7 +136,8 @@ fn between_setups_goes_to_every_setup_in_one_step() {
     run(st, CommandKind::PostProgramDialog);
     st.post_dialog.as_mut().expect("the Post window").options.between_setups = FilePerSetup;
     h.run_steps(3);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Apply").click();
+    // The page under the window has an Apply too; the window is drawn last.
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Apply").last().expect("the window's Apply").click();
     h.run_steps(4);
     let st = &mut h.state_mut().state;
     assert_eq!(read(st), [(FilePerSetup, false), (FilePerSetup, false)], "status: {}", st.status);
