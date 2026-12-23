@@ -5194,7 +5194,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 );
             }
             // #894: a thread mill's passes retrace one helix by design.
-            super::thread_op::stand_down_crossings(&params, &mut warns);
+            super::thread_op::stand_down_crossings(&params, &mut warns); super::groove_words::note_rest(&params, &mut path, &warns);
             if let Some(spec) = &avoid_spec {
                 let mut route_notes = super::avoid::route_links(&mut path, spec, z_ceiling);
                 let (av_warns, av_notes) = super::avoid::verify_avoid(&path, spec);
