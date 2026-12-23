@@ -132,6 +132,7 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
     let cell = a.cell.unwrap_or_else(|| auto_cell(r_min, x1 - x0, y1 - y0));
     let inputs = PlayInputs {
         stock_facets: cuboid(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)),
+        before: Vec::new(),
         ops,
         cell,
         part: None,

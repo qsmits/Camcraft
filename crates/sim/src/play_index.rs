@@ -92,8 +92,12 @@ pub type Clock = fn() -> Duration;
 /// elsewhere.
 #[derive(Clone, Debug)]
 pub struct PlayInputs {
-    /// The stock's world facets.
+    /// The stock's world facets: of the first setup of `before`, else of the
+    /// setup that plays.
     pub stock_facets: Vec<Triangle>,
+    /// The setups that cut the same body before (`PlayStage`), in order; empty
+    /// for a playback that starts from its own block.
+    pub before: Vec<super::PlayStage>,
     /// The program, op by op.
     pub ops: Vec<PlayOpPlan>,
     /// The display cell.
