@@ -34,3 +34,18 @@
 2. **Steel that turns is one ring for each fixture**, from its nearest to its farthest point. This is the reading
    that the holder check has. A chuck is one box, thus a disc: a cut below the end of the jaws is refused, also in
    the hole of the chuck. That was so before.
+
+## The first rapid of a lathe operation
+
+**Decided:** when the first rapid ends beside the bar, the post writes the point in front of the bar first. Before, a
+groove, a part-off or a pass away from the chuck after a drill went in one line from the axis through the bar. A path
+that opens beside the bar, because its clearance height is under the free end, comes in from 1 mm in front of the bar
+at its own radius. A boring bar that would stay inside the stock is held by name. *Dropped:* the point for every
+operation, because a path that starts in front of the bar does not need it. *Dropped:* a hold for each low clearance
+height, because the way round is safe.
+
+**Not changed:** the turret still turns to the next tool where the last operation left it, at its clearance height. The
+post writes no home move between two tools.
+
+**A finish before its rough** is not named any more. It was held only because it left the bar at rapid. Now each move
+through uncut stock is a feed. How deep a cut may be is not judged.
