@@ -168,12 +168,8 @@ impl AddTool {
             }
             HolderPick::MachineDefault => {
                 if let Some(entry) = crate::machine::of(world).1.and_then(|m| m.default_holder) {
-                    match super::tool_body::library_body(&cmd.tool, name, &entry, None, None) {
-                        Ok(mut body) => {
-                            // Assumed, not picked: judged floored (#828).
-                            body.machine_default = true;
-                            cmd.holder = Some((entry, body));
-                        }
+                    match super::tool_body::default_holder_body(&cmd.tool, name, &entry) {
+                        Ok(body) => cmd.holder = Some((entry, body)),
                         Err(e) => cmd.skipped = Some(format!("the machine's default holder {entry} was not applied - {e}")),
                     }
                 }

@@ -64,14 +64,22 @@ impl Taper {
         self.standoff + self.flange_t
     }
 
-    /// The radius of the taper between the flange and the gauge line:
-    /// the gauge diameter grown by the 7/24 cone over the standoff, so
-    /// it is never smaller than the cone it stands for.
+    /// Enclose the exposed cone at its widest end, next to the flange.
     #[must_use]
     pub fn standoff_r(&self) -> f64 {
+        if self.name == SF32.name {
+            return self.gauge_d * 0.5 + self.standoff * 7.5725_f64.to_radians().tan();
+        }
         (self.gauge_d + self.standoff * 7.0 / 24.0) * 0.5
     }
 }
+
+/// SF32, owner's section (mm). Inside the spindle the 7.5725° half-angle
+/// cone reaches about Z−42.9, with Ø20.6 relief near Z−10 to −18 and
+/// a Ø18 drawbar stub to about Z−54 (overall 55.8). Those features are
+/// above the gauge line and never add to stick-out or collision bands.
+/// The exposed flange and bodies use the SK30 envelope.
+pub const SF32: Taper = Taper { name: "SF32", gauge_d: 30.800, ..SK30 };
 
 /// JIS B 6339 / MAS 403 BT30.
 pub const BT30: Taper = Taper { name: "BT30", ring: "flange", gauge_d: 31.75, flange_d: 46.0, standoff: 2.0, flange_t: 20.0 };

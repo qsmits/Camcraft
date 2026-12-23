@@ -23,6 +23,8 @@ pub enum SteepTaper {
     /// The router spindles' name of DIN 69871 size 30 (ISO30): the SK30
     /// steel, but its own code, so it mates only ISO30 (#4327).
     Iso,
+    /// SF32, from the machine owner's spindle drawing.
+    Sf,
 }
 
 /// One normalized connection.
@@ -126,6 +128,8 @@ impl ConnectionCode {
             Self::SteepTaper { family: SteepTaper::Sk, size: series(r, CAT_SK, "SK")? }
         } else if let Some(r) = u.strip_prefix("ISO") {
             Self::SteepTaper { family: SteepTaper::Iso, size: series(r, ISO, "ISO")? }
+        } else if let Some(r) = u.strip_prefix("SF") {
+            Self::SteepTaper { family: SteepTaper::Sf, size: series(r, &[32], "SF")? }
         } else if let Some(r) = u.strip_prefix("PSC") {
             Self::Psc { size: series(r, PSC_KM, "PSC")? }
         } else if let Some(r) = u.strip_prefix("KM") {
@@ -219,6 +223,7 @@ impl core::fmt::Display for ConnectionCode {
                     SteepTaper::Cat => "CAT",
                     SteepTaper::Sk => "SK",
                     SteepTaper::Iso => "ISO",
+                    SteepTaper::Sf => "SF",
                 };
                 write!(f, "{name}{size}")
             }

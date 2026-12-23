@@ -38,7 +38,11 @@ pub(crate) const BODY: &str = "Body";
 pub(super) fn draw(ui: &mut Ui, state: &mut State, split: bool) {
     super::help::show(ui, super::help::ASSEMBLY_HELP);
     if !state.tool_ui.exists {
-        ui.label("Add the tool first, then choose its holder.");
+        if let Some(name) = &super::model::of(state).holder_name {
+            super::super::layout::note(ui, format!("Machine default · {name}. Add the tool to change its holder."));
+        } else {
+            ui.label("Add the tool first, then choose its holder.");
+        }
         return;
     }
     let u = state.units();
@@ -113,12 +117,12 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     }
     // The mount is read out first: the posts below borrow the state again.
     let taper = resolved.as_ref().ok().and_then(|e| e.taper);
-    let mount = taper.and_then(|_| camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount));
+    let mount = taper.and_then(|_| super::holders::machine_taper(state));
     if let Some(taper) = taper
         && let Some(mount) = mount
         && !mount.eq_ignore_ascii_case(taper.name)
     {
-        state.post_tool_reason(false, "taper", format!("The machine's spindle takes {mount}: this holder has a {} taper.", taper.name));
+        state.post_tool_reason(false, "taper", format!("This {} holder does not fit. The spindle takes {mount}.", taper.name));
         warned = true;
     }
     // The check line names a shank refusal; this names what else the one

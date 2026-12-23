@@ -49,7 +49,7 @@ fn the_hsk_a63_hydraulic_rows_match_the_recorded_pages() {
 fn the_hsk_a63_hydraulic_entries_are_listed_and_no_earlier_entry_moves() {
     let lib = library();
     let first = lib.iter().position(|e| matches!(e.clamp, Clamp::Hydraulic { .. })).expect("hydraulic entries");
-    assert_eq!(lib.len(), 463 + 10 + 30);
+    assert_eq!(lib.len(), 463 + 10 + 30 + 24);
     assert!(lib[first..first + 10].iter().all(|e| matches!(e.clamp, Clamp::Hydraulic { .. })));
     assert!(lib[..first].iter().all(|e| !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::Hydraulic { .. })));
     assert_eq!(lib[first - 1].taper.map(|t| t.name), Some("CAT30"));
