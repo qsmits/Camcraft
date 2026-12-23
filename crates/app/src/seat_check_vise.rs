@@ -137,7 +137,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     let loose: Vec<&Shim> = shims.iter().filter(|t| t.over.abs() > TOL || t.across()).collect();
     let tol = s.held.tol;
     if up.abs() <= tol && touches(side, tol) && loose.is_empty() {
-        return seen(None, false);
+        let thin = on_an_edge(s, &plan, (to, to + reach), wide, on);
+        return seen(thin.and_then(|what| super::unless_seen(s.unchecked(&v.name, what), s.word.as_ref(), v)), false);
     }
 
     let mut what = Vec::new();
@@ -185,6 +186,31 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         f.refusal = Some(why);
     }
     seen(s.unless_said(f, v), false)
+}
+
+/// Material that is lower than this in the jaws is an edge and no side, mm.
+const EDGE: f64 = 1.0;
+/// How far the side can stand behind such an edge before it is said, mm.
+const BEHIND: f64 = 0.5;
+
+/// What to say when the jaws touch only an edge of a cut stock, as the thin floor
+/// that a contour leaves round the part: the part itself stands off them.
+fn on_an_edge(s: &Scene, plan: &Plan, z: Range, wide: Range, on: Range) -> Option<String> {
+    if !s.held.cut() || !s.held.exact() {
+        return None;
+    }
+    let side = s.held.faces_over(plan, z, wide, EDGE).ok()?;
+    // With nothing higher there, each column is of the edge.
+    let (behind, off) = match side {
+        Some(side) => (side, (side.0 - on.0).max(on.1 - side.1)),
+        None => ((0.0, 0.0), f64::INFINITY),
+    };
+    if off <= BEHIND {
+        return None;
+    }
+    let steel = s.held.height_outside(plan, z, wide, behind);
+    let what = format!("the jaws hold {steel:.3} mm of steel, as a thin floor round the part is");
+    Some(if off.is_finite() { format!("{what}; the part stands {off:.3} mm off them. Cut the floor away, or clamp on the part") } else { what })
 }
 
 /// The steps that stand vise `v` and its parallels at the floor height

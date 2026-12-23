@@ -10,12 +10,27 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 use rayon::prelude::*;
 
-use super::{Kept, TOL, Uncut};
+use super::{ALL, Held, Kept, Plan, Range, TOL, Uncut};
 use crate::fixture_carried::MESH_VISIT_BUDGET;
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
 
 type Spans = Vec<(f64, f64)>;
+
+impl Held {
+    /// How much height of the material within `z` stands outside the range `side`
+    /// across `plan`, on the lines within `along`.
+    pub(crate) fn height_outside(&self, plan: &Plan, z: Range, along: Range, side: Range) -> f64 {
+        let mut most = 0.0_f64;
+        self.over(plan, (along, ALL), |x, y, spans| {
+            let c = plan.local(x, y).1;
+            if c < side.0 || c > side.1 {
+                most = spans.iter().map(|s| s.1.min(z.1) - s.0.max(z.0)).fold(most, f64::max);
+            }
+        });
+        most
+    }
+}
 
 /// A piece with less material than this is a crumb, mm3: it is not counted.
 const CRUMB: f64 = 1.0;
