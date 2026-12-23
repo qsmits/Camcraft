@@ -11,7 +11,10 @@ use camcraft_app::machine::Machine;
 /// A vise of one closed mesh round the uncut stock, its jaws `deep` in it, imported
 /// with the error `chord`.
 pub(super) fn in_one_mesh(deep: f64, chord: Option<f64>) -> (World, History) {
-    let (world, mut h, low) = law::turned_over(RAW);
+    one_mesh_round(law::turned_over(RAW), deep, chord)
+}
+
+fn one_mesh_round((world, mut h, low): (World, History, f64), deep: f64, chord: Option<f64>) -> (World, History) {
     let y = 26.86 - deep;
     let ring = [(-90.0, -40.0), (90.0, -40.0), (90.0, 15.0), (y, 15.0), (y, 0.0), (-y, 0.0), (-y, 15.0), (-90.0, 15.0)];
     let p = |x: f64, i: usize| Point3::new(x, ring[i % 8].0, low + ring[i % 8].1);
@@ -158,4 +161,37 @@ fn put_unset(world: &World, h: &mut History, to: Location) {
     let a = Accessory::Block { length: 20.0, width: 20.0, height: 10.0 };
     let cmd = InsertAccessory::new(world, &a, None, AccessoryPlacement::At(to)).expect("block");
     h.execute(world, cmd);
+}
+
+#[test]
+fn probe_a_cut_stock_in_an_imported_vise() {
+    let cut = || {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
+        (world, h, 0.0)
+    };
+    for deep in [0.0, 0.015, 0.05, 0.15, 3.0] {
+        for chord in [None, Some(0.01), Some(0.1), Some(model_fidelity::UNKNOWN_MM)] {
+            let (world, _) = one_mesh_round(cut(), deep, chord);
+            println!("PROBE deep {deep} chord {chord:?}: posts {} | {:?}", posting::post_setup_unwritten(&world).is_ok(), posting::verification_gate(&world));
+        }
+    }
+    for chord in [0.01, model_fidelity::UNKNOWN_MM] {
+        let (world, mut h) = one_mesh_round(cut(), 0.0, Some(chord));
+        match VouchModelFidelity::new(&world, "My vise", "me") {
+            Ok(v) => {
+                h.execute(&world, v);
+                println!("PROBE vouch {chord}: posts {}", posting::post_setup_unwritten(&world).is_ok());
+            }
+            Err(e) => println!("PROBE vouch {chord}: refused {e}"),
+        }
+    }
+    // The same file, read again with a finer mesh under the same name.
+    let (world, mut h) = one_mesh_round(cut(), 0.0, Some(0.01));
+    let vise = model::find_by_name(&world, "My vise").expect("vise");
+    let mesh = Mesh::from_facets(model::world_facets(&world, &vise).expect("facets"));
+    let fine = ImportModel::from_mesh("My vise", mesh);
+    h.execute(&world, camcraft_app::commands::ImportFixture::new(&world, fine, Some("Setup2")).expect("again"));
+    println!("PROBE finer import: posts {} | {:?}", posting::post_setup_unwritten(&world).is_ok(), posting::verification_gate(&world));
+    println!("PROBE advice {}", model_fidelity::advice_with_tolerance(model_fidelity::cause_of(&world, &vise), false));
 }
