@@ -113,10 +113,10 @@ fn the_key_and_planes_read_the_shown_operations_setup() {
     assert_eq!(frame(&state).as_deref(), Some("G54"));
     assert_eq!(clearance_z(&state), Some(25.0), "the plane stands on Setup1's G54");
 
-    // The shown operation still uses Setup1 when Setup2 becomes active.
+    // The heights of F1 belong to Setup1: with Setup2 made active F1 is left,
+    // and none of them stands on Setup2 (flow slice 45b).
     run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
-    assert_eq!(frame(&state).as_deref(), Some("G54"), "F1 stays at G54");
-    assert_eq!(clearance_z(&state), Some(25.0), "F1's plane stays on G54");
+    assert_eq!((clearance_z(&state), clearance_value(&state)), (None, None), "no plane and no row of Setup1");
 }
 
 #[test]
