@@ -61,21 +61,32 @@ pub(crate) fn uncut_note(state: &State) -> Option<String> {
     if state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))) {
         return None;
     }
-    let carried = camcraft_app::setup_stock::effective(&state.world, &of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
-    let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| carried);
+    let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| takes_over(state, &of));
     Some(match from {
         Some(prev) => format!("the view shows the stock as {prev} leaves it, without the cuts of {of}"),
         None => format!("the view shows the raw block of {of}, without its cuts"),
     })
 }
 
+/// Whether `of` starts from what the setups before it leave.
+fn takes_over(state: &State, of: &str) -> bool {
+    camcraft_app::setup_stock::effective(&state.world, of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious)
+}
+
 /// The stock removal that the playback starts: the whole program, or with more
-/// setups the operations of the playing one on what it starts from. The mode of
-/// the view names that setup, so a border starts the next removal.
-pub(crate) fn seed(state: &mut State, judged: bool) -> Result<PlaySeed, String> {
-    let Some(of) = one_of_several(state) else { return PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS) };
-    let start = crate::incoming_view::start_of_play(state)?;
-    PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of, start)
+/// setups the operations of the playing one on its own block. The mode of the
+/// view names that setup, so a border starts the next removal.
+///
+/// # Errors
+/// A setup that takes the stock over: the carried body is drawn as columns with
+/// steps, which is no closed solid to cut. The view shows that body without the
+/// cuts, and `uncut_note` says so.
+pub(crate) fn seed(state: &State, judged: bool) -> Result<PlaySeed, String> {
+    match one_of_several(state) {
+        None => PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS),
+        Some(of) if takes_over(state, &of) => Err(format!("the view does not cut the stock that {of} takes over")),
+        Some(of) => PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of),
+    }
 }
 
 /// Whether the sheet of the program verdict stands in the shown frame: the

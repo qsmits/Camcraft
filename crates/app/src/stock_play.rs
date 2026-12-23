@@ -32,7 +32,7 @@ impl PlaySeed {
         // #2280: the program plays up to the first op with no toolpath.
         let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
         let setup = rest.first().and_then(|(_, e)| crate::model::operation_of(world, e)).and_then(|op| op.setup);
-        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup, None)?;
+        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup)?;
         let part = if judged { Some(crate::stock_sim::part_facets(world)?) } else { None };
         let tol = crate::model_fidelity::program_tol(world);
         let rest = rest.into_iter().map(|(name, _)| name).collect();
@@ -41,14 +41,14 @@ impl PlaySeed {
     }
 
     /// The part of a program with more setups that runs in `setup`: its own
-    /// operations on what it starts from - `start`, the body that the setups
-    /// before it leave, in the frame of `setup` (`setup_stock_view`), or its own
-    /// block. Everything is in the frame of `setup`, the model too.
-    pub fn gather_setup(world: &flecs_ecs::prelude::World, judged: bool, texels: f64, setup: &str, start: Option<Vec<crate::geometry::Triangle>>) -> Result<Self, String> {
+    /// operations on its own block. Everything is in the frame of `setup`, the
+    /// model too. For a setup that takes the stock over it would be the wrong
+    /// block: the caller does not ask then.
+    pub fn gather_setup(world: &flecs_ecs::prelude::World, judged: bool, texels: f64, setup: &str) -> Result<Self, String> {
         let here = |s: Option<&str>| crate::setup::effective(world, s).as_deref() == Some(setup);
         let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
         let planned = planned.into_iter().filter(|p| here(p.setup.as_deref())).collect();
-        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, Some(setup.to_owned()), start)?;
+        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, Some(setup.to_owned()))?;
         let part = judged.then(|| crate::setup_align::parts_facets_in(world, Some(setup)));
         let tol = crate::model_fidelity::program_tol(world);
         let of = |e: &flecs_ecs::prelude::Entity| crate::model::operation_of(world, e).and_then(|op| op.setup);

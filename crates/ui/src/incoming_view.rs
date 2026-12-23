@@ -118,26 +118,6 @@ pub fn measured(state: &State, name: &str) -> Option<Result<Incoming, String>> {
     }
 }
 
-/// The body that the playing setup starts from, for the stock removal: `None`
-/// when it starts from its own block. Measured now when it was not.
-///
-/// # Errors
-/// The refusal of the measurement, by name.
-pub(crate) fn start_of_play(state: &mut State) -> Result<Option<Vec<Triangle>>, String> {
-    refresh(state);
-    crate::play_setup::seen(state, || {
-        let Some(name) = wanted(state) else { return Ok(None) };
-        if state.incoming_view.key.as_ref() != Some(&key_of(state, name.clone())) {
-            return Err(format!("the stock that {name} starts from is not measured"));
-        }
-        match state.incoming_view.shape.as_ref() {
-            Some(Ok(s)) => Ok(Some(s.mesh.clone())),
-            Some(Err(why)) => Err(why.clone()),
-            None => Err(format!("the stock that {name} starts from is not measured")),
-        }
-    })
-}
-
 /// The sheet to draw this frame: only while still wanted and measured for
 /// exactly this key - a stale cache is never drawn.
 #[must_use]

@@ -179,31 +179,44 @@ fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
     }
 }
 
-/// The stock removal runs through all setups: Setup1 cuts its block, Setup2
-/// starts from what Setup1 leaves, turned over, and cuts that. The block is
+/// The stock removal of each setup that starts from its own block. The block is
 /// 10 mm over the part above and below and each Face takes 5 mm of it; the
 /// points are more than one cell of the drawn stock (1 mm) from each surface.
 #[test]
-fn the_stock_is_cut_through_all_setups() {
+fn a_setup_with_its_own_block_is_cut_in_the_view() {
     let mut state = turned_job_in(10.0, 45.0);
+    let own = camcraft_app::commands::SetSetupStockSource::new(&state.world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("its own block");
+    state.history.execute(&state.world, own);
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, "Face2").expect("Face2 again"));
+    state.doc_version += 1;
     let sc = play(&mut state, 0.0);
     let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
-    let end = sc.total;
-    let (before, after) = (border - 1e-6, border + 1e-6);
-    let (top, under_the_cut, bottom, over_the_cut) = (47.5, 42.5, -7.5, -2.5);
-    let x = 60.0;
+    let (before, after, end, x) = (border - 1e-6, border + 1e-6, sc.total, 60.0);
+    let (top, under_the_cut, bottom) = (47.5, 42.5, -7.5);
     assert!(stands(&mut state, 0.0, x, top), "the raw block of Setup1");
     assert!(!stands(&mut state, before, x, top), "Face1 cut it");
     assert!(stands(&mut state, before, x, under_the_cut) && stands(&mut state, before, x, bottom), "and no more");
-    // Turned over about the centre of the part (Z 20): the face that Setup1 cut
-    // lies down, at Z -5.
-    assert!(stands(&mut state, after, x, top), "the other side is raw");
-    assert!(!stands(&mut state, after, x, bottom), "what Setup1 cut is gone");
-    assert!(stands(&mut state, after, x, over_the_cut));
-    assert!(!stands(&mut state, end, x, top) && stands(&mut state, end, x, under_the_cut), "Face2 cut its side");
-    // Back over the border: the first removal again, with the lower side whole.
-    assert!(!stands(&mut state, before, x, top) && stands(&mut state, before, x, bottom), "Setup1 again");
+    assert!(stands(&mut state, after, x, top) && stands(&mut state, after, x, bottom), "the raw block of Setup2");
+    assert!(!stands(&mut state, end, x, top) && stands(&mut state, end, x, under_the_cut), "Face2 cut it");
+    assert!(!stands(&mut state, before, x, top), "back over the border: Setup1 again");
     assert_eq!(super::uncut_note(&state), None, "the view draws the cuts");
+}
+
+/// A setup that takes the stock over shows it as Setup1 leaves it, without its
+/// own cuts, and says so: never the raw block, never without a word.
+#[test]
+fn a_setup_that_takes_the_stock_over_says_that_it_is_not_cut() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let end = play(&mut state, 0.0).total;
+    assert!(stands(&mut state, 0.0, 60.0, 47.5), "Setup1 is cut as with one setup");
+    play(&mut state, end);
+    crate::actions::ensure_field_view(&mut state);
+    crate::incoming_view::refresh(&mut state);
+    assert!(state.field_play.is_none() && matches!(state.field_view, Some(Err(_))));
+    let note = super::uncut_note(&state).expect("a word");
+    assert_eq!(note, "the view shows the stock as Setup1 leaves it, without the cuts of Setup2");
+    let low = super::seen(&state, || crate::incoming_view::mesh(&state).expect("the body of Setup1").iter().map(|t| t.a.z.min(t.b.z).min(t.c.z)).fold(f64::INFINITY, f64::min));
+    assert!((low + 5.0).abs() < 0.1, "what Setup1 cut is gone: {low}");
 }
 
 /// One setup: nothing changes, the simulation cuts its stock as before.
