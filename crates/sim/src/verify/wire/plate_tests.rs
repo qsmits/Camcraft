@@ -8,7 +8,7 @@
 //! 2 mm tab, kerf offset 0.165 mm, start hole X-23 Y0).
 
 use super::super::*;
-use super::loose;
+use super::{edge_of, loose};
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Loop;
 use crate::geometry::Point3;
@@ -84,7 +84,20 @@ fn tabbed(stock: Region) -> WireVerdict {
 }
 
 fn refused(v: &WireVerdict) -> bool {
-    !v.held && v.findings.iter().any(|f| matches!(f, WireFinding::TabsDoNotHold { .. }) && f.describe().contains("the tabs do not hold it"))
+    !v.held && v.findings.iter().any(|f| matches!(f, WireFinding::TabsDoNotHold { .. }))
+}
+
+/// The tab finding's words.
+fn said(v: &WireVerdict) -> String {
+    v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. })).map(WireFinding::describe).unwrap_or_default()
+}
+
+/// The plate-edge words (#8347), never the enclosing cut's.
+fn plate_words(v: &WireVerdict, side: &str) -> bool {
+    let s = said(v);
+    s.contains(&format!("the main cut runs off the plate {side}: the tab holds only a loose strip"))
+        && s.contains("Put the tab on a side with more plate behind it, or use a bigger plate")
+        && !s.contains("encloses it")
 }
 
 fn held(v: &WireVerdict) -> bool {
@@ -96,6 +109,8 @@ fn a_tab_on_a_sliver_at_the_plate_edge_holds_nothing() {
     for g in [0.1, 0.3] {
         let v = tabbed(plate(g));
         assert!(refused(&v), "plate edge {g} mm beyond the tab: {v:?}");
+        let side = format!("at Y{:.3}", -10.0 - g);
+        assert!(plate_words(&v, &side), "the finding names the plate edge {side}: {}", said(&v));
     }
     let v = tabbed(plate(5.0));
     assert!(held(&v), "the control, 5 mm of plate beyond the tab: {v:?}");
@@ -120,6 +135,7 @@ fn a_tab_at_a_plate_corner_holds_nothing() {
     let (tp, m) = punch_path(18.0);
     let v = run(&tp, Some(m), Some(rect(-30.0, -10.1, 20.1, 30.0)), false);
     assert!(refused(&v), "both plate edges cut by the kerf at the tab: {v:?}");
+    assert!(plate_words(&v, "at Y-10.100"), "{}", said(&v));
     let v = run(&tp, Some(m), Some(rect(-30.0, -15.0, 25.0, 30.0)), false);
     assert!(held(&v), "the control, the corner 5 mm off: {v:?}");
 }
@@ -153,4 +169,23 @@ fn loose_reads_the_plate_and_the_link() {
         assert_eq!(l.len(), parts, "a neck of {neck} mm: {l:?}");
     }
     assert!(loose(&rest, &Region::empty()).expect("reads").is_none());
+}
+
+/// The plate edge a loose piece stands on, in the finding's words: one
+/// side, a corner, or more sides than one axis value names.
+#[test]
+fn edge_of_names_the_side_or_the_corner() {
+    let stock = rect(0.0, 0.0, 10.0, 10.0);
+    let corner = stock.difference(&rect(2.0, -1.0, 2.5, 2.5).union(&rect(-1.0, 2.0, 2.5, 2.5)).expect("L")).expect("cut");
+    let l = loose(&corner, &stock).expect("reads").expect("judged");
+    assert_eq!(l.len(), 1, "{l:?}");
+    let e = edge_of(&l[0], &stock);
+    assert_eq!(e, Some(PlateEdge::Corner(0.0, 0.0)));
+    assert_eq!(e.map(PlateEdge::said).as_deref(), Some("at the plate corner X0.000 Y0.000"));
+    let side = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
+    let l = loose(&side, &stock).expect("reads").expect("judged");
+    assert_eq!(l.iter().map(|p| edge_of(p, &stock)).collect::<Vec<_>>(), vec![Some(PlateEdge::Edge)]);
+    let inner = rect(4.0, 4.0, 6.0, 6.0);
+    assert_eq!(edge_of(&inner, &stock), None, "a piece off the outline: the plate edge is not why");
+    assert_eq!(PlateEdge::X(20.1).said(), "at X20.100");
 }

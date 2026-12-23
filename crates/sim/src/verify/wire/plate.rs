@@ -12,7 +12,7 @@
 //! code.
 
 use super::SLUG_AREA_TOL;
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 
 /// The thinnest link (mm) that still joins a piece to the plate: a neck
 /// of steel no wider than this is read as parted. Owner question
@@ -60,6 +60,72 @@ pub(super) fn loose(rest: &Region, stock: &Region) -> Result<Option<Vec<Region>>
         }
     }
     Ok(Some(out))
+}
+
+/// Where the plate edge parts a loose piece (#8347): the stock outline's
+/// sides the piece stands on, for the finding's words.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlateEdge {
+    /// A side along Y at this X.
+    X(f64),
+    /// A side along X at this Y.
+    Y(f64),
+    /// Both: the plate corner at X, Y.
+    Corner(f64, f64),
+    /// A slanted side, or more than one side along the same axis.
+    Edge,
+}
+
+impl PlateEdge {
+    /// The edge in words, after "runs off the plate".
+    #[must_use]
+    pub fn said(self) -> String {
+        match self {
+            PlateEdge::X(x) => format!("at X{x:.3}"),
+            PlateEdge::Y(y) => format!("at Y{y:.3}"),
+            PlateEdge::Corner(x, y) => format!("at the plate corner X{x:.3} Y{y:.3}"),
+            PlateEdge::Edge => "at its edge".into(),
+        }
+    }
+}
+
+/// How near (mm) a piece's corner must stand to a side of the stock
+/// outline to stand on it: the opening gives the straight sides back to
+/// the lattice; its round joins stay within the arc tolerance.
+const ON: f64 = 2e-3;
+
+/// The stock outline's sides that `piece` stands on; `None` when it
+/// stands on none (the plate edge is not why it is loose).
+pub(super) fn edge_of(piece: &Region, stock: &Region) -> Option<PlateEdge> {
+    let (mut xs, mut ys, mut slant): (Vec<f64>, Vec<f64>, bool) = (Vec::new(), Vec::new(), false);
+    let corners: Vec<Point2> = piece.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+    for l in stock.loops() {
+        let pts = l.points();
+        for (a, b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
+            if !corners.iter().any(|&c| super::dist::seg_seg(c, c, *a, *b).0 <= ON) {
+                continue;
+            }
+            let add = |v: &mut Vec<f64>, x: f64| {
+                if !v.iter().any(|w| (w - x).abs() < 1e-6) {
+                    v.push(x);
+                }
+            };
+            if (b.y - a.y).abs() < 1e-9 {
+                add(&mut ys, a.y);
+            } else if (b.x - a.x).abs() < 1e-9 {
+                add(&mut xs, a.x);
+            } else {
+                slant = true;
+            }
+        }
+    }
+    match (xs.as_slice(), ys.as_slice(), slant) {
+        ([], [], false) => None,
+        ([x], [], false) => Some(PlateEdge::X(*x)),
+        ([], [y], false) => Some(PlateEdge::Y(*y)),
+        ([x], [y], false) => Some(PlateEdge::Corner(*x, *y)),
+        _ => Some(PlateEdge::Edge),
+    }
 }
 
 #[cfg(test)]

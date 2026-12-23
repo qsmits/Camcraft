@@ -102,7 +102,7 @@ use crate::geo2d::{Point2, Region};
 pub use arcs::ARC_SAG;
 pub use finding::{slugs_said, WireFinding, WireUnder};
 pub use passes_tabbed::TabbedCut;
-pub use plate::LINK_MIN;
+pub use plate::{PlateEdge, LINK_MIN};
 pub use slug::Slug;
 
 use kerf::{polyline, Wire};

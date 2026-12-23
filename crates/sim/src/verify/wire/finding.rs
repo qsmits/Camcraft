@@ -4,7 +4,7 @@
 //!
 //! Provenance: our own words over our own laws; no vendor material.
 
-use super::{CutSide, Slug, WireVerdict, SLUG_AREA_TOL};
+use super::{CutSide, PlateEdge, Slug, WireVerdict, SLUG_AREA_TOL};
 use crate::geo2d::Point2;
 
 /// The deepest kerf reading a stated verify tolerance let pass (#1170):
@@ -62,7 +62,8 @@ pub enum WireFinding {
     Unsupported { z: f64, side: CutSide, at: Point2 },
     /// The main cut of a tabbed path already frees a piece: the tabs do
     /// not hold it (#539).
-    TabsDoNotHold { z: f64, at: Point2 },
+    /// `edge`: the plate edge parts the piece (#8347), not the cut.
+    TabsDoNotHold { z: f64, at: Point2, edge: Option<PlateEdge> },
     /// A burnout (#540) frees a piece: a core is left to drop.
     Core { z: f64, at: Point2, area: f64 },
 }
@@ -130,10 +131,7 @@ impl WireFinding {
                 at.x,
                 at.y
             ),
-            WireFinding::TabsDoNotHold { z, at } => format!(
-                "slug: the main cut already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it; place them on the cut that encloses it",
-                at.x, at.y
-            ),
+            WireFinding::TabsDoNotHold { z, at, edge } => tabs_said(*z, *at, *edge),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
                 "slug: an open run frees a piece near X{:.3} Y{:.3} at Z{z:.3} - an open run closes no slug",
                 at.x, at.y
@@ -179,6 +177,23 @@ impl WireFinding {
 
 /// The name of the tolerance the kerf law judged under: stated by the
 /// cut (#1170), or the model's chord tolerance (#3210).
+/// A tab that does not hold, in words: the plate edge that parts the
+/// strip when it is that (#8347), else the cut that frees the piece.
+fn tabs_said(z: f64, at: Point2, edge: Option<PlateEdge>) -> String {
+    let side = edge.map_or_else(String::new, PlateEdge::said);
+    if edge.is_some() {
+        format!(
+            "slug: the main cut runs off the plate {side}: the tab holds only a loose strip near X{:.3} Y{:.3} at Z{z:.3}. Put the tab on a side with more plate behind it, or use a bigger plate",
+            at.x, at.y
+        )
+    } else {
+        format!(
+            "slug: the main cut already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it; place them on the cut that encloses it",
+            at.x, at.y
+        )
+    }
+}
+
 fn tol_name(chord: bool) -> &'static str {
     if chord { "the model's chord tolerance" } else { "the stated verify tolerance" }
 }
