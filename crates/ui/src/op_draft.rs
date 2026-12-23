@@ -27,6 +27,8 @@ use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 mod merge;
 #[path = "op_draft_esc.rs"]
 mod esc;
+#[path = "op_draft_delete.rs"]
+mod delete;
 #[path = "op_draft_ways.rs"]
 mod ways;
 #[path = "op_draft_runs.rs"]
@@ -98,6 +100,8 @@ pub(crate) struct PageState {
     pub left: Vec<OpUi>,
     /// Edits that Esc dropped, for the next Undo.
     pub discarded: Option<Discarded>,
+    /// Unapplied fields held by the exact delete history entry.
+    pub deleted: std::collections::HashMap<u64, OpUi>,
     /// Simulate or Deviate, waiting for the new path of this operation.
     pub then: Option<(String, Mode)>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
