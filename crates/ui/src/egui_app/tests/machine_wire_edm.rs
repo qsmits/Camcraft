@@ -18,6 +18,8 @@ use crate::egui_app::machine_editor::MachineEditor;
 mod page_layout;
 // Flow slice 52d: the start hole and the first tabs from the setup.
 mod start_holes;
+// Flow slice 52g: the tool page of a wire.
+mod tool_page;
 
 const FIXTURE: &str = include_str!("../../../../app/tests/edm/wire-iso-fixture.mch");
 
