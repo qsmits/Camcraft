@@ -233,3 +233,48 @@ fn a_program_with_its_own_block_numbers_finds_by_block() {
     assert_eq!(program_page::find(klartext, "9", 0, true), Some(4), "past the last block: the last line");
     assert_eq!(program_page::find(klartext, "CONFIRM", 0, true), Some(3), "a text still finds its line");
 }
+
+/// Let the background comparison run until the row has a word again.
+fn compared(h: &mut Shell) -> String {
+    h.state_mut().state.post_jobs.background = true;
+    let since = std::time::Instant::now();
+    loop {
+        h.state_mut().state.advance_program_check();
+        h.run_steps(1);
+        let now = word(h).expect("the row");
+        if now != program_page::NOT_CHECKED {
+            return now;
+        }
+        assert!(since.elapsed() < std::time::Duration::from_secs(300), "no answer");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Flow slice 46: after a change that no input of the program sees, the row is
+/// "Not checked" until a post of this document, run in the background with
+/// nothing written, gives the same text; a different text is "Out of date".
+#[test]
+fn a_program_is_posted_again_only_when_its_text_is_the_same() {
+    let (mut h, dir) = posted("compared");
+    window_closed(&mut h);
+    let file = std::fs::read(dir.0.join("part.nc")).expect("the file");
+    let name = |n: &str| CommandKind::RenameOperation { name: "Contour1".into(), label: n.into() };
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(name("Outside"));
+    st.drain_actions();
+    st.pending.push_back(CommandKind::Undo);
+    st.drain_actions();
+    h.run_steps(2);
+    assert_eq!(word(&h).as_deref(), Some(program_page::NOT_CHECKED), "undone, and nobody compared it");
+    assert_eq!(compared(&mut h), POSTED, "the same text");
+    assert_eq!(std::fs::read(dir.0.join("part.nc")).expect("the file"), file, "nothing is written");
+
+    // The quick test cannot know each input. A program that is not the text of a
+    // post now is out of date also when the quick test sees nothing.
+    let st = &mut h.state_mut().state;
+    st.post_view.as_mut().and_then(|v| v.record.as_mut()).expect("the record").forge_text();
+    st.doc_version += 1;
+    h.run_steps(2);
+    assert_eq!(word(&h).as_deref(), Some(program_page::NOT_CHECKED));
+    assert_eq!(compared(&mut h), OUT_OF_DATE, "another text");
+}

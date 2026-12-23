@@ -119,6 +119,9 @@ pub(crate) mod sim_readout;
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod play_setup;
+pub(crate) mod program_check;
+pub(crate) mod program_files;
+pub(crate) mod programs;
 pub(crate) mod work_turn;
 mod setup_display;
 mod off_stock_memo;

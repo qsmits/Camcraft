@@ -257,8 +257,9 @@ pub(crate) fn state_redraw_delay(
     egui_delay: std::time::Duration,
     followup: bool,
 ) -> Option<std::time::Duration> {
-    // #2463: a linked model's file is checked about once a second.
-    let egui_delay = if crate::model_link_watch::wants_ticks(state) {
+    // #2463: a linked model's file is checked about once a second, and so is
+    // the machine file and the post script of a posted program (flow slice 46).
+    let egui_delay = if crate::model_link_watch::wants_ticks(state) || crate::program_files::wants_ticks(state) {
         egui_delay.min(crate::model_link_watch::INTERVAL)
     } else {
         egui_delay
@@ -266,7 +267,7 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy() || state.post_jobs.programs.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )

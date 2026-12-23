@@ -110,6 +110,19 @@ enum Files {
     PerOp(Vec<PostedFile>),
 }
 
+impl Unwritten {
+    /// The setups and the text of each file for a mount (flow slice 46: the
+    /// text of a posted program is compared with it). None for a post with one
+    /// file per operation.
+    #[must_use]
+    pub fn texts(&self) -> Vec<(&[String], &str)> {
+        match &self.files {
+            Files::Mounts(files) => files.iter().map(|f| (f.mount.setups.as_slice(), f.posted.program.as_str())).collect(),
+            Files::PerOp(_) => Vec::new(),
+        }
+    }
+}
+
 /// How a check ended.
 #[derive(Debug)]
 pub enum Checked {
