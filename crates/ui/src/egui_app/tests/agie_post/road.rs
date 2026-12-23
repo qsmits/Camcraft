@@ -118,4 +118,26 @@ fn the_die_plate_posts_on_the_agie_by_click_and_matches_the_recorded_job() {
     assert!(iso.ends_with("N0040 G01 X-12.50000 Y0.00000 ;\r\nN0041 M02 ;\r\n"));
     let sbr = fs::read_to_string(job.join("DIE20.SBR")).unwrap();
     assert!(sbr.contains("DIE20.ISO"), "the import reference names the contour: {sbr}");
+    // The whole job against the recorded die job: the example script run to
+    // its end (as `agie_native/die.rs` runs it), byte for byte, each file.
+    let recorded = recorded_die_job(&fixture);
+    for file in ["DIE20.ISO", "DIE20.SBR", "DIE20.SBL"] {
+        let (clicked, scripted) = (fs::read_to_string(job.join(file)).unwrap(), fs::read_to_string(recorded.join(file)).unwrap());
+        assert_eq!(clicked, scripted, "{file}: the click road and the example script differ");
+    }
+}
+
+/// The job that the original die-plate example writes, run to its post, in
+/// its own folder of the fixture.
+fn recorded_die_job(fixture: &Fixture) -> std::path::PathBuf {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/agie");
+    let script = fs::read_to_string(example.join("die-plate.camscript")).unwrap();
+    let obj = serde_json::to_string(&example.join("die-plate.obj")).unwrap();
+    let parent = fixture.0.join("script");
+    fs::create_dir(&parent).unwrap();
+    let to = serde_json::to_string(&parent.join("DIE20")).unwrap();
+    let script = script.replace("\"examples/agie/die-plate.obj\"", &obj).replace("to: \"DIE20\"", &format!("to: {to}"));
+    let result = camcraft_app::script::run(&script);
+    assert!(result.ok && result.errors.is_empty(), "{:?}", result.errors);
+    parent.join("DIE20")
 }
