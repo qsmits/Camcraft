@@ -230,3 +230,21 @@ fn a_script_with_an_older_name_is_a_row_and_its_copy_is_saved() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn libs_red_s17_old_remove_keeps_a_replacement_post() {
+    let dir = folder("replacement");
+    let mut h = with_folder(&dir);
+    actions::add_copy(&mut h.state_mut().state, &dir, "shop", posting::builtin_post_text("Fanuc").expect("shipped"));
+    let file = dir.join("shop.cps");
+    h.run_steps(5);
+    pick_menu(&mut h, "More", actions::REMOVE);
+    std::fs::remove_file(&file).expect("removed elsewhere");
+    let new = posting::builtin_post_text("Fanuc Lathe").expect("replacement");
+    std::fs::write(&file, new).expect("replaced");
+    h.get_by_role_and_label(Role::Button, "Remove shop.cps").click();
+    h.run_steps(4);
+    assert!(std::fs::read_to_string(&file).is_ok_and(|text| text == new), "the replacement was removed");
+    assert!(h.state().state.post_pane.note.as_deref().is_some_and(|s| s.contains("Refresh")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

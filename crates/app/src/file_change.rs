@@ -5,9 +5,8 @@
 //!
 //! The lock is the operating system's own on a small file beside the shared
 //! one. A crash releases it, so nothing here guesses its age, and the file
-//! itself stays: to delete it would let two windows lock two files. A disk
-//! that knows no locks (some network shares) changes the file without one, as
-//! before; the log says so.
+//! itself stays: to delete it would let two windows lock two files. If the
+//! disk cannot lock the file, no change can safely be made.
 //!
 //! Provenance: our own rule over std's advisory file locks (`File::try_lock`:
 //! `flock` on Unix, `LockFileEx` on Windows), as in `mcp::link_owner`.
@@ -51,8 +50,7 @@ fn lock(path: &Path, wait: Duration) -> Result<File, String> {
                 return Err(format!("{} is in use by another CamCraft window: nothing is changed, try again", path.display()));
             }
             Err(TryLockError::Error(e)) => {
-                tracing::warn!("{} is changed without a lock: {e}", path.display());
-                return Ok(file);
+                return Err(format!("Cannot lock {}. Nothing was changed. {e}", path.display()));
             }
         }
     }
@@ -82,7 +80,7 @@ mod tests {
         let stores: [(&str, &str, bool, Edits<'_>); 4] = [
             (tool_library::FORMAT, "tools", true, vec![
                 ("add", Box::new(|| my_tools::add_tool("T", tool(), &path).map(|_| ()))),
-                ("remove", Box::new(|| my_tools::remove(&path, "New one"))),
+                ("remove", Box::new(|| my_tools::remove(&path, &tool_library::LibraryTool::bare("New one", tool())))),
             ]),
             (recipes::FORMAT, "recipes", true, vec![
                 ("add", Box::new(|| recipes::add(&path, recipe(), true).map_err(|e| e.to_string()))),

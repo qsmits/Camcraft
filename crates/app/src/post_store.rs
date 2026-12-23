@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::file_change::alone;
 use crate::machine::store::{write_atomic, write_atomic_new};
 use crate::post::{dialect, engine, js::Script, options};
 use camcraft_post::data_scan::FolderScan;
@@ -93,6 +94,10 @@ pub fn builtin_row(name: &str) -> Value {
 /// it declares, and the kinds its manifest states (`null` = none stated:
 /// posting then judges it by its dialect).
 pub fn user_row(path: &Path) -> Value {
+    file_row(path, |_, _| {})
+}
+
+fn file_row(path: &Path, remember: impl FnOnce(&Path, String)) -> Value {
     let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
     let mut row = match std::fs::read_to_string(path) {
         Ok(cps) => {
@@ -105,6 +110,7 @@ pub fn user_row(path: &Path) -> Value {
             if let Some(o) = m.as_object_mut() {
                 o.insert("serves".into(), serves);
             }
+            remember(path, cps);
             m
         }
         Err(e) => json!({ "problem": format!("{file}: {e}") }),
@@ -157,29 +163,37 @@ pub fn runs_alone(source: &str) -> Result<(), String> {
 pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
     let path = file_in(dir, file)?;
     runs_alone(source).map_err(|e| format!("post script does not run, not saved: {e}"))?;
-    if overwrite {
-        let existed = path.exists();
-        write_atomic(&path, source).map_err(|e| e.to_string())?;
-        return Ok((path, existed));
-    }
-    write_atomic_new(&path, source).map_err(|e| match e.kind() {
-        std::io::ErrorKind::AlreadyExists => {
-            format!("{} already exists - pass \"overwrite\": true to replace it", path.display())
+    alone(&path, |why| why, || {
+        if overwrite {
+            let existed = path.exists();
+            write_atomic(&path, source).map_err(|e| e.to_string())?;
+            return Ok((path.clone(), existed));
         }
-        _ => format!("{}: {e}", path.display()),
-    })?;
-    Ok((path, false))
+        write_atomic_new(&path, source).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => {
+                format!("{} already exists - pass \"overwrite\": true to replace it", path.display())
+            }
+            _ => format!("{}: {e}", path.display()),
+        })?;
+        Ok((path.clone(), false))
+    })
 }
 
 /// Delete the user's script `path`. Only a `.cps` directly inside the user
 /// posts folder `dir` is the user's to delete here: a shipped script or a file
 /// elsewhere on the disk is refused by name.
-pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
+pub fn remove(dir: &Path, path: &Path, seen: &str) -> Result<(), String> {
     let cps = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps"));
     if path.parent() != Some(dir) || !cps {
         return Err(format!("{} is not a post script in {}", path.display(), dir.display()));
     }
-    std::fs::remove_file(path).map_err(|e| e.to_string())
+    alone(path, |why| why, || {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("Cannot read {}. Press Refresh. {e}", path.display()))?;
+        if text != seen {
+            return Err(format!("{} has changed. Press Refresh to read the post again.", path.display()));
+        }
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    })
 }
 
 // #6571: the post library's list, built from the same rows as `list_posts`.
@@ -199,6 +213,12 @@ pub fn library_reads() -> u64 {
 /// files, then the session's.
 #[must_use]
 pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
+    library_with_scripts(scan, |_, _| {})
+}
+
+/// Keep the exact text that supplied a row, so a later Remove can
+/// compare it under the same lock as Save.
+pub fn library_with_scripts(scan: &FolderScan, mut remember: impl FnMut(&Path, String)) -> Vec<PostEntry> {
     READS.with(|r| r.set(r.get().saturating_add(1)));
     let mut out: Vec<PostEntry> = crate::posting::BUILTINS
         .iter()
@@ -207,7 +227,7 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
         .collect();
     for (label, path) in &scan.extra {
         let id = path.display().to_string();
-        out.push(PostEntry::from_row(&user_row(path), id, label.clone(), PostSource::File(path.clone())));
+        out.push(PostEntry::from_row(&file_row(path, &mut remember), id, label.clone(), PostSource::File(path.clone())));
     }
     for name in session_files::post_names() {
         // A session post that a folder file of that name already stands for is one entry.
@@ -315,9 +335,9 @@ mod tests {
         for f in [&mine, &other, &deep] {
             std::fs::write(f, "x").expect("write");
         }
-        assert!(remove(&dir, &other).is_err_and(|why| why.contains("a.nc")) && remove(&dir, &deep).is_err());
-        assert!(remove(&dir, &mine).is_ok() && !mine.exists() && other.exists() && deep.exists());
-        assert!(remove(&dir, &mine).is_err(), "a file that is gone is said");
+        assert!(remove(&dir, &other, "x").is_err_and(|why| why.contains("a.nc")) && remove(&dir, &deep, "x").is_err());
+        assert!(remove(&dir, &mine, "x").is_ok() && !mine.exists() && other.exists() && deep.exists());
+        assert!(remove(&dir, &mine, "x").is_err(), "a file that is gone is said");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
