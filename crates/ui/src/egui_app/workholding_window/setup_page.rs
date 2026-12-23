@@ -157,25 +157,29 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, setup: &str) {
         state.workholding.page = Page::Library;
     }
     let why = camcraft_app::fixture_library::capture(&state.world, declared).err();
-    let r = button_enabled(ui, why.is_none(), SAVE).on_hover_text("Save the vise, the parallels and the stock's seat as one set-up in My fixtures");
+    let r = button_enabled(ui, why.is_none(), SAVE).on_hover_text(SAVE_HELP);
     let r = match &why {
         Some(w) => r.on_disabled_hover_text(w.as_str()),
         None => r,
     };
     if r.clicked() {
-        save_setup(state, declared);
+        let _said = save_setup(state, declared);
     }
 }
 
 /// The words of the button that saves the stack.
 pub(crate) const SAVE: &str = "Save set-up…";
+const SAVE_HELP: &str = "Save the vise, the parallels and the stock's seat as one set-up in My fixtures";
 
 /// Save the stack of `setup` as a set-up in My fixtures, starred, and show it
 /// on the Library page.
-fn save_setup(state: &mut State, setup: Option<&str>) {
+fn save_setup(state: &mut State, setup: Option<&str>) -> Result<String, String> {
     let stack = match camcraft_app::fixture_library::capture(&state.world, setup) {
         Ok(s) => s,
-        Err(why) => return super::actions::finish(state, Err(why), None),
+        Err(why) => {
+            super::actions::finish(state, Err(why.clone()), None);
+            return Err(why);
+        }
     };
     let taken = |n: &str| state.workholding.list.as_ref().is_some_and(|l| l.iter().any(|e| !e.shipped && e.name == n));
     let first = stack.name();
@@ -187,5 +191,31 @@ fn save_setup(state: &mut State, setup: Option<&str>) {
         state.workholding.page = Page::Library;
         state.workholding.browse.show_all();
     }
-    super::actions::finish(state, done.map(|()| format!("Saved {name}")), Some(&name));
+    let said = done.map(|()| format!("Saved {name}"));
+    super::actions::finish(state, said.clone(), Some(&name));
+    said
+}
+
+/// The same save from the Workholding group of the Setup page: the window
+/// stays closed, and the status line says where the set-up went.
+fn save_from_page(state: &mut State, setup: Option<&str>) {
+    super::refresh(state);
+    *state.status = match save_setup(state, setup) {
+        Ok(said) => format!("{said} in the Workholding library"),
+        Err(why) => format!("Set-up not saved: {why}"),
+    };
+}
+
+/// "Save set-up…" in the button row of the Setup page's Workholding group
+/// (workholding DESIGN 6); greyed with its reason while there is no stack.
+pub(crate) fn save_button(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
+    let why = camcraft_app::fixture_library::capture(&state.world, setup).err();
+    let r = button_enabled(ui, why.is_none(), SAVE).on_hover_text(SAVE_HELP);
+    let r = match &why {
+        Some(w) => r.on_disabled_hover_text(w.as_str()),
+        None => r,
+    };
+    if r.clicked() {
+        save_from_page(state, setup);
+    }
 }

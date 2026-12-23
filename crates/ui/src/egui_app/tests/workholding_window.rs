@@ -277,3 +277,37 @@ fn a_saved_set_up_comes_back_as_one_undo_step() {
     assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "one undo takes the stack back");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Workholding DESIGN 6: the Setup page's Workholding group is the door of
+/// the library. "Add workholding" starts with "From the library…", which
+/// opens the Library page for this setup, also when the setup holds a vise;
+/// "Save set-up…" beside it saves the stack as one starred set-up.
+#[test]
+fn the_setup_page_opens_the_library_and_saves_the_set_up() {
+    use camcraft_app::commands::{InsertVise, VisePlacement};
+    use crate::egui_app::workholding_window::setup_page::SAVE;
+    let (mut h, dir) = job("door", 150.0, 100.0);
+    h.state_mut().state.workholding.window = None;
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(Role::Button, SAVE).is_none(), "nothing to save yet");
+    {
+        let st = &mut h.state_mut().state;
+        let w = &st.world;
+        let v = camcraft_app::vise::size("125 mm").expect("125").half_open();
+        st.history.execute(w, InsertVise::new(w, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise"));
+        st.doc_version += 1;
+    }
+    h.run_steps(4);
+    click(&mut h, SAVE);
+    assert!(h.state().state.workholding.window.is_none(), "the page stays");
+    assert!(h.state().state.status.starts_with("Saved Set-up Vise 125 mm"), "{}", *h.state().state.status);
+    click(&mut h, crate::egui_app::fixtures_page::ADD);
+    let row = h.get_by_role_and_label(Role::MenuItem, crate::egui_app::fixtures_page::FROM_LIBRARY).rect().center();
+    super::machines_pane::click_steps(&mut h, row);
+    h.run_steps(4);
+    let p = &h.state().state.workholding;
+    assert_eq!((p.window.as_deref(), p.page), (Some("Setup1"), Page::Library));
+    assert_eq!(shown_names(&h), ["Set-up Vise 125 mm"], "Favourites first: the saved set-up");
+    let _ = std::fs::remove_dir_all(dir);
+}
