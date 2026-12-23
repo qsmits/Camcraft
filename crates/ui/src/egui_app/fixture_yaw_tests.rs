@@ -85,6 +85,7 @@ fn a_non_finite_accessory_yaw_is_refused_and_lands_nothing() {
             vises: Vec::new(),
             in_vise: None,
             above: 0.0,
+            parallel_fit: Default::default(),
             on_stock: false,
             round_stock: None,
             pos: [0.0; 3],

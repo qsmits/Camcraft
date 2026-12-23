@@ -190,7 +190,7 @@ mod modvise_ui;
 pub use modvise_ui::ModViseDraft;
 #[path = "state_accessory.rs"]
 mod accessory_ui;
-pub use accessory_ui::{AccessoryDraft, AccessorySizeDraft};
+pub use accessory_ui::{AccessoryDraft, AccessorySizeDraft, ParallelFit};
 #[path = "state_fixture_profile.rs"]
 mod fixture_profile_ui;
 #[path = "state_sketch.rs"]
@@ -1557,8 +1557,8 @@ pub struct State {
     pub fixture_mesh_cache: camcraft_app::fixture_view::MeshStateCache,
     /// #339 slice 6: the open fixture library dialog (view state).
     pub fixture_lib: Option<FixtureLibDialog>,
-    /// The fixture library folder override (tests; `None` = the user
-    /// folder, `CAMCRAFT_FIXTURES` first).
+    pub(crate) parallel_set: crate::egui_app::parallels::Set,
+    /// Fixture folder override (tests; otherwise CAMCRAFT_FIXTURES or the user folder).
     pub fixture_lib_dir: Option<PathBuf>,
     /// #788: each built-in vise row's jaw-opening draft, by vise name -
     /// view state; Set lands it through `SetVise`. See

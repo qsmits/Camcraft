@@ -26,6 +26,7 @@ const SPINDLE: &str = "Spindle speed";
 /// A 60 x 40 x 20 stock in a fitted built-in vise, its Workholding group drawn.
 fn vise_card() -> Harness<'static, State> {
     let mut state = State::new();
+    state.fixture_lib_dir = Some(std::env::temp_dir().join(format!("camcraft-empty-parallels-{}", std::process::id())));
     let cmd = SetStock::new(&state.world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Location::default());
     state.history.execute(&state.world, cmd.expect("stock"));
     state.pending.push_back(CommandKind::BuiltinViseDialog(String::new()));
@@ -218,4 +219,22 @@ fn the_drill_card_shows_the_number_on_the_machine_of_its_setup() {
     h.run();
     assert!(h.query_by_label_contains("T777 \u{b7}").is_some(), "the number that the program has");
     assert!(h.query_by_label_contains(&format!("T{own} \u{b7}")).is_none());
+}
+
+#[test]
+fn bench_parallels_fit_the_narrow_properties_card() {
+    use super::issues_card::seat_rows::preview_reads;
+    let mut h = vise_card();
+    let count = preview_reads(h.state());
+    assert!(count > 0);
+    h.run_steps(4);
+    assert_eq!(preview_reads(h.state()), count, "a still frame never walks the job again");
+    let choice = h.get_by_role_and_label(Role::ComboBox, "Parallels").rect();
+    assert!(choice.left() >= 0. && choice.right() <= 300., "dropdown spills: {choice:?}");
+    type_into(&mut h, super::vise_card::ABOVE, "4");
+    assert!(preview_reads(h.state()) > count, "the new seat invalidates the preview");
+    for label in ["28 mm: 3.000 above the jaws", "30 mm: 5.000 above the jaws"] {
+        let r = h.get_by_label(label).rect();
+        assert!(r.left() >= 0. && r.right() <= 300., "suggestion spills: {r:?}");
+    }
 }

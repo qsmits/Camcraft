@@ -12,12 +12,18 @@ use crate::state::{CommandKind, State};
 
 /// Draw accessory `name`'s figures, if it is a built-in accessory.
 pub(super) fn sizes(ui: &mut Ui, state: &mut State, name: &str) {
-    let Some(live) = model::find_by_name(&state.world, name)
-        .and_then(|e| fixture::def_of(&state.world, &e))
-        .and_then(|d| d.accessory)
-    else {
+    let Some(def) = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)) else { return };
+    let Some(live) = def.accessory else { return };
+    if def.fixed_parallels {
+        // These dimensions can only change as part of a checked fit.
+        let u = state.units();
+        for (_, label, value) in live.dims() {
+            let text = format!("{} {}", camcraft_app::units::len(value, u, 3), u.suffix());
+            super::layout::grammar::value(ui, label, &text);
+        }
+        super::layout::hint(ui, "Change this pair on the vise’s Parallels row.");
         return;
-    };
+    }
     if let Some(h) = camcraft_app::accessory::shank::of(&live) {
         super::fixture_shank_rows::rows(ui, state, name, h);
         return;

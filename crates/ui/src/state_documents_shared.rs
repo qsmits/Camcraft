@@ -66,6 +66,7 @@ impl State {
             mcp,
             ui_link,
             request_quit,
+            parallel_set,
             fixture_lib,
             fixture_lib_dir,
             component_lib,

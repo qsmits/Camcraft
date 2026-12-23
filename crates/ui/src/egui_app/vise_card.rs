@@ -13,11 +13,8 @@
 
 use egui::Ui;
 
-use camcraft_app::accessory::Accessory;
-use camcraft_app::commands::AccessoryPlacement;
 use camcraft_app::units::{self, Unit};
 use camcraft_app::vise::ViseParams;
-use camcraft_app::{fixture, vise_jaws};
 
 use super::layout::{grammar, prop_row};
 use crate::state::{CommandKind, State};
@@ -43,7 +40,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, s
     if let Some(s) = setup.clone().or_else(|| camcraft_app::setup::active(&state.world)) {
         part_turned(ui, state, &s);
     }
-    above_jaws(ui, state, name, setup, u);
+    super::parallels::vise(ui, state, name, setup, u);
 }
 
 /// The opening that the stock asks for, as the vise stands.
@@ -98,45 +95,3 @@ fn part_turned(ui: &mut Ui, state: &mut State, setup: &str) {
 /// Below this a field's value is the value that stands (mm): the field
 /// shows three decimals, so its own rounding is no typed value.
 const SAME: f64 = 1e-3;
-
-/// The parallels under the stock in `setup`, by their height.
-fn parallels(state: &State, setup: Option<&str>) -> Option<f64> {
-    fixture::tagged(&state.world, setup).iter().find_map(|(_, e)| match fixture::def_of(&state.world, e)?.accessory? {
-        Accessory::Parallels { height, .. } => Some(height),
-        _ => None,
-    })
-}
-
-fn above_jaws(ui: &mut Ui, state: &mut State, name: &str, setup: Option<String>, u: Unit) {
-    let ctx = setup.as_deref();
-    let (Some(jaws), Some(stock)) = (vise_jaws::jaw_top_z(&state.world, ctx), super::issues_card::seat_rows::box_of(state, ctx)) else { return };
-    let now = stock.max.z - jaws;
-    let under = parallels(state, ctx);
-    let id = ui.make_persistent_id(("above-jaws", name));
-    let held = ui.data(|d| d.get_temp::<f64>(id));
-    let mut v = held.unwrap_or(now);
-    let r = prop_row(ui, ABOVE, |ui| super::fields::num_field(ui, u, &mut v));
-    let typed = if editing(&r) {
-        ui.data_mut(|d| d.insert_temp(id, v));
-        None
-    } else {
-        ui.data_mut(|d| d.remove::<f64>(id));
-        Some(v).filter(|v| (v - now).abs() > SAME).or(held.filter(|h| (h - now).abs() > SAME))
-    };
-    if let Some(v) = typed
-        && let Some(params) = Accessory::default_of("parallels")
-    {
-        let placement = AccessoryPlacement::UnderStockInVise { vise: name.to_owned(), above: v };
-        state.pending.push_back(CommandKind::InsertAccessory { setup, params, placement });
-    }
-    // Typing a height raises the stock on parallels, or refits the
-    // parallels that stand there (owner point 4; one undo step).
-    match under {
-        Some(h) => {
-            let mm = units::len(h, u, 3);
-            let short = format!("{} {} parallels", mm.trim_end_matches('0').trim_end_matches('.'), u.suffix());
-            grammar::result_as(ui, &format!("on parallels of {mm} {}", u.suffix()), &short);
-        }
-        None => grammar::result_as(ui, "on the vise floor · type a height", "on the floor"),
-    }
-}
