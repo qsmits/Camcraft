@@ -72,6 +72,7 @@ impl InsertAccessory {
             facets,
             step_source: None,
             profile: None,
+            fits: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
         Ok(Self { inner, lift })
