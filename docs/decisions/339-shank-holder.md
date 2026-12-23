@@ -38,4 +38,18 @@ stock. "Key turn" turns the shank in the block.
   the post until "Seat on the stock". There is no word that lets the part hang:
   it is bolted to the shank. A holder off the middle, at the face, is right. When it is not known (an operation before
   it is not generated), the holder is refused by name and is not seated on the
-  raw block.
+  raw block. The refusal says only which operation to generate first, and the
+  row of a placed holder has the button.
+- The same rule in a setup with a stock of its own (a box, a round bar, a
+  model), also with no declared setup. Before, only a machined stock was
+  judged: "Add bottom" from 2 to 0 left 2 mm of air over the shank and the
+  post went out. The face is read from the mesh of the stock over the square
+  in the round end, so a lying bar is judged at its lowest line. Dropped: to
+  move the holder by itself when the stock changes, because nothing moves
+  placed steel but a command of the user.
+  - A stock from a model with a hole over the middle: "On the stock" is
+    refused by name, and the holder is placed by position. Before, it went to
+    the lowest point of the box, at no face.
+  - A setup with a holder and no stock holds the post: the seat is not known.
+  - A vise, a plate or a chuck on a stock of the setup's own is not judged
+    here. That is a decision for the rule of #8305.

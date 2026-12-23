@@ -108,6 +108,14 @@ pub struct AccessorySizeDraft {
     pub value: Accessory,
 }
 
+/// The words of a refused placement. What the user must do first stands alone.
+fn not_placed(err: camcraft_app::commands::CommandError) -> String {
+    match err {
+        camcraft_app::commands::CommandError::Needs(first) => first,
+        other => format!("accessory not placed: {other}"),
+    }
+}
+
 impl State {
     /// Open the accessory dialog over `setup`'s Fixtures node, on
     /// parallels - fitted into the setup's first built-in vise, if any.
@@ -159,11 +167,11 @@ impl State {
             AccessoryPlacement::UnderStockInVise { .. } => self.parallels_in(setup.as_deref()),
             _ => None,
         };
-        let planned = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(|e| e.to_string()).and_then(|insert| {
+        let planned = InsertAccessory::new(&self.world, params, setup.as_deref(), placement).map_err(not_placed).and_then(|insert| {
             let name = insert.name().to_owned();
             let command = match &old {
                 Some(old) => {
-                    let delete = DeleteFixture::new(&self.world, old).map_err(|e| e.to_string())?;
+                    let delete = DeleteFixture::new(&self.world, old).map_err(not_placed)?;
                     BatchCommand::new("raise the stock on parallels", vec![Box::new(delete) as Box<dyn Command>, Box::new(insert)])
                 }
                 None => BatchCommand::new("place an accessory", vec![Box::new(insert) as Box<dyn Command>]),
@@ -177,8 +185,7 @@ impl State {
                 *self.status = format!("placed {name}");
                 self.fixture_lib = None;
             }
-            Err(err) => {
-                let msg = format!("accessory not placed: {err}");
+            Err(msg) => {
                 if let Some(FixtureLibDialog::Accessory(d)) = self.fixture_lib.as_mut() {
                     d.error = Some(msg.clone());
                 }

@@ -9,6 +9,7 @@ use crate::geometry::{Point3, transform_point};
 use crate::held_stock::{Plan, TOL, boxed};
 use crate::modvise::{JawParams, JawSide, reach};
 use crate::plate::PlateDef;
+use crate::shank_stock::Over;
 
 const TILTED: &str = "its seat cannot be judged: it is tilted";
 
@@ -22,10 +23,14 @@ fn grip_of(a: &Accessory) -> f64 {
 }
 
 fn gap_words(from: &str, up: f64, on: &str) -> String {
+    gap_in(&format!("the stock that '{from}' leaves"), up, on)
+}
+
+fn gap_in(stock: &str, up: f64, on: &str) -> String {
     if up > 0.0 {
-        format!("the stock that '{from}' leaves starts {up:.3} mm over {on}")
+        format!("{stock} starts {up:.3} mm over {on}")
     } else {
-        format!("the stock that '{from}' leaves reaches {:.3} mm under {on}", -up)
+        format!("{stock} reaches {:.3} mm under {on}", -up)
     }
 }
 
@@ -77,8 +82,8 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
 
 /// Is the piece on the end of the shank of `t`: over it, seen from above? A
 /// tilted holder under the piece counts, so that it is judged.
-pub(super) fn on_the_shank(s: &Scene, t: &Steel, h: &ShankHolder) -> bool {
-    if shank_turn::upright(&t.at) { shank_turn::face_over(&s.held, h, t.at.pos).is_some() } else { super::carriers::under_the_piece(s, t) }
+pub(super) fn on_the_shank(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHolder) -> bool {
+    if shank_turn::upright(&t.at) { shank_turn::face_over(stock, h, t.at.pos).is_some() } else { super::carriers::under_the_piece(s, t) }
 }
 
 /// The finding on shank holder `t`: the face that lies on the end of its
@@ -86,27 +91,34 @@ pub(super) fn on_the_shank(s: &Scene, t: &Steel, h: &ShankHolder) -> bool {
 /// bolted to the shank. `held`: something in the setup has the piece, so a
 /// holder beside it is a spare one.
 pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder, held: bool) -> Option<Finding> {
-    const NOTHING: &str = "no stock stands over the end of its shank";
-    if held && !on_the_shank(s, t, h) {
-        return Some(super::note(s, t, &format!("it holds nothing: {NOTHING}")));
+    if held && !on_the_shank(s, &s.held, t, h) {
+        return Some(super::note(s, t, SPARE_SHANK));
     }
-    let mut f = s.hold(&t.name);
+    stands(s.hold(&t.name), &s.held, t, h)
+}
+
+const NOTHING: &str = "no stock stands over the end of its shank";
+pub(super) const SPARE_SHANK: &str = "it holds nothing: no stock stands over the end of its shank";
+
+/// `f` with what is wrong between `stock` and the end of the shank of holder
+/// `t`, and the step that seats it; `None` when the stock lies on it.
+pub(super) fn stands(mut f: Finding, stock: &dyn Over, t: &Steel, h: &ShankHolder) -> Option<Finding> {
     if !shank_turn::upright(&t.at) {
         f.what = TILTED.into();
         f.refusal = Some("stand it upright, or give the setup its own stock".into());
         return Some(f);
     }
     let mut to = t.at;
-    if let Some(face) = shank_turn::face_over(&s.held, h, t.at.pos) {
+    if let Some(face) = shank_turn::face_over(stock, h, t.at.pos) {
         f.up = face - t.at.pos.z;
         if f.up.abs() <= TOL {
             return None;
         }
-        f.what = gap_words(&s.held.from, f.up, "the end of its shank");
+        f.what = gap_in(&stock.said(), f.up, "the end of its shank");
         to.pos.z = face;
     } else {
         f.what = NOTHING.into();
-        match shank_turn::seat_in(&s.held, h) {
+        match shank_turn::seat_in(stock, h) {
             Ok(at) => (to.pos, f.up) = (at, at.z - t.at.pos.z),
             Err(why) => {
                 f.refusal = Some(why);
