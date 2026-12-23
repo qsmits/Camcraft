@@ -67,6 +67,8 @@ fn operation_spindle_rpm_override_posts_checks_limits_and_setup_sheet() {
 
     // Lowering Face2 below machine minimum refuses Face2 by name, and cutting-data notes flag it.
     history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "Face2", Some(1500.0)).expect("low override"));
+    // Its automatic feed goes with the speed: a new path.
+    history.execute(&world, GenerateOperation::new(&world, "Face2").expect("regenerate"));
     let check_low = camcraft_app::machine::check_document(&world, &tight).expect("check low");
     assert!(check_low.problems.iter().any(|p| p.starts_with("Face2:") && p.contains("below the machine's 2000")), "{:?}", check_low.problems);
     let f2_entity = model::find_by_name(&world, "Face2").expect("Face2");

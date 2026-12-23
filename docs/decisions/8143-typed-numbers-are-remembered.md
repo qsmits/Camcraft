@@ -140,3 +140,13 @@ there is no field that would make the check run.
   plunge feed that it means; the Face's plunge feed follows its feed.
 - `tests/stock_material_reseed.rs` `a_saved_face_keeps_its_depth_on_open_and_on_a_tool_change`:
   the file of before has no origins; 22 mm on a face mill of 6 mm gives way.
+- Pins that used a shipped tool as an example of general values under a stated
+  material now use a tool of the user's own and state their feeds:
+  `tests/cutting_data.rs`, `tests/stock_material_in_force.rs`,
+  `tests/stock_material_in_force/posted_pair.rs`, `ui .../chip_load_rows.rs`,
+  `ui .../own_suggestion.rs`. `tests/cutting_unknown_row.rs` counts the shipped
+  tool that takes the suggestion for copper.
+- `tests/mcp_deburr_incomplete.rs` states its feeds: a new speed moves an
+  automatic feed, so the path would read out of date.
+- `tests/chip_matrix.rs` judges a shipped tool before "Apply suggestion" too.
+- The recorded chat turns (`q08-*.json`) expect the suggestion for aluminium.

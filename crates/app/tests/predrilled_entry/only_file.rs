@@ -153,6 +153,13 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
     let (world, mut h) = world();
     create(&world, &mut h, "P1", "EM-0400-2FL", only(fed(pocket(true))));
+    // Stated numbers: no speed moves them, so the file comes back exactly.
+    let e = model::find_by_name(&world, "P1").expect("op");
+    let now = project::params_to_json(&model::operation_of(&world, &e).expect("op").params);
+    let fields = now.as_object().and_then(|kind| kind.values().next()).expect("the fields");
+    let stated: serde_json::Map<String, serde_json::Value> =
+        ["feed", "plunge_feed", "stepdown", "stepover", "helix_radius"].into_iter().filter_map(|k| fields.get(k).map(|v| (k.to_owned(), v.clone()))).collect();
+    h.execute(&world, EditOperationParams::with_params_patch(&world, "P1", &serde_json::Value::Object(stated)).expect("stated"));
     let strict = project::save_text(&world).expect("save strict");
     assert_eq!(version(&strict), 94);
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"));
