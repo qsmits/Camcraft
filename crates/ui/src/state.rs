@@ -2016,19 +2016,19 @@ impl State {
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
                 let names = self.selected_names();
-                let mut done = 0usize;
+                let mut done: Vec<String> = Vec::new();
                 for name in names {
                     match DeleteEntity::new(&self.world, &name) {
                         Ok(command) => {
                             self.history.execute(&self.world, command);
-                            done += 1; self.clear_reason("Delete");
+                            done.push(name); self.clear_reason("Delete");
                         }
                         Err(err) => self.fail("Delete", "delete failed", err.to_string()),
                     }
                 }
-                if done > 0 {
+                if !done.is_empty() {
                     self.doc_version += 1; self.drop_gone_picks();
-                    *self.status = format!("deleted {done} model(s)");
+                    *self.status = format!("deleted {}", done.join(", "));
                 }
             }
             CommandKind::Select(name) => self.select(name.as_deref()),
