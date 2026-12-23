@@ -2,13 +2,14 @@
 //! document to the posted program. The default insert (orientation 2)
 //! starts in front of the free end and feeds toward the chuck; orientation
 //! 1 cuts away from it; a tool that cannot follow the profile is refused by
-//! name, and the post refuses a path of the wrong way whoever made it.
-//! #8352: the fixture check reads the insert from its real nose and turning
-//! steel revolved.
+//! name, and the post refuses a path of the wrong way whoever made it. The
+//! first rapid of an operation never goes from the tool before it to a
+//! point beside the bar. #8352: the fixture check reads the insert from its
+//! real nose and turning steel revolved.
 //!
 //! Gate map (M4.4): covers camcraft_app::operation (generate, turning_stock,
-//! turning_pick_steel, stamp_tool), camcraft_app::posting (nose),
-//! camcraft_app::fixture_struck.
+//! turning_pick_steel, stamp_tool), camcraft_app::posting (nose,
+//! lathe_approach), camcraft_app::fixture_struck.
 //! Lane shape (M4.4): all tests here run in seconds.
 //!
 //! Provenance: our own fixtures; no vendor material consulted.
@@ -19,7 +20,7 @@ use camcraft_app::accessory::chuck::Grip;
 use camcraft_app::accessory::{Accessory, JawChuck};
 use camcraft_app::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use camcraft_app::commands::{
-    AccessoryPlacement, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine,
+    AccessoryPlacement, AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine,
     SelectPost, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{Mesh, Point3, IDENTITY_Q};
@@ -257,5 +258,45 @@ fn a_block_that_turns_with_the_part_is_struck_on_every_side() {
         run(&world, &mut history, "R1", INSERT, rough()).expect("generates");
         let e = post(&world, "block").expect_err(side);
         assert!(e.contains("post blocked") && e.contains("1-2-3 block"), "{side}: {e}");
+    }
+}
+
+#[test]
+fn the_rapid_after_a_drill_on_the_axis_goes_out_in_front_of_the_bar_first() {
+    // A drill leaves the tool on the axis. A left-hand finish and a groove
+    // both start beside the bar.
+    let big_front = || revolve(&[(0.0, 0.0), (15.0, 0.0), (15.0, 20.0), (20.0, 20.0), (20.0, ZERO), (2.05, ZERO), (2.05, 30.0), (0.0, 30.0)]);
+    let grooved = || revolve(&[(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (16.0, 10.0), (16.0, 14.0), (20.0, 14.0), (20.0, ZERO), (2.05, ZERO), (2.05, 30.0), (0.0, 30.0)]);
+    let groove = OpParams::GrooveFinish {
+        tolerance: 0.05, clearance_z: h(67.0), top_z: h(14.0), bottom_z: h(10.0), feed: 150.0, plunge_feed: 60.0, picks: Default::default(),
+    };
+    for (name, part, tool, q, params) in [("left", big_front(), INSERT, Some(1), finish()), ("groove", grooved(), "GT-0200", None, groove)] {
+        let (world, mut history) = doc(part, -2.0);
+        add_tool(&world, &mut history, "DR-0400");
+        if tool != INSERT {
+            history.execute(&world, AddTool::new(&world, tool, catalog_tool(tool)).expect("a blade"));
+        }
+        if let Some(q) = q {
+            orient(&world, &mut history, tool, q);
+        }
+        let hole = camcraft_app::drilling::Hole {
+            xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 2.05, entry_z: ZERO, floor_z: 30.0, through: false, stepped: false,
+        };
+        let drill = OpParams::Drill {
+            break_through: None, break_through_from: Default::default(), clearance_z: h(50.0), retract_z: None, top_z: h(42.0), bottom_z: None,
+            cycle: camcraft_app::drilling::CycleChoice::Auto, peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0, holes: vec![hole],
+            cross: vec![], picks: Default::default(),
+        };
+        run(&world, &mut history, "A0", "DR-0400", drill).expect("drills");
+        run(&world, &mut history, "R1", tool, params).expect("generates");
+        // The stream itself: the drill's own verdict is not this test's.
+        let records = posting::stream_records(&world).expect("a stream");
+        let text = camcraft_app::post::engine::run(
+            include_str!("../../../../assets/posts/fanuc-lathe.cps"), &posting::machine_value(&world), &camcraft_app::post::cnc::serialize(&records),
+        ).expect("the lathe script runs").program;
+        let m = motion(&text);
+        let k = m.windows(2).position(|w| w[0].1 == 0.0 && w[1].1 > 40.0).unwrap_or_else(|| panic!("{name}: no rapid off the axis\n{text}"));
+        assert!(m[k + 1].0 == "G00" && m[k].2 > 2.0 && m[k + 1].2 > 2.0, "{name}: off the axis in front of the bar: {:?}\n{text}", &m[k..k + 2]);
+        assert!(m[k + 2].0 == "G00" && m[k + 2].1 == m[k + 1].1 && m[k + 2].2 < 0.0, "{name}: then along it: {:?}", m[k + 2]);
     }
 }

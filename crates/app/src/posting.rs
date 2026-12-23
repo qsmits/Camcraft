@@ -518,6 +518,8 @@ mod edm_params;
 mod laser_params;
 #[path = "posting_stock_shape.rs"]
 mod stock_shape;
+#[path = "posting_lathe_approach.rs"]
+mod lathe_approach;
 #[path = "posting_nose.rs"]
 pub mod nose;
 #[path = "posting_index_swing.rs"]
@@ -1204,11 +1206,11 @@ pub(crate) fn op_streams_through(
         let stock_bottom_z = machine.as_ref().and_then(|m| m.controller_identity.as_ref())
             .and(boxz.as_ref()).map(|a| a.min.z);
         // #1666: only turning machines state the swept stock radius.
-        let stock_turn_radius = matches!(
+        let turns = matches!(
             crate::machine::kind(machine.as_ref()),
             crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn
-        )
-        .then(|| crate::stock_turn::turn_radius_for(world, setup, [origin[0], origin[1]]))
+        );
+        let stock_turn_radius = turns.then(|| crate::stock_turn::turn_radius_for(world, setup, [origin[0], origin[1]]))
         .flatten();
         // The feeder signals ride the section (M5.2 G.2): only a
         // Part operation can carry them, and a load with an advance
@@ -1260,6 +1262,13 @@ pub(crate) fn op_streams_through(
         let path = pattern::path_for(unit, &cache.path, hs.clearance).map_err(|e| format!("{display_name}: {e}"))?;
         let (posted, tool_orientation) = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
             .map_err(|e| format!("{display_name}: {e}"))?;
+        // #8351: a lathe's first rapid never runs from the tool before it to
+        // a point beside the bar.
+        let posted = if turns {
+            lathe_approach::opened(&op.params, posted, boxz.as_ref().map(|a| a.max.z)).map_err(|e| format!("{display_name}: {e}"))?
+        } else {
+            posted
+        };
         let d = Dump {
             op_kind: &op_kind,
             setup_name: &setup_name,
