@@ -50,7 +50,9 @@ pub struct PostPane {
     /// The outcome of the last file action.
     pub note: Option<String>,
     /// The script that the Remove question asks about.
-    pub remove: Option<PathBuf>,
+    pub remove: Option<(PathBuf, Arc<str>)>,
+    /// Text that supplied each row of My posts, kept until the next scan.
+    pub(super) scripts: std::collections::HashMap<PathBuf, Arc<str>>,
 }
 
 impl PostPane {
@@ -102,7 +104,12 @@ impl PostPane {
         let key = (camcraft_app::posting::scan_reads(), camcraft_app::session_files::post_names());
         if self.entries.is_none() || self.read_for != key {
             let scan = self.with_mine(super::super::post_pick::folder_scan());
-            self.entries = Some(Arc::new(post_store::library(&scan)));
+            self.scripts.clear();
+            self.entries = Some(Arc::new(post_store::library_with_scripts(&scan, |path, text| {
+                if path.parent() == self.user_dir.as_ref().and_then(|dir| dir.as_deref()) {
+                    self.scripts.insert(path.to_owned(), text.into());
+                }
+            })));
             self.read_for = key;
         }
         self.entries.clone().unwrap_or_default()

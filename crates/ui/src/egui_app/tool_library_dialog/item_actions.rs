@@ -114,8 +114,11 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         {
             if document {
                 super::ask_tool_delete(state, &r.name);
-            } else if let Some(v) = state.tool_library.as_mut() {
-                v.shelf.remove = Some(r.name.clone());
+            } else if let Some(path) = state.tool_list.mine.file.clone()
+                && let Some(tool) = state.tool_list.mine.tools().iter().find(|t| t.name == r.name)
+                && let Some(v) = state.tool_library.as_mut()
+            {
+                v.shelf.remove = Some((path, std::rc::Rc::new(tool.clone())));
             }
         }
         // The menu is open: the job is read once for each of its frames only.

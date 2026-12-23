@@ -130,15 +130,15 @@ pub fn add(mut tool: LibraryTool, path: &Path) -> Result<String, String> {
     })
 }
 
-/// Take the tool `name` out of the file.
-pub fn remove(path: &Path, name: &str) -> Result<(), String> {
+/// Remove only the complete entry that was shown. A concurrent addition to
+/// the library is kept. A replacement under the old name is never removed.
+pub fn remove(path: &Path, seen: &LibraryTool) -> Result<(), String> {
     alone(path, |why| why, || {
         let mut tools = load(path)?;
-        let before = tools.len();
-        tools.retain(|t| t.name != name);
-        if tools.len() == before {
-            return Err(format!("My tools holds no tool '{name}'"));
-        }
+        let Some(index) = tools.iter().position(|t| t == seen) else {
+            return Err(format!("'{}' has changed or gone. Press Refresh to read My tools again.", seen.name));
+        };
+        tools.remove(index);
         save(path, tools)
     })
 }
@@ -214,10 +214,11 @@ mod tests {
         let folder = dir("last");
         let path = library_path(&folder);
         add_tool("Mine", shipped("EM-0600-4FL"), &path).expect("added");
+        let seen = load(&path).expect("reads").remove(0);
         std::thread::scope(|s| {
             let removes = alone(&path, |why| why, || {
                 let mut tools = load(&path)?;
-                let removes = s.spawn(|| remove(&path, "Mine"));
+                let removes = s.spawn(|| remove(&path, &seen));
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 tools.push(LibraryTool::bare("Theirs", shipped("BN-0600")));
                 save(&path, tools)?;
@@ -248,10 +249,12 @@ mod tests {
         for n in ["EM-0600-4FL", "BN-0600"] {
             add_tool(n, shipped(n), &path).expect("added");
         }
-        assert!(remove(&path, "gone").is_err());
-        remove(&path, "BN-0600").expect("removed");
+        let seen = load(&path).expect("reads");
+        let entry = |name: &str| seen.iter().find(|t| t.name == name).expect("a saved tool");
+        assert!(remove(&path, &LibraryTool::bare("gone", shipped("BN-0600"))).is_err());
+        remove(&path, entry("BN-0600")).expect("removed");
         assert_eq!(load(&path).expect("reads").iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["EM-0600-4FL"]);
-        remove(&path, "EM-0600-4FL").expect("removed");
+        remove(&path, entry("EM-0600-4FL")).expect("removed");
         assert!(!path.exists() && load(&path).expect("none").is_empty());
         std::fs::write(&path, "{ not a library").expect("write");
         assert!(add_tool("BN-0600", shipped("BN-0600"), &path).is_err_and(|why| why.contains("my-tools")));

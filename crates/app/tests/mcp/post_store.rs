@@ -49,7 +49,9 @@ fn a_saved_user_post_loads_through_select_post_and_set_setup_post_and_a_broken_o
     assert_eq!(good, dir.path().join("mine.cps"));
     let why = post_store::save(dir.path(), "broken.cps", BROKEN, false).expect_err("a broken script is not saved");
     assert!(why.contains("does not run"), "{why}");
-    assert_eq!(files(dir.path()), vec!["mine.cps".to_owned()], "the broken script left no file");
+    // The successful save keeps its shared lock beside the script. The
+    // invalid script must leave neither a file nor a lock of its own.
+    assert_eq!(files(dir.path()), [".mine.cps.lock", "mine.cps"], "the broken script left no file");
 
     let got = c.ok("select_post", json!({ "post": good }));
     assert_eq!(got["post"], json!(good.display().to_string()), "{got}");

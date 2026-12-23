@@ -134,8 +134,14 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, (picked, script, folder): (O
         {
             state.post_pane.note = show_file(p).err().map(|why| format!("The file does not show: {why}"));
         }
-        if entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE))) {
-            state.post_pane.remove = script.map(Path::to_path_buf);
+        if entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE)))
+            && let Some(path) = script
+        {
+            if let Some(seen) = state.post_pane.scripts.get(path) {
+                state.post_pane.remove = Some((path.to_owned(), seen.clone()));
+            } else {
+                state.post_pane.note = Some("The post could not be read. Press Refresh before removing it.".into());
+            }
         }
     });
 }
@@ -183,7 +189,7 @@ fn not_saved(text: &str, why: &str) -> String {
 
 /// The Remove question: a kit prompt over the window.
 pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
-    let Some(path) = state.post_pane.remove.clone() else { return };
+    let Some((path, seen)) = state.post_pane.remove.clone() else { return };
     let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
     let ok = kit_prompt::named("Remove", std::slice::from_ref(&name));
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
@@ -197,7 +203,7 @@ pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
         Some(Action::Ok) => {
             state.post_pane.remove = None;
             let dir = state.post_pane.user_dir().unwrap_or_default();
-            let done = post_store::remove(&dir, &path);
+            let done = post_store::remove(&dir, &path, &seen);
             if done.is_ok() {
                 let id = path.display().to_string();
                 if state.session_prefs.library.post_is_favorite(&id) {

@@ -181,7 +181,8 @@ fn say(state: &mut State, note: String) {
 
 /// The Remove question: a kit prompt over the window.
 pub(super) fn confirms(ctx: &egui::Context, state: &mut State) {
-    let Some(name) = state.tool_library.as_ref().and_then(|v| v.shelf.remove.clone()) else { return };
+    let Some((path, seen)) = state.tool_library.as_ref().and_then(|v| v.shelf.remove.clone()) else { return };
+    let name = seen.name.clone();
     let ok = kit_prompt::named("Remove", std::slice::from_ref(&name));
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
@@ -195,8 +196,7 @@ pub(super) fn confirms(ctx: &egui::Context, state: &mut State) {
     if answer != Action::Ok {
         return;
     }
-    let Some(path) = state.tool_list.mine.path() else { return };
-    let note = match store::remove(&path, &name) {
+    let note = match store::remove(&path, &seen) {
         Ok(()) => {
             let id = star_id(&name, true);
             if state.session_prefs.library.tool_is_favorite(&id) {
