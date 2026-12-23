@@ -333,14 +333,14 @@ fn contour_bore_and_thread_start_at_the_standing_stock() {
 #[test]
 fn a_new_bore_and_thread_read_the_part_and_wait_for_holes() {
     let (world, mut h) = job(Some(pocket_part()), 22.0);
-    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog mill");
-    h.execute(&world, AddTool::new(&world, "EM", mill.clone()).expect("tool"));
-    for (name, kind) in [("Bore1", OpType::Bore), ("Thread1", OpType::Thread)] {
+    for (name, kind, tool) in [("Bore1", OpType::Bore, "EM-0600-4FL"), ("Thread1", OpType::Thread, "TM-0600-P125")] {
+        let mill = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog tool");
+        h.execute(&world, AddTool::new(&world, tool, mill.clone()).expect("tool"));
         let mut params = seed_params(kind.ordinal());
         seed_for_tool(&world, &mut params, &mill);
         let src = propose_source(&world, None, Some(&mill), &mut params);
         assert!(matches!(src, SrcRef::Entity(_)), "{name} reads {src:?}");
-        h.execute(&world, CreateOperation::new(&world, name, "EM", src, params).expect(name));
+        h.execute(&world, CreateOperation::new(&world, name, tool, src, params).expect(name));
         let op = model::find_by_name(&world, name).and_then(|e| model::operation_of(&world, &e)).expect(name);
         assert!(camcraft_app::operation::waits_for_picks(&op), "{name} waits, it did not fail");
         let err = camcraft_app::operation::generate(&world, &op, name).expect_err("no holes yet");
