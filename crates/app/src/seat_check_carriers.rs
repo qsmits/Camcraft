@@ -8,6 +8,7 @@
 //! - A fixture under the piece whose top the document does not know (an
 //!   imported vise, a step block) can be what carries it: that is said, and a
 //!   plate far below it does not hold. A tilted one carries nothing.
+//! - A shank holder is judged by the end of its shank (`other::shank`).
 //!
 //! Not judged here: what a carrier or a vise stands on, and whether the part
 //! tips on the ones that touch. A gap in such a stack is said ([`stack`]).
@@ -71,7 +72,7 @@ pub(super) fn judge(s: &Scene) -> Vec<Finding> {
     let mut unknown: Vec<&Steel> = Vec::new();
     // Bars that stand wider than the part: it lies on neither.
     let mut past: Vec<&Steel> = Vec::new();
-    for t in s.tagged.iter().filter(|t| t.def.vise.is_none() && under_the_piece(s, t)) {
+    for t in s.tagged.iter().filter(|t| t.def.vise.is_none() && super::shank_of(t).is_none() && under_the_piece(s, t)) {
         let Some(top) = top_of(t) else {
             if has_top(&t.def) { tilted.push(t) } else { unknown.push(t) }
             continue;
