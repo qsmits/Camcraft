@@ -71,6 +71,7 @@ pub(crate) struct Key {
 
 impl Key {
     pub(crate) fn of(state: &State) -> Self {
+        let _span = crate::frame_cost::span("checks/key");
         let revision = Revision::of(state);
         Self {
             revision,
@@ -87,6 +88,7 @@ pub(crate) struct ChecksCache {
     key: Option<Key>,
     rows: Vec<CheckRow>,
     files: FileInputs,
+    pub(crate) declarations: camcraft_app::fixture_view::VersionCache<std::sync::Arc<String>, crate::egui_app::post_script_options::Declarations>,
     pub(crate) operations: crate::operation_state::DerivedStates,
     pub(crate) document_rows: super::document_rows::DocumentRows,
     pub(crate) readiness: crate::egui_app::post_dialog_tabs::readiness::ReadinessCache,

@@ -110,9 +110,8 @@ pub(super) fn smoothing_switch(ui: &mut Ui, state: &mut State) {
 /// the unit the control is left in after program end. "Program's unit"
 /// is the default and posts the program unchanged.
 pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
-    let words = posting::end_units_words(&posting::post_of(&state.world))
-        .ok()
-        .flatten();
+    let data = super::post_script_options::declarations(state, &posting::post_of(&state.world));
+    let words = data.end_units_words.as_ref();
     let now = posting::post_options(&state.world);
     let Some((inch_word, mm_word)) = words else {
         if let Some(asked) = match now.end_units {

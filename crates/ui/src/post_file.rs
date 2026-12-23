@@ -62,10 +62,14 @@ pub fn for_document(state: &crate::state::State) -> PostTarget {
 /// The active post's preferred file extension without a leading dot (#258).
 #[must_use]
 pub fn post_extension(state: &crate::state::State) -> String {
-    camcraft_app::posting::script_source(&state.world)
+    let ext = camcraft_app::posting::script_source(&state.world)
         .ok()
-        .and_then(|(_, cps)| camcraft_app::post::engine::extension_of(&cps).ok())
-        .map(|ext| ext.trim_start_matches('.').to_owned())
+        .and_then(|(_, cps)| camcraft_app::post::engine::extension_of(&cps).ok());
+    clean_extension(ext.as_deref())
+}
+
+fn clean_extension(ext: Option<&str>) -> String {
+    ext.map(|ext| ext.trim_start_matches('.').to_owned())
         .filter(|ext| !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric()))
         .unwrap_or_else(|| String::from("nc"))
 }
@@ -74,8 +78,12 @@ pub fn post_extension(state: &crate::state::State) -> String {
 /// prefers remembered dialog folder/name, then `for_document` dir and project/dialect extension.
 #[must_use]
 pub fn dialog_target(state: &crate::state::State) -> PostTarget {
+    target_with_extension(state, Some(&post_extension(state)))
+}
+
+pub(crate) fn target_with_extension(state: &crate::state::State, ext: Option<&str>) -> PostTarget {
     let base = for_document(state);
-    let ext = post_extension(state);
+    let ext = clean_extension(ext);
     let dir = state.post_last_dir.clone().or(base.dir);
     let file_name = if let Some(name) = state.post_last_name.clone().filter(|n| !n.trim().is_empty()) {
         name
