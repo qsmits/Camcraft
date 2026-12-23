@@ -72,7 +72,7 @@ fn grip_status(ui: &mut Ui, state: &State, ctx: Option<&str>, empty: bool) {
         let mut tone = solidcraft_ui_kit::CheckStatus::Ok;
         // A stock that lies between the jaws leaves the tool no way past them.
         if b.max.z < top - 1e-6 {
-            words = format!("The stock lies {} {} below the top of the jaws. Type a height above the jaws to raise it", units::len(top - b.max.z, u, 3), u.suffix());
+            words = format!("{words}, but its top lies {} {} below the top of the jaws. Type a height above the jaws to raise it", units::len(top - b.max.z, u, 3), u.suffix());
             tone = solidcraft_ui_kit::CheckStatus::Warning;
         }
         solidcraft_ui_kit::check_status_line(ui, "workholding-grip", &words, tone);

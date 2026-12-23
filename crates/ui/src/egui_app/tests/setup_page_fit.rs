@@ -93,7 +93,7 @@ fn a_shown_opening_that_is_rounded_is_no_typed_value() {
 fn a_stock_below_the_jaw_tops_is_named_in_the_grip_line() {
     let told = |h: &H, words: &str| h.query_by_label_contains(words).is_some();
     let low = held_page(53.72, false);
-    assert!(told(&low, "below the top of the jaws") && !told(&low, "Grips"), "the line says it");
+    assert!(told(&low, "below the top of the jaws"), "the line says it");
     let raised = setup_page();
     assert!(told(&raised, "Grips") && !told(&raised, "below the top of the jaws"), "on parallels it grips");
 }
