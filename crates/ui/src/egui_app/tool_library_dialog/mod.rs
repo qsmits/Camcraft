@@ -81,6 +81,7 @@ pub(crate) mod recipes_fill;
 pub(crate) mod recipes_held;
 pub(crate) mod recipes_speeds;
 pub(crate) mod recipes_tab;
+pub(crate) mod remove_unused;
 pub(crate) mod search;
 pub(crate) mod side_view;
 pub(crate) mod stack;

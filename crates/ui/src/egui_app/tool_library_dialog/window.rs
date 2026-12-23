@@ -62,6 +62,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     super::delete_prompt::show(ctx, state);
     super::delete_prompt::show_tool(ctx, state);
     super::my_tools::confirms(ctx, state);
+    super::remove_unused::confirms(ctx, state);
     super::library_diff::confirm(ctx, state);
     super::indexable_mill::window(ctx, state);
 }
