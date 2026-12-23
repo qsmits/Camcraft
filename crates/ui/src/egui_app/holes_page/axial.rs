@@ -21,21 +21,36 @@ pub(super) fn axial_hole_rows(
         } else {
             format!("floor {}", units::len(h.floor_z, u, 3))
         };
+        let whole = format!(
+            "{}  X {}  Y {}  Ø{}  entry {}  {floor}",
+            i + 1,
+            units::len(h.xy.x, u, 3),
+            units::len(h.xy.y, u, 3),
+            units::len(2.0 * h.radius, u, 3),
+            units::len(h.entry_z, u, 3),
+        );
+        // Card grammar R6 (coordinator, 23 Dec): never cut at the card's
+        // edge - the place on one line, its depths dim on the next.
+        let grammar = super::super::layout::grammar::label_column().is_some();
         ui.horizontal(|ui| {
-            list_row(
-                ui,
-                format!(
-                    "{}  X {}  Y {}  Ø{}  entry {}  {floor}",
-                    i + 1,
-                    units::len(h.xy.x, u, 3),
-                    units::len(h.xy.y, u, 3),
-                    units::len(2.0 * h.radius, u, 3),
-                    units::len(h.entry_z, u, 3),
-                ),
-            );
+            let r = if grammar {
+                let place = format!("{}  X {}  Y {}  Ø{}", i + 1, units::len(h.xy.x, u, 3), units::len(h.xy.y, u, 3), units::len(2.0 * h.radius, u, 3));
+                let r = list_row(ui, place);
+                r.ctx.accesskit_node_builder(r.id, |b| {
+                    b.set_label(whole.clone());
+                    b.set_value(whole.clone());
+                });
+                r
+            } else {
+                list_row(ui, whole.clone())
+            };
+            let _ = r;
             if small_button(ui, format!("Remove {}", i + 1)).clicked() {
                 *remove_hole = Some(i);
             }
         });
+        if grammar {
+            super::super::layout::grammar::line(ui, &format!("entry {} \u{b7} {floor}", units::len(h.entry_z, u, 3)));
+        }
     }
 }

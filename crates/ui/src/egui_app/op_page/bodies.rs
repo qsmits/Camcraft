@@ -31,7 +31,13 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
 }
 
 pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
-    prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, rows.target, rows.live));
+    // In a grammar card the rows are its kit rows (a grid cell would narrow
+    // the drop-downs to the grid's column).
+    if super::super::layout::grammar::label_column().is_some() {
+        header::link_rows(ui, state, rows.target, rows.live);
+    } else {
+        prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, rows.target, rows.live));
+    }
     engrave_text::text_group(ui, state, rows.target, rows.live);
     // The walk of 22 Dec: a hole kind machines its hole list, so the Holes
     // rows come first, and the model-pick rows (what a click selects, the

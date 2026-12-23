@@ -318,7 +318,8 @@ pub fn check(ui: &mut Ui, label: &str, value: &mut bool) -> egui::Response {
         // The words toggle the box, as a check box's caption does; the box
         // carries the name, so the words are paint and a click area.
         let t = solidcraft_theme::Tokens::get();
-        let room = ui.available_width().max(40.0);
+        // What the card shows of this row: the clip, not a wider page.
+        let room = (ui.clip_rect().right() - ui.cursor().left() - 4.0).clamp(40.0, ui.available_width().max(40.0));
         let galley = ui.painter().layout(label.to_owned(), egui::FontId::proportional(t.font_label), t.form_ink, room);
         let (rect, hit) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
         ui.painter().galley(rect.left_top(), galley, t.form_ink);
