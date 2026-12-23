@@ -481,10 +481,11 @@ pub enum CommandKind {
     AddTool { name: String, tool: Tool },
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
+    /// Flow slice 35: import this tool of the user's own library.
+    AddMyTool(String),
     /// Add the reviewed guide draft through the existing AddTool command.
     FinishGuidedTool,
-    /// Tool library: replace a tool entity's numbers (referencing
-    /// operations read Stale from their stamp - no cascade writes).
+    /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
         tool: Tool,
@@ -2190,13 +2191,13 @@ impl State {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
             }
             CommandKind::SetWcsFlip { flip } => self.dispatch_set_wcs_flip(flip),
-            // #828: a new tool starts with the machine's default holder,
-            // named in the status line (or why it was left off).
+            // #828: with the machine's default holder, named in the status line (or why not).
             CommandKind::AddTool { name, tool } => {
                 let command = AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault);
                 self.land_added_tool(&name, command);
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
+            CommandKind::AddMyTool(name) => self.add_my_tool(&name),
             CommandKind::FinishGuidedTool => self.finish_guided_tool(),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {

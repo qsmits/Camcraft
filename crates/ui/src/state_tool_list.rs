@@ -27,8 +27,19 @@ pub struct ToolRow {
     pub gauge: Option<f64>,
     /// The document has a tool of this name.
     pub in_document: bool,
+    /// Flow v2 slice 35: a tool of the user's own library file.
+    pub mine: bool,
     /// The row's text for the search, lowered.
     pub(crate) text: String,
+}
+
+impl ToolRow {
+    /// What a list page selects it by: its name, or "mine:<name>" (a tool of
+    /// the user can have the name of a shipped one).
+    #[must_use]
+    pub fn id(&self) -> String {
+        if self.mine { format!("mine:{}", self.name) } else { self.name.clone() }
+    }
 }
 
 /// The rows of a source with the rows that match the search.
@@ -60,6 +71,8 @@ pub struct ToolListCache {
     pub(crate) builds: ListBuilds,
     /// Flow v2 slice 34a: the list page as last built from the hits.
     pub(crate) shelf: crate::egui_app::tool_library_dialog::shelf_rows::Cache,
+    /// Flow v2 slice 35: the user's own tools as last read.
+    pub mine: crate::egui_app::tool_library_dialog::my_tools::Mine,
     /// Flow v2 slice 34b: the holder list as last built.
     pub(crate) holders: crate::egui_app::tool_library_dialog::holder_shelf::Cache,
 }

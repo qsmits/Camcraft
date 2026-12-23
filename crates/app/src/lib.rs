@@ -250,6 +250,8 @@ pub mod stock_play_worker;
 // #1666: the radius the stock sweeps about the lathe's spindle axis.
 pub mod stock_turn;
 pub mod stock_view;
+/// Flow v2 slice 35: the user's own tool library file.
+pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;

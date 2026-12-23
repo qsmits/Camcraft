@@ -32,19 +32,24 @@ pub(crate) const GUIDED: &str = "Guided setup…";
 pub(crate) const EXPORT: &str = "Export…";
 pub(crate) const COMPONENTS: &str = "Tool components…";
 pub(crate) const REMOVE: &str = "Remove…";
+pub(crate) const SAVE_MINE: &str = "Save to My tools";
 /// The file button of the Import... menu.
 pub(crate) const CHOOSE_FILE: &str = "Choose a library file…";
 /// Why an action waits.
 const PICK_FIRST: &str = "Select a tool first";
 pub(crate) const READ_ONLY: &str = "A shipped tool is read-only: add it to the document, then edit it there";
-const NOT_HERE: &str = "Select a tool on the page \"This document\"";
+const EDIT_THERE: &str = "Add it to the document, edit it there, then save it to My tools";
+const SHIPPED: &str = "A shipped tool is part of CamCraft";
+const ON_DOCUMENT: &str = "Select a tool on the page \"This document\"";
 
 /// The footer's left slot on a list page.
 pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource) {
     let picked = super::list::selected(state);
     let document = source == ToolSource::Document;
     let mine = picked.as_ref().filter(|_| document).map(|r| r.name.clone());
-    let why = if picked.is_none() { PICK_FIRST } else { READ_ONLY };
+    let own = picked.as_ref().is_some_and(|r| r.mine);
+    let first = picked.is_none().then_some(PICK_FIRST);
+    let no_folder = super::my_tools::no_folder(state);
     kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
         if entry(ui, NEW_TOOL, None) {
             // The form is in Properties, which this window covers.
@@ -59,14 +64,19 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource) {
         }
     })
     .on_hover_text("Make a new tool in this document");
-    if button_enabled(ui, mine.is_some(), DUPLICATE)
-        .on_hover_text("A new tool of this document, copied from the selected one with its holder (one undo step)")
-        .on_disabled_hover_text(why)
-        .clicked()
-        && let Some(name) = &mine
+    // A copy in the document, or (Library) in the user's own library.
+    let shut = first.or(no_folder.filter(|_| !document));
+    let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };
+    if button_enabled(ui, shut.is_none(), DUPLICATE).on_hover_text(words).on_disabled_hover_text(shut.unwrap_or_default()).clicked()
+        && let Some(r) = &picked
     {
-        state.pending.push_back(CommandKind::DuplicateTool(name.clone()));
+        if document {
+            state.pending.push_back(CommandKind::DuplicateTool(r.name.clone()));
+        } else {
+            super::my_tools::copy(state, r, false);
+        }
     }
+    let why = first.unwrap_or(if own { EDIT_THERE } else { READ_ONLY });
     if button_enabled(ui, mine.is_some(), EDIT).on_hover_text("Edit the selected tool of this document").on_disabled_hover_text(why).clicked()
         && let Some(name) = &mine
     {
@@ -87,11 +97,20 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource) {
         {
             v.source = ToolSource::Library;
         }
-        let shut = if picked.is_none() { Some(PICK_FIRST) } else { (!document).then_some(NOT_HERE) };
-        if entry(ui, REMOVE, shut)
-            && let Some(name) = &mine
+        let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder);
+        if entry(ui, SAVE_MINE, shut)
+            && let Some(r) = &picked
         {
-            super::ask_tool_delete(state, name);
+            super::my_tools::copy(state, r, true);
+        }
+        if entry(ui, REMOVE, first.or((!document && !own).then_some(SHIPPED)))
+            && let Some(r) = &picked
+        {
+            if document {
+                super::ask_tool_delete(state, &r.name);
+            } else if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.remove = Some(r.name.clone());
+            }
         }
     });
 }
