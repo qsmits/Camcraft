@@ -76,6 +76,13 @@ struct Cut {
     columns: Vec<Vec<(f64, f64)>>,
 }
 
+impl Held {
+    /// The box `all` of the stock that `setup` has of its own.
+    pub(crate) fn own(setup: String, all: Aabb) -> Self {
+        Self { what: What::Block(all), from: setup, pieces: 1 }
+    }
+}
+
 /// The stock that `declared` takes over; `None` when it starts from a stock
 /// of its own (the first setup always does).
 ///
@@ -198,6 +205,17 @@ fn ahead(world: &World, origin: Option<&str>, name: &str) -> crate::active_progr
 
 fn first_open(world: &World, ops: &crate::active_program::OpList) -> Option<String> {
     ops.iter().find(|(_, e)| operation::status_of(world, e) != OpStatus::Ok).map(|(n, _)| n.clone())
+}
+
+/// What the user does first, when the stock that `declared` takes over waits
+/// for an operation: that operation, and the sentence that says it.
+#[must_use]
+pub fn to_generate(world: &World, declared: Option<&str>) -> Option<(String, String)> {
+    let (name, from) = taken(world, declared)?;
+    setup_stock::carried_origin_stock(world, Some(&name))?;
+    let op = waits(world, &name)?;
+    let say = format!("Generate {op} first: {name} stands on the stock that {from} leaves.");
+    Some((op, say))
 }
 
 /// The operation ahead with no current toolpath that the stock of `name`

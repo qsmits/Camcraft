@@ -14,9 +14,10 @@ use crate::accessory::shank::{SEAT_TOL, seat_under};
 use crate::accessory::{Accessory, ShankHolder};
 use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError};
 use crate::geometry::Point3;
-use crate::held_stock::{self, Held, Plan};
+use crate::held_stock;
 use crate::model;
 use crate::schema::Location;
+use crate::shank_stock::{Over, Own};
 use crate::setup_turn::TurnPivot;
 
 /// Whether a holder that stands at `pose` is upright, square to the axes or
@@ -29,32 +30,34 @@ pub(crate) fn upright(pose: &Location) -> bool {
 /// Where the end of the shank of `h` belongs: under the middle of the stock
 /// that `setup` holds, at the face that lies on it. The machined stock when
 /// the setup takes that over (`held_stock`, and its cost: never on a frame),
-/// else the setup's own block. Refused by name without a stock, when the
-/// machined one is not known, or when nothing of it stands over the shank.
+/// else the setup's own (a box, a round bar, a model). Refused by name without
+/// a stock, when the machined one is not known (with what to do first), or
+/// when nothing of it stands over the shank.
 pub fn seat(world: &World, setup: Option<&str>, h: &ShankHolder) -> Result<Point3, CommandError> {
-    if let Some(held) = held_stock::held(world, setup).map_err(CommandError::Invalid)? {
+    let unknown = |why| held_stock::to_generate(world, setup).map_or(CommandError::Invalid(why), |(_, first)| CommandError::Needs(first));
+    if let Some(held) = held_stock::held(world, setup).map_err(unknown)? {
         return seat_in(&held, h).map_err(CommandError::Invalid);
     }
-    let own = model::stock_world_aabb_for(world, setup)
+    let own = Own::of(world, setup)
         .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the shank holder under")))?;
-    seat_under(&own).map_err(CommandError::Invalid)
+    seat_in(&own, h).map_err(CommandError::Invalid)
 }
 
-/// [`seat`] in the machined stock `held`.
-pub(crate) fn seat_in(held: &Held, h: &ShankHolder) -> Result<Point3, String> {
-    let mid = seat_under(&held.whole()?)?;
-    let z = face_over(held, h, mid).ok_or_else(|| {
-        format!("nothing of what '{}' leaves stands over a shank in its middle: place the holder by position", held.from)
+/// [`seat`] in `stock`.
+pub(crate) fn seat_in(stock: &dyn Over, h: &ShankHolder) -> Result<Point3, String> {
+    let mid = seat_under(&stock.whole()?)?;
+    let z = face_over(stock, h, mid).ok_or_else(|| {
+        format!("nothing of {} stands over a shank in its middle: place the holder by position", stock.said())
     })?;
     Ok(Point3::new(mid.x, mid.y, z))
 }
 
-/// The face of `held` that lies on the end of the shank of `h` at `at` (its
+/// The face of `stock` that lies on the end of the shank of `h` at `at` (its
 /// X and Y); `None` when nothing stands over it. It reads the square in the
 /// round end, so a corner beside the shank is never taken for its seat.
-pub(crate) fn face_over(held: &Held, h: &ShankHolder, at: Point3) -> Option<f64> {
+pub(crate) fn face_over(stock: &dyn Over, h: &ShankHolder, at: Point3) -> Option<f64> {
     let r = 0.5 * h.shank_diameter * std::f64::consts::FRAC_1_SQRT_2;
-    held.heights(&Plan::WORLD, ((at.x - r, at.x + r), (at.y - r, at.y + r))).map(|z| z.0)
+    stock.lowest((at.x - r, at.x + r), (at.y - r, at.y + r))
 }
 
 /// Whether a holder at `pose` stands upright with its shank's end at `at`.

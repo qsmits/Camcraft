@@ -274,3 +274,5 @@ fn the_project_file_keeps_the_holder_and_its_key() {
 
 #[path = "shank_holder_carried.rs"]
 mod carried;
+#[path = "shank_holder_raw.rs"]
+mod raw;

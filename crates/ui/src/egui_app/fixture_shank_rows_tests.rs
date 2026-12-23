@@ -10,7 +10,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::accessory::{Accessory, ShankHolder};
 use camcraft_app::commands::vise_turn_place::part_turn;
-use camcraft_app::commands::{AccessoryPlacement, CreateSetup, ImportModel, SetStock};
+use camcraft_app::commands::{AccessoryPlacement, AddTool, CreateOperation, CreateSetup, ImportModel, SetStock};
+use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -19,6 +20,7 @@ use camcraft_app::{fixture, model};
 use super::{SEAT, SEAT_IT, ZERO};
 use crate::egui_app::fixture_accessory_dialog::FIT_STOCK_LABEL;
 use crate::egui_app::test_harness::Harness;
+use crate::egui_app::issues_card::{rows::Fix, seat_rows};
 use crate::state::{CommandKind, State};
 
 type H = Harness<'static, State>;
@@ -162,4 +164,74 @@ fn a_holder_off_the_stock_says_so_and_its_button_seats_it() {
     assert!(h.query_by_label(SEAT_IT).is_none(), "nothing left to do");
     undo(&mut h);
     assert!(h.query_by_label("Not under the middle of the stock").is_some(), "one undo step");
+}
+
+/// The fault of the walk: a raw stock that leaves the shank was "No issues".
+#[test]
+fn a_raw_stock_off_the_shank_is_an_issue_that_seats_it() {
+    let mut h = page(job(), Some(ShankHolder::generic()));
+    assert!(seat_rows::rows(h.state()).is_empty(), "it stands at the stock");
+    let st = h.state_mut();
+    let up = Location { pos: Point3::new(15.0, 10.0, 2.0), ..Location::default() };
+    let less = SetStock::new(&st.world, StockShape::Box { dx: 30.0, dy: 20.0, dz: 10.0 }, up).expect("stock");
+    st.execute_edit(less);
+    h.run_steps(3);
+    let rows = seat_rows::rows(h.state());
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title(), "Setup1: Shank holder is not on the stock.");
+    assert_eq!(rows[0].fix, Fix::SeatFixture(HOLDER.into(), false));
+    assert!(rows[0].cause.contains("starts 2.000 mm over the end of its shank"), "{}", rows[0].cause);
+    h.state_mut().seat_fixture(HOLDER);
+    h.run_steps(3);
+    assert!(seat_rows::rows(h.state()).is_empty(), "seated");
+    assert!(h.query_by_label("Under the middle of the stock").is_some());
+}
+
+/// A stock that waits for an operation: the user reads what to do, with no
+/// developer's words before it, and the row has the button.
+#[test]
+fn a_seat_that_is_not_known_says_what_to_generate_first() {
+    const FIRST: &str = "Generate Face1 first: Setup2 stands on the stock that Setup1 leaves.";
+    let mut st = job();
+    let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").expect("catalog");
+    st.execute_edit(AddTool::new(&st.world, "EM-0400-2FL", tool).expect("tool"));
+    let face = OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
+        stepover: 3.0,
+        clearance_z: Height::fixed(30.0),
+        cut_z: Height::fixed(11.0),
+        top_z: None,
+        stepdown: None,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    st.execute_edit(CreateOperation::new(&st.world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("op"));
+    st.execute_edit(CreateSetup::new(&st.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    let params = Accessory::ShankHolder(ShankHolder::generic());
+    let add = |placement| CommandKind::InsertAccessory { setup: Some("Setup2".into()), params: params.clone(), placement };
+    st.pending.push_back(add(AccessoryPlacement::OnStock));
+    st.drain_actions();
+    assert_eq!(st.status.as_str(), FIRST);
+    assert_eq!(st.feedback.as_ref().map(|f| f.1.as_str()), Some(FIRST));
+
+    st.pending.push_back(add(AccessoryPlacement::At(over(15.0))));
+    let mut h = Harness::builder().with_size(Vec2::new(420.0, 1400.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            egui::ScrollArea::vertical().show(ui, |ui| super::super::fixtures_page::fixtures_section(ui, st, Some("Setup2")));
+        },
+        st,
+    );
+    h.run_steps(3);
+    assert!(h.query_by_label(FIRST).is_some(), "the row says it");
+    h.get_by_label("Generate Face1").click();
+    h.run_steps(1);
+    let asked = |st: &State| st.pending.iter().any(|c| matches!(c, CommandKind::GenerateOperation(n) if n == "Face1"));
+    assert!(asked(h.state()) || h.state().status.contains("Face1"), "{}", h.state().status.as_str());
 }

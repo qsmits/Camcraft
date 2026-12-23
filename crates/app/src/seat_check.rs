@@ -33,7 +33,9 @@
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
 //! - **Live, never in a stamp**, as every workholding law, and only where a
-//!   setup takes over stock: a setup's own stock is the user's word.
+//!   setup takes over stock: a setup's own stock is the user's word. A shank
+//!   holder is judged under each stock (`own`): the part is bolted to it, so
+//!   a gap there means that nothing holds the part.
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
@@ -51,6 +53,8 @@ use crate::{fixture, model, setup};
 mod carriers;
 #[path = "seat_check_other.rs"]
 mod other;
+#[path = "seat_check_own.rs"]
+mod own;
 #[path = "seat_check_soft.rs"]
 mod soft;
 #[path = "seat_check_vise.rs"]
@@ -99,7 +103,8 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub fixture: String,
-    /// Its effective setup, and the one that leaves the stock.
+    /// Its effective setup (empty: a document with none), and the one that
+    /// leaves the stock: the same one for a stock of its own.
     pub setup: String,
     pub from: String,
     pub level: Level,
@@ -141,7 +146,10 @@ impl Finding {
     /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
+        let mut out = format!("fixture '{}': {}", self.fixture, self.what);
+        if !self.setup.is_empty() {
+            out = format!("setup '{}': {out}", self.setup);
+        }
         if self.level != Level::Hold {
             return out;
         }
@@ -149,7 +157,7 @@ impl Finding {
             out.push_str(&format!(". It cannot be seated again as it is: {why}"));
         } else if !self.steps.is_empty() {
             out.push_str(&format!(
-                ". On the machine the part lies on the steel, so the checks read the jaws in the wrong place - seat it on the stock again ({})",
+                ". On the machine the part lies on the steel, so the checks read the steel in the wrong place - seat it on the stock again ({})",
                 self.change()
             ));
         }
@@ -252,26 +260,49 @@ fn shank_of(t: &Steel) -> Option<&ShankHolder> {
 #[must_use]
 pub fn findings(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
-    for name in setup::names(world) {
-        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
-            of_setup(world, name, from, &mut out);
+    let names = setup::names(world);
+    if names.is_empty() {
+        own::judge(world, None, &mut out);
+    }
+    for name in names {
+        match held_stock::taken(world, Some(&name)) {
+            Some((_, from)) => of_setup(world, name, from, &mut out),
+            None => own::judge(world, Some(&name), &mut out),
         }
     }
     out
 }
 
+/// The fixtures of a setup, as they stand.
+fn steel_in(world: &World, declared: Option<&str>) -> Vec<Steel> {
+    let read = |(name, e): (String, flecs_ecs::prelude::Entity)| {
+        let def = fixture::def_of(world, &e)?;
+        let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
+            .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
+            .flatten();
+        Some(Steel { name, def, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e), mesh })
+    };
+    fixture::tagged(world, declared).into_iter().filter_map(read).collect()
+}
+
+/// The chuck that `t` is.
+fn chuck_of(t: &Steel) -> Option<Accessory> {
+    t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck)
+}
+
+/// Is `t` a plate under the piece, with mod vise blocks on it?
+fn mod_vise(scene: &Scene, t: &Steel) -> bool {
+    let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
+    t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(scene, t)
+}
+
+/// Does a fixture that can carry stand under the piece?
+fn laid(scene: &Scene) -> bool {
+    scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(scene, t))
+}
+
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let tagged: Vec<Steel> = fixture::tagged(world, Some(&name))
-        .into_iter()
-        .filter_map(|(n, e)| {
-            let def = fixture::def_of(world, &e)?;
-            let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
-                .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
-                .flatten();
-            let at = model::transform_of(world, &e).unwrap_or_default();
-            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), mesh })
-        })
-        .collect();
+    let tagged = steel_in(world, Some(&name));
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
         let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
         out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
@@ -315,21 +346,16 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     // What can hold the piece besides a vise: a chuck, a mod vise under it, or
     // a shank holder that it is bolted to.
-    let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
-    let mod_vise = |t: &Steel| {
-        let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
-        t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(&scene, t)
-    };
-    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, t, h));
-    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t) || bolted(t));
-    let laid = scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(&scene, t));
+    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, &scene.held, t, h));
+    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(&scene, t) || bolted(t));
+    let laid = laid(&scene);
     let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
     out.extend(vises);
     for t in &scene.tagged {
         if let Some(a) = chuck_of(t) {
             out.extend(other::chuck(&scene, t, &a));
             holders.push(t);
-        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
+        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(&scene, t)) {
             out.extend(other::mod_vise(&scene, t, plate));
             holders.push(t);
         } else if let Some(h) = shank_of(t) {
@@ -352,7 +378,7 @@ pub fn holds(world: &World, f: &Finding) -> bool {
 
 /// The first operation of the program that cuts in the setup of `f`.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
-    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
+    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup;
     crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
 }
 

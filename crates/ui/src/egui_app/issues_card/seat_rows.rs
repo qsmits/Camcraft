@@ -26,6 +26,14 @@ type Found = Arc<Vec<(Finding, bool)>>;
 /// Values by name, for one document and revision.
 type ByName<T> = Mutex<(u64, u64, BTreeMap<String, T>)>;
 
+/// Why the seat of a shank holder is not known, and the operation to generate
+/// first when that is what is missing.
+#[derive(Clone)]
+pub(crate) struct NoSeat {
+    pub(crate) why: String,
+    pub(crate) generate: Option<String>,
+}
+
 /// The one slot: the document, its revision, and what was found.
 #[derive(Default)]
 pub(crate) struct SeatRows {
@@ -35,7 +43,7 @@ pub(crate) struct SeatRows {
     boxes: ByName<Option<Aabb>>,
     openings: ByName<Option<f64>>,
     /// Where each shank holder belongs, or why that is not known (42k).
-    shanks: ByName<Result<Point3, String>>,
+    shanks: ByName<Result<Point3, NoSeat>>,
 }
 
 /// `read` for `key`, once for each change of the document.
@@ -65,9 +73,12 @@ pub(crate) fn opening_of(state: &State, name: &str) -> Option<f64> {
 
 /// Where the end of the shank of holder `name` (`h`, in `setup`) belongs, or
 /// why that is not known.
-pub(crate) fn shank_seat_of(state: &State, name: &str, setup: Option<&str>, h: &ShankHolder) -> Result<Point3, String> {
+pub(crate) fn shank_seat_of(state: &State, name: &str, setup: Option<&str>, h: &ShankHolder) -> Result<Point3, NoSeat> {
     once(state, &state.checks_cache.seats.shanks, name, || {
-        camcraft_app::commands::shank_turn::seat(&state.world, setup, h).map_err(|e| e.to_string())
+        camcraft_app::commands::shank_turn::seat(&state.world, setup, h).map_err(|e| NoSeat {
+            why: e.to_string(),
+            generate: camcraft_app::held_stock::to_generate(&state.world, setup).map(|(op, _)| op),
+        })
     })
 }
 
@@ -107,7 +118,11 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
                 (false, false) => Fix::ShowFixture(name),
             };
             let hold = f.level == seat_check::Level::Hold;
-            let title = if hold {
+            let title = if hold && f.from == f.setup {
+                // A stock of the setup's own (a shank holder).
+                let of = if f.setup.is_empty() { String::new() } else { format!("{}: ", f.setup) };
+                format!("{of}{} is not on the stock.", f.fixture)
+            } else if hold {
                 format!("{}: {} is not on the stock that {} leaves.", f.setup, f.fixture, f.from)
             } else {
                 format!("{}: {}: {}.", f.setup, f.fixture, f.what)
