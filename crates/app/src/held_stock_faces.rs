@@ -36,6 +36,13 @@ impl Plan {
         (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
+    /// The frame at `a` that runs along the line to `b`.
+    pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
+        let (x, y) = (b.0 - a.0, b.1 - a.1);
+        let long = x.hypot(y);
+        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
+    }
+
     /// (along, across) of a world point.
     #[must_use]
     pub fn local(&self, x: f64, y: f64) -> (f64, f64) {

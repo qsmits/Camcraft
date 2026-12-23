@@ -40,6 +40,8 @@ use crate::vise_fit::FitRefusal;
 
 #[path = "held_stock_bar.rs"]
 mod bar;
+#[path = "held_stock_bodies.rs"]
+mod bodies;
 #[path = "held_stock_faces.rs"]
 mod faces;
 #[path = "held_stock_memo.rs"]
@@ -58,7 +60,7 @@ pub const TOL: f64 = 0.02;
 /// The surface of an uncut stock: no column is read for its faces and heights.
 pub(crate) enum Uncut {
     Box(Aabb),
-    /// A model, or a bar that lies.
+    /// A model, or a bar.
     Mesh(Vec<Triangle>),
 }
 
@@ -278,7 +280,7 @@ fn uncut(world: &World, origin: &str, turn: &crate::schema::Location) -> Result<
             .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
             .map(|(min, max)| Uncut::Box(Aabb { min, max })),
         Some(crate::stock::StockShape::FromModel { .. }) => crate::model::world_facets(world, &e).map(|f| Uncut::Mesh(turned(&f, &turn))),
-        _ => facets.map(|f| Uncut::Mesh(turned(&f, &turn))),
+        _ => facets.or_else(|| bar::prism_of(world, declared).ok().flatten()).map(|f| Uncut::Mesh(turned(&f, &turn))),
     };
     Ok((body, whole))
 }

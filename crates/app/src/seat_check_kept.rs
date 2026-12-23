@@ -4,8 +4,8 @@
 //!
 //! - **Keyed by everything the check reads**: each setup with its stock and the
 //!   kind of its machine, each operation of the program with its paths and its
-//!   status, each model with its place, its part or fixture record and its very
-//!   mesh. An operation with no path is in the key as such.
+//!   status, each model with its place, its part or fixture record, how exact it
+//!   is, and its very mesh. An operation with no path is in the key as such.
 //! - **One state only**: the last one.
 
 use std::cell::{Cell, RefCell};
@@ -32,6 +32,11 @@ pub fn judgements() -> u64 {
     JUDGED.with(Cell::get)
 }
 
+/// Drop the kept answer, as for a new document.
+pub fn forget() {
+    LAST.with(|l| *l.borrow_mut() = None);
+}
+
 /// [`super::findings`].
 pub(super) fn findings(world: &World) -> Vec<Finding> {
     let (sum, meshes) = (sum(world), Meshes::of(world));
@@ -50,7 +55,7 @@ pub(super) fn findings(world: &World) -> Vec<Finding> {
 /// `None` when a stock cannot be read: then nothing is kept.
 fn sum(world: &World) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
-    h.write(format!("{:?}", crate::stock_sim::carry_engine()).as_bytes());
+    h.write(format!("{:?} {:?}", crate::stock_sim::carry_engine(), part_in_spindle::work_kind(world, None)).as_bytes());
     operation::write_setup_stock(world, None, &mut h);
     for s in setup::names(world) {
         let taken = held_stock::taken(world, Some(&s));
@@ -69,7 +74,9 @@ fn sum(world: &World) -> Option<u64> {
     }
     for (n, e) in model::model_entities(world) {
         let part = crate::setup_align::is_part(world, &e);
-        h.write(format!("{n:?} {part} {:?} {:?}", model::transform_of(world, &e), fixture::def_of(world, &e)).as_bytes());
+        // How exact its mesh is decides if the mesh judges it.
+        let chord = crate::model_fidelity::chord_of(world, &e);
+        h.write(format!("{n:?} {part} {chord:?} {:?} {:?}", model::transform_of(world, &e), fixture::def_of(world, &e)).as_bytes());
     }
     Some(h.finish())
 }

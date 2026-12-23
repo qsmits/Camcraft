@@ -81,3 +81,13 @@
    part that was not over it, and it made another holder a spare one.
 18. **One state of the document is judged once.** The gate, the warnings, the Issues and MCP share the answer. An uncut
    stock is read from its own surface, because a grid that is fine enough for every face costs a second.
+19. **Contact and interference are judged at the real bodies.** Each jaw of a chuck is read in its own direction and each
+   block of a mod vise over its own width: a square block is as wide as a three-jaw chuck in X and Y, and a jaw stood
+   in its corner. In a stock that no operation cut yet, each body of a fixture is judged at its place, also the jaws of
+   a vise that is called spare. *Dropped:* the rectangle round a section, and the box round a fixture.
+20. **A known mesh error is the allowance.** A fixture that was imported with a known error can stand that much deeper
+   before it is held. Where nobody knows the error, or the mesh is open and the scan needs a closed one, the check says
+   "not checked" and gives no depth. The flats of a round model under a jaw are a warning up to the figure that a chuck
+   takes as round. **Limit:** the #321 check of a stock that was cut still judges a fixture with a known error by its box.
+21. **The kept answer has each input in its key**: also how exact a mesh is, and the kind of the machine where no setup
+   is declared. A test changes the inputs in turn and compares with a fresh judgement.

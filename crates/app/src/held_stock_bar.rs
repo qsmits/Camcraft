@@ -1,5 +1,5 @@
-//! A bar that lies (#8305): the simulation's lattice knows its round sides to a
-//! grid cell only, so an uncut one is read as a closed prism on its circle.
+//! A bar (#8305): the simulation's lattice knows the round sides of one that lies
+//! to a grid cell only, so an uncut bar is read as a closed prism on its circle.
 //! Provenance: the sagitta of a chord, `r (1 - cos(pi / n))`, plain geometry.
 
 use flecs_ecs::prelude::World;
@@ -19,20 +19,33 @@ const SAG: f64 = 0.1 * super::TOL;
 /// # Errors
 /// The stock is oblique, or its grid cannot be built.
 pub(super) fn lying(world: &World, setup: Option<&str>, tool_r: f64) -> Result<Option<(Body, Vec<Triangle>)>, String> {
+    let Some((prism, axis)) = bar(world, setup)? else { return Ok(None) };
+    if axis.z.abs() >= 0.5 {
+        return Ok(None);
+    }
+    let cell = stock_sim::stock_grid(world, setup, tool_r)?.cell;
+    let dex = Dexel::from_facets(&prism, cell).map_err(|e| e.to_string())?;
+    Ok(Some((Body::on_mesh(dex, &prism), prism)))
+}
+
+/// The stock of `setup` as a fine prism, when it is a bar, standing or lying.
+///
+/// # Errors
+/// The stock is oblique.
+pub(super) fn prism_of(world: &World, setup: Option<&str>) -> Result<Option<Vec<Triangle>>, String> {
+    Ok(bar(world, setup)?.map(|(prism, _)| prism))
+}
+
+/// The prism of a bar, and the way that its axis points.
+fn bar(world: &World, setup: Option<&str>) -> Result<Option<(Vec<Triangle>, Point3)>, String> {
     let Some(e) = setup::stock_entity(world, setup) else { return Ok(None) };
     let Some(shape) = model::stock_def_of(world, &e) else { return Ok(None) };
     let (shape, loc) = stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let StockShape::Cylinder { diameter, height } = shape else { return Ok(None) };
     let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, loc.rot);
-    if axis.z.abs() >= 0.5 {
-        return Ok(None);
-    }
     let place = |p: Point3| transform_point(p, loc.pos, loc.rot);
-    let prism: Vec<Triangle> =
-        prism(0.5 * diameter, height).iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect();
-    let cell = stock_sim::stock_grid(world, setup, tool_r)?.cell;
-    let dex = Dexel::from_facets(&prism, cell).map_err(|e| e.to_string())?;
-    Ok(Some((Body::on_mesh(dex, &prism), prism)))
+    let prism = prism(0.5 * diameter, height).iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect();
+    Ok(Some((prism, axis)))
 }
 
 /// A closed prism with its corners on a circle of radius `r`, from Z 0 to
