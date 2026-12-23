@@ -63,6 +63,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     // (the tool is shared by every op that names it - the hover says so).
     let tool_name = op.tool.clone();
     if let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) {
+        super::cutting_record::row(ui, state, op, &tool, in_force);
         let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
         let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
         prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| {

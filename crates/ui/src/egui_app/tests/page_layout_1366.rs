@@ -142,8 +142,9 @@ fn layout_page_feeds_suggestion_at_1366() {
     h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
     h.get_by_label("Tool group").click();
-    // A wrapped read-out grows its row on the next frame.
-    h.run_steps(4);
+    // A wrapped read-out grows its row on the next frame; the rows above it
+    // (flow v2 slice 40: the record and its values) take a few more.
+    h.run_steps(8);
     let all = texts(&h);
     let readouts: Vec<_> = all
         .iter()
