@@ -52,11 +52,6 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
             feed(ui, state, &t, u);
         }
         coolant(ui, state, rows.live.is_some());
-        grammar::fold(ui, ("drill-tool-advanced", rows.target), &["Plunge feed"], |ui| {
-            if let OpParams::Drill { plunge_feed, .. } = &mut state.op_ui.params {
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-            }
-        });
     });
     cutting_data(ui, state, rows.target, rows.pal);
 }
@@ -216,10 +211,18 @@ fn feed(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let rpm = state.op_ui.spindle_rpm.unwrap_or(t.rpm);
     // The feed keeps its own row in both densities: a machinist checks a
     // drill by its feed per revolution, which stands in the field.
-    let OpParams::Drill { feed, .. } = &mut state.op_ui.params else { return };
-    prop_row(ui, FEED, |ui| num_feed(ui, u, feed));
-    if rpm > 0.0 && feed.is_finite() {
-        let per_rev = *feed / rpm;
+    // The drill's one feed is the F its cycle posts: the plunge feed
+    // (coordinator check, 23 Dec: Feed 137 posted F620). The row shows that
+    // and a typed value writes both fields, so they never part; an opened
+    // page never changes a saved file.
+    let OpParams::Drill { feed, plunge_feed, .. } = &mut state.op_ui.params else { return };
+    let mut cycle = *plunge_feed;
+    prop_row(ui, FEED, |ui| num_feed(ui, u, &mut cycle));
+    if (cycle - *plunge_feed).abs() > 1e-9 {
+        (*feed, *plunge_feed) = (cycle, cycle);
+    }
+    if rpm > 0.0 && cycle.is_finite() {
+        let per_rev = cycle / rpm;
         grammar::result(ui, &format!("{} {}/rev", units::len(per_rev, u, 3), u.suffix()));
     }
 }
