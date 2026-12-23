@@ -163,6 +163,7 @@ pub(crate) fn query_at(state: &State, p: [f32; 2], ask: Ask) -> Option<PickQuery
 
 /// The one pick under a viewport point, and the selection it stands for.
 pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(FeaturePick, Option<FeatureSel>)> {
+    let _span = crate::frame_cost::span("view/feature_at");
     let q = query_at(state, p, ask)?;
     // #2173: models beat stock at any depth, so while a locate holds the
     // stock the parts inside it are passed over - else no stock face
