@@ -66,15 +66,16 @@ pub(super) fn take(world: &World, p: &mut WireContourOp, cx: &Cx<'_>) -> Option<
         }
     }
     let at = p.picks.start.first().map(|s| s.xy)?;
-    if p.side == camcraft_app::operation::WireSide::Punch && wire_defaults::outside_stock(world, setup, [at.x, at.y]) {
-        return Some(FROM_EDGE.to_owned());
-    }
     let all: Vec<Hole> = camcraft_app::setup_start_holes::of(world, &name)
         .into_iter()
         .enumerate()
         .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
         .collect();
-    hole_at(&all, at).map(|h| h.words(&name))
+    // A setup's hole names itself first; a punch's start outside the stock
+    // that is no hole is a start from the stock's edge.
+    hole_at(&all, at).map(|h| h.words(&name)).or_else(|| {
+        (p.side == camcraft_app::operation::WireSide::Punch && wire_defaults::outside_stock(world, setup, [at.x, at.y])).then(|| FROM_EDGE.to_owned())
+    })
 }
 
 /// Under the Start row, while the start is open: what is missing, or the

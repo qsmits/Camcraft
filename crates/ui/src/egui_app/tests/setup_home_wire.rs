@@ -201,7 +201,8 @@ fn a_plate_around_the_model_takes_its_thickness_on_top() {
     };
     let part_h = camcraft_app::stock_fit::part_bounds(&h.state().state.world, ctx(&h).as_deref()).map_or(0.0, |b| b.max.z - b.min.z);
     assert!(part_h > 1.0, "the part has a height: {part_h}");
-    assert!(has(&h, "Thickness") && !has(&h, "Add sides") && !has(&h, "Add top"), "around the model a plate is one Thickness row");
+    // Flow slice 52g: the Thickness and the room on the sides; no Add top.
+    assert!(has(&h, "Thickness") && has(&h, "Add sides") && !has(&h, "Add top"), "around the model a plate is its Thickness and its sides");
     let bottom = h.state().state.stock_ui.fit_sides[4];
     let thick = part_h + bottom + 6.0;
     crate::egui_app::grammar_test_util::type_into(&mut h, "Thickness", &format!("{thick}"));

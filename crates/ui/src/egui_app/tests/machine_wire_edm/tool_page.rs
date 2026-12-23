@@ -18,7 +18,7 @@ fn a_wire_tool_page_asks_only_what_a_wire_has() {
     open_in_window(&mut h, "EDM-W025");
     show_section(&mut h, crate::state::ToolSection::Geometry);
     let win = library_window(&h);
-    assert!(win.query_by_label("Diameter").is_some(), "a wire has its diameter");
+    assert!(win.query_by_label("Wire diameter").is_some(), "a wire has its diameter");
     for gone in ["Flute length", "Centre cutting", "Shank diameter", "Shank outside the holder"] {
         assert!(win.query_by_label(gone).is_none(), "{gone} has no meaning for a wire");
     }
