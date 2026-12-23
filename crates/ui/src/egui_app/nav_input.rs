@@ -150,3 +150,14 @@ pub(crate) fn drag(state: &mut State, mode: DragMode, motion: egui::Vec2) {
         }
     }
 }
+
+/// A drag or a pending press can cross into a floating window between
+/// frames. Its release there cannot pick, move a body or finish a box.
+pub(super) fn cancel(state: &mut State, press: &mut Option<[f32; 2]>) {
+    press.take();
+    state.pick_box = None;
+    state.drag = None;
+    state.touch_navigation = false;
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
+}

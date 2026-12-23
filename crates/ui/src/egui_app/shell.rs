@@ -455,14 +455,13 @@ fn viewport_panel(
     super::file_drop::paint_hint(ui, resp.rect, &pal);
     // #2257, #5955: a press on a notice over the view is the notice's, never a pick.
     let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
-    let hot = resp.hovered() && !over_overlay;
+    let covered = !panes::input_owner::document(ui.ctx()) && ui.input(|i| i.pointer.interact_pos())
+        .is_some_and(|p| ui.ctx().layer_id_at(p) != Some(resp.layer_id));
+    let hot = resp.hovered() && !over_overlay && !covered;
     state.viewport_hot = hot;
     super::nav_input::keys::update(ui, state, hot);
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
-    // The M1.5 corner furniture, laid out from the pane rect alone: the
-    // pointer law consults it before it arms any gesture, the overlay
-    // pass draws it last, and both calls see the same rects.
-    // #5892: the toolbar's buttons are the person's choice.
+    // Consult the HUD before starting a gesture, then paint it last.
     let toolbar = super::viewport_toolbar::items(state);
     let mut hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
@@ -510,6 +509,9 @@ fn viewport_panel(
             super::viewport_touch::owns_input(a),
         )
     });
+    if covered {
+        super::nav_input::cancel(state, left_press);
+    }
     let touch_can_start = touch.is_some_and(|touch| {
         hot && resp.rect.contains(touch.center_pos)
             && hud.as_ref().is_none_or(|h| !h.contains(touch.center_pos))
@@ -643,7 +645,7 @@ fn viewport_panel(
     if !touch_frame.active && other_released && state.drag.is_some() {
         state.drag = None;
     }
-    super::nav_input::chord(ui.ctx(), state, touch_frame.active);
+    super::nav_input::chord(ui.ctx(), state, touch_frame.active || covered);
 
     // Motion: drags move the camera; a held-but-not-yet-dragging left
     // button promotes to orbit past the travel threshold. Hover recomputes
