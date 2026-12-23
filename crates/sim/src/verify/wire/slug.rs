@@ -162,13 +162,16 @@ fn kerf_at(wire: &Wire, passes: &[Pass], z: f64) -> Result<(Region, Region), Str
     Ok((kerf, fill))
 }
 
+/// The first freed piece: its height, its middle and its words (`Said`).
+type First = (f64, Point2, Option<PlateEdge>, Option<Link>, Option<String>);
+
 /// One pass of the slug law over `wire`: the pieces freed at the
 /// lowest height holding material, the first height's flag, and the
 /// first piece freed at any height.
 struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
-    any: Option<(f64, Point2, Option<PlateEdge>, Option<Link>, Option<String>)>,
+    any: Option<First>,
     /// The plate edge was judged at some height (#8347).
     plate: bool,
     /// The scrap parted at the first height that holds material.
