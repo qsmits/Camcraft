@@ -178,11 +178,13 @@ fn on_its_moves(f: &PostedFeed, moves: &[crate::cl::Move]) -> bool {
     let falls = |m: &crate::cl::Move| split(m).0 < -1e-9;
     let travels = |m: &crate::cl::Move| m.arc.is_some() || split(m).1 > 1e-6;
     let ramp = |m: &crate::cl::Move| m.kind != MoveKind::Rapid && falls(m) && travels(m);
-    let plunge = |m: &crate::cl::Move| m.kind != MoveKind::Rapid && falls(m);
+    // A move the generator calls a plunge is one whatever its direction: a
+    // Rotary Contour enters square to its tool axis, from the bar's end.
+    let plunge = |m: &crate::cl::Move| m.kind == MoveKind::Plunge || (m.kind != MoveKind::Rapid && falls(m));
     match f.what {
         "plunge feed" | "entry plunge feed" => moves.iter().any(|m| plunge(m) && at(m)),
         "ramp entry feed" => moves.iter().any(|m| ramp(m) && at(m)),
-        "lead-in feed" => moves.windows(2).any(|w| falls(&w[0]) && w[1].kind == MoveKind::Feed && at(&w[1])),
+        "lead-in feed" => moves.windows(2).any(|w| (falls(&w[0]) || plunge(&w[0])) && w[1].kind == MoveKind::Feed && at(&w[1])),
         _ => moves.iter().any(at),
     }
 }
