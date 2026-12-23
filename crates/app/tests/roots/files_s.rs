@@ -72,6 +72,8 @@ mod f0_setup_relative;
 mod f0_setup_reorder;
 #[path = "../setup_sheet.rs"]
 mod f0_setup_sheet;
+#[path = "../setup_start_holes.rs"]
+mod f0_setup_start_holes;
 #[path = "../setup_stock_source.rs"]
 mod f0_setup_stock_source;
 #[path = "../setup_stock_view.rs"]

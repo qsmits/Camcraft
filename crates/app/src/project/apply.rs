@@ -1030,8 +1030,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         Some(s)
                     }
                 };
-                // #1031: a limit no command would accept is a corrupt file,
-                // never a guessed one.
+                // #1031: a limit no command would accept is a corrupt file, never a guessed one.
                 if let Some(why) = sdto.workholding_max_rpm.and_then(crate::setup_workholding::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
@@ -1084,6 +1083,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });
+                sdto.wire.apply(world, &entity, &dto.name).map_err(corrupt)?; // flow 51b: start holes
             }
         }
         // v22: the fixture marker rides a finished model row (the kind
