@@ -53,6 +53,8 @@ mod f0_chamfer_modelled_edge;
 mod f0_chamfer_open_edges;
 #[path = "../chamfer_partly_bevelled.rs"]
 mod f0_chamfer_partly_bevelled;
+#[path = "../chip_matrix.rs"]
+mod f0_chip_matrix;
 #[path = "../circle_centre.rs"]
 mod f0_circle_centre;
 #[path = "../circular_arcs.rs"]
