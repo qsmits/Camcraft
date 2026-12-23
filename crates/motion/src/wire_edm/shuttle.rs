@@ -18,10 +18,14 @@
 //!   in the kerf. The post stops before the tab cut; the plan marks
 //!   where it begins ([`PASS_NOTE`], its last mark).
 //!
-//! Laws: the kerf law per pass at that pass's own offset, and the tab
-//! law (`laws::tab_clear`): no move before the tab cut brings its kerf
-//! onto the tab's bridge. Two or more tabs, or a skim stated reversed,
-//! are refused by name.
+//! Laws: the kerf law per pass at that pass's own offset, the tab law
+//! (`laws::tab_clear`): no move before the tab cut brings its kerf onto
+//! the tab's bridge, and the hold law (`shuttle_hold`): the waste beyond
+//! the tab stays joined to the plate after the main cut. Two or more
+//! tabs, or a skim stated reversed, are refused by name. Each refusal
+//! says what helps: the start hole, the tab or the skims.
+//!
+//! The pass marks and each pass's way ride one note (`shuttle_marks`).
 //!
 //! Provenance: general wire EDM practice as the public literature that
 //! umbrella #290 cites describes it - a tab holds the part that stays
@@ -31,10 +35,10 @@
 //! control manual or CAM product behaviour was consulted.
 
 use super::laws::{self, sharp_note};
-use super::plan::{lay_out, named, tab_door, PlanSplit};
+use super::plan::{lay_out, named, tab_door, Laid, PassWay};
 use super::ring::dist;
 use super::skims::{say_skim, WirePass};
-use super::tabs::{self, Gap, HOME_TOL, MIN_RUN};
+use super::tabs::{self, Gap, MIN_RUN};
 use super::{cut_pass, invalid, pass_notes, WireParams, MIN_LEAD, PATH_TOL};
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Point2};
@@ -42,10 +46,29 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::sheet::arclen::ArcRing;
 
-/// How the note of the pass marks starts; the marks follow it as
-/// "58 (skim 1), 64 (skim 2), 71 (the tab cut)" - each the 0-based
-/// index of a pass's first move (#538 x #539, flow slice 53c).
-pub const PASS_NOTE: &str = "wire EDM: back and forth from one tab - passes begin at move ";
+#[path = "shuttle_hold.rs"]
+mod hold;
+#[cfg(test)]
+#[path = "shuttle_hold_tests.rs"]
+mod hold_tests;
+#[cfg(test)]
+#[path = "shuttle_law_tests.rs"]
+mod law_tests;
+#[path = "shuttle_marks.rs"]
+mod marks;
+
+pub(super) use marks::split;
+pub use marks::PASS_NOTE;
+
+/// How near (mm) the two arcs from the lead's foot to the tab's edges
+/// are a tie: rounding, not geometry.
+const TIE: f64 = 1e-9;
+/// What helps when the lead's kerf reaches the tab.
+const MOVE_START: &str = "place the start hole beside the tab or farther along the profile";
+/// What helps when another stretch's kerf reaches the tab.
+const MOVE_TAB: &str = "move the tab away from that stretch, to where the profile is wider";
+/// What helps when a pass of the plan fails its own law.
+const REGENERATE: &str = "move the start hole or the tab, and generate again";
 
 /// Who a pass is, as the tab law names its moves.
 #[derive(Clone, Copy)]
@@ -60,23 +83,29 @@ enum Who {
 }
 
 impl Who {
-    fn say(self, i: usize, n: usize) -> String {
+    /// Move `i` of a pass of `n` moves by name, and what helps when its
+    /// kerf reaches the tab.
+    fn say(self, i: usize, n: usize) -> (String, &'static str) {
         match self {
-            Who::Main(s) if i == 0 => format!("the lead from the start hole at X{:.3} Y{:.3}", s.x, s.y),
-            Who::Main(_) => format!("move {i} of the main cut"),
-            Who::Skim(j, _) if i == 0 => format!("the connector into skim {j}"),
-            Who::Skim(_, true) if i + 1 == n => "the connector into the tab cut".into(),
-            Who::Skim(j, _) => format!("move {i} of skim {j}"),
-            Who::TabCut => "the tab cut".into(),
+            Who::Main(s) if i == 0 => (format!("the lead from the start hole at X{:.3} Y{:.3}", s.x, s.y), MOVE_START),
+            Who::Main(_) => (format!("move {i} of the main cut"), MOVE_TAB),
+            Who::Skim(j, _) if i == 0 => (format!("the connector into skim {j}"), MOVE_TAB),
+            Who::Skim(_, true) if i + 1 == n => ("the connector into the tab cut".into(), MOVE_TAB),
+            Who::Skim(j, _) => (format!("move {i} of skim {j}"), MOVE_TAB),
+            Who::TabCut => ("the tab cut".into(), MOVE_TAB),
         }
     }
 }
 
-/// One pass: its points after the pass before, its offset, who it is.
+/// One pass: its points after the pass before, its offset, who it is,
+/// and its way: the points `way` whose moves cut the profile one way,
+/// counter-clockwise when `ccw` (empty for the tab cut).
 struct Pass {
     pts: Vec<Point2>,
     k: f64,
     who: Who,
+    way: std::ops::Range<usize>,
+    ccw: bool,
 }
 
 /// A pass's ring with the stretch it cuts: from `a` (the gap's high
@@ -120,12 +149,84 @@ fn bridge(e: &Edges, g: &Gap, k: f64, width: f64) -> [Point2; 4] {
     [off(p0, -1.0), off(p1, -1.0), off(p1, 1.0), off(p0, 1.0)]
 }
 
-fn turn(from: f64, to: f64) -> &'static str {
-    if from < to {
+fn turn(ccw: bool) -> &'static str {
+    if ccw {
         "counter-clockwise"
     } else {
         "clockwise"
     }
+}
+
+/// The passes of a punch held by the tab at `at` (module head), before
+/// they are laid, and what the notes say of them.
+struct Plan {
+    passes: Vec<Pass>,
+    foot: Point2,
+    bridge: [Point2; 4],
+    /// The gap in the wire path at the rough offset.
+    gap: f64,
+    retrace: bool,
+    rests: Vec<Option<String>>,
+}
+
+/// Plan the passes of the punch laid out as `l` (the rough pass) with
+/// `skims`, held by one tab of `width` at `at`.
+fn plan(l: &Laid, loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, skims: &[WirePass], at: Point2, width: f64) -> Result<Plan, GenError> {
+    let kr = rough.kerf_offset();
+    let s = skims.len();
+    let (er, gr) = edges(&l.ring, at, kr, width)?;
+    let start = l.start;
+    // The main cut: the lead to the stretch's nearest point (an edge
+    // when the start hole stands beside the tab).
+    let f = er.r.nearest_on(er.a, er.b, start);
+    let foot = er.r.at(f);
+    let clear = l.given.iter().enumerate().map(|(j, q)| tabs::seg_seg(start, foot, *q, l.given[(j + 1) % l.given.len()])).fold(f64::INFINITY, f64::min);
+    if !(dist(start, foot) > MIN_LEAD && clear >= kr - PATH_TOL) {
+        return Err(GenError::invalid_at(
+            format!(
+                "wire contour: the start hole at X{:.3} Y{:.3} cannot reach the punch's profile by a straight lead without the kerf entering the punch - place it where a straight line reaches the profile through the waste",
+                start.x, start.y
+            ),
+            Point3::new(start.x, start.y, rough.plane_z),
+        ));
+    }
+    // A tie (within TIE) goes to the high edge first, always (Q-b).
+    let near_hi = f - er.a <= er.b - f + TIE;
+    let (near, far) = (er.edge(near_hi), er.edge(!near_hi));
+    let retrace = (f - near).abs() >= MIN_RUN;
+    let mut main = vec![foot];
+    if retrace {
+        main.extend(er.r.walk(f, near));
+        main.extend(er.r.walk(near, f));
+    }
+    let from = main.len();
+    main.extend(er.r.walk(f, far));
+    let way = from..main.len();
+    let mut passes = vec![Pass { pts: main, k: kr, who: Who::Main(start), way, ccw: f < far }];
+    // Each skim: from the edge the pass before ended at, the other way.
+    let mut end_hi = !near_hi;
+    let mut rests = Vec::with_capacity(s);
+    for (i, sk) in skims.iter().enumerate() {
+        let p = sk.params(rough);
+        let k = p.kerf_offset();
+        let li = lay_out(loops, chains, &p).map_err(|e| named(e, i, sk))?;
+        let (e, _) = edges(&li.ring, at, k, width).map_err(|e| named(e, i, sk))?;
+        let (from, to) = (e.edge(end_hi), e.edge(!end_hi));
+        let mut pts = vec![e.r.at(from)];
+        pts.extend(e.r.walk(from, to));
+        rests.push(li.rest.map(|r| sharp_note(r, k)));
+        end_hi = !end_hi;
+        let way = 1..pts.len();
+        passes.push(Pass { pts, k, who: Who::Skim(i + 1, i + 1 == s), way, ccw: from < to });
+    }
+    // The last pass climbs back to the rough line under its own offset;
+    // the tab cut crosses the gap there, one move.
+    if let Some(last) = passes.last_mut() {
+        last.pts.push(er.r.at(er.edge(end_hi)));
+    }
+    passes.push(Pass { pts: vec![er.r.at(er.edge(!end_hi))], k: kr, who: Who::TabCut, way: 0..0, ccw: false });
+    let bridge = bridge(&er, &gr, kr, width);
+    Ok(Plan { passes, foot, bridge, gap: gr.hi - gr.lo, retrace, rests })
 }
 
 /// A punch held by one tab, its rough pass and `skims` cut back and
@@ -156,168 +257,93 @@ pub(super) fn punch_shuttle(loops: &[Loop], chains: &[Vec<Point2>], rough: &Wire
         return Err(invalid("tabs are on but no tab position is stated - give each tab its place on the profile".into()));
     };
     let l = lay_out(loops, chains, rough)?;
-    let (er, gr) = edges(&l.ring, at, kr, width)?;
-    let start = l.start;
-    // The main cut: the lead to the stretch's nearest point (an edge
-    // when the start hole stands beside the tab).
-    let f = er.r.nearest_on(er.a, er.b, start);
-    let foot = er.r.at(f);
-    let clear = l.given.iter().enumerate().map(|(j, q)| tabs::seg_seg(start, foot, *q, l.given[(j + 1) % l.given.len()])).fold(f64::INFINITY, f64::min);
-    if !(dist(start, foot) > MIN_LEAD && clear >= kr - PATH_TOL) {
-        return Err(GenError::invalid_at(
-            format!(
-                "wire contour: the start hole at X{:.3} Y{:.3} cannot reach the punch's profile by a straight lead without the kerf entering the punch - place it where a straight line reaches the profile through the waste",
-                start.x, start.y
-            ),
-            Point3::new(start.x, start.y, rough.plane_z),
-        ));
-    }
-    let near_hi = f - er.a <= er.b - f;
-    let (near, far) = (er.edge(near_hi), er.edge(!near_hi));
-    let retrace = (f - near).abs() >= MIN_RUN;
-    let mut main = vec![foot];
-    if retrace {
-        main.extend(er.r.walk(f, near));
-        main.extend(er.r.walk(near, f));
-    }
-    main.extend(er.r.walk(f, far));
-    let main_turn = turn(f, far);
-    let mut passes = vec![Pass { pts: main, k: kr, who: Who::Main(start) }];
-    // Each skim: from the edge the pass before ended at, the other way.
-    let mut end_hi = !near_hi;
-    let mut hows = Vec::with_capacity(s);
-    let mut rests = Vec::with_capacity(s);
-    for (i, sk) in skims.iter().enumerate() {
-        let p = sk.params(rough);
-        let k = p.kerf_offset();
-        let li = lay_out(loops, chains, &p).map_err(|e| named(e, i, sk))?;
-        let (e, _) = edges(&li.ring, at, k, width).map_err(|e| named(e, i, sk))?;
-        let (from, to) = (e.edge(end_hi), e.edge(!end_hi));
-        let mut pts = vec![e.r.at(from)];
-        pts.extend(e.r.walk(from, to));
-        hows.push(turn(from, to));
-        rests.push(li.rest.map(|r| sharp_note(r, k)));
-        end_hi = !end_hi;
-        passes.push(Pass { pts, k, who: Who::Skim(i + 1, i + 1 == s) });
-    }
-    // The last pass climbs back to the rough line under its own offset;
-    // the tab cut crosses the gap there, one move.
-    if let Some(last) = passes.last_mut() {
-        last.pts.push(er.r.at(er.edge(end_hi)));
-    }
-    passes.push(Pass { pts: vec![er.r.at(er.edge(!end_hi))], k: kr, who: Who::TabCut });
-    let (mut path, marks) = lay_passes(start, &passes, &l.given, &bridge(&er, &gr, kr, width), rough.plane_z)?;
+    let pl = plan(&l, loops, chains, rough, skims, at, width)?;
+    let z = rough.plane_z;
+    let (mut path, marks, ways) = lay_passes(l.start, &pl.passes, &l.given, &pl.bridge, z)?;
+    hold::tab_holds(&l.ring, (l.start, pl.foot), &pl.bridge, kr, at, z)?;
     // What the path says of itself.
-    let lead = dist(start, foot);
+    let start = l.start;
+    let lead = dist(start, pl.foot);
     let mut said = pass_notes(rough, start, lead, false);
-    let route = if retrace {
+    let main_turn = turn(pl.passes.first().is_some_and(|p| p.ccw));
+    let route = if pl.retrace {
         format!("first to the tab's nearer edge and back along its own kerf, then {main_turn} round")
     } else {
         format!("{main_turn} round")
     };
     let line = format!(
         "wire EDM: 1 tab of {width:.3} mm at X{:.3} Y{:.3} (a gap of {:.3} mm in the wire path) holds the punch through every pass; threaded at X{:.3} Y{:.3}, a straight lead of {lead:.3} mm, the main cut {route} to the tab's other edge; the wire stays threaded through every pass, back and forth between the tab's edges",
-        at.x,
-        at.y,
-        gr.hi - gr.lo,
-        start.x,
-        start.y
+        at.x, at.y, pl.gap, start.x, start.y
     );
     if let Some(m) = said.get_mut(1) {
         *m = line;
     }
     said.extend(l.rest.map(|r| sharp_note(r, kr)));
     path.notes.extend(said);
-    for (i, (sk, (how, rest))) in skims.iter().zip(hows.into_iter().zip(rests)).enumerate() {
-        let how = format!("{how} from one edge of the tab to the other, the other way from the pass before");
+    for (i, (sk, (p, rest))) in skims.iter().zip(pl.passes.iter().skip(1).zip(pl.rests)).enumerate() {
+        let how = format!("{} from one edge of the tab to the other, the other way from the pass before", turn(p.ccw));
         say_skim(&mut path, (i, s), sk, &how, rest.into_iter().collect());
     }
+    // The stretch of profile only the tab cut touches: the tab and the
+    // last pass's offset past each edge, where it stopped.
     let finish = skims.last().map_or(kr, |sk| sk.params(rough).kerf_offset());
     path.notes.push(format!(
-        "wire EDM: the tab cut comes last, after skim {s}, with condition {cut_id} on the rough pass's line ({kr:.4} mm from the profile) - it frees the punch, and the program ends in the kerf at the tab; the tab keeps a witness {:.4} mm proud of the finished profile ({finish:.4} mm)",
-        kr - finish
+        "wire EDM: the tab cut comes last, after skim {s}, with condition {cut_id} on the rough pass's line ({kr:.4} mm from the profile) - it frees the punch, and the program ends in the kerf at the tab; a small mark stays at the tab, about {:.3} mm wide; its height depends on the last pass",
+        width + 2.0 * finish
     ));
-    let n = marks.len();
-    let said: Vec<String> = marks
-        .iter()
-        .enumerate()
-        .map(|(j, m)| if j + 1 == n { format!("{m} (the tab cut)") } else { format!("{m} (skim {})", j + 1) })
-        .collect();
-    path.notes.push(format!("{PASS_NOTE}{}", said.join(", ")));
+    path.notes.push(marks::note(&marks, &ways));
     Ok(path)
 }
 
+/// A refusal of the shuttle's own laws, with what helps.
+fn helped(e: GenError, help: &str) -> GenError {
+    let say = |m: String| format!("{}; {help}", m.strip_suffix("; refused").unwrap_or(&m));
+    match e {
+        GenError::Invalid(m) => GenError::Invalid(say(m)),
+        GenError::At { msg, at } => GenError::At { msg: say(msg), at },
+        e => e,
+    }
+}
+
+/// The moves laid: the path, each pass's first move after the main cut
+/// (the marks), and the main cut's and each skim's way in moves.
+type Shuttled = (Toolpath, Vec<usize>, Vec<PassWay>);
+
 /// Lay `passes` after the threading point `start` as feed moves: each
 /// pass judged by the kerf law at its own offset, every pass but the
-/// tab cut by the tab law. Returns the path and each pass's first move
-/// after the main cut (the marks); the tab cut is exactly one move.
-fn lay_passes(start: Point2, passes: &[Pass], given: &[Point2], bridge: &[Point2; 4], z: f64) -> Result<(Toolpath, Vec<usize>), GenError> {
+/// tab cut by the tab law. Returns the path, the marks and the ways
+/// ([`Shuttled`]); the tab cut is exactly one move.
+fn lay_passes(start: Point2, passes: &[Pass], given: &[Point2], bridge: &[Point2; 4], z: f64) -> Result<Shuttled, GenError> {
     let mut b = PathBuilder::new(Point3::new(start.x, start.y, z));
     let mut spans = Vec::with_capacity(passes.len());
+    let mut ways = Vec::with_capacity(passes.len());
     for p in passes {
         let first = b.moves_len();
+        // The move count before each point: a point on the cursor lays
+        // no move, so the way is counted in moves, not points.
+        let mut before = Vec::with_capacity(p.pts.len() + 1);
         for q in &p.pts {
+            before.push(b.moves_len());
             b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), None);
         }
+        before.push(b.moves_len());
         spans.push(first..b.moves_len());
+        if !p.way.is_empty() {
+            let at = |i: usize| before.get(i).copied().unwrap_or(first);
+            ways.push(PassWay { profile: at(p.way.start)..at(p.way.end), ccw: p.ccw });
+        }
     }
     let path = b.finish();
     for (p, r) in passes.iter().zip(&spans) {
         let moves = path.moves.get(r.clone()).unwrap_or(&[]);
         let tab_cut = matches!(p.who, Who::TabCut);
         if moves.is_empty() || (tab_cut && moves.len() != 1) {
-            return Err(invalid("a pass of the punch cut back and forth lays down no cut of its own - refused".into()));
+            return Err(invalid(format!("a pass of the punch cut back and forth lays down no cut of its own; {REGENERATE}")));
         }
-        laws::kerf_moves(moves, r.start, given, p.k, z)?;
+        laws::kerf_moves(moves, r.start, given, p.k, z).map_err(|e| helped(e, REGENERATE))?;
         if !tab_cut {
             laws::tab_clear(moves, bridge, p.k, z, |i| p.who.say(i, moves.len()))?;
         }
     }
-    Ok((path, spans.iter().skip(1).map(|r| r.start).collect()))
-}
-
-/// The pass marks of a punch cut back and forth: the numbers of the
-/// one [`PASS_NOTE`] on `path`, each labelled in order (skim 1, skim 2,
-/// ..., the tab cut). No note, two notes, or any label or number out of
-/// that form reads `None`.
-#[must_use]
-pub(super) fn marks(path: &Toolpath) -> Option<Vec<usize>> {
-    let mut found = path.notes.iter().filter_map(|n| n.strip_prefix(PASS_NOTE));
-    let body = found.next()?;
-    if found.next().is_some() {
-        return None;
-    }
-    let parts: Vec<&str> = body.split(", ").collect();
-    let n = parts.len();
-    parts
-        .iter()
-        .enumerate()
-        .map(|(j, part)| {
-            let (num, label) = part.split_once(' ')?;
-            let want = if j + 1 == n { "(the tab cut)".to_owned() } else { format!("(skim {})", j + 1) };
-            if label != want || !num.bytes().all(|c| c.is_ascii_digit()) {
-                return None;
-            }
-            num.parse::<usize>().ok()
-        })
-        .collect()
-}
-
-/// [`super::plan_split`] of a punch with `skims` skims: one tab;
-/// exactly `skims + 1` marks, strictly increasing, the first past the
-/// main cut's lead, the last on the path's last move (the tab cut is
-/// one move); no move after the lead returns to the threading point.
-pub(super) fn split(path: &Toolpath, start: Point2, tabs: usize, skims: usize) -> Option<PlanSplit> {
-    if tabs != 1 {
-        return None;
-    }
-    let m = marks(path)?;
-    let last = path.moves.len().checked_sub(1)?;
-    if m.len() != skims.checked_add(1)? || *m.first()? == 0 || *m.last()? != last || m.windows(2).any(|w| w[0] >= w[1]) {
-        return None;
-    }
-    if path.moves.iter().skip(1).any(|v| (v.to.x - start.x).hypot(v.to.y - start.y) <= HOME_TOL) {
-        return None;
-    }
-    Some(PlanSplit { cutoff: last..path.moves.len(), skims: m.windows(2).map(|w| w[0]..w[1]).collect() })
+    Ok((path, spans.iter().skip(1).map(|r| r.start).collect(), ways))
 }
