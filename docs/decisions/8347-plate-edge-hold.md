@@ -29,9 +29,23 @@ both sides of it (0.03 mm parts, 0.05 mm joins).
 than the frame left around it); counting a touch of the outline as a
 hold (the sliver touches the plate edge too); a new finding with its own
 words (the brief asked for the words main uses for a tab that does not
-hold). The finding's hint ("place them on the cut that encloses it") does
-not name the plate edge; a later change can add a plate-edge hint.
+hold; the delta below gives the plate-edge case its own words).
 
 **Cost to change.** `LINK_MIN` and the band depth are constants in
 `crates/sim/src/verify/wire/plate.rs`; the tests name both sides of the
 link.
+
+**Delta (second commit): the finding names the plate edge.** When the
+plate edge parts the strip, the finding (`TabsDoNotHold` with `edge`)
+reads "the main cut runs off the plate at Y-10.100: the tab holds only a
+loose strip near X.. Y.. at Z... Put the tab on a side with more plate
+behind it, or use a bigger plate". The side is read from the geometry:
+the stock outline's sides that the loose piece stands on (within 2 um).
+One side along X or Y gives "at Y<v>" or "at X<v>" (3 decimals, as the
+other findings); one of each gives "at the plate corner X<v> Y<v>"; a
+slanted side, or two sides along the same axis, gives "at its edge". A
+piece that the cut's closed outline frees (the enclosing case), or one
+that stands on no outline side, keeps the old words ("place them on the
+cut that encloses it"). Dropped: naming the plate edge in the verdict's
+held line (it holds nothing to name there) and a separate finding kind
+(the post and the UI already list this one by name).

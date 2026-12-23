@@ -91,6 +91,8 @@ fn tabs_hold_the_slug_until_the_cut_off_frees_it() {
     let v = job(&walk(o, &shut), Some(n), false);
     let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. })).expect("not held");
     assert!(f.describe().contains("the tabs do not hold it"), "{}", f.describe());
+    // #8347: the cut frees it, not the plate edge - the old words stay.
+    assert!(f.describe().contains("place them on the cut that encloses it") && !f.describe().contains("runs off the plate"), "{}", f.describe());
 }
 
 /// The main cut's boundary is exact (M3 on PR #1158): its last move is

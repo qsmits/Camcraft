@@ -11,7 +11,7 @@
 //! Our own code.
 
 use super::passes::Pass;
-use super::{CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
+use super::{CutSide, PlateEdge, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
 use crate::geo2d::{Loop, Point2, Region};
 
 /// A piece the closed cut frees at one height.
@@ -53,7 +53,11 @@ fn centre(r: &Region) -> Point2 {
     r.bounds().map_or(Point2::new(0.0, 0.0), |(a, b)| Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5))
 }
 
-/// The pieces freed at one height, or why they cannot be read; and
+/// A freed piece with the plate edge that parts it (#8347).
+type Said = (Slug, Option<PlateEdge>);
+
+/// The pieces freed at one height, or why they cannot be read: each
+/// with the plate edge that parts it (`None`: the cut frees it), and
 /// whether the plate edge was judged there (a stock section stated).
 fn freed_at(
     material: &Region,
@@ -62,13 +66,13 @@ fn freed_at(
     fill: &Region,
     stock: Option<&Region>,
     z: f64,
-) -> Result<(Vec<Slug>, bool), String> {
+) -> Result<(Vec<Said>, bool), String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let rest = material.difference(kerf).map_err(e)?;
     let mut pieces = Vec::new();
     for piece in components(&rest)? {
         if piece.area() > SLUG_AREA_TOL && piece.difference(fill).map_err(e)?.area() <= SLUG_AREA_TOL {
-            pieces.push(piece);
+            pieces.push((piece, None));
         }
     }
     // #8347: what the kerf parts from the clamped plate drops too; a
@@ -80,17 +84,18 @@ fn freed_at(
     let judged = loose.is_some();
     for l in loose.into_iter().flatten() {
         let mut said = false;
-        for p in &pieces {
+        for (p, _) in &pieces {
             said |= p.intersect(&l).map_err(e)?.area() > SLUG_AREA_TOL;
         }
         if !said {
-            pieces.push(l);
+            let edge = stock.and_then(|st| super::plate::edge_of(&l, st));
+            pieces.push((l, edge));
         }
     }
     let mut out = Vec::new();
-    for piece in pieces {
+    for (piece, edge) in pieces {
         let product_area = piece.intersect(product).map_err(e)?.area();
-        out.push(Slug { z, area: piece.area(), at: centre(&piece), product_area });
+        out.push((Slug { z, area: piece.area(), at: centre(&piece), product_area }, edge));
     }
     Ok((out, judged))
 }
@@ -101,7 +106,7 @@ fn freed_at(
 struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
-    any: Option<(f64, Point2)>,
+    any: Option<(f64, Point2, Option<PlateEdge>)>,
     /// The plate edge was judged at some height (#8347).
     plate: bool,
 }
@@ -142,18 +147,20 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
             continue;
         }
         let (kerf, fill) = kerf_at(s.z).map_err(unreadable)?;
-        let (freed, plate) = match (material, product) {
+        let (said, plate) = match (material, product) {
             (Ok(m), Ok(p)) => freed_at(&m, &p, &kerf, &fill, s.stock.as_ref(), s.z),
             (Err(e), _) | (_, Err(e)) => Err(e.to_string()),
         }
         .map_err(unreadable)?;
         out.plate |= plate;
+        let any = said.first().map(|(f, edge)| (s.z, f.at, *edge));
+        let freed: Vec<Slug> = said.into_iter().map(|(f, _)| f).collect();
         if !reported {
             out.first.clone_from(&freed);
             reported = true;
         }
         if out.any.is_none() {
-            out.any = freed.first().map(|f| (s.z, f.at));
+            out.any = any;
         }
         if out.flag.is_some() {
             continue;
@@ -193,8 +200,8 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 v.plate = s.plate;
-                if let Some((z, at)) = s.any {
-                    return v.findings.push(WireFinding::TabsDoNotHold { z, at });
+                if let Some((z, at, edge)) = s.any {
+                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge });
                 }
             }
         }
@@ -212,7 +219,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
     if job.tabbed.is_none() && !job.burnout {
         if job.capture {
             v.captured = true;
-        } else if let Some((z, at)) = s.any {
+        } else if let Some((z, at, _)) = s.any {
             v.findings.push(WireFinding::Unsupported { z, side: job.side, at });
         }
     }

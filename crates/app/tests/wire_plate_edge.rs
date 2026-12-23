@@ -111,7 +111,9 @@ fn a_tab_on_a_sliver_at_the_plate_edge_is_refused_by_name() {
         let world = generated(Some(g));
         let err = post(&world, "near").expect_err("a punch held by a loose sliver never posts");
         assert!(err.starts_with("post blocked"), "{g}: {err}");
-        assert!(err.contains("Punch1: wire slug: the main cut already frees the piece") && err.contains("the tabs do not hold it"), "{g}: {err}");
+        let side = format!("Punch1: wire slug: the main cut runs off the plate at Y{:.3}: the tab holds only a loose strip", -10.0 - g);
+        assert!(err.contains(&side) && err.contains("Put the tab on a side with more plate behind it, or use a bigger plate"), "{g}: {err}");
+        assert!(!err.contains("encloses it"), "the plate edge, not the cut: {err}");
     }
     let world = generated(Some(5.0));
     let c = posting::wire_clause(&world);
