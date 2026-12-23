@@ -395,8 +395,7 @@ pub struct OperationDto {
     /// Position within the setup; absent preserves legacy name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// Un-carriable parameters dropped on a version migration (#1517);
-    /// non-empty blocks posting until reviewed and cleared.
+    /// Migration holds block posting until reviewed (#1517).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs_review: Vec<String>,
     pub tool: String,
@@ -409,10 +408,10 @@ pub struct OperationDto {
     /// Gzipped + base64-encoded `PathDto` for large toolpath caches (#5574).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_gz: Option<String>,
-    /// The setup this operation machines in (M3.2 A). Absent means the
-    /// first setup by name - exactly what every pre-v21 operation was
-    /// (the implicit-setup law), so a v21 save of a setup-free document
-    /// is byte-identical to its v20 save.
+    /// Setup alignment of the saved list (translation and quaternion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places_follow_part: Option<[f64; 7]>,
+    /// Absent means the first setup by name, as before v21.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<String>,
     /// The area controls (M11.5). Absent means the identity - what every

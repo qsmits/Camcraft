@@ -784,9 +784,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     crate::tool_assembly::table_set(world, components);
     // Opening lands the material too - including None (the units law).
     crate::cutting::material_set(world, material);
-    // #1094: a raw-stock-only mark lands only when its source model is in
-    // the file - one naming a missing model is read as unmarked (judged),
-    // so a model imported later under that name never inherits it.
+    // #1094: a raw-stock-only mark needs its source in this file.
+    let mut list_alignments = std::collections::HashMap::new();
     let model_names: std::collections::HashSet<String> = file.entities.iter()
         .filter(|e| e.kind.unwrap_or(EntityKind::Model) == EntityKind::Model)
         .map(|e| e.name.clone()).collect();
@@ -888,9 +887,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 }
             }
             EntityKind::Operation => {
-                let odto = dto
-                    .operation
-                    .ok_or_else(|| corrupt("operation entity without a definition"))?;
+                let odto = dto.operation.ok_or_else(|| corrupt("operation entity without a definition"))?;
+                if let Some(at) = odto.places_follow_part {
+                    list_alignments.insert(dto.name.clone(), at);
+                }
                 let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
@@ -1049,7 +1049,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     }
     // #1056: a legacy model copy takes its source flag before reviewing the holes.
     crate::model_fidelity::adopt_copies(world);
-    crate::commands::turn_places::check_loaded(world);
+    crate::commands::turn_places::check_loaded(world, &list_alignments);
     // #819: a place on a plate the file does not hold is dropped, never
     // left for the next plate of that name to pick up.
     for name in crate::plate::mount::drop_dangling(world) {

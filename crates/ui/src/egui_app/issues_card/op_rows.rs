@@ -74,9 +74,9 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
     let w = &state.world;
     let st = OperationState::read(state, e);
     let name = name.to_owned();
-    use camcraft_app::commands::turn_places::{CHECK, REPICK};
+    use camcraft_app::commands::turn_places::place_note;
     if st.review > 0 && st.word != Word::Suppressed && st.refusing == 0
-        && let Some(note) = model::operation_meta_of(w, e).needs_review.into_iter().find(|n| n == REPICK || n == CHECK)
+        && let Some(note) = model::operation_meta_of(w, e).needs_review.into_iter().find(|n| place_note(n))
     {
         let title = format!("{name}: {note}.");
         let say = Say::state(Word::PostRefused, title.clone(), String::new());

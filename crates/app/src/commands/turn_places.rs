@@ -13,8 +13,8 @@ use crate::setup_align::{alignment, compose, inverse};
 use crate::{model, setup};
 
 mod holes;
-pub use holes::{CHECK, REPICK};
-pub(crate) use holes::{Review, check_loaded, generation_refusal, held};
+pub use holes::{CHECK, REPICK, place_note};
+pub(crate) use holes::{Review, check_loaded, generation_refusal, held, list_alignment};
 #[cfg(test)]
 mod tests;
 
