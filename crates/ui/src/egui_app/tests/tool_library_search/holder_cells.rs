@@ -132,8 +132,7 @@ fn the_card_drawing_of_a_drawn_holder_has_its_block() {
     let mut h = three_tools();
     let bands = |h: &mut H, name: &str| {
         card(h, name);
-        let tool = super::super::tool_library_editor::tool(h, name);
-        crate::egui_app::tool_library_dialog::model::stored(&h.state().state, name, &tool, true).bands.clone()
+        crate::egui_app::tool_library_dialog::model::last_card().expect("card drawing").bands.clone()
     };
     let (linked, drawn) = (bands(&mut h, LINKED), bands(&mut h, DRAWN));
     assert!(!linked.is_empty() && !drawn.is_empty() && linked != drawn, "each its own block: {linked:?} {drawn:?}");

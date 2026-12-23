@@ -54,6 +54,11 @@ impl Mine {
         }
     }
 
+    /// The saved geometry behind a row already loaded for the card.
+    pub(super) fn saved(&self, name: &str) -> Option<&LibraryTool> {
+        self.read.as_ref()?.iter().find(|t| t.name == name)
+    }
+
     /// The tools, read once.
     pub(super) fn tools(&mut self) -> Rc<Vec<LibraryTool>> {
         if let Some(t) = &self.read {

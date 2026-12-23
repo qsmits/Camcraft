@@ -49,7 +49,7 @@ use camcraft_app::tools::Tool;
 
 use crate::egui_app::tool_model_view::Part;
 
-use crate::state::{State, is_spun_kind};
+use crate::state::{State, ToolRow, ToolSource, is_spun_kind};
 
 /// Facets around the axis per revolved ring of the preview. #4452: as
 /// many as the fluted steel (`flutes::SEGS`), so the round edges look
@@ -185,18 +185,26 @@ thread_local! {
     static CARD: Memo = const { RefCell::new(None) };
 }
 
-/// The model of the tool `name` as it is stored: `in_document` reads the
-/// document's landed cutter and body; a library tool has none.
-pub(crate) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
-    let e = in_document.then(|| model::find_by_name(&state.world, name)).flatten();
-    let key = Key {
-        holder: None,
-        doc: e.as_ref().map(|_| tool.clone()),
-        cutter: e.as_ref().and_then(|e| tool_cutter::cutter_of(&state.world, e)),
-        body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
-        tool: tool.clone(),
+#[cfg(test)]
+pub(crate) fn last_card() -> Option<Rc<ToolModel>> {
+    CARD.with(|m| m.borrow().as_ref().map(|(_, v)| Rc::clone(v)))
+}
+
+/// The card follows the selected source. A shipped cutter can have the
+/// same name and dimensions as a saved or project tool with a different body.
+pub(super) fn stored(state: &State, row: &ToolRow, source: ToolSource) -> Option<Rc<ToolModel>> {
+    let (cutter, body) = match source {
+        ToolSource::Document => {
+            let e = model::find_by_name(&state.world, &row.name)?;
+            (tool_cutter::cutter_of(&state.world, &e), tool_body::body_of(&state.world, &e))
+        }
+        ToolSource::Catalog if row.mine => {
+            let saved = state.tool_list.mine.saved(&row.name)?;
+            (saved.cutter.clone(), saved.body.clone())
+        }
+        _ => (None, None),
     };
-    kept(&CARD, key)
+    Some(kept(&CARD, Key { holder: None, doc: None, cutter, body, tool: row.tool.clone() }))
 }
 
 /// The model of `key`, built only when the entry in `memo` differs.
