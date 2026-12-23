@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::posting;
 
-use super::{ErrorScope, PostView, State};
+use super::{ErrorScope, State};
 
 impl State {
     pub(super) fn create_agie_inspection(
@@ -123,19 +123,9 @@ impl State {
                 let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
                 self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
-                    let p = first.posted;
-                    self.post_view = Some(PostView {
-                        path: first.path,
-                        program: p.program,
-                        line_pos: p.line_pos,
-                        open: crate::post_file::OPEN_WINDOW_AFTER_POST,
-                        line: 0,
-                        blocks: p.blocks,
-                        trace: false,
-                        not_judged: p.not_judged,
-                        record: Some(crate::state::PostRecord::now(self)),
-                    });
-                    self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
+                    // One file for each operation: the first one stands for them.
+                    let setups = self.program_setups();
+                    self.take_programs(vec![crate::programs::Written::new(first.path, first.posted, setups)], true); // flow slice 28: the post selects the program row
                 }
             }
             Err(err) => {
@@ -159,21 +149,9 @@ impl State {
         }
         let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
         self.append_post_warnings(warnings.iter().map(String::as_str));
-        if let Some(first) = files.into_iter().next() {
-            let p = first.posted;
-            self.post_view = Some(PostView {
-                path: first.path,
-                program: p.program,
-                line_pos: p.line_pos,
-                open: crate::post_file::OPEN_WINDOW_AFTER_POST,
-                line: 0,
-                blocks: p.blocks,
-                trace: false,
-                not_judged: p.not_judged,
-                record: Some(crate::state::PostRecord::now(self)),
-            });
-            self.ui_target = crate::state::UiTarget::Program; // flow slice 28: the post selects the program row
-        }
+        // Flow slice 46: each file is a program of the Browser.
+        let files = files.into_iter().map(|f| crate::programs::Written::new(f.path, f.posted, f.mount.setups));
+        self.take_programs(files.collect(), true);
     }
 
     /// The post's front door: a folder when the Output is one file per

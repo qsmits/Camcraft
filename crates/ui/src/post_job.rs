@@ -103,6 +103,8 @@ pub struct PostJobs {
     pub(crate) before: Option<BeforeRun>,
     /// The Post dialog's hold (#7054 S4).
     pub(crate) hold: hold::Hold,
+    /// The comparison of the posted programs (flow slice 46).
+    pub(crate) programs: crate::program_check::ProgramCheck,
 }
 
 /// What the card and the Jobs row show of the post.
@@ -299,6 +301,7 @@ impl State {
     pub fn drain_actions(&mut self) {
         self.drain_frame_actions();
         self.advance_hold();
+        self.advance_program_check();
         self.advance_post(false);
         self.resume_document_quit();
     }
@@ -311,7 +314,7 @@ impl State {
     /// Land only after the onscreen Cancel controls saw this frame's input.
     /// Returns whether another frame should show the outcome.
     pub(crate) fn finish_post_frame(&mut self) -> bool {
-        let advanced = self.advance_hold() | self.advance_post(true);
+        let advanced = self.advance_hold() | self.advance_program_check() | self.advance_post(true);
         self.resume_document_quit();
         advanced
     }
