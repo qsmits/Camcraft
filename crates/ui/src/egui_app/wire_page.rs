@@ -77,9 +77,11 @@ fn geometry(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     if let Some(says) = SIDE_OF.iter().position(|s| *s == p.side).and_then(|i| SIDE_SAYS.get(i)) {
         super::layout::grammar::line(ui, says);
     }
-    // Flow slice 52d: a start that is a setup's start hole says which.
-    let from_hole = start::take(world, p, cx);
-    super::start_exit_rows::wire_start_group(ui, u, &mut p.picks, from_hole.as_deref());
+    // Flow slice 52d: a start that is a setup's start hole says which; one
+    // beside the stock is no hole and says so (52h).
+    let from = start::take(world, p, cx);
+    let (edge, hole): (Vec<&str>, Vec<&str>) = from.iter().map(String::as_str).partition(|w| *w == start::FROM_EDGE);
+    super::start_exit_rows::wire_start_group(ui, u, &mut p.picks, hole.first().copied(), edge.first().copied());
     start::rows(ui, world, p, cx);
     hint(ui, "pick the one closed profile to cut; the wire is threaded at the start hole - inside the profile for a die, outside it for a punch; a closing overlap rides the cut past its seam that far before the lead-out, to burn over the start (not with tabs)");
 }

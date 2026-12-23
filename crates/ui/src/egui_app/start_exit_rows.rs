@@ -48,14 +48,17 @@ pub(super) struct Words<'a> {
     /// What a stored point is called instead of "picked" (a wire cut's
     /// setup start hole, flow slice 52d).
     pub picked_as: Option<&'a str>,
+    /// Where a stored point comes from, whole on a line under the row, when
+    /// it is not the user's pick (a punch from the stock's edge, 52h).
+    pub source: Option<&'a str>,
 }
 
 pub(super) const fn start<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick, picked_as: None }
+    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick, picked_as: None, source: None }
 }
 
 pub(super) const fn exit<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick, picked_as: None }
+    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick, picked_as: None, source: None }
 }
 
 const VIEW_PICK: &str = "click a face, edge or corner in the viewport to place the point";
@@ -84,9 +87,14 @@ pub(super) fn start_exit_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
     point_rows(ui, u, &e, &mut picks.exit, Point2::default());
 }
 
-/// The wire's threading point, on Geometry.
-pub(super) fn wire_start_group(ui: &mut Ui, u: Unit, picks: &mut PathPicks, from_hole: Option<&str>) {
-    let s = Words { x: "Start hole X", y: "Start hole Y", picked_as: from_hole, ..start("none: a closed cut needs a start hole, an open run is threaded outside the stock", "the wire is threaded at this start hole", None) };
+/// The wire's threading point, on Geometry: a start hole, or the place beside
+/// the stock where the wire comes in (`from_edge`, its source).
+pub(super) fn wire_start_group(ui: &mut Ui, u: Unit, picks: &mut PathPicks, from_hole: Option<&str>, from_edge: Option<&str>) {
+    let none = "none: a closed cut needs a start hole, an open run is threaded outside the stock";
+    let s = match from_edge {
+        Some(_) => Words { source: from_edge, ..start(none, "the wire comes in from outside the stock", None) },
+        None => Words { x: "Start hole X", y: "Start hole Y", picked_as: from_hole, ..start(none, "the wire is threaded at this start hole", None) },
+    };
     point_rows(ui, u, &s, &mut picks.start, Point2::default());
 }
 
@@ -197,7 +205,11 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
         let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
         // A plain row: its buttons keep their own names.
         super::layout::grammar::plain_row(ui, title, |ui| {
-            let words = if picked { w.picked_as.unwrap_or("picked") } else { AUTOMATIC };
+            let words = match (picked, w.source) {
+                (false, _) => AUTOMATIC,
+                (true, Some(_)) => "",
+                (true, None) => w.picked_as.unwrap_or("picked"),
+            };
             let r = list_row(ui, RichText::new(words).weak()).on_hover_text(w.auto);
             // The whole words for a screen reader, as the line said them.
             if !picked {
@@ -211,6 +223,9 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
         });
     } else {
         head(ui, title, |ui| buttons(ui, &mut auto, &mut typed, &mut arm));
+    }
+    if let Some(from) = w.source.filter(|_| picked) {
+        super::layout::grammar::fact(ui, from);
     }
     match list.first_mut() {
         None if grammar => {}
