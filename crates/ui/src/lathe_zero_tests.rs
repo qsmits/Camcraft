@@ -55,8 +55,8 @@ fn the_proposed_zero_passes_the_spindle_law() {
     run(&mut state, CommandKind::NewDocument);
     let mut mesh = cylinder(30.0, 40.0, 72);
     let off = |p: Point3| Point3::new(p.x + 30.0, p.y, p.z);
-    mesh.facets = mesh.facets.iter().map(|t| Triangle { a: off(t.a), b: off(t.b), c: off(t.c), ..*t }).collect();
-    let _ = state.import_with_stock(ImportModel::from_mesh("bar", mesh), true);
+    mesh.facets = mesh.facets.iter().map(|t| Triangle { a: off(t.a), b: off(t.b), c: off(t.c) }).collect();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", mesh));
     state.doc_version += 1;
     run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
     let p = proposal(&state, Some("Setup1")).expect("a proposal");
