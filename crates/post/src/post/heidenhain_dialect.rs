@@ -155,7 +155,13 @@ pub fn resolve(id: &ControllerIdentity) -> Result<Dialect, String> {
              for this model, NC software family and release"
         )
     })?;
-    Ok(Dialect { profile: row.profile, nc, options, flags: row.flags })
+    let mut flags = row.flags;
+    // Cycle 205 is software option 19 on the TNC 620 (1303427-23 p. 88); each other control of the table has it as
+    // standard (differences.md B2). Not stated is not installed: no cycle 205, and the hole posts as plain moves.
+    if model == "TNC 620" && !options.as_ref().is_some_and(|o| o.contains(&19)) {
+        flags.drill_c205 = C205::None;
+    }
+    Ok(Dialect { profile: row.profile, nc, options, flags })
 }
 
 /// The `machine.heidenhainDialect` value of a post script: the dialect, or

@@ -215,3 +215,48 @@ fn a_feed_back_down_the_axis_after_the_retract_is_not_taken_by_the_cycle() {
         assert!(z_words(&program).iter().any(|z| (z - 1.0).abs() < 1e-6), "{stem}: the feed is swallowed:\n{program}");
     }
 }
+
+const OWED: &str = "comes before the hole chain of cycle 205 ends";
+
+/// Two half circles in the middle of the chain end where they start, so the rest of the chain still fits
+/// the cycle. They must not post after the cycle, at another height. The same for each other record that
+/// does not go through the comparison of the straight moves.
+#[test]
+fn a_record_that_is_no_straight_move_is_refused_while_the_cycle_owes_moves() {
+    let text = stream(&[hole()]);
+    let at = "Plunge X 0 Y 0 Z -8000 F 30000\n";
+    let arcs = "Arc CCW X 2000 Y 0 Z -8000 F 30000 I 1000 J 0\nArc CCW X 0 Y 0 Z -8000 F 30000 I 1000 J 0\n";
+    let short = "Arc CCW X 0 Y 0 Z -8000 F 30000 I 0 J 0\n";
+    for (what, record) in [("two arcs", arcs), ("an arc with no travel", short), ("a coolant change", "PARAM Coolant off\n")] {
+        let wrong = text.replacen(at, &format!("{at}{record}"), 1);
+        assert_ne!(wrong, text, "{text}");
+        for stem in POSTS {
+            match post(stem, &station(), &wrong) {
+                Ok(program) => panic!("{stem}, {what}: posts\n{program}"),
+                Err(said) => assert!(said.contains(OWED), "{stem}, {what}: {said}"),
+            }
+        }
+    }
+}
+
+/// The comparison reads the words as they are written: a formatter that writes another depth is refused.
+#[test]
+fn a_q_word_that_is_formatted_wrongly_is_refused_by_name() {
+    for stem in POSTS {
+        let cps = format!("{}\nvar qwordAsMade = qword;\nqword = function (n, v) {{ return n === 201 ? \"Q201=-33\" : qwordAsMade(n, v); }};\n", script(stem));
+        assert_refused(stem, &cps, &station(), &stream(&[hole()]), NOT_THE_MOTION, "Q201 written as -33");
+    }
+}
+
+/// The DIN/ISO post writes F in whole mm/min and Z at three decimals; the cycle gets the same resolution.
+/// An origin off that grid gives a surface that the chain does not start on: the hole stays the chain.
+#[test]
+fn the_din_iso_cycle_has_the_resolution_of_the_written_chain() {
+    let program = post(ISO, &station(), &stream(&[Hole { f: 30.4, ..hole() }])).expect("posts");
+    assert_cycle(&program, &hole(), "q208", "feed 30.4");
+    let text = stream(&[hole()]);
+    let line = text.lines().find(|l| l.starts_with("PARAM OriginZ")).expect("the origin");
+    let moved = text.replacen(line, "PARAM OriginZ 0.0004", 1);
+    let program = post(ISO, &station(), &moved).expect("posts");
+    assert_chain(&program, &hole(), "origin 0.0004");
+}

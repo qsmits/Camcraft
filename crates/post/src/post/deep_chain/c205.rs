@@ -24,7 +24,7 @@ pub(in crate::post) const C205_JS: &str = r#"
 // 2. The first plunging depth Q202 counts from there. From the second one the plunging
 //    depth is Q212 less each time, but not less than Q205. The last one ends on Q201.
 // 3. Inside a plunging depth, with Q257 above zero, the tool feeds Q257, moves back Q256
-//    and feeds on. The count starts again at each plunging depth.
+//    (iTNC 530: at 3000 mm/min, 670388-24 p. 92; the chain makes this move a rapid) and feeds on. The count starts again at each plunging depth.
 // 4. After a plunging depth that is not the last one the tool moves to R, then to Q258
 //    above the depth it left, at rapid (Q208 = 99999.999, Q373 = 0), and feeds on.
 // 5. After the last plunging depth the tool moves to R.
@@ -57,8 +57,9 @@ function _c205Um(v) {
 // the hole stays the chain on this control.
 // - level "q257" has no Q379 and no Q253; "q379" adds them; "q208" adds Q208 and Q395;
 //   "q373" adds Q373. Any other level has no cycle 205, or its list is not known.
-// - A deepened start is written for an iTNC 530 only: the TNC 640 manuals move the start of
-//   drilling and the chip removal position with Q379 and Q200 (892905-26 pp. 102-104).
+// - A deepened start is written for an iTNC 530 only: a TNC 640 manual moves the start of drilling
+//   and the chip removal position with Q379 and Q200 (892905-26 pp. 102-104), a later one does not
+//   (1303406-22 pp. 96, 100), and none of these controls ran.
 // - Chip breaking is written where the motion is proved (iTNC 530 60642x-04, on the station)
 //   or stated (the "q373" manuals: the count starts again at each plunging depth).
 function _c205Q(level, itnc, g, r, depth) {
@@ -73,8 +74,9 @@ function _c205Q(level, itnc, g, r, depth) {
   if (level === "q373") q.push([373, 0]);
   return q;
 }
-// The moves that the control makes for the Q values q, as [{ rapid, z, f }], in whole
-// micrometres from the values as they are written. null: the cycle is not surely the chain
+// The moves that the control makes for the Q values q, as [{ rapid, z, f, hop }], in whole
+// micrometres from the values as they are written. hop: the retract of a chip break, straight up in
+// the hole at the control's own feed; the chain's rapid on the same path is the one named difference. null: the cycle is not surely the chain
 // (see the head of this file). A string: a value that this model does not follow.
 // loose: the true depth is not a whole number of micrometres, so a plunging depth that
 // lies on the written bottom may lie above the true one.
@@ -100,7 +102,7 @@ function _c205Steps(q, loose) {
     if (m <= 0) { target = bottom; last = true; }
     for (cut = prev - C; C > 0 && cut > target - 10; cut -= C) {
       if (cut < target + 10 || steps.length > 20000) return null;
-      steps.push({ rapid: false, z: cut / 1000, f: F }, { rapid: true, z: (cut + H) / 1000 });
+      steps.push({ rapid: false, z: cut / 1000, f: F }, { rapid: false, hop: true, z: (cut + H) / 1000, f: 3000 });
     }
     steps.push({ rapid: false, z: target / 1000, f: F });
     if (!last) {
@@ -113,10 +115,15 @@ function _c205Steps(q, loose) {
   if (!fast) steps.push(up());
   return steps;
 }
+// A Q word as the control reads it: [number, value]. NaN: the text is no such word.
+function _c205Read(word) {
+  var m = /^Q(\d+)=([+-]?\d+(?:\.\d+)?)$/.exec(String(word));
+  return m === null ? [NaN, NaN] : [Number(m[1]), Number(m[2])];
+}
 // p: the properties of a feed move. When it is the first feed of a hole of the section (straight
-// down from R), the answer is { x, y, r, q, steps } for a hole that cycle 205 makes (steps is a
+// down from R), the answer is { x, y, r, words, steps } for a hole that cycle 205 makes (steps is a
 // string when the model does not follow the values), else null: the move is written as it is.
-function c205Hole(p, level, itnc) {
+function c205Hole(p, level, itnc, io) {
   var s = _c205, T = C205_TOL, x = Number(p.StartX), y = Number(p.StartY), r = Number(p.StartZ);
   if (s === null || p.A !== undefined || p.B !== undefined || p.C !== undefined) return null;
   if (!(Math.abs(p.X - x) <= T && Math.abs(p.Y - y) <= T && p.Z < r - T)) return null;
@@ -130,22 +137,24 @@ function c205Hole(p, level, itnc) {
   var d = Number(s.depths[s.at++]), du = Math.round(d * 1000), off = Math.abs(d * 1000 - du);
   if (!(d > 0)) return null;
   var q = off > 0.499 ? null : _c205Q(level, itnc, s.g, r, du / 1000);
-  var steps = q === null ? null : _c205Steps(q, off > 1e-6);
+  // The words as the post writes them, and the values that the control reads from them.
+  var words = q === null ? null : io.words(q);
+  var steps = q === null ? null : _c205Steps(words.map(_c205Read), off > 1e-6);
   s.open = { x: x, y: y, bottom: r - du / 1000, done: steps !== null || p.Z <= r - du / 1000 + 0.0011 };
-  return steps === null ? null : { x: x, y: y, r: r, q: q, steps: steps, up: false, dead: false, why: "" };
+  return steps === null ? null : { x: x, y: y, r: r, words: words, steps: steps, up: false, dead: false, why: "" };
 }
 // One move while the cycle 205 hole h is open. True: it is the cycle's own next move, nothing
 // is written. False: the hole is over and the tool stands where the control stands; the caller
 // treats the move as any other. h.why is set when the move is not the cycle's; the rest of the
 // hole is then taken (true) without a second message.
-function c205Move(h, p, rapid) {
+function c205Move(h, p, rapid, io) {
   var T = C205_TOL, same = Math.abs(p.X - h.x) <= T && Math.abs(p.Y - h.y) <= T;
   var axial = same && Math.abs(p.StartX - h.x) <= T && Math.abs(p.StartY - h.y) <= T;
   if (h.dead) return same && p.Z <= h.r + T;
   if (h.steps.length) {
     var step = h.steps[0];
-    if (axial && p.Z <= h.r + T && step.rapid === rapid && Math.abs(p.Z - step.z) <= T &&
-        (rapid || Math.abs(p.FeedRate - step.f) <= T * Math.max(1, step.f))) { h.steps.shift(); return true; }
+    if (axial && p.Z <= h.r + T && (step.hop === true || step.rapid) === rapid && Math.abs(io.z(p.Z) - step.z) <= T &&
+        (rapid || Math.abs(io.f(p.FeedRate) - step.f) <= T * Math.max(1, step.f))) { h.steps.shift(); return true; }
     h.why = axial && p.Z <= h.r + T ? "the hole chain is not the motion of cycle 205" : "the hole chain leaves the hole before cycle 205 ends";
   } else if (h.up) {
     // The chain is back at R, where the cycle ends. A rapid that stays there moves nothing.
@@ -162,23 +171,41 @@ function c205Move(h, p, rapid) {
 }
 // One move of a section, for a post that writes cycle 205 (level: the dialect's drillC205;
 // model: the control's model name). write(hole) writes the cycle definition and its call for
-// a hole at R; false: the post refused it. fail(why) reports a refusal. True: the move is the
-// cycle's own and the post writes nothing for it. False: the post writes the move as it is.
-function c205Take(p, rapid, level, model, write, fail) {
+// a hole at R; false: the post refused it. fail(why) reports a refusal. words(q) gives the Q words
+// as the post writes them; z(Z) and f(feed) give the numbers that the post writes for a plain move.
+// io: { words, z, f, write, fail }. True: the move is the cycle's own and the post writes nothing
+// for it. False: the post writes the move as it is.
+function c205Take(p, rapid, level, model, io) {
   var h = _c205Open;
   if (h !== null) {
-    var took = c205Move(h, p, rapid);
-    if (h.why) { fail(h.why); h.why = ""; }
+    var took = c205Move(h, p, rapid, io);
+    if (h.why) { io.fail(h.why); h.why = ""; }
     if (took) return true;
     _c205Open = null;
   }
   if (rapid) return false;
-  h = c205Hole(p, level, model === "iTNC 530");
+  h = c205Hole(p, level, model === "iTNC 530", io);
   if (h === null) return false;
   _c205Open = h;
-  if (typeof h.steps === "string") { fail(h.steps); h.dead = true; return true; }
-  if (!write(h)) { h.dead = true; return true; }
-  return c205Take(p, false, level, model, write, fail);
+  if (typeof h.steps === "string") { io.fail(h.steps); h.dead = true; return true; }
+  if (!io.write(h)) { h.dead = true; return true; }
+  return c205Take(p, false, level, model, io);
+}
+// Each record that is no straight move passes the comparison by. While cycle 205 owes moves of its
+// chain, such a record would post after the whole cycle: it is refused before its hook runs. The
+// post calls this one time, after its hooks are defined.
+function c205Watch(fail) {
+  ["onCircular", "onCycle", "onCyclePoint", "onCycleEnd", "onDwell", "onParameter", "onToolChange", "onSpindleSpeed", "onSection",
+    "onRadiusCompensation", "onThreadCycle", "onProbe", "onProbeMove", "onProbeRetreat", "onProbeGuard", "onProbeResult",
+    "onPartLoading", "onPartUnloading", "onPartTransfer"].forEach(function (name) {
+    var hook = globalThis[name];
+    if (typeof hook !== "function") return;
+    globalThis[name] = function () {
+      var h = _c205Open;
+      if (h !== null && !h.dead && !h.up) { h.dead = true; fail("a record (" + name + ") comes before the hole chain of cycle 205 ends"); }
+      return hook.apply(this, arguments);
+    };
+  });
 }
 // The section ends: a cycle whose chain did not come back to R is refused.
 function c205End(fail) {

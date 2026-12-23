@@ -40,7 +40,7 @@ pub enum C200 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum C205 {
-    /// The control has no cycle 205 (TNC 310, TNC 410, TNC 426/430 before
+    /// The control has no cycle 205, or its option is not stated (TNC 620), or (TNC 310, TNC 410, TNC 426/430 before
     /// 280 474: 318 179-24 p11; 345 940-22 p18).
     None,
     /// Q200 Q201 Q206 Q202 Q203 Q204 Q212 Q205 Q258 Q259 Q257 Q256 Q211.

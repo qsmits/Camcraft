@@ -90,3 +90,25 @@ fn a_control_with_no_cycle_205_keeps_the_chain_or_refuses_the_program_by_name() 
         }
     }
 }
+
+/// The Picomax 55 file with a TNC 620 and its installed options stated (`None`: the file does not say).
+fn tnc620(options: Option<&[&str]>) -> Value {
+    let mut raw: Value = serde_json::from_str(&read("assets/machines/fehlmann-picomax55.mch")).expect("machine json");
+    raw["controller"]["identity"] = json!({ "model": "TNC 620", "nc_software": "817601-18" });
+    if let Some(list) = options {
+        raw["controller"]["identity"]["installed_options"] = json!(list);
+    }
+    let parsed = camcraft_post::machine::parse_mch(&raw.to_string()).expect("the machine file");
+    camcraft_post::post::machine::mirror(&parsed)
+}
+
+/// Cycle 205 is software option 19 on a TNC 620 (1303427-23 p. 88): without the option stated as installed, the chain.
+#[test]
+fn a_tnc_620_gets_cycle_205_only_with_option_19_stated() {
+    for options in [None, Some(&[][..]), Some(&["8", "9"][..])] {
+        let program = post(ISO, &tnc620(options), &stream(&[hole()])).unwrap_or_else(|e| panic!("{options:?}: {e}"));
+        assert_chain(&program, &hole(), &format!("{options:?}"));
+    }
+    let program = post(ISO, &tnc620(Some(&["19"])), &stream(&[hole()])).expect("posts");
+    assert_cycle(&program, &hole(), "q373", "option 19");
+}

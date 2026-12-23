@@ -643,18 +643,22 @@ function owedHop() {
 // hole's chain itself. C205_JS (crates/post, deep_chain/c205.rs) has the levels, the Q values and the comparison of each
 // replaced move with the motion that the control makes from the Q values as written. True: the move is the cycle's own.
 function deepMove(rapid) {
-  if (hole !== null || toolKindWord() === "tap" || !c205Take(properties, rapid, dialect.drillC205, machine.controllerIdentity.model, deepCycle, deepBad)) return false;
+  if (hole !== null || toolKindWord() === "tap" || !c205Take(properties, rapid, dialect.drillC205, machine.controllerIdentity.model, deepIo)) return false;
   motion();
   return true;
 }
 function deepBad(why) { refuse("cycle 205: " + why); }
-function deepCycle(h) {  // Q203 in the program's frame, the two feeds at the control's resolution
-  var words = h.q.map(function (w) { return qword(w[0], w[0] === 203 ? local(w[1], "Z") : (w[0] === 206 || w[0] === 253 ? rate(w[1], machine.feedRateMax, "cycle feed") : w[1])); });
-  var sig = "205|" + words.join("|");
-  if (sig !== cycleSig) { cycleDef("205 UNIVERSAL PECKING", words); cycleSig = sig; }
+function deepCycle(h) {
+  var sig = "205|" + h.words.join("|");
+  if (sig !== cycleSig) { cycleDef("205 UNIVERSAL PECKING", h.words); cycleSig = sig; }
   block("CYCL CALL");
   return true;
 }
+function deepFeed(f) { return rate(f, machine.feedRateMax, "cycle feed"); }
+function deepWords(q) {  // Q203 in the program's frame, the two feeds at the control's resolution
+  return q.map(function (w) { return qword(w[0], w[0] === 203 ? local(w[1], "Z") : (w[0] === 206 || w[0] === 253 ? deepFeed(w[1]) : w[1])); });
+}
+var deepIo = { words: deepWords, z: function (z) { return local(z, "Z"); }, f: deepFeed, write: deepCycle, fail: deepBad };
 // A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
   var kind = toolKindWord();
@@ -899,3 +903,4 @@ declaredOptions = {
 function tipHeightStop() {
   return typeof postOptions === "undefined" || !postOptions || postOptions.tipHeightStop !== false;
 }
+c205Watch(deepBad); // #4095: no other record while cycle 205 owes moves of its chain

@@ -213,7 +213,12 @@ fn cycle_205_level_boundaries() {
         ("TNC7", "817625-16", Unknown),
         ("TNC7", "817625-17", Q373),
     ] {
-        assert_eq!(flags(model, nc).drill_c205, want, "{model} {nc}");
+        let mut with = id(model, nc);
+        with.installed_options = Some(vec!["19".into()]); // the TNC 620 needs option 19 for cycle 205
+        assert_eq!(resolve(&with).expect("a row").flags.drill_c205, want, "{model} {nc}");
+        if model == "TNC 620" {
+            assert_eq!(flags(model, nc).drill_c205, None, "{model} {nc}, no options stated");
+        }
     }
 }
 
