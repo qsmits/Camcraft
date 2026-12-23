@@ -36,9 +36,10 @@ fn a_failed_project_save_keeps_the_old_file() {
     let path = d.join("job.camproj");
     project::save(&populated_world(), &path).expect("first save");
     let before = std::fs::read(&path).expect("read");
-    // A folder in the temp file's place: the write fails before the rename.
-    let tmp = machine::store::temp_path_for(&path).expect("temp path");
-    std::fs::create_dir_all(&tmp).expect("block the temp file");
+    // A folder in the place of each temp file: the write fails before the rename.
+    for tmp in machine::store::temp_paths_for(&path) {
+        std::fs::create_dir_all(&tmp).expect("block the temp file");
+    }
     let err = project::save(&new_world(), &path).expect_err("the save must fail");
     assert!(matches!(err, ProjectError::Io(_)), "{err}");
     assert_eq!(std::fs::read(&path).expect("read"), before, "the old project is whole");

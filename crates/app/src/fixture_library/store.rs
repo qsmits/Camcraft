@@ -113,28 +113,12 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
 /// as it was. Before the first write of version 2 over a version 1 file,
 /// that file is copied to the backup beside it (an existing backup stays).
 pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
-    use std::io::Write;
     let text = library_text(lib).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
     if !lib.items.is_empty() {
         keep_v1(path).map_err(io)?;
     }
-    let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    crate::machine::store::replace_atomic(path, &text).map_err(io)
 }
 
 /// Copy the file at `path` to its backup when it is a version 1 library and

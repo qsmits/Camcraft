@@ -82,19 +82,11 @@ impl fmt::Display for SaveError {
     }
 }
 
-/// A Save As name made into a `.mch` file name in `dir`: refused when
-/// empty or when it names a folder (`/`, `\`, `..`), so a save can only
-/// ever land in the user machines folder.
+/// A Save As name made into a `.mch` file name in `dir`, or why it is not one
+/// ([`crate::file_name`]), so a save can only ever land in the user machines
+/// folder.
 pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, SaveError> {
-    let n = name.trim();
-    if n.is_empty() {
-        return Err(SaveError::BadName("is empty".to_owned()));
-    }
-    if n.contains(['/', '\\', ':']) || n.starts_with('.') {
-        return Err(SaveError::BadName(format!("'{n}' must be a plain name, not a path")));
-    }
-    let file = if n.to_ascii_lowercase().ends_with(".mch") { n.to_owned() } else { format!("{n}.mch") };
-    Ok(dir.join(file))
+    crate::file_name::plain(name, "mch").map(|file| dir.join(file)).map_err(|why| SaveError::BadName(why.to_string()))
 }
 
 /// The temp file that [`write_atomic`] writes before its rename: a hidden
@@ -108,6 +100,30 @@ pub fn temp_path_for(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
     let name = path.file_name()?.to_string_lossy().into_owned();
     Some(dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), thread_number())))
+}
+
+/// The names that a save tries for its temp file, in order: the one of
+/// [`temp_path_for`], then others beside it.
+pub fn temp_paths_for(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    let first = temp_path_for(path);
+    (0..TEMP_TRIES).filter_map(move |n| first.as_ref().map(|t| if n == 0 { t.clone() } else { t.with_extension(format!("{n}.tmp")) }))
+}
+
+const TEMP_TRIES: usize = 16;
+
+/// The temp file, new and ours: a name that something has already (a file
+/// that a crash left, a link to a file elsewhere) is passed over, never
+/// opened.
+fn create_temp(path: &Path) -> std::io::Result<(std::fs::File, PathBuf)> {
+    use std::io::{Error, ErrorKind};
+    for tmp in temp_paths_for(path) {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => return Ok((f, tmp)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::new(ErrorKind::AlreadyExists, format!("no free name for the temp file of {}", path.display())))
 }
 
 /// A number for the calling thread, taken from one counter the first time
@@ -128,14 +144,35 @@ fn thread_number() -> usize {
 /// as it was. Machine files, preferences, recent files, view settings
 /// and project files all save through here.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), SaveError> {
+    replace_atomic(path, text).map_err(|e| SaveError::Io(e.to_string()))
+}
+
+/// [`write_atomic`], with the error of the disk as it is.
+pub(crate) fn replace_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     publish_atomic(path, text, |tmp, path| std::fs::rename(tmp, path))
-        .map_err(|e| SaveError::Io(e.to_string()))
 }
 
 /// Publish a complete file only if its name is still available. Linking
 /// the staged file checks for an existing name at the point of publication.
 pub(crate) fn write_atomic_new(path: &Path, text: &str) -> std::io::Result<()> {
-    publish_atomic(path, text, |tmp, path| std::fs::hard_link(tmp, path))
+    publish_atomic(path, text, |tmp, path| link_or_create(tmp, path, text, |a, b| std::fs::hard_link(a, b)))
+}
+
+/// Link `tmp` to `path`. A disk without links (exFAT, some shares) gets the
+/// text in a file that is new, too: neither way writes over a file.
+fn link_or_create(tmp: &Path, path: &Path, text: &str, link: impl FnOnce(&Path, &Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    use std::io::Write;
+    match link(tmp, path) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {}
+        done => return done,
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+    let wrote = f.write_all(text.as_bytes()).and_then(|()| f.sync_all());
+    drop(f);
+    if wrote.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    wrote
 }
 
 fn publish_atomic(
@@ -146,9 +183,11 @@ fn publish_atomic(
     use std::io::{Error, ErrorKind, Write};
 
     let dir = path.parent().ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} has no folder", path.display())))?;
-    let tmp = temp_path_for(path).ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())))?;
+    if path.file_name().is_none() {
+        return Err(Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())));
+    }
     std::fs::create_dir_all(dir)?;
-    let mut f = std::fs::File::create(&tmp)?;
+    let (mut f, tmp) = create_temp(path)?;
     let wrote = (|| {
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -172,16 +211,96 @@ pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
 
 /// Validate, then write atomically. A refused file is not written.
 pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
-    let refusals = validate_text(text);
-    if !refusals.is_empty() {
-        return Err(SaveError::Refused(refusals));
-    }
+    checked(text)?;
     write_atomic(path, text)
+}
+
+/// [`save_text`] for a name that must be free: a file that is there, also one
+/// that came a moment ago, stays as it is.
+pub fn save_text_new(path: &Path, text: &str) -> Result<(), SaveError> {
+    checked(text)?;
+    write_atomic_new(path, text).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => SaveError::Exists(path.to_owned()),
+        _ => SaveError::Io(e.to_string()),
+    })
+}
+
+fn checked(text: &str) -> Result<(), SaveError> {
+    let refusals = validate_text(text);
+    if refusals.is_empty() { Ok(()) } else { Err(SaveError::Refused(refusals)) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn folder(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("camcraft_store_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        dir
+    }
+
+    /// A link under the name of the temp file is not followed: the file that it
+    /// points at stays, and the save takes the next name.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_place_of_the_temp_file_is_not_written_through() {
+        let dir = folder("link");
+        let (target, other) = (dir.join("a.mch"), dir.join("other.txt"));
+        std::fs::write(&other, "not yours").expect("write");
+        let tmp = temp_path_for(&target).expect("a name");
+        std::os::unix::fs::symlink(&other, &tmp).expect("link");
+        for write in [replace_atomic, write_atomic_new] {
+            let _ = std::fs::remove_file(&target);
+            write(&target, "machine").expect("saved");
+            assert_eq!(std::fs::read_to_string(&target).expect("read"), "machine");
+            assert_eq!(std::fs::read_to_string(&other).expect("read"), "not yours");
+            assert!(target.symlink_metadata().is_ok_and(|m| m.is_file()), "a file, not the link");
+        }
+        assert_eq!(std::fs::read_dir(&dir).expect("list").count(), 3, "the link, its file and the target");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Save As without a confirmed replacement: a name that is taken stays as it
+    /// is, also one that a look at the folder does not see (a link to a file
+    /// that is gone, like a file that comes between the look and the save).
+    #[cfg(unix)]
+    #[test]
+    fn save_as_never_replaces_a_name_that_was_not_confirmed() {
+        use crate::machine::{draft::MachineDraft, library::MachineSource};
+        let dir = folder("taken");
+        let taken = dir.join("mine.mch");
+        std::os::unix::fs::symlink(dir.join("gone"), &taken).expect("link");
+        assert!(!taken.exists(), "a look does not see it");
+        let mut m = MachineDraft::from_template(&MachineSource::Builtin("Lathe")).expect("a copy");
+        assert_eq!(m.save_as(Some(&dir), "mine", false), Err(SaveError::Exists(taken.clone())));
+        assert!(taken.is_symlink() && m.path.is_none(), "nothing is written");
+        assert_eq!(m.save_as(Some(&dir), "mine", true), Ok(taken.clone()), "a confirmed one is replaced");
+        assert!(!taken.is_symlink() && taken.is_file());
+        assert_eq!(m.save_as(Some(&dir), "mine", false), Ok(taken), "its own file needs no question");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_machine_file_has_no_name_of_a_windows_device() {
+        for bad in ["NUL", "com1.mch", "a\nb", "a?b", &"a".repeat(300)] {
+            assert!(matches!(file_in(Path::new("m"), bad), Err(SaveError::BadName(_))), "{bad:?}");
+        }
+        assert_eq!(file_in(Path::new("m"), "shop mill"), Ok(Path::new("m").join("shop mill.mch")));
+    }
+
+    #[test]
+    fn a_disk_without_links_still_gets_a_new_file_and_keeps_an_old_one() {
+        let dir = folder("nolink");
+        let (tmp, path) = (dir.join("t"), dir.join("a.mch"));
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        link_or_create(&tmp, &path, "one", no_links).expect("a new file");
+        let again = link_or_create(&tmp, &path, "two", no_links).expect_err("it is there");
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Only a `.mch` directly in the user's folder is deleted.
     #[test]
