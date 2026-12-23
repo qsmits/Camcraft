@@ -295,6 +295,8 @@ fn a_number_that_a_machine_change_changes_is_an_issues_row() {
     // Another machine: the row stands until it is answered.
     run(&mut state, CommandKind::LoadBuiltinMachine("Haas DM-1".into()));
     assert_eq!(asked(&state).len(), 1);
+    let (_, words) = crate::egui_app::setup_home::checklist::tools(&state, Some("Setup2"));
+    assert!(words.ends_with(&format!("T12 is T{own} now")), "the checklist, which the post window reads: {words}");
     state.tool_ui.read_numbers(&state.world, &used);
     let gone = state.tool_ui.numbers_on.iter().find(|n| n.path == path).expect("the old number is still shown");
     assert!(!gone.used && gone.number == 12 && gone.machine == "VMC 3-axis", "{gone:?}");

@@ -1,4 +1,5 @@
-//! A tool number that a change of the machine changed (D17, flow v2 4.6): the
+//! A tool number that a change of the machine changed (D17, flow v2 4.6), by a
+//! mount or by an operation that goes to a setup on another machine: the
 //! program of the setup says T2 where it said T12, and the control loads
 //! another tool when its table was not changed with it. The mount records each
 //! such change on the tool, in its own undo step, and the record stands (also
@@ -135,6 +136,27 @@ impl Moves {
         }
         out.retain(|(_, prev, next)| prev != next);
         Self(out)
+    }
+
+    /// The change when an operation with `tool` goes from one setup to
+    /// another: its number is the one on the machine of `to` then.
+    pub(crate) fn of_operation(world: &World, tool: &str, from: Option<&str>, to: Option<&str>) -> Self {
+        let at = |ctx: Option<&str>| (setup::effective(world, ctx).unwrap_or_default(), crate::tool_numbers_on::in_setup(world, ctx, tool).ok().flatten());
+        let ((left, Some(before)), (here, Some(after))) = (at(from), at(to)) else { return Self::default() };
+        let Some(entity) = model::find_by_name(world, tool) else { return Self::default() };
+        let prev = records(world, &entity);
+        let first = |setup: &str, now: u32| prev.iter().find(|m| m.setup == setup && m.to == now).map(|m| m.from);
+        // A question that stands in the new setup stays as it is.
+        if left == here || before == after || first(&here, after).is_some() {
+            return Self::default();
+        }
+        let started = first(&left, before).unwrap_or(before);
+        let mut next = prev.clone();
+        next.retain(|m| m.setup != here);
+        if started != after {
+            next.push(Moved { setup: here, from: started, to: after });
+        }
+        if next == prev { Self::default() } else { Self::one(tool, prev, next) }
     }
 
     /// Change the record of one tool.

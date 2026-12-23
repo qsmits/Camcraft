@@ -16,7 +16,8 @@ use crate::state::State;
 #[derive(Default)]
 pub(crate) struct NumberReasons(Mutex<Option<(u64, u64, Arc<Vec<Pending>>)>>);
 
-fn pending(state: &State) -> Arc<Vec<Pending>> {
+/// The changes that nobody confirmed, read once for each document revision.
+pub(crate) fn pending(state: &State) -> Arc<Vec<Pending>> {
     let (id, docs) = (state.history.identity(), state.doc_version);
     let read = || Arc::new(tool_numbers_moved::pending(&state.world));
     let Ok(mut slot) = state.checks_cache.numbers.0.lock() else { return read() };
@@ -38,11 +39,11 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             let whose = if setup.is_empty() { String::new() } else { format!("{setup}: ") };
             let title = format!("{whose}T{from} is T{to} now, {tool}.");
             let cause = format!(
-                "{title} The machine of the setup is {machine} now, and the tool has the number T{to} there. \
+                "{title} The setup is on {machine}, and the tool has the number T{to} there. \
                  The program calls T{to}: look in the tool table of the control that this tool stands at T{to}. \
                  To keep T{from}, open the tool and type {from} for {machine}."
             );
-            let say = Say { title: Some(title), facts: format!("the machine is {machine} now; check the tool table of its control"), ..Say::default() };
+            let say = Say { title: Some(title), facts: format!("check the tool table of {machine}"), ..Say::default() };
             IssueRow { level: Level::Review, cause, fix: Fix::CheckNumber(tool.clone(), setup.clone()), op: None, say }
         })
         .collect()

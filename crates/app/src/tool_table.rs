@@ -94,7 +94,10 @@ pub fn export_for_path(
         .unwrap_or(ToolTableFormat::CamTools);
     let unit = export_unit(format, explicit_unit, crate::units::of(world));
     let text = export(world, format, unit)?;
-    let warnings = if format == ToolTableFormat::Hurco { tool_table_gauge::unknown_gauge_warnings(world)? } else { Vec::new() };
+    let mut warnings = if format == ToolTableFormat::CamTools { Vec::new() } else { table_tools(world)?.1 };
+    if format == ToolTableFormat::Hurco {
+        warnings.extend(tool_table_gauge::unknown_gauge_warnings(world)?);
+    }
     Ok(TableExport { format, text, warnings })
 }
 
@@ -111,6 +114,38 @@ pub fn parse_import_for(
     parse_import(text, explicit_format, path, unit, explicit_unit.is_some())
 }
 
+/// The tools of the table of the active machine with their numbers there, and
+/// a warning for each tool that is left out. A control has one tool for each T
+/// number (D17): a tool whose operations all run on other machines gives way
+/// to the one that has its number here, and two tools that stand here refuse
+/// the table by name. Without such a pair each tool of the document is in it.
+fn table_tools(world: &World) -> Result<(Vec<(String, u32)>, Vec<String>), String> {
+    let mount = crate::machine::of(world);
+    let here = crate::setup_mount::machine_label(&mount);
+    let all = tool_numbers_on::numbers(world, &mount.0)?;
+    let elsewhere = |tool: &str| {
+        let on = tool_numbers_on::paths_of(world, tool);
+        !on.is_empty() && !on.contains(&mount.0)
+    };
+    let (mut rows, mut left_out) = (Vec::new(), Vec::new());
+    for (name, n) in &all {
+        let Some((other, _)) = all.iter().find(|(o, m)| m == n && o != name) else {
+            rows.push((name.clone(), *n));
+            continue;
+        };
+        match (elsewhere(name), elsewhere(other)) {
+            (true, _) => left_out.push(format!("tool '{name}' (T{n}) is not in the table: it runs on another machine only, and '{other}' has T{n} too")),
+            (false, true) => rows.push((name.clone(), *n)),
+            (false, false) => {
+                return Err(format!(
+                    "T{n} is '{name}' and '{other}' in the tool table of {here}: a control has one tool for each T number - give one of them another number on this machine"
+                ));
+            }
+        }
+    }
+    Ok((rows, left_out))
+}
+
 /// Export all document tools in `format` (`camtools`, `pathpilot`, or `hurco`).
 pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<String, String> {
     if format == ToolTableFormat::CamTools {
@@ -119,7 +154,7 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         }
         return tool_library::export_tool_library(world);
     }
-    let assigned = tool_numbers_on::numbers(world, &crate::machine::of(world).0)?;
+    let (assigned, _) = table_tools(world)?;
     if assigned.is_empty() {
         return Err("the document has no tools to export".into());
     }
@@ -144,17 +179,6 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         items.push(OwnedRow { number, name, tool, gauge });
     }
     items.sort_by_key(|r| (r.number, r.name.clone()));
-    // A control loads one tool for each T number (D17: another tool of the
-    // document can have the number on another machine).
-    if let Some([a, b]) = items.windows(2).find(|w| w[0].number == w[1].number) {
-        return Err(format!(
-            "T{} is '{}' and '{}' in the tool table of {}: a control has one tool for each T number - give one of them another number on this machine",
-            a.number,
-            a.name,
-            b.name,
-            crate::setup_mount::machine_label(&crate::machine::of(world))
-        ));
-    }
     let rows: Vec<ToolTableExportRow<'_>> = items
         .iter()
         .map(|r| ToolTableExportRow {

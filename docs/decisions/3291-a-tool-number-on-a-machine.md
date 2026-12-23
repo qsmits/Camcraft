@@ -18,7 +18,8 @@ operation) holds the post by name, as before.
 changes the number of a tool that the setup uses records it on the tool, in the
 same undo step ("Setup2: T12 is T2 now"). The Issues row stands, also in the
 saved file, until the user says that the number is right, types another one or
-mounts the old machine again. It is a review row and does not hold the post. A
+mounts the old machine again. An operation that goes to a setup on another
+machine is recorded and asked in the same way. It is a review row and does not hold the post. A
 copy of a machine (Save as in the machine editor) takes over the numbers that
 are stated for its original, in the undo step of the mount. The app knows a copy
 in the session that made it; a file from elsewhere gets the row instead. A
@@ -28,8 +29,10 @@ be cleared.
 **One Apply of the tool editor is one undo step.** All of it lands or none of
 it, and the numbers are judged as they stand together.
 
-**A tool table with two tools at one T number is not written**, also when the
-two run on separate machines: a control has one tool for each number.
+**A tool table has one tool for each T number.** The table is the one of the
+active machine. A tool that runs on other machines only gives way to the tool
+that has its number there, and the export names it. Two tools that stand on that
+machine with one number refuse the table by name.
 
 **File.** The keys `numbers_on` and `numbers_moved` on a tool step the project version to 109. An
 older build ignores an unknown key and would post the tool's own number, which

@@ -3,10 +3,10 @@
 //! takes the numbers over, and each reader outside the post (the tool tables,
 //! the import, the machine check, the read-back plan) uses the number that the
 //! program has.
-//! Gate map: covers app::tool_numbers_on, app::tool_numbers_moved, app::commands (tool_number_on, tool_numbers_carry, load_machine, setup_mount, tool_import), app::tool_table, app::tool_reservations, app::machine, app::tool_list_export.
+//! Gate map: covers app::tool_numbers_on, app::tool_numbers_moved, app::commands (tool_number_on, tool_numbers_carry, setup_op, load_machine, setup_mount, tool_import), app::tool_table, app::tool_reservations, app::machine, app::tool_list_export.
 //! Provenance: our own tests over our own commands and post stream.
 
-use camcraft_app::commands::{DuplicateTool, LoadMachine, SetSetupMachine, SetToolNumberOn};
+use camcraft_app::commands::{DuplicateTool, LoadMachine, SetOperationSetup, SetSetupMachine, SetToolNumberOn};
 use camcraft_app::machine::{Machine, parse_mch};
 use camcraft_app::tool_table::{ToolTableFormat, export_for_path};
 use camcraft_app::{setup_mount, tool_numbers_on};
@@ -84,19 +84,57 @@ fn a_changed_number_stands_until_it_is_answered() {
     assert_eq!(asks(&world), was(12, 2), "a setup that follows the document's machine too");
 }
 
-/// S3: a control loads one tool for each T number: a table file with two rows
-/// of one number is refused by name, in each format.
+/// S3: a control loads one tool for each T number. Two setups on separate
+/// machines can have one number each: the table of a machine then has its own
+/// tool, and says which one it leaves out. Two tools that stand on one machine
+/// with one number are refused by name. In each format.
 #[test]
 fn a_tool_table_never_has_two_rows_with_one_number() {
+    let formats = [(ToolTableFormat::PathPilot, "t.csv"), (ToolTableFormat::Hurco, "t.TCM")];
+    let export = |world: &World, (format, file): (ToolTableFormat, &str)| export_for_path(world, std::path::Path::new(file), Some(format), None);
     let (world, mut h) = two_machines();
-    h.execute(&world, state_on(&world, B, "Setup2", Some(1)).expect("T1 on that machine"));
-    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
-    for (format, file) in [(ToolTableFormat::PathPilot, "t.csv"), (ToolTableFormat::Hurco, "t.TCM")] {
-        let got = export_for_path(&world, std::path::Path::new(file), Some(format), None);
-        let text = got.map(|e| e.text);
-        let why = text.expect_err("two rows T1");
-        assert!(why.contains("T1") && why.contains(A) && why.contains(B), "{format:?}: {why}");
+    for f in formats {
+        let all = export(&world, f).expect("two numbers");
+        assert!(all.text.contains(A) && all.text.contains(B) && !all.warnings.iter().any(|w| w.contains("not in the table")), "as before: {:?}", all.warnings);
     }
+    h.execute(&world, state_on(&world, B, "Setup2", Some(1)).expect("T1 on that machine"));
+    for (setup, has, not) in [("Setup1", A, None), ("Setup2", B, Some(A))] {
+        h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some(setup)).expect("active"));
+        for f in formats {
+            let got = export(&world, f).expect("one tool for T1");
+            assert!(got.text.contains(has), "{setup} {f:?}");
+            if let Some(not) = not {
+                assert!(!got.text.contains(not) && got.warnings.iter().any(|w| w.contains(not) && w.contains("T1")), "{setup} {f:?}: {:?}", got.warnings);
+            }
+        }
+    }
+    // Both run on the machine of Setup2 now.
+    h.execute(&world, SetOperationSetup::new(&world, "Face1", Some("Setup2")).expect("Face1 follows"));
+    for f in formats {
+        let why = export(&world, f).map(|e| e.text).expect_err("two rows T1");
+        assert!(why.contains("T1") && why.contains(A) && why.contains(B), "{f:?}: {why}");
+    }
+}
+
+/// An operation that goes to a setup on another machine changes its T number
+/// as a mount does: the same question stands, and undo takes it back.
+#[test]
+fn an_operation_that_goes_to_another_machine_asks_about_its_number() {
+    use camcraft_app::tool_numbers_moved::pending;
+    let asks = |world: &World| pending(world).into_iter().map(|p| (p.tool, p.setup, p.from, p.to)).collect::<Vec<_>>();
+    let (world, mut h) = two_machines();
+    let go = |world: &World, to: &str| SetOperationSetup::new(world, "Face2", Some(to)).expect("a move");
+    h.execute(&world, go(&world, "Setup1"));
+    assert_eq!(asks(&world), [], "one number everywhere");
+    h.undo(&world);
+    h.execute(&world, state_on(&world, B, "Setup2", Some(12)).expect("T12"));
+    h.execute(&world, go(&world, "Setup1"));
+    assert_eq!(asks(&world), [(B.to_owned(), "Setup1".to_owned(), 12, 2)]);
+    h.undo(&world);
+    assert_eq!(asks(&world), []);
+    h.redo(&world);
+    h.execute(&world, go(&world, "Setup2"));
+    assert_eq!(asks(&world), [], "back where it has T12");
 }
 
 /// S4: an import gives no tool a number that a tool has on a machine: a file

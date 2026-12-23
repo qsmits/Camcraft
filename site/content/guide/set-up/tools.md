@@ -546,9 +546,10 @@ generating toolpaths.
    row and `Tool number,Description,Z offset,Diameter,...` columns with
    zeroed offsets.
 
-The table is for the machine of the active setup. CamCraft does not write a
-table in which two tools have one number: give one of them another number on
-that machine.
+The table is for the machine of the active setup. A tool that runs on another
+machine only is left out when a tool of this machine has its number, and the
+export says so. CamCraft does not write a table in which two tools of this
+machine have one number: give one of them another number.
 3. In PathPilot or PathPilot Hub, open the **Offsets** tab, choose
    **Import**, and select the exported `.csv` file so the simulator or
    machine holds the same tool numbers and diameters as your posted `.nc`
