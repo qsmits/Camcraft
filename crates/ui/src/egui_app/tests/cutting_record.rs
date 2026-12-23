@@ -11,7 +11,7 @@ use camcraft_app::units::Unit;
 use egui::accesskit::Role;
 
 use super::*;
-use crate::egui_app::cutting_record::{NO_RECORD, RECORD, SAME, record_words, value_words};
+use crate::egui_app::cutting_record::{NO_RECORD, RECORD, record_words, value_words};
 use crate::state::ToolSection;
 
 const TOOL: &str = "EM-0600-4FL";
@@ -66,7 +66,9 @@ fn change_opens_the_cutting_data_of_the_tool() {
         h.run_steps(3);
     }
     assert!(h.query_all_by_label(RECORD).next().is_some(), "the page names the record");
-    assert!(["the row has ", SAME].iter().any(|w| h.query_all_by_label_contains(w).next().is_some()), "and how the values stand to it");
+    // Shop words (coordinator, 23 Dec): "<material> (this tool)" or the
+    // tool's general values; the comparison of the numbers is the hover.
+    assert!(["(this tool)", NO_RECORD].iter().any(|w| h.query_all_by_label_contains(w).next().is_some()), "and where the values come from");
     let done = h.state().state.history.done_len();
     let button = h.get_by_role_and_label(Role::Link, "Change \u{203a}");
     button.scroll_to_me();

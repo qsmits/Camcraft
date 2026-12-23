@@ -337,6 +337,8 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     let tool_name = op.tool.clone();
     let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) else { return };
     super::super::cutting_record::row(ui, state, op, &tool, in_force);
+    // The way out of values far over the table stands right under them.
+    suggestion(ui, state, name, op, &tool);
     let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
     let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
     prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| combo(ui, "drill.tool_material", &mut tm_idx, &tm_names));
@@ -357,45 +359,10 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
         let op_tool = Tool { rpm: state.op_ui.spindle_rpm.unwrap_or_else(|| auto_rpm(state, &tool)), ..tool.clone() };
         super::super::feeds_page::op_chip_load_rows(ui, state, &op_tool, state.units(), false);
     }
-    suggestion(ui, state, name, op, &tool);
 }
 
-/// The suggestion as the group's status line (G5) and its one button (G6).
+/// The suggestion as the group's status line (G5), its button (G6) and the
+/// quiet "Save in the tool" (`suggestion_own`).
 fn suggestion(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation, tool: &Tool) {
-    let dirty = state.has_page_edits();
-    let u = state.units();
-    match cutting::suggest_for(&state.world, op) {
-        Err(why) => {
-            // Shop words (#8143; coordinator, 23 Dec): what is missing.
-            let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
-            let words = match in_force {
-                Some(m) if why.to_string().starts_with("no workpiece material is stated") => format!("No suggestion for {}", m.label().to_lowercase()),
-                _ => format!("No suggestion: {why}"),
-            };
-            solidcraft_ui_kit::check_status_line(ui, "drill-suggestion", &words, solidcraft_ui_kit::CheckStatus::Warning);
-        }
-        Ok(s) => {
-            let mut params = op.params.clone();
-            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params).or_else(|| cutting::feed_mut(&mut params).map(|f| *f)).unwrap_or(0.0);
-            let rpm_now = camcraft_app::posting::posted_rpm_in(&state.world, op, tool);
-            let same = (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
-            let words = format!("Suggested S{:.0} · F{} ({})", s.rpm, units::feed(s.feed, u), s.material.label());
-            let status = if same { solidcraft_ui_kit::CheckStatus::Ok } else { solidcraft_ui_kit::CheckStatus::Warning };
-            solidcraft_ui_kit::check_status_line(ui, "drill-suggestion", &words, status);
-            let why = if dirty {
-                Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
-            } else if same {
-                Some("the operation already runs the suggestion")
-            } else {
-                None
-            };
-            let mut ok = super::super::layout::kit_button(ui, why.is_none(), false, USE).on_hover_text("write the suggested spindle speed and feed (one undoable command)");
-            if let Some(w) = why {
-                ok = ok.on_disabled_hover_text(w);
-            }
-            if ok.clicked() {
-                state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
-            }
-        }
-    }
+    super::super::suggestion_own::row(ui, state, name, op, tool, "drill-suggestion");
 }

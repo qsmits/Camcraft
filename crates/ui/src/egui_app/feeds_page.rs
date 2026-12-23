@@ -189,6 +189,17 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 ok = ok.on_disabled_hover_text(w);
             }
             if ok.clicked() {
+                if s.turning.is_some() {
+                    // A turning suggestion's Vc and feed per rev are the tool's
+                    // G96 words: they stay main's (#891, #5172).
+                    state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                } else {
+                    // This operation's own (owner's rule, 22 Dec): the draft.
+                    state.op_ui.params = super::suggestion_own::own_params(&state.op_ui.params, &s);
+                    state.op_ui.spindle_rpm = Some(s.rpm);
+                }
+            }
+            if s.turning.is_none() && !dirty && ui.link(egui::RichText::new(super::suggestion_own::SAVE).small()).on_hover_text("writes the suggestion into the tool's row for this material: every operation on the tool without its own speed follows").clicked() {
                 state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
             }
         }
