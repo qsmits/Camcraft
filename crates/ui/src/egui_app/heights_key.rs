@@ -92,6 +92,10 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let u = state.units();
     let Shown { setup, tilted, planes } = shown;
     let program = |z: f64| if *tilted { z } else { super::heights_row::program_z(&state.world, setup.as_deref(), z).unwrap_or(z) };
+    // Flow slice 52c: a wire cut lists its planes, in its own program Z.
+    if planes_key::wire(state) {
+        return planes_key::rows(state, setup.as_deref(), planes, &|z| value_text(state, *tilted, z));
+    }
     let mut rows: Vec<Row> = planes
         .iter()
         .map(|p| {
@@ -142,6 +146,9 @@ fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
         return None;
     }
     let setup = &shown.setup;
+    if planes_key::wire(state) {
+        return Some(planes_key::frame(state, setup.as_deref()));
+    }
     Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
         Some(_) => super::heights_row::zero_name(&state.world, setup.as_deref()),
         None => "world Z".to_owned(),
@@ -157,6 +164,12 @@ pub(crate) fn title_text(op_name: &str, frame: Option<&str>) -> String {
         None => format!("{KEY_TITLE} \u{b7} {op_name}"),
     }
     .to_uppercase()
+}
+
+/// The title by family: a wire cut's card is the Planes key (flow slice 52c).
+#[must_use]
+pub(crate) fn title_of(state: &State, frame: Option<&str>) -> String {
+    if planes_key::wire(state) { planes_key::title(frame) } else { title_text(&state.op_ui.name, frame) }
 }
 
 /// The card's colours, from the theme's own tokens so the card follows the
@@ -231,7 +244,7 @@ pub(crate) fn paint(
     let pal = super::theme::current();
     let ink = card_ink(&pal);
     let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
-    let title = lay(title_text(&state.op_ui.name, frame_name_of(state, &shown).as_deref()), ink.title);
+    let title = lay(title_of(state, frame_name_of(state, &shown).as_deref()), ink.title);
     // #6441: one more line under the rows, in the name column.
     let note = crate::path_stale::shown_stale_path(state).then(|| {
         let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
@@ -284,6 +297,10 @@ pub(crate) fn paint(
 // #6367: the picked-face row beside the Cut row.
 #[path = "heights_key_pick.rs"]
 pub(crate) mod heights_key_pick;
+
+// Flow slice 52c: the Planes key of a wire cut.
+#[path = "planes_key.rs"]
+mod planes_key;
 
 // #6367: the narrower forms of the card.
 #[path = "heights_key_forms.rs"]
