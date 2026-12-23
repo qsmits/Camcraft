@@ -254,7 +254,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_PASSES {
                 super::thread_page::thread_rows(ui, u, pitch, hand);
-                prop_row(ui, "Radial infeed per pass", |ui| num(ui, u, infeed));
+                prop_row(ui, "Radial infeed", |ui| num(ui, u, infeed));
                 hint(ui, super::thread_page::infeed_hint(*external));
                 super::thread_page::pass_rows(ui, u, passes);
             }

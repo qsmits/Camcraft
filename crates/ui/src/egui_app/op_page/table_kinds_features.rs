@@ -219,16 +219,16 @@ pub(super) static THREAD: &[Group] = &[
         controls: &[
             param("pitch", "Thread pitch"),
             param("hand", "Hand"),
-            param("infeed", "Radial infeed per pass"),
+            param("infeed", "Radial infeed"),
             param("passes", "Pass depths"),
             param("passes.starts", "Starts"),
-            param("passes.finish", "Finishing pass depth"),
+            param("passes.finish", "Finish depth"),
             param("passes.spring", "Spring passes"),
             param("passes.allowance", "Depth allowance"),
             // The file writes the passes flat.
             param("pass_schedule", "Pass depths"),
             param("thread_starts", "Starts"),
-            param("finish_depth", "Finishing pass depth"),
+            param("finish_depth", "Finish depth"),
             param("spring_passes", "Spring passes"),
             param("depth_allowance", "Depth allowance"),
             // No row yet: a picked insert sets the pitch.

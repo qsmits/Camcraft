@@ -133,7 +133,7 @@ pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
         kit_segments(ui, "Pass depths", &mut passes.schedule, &opts, Look::Fill);
     });
     hint(ui, "decreasing: every pass takes the same chip area - the infeed is the first, deepest pass");
-    prop_row(ui, "Finishing pass depth", |ui| num(ui, u, &mut passes.finish));
+    prop_row(ui, "Finish depth", |ui| num(ui, u, &mut passes.finish));
     prop_row(ui, "Spring passes", |ui| {
         int_range_row(ui, &mut passes.spring, 0..=camcraft_app::machining2d::MAX_SPRING_PASSES);
     });

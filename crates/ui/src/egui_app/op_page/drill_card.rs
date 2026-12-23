@@ -301,13 +301,13 @@ fn suggestion(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sch
         Err(why) => {
             // Walk 4 (#8143): under a stated stock material, "pick one first"
             // points at a choice this page does not have: say what is true.
-            let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()).is_some();
-            let why = if in_force && why.to_string().starts_with("no workpiece material is stated") {
-                "it reads the document's material for now".to_owned()
-            } else {
-                why.to_string()
+            // Shop words (coordinator, 23 Dec): what is missing, not how the
+            // code reads it; the engine's reason is the hover.
+            let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+            let words = match in_force {
+                Some(m) if why.to_string().starts_with("no workpiece material is stated") => format!("No suggestion for {}", m.label().to_lowercase()),
+                _ => format!("No suggestion: {why}"),
             };
-            let words = format!("No suggestion: {why}");
             solidcraft_ui_kit::check_status_line(ui, "drill-suggestion", &words, solidcraft_ui_kit::CheckStatus::Warning);
         }
         Ok(s) => {
