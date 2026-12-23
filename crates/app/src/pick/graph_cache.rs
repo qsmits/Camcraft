@@ -87,7 +87,8 @@ pub fn feature_graph_shared_in(tris: &Arc<[Triangle]>, part: Option<&SourceParti
     if tris.is_empty() {
         return Arc::new(FeatureGraph::default());
     }
-    let part = tiling(part, tris);
+    // The pair is immutable. Validate the tiling on a miss in
+    // feature_graph_cached_in, not again on every pointer event.
     let key = Arc::downgrade(tris);
     let same = |p: &Option<SourcePartition>| match (p, part) {
         (None, None) => true,
