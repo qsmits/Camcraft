@@ -66,6 +66,13 @@ pub(super) fn refused(ui: &Ui, id: Id) -> bool {
 /// edits it, and the edit is clamped to `range`. The response is
 /// `changed()` only when `value` was written.
 pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    add_with_commit(ui, value, range, field).0
+}
+
+/// The same number field, also reporting a valid committed edit of the
+/// displayed value. An automatic field can thereby distinguish explicitly
+/// accepting a number from merely focusing it or rejecting its text.
+pub(in crate::egui_app) fn add_with_commit<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> (Response, bool) {
     // Commit on the outside press before later controls read the draft.
     // Earlier toolbar actions defer their draft read until action dispatch.
     let edit_key = ui.next_auto_id().with("numeric_edit");
@@ -102,6 +109,7 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     let focus = ui.memory(|m| m.has_focus(id));
     let moved = draft.to_f64().to_bits() != base;
     let mut commit = moved && (!focus || step);
+    let mut accepted_text = false;
     if focus {
         ui.data_mut(|d| d.insert_temp(Id::unique("active_numeric_edit"), id));
         let held = if commit { draft.to_f64().to_bits() } else { base };
@@ -118,6 +126,7 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             // The end of a text edit: its last text decides.
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
+            accepted_text = typed.is_some() && !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
@@ -132,7 +141,7 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     if refused(ui, id) {
         ui.colored_label(ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
     }
-    response
+    (response, commit || accepted_text)
 }
 
 /// The kit field at `field`'s size, with the fixed-decimal text of the

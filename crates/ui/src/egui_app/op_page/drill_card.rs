@@ -163,20 +163,15 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let shown = if as_vc { vc_of(rpm_now) } else { rpm_now };
     let vc_unit = if u == Unit::Inches { "SFM" } else { "m/min" };
     let suffix = if as_vc { if u == Unit::Inches { " SFM" } else { " m/min" } } else { " rpm" };
-    // The value being typed is held until the field is left (Enter moves the
-    // focus on through the pane's field ring), then it lands in the draft.
-    let id = ui.make_persistent_id(("op-spindle-held", as_vc));
-    let held = ui.data(|d| d.get_temp::<f64>(id));
-    let mut v = held.unwrap_or(shown);
-    let mut flip = false;
-    let r = prop_row(ui, SPINDLE, |ui| {
+    let mut v = shown;
+    let (r, committed) = prop_row(ui, SPINDLE, |ui| {
         let width = super::super::layout::field_width(ui, 96.0);
         let h = ui.spacing().interact_size.y;
         let layout = egui::Layout::centered_and_justified(ui.layout().main_dir()).with_main_align(egui::Align::Min).with_cross_align(egui::Align::Min);
         let field = super::super::fields::numeric::Field { suffix, max_decimals: Some(0), ..super::super::fields::numeric::Field::new(10.0) };
-        let r = ui.allocate_ui_with_layout(egui::vec2(width, h), layout, |ui| super::super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field)).inner;
+        let (r, committed) = ui.allocate_ui_with_layout(egui::vec2(width, h), layout, |ui| super::super::fields::numeric::add_with_commit(ui, &mut v, 0.0..=200_000.0, field)).inner;
         grammar::note_field(r.rect, true);
-        super::super::layout::name_by_row(ui, r)
+        (super::super::layout::name_by_row(ui, r), committed)
     });
     if typed.is_some() {
         grammar::typed_dot(ui, r.rect, "typed for this operation - the field's menu has Back to automatic");
@@ -188,64 +183,27 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         solidcraft_ui_kit::Item::action(grammar_back(), grammar_back(), "").on_if(typed.is_some()),
         solidcraft_ui_kit::Item::action(unit_item, unit_item, ""),
     ];
-    let editing = r.has_focus() || r.dragged();
-    // Typed into (not only focused): a confirmed value is the operation's
-    // own even when it equals the number shown (as main stores it), so a
-    // later material or tool change never moves a speed the user typed.
-    // The kit's field reports a change only when the value moves, so a typed
-    // number equal to the shown one is seen in the keys typed into it.
-    let touched_id = id.with("touched");
-    let typed_keys = ui.input(|i| {
-        i.events.iter().any(|e| {
-            matches!(e, egui::Event::Text(_) | egui::Event::Paste(_))
-                || matches!(e, egui::Event::Key { key: egui::Key::Backspace | egui::Key::Delete, pressed: true, .. })
-        })
-    });
-    if editing && (r.changed() || typed_keys) {
-        ui.data_mut(|d| d.insert_temp(touched_id, true));
-    }
-    let touched = ui.data(|d| d.get_temp::<bool>(touched_id)).unwrap_or(false);
-    if editing {
-        ui.data_mut(|d| d.insert_temp(id, v));
-    } else {
-        ui.data_mut(|d| {
-            d.remove::<f64>(id);
-            d.remove::<bool>(touched_id);
-        });
-    }
-    let landed = (!editing && !flip)
-        .then(|| {
-            let moved = Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6));
-            // Typed, and equal to the number shown: that number is the operation's own.
-            if touched { moved.or(Some(v)) } else { moved }
-        })
-        .flatten();
     let picked = solidcraft_ui_kit::Menu::context_items(&r, &back).map(|i| i.id);
     if picked.as_deref() == Some(unit_item) {
-        flip = true;
-    }
-    if flip {
         state.spindle_as_vc = !as_vc;
-        ui.data_mut(|d| d.remove::<f64>(id));
     } else if picked.is_some() {
         state.op_ui.spindle_rpm = None;
-    } else if let Some(v) = landed {
-        // A typed surface speed is this operation's rpm for its tool.
+    } else if committed {
         let rpm = if as_vc { super::super::spindle_row::rpm_for(v, t.diameter, u) } else { Some(v) };
-        match rpm {
-            Some(rpm) => {
-                // The machine of the operation's setup (main's op_row).
-                let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|op| op.setup);
-                let max = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1.and_then(|m| m.spindle_max);
-                let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
-                // A typed speed is the operation's own, also when it equals
-                // the tool's number or a row's: the post writes what was typed.
-                state.op_ui.spindle_rpm = (rpm > 0.0).then_some(rpm);
+        if let Some(why) = super::super::spindle_row::refusal(rpm, as_vc, t.diameter) {
+            *state.status = why.to_owned();
+        } else if let Some(rpm) = rpm {
+            let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|op| op.setup);
+            let max = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1.and_then(|m| m.spindle_max);
+            let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
+            if let Some(why) = super::super::spindle_row::refusal(Some(rpm), as_vc, t.diameter) {
+                *state.status = why.to_owned();
+            } else {
+                state.op_ui.spindle_rpm = Some(rpm);
                 if let Some(note) = held {
                     *state.status = note;
                 }
             }
-            None => *state.status = "a surface speed needs the tool's diameter".to_owned(),
         }
     }
     let rpm_now = state.op_ui.spindle_rpm.unwrap_or(auto);
