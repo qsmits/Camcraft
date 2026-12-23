@@ -183,6 +183,31 @@ impl ApplyCuttingData {
         Ok(Self { edit, tool: change, suggestion: s })
     }
 
+    /// "Save in the tool": the suggestion of operation `name` in its tool's
+    /// row for the material in force. An operation that runs the suggestion as
+    /// its own speed keeps that speed and its feeds; one without takes them
+    /// with the tool, as [`Self::new`].
+    pub fn in_tool(world: &World, name: &str) -> Result<Self, CommandError> {
+        let op = model::find_by_name(world, name)
+            .and_then(|e| model::operation_of(world, &e))
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        if op.spindle_rpm.is_none() {
+            return Self::new(world, name);
+        }
+        let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
+        let tool = model::find_by_name(world, &op.tool)
+            .and_then(|t| model::tool_of(world, &t))
+            .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
+        let mut next = cutting_rows::with_row_speed(&tool, crate::stock_material::in_force(world, op.setup.as_deref()), s.rpm, Some(s.feed));
+        if let Some(plan) = s.turning {
+            next.turning = Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
+        }
+        if next == tool {
+            return Err(CommandError::Invalid(format!("tool '{}' has these values for {} already", op.tool, s.material.label())));
+        }
+        Ok(Self { edit: None, tool: Some(ChangeTool::judged(world, &op.tool, next, true)?), suggestion: s })
+    }
+
     /// What was applied, for the status line.
     #[must_use]
     pub fn suggestion(&self) -> &Suggestion {

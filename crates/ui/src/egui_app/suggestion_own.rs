@@ -11,6 +11,7 @@
 
 use egui::Ui;
 
+use camcraft_app::commands::ApplyCuttingData;
 use camcraft_app::cutting::{self, Suggestion};
 use camcraft_app::model;
 use camcraft_app::operation::OpParams;
@@ -18,7 +19,7 @@ use camcraft_app::schema::Operation;
 use camcraft_app::tools::Tool;
 use camcraft_app::units;
 
-use crate::state::{CommandKind, State};
+use crate::state::{ErrorScope, State};
 
 /// The button: the suggestion for this operation only.
 pub(crate) const USE: &str = "Use suggestion";
@@ -92,6 +93,20 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
     let link = ui.add_enabled(!dirty, egui::Link::new(egui::RichText::new(SAVE).small())).on_hover_text(&hover);
     let link = link.on_disabled_hover_text("apply or revert the page's own edits first");
     if link.clicked() {
-        state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+        save(state, name, &op.tool);
+    }
+}
+
+/// The suggestion into the tool's row, one undo step - also when the
+/// operation itself runs it already as its own speed (walk of 23 Dec).
+fn save(state: &mut State, name: &str, tool: &str) {
+    match ApplyCuttingData::in_tool(&state.world, name) {
+        Ok(c) => {
+            let s = c.suggestion();
+            let said = format!("saved in tool '{tool}' for {}: S{:.0} · F{}", s.material.label(), s.rpm, units::feed(s.feed, state.units()));
+            state.execute_edit(c);
+            *state.status = said;
+        }
+        Err(why) => state.refuse(ErrorScope::Operation, format!("not saved in the tool: {why}")),
     }
 }

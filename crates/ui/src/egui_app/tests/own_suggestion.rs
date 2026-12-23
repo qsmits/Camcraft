@@ -99,6 +99,33 @@ fn save_in_the_tool_writes_the_tools_row_for_the_material() {
     assert_eq!(b.0, s.rpm, "B, without a speed of its own, follows the tool's row");
 }
 
+/// The walk of 23 Dec: after "Use suggestion" the link was refused with
+/// "already runs the suggestion", and the tool never got its row.
+#[test]
+fn save_in_the_tool_works_after_use_suggestion_and_leaves_the_operation() {
+    let mut h = two_on_one_tool();
+    let s = camcraft_app::cutting::suggest(&h.state().world, "A").expect("a suggestion");
+    let before = tool(h.state());
+    h.get_by_role_and_label(Role::Button, crate::egui_app::suggestion_own::USE).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.run_steps(3);
+    h.state_mut().drain_actions();
+    let own = |st: &State| model::find_by_name(&st.world, "A").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
+    let a = own(h.state());
+    h.get_by_label(crate::egui_app::suggestion_own::SAVE).click();
+    h.run_steps(2);
+    h.state_mut().drain_actions();
+    let st = h.state_mut();
+    assert!(st.status.starts_with("saved in tool"), "{}", *st.status);
+    assert_eq!(numbers(st, "B").0, s.rpm, "B, without a speed of its own, follows the tool's new row");
+    assert_eq!((own(st).spindle_rpm, own(st).params), (a.spindle_rpm, a.params), "A keeps its own numbers");
+    let again = camcraft_app::commands::ApplyCuttingData::in_tool(&st.world, "A").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(again.contains("has these values for Mild steel already"), "{again}");
+    st.history.undo(&st.world);
+    assert_eq!(tool(st), before, "one undo step takes the row away");
+}
+
 /// The coordinator's rule (23 Dec): under a low load the cutting feed takes
 /// the raised F, but a helix, ramp or plunge cuts at full engagement and
 /// takes the table's feed without the raise. Use suggestion, Apply,
