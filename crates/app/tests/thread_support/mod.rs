@@ -107,7 +107,8 @@ pub fn catalog_tool(name: &str) -> Tool {
 
 /// A 118-degree drill of `diameter`, long enough for the disc.
 pub fn tap_drill(diameter: f64) -> Tool {
-    Tool { diameter, shank_d: diameter, flute_len: 25.0, ..catalog_tool("DR-0600") }
+    // Both lengths enter the recorded pre-#7461 Drill1 stamp in thread_entry.
+    Tool { diameter, shank_d: diameter, flute_len: 25.0, shank_len: 40.0, ..catalog_tool("DR-0600") }
 }
 
 /// The tap drill a modelled hole of `radius` takes: its diameter to the
