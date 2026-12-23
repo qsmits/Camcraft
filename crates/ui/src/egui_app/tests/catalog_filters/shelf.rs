@@ -82,7 +82,7 @@ fn layout_window_tool_library_list_pages() {
         };
         let pages = row(&[(Role::Tab, "This document"), (Role::Tab, "Library"), (Role::Tab, "Holders")]);
         let head = row(&[(Role::TextInput, list::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "My tools"), (Role::Button, "In project"), (Role::Button, "Favourites"), (Role::CheckBox, "Fits Setup1"), (Role::Button, "Refresh")]);
-        let heads = row(&["Name", "Ø mm", "Flute mm", "Fl.", "Material", "T", "State"].map(|n| (Role::Button, n)));
+        let heads = row(&["Name", "Ø mm", "Flute mm", "Fl.", "Material", "Doc T", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
             (Role::ComboBox, item_actions::NEW), (Role::Button, item_actions::DUPLICATE), (Role::Button, item_actions::EDIT),
             (Role::Button, item_actions::IMPORT), (Role::ComboBox, item_actions::MORE), (Role::Button, "Close"), (Role::Button, list::ADD),
@@ -166,7 +166,7 @@ fn add_to_document_is_one_undo_step_and_keeps_the_window() {
     let cells = v.row("EM-0800-4FL").map(|(_, r)| (r.cells[rows::T].clone(), r.cells[rows::STATE].clone()));
     assert_eq!(cells, Some((number.to_string(), rows::IN_PROJECT_WORD.to_owned())));
     assert!(off(&h, list::ADD));
-    h.get_by_label(&format!("The document has this tool as T{number}"));
+    h.get_by_label(&format!("Document number T{number}"));
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(4);
     assert_eq!(h.state().state.tool_names(), before, "one undo removes it");
@@ -278,8 +278,7 @@ fn the_documents_tools_stand_under_the_machine_that_carries_them() {
     assert_eq!(numbers(&h), before, "the grouping changes no tool number");
 }
 
-#[test]
-fn the_same_cutter_sorts_and_searches_independently_on_two_controls() {
+fn two_controls() -> (H, String) {
     use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetOperationSetup, SetSetupMachine, SetToolNumber, SetToolNumberOn};
     use camcraft_app::{model, setup_mount};
     let mut h = open_at(Vec2::new(1366.0, 768.0));
@@ -301,7 +300,50 @@ fn the_same_cutter_sorts_and_searches_independently_on_two_controls() {
     st.execute_edit(SetToolNumberOn::new(&st.world, &op.tool, &path, Some(12)).expect("T12"));
     st.execute_edit(SetToolNumberOn::new(&st.world, "Other", &path, Some(15)).expect("T15"));
     st.tool_library.as_mut().expect("library").shelf.by_machine = true;
+    (h, op.tool)
+}
+
+#[test]
+fn astra25_library_card_shows_the_posted_number_on_each_machine() {
+    let (mut h, tool) = two_controls();
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-card-numbers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let st = &mut h.state_mut().state;
+    let path = camcraft_app::my_tools::library_path(&dir);
+    camcraft_app::my_tools::add_from(&st.world, &tool, &path).expect("save");
+    st.tool_list.mine.dir = Some(Some(dir.clone()));
+    st.reload_my_tools();
     let done = st.history.done_len();
+    let doc = st.tool_hits(ToolSource::Document, "");
+    let used = doc.rows.iter().find(|r| r.name == tool).expect("document tool");
+    assert_eq!(used.on.iter().map(|r| r.2).collect::<Vec<_>>(), [Some(3), Some(12)]);
+    let entries = st.tool_hits(ToolSource::Catalog, "");
+    let saved = entries.rows.iter().find(|r| r.name == tool && r.mine).expect("saved tool");
+    assert!(saved.in_document && !saved.differs);
+    assert_eq!(saved.number, Some(3));
+    assert_eq!(saved.on, used.on, "the Library card needs both controls");
+    let v = st.tool_library.as_mut().expect("library");
+    v.source = ToolSource::Catalog;
+    v.shelf.library.browse.source = rows::MY_TOOLS;
+    v.shelf.library.browse.open = Some((0..12).collect());
+    v.shelf.library.selected = Some(format!("mine:{tool}"));
+    h.run_steps(4);
+    for text in ["Document number", "T3", "T12"] {
+        assert!(library_window(&h).query_all_by_label(text).next().is_some(), "missing {text}");
+    }
+    // The disabled Add action explains both control numbers as well.
+    h.get_by_label(&format!("Document number T3\n{}  T3\n{}  T12", used.on[0].1, used.on[1].1));
+    h.state_mut().state.tool_search = "T12".into();
+    h.run_steps(3);
+    assert_eq!(names(&view(&h)), [tool], "search also finds the second control's number");
+    assert_eq!(h.state().state.history.done_len(), done);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_same_cutter_sorts_and_searches_independently_on_two_controls() {
+    let (mut h, _) = two_controls();
+    let done = h.state().state.history.done_len();
     h.run_steps(4);
     let shown = |h: &H| -> Vec<String> {
         view(h).groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::T].clone())).collect()

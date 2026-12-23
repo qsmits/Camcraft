@@ -41,12 +41,19 @@ impl State {
     /// The rows of `source` as the document is now.
     fn read_tool_rows(&mut self, source: ToolSource) -> Vec<ToolRow> {
         let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
+        // A matching library entry is the same tool on each control.
+        // Read each post table once, even when both libraries list the cutter.
+        self.tool_list.carriers = tool_machines::of(&self.world);
+        let tables: Vec<_> = self.tool_list.carriers.iter().map(|c| (c, tool_numbers_on::numbers(&self.world, &c.path).ok())).collect();
+        let on_machine = |name: &String| {
+            tables.iter().filter(|(c, _)| c.tools.contains(name)).map(|(c, table)| {
+                let posted = table.as_ref().and_then(|t| t.iter().find(|(n, _)| n == name)).map(|(_, t)| *t);
+                (c.path.clone(), c.label(), posted)
+            }).collect()
+        };
         match source {
             ToolSource::Document => {
                 let mine = self.tool_list.mine.tools();
-                // The same lookup as the post, once per control when the document changes.
-                self.tool_list.carriers = tool_machines::of(&self.world);
-                let tables: Vec<_> = self.tool_list.carriers.iter().map(|c| (c, tool_numbers_on::numbers(&self.world, &c.path).unwrap_or_default())).collect();
                 let mut rows: Vec<ToolRow> = self
                     .tool_names()
                     .into_iter()
@@ -56,10 +63,7 @@ impl State {
                         let number = numbers.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
                         let holder = super::list::holder::read(tool_body::body_of(&self.world, &e));
                         let differs = super::library_diff::differs(self, &mine, &name, &tool);
-                        let on = tables.iter().filter(|(c, _)| c.tools.contains(&name)).map(|(c, table)| {
-                            let posted = table.iter().find(|(n, _)| n == &name).map(|(_, t)| *t);
-                            (c.path.clone(), c.label(), posted)
-                        }).collect();
+                        let on = on_machine(&name);
                         Some(ToolRow { differs, on, ..row(name, tool, number, holder, true) })
                     })
                     .collect();
@@ -84,7 +88,14 @@ impl State {
                     let differs = in_doc && super::pick::differs(self, n, &t, None);
                     ToolRow { differs, ..row(n.to_owned(), t, number, None, in_doc) }
                 });
-                own.chain(shipped).collect()
+                own.chain(shipped).map(|mut r| {
+                    if r.differs {
+                        r.number = None;
+                    } else if r.in_document {
+                        r.on = on_machine(&r.name);
+                    }
+                    r
+                }).collect()
             }
             ToolSource::Library => Vec::new(),
         }
@@ -117,7 +128,10 @@ impl State {
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| r.matches(&q, unit, r.number))
+            .filter(|(_, r)| {
+                r.matches(&q, unit, r.number)
+                    || (source == ToolSource::Catalog && r.on.iter().any(|(_, _, n)| r.matches(&q, unit, *n)))
+            })
             .map(|(i, _)| i)
             .collect();
         let h = Rc::new(ToolHits { rows: Rc::clone(&c.rows), hits });

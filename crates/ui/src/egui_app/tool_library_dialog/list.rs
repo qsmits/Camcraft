@@ -97,10 +97,14 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     }
     let why = match picked {
         None => Some(PICK_FIRST.to_owned()),
-        Some(r) if r.in_document && !r.differs => Some(match r.number {
-            Some(n) => format!("The document has this tool as T{n}"),
-            None => "The document has this tool".to_owned(),
-        }),
+        Some(r) if r.in_document && !r.differs => {
+            let number = |n: Option<u32>| n.map_or_else(|| "?".to_owned(), |t| format!("T{t}"));
+            let mut words = format!("Document number {}", number(r.number));
+            for (_, machine, posted) in &r.on {
+                words.push_str(&format!("\n{machine}  {}", number(*posted)));
+            }
+            Some(words)
+        }
         Some(_) => None,
     };
     (ADD.to_owned(), why)
@@ -265,7 +269,7 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
 fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a str) -> (Vec<Head<'a>>, Vec<usize>) {
     let head = |number: usize, label: &'a str, column: Column<'a>| Head { number, label, column };
     let fixed = |number: usize, label: &'a str, w: f32| head(number, label, Column::new(label, 0.0).min_content_width(w));
-    let t = || fixed(T, "T", 30.0);
+    let t = || if source == ToolSource::Catalog { fixed(T, "Doc T", 48.0) } else { fixed(T, "T", 30.0) };
     let name = |w: f32| head(NAME, "Name", Column::new("Name", 2.0).flex().min_content_width(w));
     let state = || fixed(STATE, "State", 74.0);
     let (heads, shown): (Vec<Head<'a>>, Vec<usize>) = match (source, wide) {
