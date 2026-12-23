@@ -113,7 +113,7 @@ pub(crate) enum Fix {
     /// row has the other answer too, that the part hangs in it at this height.
     SeatFixture(String, bool),
     /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
-    ConfirmHang(String),
+    ConfirmHang(String), ConfirmSeat(String), // the seat: checked by eye
     /// Open the setup's Stock group at the row `key` and mark it (a refused
     /// plate thickness, flow slice 51a fix): the setup and the row's label.
     SetupField(String, &'static str),
@@ -154,7 +154,7 @@ impl Fix {
             Fix::CheckNumber(..) => "Open tool",
             Fix::NumberIsRight(..) => "Number is right",
             Fix::SeatFixture(..) => "Seat on the stock",
-            Fix::ConfirmHang(_) => "Part hangs here",
+            Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmSeat(_) => "I checked the seat",
         }
     }
 
@@ -228,7 +228,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_) | Fix::ConfirmSeat(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -251,7 +251,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),

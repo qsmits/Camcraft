@@ -143,3 +143,48 @@ fn a_chuck_on_a_rotary_axis_is_said_and_not_held() {
     assert!(holds(&world).is_empty(), "{:?}", holds(&world));
     assert!(of(&world, Level::Unchecked).iter().any(|f| f.what.contains("tilted")), "{:?}", seat_check::findings(&world));
 }
+
+#[test]
+fn a_part_that_is_tipped_after_the_vise_is_held() {
+    let (world, mut h, name) = seated(false);
+    let tip = AlignPartToSetup::turn_by(&world, "Setup1", [90.0, 0.0, 0.0], TurnPivot::PartCentre).expect("tip");
+    h.execute(&world, tip);
+    let low = model::stock_world_aabb_for(&world, Some("Setup1")).expect("stock").min.z;
+    let found = holds(&world);
+    assert!(low < -10.0 && found.len() == 1 && found[0].fixture == name, "{low}: {found:?}");
+    assert!(found[0].what.contains(&format!("reaches {:.3} mm under the top of its floor", -low)), "{low}: {found:?}");
+    let cmd = SeatFixture::new(&world, &name).expect("seats");
+    h.execute(&world, cmd);
+    assert!(holds(&world).is_empty(), "{:?}", holds(&world));
+}
+
+#[test]
+fn a_vise_in_a_document_with_no_declared_setup_is_judged_too() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -24.0, 0.0), Point3::new(30.0, 24.0, 27.0))));
+    restock(&world, &mut h, boxed(53.72), 0.0);
+    let cmd = InsertVise::new(&world, &low_vise(12.0), None, VisePlacement::FitStock).expect("fits");
+    h.execute(&world, cmd);
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    restock(&world, &mut h, boxed(53.72), 2.0);
+    let found = of(&world, Level::Hold);
+    assert!(found.len() == 1 && found[0].what.contains("the stock starts 2.000 mm over its floor"), "{found:?}");
+    assert!(!found[0].text().contains("''"), "{}", found[0].text());
+}
+
+#[test]
+fn an_imported_fixture_is_named_only_with_steel_under_the_raw_stock() {
+    let p = Point3::new;
+    let clamp = [(p(50.0, -8.0, -20.0), p(70.0, 8.0, 29.0)), (p(27.0, -8.0, 29.0), p(70.0, 8.0, 40.0))];
+    let vise = [(p(-40.0, -60.0, -60.0), p(40.0, 60.0, 0.0))];
+    for (boxes, said) in [(&clamp[..], 0), (&vise[..], 1)] {
+        let (world, mut h) = setup1(boxed(53.72));
+        let tris: Vec<Triangle> = boxes.iter().flat_map(|(a, b)| cube(*a, *b).facets.to_vec()).collect();
+        h.execute(&world, ImportModel::from_mesh("Import", Mesh::from_facets(tris)));
+        h.execute(&world, TagFixture::new(&world, "Import", Some("Setup1")).expect("tag"));
+        let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.setup == "Setup1").collect();
+        assert_eq!(found.len(), said, "{found:?}");
+        assert!(found.iter().all(|f| f.level == Level::Unchecked && f.by_eye()), "{found:?}");
+    }
+}

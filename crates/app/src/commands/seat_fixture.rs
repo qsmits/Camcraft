@@ -96,7 +96,8 @@ impl Command for SeatFixture {
 
 /// The user's word that the part hangs in the jaws of a fixture with a gap
 /// under it, as the document shows it: one undo step. It stands for the
-/// numbers of now only (`seat_check::Hang`).
+/// numbers of now only (`seat_check::Hang`). For a seat that the document cannot
+/// judge it is the word that the user looked at the machine.
 pub struct ConfirmHang {
     name: String,
     prev: FixtureDef,
@@ -107,7 +108,11 @@ impl ConfirmHang {
     /// Refused by name: there is no gap under the part, or a jaw does not
     /// touch it (then no height makes the model right).
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
-        let finding = found(world, name)?;
+        // A hold first, then what is only said.
+        let mut all = seat_check::findings(world);
+        all.retain(|f| f.fixture == name && f.hang.is_some());
+        all.sort_by_key(|f| f.level != Level::Hold);
+        let finding = all.into_iter().next().map_or_else(|| found(world, name), Ok)?;
         let Some(hang) = finding.hang else {
             return Err(CommandError::Invalid(format!("'{name}': the word covers only a gap under the part: {}", finding.what)));
         };

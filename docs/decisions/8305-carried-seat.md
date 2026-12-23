@@ -52,7 +52,9 @@
 11. **Each setup of a mill is judged by the same law.** A setup with its own stock is judged against that stock as it
    is. A vise that fitted once is held when the stock changes, with the same two answers. Nothing follows the stock by
    itself. What cannot be judged there (a chuck on a rotary axis, a stock with no exact faces) is a warning, not a hold:
-   those are normal jobs. A lathe setup is not judged.
+   those are normal jobs. A lathe setup is not judged. An
+   imported fixture is named there only when it has steel under the stock: a clamp beside the part carries nothing. A
+   shank holder is judged on each machine and without a stock too, and a tilted one is held: the part is bolted to it.
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.
@@ -61,4 +63,8 @@
    nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
    warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
    the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
-   cut has no exact round sides in the simulation. It is refused by name: the way out is a stock of the setup's own.
+   cut has no exact round sides in the simulation (#8363). It is refused by name.
+14. **What cannot be judged can be checked by eye.** An imported fixture, and a stock with no exact round sides, have
+   the button "I checked the seat" (MCP: `seat_fixture` with `hangs`). It uses the same key as the word that a part
+   hangs. The word stands for this stock with all that cut it, for the parts and for each fixture where it stands. A
+   change of one of them asks again. *Dropped:* a word with no end, because the same vise is used for the next job.
