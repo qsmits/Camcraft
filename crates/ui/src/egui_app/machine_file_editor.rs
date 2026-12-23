@@ -65,6 +65,8 @@ pub struct MachineFileEditor {
     /// The question that was brought into view: the footer that asks it stays
     /// in reach while the editor is scrolled down.
     shown: Option<Prompt>,
+    /// The machine's name as the file had it: another one now is the user's.
+    loaded: String,
     /// The last save's outcome: (it worked, the words).
     pub status: Option<(bool, String)>,
     /// The draft's refusals as the last frame drew them (#6300): rows of
@@ -91,7 +93,7 @@ pub struct EditorOut {
 impl MachineFileEditor {
     #[must_use]
     pub fn new(draft: MachineDraft) -> Self {
-        let save_as_name = draft.suggested_name();
+        let (save_as_name, loaded) = (draft.suggested_name(), draft.model());
         Self {
             draft,
             buffers: HashMap::new(),
@@ -101,6 +103,7 @@ impl MachineFileEditor {
             axis_form: AxisForm::default(),
             prompt: None,
             shown: None,
+            loaded,
             status: None,
             reasons: Vec::new(),
             save_error: None,
@@ -171,12 +174,11 @@ fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut
                 let l = list_row(ui, "File name");
                 text_field(ui, TextEdit::singleline(&mut ed.save_as_name).desired_width(160.0))
                     .labelled_by(l.id)
-                    .on_hover_text("A plain name; .mch is added");
+                    .on_hover_text("A plain name; .mch is added. The machine gets this name too");
             });
             ui.horizontal(|ui| {
                 if button(ui, "Write file").clicked() {
-                    let name = ed.save_as_name.clone();
-                    let r = ed.draft.save_as(dir, &name, false);
+                    let r = bar::save_as(ed, dir, false);
                     finish(ed, out, r);
                 }
                 if button(ui, "Cancel").clicked() {
@@ -188,8 +190,7 @@ fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut
             list_row_wrapped(ui, format!("{path} exists. Replace it?"));
             ui.horizontal(|ui| {
                 if button(ui, "Replace file").clicked() {
-                    let name = ed.save_as_name.clone();
-                    let r = ed.draft.save_as(dir, &name, true);
+                    let r = bar::save_as(ed, dir, true);
                     finish(ed, out, r);
                 }
                 if button(ui, "Cancel").clicked() {

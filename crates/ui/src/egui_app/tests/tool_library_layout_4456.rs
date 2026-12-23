@@ -180,3 +180,28 @@ fn an_edit_says_that_operations_need_regeneration() {
     h.run_steps(2);
     assert!(has(&h, "Apply changes this tool."), "an unapplied edit says what Apply does");
 }
+
+/// Owner walk, 23 Dec: at 1366 x 768 the Holder section is one click away, and
+/// the drawing stays in view beside it.
+#[test]
+fn a_jump_shows_the_holder_with_the_drawing_beside_it() {
+    use crate::egui_app::tool_library_dialog::{assembly_group, preview, tool_editor};
+    use crate::state::ToolSection;
+    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    open_in_window(&mut h, "EM-0600-4FL");
+    let foot = |h: &H| library_window(h).get_by_role_and_label(Role::Button, "Close editor").rect().top();
+    let combo = |h: &H| library_window(h).get_by_role_and_label(Role::ComboBox, assembly_group::HEADING).rect();
+    assert!(combo(&h).bottom() > foot(&h), "it starts below the fold");
+    let jump = tool_editor::go_to(ToolSection::Holder);
+    let at = library_window(&h).get_by_role_and_label(Role::Button, &jump).rect();
+    assert!(at.bottom() < foot(&h), "the button is in view: {at:?}");
+    library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
+    h.run_steps(40);
+    let (picker, view) = (combo(&h), library_window(&h).get_by_label(preview::DIMS).rect());
+    let top = library_window(&h).get_by_role_and_label(Role::Tab, "This document").rect().bottom();
+    assert!(picker.top() > top && picker.bottom() < foot(&h), "the holder is in view: {picker:?}");
+    assert!(view.top() > top && view.bottom() < foot(&h), "the drawing went along: {view:?}");
+    assert!(picker.right() < view.left(), "beside each other: {picker:?} {view:?}");
+    assert!(h.state().state.pending.is_empty(), "a jump queues no command");
+}

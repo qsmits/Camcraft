@@ -4,6 +4,10 @@
 //! Provenance: our own buttons over our own draft; no HSMWorks material
 //! involved.
 
+use std::path::{Path, PathBuf};
+
+use camcraft_app::machine::fields::FieldKind;
+use camcraft_app::machine::store::SaveError;
 use egui::Ui;
 
 use super::{EditorOut, MachineFileEditor, Prompt};
@@ -12,6 +16,8 @@ use crate::egui_app::layout::{button, button_enabled};
 /// The editor's three actions.
 pub(crate) const SAVE: &str = "Save machine";
 pub(crate) const SAVE_AS: &str = "Save machine as...";
+/// Where a machine file states its name.
+const MODEL: &str = "/general/model";
 /// Why the two saves are shut.
 pub(crate) const BLOCKED: &str = "Save blocked - see Issues";
 
@@ -31,6 +37,43 @@ pub(crate) fn ask_close(ed: &mut MachineFileEditor) -> bool {
         ed.prompt = Some(Prompt::Discard);
     }
     !ed.draft.dirty
+}
+
+/// The name that Save As gives the machine, so that the copy is not in the
+/// list under the name of the one it came from: the typed file name, or, for a
+/// shipped machine under the proposed file name, "<name> copy" as Duplicate
+/// does. `None` keeps the name: the user typed one in the Model field, or a
+/// file of the user keeps its proposed name.
+fn own_name(ed: &MachineFileEditor) -> Option<String> {
+    let (typed, model) = (ed.save_as_name.trim(), ed.draft.model());
+    let typed = typed.strip_suffix(".mch").unwrap_or(typed);
+    if model != ed.loaded {
+        return None;
+    }
+    if typed != ed.draft.suggested_name() {
+        return Some(typed.to_owned());
+    }
+    ed.draft.read_only.then(|| format!("{model} copy"))
+}
+
+/// Save the draft under the typed name in `dir`. A save that writes nothing
+/// leaves the draft as it was.
+pub(super) fn save_as(ed: &mut MachineFileEditor, dir: Option<&Path>, replace: bool) -> Result<PathBuf, SaveError> {
+    let (file, before) = (ed.save_as_name.clone(), ed.draft.clone());
+    if let Some(name) = own_name(ed)
+        && ed.draft.set(MODEL, FieldKind::Text, &name).is_err()
+    {
+        // A file whose name cannot be set keeps its name.
+        ed.draft = before.clone();
+    }
+    let done = ed.draft.save_as(dir, &file, replace);
+    if done.is_ok() {
+        ed.buffers.remove(MODEL);
+        ed.loaded = ed.draft.model();
+    } else {
+        ed.draft = before;
+    }
+    done
 }
 
 /// The actions as a row of the editor (the dock pane has no footer).
