@@ -23,7 +23,6 @@ use crate::state::State;
 
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
-use super::machine_editor;
 use super::unsaved_prompt;
 use super::pages;
 use super::panes;
@@ -215,7 +214,6 @@ pub(crate) fn shell_layout(
     // M3.3 stage C: the machine editor - same window law as both above
     // (in-app egui::Window over the dock, None on a fresh State, so
     // snapshots never move until the Setup pane opens it).
-    machine_editor::window(ui.ctx(), state);
     super::machines_window::window(ui.ctx(), state); super::workholding_window::window(ui.ctx(), state); // #6570, 42b: same window law
     // #1696: the Report an issue window - same window law (closed on a fresh State, opened by the status strip's Report door).
     super::report::window(ui.ctx(), state);
