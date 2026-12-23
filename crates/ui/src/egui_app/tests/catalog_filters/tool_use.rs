@@ -143,10 +143,102 @@ fn a_refused_operation_leaves_no_tool() {
     st.choose_tool_for(ToolUse::New(drill));
     let done = st.history.done_len();
     let add = Some(Box::new(CommandKind::AddCatalogTool { name: name.to_owned(), tool }));
-    st.pending.push_back(CommandKind::UseTool { to: ToolUse::New(drill), tool: name.to_owned(), add });
+    st.pending.push_back(CommandKind::UseTool { at: st.doc_version, to: ToolUse::New(drill), tool: name.to_owned(), add });
     h.run_steps(3);
     let st = &h.state().state;
     assert!(st.tool_names().is_empty(), "an end mill does not drill, and it is not left in the document");
     assert_eq!(st.history.done_len(), done);
     assert!(st.tool_library.is_some() && st.feedback.is_some(), "the window stays and the refusal is said: {}", st.status);
+}
+
+#[test]
+fn libs_red_b6_same_name_needs_a_choice() {
+    let mut h = from_the_page();
+    let name = "EM-0600-4FL";
+    let st = &mut h.state_mut().state;
+    let mut tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == name).expect("shipped").1;
+    tool.diameter = 5.9;
+    st.pending.push_back(CommandKind::ChangeTool { name: name.into(), tool });
+    st.drain_actions();
+    let read = |st: &crate::state::State, n: &str| model::find_by_name(&st.world, n).and_then(|e| model::tool_of(&st.world, &e)).expect("project tool").diameter;
+    assert_eq!(read(st, name), 5.9);
+    let done = st.history.done_len();
+    select(&mut h, name);
+    press(&mut h, "Use for Contour1");
+    let st = &h.state().state;
+    assert!(st.tool_library.is_some(), "choosing a 6 mm cutter silently accepted {} mm", read(st, &st.op_ui.tool));
+    assert_eq!(st.history.done_len(), done);
+    assert_eq!(h.query_all_by_label("Ø44 × 35 mm").count(), 2, "both cutters have a holder defined by dimensions");
+    for value in ["5.900 mm", "6.000 mm"] {
+        assert!(h.query_all_by_label(value).next().is_some(), "the choice shows {value}");
+    }
+    press(&mut h, "Add library tool");
+    let st = &h.state().state;
+    assert!(st.tool_library.is_none(), "{}", st.status);
+    assert_eq!(read(st, name), 5.9);
+    assert_ne!(st.op_ui.tool, name);
+    assert_eq!(read(st, &st.op_ui.tool), 6.0);
+    assert_eq!(st.history.done_len(), done + 1);
+    assert_ne!(camcraft_app::tool_numbers::number_of(&st.world, name), camcraft_app::tool_numbers::number_of(&st.world, &st.op_ui.tool));
+}
+
+#[test]
+fn the_project_choice_keeps_its_holder_and_makes_no_copy() {
+    let mut h = from_the_page();
+    let name = super::super::tool_library_mockup::seeded_in_holder(&mut h);
+    let done = h.state().state.history.done_len();
+    select(&mut h, &name);
+    press(&mut h, "Use for Contour1");
+    assert!(h.query_all_by_label_contains("BT40 ER32").next().is_some());
+    press(&mut h, "Use project tool");
+    let st = &h.state().state;
+    assert!(st.tool_library.is_none(), "{}", st.status);
+    assert_eq!(st.op_ui.tool, name);
+    assert_eq!(st.history.done_len(), done);
+    let e = model::find_by_name(&st.world, &name).expect("project tool");
+    assert!(camcraft_app::tool_body::body_of(&st.world, &e).is_some());
+}
+
+#[test]
+fn a_personal_copy_comes_with_its_holder() {
+    use camcraft_app::{my_tools, tool_body};
+    let mut h = from_the_page();
+    let st = &mut h.state_mut().state;
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-choice-{}", std::process::id()));
+    let name = "EM-0600-4FL";
+    st.pending.push_back(CommandKind::SetToolHolder { name: name.into(), entry: "BT40 ER32".into(), gauge: None, projection: None });
+    st.drain_actions();
+    let path = my_tools::library_path(&dir);
+    my_tools::add_from(&st.world, name, &path).expect("save cutter with holder");
+    st.pending.push_back(CommandKind::Undo);
+    st.drain_actions();
+    st.tool_list.mine.dir = Some(Some(dir.clone()));
+    st.reload_my_tools();
+    let body = |s: &crate::state::State, n: &str| model::find_by_name(&s.world, n).and_then(|e| tool_body::body_of(&s.world, &e));
+    assert!(body(st, name).is_none());
+    select(&mut h, &format!("mine:{name}"));
+    press(&mut h, "Use for Contour1");
+    press(&mut h, "Add library tool");
+    let st = &h.state().state;
+    assert!(body(st, name).is_none());
+    assert_eq!(body(st, &st.op_ui.tool).and_then(|b| b.library).map(|r| r.entry).as_deref(), Some("BT40 ER32"), "{}", st.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_comparison_keeps_small_differences_and_cutting_limits_visible() {
+    use crate::egui_app::tool_library_dialog::library_diff;
+    use camcraft_app::{tool_cutting_rows::CuttingRow, units::Unit};
+    let mut here = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("shipped").1;
+    here.cutting = vec![CuttingRow::plain(None, 6000.0, 1000.0)];
+    let mut lib = here.clone();
+    lib.diameter = 6.0000001;
+    lib.max_chip_load = Some(0.055);
+    lib.cutting[0].stepdown = Some(1.25);
+    for unit in [Unit::Millimeters, Unit::Inches] {
+        let changes = library_diff::changes(&here, &lib, unit);
+        for value in ["6.0000001", "0.055", "1.25"] {
+            assert!(changes.iter().any(|r| r.library.contains(value) && r.here != r.library), "{changes:?}");
+        }
+    }
 }

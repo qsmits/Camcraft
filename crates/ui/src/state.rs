@@ -485,16 +485,14 @@ pub enum CommandKind {
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
     AddMyTool(String),
+    AddLibraryCopy(Box<camcraft_app::tool_library::LibraryTool>),
     /// Flow slice 39: the values of the user's own tool; a copy for one operation, edited by `steps`.
     UpdateFromMyTools(String),
     CopyToolFor { tool: String, op: String, steps: Vec<CommandKind> },
     /// Flow slice 38: put `tool` on an operation, after `add` when the document lacks it.
-    UseTool { to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
+    UseTool { at: u64, to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
-    ChangeTool {
-        name: String,
-        tool: Tool,
-    },
+    ChangeTool { name: String, tool: Tool },
     /// #221: set (`Some`) or clear (`None`) a tool's controller number.
     SetToolNumber {
         name: String,
@@ -2194,7 +2192,8 @@ impl State {
             CommandKind::AddMyTool(name) => self.add_my_tool(&name),
             CommandKind::UpdateFromMyTools(name) => self.update_from_my_tools(&name),
             CommandKind::CopyToolFor { tool, op, steps } => self.run_copy_tool_for(&tool, &op, steps),
-            CommandKind::UseTool { to, tool, add } => self.run_use_tool(&to, &tool, add.map(|a| *a)),
+            CommandKind::UseTool { at, to, tool, add } => self.run_use_tool(at, &to, &tool, add.map(|a| *a)),
+            CommandKind::AddLibraryCopy(copy) => self.add_library_copy(*copy),
             CommandKind::SetToolNumber { name, number } => {
                 self.set_tool_number(&name, number);
             }

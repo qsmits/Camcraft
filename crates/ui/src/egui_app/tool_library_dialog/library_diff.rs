@@ -94,23 +94,57 @@ pub(crate) fn changes(here: &Tool, lib: &Tool, u: Unit) -> Vec<Change> {
             out.push(Change { what: what.to_owned(), here: a, library: b });
         }
     };
-    let mm = |v: f64| format!("{} {}", size(v, u), u.suffix());
     let stated = |v: Option<String>| v.unwrap_or_else(|| "not stated".to_owned());
-    let speeds = |rpm: f64, feed: f64| format!("S {rpm:.0} · F {}", camcraft_app::units::len(feed, u, if u == Unit::Inches { 1 } else { 0 }));
+    let length = |n: Option<f64>| stated(n.map(|v| format!("{v} mm")));
+    let hand = |right: bool| if right { "Right".to_owned() } else { "Left".to_owned() };
+    let yes = |flag: bool| if flag { "Yes".to_owned() } else { "No".to_owned() };
+    // Two values that fall on the same display step must still be distinguishable.
+    for (field, a, b) in [
+        ("Diameter", here.diameter, lib.diameter),
+        ("Corner radius", here.corner_r, lib.corner_r),
+        ("Pitch", here.pitch, lib.pitch),
+        ("Minimum pitch", here.pitch_min, lib.pitch_min),
+        ("Width", here.width, lib.width),
+        ("Nose radius", here.nose_radius, lib.nose_radius),
+        ("Flute length", here.flute_len, lib.flute_len),
+        ("Shank diameter", here.shank_d, lib.shank_d),
+        ("Shank outside the holder", here.shank_len, lib.shank_len),
+        ("Holder diameter", here.holder_d, lib.holder_d),
+        ("Holder length", here.holder_len, lib.holder_len),
+        ("Tip diameter", here.tip_diameter, lib.tip_diameter),
+    ] {
+        if a != b {
+            let display = |v| format!("{} {}", size(v, u), u.suffix());
+            if display(a) == display(b) {
+                add(field, length(Some(a)), length(Some(b)));
+            } else {
+                add(field, display(a), display(b));
+            }
+        }
+    }
     add("Type", kind_name(here.kind).to_owned(), kind_name(lib.kind).to_owned());
-    add("Diameter", mm(here.diameter), mm(lib.diameter));
-    add("Corner radius", mm(here.corner_r), mm(lib.corner_r));
     add("Point angle", format!("{}°", here.tip_angle), format!("{}°", lib.tip_angle));
-    add("Pitch", mm(here.pitch), mm(lib.pitch));
-    add("Width", mm(here.width), mm(lib.width));
-    add("Nose radius", mm(here.nose_radius), mm(lib.nose_radius));
-    add("Flute length", mm(here.flute_len), mm(lib.flute_len));
+    add("Tip shape", here.tip_form.word().to_owned(), lib.tip_form.word().to_owned());
+    add("Cutter hand", hand(here.cutter_hand.is_right()), hand(lib.cutter_hand.is_right()));
+    add("Thread hand", hand(here.thread_hand.is_right()), hand(lib.thread_hand.is_right()));
+    add("Thread form", here.thread_form.name().to_owned(), lib.thread_form.name().to_owned());
+    add("Centre cutting", yes(here.center_cutting), yes(lib.center_cutting));
+    add("Load by hand", yes(here.manual_load), yes(lib.manual_load));
+    add("Maximum chip load per tooth", length(here.max_chip_load), length(lib.max_chip_load));
+    add("Orientation", stated(here.orientation.map(|v| v.to_string())), stated(lib.orientation.map(|v| v.to_string())));
     add("Flutes", stated(here.flutes.map(|z| z.to_string())), stated(lib.flutes.map(|z| z.to_string())));
-    add("Shank diameter", mm(here.shank_d), mm(lib.shank_d));
-    add("Shank outside the holder", mm(here.shank_len), mm(lib.shank_len));
     add("Tool material", stated(here.tool_material.map(|m| m.label().to_owned())), stated(lib.tool_material.map(|m| m.label().to_owned())));
+    add("Material group", here.material_group.clone(), lib.material_group.clone());
+    let speeds = |rpm: f64, feed: f64| format!("S {rpm} · F {feed} mm/min");
     add("Speed and feed", speeds(here.rpm, here.feed), speeds(lib.rpm, lib.feed));
-    let row = |t: &Tool, m| t.cutting.iter().find(|r| r.material == m).map(|r| speeds(r.rpm, r.feed));
+    let turning = |t: &Tool| stated(t.turning.as_ref().map(|d| {
+        let limit = stated(d.max_rpm.map(|v| format!("{v} rpm")));
+        format!("{} m/min · {} mm/rev · limit {limit}", d.vc, d.feed_per_rev)
+    }));
+    add("Turning", turning(here), turning(lib));
+    let row = |t: &Tool, m| t.cutting.iter().find(|r| r.material == m && !r.is_recipe()).map(|r| {
+        format!("{} · stepdown {} · stepover {}", speeds(r.rpm, r.feed), length(r.stepdown), length(r.stepover))
+    });
     let mut seen = Vec::new();
     for r in here.cutting.iter().chain(&lib.cutting) {
         if !seen.contains(&r.material) {
@@ -118,34 +152,42 @@ pub(crate) fn changes(here: &Tool, lib: &Tool, u: Unit) -> Vec<Change> {
             add(material_label(r.material), stated(row(here, r.material)), stated(row(lib, r.material)));
         }
     }
-    let listed = |t: &Tool| Tool {
-        kind: lib.kind,
-        diameter: lib.diameter,
-        corner_r: lib.corner_r,
-        tip_angle: lib.tip_angle,
-        pitch: lib.pitch,
-        width: lib.width,
-        nose_radius: lib.nose_radius,
-        flute_len: lib.flute_len,
-        flutes: lib.flutes,
-        shank_d: lib.shank_d,
-        shank_len: lib.shank_len,
-        tool_material: lib.tool_material,
-        rpm: lib.rpm,
-        feed: lib.feed,
-        cutting: lib.cutting.clone(),
-        ..t.clone()
+    let catalogue = |t: &Tool| {
+        let c = &t.catalog;
+        [c.part_number.clone(), c.vendor.clone(), c.coating.clone(), c.helix_deg.map(|v| format!("Helix {v}°")), c.notes.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
     };
-    // What no row above can show: two rows that round to the same text, a
-    // stepdown, the drawn form, the catalog facts.
-    if listed(here) != *lib || (out.is_empty() && here != lib) {
+    add("Catalogue", catalogue(here), catalogue(lib));
+    let outline = |t: &Tool| t.outline.iter().map(|[x, y]| format!("X{x} Y{y} mm")).collect::<Vec<_>>().join(" · ");
+    add("Outline", outline(here), outline(lib));
+    let form = |t: &Tool| stated(t.form.as_ref().map(|f| {
+        let points = f.points.iter().map(|[z, r, a]| format!("Z{z} R{r} arc {a}")).collect::<Vec<_>>().join(" · ");
+        format!("Pilot {} mm · {points} mm", f.pilot_len)
+    }));
+    add("Form", form(here), form(lib));
+    let indexable = |t: &Tool| stated(t.indexable.as_ref().map(|i| {
+        let degrees = |d: Option<f64>| stated(d.map(|v| format!("{v}°")));
+        format!("Ø{} to Ø{} mm · {} · depth {} mm · lead {} · ramp {} · {} seats · {} edges each · {} · {}",
+            i.nominal_diameter, i.max_diameter, i.diameter_basis.label(), i.apmx,
+            degrees(i.lead_angle_deg), degrees(i.max_ramp_angle_deg), i.occupied_seats, i.engaged_edges_per_insert,
+            stated(i.insert_grade.clone()), stated(i.body_material.clone()))
+    }));
+    add("Indexable cutter", indexable(here), indexable(lib));
+    if out.is_empty() && here != lib {
         out.push(Change { what: "Other values".to_owned(), here: "of this document".to_owned(), library: "of the library".to_owned() });
     }
     out
 }
 
-fn holder_words(body: Option<&ToolBody>, u: Unit) -> String {
-    let Some(b) = body else { return "No holder".to_owned() };
+pub(super) fn holder_words(body: Option<&ToolBody>, tool: &Tool, u: Unit) -> String {
+    // Without a separate body the holder can still be defined by the
+    // cutter's own diameter and length. Show what the side view draws.
+    let Some(b) = body else {
+        return if tool.holder_d > 0.0 && tool.holder_len > 0.0 {
+            format!("Ø{} × {} mm", tool.holder_d, tool.holder_len)
+        } else {
+            "No holder".to_owned()
+        };
+    };
     match &b.library {
         Some(r) => format!("{} · gauge {} · stick-out {} {}", r.entry, size(r.gauge_len, u), size(r.projection, u), u.suffix()),
         None => super::list::holder::read(Some(b.clone())).map(|r| r.name).unwrap_or_default(),
@@ -154,7 +196,7 @@ fn holder_words(body: Option<&ToolBody>, u: Unit) -> String {
 
 /// ImportTools retains a fitted body and a drawn cutter when the source
 /// omits them. A component stack, in contrast, follows the incoming tool.
-fn geometry(state: &State, name: &str, lib: &Source, rows: &mut Vec<Change>) -> Vec<String> {
+fn geometry(state: &State, name: &str, tool: &Tool, lib: &Source, rows: &mut Vec<Change>) -> Vec<String> {
     let mut kept = Vec::new();
     let Some(e) = model::find_by_name(&state.world, name) else { return kept };
     let mine = match lib {
@@ -164,11 +206,11 @@ fn geometry(state: &State, name: &str, lib: &Source, rows: &mut Vec<Change>) -> 
     let body = tool_body::body_of(&state.world, &e);
     let incoming = mine.and_then(|t| t.body.as_ref());
     if body.as_ref() != incoming {
-        let here = holder_words(body.as_ref(), state.units());
+        let here = holder_words(body.as_ref(), tool, state.units());
         if incoming.is_none() {
             kept.push(format!("Holder stays fitted · {here}"));
         } else {
-            let mut library = holder_words(incoming, state.units());
+            let mut library = holder_words(incoming, lib.tool(), state.units());
             if library == here {
                 library.push_str(" (different shape or setting)");
             }
@@ -217,7 +259,7 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut State) {
     };
     let u = state.units();
     let mut rows = changes(&here, lib.tool(), u);
-    let kept = geometry(state, &name, &lib, &mut rows);
+    let kept = geometry(state, &name, &here, &lib, &mut rows);
     let update = !rows.is_empty();
     let users = super::tool_card::users(state, &name);
     let ok = kit_prompt::named("Update", std::slice::from_ref(&name));

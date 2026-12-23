@@ -49,7 +49,8 @@ fn steel_stock_in_a_brass_document(seeded: bool) -> H {
 }
 
 fn use_tool(h: &mut H, to: ToolUse, add: CommandKind) {
-    h.state_mut().state.pending.push_back(CommandKind::UseTool { to, tool: TOOL.to_owned(), add: Some(Box::new(add)) });
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::UseTool { at: st.doc_version, to, tool: TOOL.to_owned(), add: Some(Box::new(add)) });
     h.run_steps(5);
 }
 
