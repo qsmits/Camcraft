@@ -92,9 +92,11 @@ fn finish3d_boundary_rows_stage_apply_undo_and_the_parallel_only_line() {
         OpParams::Finish3D { feed, .. } => *feed,
         _ => panic!("kind drift"),
     };
-    harness.get_all_by_label("Auto").last().expect("the feed row's Auto").scroll_to_me();
+    // Card grammar C4: the dimmed automatic value is the row's control; a
+    // click makes it the user's (the same seed as the box's untick).
+    harness.get_by_label("Auto: the operation's feed").scroll_to_me();
     harness.run();
-    harness.get_all_by_label("Auto").last().expect("the feed row's Auto").click();
+    harness.get_by_label("Auto: the operation's feed").click();
     harness.run();
     assert_eq!(draft(&harness), Some((true, Some(op_feed))), "Auto off states the operation's feed");
     // The user's own number, as the field would commit it.

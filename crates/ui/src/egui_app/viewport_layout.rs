@@ -26,7 +26,7 @@ pub(crate) const TOUCH_LEGEND: &str =
 /// The line after precision-touchpad scroll or pinch input.
 pub(crate) const TRACKPAD_LEGEND: &str = "Trackpad: 2 fingers pan · pinch zoom · F fit";
 /// The empty-document line the shell paints until a model exists.
-pub(crate) const EMPTY_LINE: &str = "No model yet - File > Model imports an STL, STEP or OBJ file";
+pub(crate) const EMPTY_LINE: &str = "No model yet - File > Import model\u{2026} reads a STEP, STL or OBJ file";
 const LEGEND_INSET: f32 = 12.0;
 /// The empty-document line's base centre: this far above the pane's bottom
 /// edge, and never above its top plus `EMPTY_TOP`.

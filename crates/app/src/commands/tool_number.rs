@@ -43,6 +43,15 @@ fn exclusive_different_machines(world: &World, a: &str, b: &str) -> bool {
     !ma.is_empty() && !mb.is_empty() && ma.iter().all(|m| !mb.contains(m))
 }
 
+/// The other tool that has `n` as its own number, unless the two run on
+/// separate machines.
+pub(super) fn own_taken(world: &World, name: &str, n: u32) -> Option<String> {
+    model::named_entities(world)
+        .into_iter()
+        .find(|(other, e)| other != name && model::tool_number_of(world, e) == Some(n) && !exclusive_different_machines(world, name, other))
+        .map(|(other, _)| other)
+}
+
 impl SetToolNumber {
     /// Set `name`'s number to `next`. Refused: `None` (tools always carry a
     /// stable number, #2442), an unknown or non-tool name, a number outside
@@ -70,15 +79,23 @@ impl SetToolNumber {
         if let Some(tool) = model::tool_of(world, &entity) {
             crate::tool_reservations::for_tool(world, name, tool.kind, n).map_err(CommandError::Invalid)?;
         }
-        let taken = model::named_entities(world).into_iter().find(|(other, e)| {
-            other != name
-                && model::tool_number_of(world, e) == Some(n)
-                && !exclusive_different_machines(world, name, other)
-        });
-        if let Some((other, _)) = taken {
+        if let Some(other) = own_taken(world, name, n) {
             return Err(CommandError::Invalid(format!(
                 "tool number {n} is already '{other}''s"
             )));
+        }
+        // D17: another tool can have the number on one machine only. This tool
+        // takes its own number on each machine that states none for it.
+        let on = crate::tool_numbers_on::stated(world, &entity);
+        let used = crate::tool_numbers_on::paths_of(world, name);
+        for (path, machine) in crate::tool_numbers_on::machines(world) {
+            if (!used.is_empty() && !used.contains(&path)) || on.iter().any(|(p, _)| *p == path) {
+                continue;
+            }
+            let other = crate::tool_numbers_on::owner(world, &path, n, name).map_err(CommandError::Invalid)?;
+            if let Some(other) = other.filter(|o| model::find_by_name(world, o).is_some_and(|e| !crate::tool_numbers_on::stated(world, &e).is_empty())) {
+                return Err(CommandError::Invalid(format!("tool number {n} is already '{other}''s on {machine}")));
+            }
         }
         let prev = model::tool_number_of(world, &entity);
         if prev == Some(n) {

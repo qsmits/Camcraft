@@ -41,7 +41,7 @@ const NO_FILE: &str = "A shipped post is part of CamCraft: it has no file of you
 /// The shipped post that a new script of `kind` starts from: the generic one
 /// of that kind, else the first one that serves it. The Agie post is no
 /// template: its files are not written by a script alone.
-fn template(kind: Kind) -> Option<&'static str> {
+pub(crate) fn template(kind: Kind) -> Option<&'static str> {
     let serving = || posting::BUILTINS.iter().map(|(n, _)| *n).filter(|n| posting::post_serves(n, kind) && *n != posting::agie::POST);
     serving().find(|n| n.starts_with("Generic")).or_else(|| serving().next())
 }
@@ -162,8 +162,23 @@ pub(crate) fn add_copy(state: &mut State, dir: &Path, name: &str, text: &str) {
             p.note = Some(format!("Saved {free}.cps in My posts"));
             super::library::open_group_of(state, &id);
         }
-        Err(why) => state.post_pane.note = Some(format!("Not saved: {why}")),
+        Err(why) => state.post_pane.note = Some(not_saved(text, &why)),
     }
+}
+
+/// Why a copy of a shipped post is not saved: the app takes a post file only
+/// when it also runs without a machine, and this one asks for its control.
+pub(crate) const NEEDS_CONTROL: &str = "Not saved: this post runs only with the control of its machine, so a copy could not be selected. \
+    Use it as it is: the control comes from the machine, its options are on the page \"This setup\". For a post of your own, start from one in \"New...\".";
+
+/// What the page says of a copy that was not written, in one line: never the
+/// trace of the script.
+fn not_saved(text: &str, why: &str) -> String {
+    let shipped = posting::BUILTINS.iter().any(|(n, _)| posting::builtin_post_text(n).is_ok_and(|t| t == text));
+    if shipped && post_store::runs_alone(text).is_err() {
+        return NEEDS_CONTROL.to_owned();
+    }
+    format!("Not saved: {}", why.lines().next().unwrap_or_default().trim())
 }
 
 /// The Remove question: a kit prompt over the window.

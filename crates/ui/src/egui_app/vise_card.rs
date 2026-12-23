@@ -69,11 +69,12 @@ fn jaw_opening(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, u: Un
     }
     let items = [solidcraft_ui_kit::Item::action(BACK, BACK, "").on_if(typed)];
     let mut set = None;
-    // One try for each typed value: a refused one is said once, not every frame.
+    // Against the SHOWN value: its rounding (up to 0.005 mm) is nothing that
+    // the user typed. One try for each typed value: a refused one is said once, not every frame.
     let tried = ui.make_persistent_id(("jaw-opening-tried", name));
     if solidcraft_ui_kit::Menu::context_items(&r, &items).is_some() {
         set = Some((p.clone(), true));
-    } else if !editing(&r) && (v - p.opening).abs() > SAME && ui.data(|d| d.get_temp::<f64>(tried)) != Some(v) {
+    } else if !editing(&r) && (v - shown).abs() > SAME && ui.data(|d| d.get_temp::<f64>(tried)) != Some(v) {
         ui.data_mut(|d| d.insert_temp(tried, v));
         set = Some((p.with_opening(v), false));
     }

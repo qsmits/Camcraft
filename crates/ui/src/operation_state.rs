@@ -160,7 +160,7 @@ impl OperationState {
                     // The stored refusal is only a wait while the operation
                     // still waits (live): the post gate keeps holding it.
                     let waits = failure_field.as_deref() == Some("Source")
-                        && model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(w, &op));
+                        && model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(&op));
                     if waits { Word::Waiting } else { Word::Failed }
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
@@ -185,11 +185,14 @@ impl OperationState {
 
     /// The status line after a generation, in shop words and from the fields:
     /// "Face1 is ready: 0:29, no warnings", "Face1 is ready: 0:29, 2
-    /// warnings (see Issues)", or "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
+    /// warnings (see Issues)", "... 3 notes to review (see Issues)" for what
+    /// the generator could not do as asked (M8.1), or "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
     #[must_use]
     pub fn generated_text(&self, name: &str, est: Option<&str>) -> String {
         let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
         match (self.refusing, self.warnings) {
+            (0, 0) if self.notes == 1 => format!("{name} is ready: {time}1 note to review (see Issues)"),
+            (0, 0) if self.notes > 1 => format!("{name} is ready: {time}{} notes to review (see Issues)", self.notes),
             (0, 0) => format!("{name} is ready: {time}no warnings"),
             (0, _) => format!("{name} is ready: {time}{} (see Issues)", self.warning_count_text()),
             (r, n) => format!("{name} is refused: {r} of {n} warnings stop the post - see Issues"),

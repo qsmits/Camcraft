@@ -221,6 +221,9 @@ pub mod setup_wcs_flip;
 pub mod setup_post_options;
 // #1031: a setup's workholding (chuck/collet) rpm limit.
 pub mod setup_workholding;
+// Flow slice 51b: a setup's start holes (wire EDM threading holes).
+pub mod setup_start_holes;
+pub mod start_hole_tie;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
 pub mod sheet_report;
@@ -263,12 +266,15 @@ pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;
+pub mod tool_unused;
 pub mod tool_list;
 pub mod tool_list_export;
 pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
 pub mod tool_machines;
 pub mod tool_numbers;
+pub mod tool_numbers_moved;
+pub mod tool_numbers_on;
 mod tool_reservations;
 pub use camcraft_tools::tools;
 // #894: the thread mills' form constants, sanity law and pitch door.

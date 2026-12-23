@@ -139,6 +139,8 @@ fn a_refused_number_lands_nothing_and_every_typed_value_stays() {
     let (before, taken) = (number(&h, &name), number(&h, &other));
     open_in_window(&mut h, &name);
     let new = format!("{name} renamed");
+    let vendor = tool(&h, &name).catalog.vendor;
+    assert_ne!(vendor.as_deref(), Some("Acme"));
     draft(&mut h).vendor = "Acme".into();
     draft(&mut h).number = taken;
     h.state_mut().state.set_library_name_text(&name, new.clone());
@@ -161,6 +163,8 @@ fn a_refused_number_lands_nothing_and_every_typed_value_stays() {
     draft(&mut h).number = before;
     click_window_button(&mut h, frame::APPLY);
     assert_eq!(open_tool(&h).as_deref(), Some(new.as_str()), "correcting the draft lets the rename land");
+    assert_eq!(tool(&h, &new).catalog.vendor.as_deref(), Some("Acme"));
+    assert_eq!(h.state().state.history.done_len(), done + 1, "as one step");
     crate::actions::undo(&mut h.state_mut().state);
     h.run_steps(3);
     assert_eq!(open_tool(&h).as_deref(), Some(name.as_str()));

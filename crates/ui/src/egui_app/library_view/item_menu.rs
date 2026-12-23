@@ -27,7 +27,7 @@ pub(crate) fn entry(ui: &mut Ui, label: &str, why: Option<&str>) -> bool {
 pub(crate) fn reason(ui: &mut Ui, why: Option<&str>) {
     let Some(why) = why.filter(|w| !w.is_empty()) else { return };
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let width = ui.painter().layout_no_wrap(why.to_owned(), font, egui::Color32::WHITE).size().x;
+    let width = ui.painter().layout_no_wrap(why.to_owned(), font, egui::Color32::PLACEHOLDER).size().x;
     if width + 2.0 * ui.spacing().item_spacing.x > ui.available_width() {
         return;
     }

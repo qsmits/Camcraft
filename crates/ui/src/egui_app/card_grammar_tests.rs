@@ -199,3 +199,23 @@ fn both_densities_show_the_same_controls() {
     assert!(d_compact.iter().any(|c| c == &format!("{:?} {}", Role::SpinButton, "Feed")), "{d_compact:?}");
     assert_eq!(d_compact, d_comfy, "the Drill's Tool and Cutting data cards");
 }
+
+/// D17: the T number of the card is the one that the program has: the number
+/// of the tool on the machine of the operation's setup.
+#[test]
+fn the_drill_card_shows_the_number_on_the_machine_of_its_setup() {
+    let mut h = drill_card();
+    let own = |h: &Harness<'static, State>| {
+        let w = &h.state().world;
+        camcraft_app::model::find_by_name(w, "DR-0600").and_then(|e| camcraft_app::model::tool_number_of(w, &e)).expect("a number")
+    };
+    let own = own(&h);
+    assert!(h.query_by_label_contains(&format!("T{own} \u{b7}")).is_some(), "its own number");
+    let st = h.state_mut();
+    let set = camcraft_app::commands::SetToolNumberOn::new(&st.world, "DR-0600", "", Some(777)).expect("T777 without a machine");
+    st.history.execute(&st.world, set);
+    st.doc_version += 1;
+    h.run();
+    assert!(h.query_by_label_contains("T777 \u{b7}").is_some(), "the number that the program has");
+    assert!(h.query_by_label_contains(&format!("T{own} \u{b7}")).is_none());
+}

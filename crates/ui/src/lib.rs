@@ -101,7 +101,7 @@ mod state_history;
 mod selection_undo;
 mod state_selection;
 mod state_active_setup;
-mod stock_as_left; mod view_clear; mod fixture_fade;
+mod stock_as_left; mod lathe_zero; mod view_clear; mod fixture_fade;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -119,6 +119,7 @@ pub mod machined;
 pub(crate) mod sim_readout;
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
+pub(crate) mod play_setup;
 pub(crate) mod work_turn;
 mod setup_display;
 mod off_stock_memo;

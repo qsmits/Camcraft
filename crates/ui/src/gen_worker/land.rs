@@ -51,10 +51,9 @@ impl State {
                     self.gen_jobs.ended.push(name, end);
                 }
                 *self.status = match (cache, os) {
-                    // What the generator could not do as asked rides the same line (M8.1).
-                    (Some(tp), Some(o)) => {
+                    (Some(_), Some(o)) => {
                         let est = model::find_by_name(&self.world, name).and_then(|e| crate::operation_state::estimate_text(&self.world, &e, o.word));
-                        std::iter::once(o.generated_text(name, est.as_deref())).chain(tp.path.notes.iter().cloned()).collect::<Vec<_>>().join(" - ")
+                        o.generated_text(name, est.as_deref())
                     }
                     _ => format!("{name} is generated"),
                 };

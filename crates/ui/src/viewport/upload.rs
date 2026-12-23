@@ -42,9 +42,13 @@ impl View3D {
             // never welded across parts - a stock face coplanar with a
             // model face must not erase either solid's outline. Region
             // fills are a pure translucent overlay; their outline already
-            // rides the overlay lines, so they add no wire.
+            // rides the overlay lines, so they add no wire. A cut stock is a
+            // mesh of columns: each step of a round wall is a crease, and the
+            // wall was black with lines, so the incoming stock adds none.
             if !part.fill {
-                edges.extend(feature_edges(&part.verts, part.source.as_ref()).into_iter().map(|i| i + vertex_count));
+                if !super::is_incoming(part) {
+                    edges.extend(feature_edges(&part.verts, part.source.as_ref()).into_iter().map(|i| i + vertex_count));
+                }
                 stock_end = idx.len() as u32;
                 if !part.stock {
                     model_indices = idx.len() as u32;

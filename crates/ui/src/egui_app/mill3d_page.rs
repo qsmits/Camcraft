@@ -199,7 +199,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     super::layout::grammar::reason(ui, &super::pass_start_row::finish3d_no_ring_order(pattern_row::name(*pattern)));
                 }
                 // #1531: under the pass-start note, so that note stays with its row.
-                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
+                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown, cx.tool);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
                     let seed = (24.0 * tolerance.max(1e-9)).sqrt(); // scallop law on the R3 reference ball
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));

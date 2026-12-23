@@ -129,17 +129,32 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
     let (zero_check, zero) = checklist::work_zero(state, ctx);
     let (tools_check, tools) = checklist::tools(state, ctx);
     let post = crate::egui_app::panes::status_chips::setup_post_words(&state.world, ctx).replace(" (built-in)", "");
+    // The post chip's own word: a mill post on a lathe is not a set post.
+    let (machine_status, post) = match crate::machine_modes::post_mismatch(&state.world) {
+        Some((_, kind)) => (CheckStatus::Warning, format!("{post} - not for {}", kind.label())),
+        None => (of_check(machine_check), post),
+    };
     // #7037: nothing reads "passed" while the hold has not judged the program.
     let (check_status, checks_line) = match v {
         Verdict::Checking => (CheckStatus::Warning, "checking\u{2026}".to_owned()),
         Verdict::Unapplied => (CheckStatus::Warning, "apply the changes to check them".to_owned()),
         _ => check_facts(checks),
     };
+    // D17: a T number that a change of the machine changed is an open point of
+    // the program, also when it is in another setup than the one that shows.
+    let numbers: Vec<&IssueRow> = all.iter().filter(|r| matches!(r.fix, Fix::CheckNumber(..))).collect();
+    let elsewhere: String = numbers
+        .iter()
+        .filter(|r| !matches!(&r.fix, Fix::CheckNumber(_, s) if camcraft_app::setup::effective(&state.world, Some(s.as_str()).filter(|s| !s.is_empty())) == camcraft_app::setup::effective(&state.world, ctx)))
+        .map(|r| format!(" \u{b7} {}", r.title().trim_end_matches('.')))
+        .collect();
+    let tools_check = if numbers.is_empty() { tools_check } else { Check::Issue };
     let zero_status = match (of_check(zero_check), of_check(tools_check)) {
         (CheckStatus::Ok, CheckStatus::Ok) => CheckStatus::Ok,
         _ => CheckStatus::Warning,
     };
-    let zero_button = matches!(zero_check, Check::Open | Check::Issue).then(|| ("Set work zero", Fix::SetWorkZero(setup.clone())));
+    let zero_button = matches!(zero_check, Check::Open | Check::Issue).then(|| ("Set work zero", Fix::SetWorkZero(setup.clone())))
+        .or_else(|| numbers.first().map(|r| (r.fix.label(), r.fix.clone())));
     let mut out = vec![
         Line { subject: OPERATIONS, status: CheckStatus::Ok, facts: op_facts(state), button: None, rows: Vec::new() },
         Line {
@@ -151,12 +166,12 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
         },
         Line {
             subject: MACHINE,
-            status: of_check(machine_check),
+            status: machine_status,
             facts: format!("{machine} \u{b7} {post}"),
             button: Some(("Change\u{2026}", Fix::ChooseMachine(setup.clone()))),
             rows: Vec::new(),
         },
-        Line { subject: WORK_ZERO, status: zero_status, facts: format!("{zero} \u{b7} {tools}"), button: zero_button, rows: Vec::new() },
+        Line { subject: WORK_ZERO, status: zero_status, facts: format!("{zero} \u{b7} {tools}{elsewhere}"), button: zero_button, rows: Vec::new() },
     ];
     for r in held {
         let subject = subject_of(&r.fix);
@@ -190,7 +205,9 @@ pub(crate) fn footer_line(lines: &[Line], v: &Verdict) -> (CheckStatus, String) 
         _ if holds(v) => (CheckStatus::Error, format!("Post is off: {} {} it.", red.max(1), if red > 1 { "lines hold" } else { "line holds" })),
         Verdict::Checking => (CheckStatus::Warning, "Checking the program\u{2026}".to_owned()),
         Verdict::Unapplied => (CheckStatus::Warning, "Post applies your changes, then checks the program.".to_owned()),
-        // The footer counts what the list shows: each line with a "!" is named.
+        // The footer counts what the list shows: each line with a "!" is named
+        // while the names fit its two lines.
+        _ if look.len() > 2 => (CheckStatus::Warning, format!("Ready to post. {} lines above to look at.", look.len())),
         _ if !look.is_empty() => (CheckStatus::Warning, format!("Ready to post. To look at: {}.", look.join(", "))),
         Verdict::Partial { checks } => {
             (CheckStatus::Warning, format!("Ready to post: {checks} {} not run.", if *checks == 1 { "check did" } else { "checks did" }))

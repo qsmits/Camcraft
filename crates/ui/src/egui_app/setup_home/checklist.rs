@@ -12,7 +12,7 @@ use crate::carried_stock;
 use crate::state::State;
 
 use super::super::browser_tree::count;
-use super::super::issues_card::{rows::Fix, setup_refusals, stock_reasons};
+use super::super::issues_card::{number_reasons, rows::Fix, setup_refusals, stock_reasons};
 use super::super::op_page::groups::Check;
 use super::super::tool_list_page;
 
@@ -59,8 +59,8 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
         if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
     };
     let size = match &shape {
-        StockShape::Box { dx, dy, dz } => format!("{} x {} x {}", len(*dx), len(*dy), len(*dz)),
-        StockShape::Cylinder { diameter, height } => format!("\u{d8} {} x {}", len(*diameter), len(*height)),
+        StockShape::Box { dx, dy, dz } => format!("{} \u{d7} {} \u{d7} {}", len(*dx), len(*dy), len(*dz)),
+        StockShape::Cylinder { diameter, height } => format!("\u{d8} {} \u{d7} {}", len(*diameter), len(*height)),
         StockShape::FromModel { source } => return (Check::Set, format!("The shape of {source}")),
     };
     if stock_proposal::of_setup(w, ctx) {
@@ -84,11 +84,15 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
     let mut rows = Vec::new();
     setup_refusals::collect(state, &mut rows);
     if setup::wcs_entity(w, ctx).is_none() {
+        let offset = match crate::lathe_zero::proposal(state, ctx) {
+            Some(_) => format!("{} \u{b7} {}", setup::wcs_name(w, ctx), crate::lathe_zero::PROPOSED),
+            None => offset,
+        };
         let asked = rows.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
         return (if asked { Check::Issue } else { Check::Open }, offset);
     }
     let shared = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) if n == ctx.unwrap_or_default()));
-    let point = setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2));
+    let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2)), str::to_owned);
     (if shared { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
 }
 
@@ -107,8 +111,16 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
         let text = if in_job == 0 { "None yet".to_owned() } else { format!("{}, none used yet", count(in_job, "tool")) };
         return (Check::Open, text);
     }
-    let clash = tool_numbers::clash(&state.world, &used).is_some();
-    (if clash { Check::Issue } else { Check::Set }, count(used.len(), "tool"))
+    let clash = tool_numbers::clash(&state.world, &setup_mount::machine_of(&state.world, ctx).0, &used).is_some();
+    // D17: a number that changed with the machine stands here too, and so in
+    // the "Ready to post" list, which reads these words.
+    let moved: Vec<String> = number_reasons::pending(state)
+        .iter()
+        .filter(|p| setup::effective(&state.world, Some(p.setup.as_str()).filter(|s| !s.is_empty())) == setup::effective(&state.world, ctx))
+        .map(|p| format!("T{} is T{} now", p.from, p.to))
+        .collect();
+    let words = std::iter::once(count(used.len(), "tool")).chain(moved.iter().cloned()).collect::<Vec<_>>().join(" \u{b7} ");
+    (if clash || !moved.is_empty() { Check::Issue } else { Check::Set }, words)
 }
 
 /// The bodies that hold the part, for the collision checks.

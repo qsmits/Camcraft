@@ -180,3 +180,28 @@ fn enter_presses_the_focused_footer_button_and_a_new_visit_has_no_old_search() {
     assert!(h.state().state.post_pane.browse.query.is_empty() && h.state().state.post_pane.selected.is_some(), "the post in use is selected");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A shipped post that asks for its control has no copy: the page says so in
+/// one sentence, writes no file and leaves the setup's post.
+#[test]
+fn a_post_that_needs_its_control_says_so_and_writes_nothing() {
+    let dir = folder("needs-control");
+    let mut h = with_folder(&dir);
+    let before = own_post(&h);
+    let text = posting::builtin_post_text("Heidenhain Klartext").expect("shipped");
+    actions::add_copy(&mut h.state_mut().state, &dir, "Heidenhain Klartext copy", text);
+    h.run_steps(3);
+    assert_eq!(h.state().state.post_pane.note.as_deref(), Some(actions::NEEDS_CONTROL));
+    assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).ok(), Some(0), "nothing was written");
+    assert_eq!(own_post(&h), before);
+    // What the sentence offers is true: each post of "New..." can be copied.
+    for from in crate::egui_app::machines_pane::KINDS.into_iter().filter_map(actions::template) {
+        let text = posting::builtin_post_text(from).expect("shipped");
+        assert_eq!(camcraft_app::post_store::runs_alone(text), Ok(()), "{from}");
+    }
+    let broken = "description = \"x\";\nfunction onOpen() { throw new Error(\"no\"); }\n";
+    actions::add_copy(&mut h.state_mut().state, &dir, "broken", broken);
+    let note = h.state().state.post_pane.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Not saved: ") && note != actions::NEEDS_CONTROL && note.lines().count() == 1, "{note}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

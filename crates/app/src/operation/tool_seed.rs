@@ -36,6 +36,11 @@ pub const LEAD_SHARE: f64 = 0.5;
 /// A twist drill's peck: a share of the diameter.
 pub const PECK_SHARE: f64 = 1.0;
 
+/// Depth per level of a 3D Finish Waterline with a flat or bull-nose end mill
+/// (provisional, 23 Dec): a share of the diameter. A ball-nose keeps "Auto":
+/// it spaces its levels by the cusp height.
+pub const FINISH_STEP: f64 = 0.05;
+
 /// What a tool proposes for one operation; `None` where the kind or the
 /// tool does not take that number.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -112,6 +117,22 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
         helix: helix.then(|| (((0.4 * r) * 100.0).round() / 100.0).max(0.01).min(r)),
         lead: matches!(params, OpParams::Contour { .. }).then(|| mm(LEAD_SHARE * d)),
         peck: (matches!(params, OpParams::Drill { .. }) && tool.kind == ToolKind::Drill).then(|| mm(PECK_SHARE * d)),
+    }
+}
+
+/// The stepdown of a new 3D Finish Waterline with `tool`: [`FINISH_STEP`] of
+/// the diameter where the level is cut by an edge that leaves a step, `None`
+/// ("Auto") for each other tool.
+#[must_use]
+pub fn finish_stepdown(tool: &Tool) -> Option<f64> {
+    super::finish3d_tool::is_shaped(tool.kind).then(|| usable(tool.diameter)).flatten().map(|d| mm(FINISH_STEP * d))
+}
+
+/// The stepdown field of a 3D Finish Waterline, the one pattern that reads it.
+fn waterline_step(params: &mut OpParams) -> Option<&mut Option<f64>> {
+    match params {
+        OpParams::Finish3D { pattern: crate::finishing3d::FinishPattern::Waterline, stepdown, .. } => Some(stepdown),
+        _ => None,
     }
 }
 
@@ -208,6 +229,9 @@ fn put(params: &mut OpParams, p: &Proposal) {
 pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) {
     let p = proposal(params, tool, material);
     put(params, &p);
+    if let Some(step) = waterline_step(params) {
+        *step = finish_stepdown(tool);
+    }
 }
 
 /// Is `v` the proposed number `want` (to the grid)?
@@ -246,6 +270,14 @@ pub fn follow_tool(params: &mut OpParams, old: &Tool, tool: &Tool, material: Opt
         && *lead != (Lead::Arc { radius: after })
     {
         *lead = Lead::Arc { radius: after };
+        moved = true;
+    }
+    let (was, now) = (finish_stepdown(old), finish_stepdown(tool));
+    if let Some(step) = waterline_step(params)
+        && *step != now
+        && step.map_or(was.is_none(), |v| is(v, was))
+    {
+        *step = now;
         moved = true;
     }
     moved

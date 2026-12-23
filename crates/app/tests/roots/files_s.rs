@@ -76,6 +76,10 @@ mod f0_setup_sheet;
 mod f0_setup_stock_carried;
 #[path = "../setup_stock_copy.rs"]
 mod f0_setup_stock_copy;
+#[path = "../setup_start_holes.rs"]
+mod f0_setup_start_holes;
+#[path = "../start_hole_tie.rs"]
+mod f0_start_hole_tie;
 #[path = "../setup_stock_source.rs"]
 mod f0_setup_stock_source;
 #[path = "../setup_stock_view.rs"]

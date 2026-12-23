@@ -21,6 +21,13 @@ fn import(state: &mut State, name: &str) {
     state.doc_version += 1;
 }
 
+fn stock(state: &mut State) {
+    let shape = camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 20.0, dz: 10.0 };
+    let cmd = camcraft_app::commands::SetStock::new(&state.world, shape, Default::default()).expect("stock");
+    state.history.execute(&state.world, cmd);
+    state.doc_version += 1;
+}
+
 fn select(state: &mut State, name: &str) {
     run(state, CommandKind::Select(Some(name.into())));
 }
@@ -98,4 +105,49 @@ fn open_clears_the_selection_and_the_saved_file_holds_none() {
     assert!(model::find_by_name(&state.world, "part").is_some(), "{}", *state.status);
     assert!(!state.has_selection() && !is_selected(&state, "part"));
     assert!(state.selection_undo.is_none());
+}
+
+/// Walk of the join: undo to the start and redo again left the operation's
+/// page open and its row marked, and the view drew no path: nothing was
+/// selected any more.
+#[test]
+fn a_redo_selects_the_operation_whose_page_is_open() {
+    let mut state = State::new();
+    import(&mut state, "part");
+    stock(&mut state);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool");
+    state.history.execute(&state.world, camcraft_app::commands::AddTool::new(&state.world, "EM", tool).expect("tool"));
+    let params = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Face.ordinal());
+    let op = camcraft_app::commands::CreateOperation::new(&state.world, "Face1", "EM", camcraft_app::operation::SrcRef::Stock, params).expect("op");
+    state.history.execute(&state.world, op);
+    select(&mut state, "Face1");
+    state.ui_target = crate::state::UiTarget::Operation("Face1".into());
+    state.apply_undo();
+    assert!(model::find_by_name(&state.world, "Face1").is_none() && !state.has_selection());
+    state.ui_target = crate::state::UiTarget::Operation("Face1".into());
+    state.apply_redo();
+    assert!(is_selected(&state, "Face1"), "{}", *state.status);
+}
+
+/// Walk of the join: "Frame all" in Setup2 framed the vise of Setup1, which
+/// is not displayed, and the part was a dot.
+#[test]
+fn frame_all_leaves_out_the_workholding_of_a_setup_that_is_not_displayed() {
+    use camcraft_app::commands::CreateSetup;
+    let mut state = State::new();
+    state.history.execute(&state.world, CreateSetup::new(&state.world, None, None).expect("Setup1"));
+    import(&mut state, "part");
+    stock(&mut state);
+    state.pending.push_back(CommandKind::BuiltinViseDialog(String::new()));
+    state.drain_actions();
+    let Some(crate::state::FixtureLibDialog::Vise(d)) = &state.fixture_lib else { panic!("the vise dialog") };
+    let place = crate::egui_app::fixture_vise_dialog::place_command(d);
+    run(&mut state, place);
+    assert_eq!(camcraft_app::fixture::tagged(&state.world, Some("Setup1")).len(), 1, "{}", *state.status);
+    run(&mut state, CommandKind::FrameAll);
+    let with_vise = state.cam.dist;
+    state.history.execute(&state.world, CreateSetup::new(&state.world, None, None).expect("Setup2"));
+    run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
+    run(&mut state, CommandKind::FrameAll);
+    assert!(state.cam.dist < 0.6 * with_vise, "the part alone: {} of {with_vise}", state.cam.dist);
 }

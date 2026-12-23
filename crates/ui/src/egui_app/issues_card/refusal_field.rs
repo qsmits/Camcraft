@@ -21,7 +21,7 @@ use super::causes::TOOL_FIELD;
 
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
-use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, has_section};
+use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_PASSES, has_section};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
@@ -59,6 +59,8 @@ pub(crate) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         GenError::CLEARANCE_FIELD => (kind != OpType::WireContour).then_some((GenError::CLEARANCE_FIELD, SEC_HEIGHTS)),
         GenError::RETRACT_FIELD => RETRACT_KINDS.contains(&kind).then_some((GenError::RETRACT_FIELD, SEC_HEIGHTS)),
         GenError::BOTTOM_FIELD => BOTTOM_KINDS.contains(&kind).then_some((GenError::BOTTOM_FIELD, SEC_HEIGHTS)),
+        // The Waterline's row stands under its pattern.
+        GenError::STEPDOWN_FIELD if kind == OpType::Finish3D => Some((GenError::STEPDOWN_FIELD, SEC_PASSES)),
         GenError::STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((GenError::STEPDOWN_FIELD, SEC_HEIGHTS)),
         "Source" | HOLES_FIELD if matches!(kind, OpType::Drill | OpType::Bore | OpType::Thread) => Some((HOLES_FIELD, SEC_GEO)),
         _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),

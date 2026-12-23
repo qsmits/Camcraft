@@ -19,27 +19,38 @@ pub(super) const ORIENT_HELP: &str = "How the part sits in this setup; each way 
 
 /// #6570: the setup's machine and post, one line each, with "Change..." that
 /// opens the window of that choice. A summary, not a picker: no command.
-/// A machine or post name as a row shows it: no bracketed control, and no
-/// maker's word on a name of three words or more ("Picomax 55").
-fn short_name(words: &str) -> String {
+/// A machine or post name as a row shows it: no bracketed control, and not
+/// the `maker` that a name starts with ("Fehlmann Picomax 55" reads "Picomax
+/// 55"; "TURNING CENTER 2-AXIS" and "no post yet" keep each word).
+fn short_name(words: &str, maker: &str) -> String {
     let base = words.split(" (").next().unwrap_or(words).trim();
-    let parts: Vec<&str> = base.split_whitespace().collect();
-    if parts.len() >= 3 { parts[1..].join(" ") } else { base.to_owned() }
+    match base.split_once(' ') {
+        Some((first, rest)) if !maker.is_empty() && first.eq_ignore_ascii_case(maker) => rest.trim().to_owned(),
+        _ => base.to_owned(),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_short_name_drops_the_maker_only() {
+    assert_eq!(short_name("Fehlmann Picomax 55 (iTNC 530)", "Fehlmann"), "Picomax 55");
+    assert_eq!(short_name("TURNING CENTER 2-AXIS", ""), "TURNING CENTER 2-AXIS");
+    assert_eq!(short_name("no post yet", ""), "no post yet");
 }
 
 pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
     let ctx = Some(name).filter(|n| !n.is_empty());
-    let machine = camcraft_app::setup_mount::machine_label(&camcraft_app::setup_mount::machine_of(&state.world, ctx));
+    let mount = camcraft_app::setup_mount::machine_of(&state.world, ctx);
+    let maker = mount.1.as_ref().map(|m| m.vendor.trim().to_owned()).unwrap_or_default();
+    let machine = camcraft_app::setup_mount::machine_label(&mount);
     let post = super::panes::status_chips::setup_post_words(&state.world, ctx);
     let mut open = None;
-    for (which, words) in [("Machine", machine), ("Post", post)] {
+    for (which, words, maker) in [("Machine", machine, maker.as_str()), ("Post", post, "")] {
         // Card grammar R7 (coordinator, 22 Dec): the value first, "Change…"
         // at the row's end; the short name (the group header has the long
         // one), the whole name in the hover.
         let clicked = super::layout::prop_row(ui, which, |ui| {
-            // "no post yet" is a state, not a maker's name to cut.
-            let short = if words == super::panes::status_chips::NO_POST { words.clone() } else { short_name(&words) };
-            ui.label(short).on_hover_text(&words);
+            ui.label(short_name(&words, maker)).on_hover_text(&words);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let change = ui.link("Change\u{2026}").on_hover_text(format!("Open the {which} window for {name}"));
                 super::fields::named(change, &format!("Change {which}")).clicked()

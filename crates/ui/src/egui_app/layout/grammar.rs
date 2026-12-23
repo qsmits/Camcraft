@@ -46,6 +46,12 @@ pub fn compact_density() -> bool {
     COMPACT.get()
 }
 
+/// Whether the rows drawn now belong to a grammar card, in either density.
+#[must_use]
+pub fn in_card() -> bool {
+    ON.get()
+}
+
 /// Whether the rows drawn now belong to a Compact grammar card.
 #[must_use]
 pub fn compact() -> bool {
@@ -86,6 +92,12 @@ pub fn row_height() -> Option<f32> {
 #[must_use]
 pub fn group_gap(comfortable: f32) -> f32 {
     if COMPACT.get() { 1.0 } else { comfortable }
+}
+
+/// The last value field a grammar row drew this frame (its rect).
+#[must_use]
+pub fn last_field() -> Option<Rect> {
+    LAST.get().map(|(r, _)| r)
 }
 
 /// Note the value field a grammar row just drew (`number`: a number field),
@@ -275,7 +287,7 @@ pub fn fold_as(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, words: 
     }
 }
 
-/// A titled part of a group in a Compact card ("Clearance Z", "Levels"):
+/// A titled part of a group in a card ("Clearance Z", "Levels"):
 /// one tight sentence-case heading with the kit's chevron that folds it,
 /// open by default; the fold is kept under `id` as the kit section keeps
 /// it, so both densities fold the same part.

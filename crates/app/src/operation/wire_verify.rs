@@ -117,6 +117,12 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             WireSide::Centre => CutSide::Centre,
         };
         let start = w.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy);
+        // Flow slice 50: a start hole that is tied to a drilled hole is checked
+        // against the hole that is really made. "Not posted" holds nothing:
+        // the operation of the tie is read in this project.
+        if let Some(why) = start.and_then(|p| crate::start_hole_tie::threading_problem(world, setup, [p.x, p.y], cond.wire_diameter)) {
+            return Err(why);
+        }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
         Ok(judge(&WireJob {
             path: &cache.path,

@@ -183,7 +183,11 @@ pub(in crate::egui_app) fn draw(ui: &mut Ui, state: &mut State, _pal: &Tokens) {
     let held = crate::play_precalc::holds_playhead(state);
     let Some(sim) = state.sim else { return };
     let at = row_at(&rows, sim.t);
-    let setup = camcraft_app::setup::active(&state.world).unwrap_or_else(|| "Program".to_owned());
+    // With more setups the card names the one that plays: the view shows it.
+    let setup = match crate::play_setup::playing(state) {
+        Some((op, of)) => format!("{of} \u{b7} {op}"),
+        None => camcraft_app::setup::active(&state.world).unwrap_or_else(|| "Program".to_owned()),
+    };
     solidcraft_ui_kit::text(ui, &setup, Text::Heading("sim_card_setup"));
     solidcraft_ui_kit::text(ui, &header_text(sc.total, rows.len()), Text::Note("sim_card_total"));
     let op = at.and_then(|i| rows.get(i)).map(|r| r.name.as_str());
@@ -237,7 +241,14 @@ fn stock(ui: &mut Ui, state: &mut State) {
         Some(Err(why)) => Some(why.clone()),
         _ => None,
     };
-    let missing = missing_line(camcraft_app::machine::kind_of(&state.world), refusal.as_deref());
+    let playing = crate::play_setup::playing(state);
+    let uncut = crate::play_setup::uncut_note(state);
+    let refusal = refusal.filter(|_| uncut.is_none());
+    let kind = playing.map_or_else(|| camcraft_app::machine::kind_of(&state.world), |(_, of)| camcraft_app::setup_mount::kind_of_setup(&state.world, Some(&of)));
+    // A job with more setups plays without cuts: said in shop words.
+    let missing = uncut
+        .map(|note| format!("In a job with several setups {note}. The program and the checks cover all setups."))
+        .or_else(|| missing_line(kind, refusal.as_deref()));
     let calc = state.field_play.as_ref().and_then(|p| stock_line(&p.precalc()));
     let stop = state.field_play.as_ref().and_then(|p| p.index().stop().map(|op| format!("Stops before {op}: it has no toolpath.")));
     let hidden = crate::play_precalc::stock_hidden_note(state).map(|_| HIDDEN);

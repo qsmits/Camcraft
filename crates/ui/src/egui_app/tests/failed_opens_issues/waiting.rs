@@ -109,5 +109,5 @@ fn picking_something_ends_the_wait() {
     let e = model::find_by_name(&h.state().state.world, "Contour2").expect("op");
     let mut op = model::operation_of(&h.state().state.world, &e).expect("op");
     op.src = src;
-    assert!(!camcraft_app::operation::waits_for_picks(&h.state().state.world, &op), "a source that is not an empty pick list");
+    assert!(!camcraft_app::operation::waits_for_picks(&op), "a source that is not an empty pick list");
 }

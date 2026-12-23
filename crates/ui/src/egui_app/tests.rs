@@ -79,7 +79,7 @@ mod pick_mode;
 mod spindle_row;
 mod spindle_posted;
 mod face_corners_y; // the main trial's reader, S1
-mod drill_feed_posted; // shown Feed = posted F (coordinator, 23 Dec)
+mod drill_feed_posted; // the Drill's one Feed is the F its cycle posts (23 Dec)
 mod op_graph;
 mod op_graph_snarl;
 // #7534: the graph's fields edit the operation through the panel's command.
@@ -138,7 +138,7 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer; mod program_page;
-mod first_setup; mod setup_checklist;
+mod first_setup; mod setup_checklist; mod setup_home_wire;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
@@ -3879,11 +3879,11 @@ fn finish3d_pattern_and_stepover_apply_through_commands() {
     // returns the march to its own 1/4096 right.
     harness.state_mut().state.sync_ops_ui();
     harness.run();
-    // The Passes tab's Auto toggles in row order: Stepover, then
-    // Minimum step - unticking the second states the floor.
-    harness.get_all_by_label("Auto").nth(1).expect("Minimum step's Auto").scroll_to_me();
+    // Card grammar C4 (no Auto box): taking Minimum step's dimmed
+    // automatic value states the floor.
+    harness.get_by_label("Auto: march's own").scroll_to_me();
     harness.run();
-    harness.get_all_by_label("Auto").nth(1).expect("Minimum step's Auto").click();
+    harness.get_by_label("Auto: march's own").click();
     harness.run();
     let staged = match &harness.state().state.op_ui.params {
         OpParams::Finish3D { min_step, .. } => *min_step,

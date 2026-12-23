@@ -158,6 +158,8 @@ fn show_optional_rows(params: &mut OpParams) {
             *top_z = Some(Height::fixed(20.0));
             *stepdown = Some(1.0);
         }
+        // The Waterline is the one pattern that reads the stepdown.
+        OpParams::Finish3D { pattern, .. } => *pattern = camcraft_app::finishing3d::FinishPattern::Waterline,
         // #8034: Rotary Offset hides Clearance Z beside a clearance radius.
         OpParams::RotaryOffset { clearance_r, .. } => *clearance_r = None,
         _ => {}

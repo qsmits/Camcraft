@@ -226,11 +226,13 @@ pub enum PostWarningKind {
     YawBake,
     /// #8143: a feed and posted speed over the chip table, up to twice its limit.
     ChipLoad,
+    /// D17: a tool number that changed with the machine, not confirmed yet.
+    ToolNumberChanged,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 4] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad];
+    pub const ALL: [Self; 5] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::ToolNumberChanged];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -240,21 +242,24 @@ impl PostWarningKind {
             Self::ExampleCondition => "example_condition",
             Self::YawBake => "yaw_bake",
             Self::ChipLoad => "chip_load",
+            Self::ToolNumberChanged => "tool_number_changed",
         }
     }
 }
 
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
-/// machine's, the EXAMPLE condition rows, the baked yaw of each setup.
+/// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
+/// tool numbers that changed with the machine of a setup.
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
     chip: Vec<String>,
+    moved: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip)];
+    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::ToolNumberChanged, moved)];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);

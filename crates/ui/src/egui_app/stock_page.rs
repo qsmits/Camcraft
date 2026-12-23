@@ -20,7 +20,7 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
 use super::fields::{combo_owned, num};
-use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
+use super::layout::{Look, Seg, choice_line, grammar, grid_row, group, group_open, kit_segments, prop_grid, prop_row};
 
 /// The two ways to size a box or a cylinder, in the order of the choice.
 pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
@@ -30,6 +30,17 @@ pub(super) const PROPOSED: &str = "Proposed around the model. Operations generat
 pub(super) const USE_STOCK: &str = "Use this stock";
 /// What the page says while the setup has no stock and no model.
 pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is proposed around it, or type a size below to set one.";
+/// The words of the stock rows by machine (flow slice 51a, flow v2 3.3): a
+/// wire machine cuts a plate, a round or a solid, over the same shapes.
+pub(super) struct Words {
+    pub shapes: [&'static str; 3],
+    pub block: [&'static str; 3],
+    pub round: [&'static str; 2],
+    /// Around the model the plate is one Thickness row (Q3).
+    pub plate: bool,
+}
+pub(super) const MILL: Words = Words { shapes: ["Box", "Cylinder", "From model"], block: ["Length (X)", "Width (Y)", "Height (Z)"], round: ["Diameter", "Height"], plate: false };
+pub(super) const WIRE: Words = Words { shapes: ["Plate", "Round", "Solid"], block: ["Length X", "Width Y", "Thickness"], round: ["Diameter", "Thickness"], plate: true };
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
 
@@ -37,21 +48,15 @@ const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", 
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let active = setup::active(&state.world);
-    if stock_proposal::of_setup(&state.world, active.as_deref()) {
-        ui.add(egui::Label::new(PROPOSED).wrap());
-        // The one thing the page asks for: its primary button.
-        if super::layout::kit_primary(ui, true, USE_STOCK).clicked() {
-            state.stock_ui.edit = Some(StockEdit::Confirm);
-        }
-    }
+    proposed(ui, state);
     // The walk of 22 Dec: with no stock and no model the numbers below read
     // as a stock that the view did not draw. Say that there is none yet.
     let none = setup::stock_entity(&state.world, active.as_deref()).is_none() && !has_part(state);
     if none {
         ui.add(egui::Label::new(NO_STOCK).wrap());
     }
-    shape_row(ui, state);
-    size_rows(ui, state, u);
+    shape_row(ui, state, &MILL);
+    size_rows(ui, state, u, &MILL);
     let grammar = super::layout::grammar::label_column().is_some();
     if let Some(line) = size_line(state, u) {
         if grammar { super::layout::grammar::line(ui, &line) } else { ui.label(line); }
@@ -73,13 +78,21 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     super::stock_material_row::stock_material_row(ui, state);
 }
 
+/// A proposed stock says so, with the page's one primary button.
+pub(super) fn proposed(ui: &mut Ui, state: &mut State) {
+    if stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref()) {
+        ui.add(egui::Label::new(PROPOSED).wrap());
+        if super::layout::kit_primary(ui, true, USE_STOCK).clicked() {
+            state.stock_ui.edit = Some(StockEdit::Confirm);
+        }
+    }
+}
+
 /// What a job needs now and then: the place and the turn, the room on each
 /// side, the profiles and the operations made from the stock. The unit is a
 /// preference of new projects (D38), not a field of the stock.
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
-    let u = state.units();
-    group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
-    delete_row(ui, state);
+    place_more(ui, state);
     // #1863 / #2679: profiles placed on this stock's top.
     let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
     if profiles.inner.is_none() && let Some(draft) = &mut state.sketch_ui.text {
@@ -92,6 +105,14 @@ pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
     group(ui, super::stock_quick_op::hole_pattern::GROUP, None, |ui| super::stock_quick_op::hole_pattern::group_body(ui, state));
 }
 
+/// The place and the turn of the stock, and its delete: what every machine's
+/// stock has behind "Advanced" (a wire plate has no more, flow slice 51a).
+pub(super) fn place_more(ui: &mut Ui, state: &mut State) {
+    let u = state.units();
+    group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
+    delete_row(ui, state);
+}
+
 /// The edit that a changed size field makes: a fixed size and a model's own
 /// shape are the draft as it stands, else the room around the model.
 fn edit_of(state: &State) -> StockEdit {
@@ -102,12 +123,18 @@ fn has_part(state: &State) -> bool {
     stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).is_some()
 }
 
-fn shape_row(ui: &mut Ui, state: &mut State) {
+/// The shape choice: a plain line, or a "Shape" row in a grammar card.
+pub(super) fn shape_row(ui: &mut Ui, state: &mut State, words: &Words) {
     let before = state.stock_ui.shape;
-    choice_line(ui, true, |ui| {
-        let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
-        kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline);
-    });
+    let [a, b, c] = words.shapes;
+    let opts = [Seg::new(0_i32, a), Seg::new(1, b), Seg::new(2, c)];
+    // The milling stock keeps its choice line as before 51a; the wire plate's
+    // is a "Shape" row (mockup 23), whose choices keep their own names.
+    if words.plate && grammar::label_column().is_some() {
+        grammar::plain_row(ui, "Shape", |ui| kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Fill));
+    } else {
+        choice_line(ui, true, |ui| kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline));
+    }
     if state.stock_ui.shape == before {
         return;
     }
@@ -130,36 +157,39 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// One size row: a kit row in a grammar card, else a grid row.
-fn size_row<R>(ui: &mut Ui, grammar: bool, label: &str, add: impl FnOnce(&mut Ui) -> R) {
-    if grammar {
-        super::layout::prop_row(ui, label, add);
-    } else {
-        grid_row(ui, label, add);
-    }
+/// A size row: a grammar row inside a grammar card, else a grid row.
+fn size_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if grammar::label_column().is_some() { prop_row(ui, label, add) } else { grid_row(ui, label, add).1 }
 }
 
 /// The size of the chosen shape, or the source picker.
-fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
+pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) {
     if state.stock_ui.shape == 2 {
         return source_rows(ui, state);
     }
     let around = has_part(state);
     let mut mode = usize::from(state.stock_ui.fixed || !around);
-    // Card grammar: the size rows are the card's kit rows; elsewhere a grid.
-    let grammar = super::layout::grammar::label_column().is_some();
+    // Q3: around the model a plate's Thickness is the stock's height, the room on top only.
+    let part_h = stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).map_or(0.0, |b| b.max.z - b.min.z);
+    let mut thin = None;
     let mut rows = |ui: &mut Ui| {
         if around {
-            size_row(ui, grammar, "Size", |ui| {
-                let size = super::layout::kit_dropdown(ui, "stock_size_mode", &mut mode, &SIZES, 150.0);
+            size_row(ui, "Size", |ui| {
+                // R2: in a grammar card the choice fills the field column.
+                let w = if grammar::label_column().is_some() { ui.available_width() } else { 150.0 };
+                let size = super::layout::kit_dropdown(ui, "stock_size_mode", &mut mode, &SIZES, w);
                 super::layout::name_by_row(ui, size)
             });
         }
         let s = &mut state.stock_ui;
+        let plate = words.plate && mode == 0 && s.shape == 0;
+        let mut thick = part_h + s.fit_sides[4] + s.fit_sides[5];
+        let [lx, wy, hz] = words.block;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
-            (1, 1) => vec![("Diameter", &mut s.diameter), ("Height", &mut s.height)],
-            (1, _) => vec![("Length (X)", &mut s.dx), ("Width (Y)", &mut s.dy), ("Height (Z)", &mut s.dz)],
+            (1, 1) => vec![(words.round[0], &mut s.diameter), (words.round[1], &mut s.height)],
+            (1, _) => vec![(lx, &mut s.dx), (wy, &mut s.dy), (hz, &mut s.dz)],
             (_, 1) => vec![("Add all round", &mut s.fit_margin)],
+            _ if plate => vec![(hz, &mut thick)],
             _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
             _ => {
                 let [x0, _, _, _, bottom, top] = &mut s.fit_sides;
@@ -168,11 +198,15 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
         for (label, v) in &mut fields {
-            size_row(ui, grammar, label, |ui| num(ui, u, v));
+            size_row(ui, label, |ui| num(ui, u, v));
         }
         let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
         drop(fields);
-        if edited {
+        let top = thick - part_h - s.fit_sides[4];
+        if edited && plate {
+            // A plate thinner than the part is refused by name, never clamped.
+            if top.is_finite() && top >= 0.0 { (s.fit_sides[5], s.edit) = (top, Some(StockEdit::Fit)) } else { thin = Some(part_h + s.fit_sides[4]) }
+        } else if edited {
             if mode == 0 && s.shape == 0 && !s.fit_per_side {
                 let side = s.fit_sides[0];
                 s.fit_sides[..4].fill(side);
@@ -180,10 +214,9 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         }
     };
-    if grammar {
-        rows(ui);
-    } else {
-        prop_grid(ui, "stock_size_grid", rows);
+    if grammar::label_column().is_some() { rows(ui) } else { prop_grid(ui, "stock_size_grid", rows) }
+    if let Some(min) = thin {
+        *state.status = format!("The plate must be at least {} {} thick: the part stands that high", super::stock_info::shown_len(min, u), u.suffix());
     }
     if around && (mode == 1) != state.stock_ui.fixed {
         state.stock_ui.fixed = mode == 1;
@@ -193,8 +226,8 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             state.stock_ui.edit = Some(StockEdit::Fit);
         }
     }
-    if mode == 0 && state.stock_ui.shape == 0 {
-        let r = if grammar {
+    if mode == 0 && state.stock_ui.shape == 0 && !words.plate {
+        let r = if grammar::label_column().is_some() {
             super::layout::check_row(ui, "Each side on its own", &mut state.stock_ui.fit_per_side)
         } else {
             ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
@@ -236,14 +269,14 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
     super::raw_stock_row::raw_stock_row(ui, state);
 }
 
-/// The result line: "= 89.000 x 200.000 x 24.000 mm", read off the document.
+/// The result line: "= 89.000 × 200.000 × 24.000 mm", read off the document.
 fn size_line(state: &State, u: Unit) -> Option<String> {
     let active = setup::active(&state.world);
     let e = setup::stock_entity(&state.world, active.as_deref())?;
     let len = |v: f64| super::stock_info::shown_len(v, u);
     Some(match model::stock_def_of(&state.world, &e)? {
-        StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
-        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
+        StockShape::Box { dx, dy, dz } => format!("= {} \u{d7} {} \u{d7} {} {}", len(dx), len(dy), len(dz), u.suffix()),
+        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} \u{d7} {} {}", len(diameter), len(height), u.suffix()),
         StockShape::FromModel { source } => format!("= the shape of {source}"),
     })
 }

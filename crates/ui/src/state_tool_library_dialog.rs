@@ -319,7 +319,7 @@ impl State {
             return false;
         };
         let mut applied = ToolUi::from_tool(name, &tool, true);
-        applied.number = model::tool_number_of(&self.world, &entity).unwrap_or(0);
+        applied.read_numbers(&self.world, name);
         // ToolUi has no PartialEq (its rows hold app types); the Debug form
         // lists every field, and an f64 prints exactly.
         format!("{:?}", e.draft) != format!("{applied:?}")

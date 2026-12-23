@@ -251,7 +251,8 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = group_id(ui, title);
-    if enabled.is_none() && super::grammar::compact() {
+    // Both densities: a card has one look for its parts (owner, 23 Dec).
+    if enabled.is_none() && super::grammar::in_card() {
         return GroupOut { toggled: false, inner: super::grammar::sub_group(ui, id, title, fold_open(ui.ctx(), id, default_open), |ui| super::field_ring::in_group(ui, id, add)) };
     }
     // #5962: a group without a header switch is the kit's section. The kit
@@ -334,6 +335,7 @@ pub fn auto_value(
     seed: f64,
     edit: impl FnOnce(&mut Ui, &mut f64),
 ) -> bool {
+    if super::grammar::label_column().is_some() { return super::auto_card::auto_value(ui, label, toggle, v, derived, seed, edit); }
     let before = *v;
     prop_row(ui, label, |ui| {
         // The model's 0 is the Auto sentinel, and the keys "0", "0." and
@@ -375,6 +377,7 @@ pub fn auto_opt(
     seed: f64,
     edit: impl FnOnce(&mut Ui, &mut f64),
 ) -> bool {
+    if super::grammar::label_column().is_some() { return super::auto_card::auto_opt(ui, label, toggle, v, derived, seed, edit); }
     let before = *v;
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();

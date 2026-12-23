@@ -37,19 +37,12 @@ fn the_holder_tilt_row_is_off_until_a_lean_is_stated() {
     h.run_steps(4);
     let row = h.get_by_label("Holder tilt").rect();
     evidence(&mut h, "5623-holder-tilt-off");
-    // The row's own Off toggle: the one on the row's line.
-    let off = h
-        .query_all_by_label("Off")
-        .find(|n| (n.rect().center().y - row.center().y).abs() < row.height())
-        .expect("the row's Off toggle");
-    // Chord tolerance's long Auto text widens the page under it and cuts
-    // the rows there off at the right: this row stands above it, in one
-    // column with the Off toggle of Fill openings.
-    let fill = h.get_by_label("Fill openings").rect();
-    let fill_off = h
-        .query_all_by_label("Off")
-        .find(|n| (n.rect().center().y - fill.center().y).abs() < fill.height())
-        .expect("Fill openings' Off toggle");
+    // Card grammar C4 (no Off box): the row's field shows the automatic
+    // value dimmed, "Off · tool upright"; a click takes a lean to edit.
+    let off = h.get_by_label("Off: tool upright");
+    assert!((off.rect().center().y - row.center().y).abs() < row.height(), "the automatic value stands on the row's line");
+    // In one field column with Fill openings' automatic value.
+    let fill_off = h.get_by_label("Off: model surface");
     let (x, column) = (off.rect().min.x, fill_off.rect().min.x);
     assert!((x - column).abs() < 1.0, "the toggle stands at x {x}, its column at {column}");
     off.click();

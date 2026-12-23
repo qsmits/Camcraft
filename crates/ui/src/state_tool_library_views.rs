@@ -111,6 +111,8 @@ pub struct ShelfView {
     pub note: Option<String>,
     /// Flow v2 slice 35: the user's tool that the Remove question asks about.
     pub remove: Option<String>,
+    /// The document's unused tools that "Remove unused…" asks about.
+    pub unused: Option<Vec<String>>,
     /// Flow v2 slice 39: the document's tool that "Update from library…" asks about.
     pub update: Option<String>,
 }

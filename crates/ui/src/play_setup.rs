@@ -1,0 +1,99 @@
+//! The setup that a playback shows. The moves of an operation are in the frame
+//! of its own setup, so the view draws the part, the stock, the fixtures, the
+//! work zero and the paths as that setup holds them: a part that is turned over
+//! for Setup2 lies as in Setup1 while an operation of Setup1 plays. The view
+//! follows the playhead, also after a jump or a step back, and goes back to the
+//! active setup when the simulation closes.
+//!
+//! The scene and the viewport read the active setup in many places, and in the
+//! app layer too. So for the time of one draw the cursor of the active setup
+//! stands on the playing one, and it is put back as it was stored before the
+//! draw returns. No command, no undo step, no change of the document or of its
+//! revision; the panels, the ribbon and the browser draw outside of it and keep
+//! the user's active setup.
+//! Provenance: our own view-state design; no vendor material.
+
+use camcraft_app::{model, program_entry, setup};
+
+use crate::state::State;
+
+/// The operation under the playhead and its setup, while a simulation is open
+/// in a document with more than one setup.
+#[must_use]
+pub(crate) fn playing(state: &State) -> Option<(String, String)> {
+    let sim = state.sim.as_ref()?;
+    let (version, sc) = state.sim_script_cache.as_ref()?;
+    if *version != state.doc_version || sc.is_empty() || setup::names(&state.world).len() < 2 {
+        return None;
+    }
+    let op = sc.ops.get(sc.at(sim.t).op?)?.clone();
+    let of = setup_of(state, &op)?;
+    Some((op, of))
+}
+
+fn setup_of(state: &State, op: &str) -> Option<String> {
+    model::find_by_name(&state.world, op).and_then(|e| program_entry::effective_setup(&state.world, &e))
+}
+
+/// Whether the operation `op` belongs to another setup than the one that plays:
+/// its planes and its region have no place in the view then.
+#[must_use]
+pub(crate) fn elsewhere(state: &State, op: &str) -> bool {
+    playing(state).is_some_and(|(_, of)| setup_of(state, op) != Some(of))
+}
+
+/// What the view says of the stock when the playback runs through more than one
+/// setup: it draws what the playing setup starts from and no cuts (the field
+/// view holds one setup's stock).
+#[must_use]
+pub(crate) fn uncut_note(state: &State) -> Option<String> {
+    let (_, of) = playing(state)?;
+    let (_, sc) = state.sim_script_cache.as_ref()?;
+    if sc.ops.iter().all(|op| setup_of(state, op).as_deref() == Some(of.as_str())) {
+        return None;
+    }
+    let carried = camcraft_app::setup_stock::effective(&state.world, &of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
+    let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| carried);
+    Some(match from {
+        Some(prev) => format!("the view shows the stock as {prev} leaves it, without the cuts of {of}"),
+        None => format!("the view shows the raw block of {of}, without its cuts"),
+    })
+}
+
+/// Whether the sheet of the program verdict stands in the shown frame: the
+/// verdict is read in the frame of the setup that the program ends in.
+#[must_use]
+pub(crate) fn verdict_fits(state: &State) -> bool {
+    let Some((_, of)) = playing(state) else { return true };
+    let last = state.sim_script_cache.as_ref().and_then(|(_, sc)| sc.ops.last().cloned());
+    let ends = last.and_then(|op| setup_of(state, &op));
+    ends == Some(of)
+}
+
+/// Draw with the playing setup as the active one.
+pub(crate) fn seen<R>(state: &State, draw: impl FnOnce() -> R) -> R {
+    let Some((_, of)) = playing(state) else { return draw() };
+    let user = setup::stored_active(&state.world);
+    setup::set_active(&state.world, Some(of));
+    let out = draw();
+    setup::set_active(&state.world, user);
+    out
+}
+
+/// [`seen`] for a draw that changes the view state. The timeline is brought up
+/// to the document first, so that the first frame shows the right setup.
+pub(crate) fn seen_mut<R>(state: &mut State, draw: impl FnOnce(&mut State) -> R) -> R {
+    if state.sim.is_some() {
+        crate::egui_app::shell::cached_script(state);
+    }
+    let Some((_, of)) = playing(state) else { return draw(state) };
+    let user = setup::stored_active(&state.world);
+    setup::set_active(&state.world, Some(of));
+    let out = draw(state);
+    setup::set_active(&state.world, user);
+    out
+}
+
+#[cfg(test)]
+#[path = "play_setup_tests.rs"]
+pub(crate) mod tests;

@@ -33,7 +33,9 @@ pub(crate) const REFUSED: &str = "Refused by";
 /// #3930: the folded body section's heading, and its AccessKit name.
 pub(crate) const BODY: &str = "Body";
 
-pub(super) fn draw(ui: &mut Ui, state: &mut State) {
+/// The section: the holder pick with its notes, then, unless `split`, the parts
+/// ([`parts`]). With `split` the caller draws them in a wider room.
+pub(super) fn draw(ui: &mut Ui, state: &mut State, split: bool) {
     super::help::show(ui, super::help::ASSEMBLY_HELP);
     if !state.tool_ui.exists {
         ui.label("Add the tool first, then choose its holder.");
@@ -46,9 +48,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     } else {
         ui.label("A turning tool takes no library holder: import its holder in the Body section, or build the tool from linked parts in the Component stack.");
     }
-    // #3898: the tool's component stack (the document's shared parts).
-    super::stack::draw(ui, state);
+    if !split {
+        parts(ui, state);
+    }
+}
+
+/// #3898: the tool's component stack (the document's shared parts), then its
+/// body. Gives the height on the screen where the table of the stack ends.
+pub(super) fn parts(ui: &mut Ui, state: &mut State) -> f32 {
+    let u = state.units();
+    let end = super::stack::draw(ui, state);
     body(ui, state, u);
+    end
 }
 
 /// #3930: the folded Body section - the stand-in holder cylinder, then
@@ -77,12 +88,11 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     let shank = state.tool_ui.shank_d;
     let resolved = holder_library::resolve(&entry, shank);
     let mut open = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
-        if let Ok(e) = &resolved {
-            open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
-        }
-    });
+    ui.weak(format!("= {} of the holder + {} stick-out.", l(gauge), l(projection)));
+    // On its own line: beside the drawing the link would break in two.
+    if let Ok(e) = &resolved {
+        open = ui.link(format!("{OPEN_HOLDER} \"{}\"", e.name())).on_hover_text("show this holder in the Holders page; the draft stays").clicked();
+    }
     let check = clamp_check(&entry, resolved.as_ref().map_err(ToString::to_string), shank, u);
     // The page shows the state words; each reason is a hover text (#6300).
     // A pick is no issue of the document, so no Issues row.

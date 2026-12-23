@@ -3,8 +3,7 @@
 
 use super::super::dialog_tests::{face, opened, page};
 use super::*;
-use egui::accesskit::{Role, Toggled};
-use egui_kittest::kittest::NodeT;
+use egui::accesskit::Role;
 
 const SPACING: &str = "Stepover";
 const EXTEND: &str = "Extend past open edges";
@@ -75,7 +74,8 @@ fn facing_extension_keeps_enabled_during_typing_and_undo_restores_distance() {
     h.run();
     h.get_by_label("Boundary").click();
     h.run_steps(2);
-    row(&h, EXTEND, Role::CheckBox).click();
+    // Card grammar C4 (no Off box): taking the dimmed automatic value seeds 2.0.
+    h.get_by_label("Off: off").click();
     h.run_steps(2);
     assert_eq!(h.state().op_ui.area.extension, 2.0);
     h.get_by_label("Apply").click();
@@ -88,7 +88,7 @@ fn facing_extension_keeps_enabled_during_typing_and_undo_restores_distance() {
         row(&h, EXTEND, Role::SpinButton).type_text(key);
         h.run_steps(2);
         assert_eq!(row(&h, EXTEND, Role::SpinButton).value().as_deref(), Some(text));
-        assert_eq!(row(&h, EXTEND, Role::CheckBox).accesskit_node().toggled(), Some(Toggled::False));
+        assert!(h.query_by_label("Off: off").is_none(), "the field stays typed while a 0 is typed");
         assert_eq!(h.state().op_ui.area.extension, 2.0, "typed text must not write the zero sentinel");
         assert_eq!(live(h.state()).area.extension, 2.0);
     }
@@ -99,7 +99,7 @@ fn facing_extension_keeps_enabled_during_typing_and_undo_restores_distance() {
     h.run_steps(2);
     h.state_mut().drain_actions();
     assert_eq!(live(h.state()).area.extension, 0.5, "focus loss and Apply commit the distance");
-    assert_eq!(row(&h, EXTEND, Role::CheckBox).accesskit_node().toggled(), Some(Toggled::False));
+    assert!(h.query_by_label("Off: off").is_none(), "the committed 0.5 is typed, not Off");
     let st = h.state_mut();
     assert!(st.history.undo(&st.world));
     assert_eq!(live(h.state()).area.extension, 2.0, "one undo restores only the previous distance");

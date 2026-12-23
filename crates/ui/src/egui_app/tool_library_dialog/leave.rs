@@ -165,8 +165,9 @@ pub(super) fn add(state: &mut State) {
     let at = state.doc_version;
     let name = state.with_library_draft(|state, _| {
         let name = state.tool_ui.name.trim().to_owned();
-        let steps = [Some(CommandKind::AddTool { name: name.clone(), tool: state.tool_ui.to_tool() }), super::super::tool_settings::number_if_changed(state, &name)];
-        state.pending.push_back(CommandKind::ApplyLibraryTool { name: name.clone(), steps: steps.into_iter().flatten().collect() });
+        let mut steps = vec![CommandKind::AddTool { name: name.clone(), tool: state.tool_ui.to_tool() }];
+        steps.extend(super::super::tool_settings::number_if_changed(state, &name));
+        state.pending.push_back(CommandKind::ApplyLibraryTool { name: name.clone(), steps });
         name
     });
     if let Some(v) = state.tool_library.as_mut()

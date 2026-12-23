@@ -19,6 +19,12 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
     run: set_workholding_max_rpm,
 }];
 
+/// Run one setup command through the session History (one undo step): the
+/// one history call of the setup-fact tools here and in `start_holes_tools`.
+pub(super) fn run(env: &mut Env, cmd: impl crate::commands::Command + 'static) {
+    env.history.execute(&env.world, cmd);
+}
+
 fn set_workholding_max_rpm(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let next = match a.get("max_rpm") {
         None => return Err("\"max_rpm\" is required (an rpm, or null to clear)".into()),
@@ -28,7 +34,7 @@ fn set_workholding_max_rpm(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     };
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (the limit belongs to a setup)")?;
     let cmd = SetSetupWorkholdingRpm::new(&env.world, &name, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    run(env, cmd);
     let now = crate::setup_workholding::of(&env.world, Some(&name));
     Ok(json!({ "setup": name, "max_rpm": now.map(fnum) }))
 }

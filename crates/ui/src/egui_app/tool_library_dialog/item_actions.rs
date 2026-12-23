@@ -3,7 +3,7 @@
 //! (a new tool, an indexable mill), Duplicate, Edit...,
 //! Import... (the import mode of #899, the holders choice of #889 and the
 //! file) and More (Export..., Convert to components..., Tool components...,
-//! Remove...). They take the place of the six header buttons and act on the
+//! Remove..., Remove unused...). They take the place of the six header buttons and act on the
 //! selected tool. Each document change is the command that the old buttons
 //! queued.
 //! Provenance: our own actions after the #3663 mock-up and the SolidCraft
@@ -117,6 +117,11 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
             } else if let Some(v) = state.tool_library.as_mut() {
                 v.shelf.remove = Some(r.name.clone());
             }
+        }
+        // The menu is open: the job is read once for each of its frames only.
+        let none = super::remove_unused::names(state).is_empty().then_some(super::remove_unused::NONE);
+        if entry(ui, super::remove_unused::OPEN, busy.or(none)) {
+            super::remove_unused::ask(state);
         }
     });
 }

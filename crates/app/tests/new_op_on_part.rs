@@ -254,7 +254,7 @@ fn a_new_drill_with_no_fitting_hole_waits_and_says_what_the_part_has() {
     let op = model::operation_of(&world, &e).expect("op");
     let err = camcraft_app::operation::generate(&world, &op, "Drill1").expect_err("it waits for holes");
     assert_eq!(err.field(), Some("Source"), "{err}");
-    assert!(camcraft_app::operation::waits_for_picks(&world, &op), "the UI reads this as waiting for picks, not failed");
+    assert!(camcraft_app::operation::waits_for_picks(&op), "the UI reads this as waiting for picks, not failed");
     let msg = err.to_string();
     assert!(msg.contains("no hole of the part fits DR-0680 (Ø6.800)"), "{msg}");
     assert!(msg.contains("the part has no hole") && msg.contains("Pick holes, or choose a tool that fits"), "{msg}");
@@ -325,5 +325,26 @@ fn contour_bore_and_thread_start_at_the_standing_stock() {
     create_and_generate(&world, &mut h, "Face1", OpType::Face).unwrap_or_else(|e| panic!("{e}"));
     for (kind, want) in [(OpType::Contour, 20.0), (OpType::Bore, 22.0), (OpType::Thread, 22.0)] {
         assert!((z(&world, kind) - want).abs() < 1e-6, "{kind:?} after the Face: want {want}, got {}", z(&world, kind));
+    }
+}
+
+/// Walk of the join: a new Bore or Thread read the stock, where no hole is,
+/// and failed. It reads the part, and waits for its holes as a Drill does.
+#[test]
+fn a_new_bore_and_thread_read_the_part_and_wait_for_holes() {
+    let (world, mut h) = job(Some(pocket_part()), 22.0);
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog mill");
+    h.execute(&world, AddTool::new(&world, "EM", mill.clone()).expect("tool"));
+    for (name, kind) in [("Bore1", OpType::Bore), ("Thread1", OpType::Thread)] {
+        let mut params = seed_params(kind.ordinal());
+        seed_for_tool(&world, &mut params, &mill);
+        let src = propose_source(&world, None, Some(&mill), &mut params);
+        assert!(matches!(src, SrcRef::Entity(_)), "{name} reads {src:?}");
+        h.execute(&world, CreateOperation::new(&world, name, "EM", src, params).expect(name));
+        let op = model::find_by_name(&world, name).and_then(|e| model::operation_of(&world, &e)).expect(name);
+        assert!(camcraft_app::operation::waits_for_picks(&op), "{name} waits, it did not fail");
+        let err = camcraft_app::operation::generate(&world, &op, name).expect_err("no holes yet");
+        assert_eq!(err.field(), Some("Source"), "{err}");
+        assert!(err.to_string().contains("Detect holes, or pick them"), "{err}");
     }
 }

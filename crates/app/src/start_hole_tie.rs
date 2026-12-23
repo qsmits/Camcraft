@@ -1,0 +1,185 @@
+//! The tie between a start hole of a wire EDM setup and the drilled hole that
+//! makes it (flow slice 50, flow v2 4.3): "2 · Drill1 of Setup1". Derived on
+//! each read from the operation as it stands, so nothing has to be kept in
+//! step: an undo of a deletion makes the tie whole again. A tie names its
+//! operation by its key, which a rename keeps; a copy of the operation has
+//! another key and makes no start hole. A tie that does not hold is said by
+//! name and stays as it is: it never moves to another hole.
+//! Provenance: our own design (flow v2 4.3 and 4.4); a wire is threaded
+//! through a drilled hole in general wire EDM practice.
+
+use flecs_ecs::prelude::{Entity, World};
+
+use crate::cl::MoveKind;
+use crate::geometry::{Point3, quat_rotate_point, transform_point};
+use crate::operation::OpType;
+use crate::schema::Location;
+use crate::setup_align::{alignment, inverse, part_aabb_in};
+use crate::setup_start_holes::StartHole;
+use crate::{active_program, model, setup};
+
+/// Two points this near are one hole (mm).
+pub const SAME_HOLE: f64 = 0.01;
+/// How much of a depth is rounding (mm).
+const DEPTH_TOL: f64 = 1e-6;
+/// The point of a drill that states none: 118 degrees (machine-tool handbooks).
+const STANDARD_POINT_DEG: f64 = 118.0;
+
+/// A drilled hole that a start hole can be tied to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrilledHole {
+    /// The operation's key, and the name that the user sees.
+    pub op: String,
+    pub label: String,
+    pub setup: String,
+    /// In the part frame, mm.
+    pub at: [f64; 2],
+    pub diameter: f64,
+    /// Its full diameter goes through the whole part.
+    pub through: bool,
+}
+
+/// From the frame of the setup `declared` to the part; `None` when the part
+/// stands on its side there, for an x and y of the part names no hole then.
+fn to_part(world: &World, declared: Option<&str>) -> Option<Location> {
+    let back = alignment(world, declared).map_or_else(Location::default, inverse);
+    let up = quat_rotate_point(back.rot, Point3::new(0.0, 0.0, 1.0));
+    (up.z.abs() > 1.0 - 1e-9).then_some(back)
+}
+
+/// The point `xy` of the setup `declared`, in the part frame.
+#[must_use]
+pub fn in_part(world: &World, declared: Option<&str>, xy: [f64; 2]) -> Option<[f64; 2]> {
+    let map = to_part(world, declared)?;
+    let p = transform_point(Point3::new(xy[0], xy[1], 0.0), map.pos, map.rot);
+    Some([p.x, p.y])
+}
+
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) <= SAME_HOLE
+}
+
+/// The holes that the Drill operation `entity` makes, from its own toolpath.
+/// Empty for another kind, without a toolpath, for a tilted one, and in a setup
+/// where the part stands on its side.
+fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
+    let Some(op) = model::operation_of(world, entity).filter(|op| op.params.kind() == OpType::Drill && op.params.tilt().is_none()) else {
+        return Vec::new();
+    };
+    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).filter(|t| t.diameter.is_finite() && t.diameter > 0.0);
+    let (Some(tool), Some(path), Some(map)) = (tool, model::toolpath_of(world, entity), to_part(world, op.setup.as_deref())) else {
+        return Vec::new();
+    };
+    // (x, y, the highest start, the lowest end) of each place that it plunges.
+    let mut places: Vec<([f64; 2], f64, f64)> = Vec::new();
+    for m in path.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+        let at = [m.to.x, m.to.y];
+        let plunge = near(at, [m.from.x, m.from.y]) && m.to.z < m.from.z;
+        if !plunge || ![at[0], at[1], m.to.z, m.from.z].iter().all(|v| v.is_finite()) {
+            continue;
+        }
+        match places.iter_mut().find(|(p, ..)| near(*p, at)) {
+            Some((_, top, end)) => (*top, *end) = (top.max(m.from.z), end.min(m.to.z)),
+            None => places.push((at, m.from.z, m.to.z)),
+        }
+    }
+    let radius = tool.diameter * 0.5;
+    let point = if tool.tip_angle.is_finite() && tool.tip_angle > 0.0 { tool.tip_angle } else { STANDARD_POINT_DEG };
+    let height = if point >= 180.0 { 0.0 } else { radius / (point * 0.5).to_radians().tan() };
+    let part = part_aabb_in(world, op.setup.as_deref());
+    let label = model::operation_label(world, key, entity);
+    let of = setup::effective(world, op.setup.as_deref()).unwrap_or_default();
+    places
+        .into_iter()
+        .map(|(at, top, end)| {
+            let p = transform_point(Point3::new(at[0], at[1], 0.0), map.pos, map.rot);
+            let through = part.is_some_and(|b| end + height <= b.min.z + DEPTH_TOL && top >= b.max.z - DEPTH_TOL);
+            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through }
+        })
+        .collect()
+}
+
+/// Whether the operation of `declared` runs before the setup `wire`.
+fn before(world: &World, declared: Option<&str>, wire: &str) -> bool {
+    let order = setup::names(world);
+    let at = |name: Option<String>| name.and_then(|n| order.iter().position(|o| *o == n));
+    matches!((at(setup::effective(world, declared)), at(Some(wire.to_owned()))), (Some(a), Some(b)) if a < b)
+}
+
+/// The holes that a start hole of the setup `wire` can be tied to: through the
+/// part, drilled in a setup before it by an operation of the program.
+#[must_use]
+pub fn sources(world: &World, wire: &str) -> Vec<DrilledHole> {
+    let mut out = Vec::new();
+    for (key, entity) in setup::operation_order(world) {
+        let earlier = model::operation_of(world, &entity).is_some_and(|op| before(world, op.setup.as_deref(), wire));
+        if earlier && !active_program::is_suppressed(world, &entity) {
+            out.extend(drilled(world, &key, &entity).into_iter().filter(|h| h.through));
+        }
+    }
+    out
+}
+
+/// The hole that makes `hole` in the setup `wire`: `None` for a hole without a
+/// tie.
+///
+/// # Errors
+/// Why the tie does not hold, with the name of the operation.
+pub fn made(world: &World, wire: &str, hole: &StartHole) -> Option<Result<DrilledHole, String>> {
+    let tie = hole.made_by.as_ref()?;
+    Some((|| {
+        let Some(entity) = model::find_by_name(world, &tie.op).filter(|e| model::is_operation(world, e)) else {
+            return Err(format!("the hole operation '{}' is gone", tie.op));
+        };
+        let name = model::operation_label(world, &tie.op, &entity);
+        let op = model::operation_of(world, &entity).ok_or_else(|| format!("'{name}' is not an operation"))?;
+        if active_program::is_suppressed(world, &entity) {
+            return Err(format!("'{name}' is suppressed, so it makes no hole"));
+        }
+        if op.params.kind() != OpType::Drill {
+            return Err(format!("'{name}' does not drill holes any more"));
+        }
+        if !model::has_toolpath(world, &entity) {
+            return Err(format!("'{name}' has no toolpath, so it makes no hole - generate it"));
+        }
+        if !before(world, op.setup.as_deref(), wire) {
+            return Err(format!("'{name}' does not run before {wire}"));
+        }
+        let found = drilled(world, &tie.op, &entity).into_iter().find(|h| near(h.at, tie.at));
+        let Some(found) = found else {
+            return Err(format!("'{name}' has no hole at X{:.3} Y{:.3} any more", tie.at[0], tie.at[1]));
+        };
+        if !found.through {
+            return Err(format!("the hole of '{name}' does not go through the part"));
+        }
+        if !near(hole.at, found.at) {
+            return Err(format!("the start hole does not stand on the hole of '{name}'"));
+        }
+        Ok(found)
+    })())
+}
+
+/// Why the wire cannot be threaded at the start point `xy` of an operation in
+/// the setup `declared`: the start hole there is tied to a hole that is not
+/// made, or one that the wire does not go through. `None` when no tied start
+/// hole stands there.
+#[must_use]
+pub fn threading_problem(world: &World, declared: Option<&str>, xy: [f64; 2], wire_diameter: f64) -> Option<String> {
+    let wire = setup::effective(world, declared)?;
+    let holes = crate::setup_start_holes::of(world, &wire);
+    if holes.iter().all(|h| h.made_by.is_none()) {
+        return None;
+    }
+    let Some(at) = in_part(world, declared, xy) else {
+        return Some("the start holes cannot be read: the part stands on its side in this setup".to_owned());
+    };
+    let hole = holes.iter().find(|h| h.made_by.is_some() && near(h.at, at))?;
+    let place = format!("the start hole at X{:.3} Y{:.3}", hole.at[0], hole.at[1]);
+    match made(world, &wire, hole)? {
+        Err(why) => Some(format!("{place}: {why}")),
+        Ok(made) if made.diameter <= wire_diameter => {
+            Some(format!("{place}: the hole of '{}' is {:.3} mm, and the wire of {wire_diameter:.3} mm does not go through", made.label, made.diameter))
+        }
+        Ok(_) => None,
+    }
+}

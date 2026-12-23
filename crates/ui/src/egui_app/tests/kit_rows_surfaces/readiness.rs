@@ -129,6 +129,8 @@ fn the_footer_line_follows_the_hold() {
         (CheckStatus::Warning, "Ready to post. To look at: Checks, Work zero and tools.".to_owned()),
         "the footer counts what the list shows"
     );
+    let three = [line(CHECKS, CheckStatus::Warning), line(WORK_ZERO, CheckStatus::Warning), line(MACHINE, CheckStatus::Warning)];
+    assert_eq!(readiness::footer_line(&three, &Verdict::Passed).1, "Ready to post. 3 lines above to look at.", "it fits the footer");
 }
 
 /// The Checks fix asks the card to open at its Checks tab.

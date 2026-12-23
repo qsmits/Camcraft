@@ -197,6 +197,9 @@ impl State {
             Err(why) => return self.refuse(ErrorScope::Setup, format!("setup not created: {why}")),
         };
         self.history.begin_group("New setup");
+        if let Some((path, _)) = &mount {
+            self.carry_tool_numbers(path);
+        }
         match add_next(&self.world, &mut self.history, mount) {
             Ok(made) => {
                 self.doc_version += 1;

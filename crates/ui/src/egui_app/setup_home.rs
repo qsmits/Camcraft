@@ -33,6 +33,8 @@ use super::theme::Tokens;
 
 mod bodies;
 mod part_turn; // owner test 10
+pub(super) mod start_hole_row; // flow slice 50
+pub(super) mod wire; // flow slice 51a
 pub(super) mod checklist;
 pub(super) mod menu;
 #[cfg(test)]
@@ -55,7 +57,7 @@ pub(super) struct Group {
 }
 
 /// The groups of a machine that cuts chips. The other kinds use them until
-/// they have their own (flow v2, 3.3).
+/// they have their own (flow v2, 3.3; wire EDM: `WIRE`).
 static CUTTING: [Group; 5] = [
     Group { id: HomeGroup::Machine, title: "Machine", fact: checklist::machine, body: bodies::machine, more: Some(bodies::machine_more) },
     Group { id: HomeGroup::Stock, title: "Stock", fact: checklist::stock, body: bodies::stock, more: Some(bodies::stock_more) },
@@ -64,11 +66,21 @@ static CUTTING: [Group; 5] = [
     Group { id: HomeGroup::Workholding, title: "Workholding", fact: checklist::workholding, body: bodies::workholding, more: None },
 ];
 
+/// The groups of a wire EDM machine (flow slice 51a, flow v2 3.3).
+static WIRE: [Group; 5] = [
+    Group { id: HomeGroup::Machine, title: "Machine", fact: checklist::machine, body: bodies::machine, more: Some(bodies::machine_more) },
+    Group { id: HomeGroup::Stock, title: "Stock", fact: wire::stock_fact, body: wire::stock, more: Some(wire::stock_more) },
+    Group { id: HomeGroup::WorkZero, title: "Work zero", fact: checklist::work_zero, body: bodies::work_zero, more: Some(bodies::work_zero_more) },
+    Group { id: HomeGroup::Tools, title: "Tools", fact: wire::tools_fact, body: wire::tools, more: None },
+    Group { id: HomeGroup::Workholding, title: "Workholding", fact: wire::workholding_fact, body: bodies::workholding, more: None },
+];
+
 /// The five groups for a machine kind. A match without a rest arm: a new kind
 /// says which groups it has.
 pub(super) fn groups_for(kind: Kind) -> &'static [Group; 5] {
     match kind {
-        Kind::Mill | Kind::Lathe | Kind::MillTurn | Kind::Plasma | Kind::Waterjet | Kind::Laser | Kind::WireEdm | Kind::SinkerEdm => &CUTTING,
+        Kind::WireEdm => &WIRE,
+        Kind::Mill | Kind::Lathe | Kind::MillTurn | Kind::Plasma | Kind::Waterjet | Kind::Laser | Kind::SinkerEdm => &CUTTING,
     }
 }
 
@@ -95,6 +107,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     let name = setup_of(state, target);
     let ctx = name.as_deref();
     let to = state.setup_groups.follow(target);
+    state.setup_groups.saw_holding(ctx.unwrap_or_default(), camcraft_app::fixture::tagged(&state.world, ctx).len());
     // A setup without a machine starts with that question, unless the user
     // came for one group.
     if SetupGroups::is_whole(target) && checklist::machine(state, ctx).0 == Check::Open {

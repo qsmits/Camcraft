@@ -296,7 +296,7 @@ impl State {
             }
             *self.status = format!(
                 "{}{changed}",
-                timed_import_status(secs, &format!("imported {name}"), proposed)
+                timed_import_status(secs, &format!("imported {name}"), "") + proposed
             );
         }
         if let Some((entity, chord)) = model::find_by_name(&self.world, &name).and_then(|entity| {

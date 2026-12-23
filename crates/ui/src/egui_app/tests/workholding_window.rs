@@ -256,6 +256,9 @@ fn a_saved_set_up_comes_back_as_one_undo_step() {
     }
     h.run_steps(4);
     assert_eq!(h.state().state.workholding.page, Page::Setup, "the setup holds workholding: This setup first");
+    // The group on the page behind the window has the same button: fold it.
+    h.state_mut().state.setup_groups.set_open(crate::setup_groups::HomeGroup::Workholding, false);
+    h.run_steps(2);
     click(&mut h, crate::egui_app::workholding_window::setup_page::SAVE);
     let name = "Set-up Vise 125 mm on parallels";
     assert_eq!(selected(&h).as_deref(), Some(name), "the set-up is selected on the Library page");

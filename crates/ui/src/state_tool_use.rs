@@ -193,6 +193,7 @@ fn for_copy(step: CommandKind, copy: &str) -> CommandKind {
         CommandKind::ChangeTool { tool, .. } => CommandKind::ChangeTool { name, tool },
         CommandKind::ReshapeTool { tool, points, .. } => CommandKind::ReshapeTool { name, tool, points },
         CommandKind::SetToolNumber { number, .. } => CommandKind::SetToolNumber { name, number },
+        CommandKind::SetToolNumbers { own, on, .. } => CommandKind::SetToolNumbers { name, own, on },
         CommandKind::SetToolHolder { entry, gauge, projection, .. } => CommandKind::SetToolHolder { name, entry, gauge, projection },
         CommandKind::SetToolProfile { points, .. } => CommandKind::SetToolProfile { name, points },
         CommandKind::SetToolBody { body, .. } => CommandKind::SetToolBody { name, body },

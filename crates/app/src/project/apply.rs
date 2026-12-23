@@ -6,10 +6,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102, #6137's v103, #7882's v104 and the proposed stock's v107 read natively.
-    file.version = super::proposed_stock_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    // and #7127's v102, #6137's v103, #7882's v104 the proposed stock's v107 and D17's v109 read natively.
+    file.version = super::tool_numbers_on_version::read_natively(super::proposed_stock_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::tip_form_read_version(file.version))),
-    )));
+    ))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -865,7 +865,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 entity.entity_view(world).set(ToolDef {
                     tool: tdto.to_tool(),
                     number: tdto.number,
-                });
+                }); super::tool_numbers_on_version::land(world, &entity, &tdto);
                 // #3645: the stack, read and checked before any write.
                 let stack = assemblies.remove(&dto.name);
                 // #368: validate_kind already refused a body that is no body.
@@ -981,8 +981,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         Some(s)
                     }
                 };
-                // #1031: a limit no command would accept is a corrupt file,
-                // never a guessed one.
+                // #1031: a limit no command would accept is a corrupt file, never a guessed one.
                 if let Some(why) = sdto.workholding_max_rpm.and_then(crate::setup_workholding::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
@@ -1035,6 +1034,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });
+                sdto.wire.apply(world, &entity, &dto.name).map_err(corrupt)?; // flow 51b: start holes
             }
         }
         // v22: the fixture marker rides a finished model row (the kind

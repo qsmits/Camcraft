@@ -174,7 +174,7 @@ fn a_post_refused_page_has_no_refusal_line() {
     assert!(texts.iter().any(|t| t == "Refused"), "the word: {texts:?}");
     assert!(texts.iter().any(|t| t.contains("See Issues")), "the link: {texts:?}");
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains(STOP) || t.contains("post blocked")).collect();
-    assert!(carrying.iter().all(|t| t.starts_with("Contour1")), "only the Issues row says it: {carrying:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1") || t.starts_with("Last: Contour1")), "only the Issues row and the last command's line say it: {carrying:?}");
     let (line, _, details) = op_page::status_text(&h.state().state, "Contour1");
     assert!(!line.contains(STOP) && details.iter().all(|d| !d.contains(STOP)), "{line} {details:?}");
 }

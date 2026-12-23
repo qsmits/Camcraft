@@ -21,11 +21,21 @@ type H = Harness<'static, ShellUi>;
 /// The owner's job: a 64 x 53.72 x 29 stock in a 125 mm vise on 5 mm of
 /// parallels, the Setup page open with Stock, then Workholding.
 fn setup_page() -> H {
+    setup_page_of(53.72)
+}
+
+/// The same with a stock `dy` deep between the jaws.
+fn setup_page_of(dy: f64) -> H {
+    held_page(dy, true)
+}
+
+/// The same, on parallels or on the floor of the vise.
+fn held_page(dy: f64, raised: bool) -> H {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     st.history.execute(&st.world, CreateSetup::new(&st.world, None, None).expect("Setup1"));
     let at = Location { pos: Point3::new(-32.0, -26.86, -7.0), ..Default::default() };
-    let stock = SetStock::new(&st.world, StockShape::Box { dx: 64.0, dy: 53.72, dz: 29.0 }, at).expect("stock");
+    let stock = SetStock::new(&st.world, StockShape::Box { dx: 64.0, dy, dz: 29.0 }, at).expect("stock");
     st.history.execute(&st.world, stock);
     st.pending.push_back(CommandKind::BuiltinViseDialog(String::new()));
     st.drain_actions();
@@ -33,10 +43,12 @@ fn setup_page() -> H {
     let place = super::super::fixture_vise_dialog::place_command(d);
     st.pending.push_back(place);
     st.drain_actions();
-    let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().next().map(|(n, _)| n).expect("the vise");
-    let params = Accessory::default_of("parallels").expect("parallels");
-    let placement = AccessoryPlacement::UnderStockInVise { vise, above: 5.0 };
-    st.pending.push_back(CommandKind::InsertAccessory { setup: Some("Setup1".into()), params, placement });
+    if raised {
+        let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().next().map(|(n, _)| n).expect("the vise");
+        let params = Accessory::default_of("parallels").expect("parallels");
+        let placement = AccessoryPlacement::UnderStockInVise { vise, above: 5.0 };
+        st.pending.push_back(CommandKind::InsertAccessory { setup: Some("Setup1".into()), params, placement });
+    }
     st.drain_actions();
     st.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     st.properties_shown = true;
@@ -58,6 +70,32 @@ fn the_vise_row_stands_inside_the_page_with_stock_and_workholding_opened() {
     assert!(card.contains_rect(above), "Above the jaws at {above:?} is outside the page {card:?}");
     let menu = h.query_all_by(|n| n.label().is_some_and(|l| l.ends_with(super::super::fixture_rows::ITEM_MENU) && l.starts_with("Vise"))).next().expect("the vise's menu").rect();
     assert!(card.contains_rect(menu), "the vise's menu at {menu:?} is outside the page {card:?}");
+}
+
+/// Walk of the join: a page that is only looked at changes nothing. The field
+/// shows 0.01 mm steps; a stock whose size is not on such a step (a cylinder
+/// round a part) made the row write its own rounding back as a typed opening.
+#[test]
+fn a_shown_opening_that_is_rounded_is_no_typed_value() {
+    let mut h = setup_page_of(53.7253);
+    let done = h.state().state.history.done_len();
+    h.run_steps(5);
+    let st = &h.state().state;
+    assert_eq!(st.history.done_len(), done, "no undo step from a look: {}", *st.status);
+    let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().find_map(|(_, e)| camcraft_app::fixture::def_of(&st.world, &e)?.vise).expect("the vise");
+    assert!((vise.opening - 53.7253).abs() < 1e-6, "the jaws stay on the stock: {}", vise.opening);
+    assert!(!st.status.contains("jaws open"), "{}", *st.status);
+}
+
+/// Walk of the join: a stock that lies between the jaws was told as "Grips
+/// 29 mm" with a green mark, and the first Face hit the vise.
+#[test]
+fn a_stock_below_the_jaw_tops_is_named_in_the_grip_line() {
+    let told = |h: &H, words: &str| h.query_by_label_contains(words).is_some();
+    let low = held_page(53.72, false);
+    assert!(told(&low, "below the top of the jaws"), "the line says it");
+    let raised = setup_page();
+    assert!(told(&raised, "Grips") && !told(&raised, "below the top of the jaws"), "on parallels it grips");
 }
 
 /// The same law on an operation page: a Drill at 1366x768 with its Tool

@@ -22,6 +22,8 @@ pub struct DeleteSetup {
     /// The owned WCS: its name, placement and (#1720) flipped axes.
     wcs: Option<(String, Location, [bool; 3])>,
     prev_active: Option<String>,
+    /// Flow slice 51b: the setup's start holes, put back by undo.
+    holes: Vec<crate::setup_start_holes::StartHole>,
 }
 
 impl DeleteSetup {
@@ -96,6 +98,7 @@ impl DeleteSetup {
             stock,
             wcs,
             prev_active: setup::active(world),
+            holes: crate::setup_start_holes::of_entity(world, &entity),
         })
     }
 }
@@ -136,6 +139,9 @@ pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
         ("its work zero", def.wcs != shared.wcs || def.work_offset != shared.work_offset),
     ];
     let mut out: Vec<&'static str> = parts.into_iter().filter(|(_, own)| *own).map(|(what, _)| what).collect();
+    if !crate::setup_start_holes::of(world, name).is_empty() {
+        out.push("its start holes");
+    }
     if out.is_empty() && def != (SetupDef { datum_from: def.datum_from.clone(), ..shared }) {
         out.push("its settings");
     }
@@ -165,6 +171,7 @@ impl Command for DeleteSetup {
     fn invert(&self, world: &World) {
         let entity = model::spawn(world, &self.name);
         entity.entity_view(world).set(self.def.clone());
+        crate::setup_start_holes::set(world, &entity, self.holes.clone());
         if let Some(s) = &self.stock {
             let e = model::spawn(world, &s.name);
             model::set_transform(world, &e, s.location);
