@@ -70,7 +70,7 @@ impl IncomingView {
 pub fn wanted(state: &State) -> Option<String> {
     // A playback shows what the playing setup starts from.
     if crate::play_setup::playing(state).is_some() {
-        return crate::stock_as_left::carried_setup(state);
+        return crate::stock_as_left::carried_setup(state).filter(|_| !crate::play_setup::removal_carries(state));
     }
     let name = match state.pane_target() {
         UiTarget::SetupNode(name, SetupPage::Settings) => name,

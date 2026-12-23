@@ -53,6 +53,7 @@ fn inputs() -> PlayInputs {
     let slot = feed(Point3::new(-5.0, 10.0, 8.0), Point3::new(25.0, 10.0, 8.0));
     PlayInputs {
         stock_facets: box_facets([0.0; 3], [20.0, 20.0, 10.0]),
+        before: Vec::new(),
         ops: vec![op("Slot", vec![slot])],
         cell: 0.5,
         part: None,

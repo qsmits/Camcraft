@@ -109,10 +109,31 @@ impl FieldPlay {
     /// (App's `PlaySeed` converts into the inputs; `FieldPlayWorld` in
     /// app builds one straight from the world.)
     pub fn from_seed(seed: impl Into<PlayInputs>) -> Result<Self, String> {
+        Self::from_seed_until(seed, &|| false)
+    }
+
+    /// [`FieldPlay::from_seed`] with a stop that the cuts of the setups before
+    /// (`PlayInputs::before`) read.
+    pub(crate) fn from_seed_until(seed: impl Into<PlayInputs>, stop: &dyn Fn() -> bool) -> Result<Self, String> {
         let seed = seed.into();
         let index = seed.index();
-        let PlayInputs { stock_facets, ops: planned, cell, part, tol, rest: _, clock: _ } = seed;
-        let stock = build_stock(&stock_facets, cell)?;
+        let PlayInputs { stock_facets, before, ops, cell, part, tol, rest: _, clock: _ } = seed;
+        let stock = if before.is_empty() { build_stock(&stock_facets, cell)? } else { carry::start(&stock_facets, &before, cell, stop)? };
+        let (target, target_note) = if let (Some(_), Err(why)) = (&part, &tol) {
+            // #1056: no colours off a mesh the gate refuses to judge.
+            (None, Some(why.clone()))
+        } else if let Some(part) = &part {
+            build_target(part, cell)
+        } else {
+            (None, Some("playback shows material, not a verdict - arm Deviate to judge".to_string()))
+        };
+        let play = Self::over(stock, ops, cell);
+        Ok(FieldPlay { index, target: target.map(Arc::new), target_note, tol: tol.unwrap_or(crate::stock_sim::DEV_TOL), ..play })
+    }
+
+    /// `ops` over a stock that is there already, not judged.
+    fn over(stock: Stock, planned: Vec<PlayOpPlan>, cell: f64) -> Self {
+        let index = PlayIndex::of(&planned);
         let mut ops = Vec::with_capacity(planned.len());
         let mut total = 0usize;
         for p in planned {
@@ -132,16 +153,8 @@ impl FieldPlay {
             });
             total = total.saturating_add(n);
         }
-        let (target, target_note) = if let (Some(_), Err(why)) = (&part, &tol) {
-            // #1056: no colours off a mesh the gate refuses to judge.
-            (None, Some(why.clone()))
-        } else if let Some(part) = &part {
-            build_target(part, cell)
-        } else {
-            (None, Some("playback shows material, not a verdict - arm Deviate to judge".to_string()))
-        };
         let stride = total.div_ceil(MAX_CHECKPOINTS).max(MIN_STRIDE);
-        Ok(FieldPlay {
+        FieldPlay {
             ops,
             index,
             total,
@@ -150,17 +163,17 @@ impl FieldPlay {
             at: 0,
             restored: true,
             batched: false,
-            target: target.map(Arc::new),
-            target_note,
+            target: None,
+            target_note: None,
             cell,
-            tol: tol.unwrap_or(crate::stock_sim::DEV_TOL),
+            tol: crate::stock_sim::DEV_TOL,
             frac: 0.0,
             partial: None,
             partial_bricks: HashSet::new(),
             ghost: HashSet::new(),
             moves_cut: 0,
             layer: None,
-        })
+        }
     }
 
     /// Moves in the whole program.
@@ -313,6 +326,10 @@ pub use head::{progress, settle_frac, Progress};
 
 #[path = "play_cut.rs"]
 mod cut;
+
+#[path = "play_carry.rs"]
+mod carry;
+pub use carry::PlayStage;
 
 #[path = "play_bind.rs"]
 mod bind;
