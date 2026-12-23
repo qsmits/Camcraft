@@ -12,6 +12,7 @@
 //! code.
 
 use super::SLUG_AREA_TOL;
+use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
 /// The thinnest link (mm) that still joins a piece to the plate: a neck
@@ -26,15 +27,18 @@ const BAND: f64 = 1.0;
 
 /// The pieces of `rest` (the material less every kerf) that are not
 /// joined to the clamped plate of `stock` by more than [`LINK_MIN`],
-/// each as its own region. `None` when the stock's section is empty
-/// at this height: the plate edge is not judged there.
-pub(super) fn loose(rest: &Region, stock: &Region) -> Result<Option<Vec<Region>>, String> {
+/// each as its own region. The plate is what stays outside `cut` (the
+/// whole cut's filled outline): a piece that keeps the outline only
+/// inside it - the punch in a stock no larger than the kerf - is no
+/// plate. `None` when the stock's section is empty at this height: the
+/// plate edge is not judged there.
+pub(super) fn loose(rest: &Region, stock: &Region, cut: &Region) -> Result<Option<Vec<Region>>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     if stock.area() <= SLUG_AREA_TOL {
         return Ok(None);
     }
     let half = LINK_MIN * 0.5;
-    let band = stock.difference(&stock.offset(-BAND).map_err(e)?).map_err(e)?;
+    let band = stock.difference(&stock.offset(-BAND).map_err(e)?).map_err(e)?.difference(cut).map_err(e)?;
     let mut parts = Vec::new();
     for c in super::slug::components(&rest.offset(-half).map_err(e)?)? {
         let touch = c.intersect(&band).map_err(e)?.area();
@@ -60,6 +64,23 @@ pub(super) fn loose(rest: &Region, stock: &Region) -> Result<Option<Vec<Region>>
         }
     }
     Ok(Some(out))
+}
+
+/// What an earlier vertical wire cut of the same plate takes out of it
+/// (#8347): its path swept by its widest kerf offset `k`, with all the
+/// kerf encloses (the piece it freed has left the plate). A posed
+/// (tapered) path is refused by name: read it as not judged.
+///
+/// # Errors
+/// A kerf offset that is not a positive number, or a path the wire
+/// laws cannot read.
+pub fn taken(path: &Toolpath, k: f64) -> Result<Region, String> {
+    if !(k.is_finite() && k > 0.0) {
+        return Err(format!("the kerf offset {k} is not a positive number"));
+    }
+    let wire = super::kerf::polyline(path, false)?;
+    let swept = Region::sweep(&[wire.pts], k).map_err(|e| e.to_string())?;
+    Region::new(swept.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())
 }
 
 /// Where the plate edge parts a loose piece (#8347): the stock outline's

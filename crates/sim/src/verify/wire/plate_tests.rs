@@ -62,7 +62,7 @@ fn run(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture: boo
         kerf_offset: K,
         skim_offsets: Vec::new(),
         side: CutSide::Punch,
-        start: Some(Point2::new(-23.0, 0.0)),
+        start: tp.moves.first().map(|m| Point2::new(m.from.x, m.from.y)),
         sections,
         tabbed: cutoff.map(|m| TabbedCut::cutoff_only(m, tp.moves.len())),
         capture,
@@ -159,16 +159,16 @@ fn loose_reads_the_plate_and_the_link() {
     let stock = rect(0.0, 0.0, 10.0, 10.0);
     // A cut across the plate at X4..4.5: the narrow side drops.
     let rest = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
-    let l = loose(&rest, &stock).expect("reads").expect("judged");
+    let l = loose(&rest, &stock, &Region::empty()).expect("reads").expect("judged");
     assert_eq!(l.len(), 1, "{l:?}");
     assert!((l[0].area() - 40.0).abs() < 0.01, "{}", l[0].area());
     // A neck of 0.03 mm parts; one of 0.05 mm joins.
     for (neck, parts) in [(0.03, 1), (0.05, 0)] {
         let rest = stock.difference(&rect(4.0, neck, 4.5, 11.0)).expect("cut");
-        let l = loose(&rest, &stock).expect("reads").expect("judged");
+        let l = loose(&rest, &stock, &Region::empty()).expect("reads").expect("judged");
         assert_eq!(l.len(), parts, "a neck of {neck} mm: {l:?}");
     }
-    assert!(loose(&rest, &Region::empty()).expect("reads").is_none());
+    assert!(loose(&rest, &Region::empty(), &Region::empty()).expect("reads").is_none());
 }
 
 /// The plate edge a loose piece stands on, in the finding's words: one
@@ -177,15 +177,76 @@ fn loose_reads_the_plate_and_the_link() {
 fn edge_of_names_the_side_or_the_corner() {
     let stock = rect(0.0, 0.0, 10.0, 10.0);
     let corner = stock.difference(&rect(2.0, -1.0, 2.5, 2.5).union(&rect(-1.0, 2.0, 2.5, 2.5)).expect("L")).expect("cut");
-    let l = loose(&corner, &stock).expect("reads").expect("judged");
+    let l = loose(&corner, &stock, &Region::empty()).expect("reads").expect("judged");
     assert_eq!(l.len(), 1, "{l:?}");
     let e = edge_of(&l[0], &stock);
     assert_eq!(e, Some(PlateEdge::Corner(0.0, 0.0)));
     assert_eq!(e.map(PlateEdge::said).as_deref(), Some("at the plate corner X0.000 Y0.000"));
     let side = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
-    let l = loose(&side, &stock).expect("reads").expect("judged");
+    let l = loose(&side, &stock, &Region::empty()).expect("reads").expect("judged");
     assert_eq!(l.iter().map(|p| edge_of(p, &stock)).collect::<Vec<_>>(), vec![Some(PlateEdge::Edge)]);
     let inner = rect(4.0, 4.0, 6.0, 6.0);
     assert_eq!(edge_of(&inner, &stock), None, "a piece off the outline: the plate edge is not why");
     assert_eq!(PlateEdge::X(20.1).said(), "at X20.100");
+}
+
+/// A punch with its one tab at the middle of its left side (X-20), the
+/// start hole at X-23 Y5; the move the cut-off starts at.
+fn side_tab_path() -> (Toolpath, usize) {
+    let (lo, hi) = (-1.0 - K, 1.0 + K);
+    let main = [
+        (-X, 5.0), (-X, hi), (-X, 5.0), (-X, Y), (X, Y), (X, -Y), (-X, -Y), (-X, lo),
+        (-X, -Y), (X, -Y), (X, Y), (-X, Y), (-X, 5.0), (-23.0, 5.0),
+    ];
+    let off = [(-X, 5.0), (-X, hi), (-X, lo), (-X, hi), (-X, 5.0), (-23.0, 5.0)];
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(-23.0, 5.0));
+    for &(x, y) in main.iter().chain(off.iter()) {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    (b.finish(), main.len())
+}
+
+/// P2 of the review: a 20 mm punch from a bar 20.4 mm wide, its tab on
+/// the side of the long clamped end. The kerf runs off both bar faces,
+/// so the bar's far end drops - scrap, said - while the tab holds the
+/// punch to the clamped bar: held, no finding.
+#[test]
+fn scrap_that_holds_none_of_the_part_is_said_not_refused() {
+    let (tp, m) = side_tab_path();
+    let v = run(&tp, Some(m), Some(rect(-60.0, -10.2, 26.0, 10.2)), false);
+    assert!(held(&v), "the punch hangs on its tab to the clamped bar: {v:?}");
+    assert_eq!(v.scrap.len(), 1, "the bar's far end drops: {:?}", v.scrap);
+    assert!(v.scrap[0].area > 100.0 && v.scrap[0].product_area < SLUG_AREA_TOL && v.scrap[0].at.x > 20.0, "{:?}", v.scrap);
+    let said = scrap_said(&v.scrap).unwrap_or_default();
+    assert!(said.contains("a scrap of") && said.contains("it holds none of the part"), "{said}");
+    // The bar's far end 0.2 mm from the punch: no end piece, no scrap.
+    let v = run(&tp, Some(m), Some(rect(-60.0, -10.2, 20.2, 10.2)), false);
+    assert!(held(&v) && v.scrap.is_empty(), "{v:?}");
+}
+
+/// P3 of the review: a stock box equal to the part, or 0.1 / 0.3 mm
+/// larger all round: the kerf burns the whole frame and nothing stays
+/// outside the cut to hold the punch - the punch is no plate.
+#[test]
+fn a_stock_no_larger_than_the_kerf_holds_nothing() {
+    for d in [0.0, 0.1, 0.3] {
+        let v = tabbed(rect(-20.0 - d, -10.0 - d, 20.0 + d, 10.0 + d));
+        assert!(refused(&v), "stock {d} mm larger than the part: {v:?}");
+    }
+    let v = tabbed(rect(-25.0, -15.0, 25.0, 15.0));
+    assert!(held(&v), "the control, 5 mm of plate all round: {v:?}");
+}
+
+/// What an earlier cut takes out of the plate: the swept kerf and all
+/// it encloses; a posed path is not read.
+#[test]
+fn taken_is_the_kerf_and_what_it_encloses() {
+    let t = taken(&untabbed(), K).expect("reads");
+    // The ring's outer edge stands 2k off the part; the lead slot adds
+    // about 2.8 x 2k.
+    let want = (40.0 + 4.0 * K) * (20.0 + 4.0 * K);
+    assert!(t.area() > want && t.area() < want + 1.5, "{} vs {want}", t.area());
+    assert!(t.contains(Point2::new(0.0, 0.0)), "the punch has left the plate");
+    assert!(taken(&untabbed(), 0.0).is_err());
 }

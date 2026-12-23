@@ -96,6 +96,10 @@ pub fn wire_clause(world: &World) -> WireClause {
                 if let Some(note) = crate::operation::wire_verify::sharp_corner_said(world, &e) {
                     said = format!("{said}; {note}");
                 }
+                // #8347: scrap the plate edge parts, and the plate's other contours.
+                for note in [crate::verify::wire::scrap_said(&v.scrap), crate::operation::wire_verify::others_said(world, &e)].into_iter().flatten() {
+                    said = format!("{said}; {note}");
+                }
                 judged.push(said);
             }
         }

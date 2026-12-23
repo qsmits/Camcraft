@@ -49,3 +49,33 @@ that stands on no outline side, keeps the old words ("place them on the
 cut that encloses it"). Dropped: naming the plate edge in the verdict's
 held line (it holds nothing to name there) and a separate finding kind
 (the post and the UI already list this one by name).
+
+**Delta (third commit): the review's three follow-ups.**
+- *Earlier contours (P1).* The verify of a Wire Contour now takes the
+  cuts of the earlier Wire Contours of the same setup (program order,
+  not suppressed) out of the stock before the slug scan: each one's
+  path swept by its widest kerf offset, with all that kerf encloses
+  (the piece it freed has left the plate). An earlier contour the laws
+  cannot read this way (a taper or a 4-axis cut, no path, no condition)
+  is not taken out; the wire line says "not judged against the other
+  contours in this plate: <name> (<why>)", and adds "look at it: its
+  wire path comes within <d> mm of this one" when the two wire paths
+  come nearer than 1 mm. A note, never a refusal: the review asked for
+  that. Dropped: sweeping a tapered cut at each height (more code than
+  this slice; the note says what was not judged). Not done: a second
+  setup that carries the stock of the first still reads its own stated
+  stock here (read, not run, by the review).
+- *Scrap (P2).* A piece the plate edge parts is the cut's to hold only
+  when it carries the product or lies in what the whole cut encloses
+  (the punch, or a die's slug). Any other such piece is scrap: it is
+  not a refusal and not a freed slug, and the wire line names it ("a
+  scrap of N mm² near X Y drops where the kerf meets the plate edge -
+  it holds none of the part"). The bar of the review (a 20 mm punch
+  from a 20.4 mm bar, the end piece drops) now holds and posts. Whether
+  a large scrap should block is the owner's.
+- *The punch is no plate (P3).* The plate is chosen from what stays
+  outside the whole cut's filled outline: the outline band inside it
+  does not count. A stock box equal to the part, or up to 0.3 mm larger,
+  leaves nothing outside the cut, so nothing holds the punch: refused.
+- `LINK_MIN` stays 0.04 mm until the owner speaks (the review advises
+  not below the wire diameter).
