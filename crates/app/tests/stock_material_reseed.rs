@@ -30,7 +30,10 @@ fn tool(name: &str) -> Tool {
     Tool { cutting: vec![STEEL], ..t }
 }
 
-fn kind(is: fn(&OpParams) -> bool) -> usize {
+/// A test of an operation's kind.
+type Is = fn(&OpParams) -> bool;
+
+fn kind(is: Is) -> usize {
     (0..KindInfo::ALL.len()).find(|&i| is(&seed_params(i))).expect("the kind")
 }
 
@@ -73,7 +76,7 @@ fn steel_after(tool_name: &str, kind: usize, edit: impl FnOnce(&mut OpParams)) -
 
 #[test]
 fn a_tool_seeded_face_pocket_contour_and_adaptive_take_the_steel_row_step() {
-    let kinds: [(&str, fn(&OpParams) -> bool); 4] = [
+    let kinds: [(&str, Is); 4] = [
         ("Face", |p| matches!(p, OpParams::Face { .. })),
         ("Pocket", |p| matches!(p, OpParams::Pocket { .. })),
         ("Contour", |p| matches!(p, OpParams::Contour { .. })),
