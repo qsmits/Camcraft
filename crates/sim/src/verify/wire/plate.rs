@@ -65,21 +65,30 @@ pub(super) fn loose(rest: &Region, stock: &Region, cut: &Region, link: f64) -> R
     }
     let half = link * 0.5;
     let band = stock.difference(&stock.offset(-BAND).map_err(e)?).map_err(e)?.difference(cut).map_err(e)?;
-    let mut parts = Vec::new();
-    for c in super::slug::components(&rest.offset(-half).map_err(e)?)? {
+    let parts = super::slug::components(&rest.offset(-half).map_err(e)?)?;
+    // The plate (#8347 C): looked for in the steel outside the whole cut
+    // only - the piece there that keeps the most of the outline, opened
+    // by half the link, so a frame thinner than the wire holds nothing.
+    // None touches it - nothing is clamped, every piece drops.
+    let mut core: Option<(Region, f64)> = None;
+    for c in super::slug::components(&rest.difference(cut).map_err(e)?.offset(-half).map_err(e)?)? {
         let touch = c.intersect(&band).map_err(e)?.area();
-        parts.push((c, touch));
+        if touch > SLUG_AREA_TOL && core.as_ref().is_none_or(|(_, t)| touch > *t) {
+            core = Some((c, touch));
+        }
     }
-    // The plate: the piece that keeps the most of the outline. None
-    // touches it - nothing is clamped, every piece drops.
-    let plate = parts
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, t))| *t > SLUG_AREA_TOL)
-        .max_by(|a, b| a.1 .1.total_cmp(&b.1 .1))
-        .map(|(i, _)| i);
+    // Then the piece of the opened rest that holds it is the plate.
+    let mut plate = None;
+    if let Some((k, _)) = &core {
+        for (i, c) in parts.iter().enumerate() {
+            if c.intersect(k).map_err(e)?.area() > 0.0 {
+                plate = Some(i);
+                break;
+            }
+        }
+    }
     let mut out = Loose { pieces: Vec::new(), plate: None };
-    for (i, (c, _)) in parts.into_iter().enumerate() {
+    for (i, c) in parts.into_iter().enumerate() {
         if Some(i) == plate {
             out.plate = Some(c);
             continue;

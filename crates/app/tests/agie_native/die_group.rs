@@ -11,6 +11,7 @@ fn run(dir: &Path, script: &str) -> std::process::Output {
     fs::create_dir_all(&examples).unwrap();
     fs::write(examples.join("die-pair.obj"), PLATE).unwrap();
     fs::write(examples.join("pair-right.obj"), OTHER).unwrap();
+    fs::write(examples.join("pair-third.obj"), third()).unwrap();
     fs::write(examples.join("die-pair.camscript"), script).unwrap();
     Command::new(env!("CARGO_BIN_EXE_camcraft-cli"))
         .current_dir(dir)
@@ -18,6 +19,19 @@ fn run(dir: &Path, script: &str) -> std::process::Output {
         .args(["script", "examples/agie/die-pair.camscript"])
         .output()
         .unwrap()
+}
+
+/// #8347: a third opening, different from both of the plate's: the
+/// 20 mm solid moved 20 mm to -X, into the steel between the openings.
+fn third() -> String {
+    OTHER
+        .lines()
+        .map(|l| match l.strip_prefix("v ").map(|r| r.split_whitespace().collect::<Vec<_>>()) {
+            Some(v) if v.len() == 3 => format!("v {} {} {}", v[0].parse::<f64>().unwrap() - 20.0, v[1], v[2]),
+            _ => l.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The CLI job is the control-checked die pair: the setup golden of
@@ -94,20 +108,25 @@ fn a_missing_shared_or_unsafe_die_work_writes_nothing() {
                 "{name: \"DieR\", x: 24.5}, {name: \"DieR2\", x: 24.5}]",
             ),
         ),
+        // #8347: a third, different opening raises the same rule.
+        (
+            "three different openings",
+            SCRIPT.replace(
+                "cam.generate();",
+                "cam.import(\"examples/agie/pair-third.obj\", \"third\");\ncam.call(\"add_operation\", {kind: \"Wire Contour\", name: \"DieX\", source: \"third\", tool: \"EDM-W025\", params: {top_z: 20, bottom_z: 0, side: \"die\", condition: \"AGIE_QN2\", start: [-4, 1], capture: true}});\ncam.generate();",
+            ),
+        ),
     ] {
         let temp = tempfile::tempdir().unwrap();
         let result = run(temp.path(), &script);
         assert!(!result.status.success(), "{case}");
         assert!(!temp.path().join("DUODI20").exists(), "{case}");
-        if case == "three die works" {
+        // #8347: a second cut of DieR's opening frees nothing because DieR
+        // took the slug out - a note (wire_plate_edge), so the die-group
+        // rule is reached again, as it is for a third different opening.
+        if case.starts_with("three") {
             let message = String::from_utf8_lossy(&result.stderr);
-            // #8347: DieR2 cuts DieR's opening again; with the earlier cuts
-            // taken out of the plate, the slug law refuses it first.
-            assert!(
-                message.contains("die groups of two openings only")
-                    || message.contains("DieR2: wire the cut frees no material"),
-                "{message}"
-            );
+            assert!(message.contains("die groups of two openings only"), "{case}: {message}");
         }
     }
 }

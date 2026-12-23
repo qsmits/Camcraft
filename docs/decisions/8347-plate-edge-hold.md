@@ -115,3 +115,34 @@ whose stated width is under the wire's diameter is refused by name at
 generation (the generate command); the command door that creates or
 edits the operation does not read the wire's diameter, so it is not
 refused there. The earlier 0.05 mm "held" pin is now refused.
+
+**Delta (sixth commit): the second read.**
+- *A cut that frees nothing because an earlier cut took the piece out
+  (A).* A die opening cut twice (the rough, then a second operation on
+  the same rim of a plate model) used to be refused with "frees no
+  material". When the earlier cuts were taken out and the same cut on
+  the stock as drawn would free a piece, the verdict drops that finding
+  and the wire line says "the piece it encloses was already taken out by
+  an earlier cut". A cut that frees nothing for any other reason stays
+  refused. Dropped: a new verdict field (the module is at its line
+  budget; the line reads it from a closed cut that frees nothing with
+  no finding, which no other path leaves).
+- *Setups (B).* Earlier contours are matched by the setup they machine
+  in (`program_entry::effective_setup`), not by the name they state: an
+  operation made before the first setup existed states none.
+- *A frame thinner than the wire (C).* The plate is looked for only in
+  the steel outside the whole cut, opened by half the least link; the
+  piece of the rest that holds it is the plate. A stock box 0.46 to
+  0.57 mm larger than the part all round (a frame of 0.13 to 0.24 mm on
+  a 0.25 mm wire) holds nothing.
+- *A plate model that does not show an earlier cut (D) - a limit.* The
+  part model is judged as drawn: for a die whose model is the whole
+  plate, steel the model still shows where an earlier cut took it out is
+  read as there. Taking the earlier cuts out of a die's part model too
+  would change the die's own kerf law (its product) and was not taken in
+  this slice. The wire line now says what was done: "judged with the
+  earlier cuts of <names> taken out of the stock (the part model as
+  drawn)".
+- *The agie die-group test.* With A the case "three die works" (DieR2
+  on DieR's opening) reaches the die-group rule again, and a new case
+  with a third, different opening asserts the rule's own words too.

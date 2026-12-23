@@ -95,6 +95,8 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         // #3215: a vertical cut of a model whose arcs were read back from
         // the facets is judged under the chord the fit was bounded by.
         let facet_arcs = !selected && w.four_axis.is_none() && w.taper_deg == 0.0 && cache.path.moves.iter().any(|m| m.arc.is_some());
+        // #8347 A: the sections as drawn, when earlier cuts were taken out.
+        let mut drawn: Option<Vec<WireSection>> = None;
         let sections = if selected {
             let name = model::name_of(world, e).ok_or("the selected wire operation has no name")?;
             let sketch = super::wire_sketch::resolve(world, &op, &name, &hs)?;
@@ -109,6 +111,9 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // #8347: the earlier contours of this plate have taken their
             // cuts out of the stock before this one runs.
             let earlier = earlier_cuts(world, e)?;
+            if earlier.taken.is_some() {
+                drawn = Some(model_sections(world, &op, &hs, None)?);
+            }
             model_sections(world, &op, &hs, earlier.taken.as_ref())?
         };
         let side = match w.side {
@@ -127,7 +132,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             return Err(why);
         }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
-        Ok(judge(&WireJob {
+        let job = WireJob {
             path: &cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             // Each skim judged at its own condition's kerf (#538).
@@ -151,7 +156,19 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             taper_chord: w.four_axis.is_none() && (w.taper_deg != 0.0 || facet_arcs),
             // #8347: the least steel that holds is the cutting wire's diameter.
             wire_diameter: Some(cond.wire_diameter),
-        }))
+        };
+        let mut v = judge(&job);
+        // #8347 A: a cut that frees nothing only because an earlier cut
+        // already took its piece out (a finish after the rough) is no
+        // fault: the line says so (`posting_wire`). Freeing nothing for
+        // any other reason stays refused.
+        let nothing = |v: &WireVerdict| v.findings.iter().any(|f| matches!(f, WireFinding::NothingFreed { .. }));
+        if let Some(drawn) = drawn.filter(|_| nothing(&v))
+            && !nothing(&judge(&WireJob { sections: drawn, ..job.clone() }))
+        {
+            v.findings.retain(|f| !matches!(f, WireFinding::NothingFreed { .. }));
+        }
+        Ok(v)
     })())
 }
 
@@ -285,7 +302,9 @@ struct Earlier {
 
 fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
     let mut out = Earlier::default();
-    let Some(op) = model::operation_of(world, e) else { return Ok(out) };
+    // #8347 B: an operation made before its setup existed states none;
+    // both are compared by the setup they machine in.
+    let setup = crate::program_entry::effective_setup(world, e);
     let mine = model::toolpath_of(world, e);
     for (name, other) in crate::setup::operation_order(world) {
         if other == *e {
@@ -293,7 +312,7 @@ fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
         }
         let Some(o) = model::operation_of(world, &other) else { continue };
         let OpParams::WireContour(w) = &o.params else { continue };
-        if o.suppressed || o.setup != op.setup {
+        if o.suppressed || crate::program_entry::effective_setup(world, &other) != setup {
             continue;
         }
         let cache = model::toolpath_of(world, &other);
@@ -362,7 +381,8 @@ pub fn others_said(world: &World, e: &Entity) -> Option<String> {
     };
     let mut said = Vec::new();
     if !earlier.read.is_empty() {
-        said.push(format!("judged with the earlier cuts of {} taken out of the plate", earlier.read.join(", ")));
+        // #8347 D: taken out of the stock; a part model is judged as drawn.
+        said.push(format!("judged with the earlier cuts of {} taken out of the stock (the part model as drawn)", earlier.read.join(", ")));
     }
     if !earlier.unread.is_empty() {
         said.push(format!("not judged against the other contours in this plate: {}", earlier.unread.join("; ")));
