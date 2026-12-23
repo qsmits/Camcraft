@@ -28,6 +28,8 @@ pub(crate) mod fixture_modvise_tests;
 pub(crate) mod fixture_accessory_tests;
 #[path = "fixture_profile_tests.rs"]
 pub(crate) mod fixture_profile_tests;
+#[path = "fixture_yaw_tests.rs"]
+pub(crate) mod fixture_yaw_tests;
 #[path = "footer_tests.rs"]
 pub(crate) mod footer_tests;
 #[path = "boundary_offset_tests.rs"]

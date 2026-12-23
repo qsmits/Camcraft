@@ -64,3 +64,15 @@ fn a_span_and_a_flats_answer_on_the_same_picks_are_both_kept() {
     assert_eq!(memo::find(&picks, &bodies), Some((5.0, 5.0)), "the span stays kept");
     assert!(matches!(memo::find_kept(&picks, &bodies, false), Some(Kept::Span(_))), "a span lookup finds the span");
 }
+
+/// Only an outward body gives a plane; each fault has a refusal of its own,
+/// and none of them gives the advice of an alignment pick.
+#[test]
+fn each_body_fault_has_its_own_refusal() {
+    use BodyWinding::{Flat, InsideOut, Mixed, NonManifold, Open, Outward};
+    assert_eq!(body_refusal(Some(Outward)), None);
+    let whys: Vec<&str> =
+        [Some(Open), Some(InsideOut), Some(NonManifold), Some(Mixed), Some(Flat), None].into_iter().map(|v| body_refusal(v).expect("a refusal")).collect();
+    assert_eq!(whys, [OPEN_BODY, INSIDE_OUT_BODY, NON_MANIFOLD_BODY, MIXED_BODY, NO_VOLUME_BODY, NOT_PLANAR]);
+    assert!(whys.iter().all(|w| !w.contains("align")), "{whys:?}");
+}

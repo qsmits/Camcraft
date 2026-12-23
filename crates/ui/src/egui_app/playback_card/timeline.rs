@@ -3,7 +3,8 @@
 //! with the operation's name under it. A press or a drag on the bar moves
 //! the playhead to the time under the pointer; a click on a name moves it
 //! to that operation's start and pauses there (as the op steps do,
-//! #2608). The spans come from the cached operation starts
+//! #2608). A hover names the operation and its time (`hover`, #7889).
+//! The spans come from the cached operation starts
 //! (`sim_steps::cached_op_starts`), so a still frame walks no segment.
 //! The playhead is immediate-mode view state (AGENTS.md), never a command.
 //! Provenance: our own timeline control; nothing from vendor material.
@@ -12,6 +13,7 @@ use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, WidgetInfo, pos2};
 
 use camcraft_app::sim::{OpStarts, Script};
 
+use super::hover;
 use super::tools::{self, CardTools};
 use crate::egui_app::theme::Tokens;
 use crate::state::Sim;
@@ -20,7 +22,7 @@ use crate::state::Sim;
 pub(crate) const SCRUB_NAME: &str = "Simulation time";
 
 /// The longest time the clock shows: 99 h 59 min 59 s.
-const CLOCK_MAX: f64 = 359_999.0;
+pub(crate) const CLOCK_MAX: f64 = 359_999.0;
 
 /// One operation run on the timeline: its index in the script's `ops`,
 /// its name and its window in program seconds.
@@ -199,6 +201,7 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
             }
         }
     });
+    hover::bar_tip(&resp, sc, starts, rows);
     let gap = pal.item_spacing_x / 2.0;
     let round = rows.bar.height() / 2.0;
     let font = FontId::proportional(pal.font_caption);
@@ -225,7 +228,8 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
                 let clip = cell.intersect(ui.clip_rect());
                 ui.painter().with_clip_rect(clip).text(pos2(track.left(), cell.center().y), Align2::LEFT_CENTER, span.name, font.clone(), ink);
             }
-            if name.on_hover_text(tip.as_str()).clicked() && !held {
+            let name = name.on_hover_ui(|ui| hover::tip_lines(ui, &[&tip, &hover::time_line(&span)]));
+            if name.clicked() && !held {
                 go = Some(span.start);
             }
         }

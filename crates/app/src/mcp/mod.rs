@@ -132,6 +132,7 @@ mod accessory_tools;
 mod plate_tools;
 mod modvise_tools;
 // #547: a sinker electrode generated from a cavity's picked faces.
+mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
@@ -156,6 +157,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4590: the sheet job report.
 mod sheet_report_tools;
+// #7284: the stateless nest_sheet layout over the geometry nesting solver.
+mod nest_sheet_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 mod setup_sheet_pdf_tools;
@@ -188,8 +191,9 @@ pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, busy_post_refusal, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
+    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, start_live_generate, LiveGenerate,
+    LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

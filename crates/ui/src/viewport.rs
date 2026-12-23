@@ -84,7 +84,8 @@ pub struct GpuPart {
     pub fill: bool,
     /// Per-vertex deviation class (stock_sim's `color_classes` law: 0
     /// clean, 1 rest, 2 gouge, 3 unjudged; 4 the incoming-stock preview,
-    /// #406), read only by `fs_stock`.
+    /// #406), read only by `fs_stock`. On a fill part: the colour of a
+    /// height cylinder (`radial_cylinder::fill_class`), read by `fs_region`.
     /// Empty means "no verdict rendered" - the part uploads class 0
     /// everywhere and paints exactly as an ordinary stock part.
     pub classes: Vec<f32>,

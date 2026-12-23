@@ -151,11 +151,15 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8163: every Cusp height hint states the cusp as approximate.
+mod cusp_hints;
 // #7342: Rotary Flow's lean or shift - each disables the other.
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
@@ -197,6 +201,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -452,6 +458,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.
@@ -460,6 +467,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
@@ -5419,5 +5428,6 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;

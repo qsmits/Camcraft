@@ -47,16 +47,17 @@ matching command already refuses NaN" - is answered per site:
    own S6 list keeps. `sheet_job::invalid` already refuses a non-finite and
    an out-of-range job, and it is called at construction.
 
-**The class, not just the listed instances.** Six further sites pass a
+**The class, not just the listed instances.** Seven further sites pass a
 user-supplied yaw or angle into the same builders and were not on the
 audit's list. I traced each one to the number's source:
 
 | site | where the number comes from | verdict |
 |---|---|---|
-| `crates/ui/src/state_vise.rs:139` | `ViseDraft::yaw_deg` (`state_vise.rs:32`), written only at `egui_app/fixture_vise_dialog.rs:182` by `num_plain_by` | refused upstream, no change |
-| `crates/ui/src/state_plate.rs:171` | `PlateDraft.yaw_deg`, written only at `egui_app/fixture_plate_dialog.rs:111` by `num_plain_by` | refused upstream, no change - and a placed rider's turn is refused a second time at `plate/mount.rs:79` |
-| `crates/ui/src/state_accessory.rs:70` | `AccessoryDraft::yaw_deg` (`state_accessory.rs:39`), written only at `egui_app/fixture_accessory_dialog.rs:152` | refused upstream, no change |
-| `crates/ui/src/state_fixture_profile.rs:233` | the profile draft's `yaw_deg` (`state_fixture_profile.rs:35`), written only at `egui_app/fixture_profile_dialog.rs:119` | refused upstream, no change |
+| `crates/ui/src/state_vise.rs:139` | `ViseDraft::yaw_deg` (`state_vise.rs:32`), written only at `egui_app/fixture_vise_dialog.rs:182` by `num_plain_by` | refused by the field, and now by `from_euler_degrees` on the page (the fit-stock turn: by `vise::quarter_turn`) |
+| `crates/ui/src/state_plate.rs:171` | `PlateDraft.yaw_deg`, written only at `egui_app/fixture_plate_dialog.rs:111` by `num_plain_by` | refused by the field, and now by `from_euler_degrees` on the page - and a placed rider's turn is refused a second time at `plate/mount.rs:79` |
+| `crates/ui/src/state_accessory.rs:70` | `AccessoryDraft::yaw_deg` (`state_accessory.rs:39`), written only at `egui_app/fixture_accessory_dialog.rs:152` | refused by the field, and now by `from_euler_degrees` in `AccessoryDraft::placement` |
+| `crates/ui/src/state_fixture_profile.rs:233` | the profile draft's `yaw_deg` (`state_fixture_profile.rs:35`), written only at `egui_app/fixture_profile_dialog.rs:119` | refused by the field, and now by `from_euler_degrees` on the page |
+| `crates/ui/src/state_stock_pose.rs:57` (`dispatch_set_stock_yaw`) | the yaw of `CommandKind::SetStock` | **was not refused**: `quat_from_yaw` gave the identity and the status said "stock set"; now refused by `from_euler_degrees` |
 | `crates/app/src/commands/fixture_turn.rs:52` | `TurnFixture::new(degrees)` | refused at `:47-49`, before the `rem_euclid` on `:52`; pinned by this PR's test |
 | `crates/app/src/plate/mount.rs:97` | the `heading`: a literal `0.0` for a hole mount, `atan2` of two grid coordinates for a dowel pair | finite by construction, see below |
 
@@ -103,14 +104,18 @@ and a non-finite position at `:56-60`, and each of the six commands above
 reaches it - or, for the fit-stock turn, refuses the degrees before a
 rotation exists.
 
-*Measured limit.* If a non-finite value ever reached one of those four
-drafts without the field - an injected AccessKit value, say - the page
-would build a finite pose from it (the builder substitutes the identity)
-and the command would accept an unrotated fixture, because a command can
-only refuse the pose it is handed and that pose is finite. No path in this
-tree writes those drafts that way, so the seam above is the answer and the
-command boundary is the second line; I did not add four page guards for a
-value that cannot occur.
+*Measured limit, and the four page guards.* A command can only refuse the
+pose it is handed. If a non-finite yaw reached one of those four drafts
+without the field, `quat_from_euler` would build a finite, unrotated pose
+from it and the command would accept that pose. No path in this tree writes
+those drafts that way. The first version of this PR therefore added no page
+guard; a later commit of the same PR did (68454385c9). At the merged head
+each of the four sites asks `commands::from_euler_degrees` and refuses with
+its own verb, and so does the stock yaw (1c62f8501b). They are a second line
+behind the field, not dead code: without one, a new writer of the draft
+places a fixture unrotated with no word. The four are pinned by
+`egui_app::suites::fixture_yaw_tests` (#7916), the stock yaw by
+`state_stock_pose_tests`.
 
 **Why.** A Prime Directive law that lives only in a page is a law that the
 next caller loses. The audit found six of the ten sites where the page was
@@ -130,12 +135,23 @@ rotation, and it is not what this issue asks for. (d) The bar's snap-step
 bounds (`MIN_SNAP_MM`..`MAX_SNAP_MM`): those are ephemeral view state, not
 a document write, and no command reads them.
 
-**Wording.** One visible change: the Fixtures page's place draft used to
-say "fixture not moved: the angles must be numbers of degrees" and now says
-"fixture not moved: rotation angles must be finite", which is the app's own
-text and the words the Model and WCS pages already use. Every other
-refusal keeps its exact words, because each page adds its own verb to the
-predicate's text.
+**Wording.** The refusals changed their words (corrected in #7916; the first
+version of this section named one change only). The two predicates and
+`check_location` return `CommandError::Invalid`, and its display text puts
+"invalid parameters: " between the page's verb and the law:
+
+| entry | before this PR | at the merged head |
+|---|---|---|
+| WCS Apply, circle centre, MCP `set_wcs_from_features` | "WCS not set: rotation angles must be finite" | "WCS not set: invalid parameters: rotation angles must be finite" |
+| Model page's move | "part not moved: rotation angles must be finite" | "part not moved: invalid parameters: rotation angles must be finite" |
+| Fixtures page's place draft | "fixture not moved: the angles must be numbers of degrees" | "fixture not moved: invalid parameters: rotation angles must be finite" |
+| library insert | "fixture not inserted: rotation angles must be finite" | "invalid parameters: rotation angles must be finite" as the Issues row; the status line says "fixture not inserted - see Issues" (#6300) |
+| move by a drag | "part not moved: the drag distance must be finite" | "part not moved: invalid parameters: '<part>' placement must be finite" |
+| turn by a ring drag | "part not turned: the drag angle must be finite" | "part not turned: invalid parameters: the turn angle must be finite" |
+| `NaN` or `inf` typed in the bar | "part not moved: 'NaN' is not a finite number" ("not turned" for an angle) | the move and turn texts of the two rows above |
+| quarter-turn buttons of the WCS and Model pages | none: the draft was rewritten | the WCS and Model texts above |
+| stock yaw | none: "stock set" | "stock not set: invalid parameters: rotation angles must be finite" |
+| vise, plate, accessory, profile fixture yaw | none: "placed ..." | "vise not placed: ", "plate not placed: ", "accessory not placed: " or "profile fixture not placed: ", then "invalid parameters: rotation angles must be finite" |
 
 **Pins.** `setups/finite_placement.rs`:
 `set_wcs_refuses_a_non_finite_origin_or_rotation`,

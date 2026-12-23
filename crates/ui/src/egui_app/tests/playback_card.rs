@@ -26,6 +26,7 @@ use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
 mod bare;
+mod hover;
 mod keys;
 mod readout;
 mod reveal_order;
@@ -368,10 +369,8 @@ fn a_card_at_a_narrow_width_keeps_its_controls_apart() {
     while width >= 200.0 {
         let h = card_at(width);
         let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
-        let mut parts: Vec<egui::Rect> = [PREV_OP, PLAY, NEXT_OP, STOP]
-            .iter()
-            .map(|n| h.get_by_role_and_label(Role::Button, n).rect())
-            .collect();
+        let mut parts: Vec<egui::Rect> =
+            [PREV_OP, PLAY, NEXT_OP, STOP].iter().map(|n| h.get_by_role_and_label(Role::Button, n).rect()).collect();
         let speed = h.query_by_role_and_label(Role::ComboBox, SPEED_NAME).map(|n| n.rect());
         let bar = h.query_by_role_and_label(Role::Slider, SCRUB_NAME).map(|n| n.rect());
         let names = h.query_by_role_and_label(Role::Button, "Contour1").is_some();

@@ -20,6 +20,10 @@ pub struct WarnInfo {
     pub at: Option<usize>,
     /// The finding's own blocking state (`Warning::blocks_post`).
     pub blocks_post: bool,
+    /// The whole finding as the app's own verdict writes itself (its
+    /// project-file form), for a reader that groups findings by what they
+    /// measured. This crate and [`PostWarning::to_json`] do not read it.
+    pub finding: Value,
 }
 
 /// One warning of a post: the text that the refusal shows, and its data
@@ -115,12 +119,13 @@ impl Stream<'_> {
     /// read gets the data of the `n`-th `WARN` record given. The text
     /// writes one `WARN` line for each `WARN` record, in order. If the
     /// counts differ, no record gets data: each warning still holds the
-    /// post by its text.
+    /// post by its text. A record whose text field holds a control character
+    /// is refused (#7999).
     pub(in crate::post) fn records(self) -> Result<Vec<Record>, CncError> {
         match self {
             Stream::Text(text) => cnc::parse(text),
             Stream::Records(given) => {
-                let mut read = cnc::parse(&cnc::serialize(given))?;
+                let mut read = cnc::parse(&super::super::cnc_line::text(given)?)?;
                 let data: Vec<&Option<WarnInfo>> = given.iter().filter_map(warn_info).collect();
                 let mut slots: Vec<&mut Option<WarnInfo>> = read.iter_mut().filter_map(warn_info_mut).collect();
                 if slots.len() == data.len() {

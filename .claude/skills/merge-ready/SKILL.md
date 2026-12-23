@@ -120,6 +120,10 @@ collaborators' reviews count", condition 1, the maintainer's order of
 or comment author against `$COLLABS` only for the label. Read the latest
 `labeled` event for `clean-head` and check its actor too. A label from a
 non-collaborator does not count. Report it and leave the PR out.
+The label of a contributor's review comes from an agent of a collaborator
+account, with its comment (AGENTS.md
+**Label for a contributor's review**). You still check the review
+yourself.
 If an API read fails or the label actor is unknown, leave the PR out and
 report the missing evidence. Do not infer approval from the label alone.
 
@@ -161,7 +165,9 @@ Worked examples (#1828; assume the other merge checks pass):
 The review must also show the evidence of its level (AGENTS.md **Review
 tier**): the command table, what the reviewer read and, under the safety
 floor, a named mutation or probe. A `P1` PR under the safety floor has its
-targeted heavy step. A review without a row of its level is a pre-check:
+targeted heavy step. A review by the pool reviewer of the account `qsmits`
+also needs a named probe row at every level (AGENTS.md **Probe row for pool
+reviews**). A review without a row of its level is a pre-check:
 report `#N: no counted review - not offered`. The model and the vendor of
 the reviewer never decide this.
 
@@ -561,7 +567,8 @@ review URL.
 **Review audit** (AGENTS.md). At each batch, give one counted review of the
 batch to a different agent. It reads the review again against the evidence
 table and runs one row again (a pinning test; on the safety floor the named
-mutation). The audit does not hold a batch of the normal level. For a PR
+mutation; on a review under AGENTS.md **Probe row for pool reviews**, the
+named probe). The audit does not hold a batch of the normal level. For a PR
 under the safety floor it comes before the merge and before the ASK. For
 a PR under the safety floor that does not wait for the maintainer's word
 (each such PR that loosens no rule, the fix of a red

@@ -128,7 +128,8 @@ a nonzero allowance. A library with only zero allowances uses version 1.
 
 {{ <icon name="op-face" /> }} ![Top view of parallel facing passes across the stock top.](../../../operation-paths.svg#Face)
 
-**For:** skimming the top of the stock flat, usually the first operation.
+**For:** removing the stock above the part, usually the first operation. A new
+Face cuts from the stock top down to the top of the part, in steps.
 On the **Geometry** tab the Start point and the Exit point groups each have a
 **Pick** button: a click on the part or the stock writes the point, and the
 generator snaps it to a corner of the face. The pick is armed on that tab
@@ -139,10 +140,17 @@ a region inside the part.
 **Picks:** none needed. It faces the whole stock outline by default; picks
 bound it to a smaller area.
 
+When you pick a face, the heights key in the viewport shows a **Picked
+face** row under **Cut**: the height of the face and the stock above it.
+The row changes no height. If the pick gives no plane, the row says why and
+what to pick instead. For example, an "open body" has a hole in its mesh:
+repair the mesh, or pick a face of a closed body. In a narrow view the row
+uses two lines, or shows only the height or the cause.
+
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Cut Z | stock top + 0 |
-| Heights | Stage down to Cut Z (Top Z, Stepdown) | off: one level |
+| Heights | Cut Z | model top + 0 (stock top + 0 when no part is loaded) |
+| Heights | Stage down to Cut Z (Top Z, Stepdown) | on: Top Z empty (from the stock top), Stepdown 0.5 mm |
 | Heights | Floor stock | 0 |
 | Passes | Stepover (Y spacing) | 3 |
 | Passes | Holes | Lift over (or Cut across air, lift over islands; Cut straight through) |
@@ -167,8 +175,21 @@ room, CamCraft refuses with
 `cannot face clear of protected 'Do not touch' <names>: no safe facing room remains`.
 Protected items stay highlighted while the operation is selected.
 
-**Common refusals:** "staged facing needs a positive stepdown";
-"staged top below the finished height"; "clearance plane not above the
+**The widest stepover.** A Face refuses a stepover wider than its tool
+clears in one row: a rib would stand between two rows. An end mill clears
+its diameter. A bull-nose clears its flat, the diameter less two corner
+radii: a 10 mm bull-nose with a 1 mm corner radius takes at most 8 mm. An
+indexable face mill clears its cutting diameter at the tip (DC) less two
+nose radii, not the wider diameter at the top of its cut: a 45 degree mill
+with DC 50 and a 0.8 mm nose takes at most 48.4 mm. Beside a wall, such a
+mill leaves a band that it cannot reach, and the operation says so. A
+new Face starts at 3 mm for each tool, so set a smaller stepover for a
+2 mm end mill. A face that takes only one row reads no stepover.
+
+**Common refusals:** "stepover ... mm leaves bands the tool cannot reach
+(at most ... mm for this tool)";
+"staged facing needs a positive stepdown";
+"Top Z (first cut level) is below Cut Z"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
 ## 2D Contour

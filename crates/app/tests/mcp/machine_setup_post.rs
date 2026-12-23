@@ -9,6 +9,8 @@
 //! Provenance: our own tests over our own MCP server and setup commands.
 
 use super::Client;
+#[path = "../scratch_support/mod.rs"]
+mod scratch;
 use serde_json::{json, Value};
 use std::process::Command;
 
@@ -152,10 +154,9 @@ fn load_machine_refusal_names_cause_when_machine_folder_missing() {
         return;
     }
 
-    let root = tempfile::tempdir().expect("isolated install folder");
-    let source = std::env::current_exe().expect("test executable");
-    let exe = root.path().join(source.file_name().expect("executable name"));
-    std::fs::copy(source, &exe).expect("copy test executable");
+    // The executable is linked into a scratch folder with no assets (#7969).
+    let root = scratch::Scratch::new("6132-missing-assets");
+    let exe = root.place_exe(&std::env::current_exe().expect("test executable"));
     let output = Command::new(exe)
         .args(["--exact", MISSING_ASSETS_TEST, "--nocapture", "--test-threads=1"])
         .env(MISSING_ASSETS_CHILD, "1")
@@ -201,4 +202,30 @@ fn load_machine_reports_the_operations_and_the_post_the_new_machine_leaves_unfit
         refused.contains("Face1") && refused.contains("turning machine"),
         "the post must refuse the operation the findings named: {refused}"
     );
+}
+
+/// #7917: `load_machine` with a `setup` that is not active reports the post of
+/// that setup. `switch_findings.post` and `posts_with` in one reply then name
+/// the same post.
+#[test]
+fn load_machine_on_an_inactive_setup_judges_that_setups_own_post() {
+    let mut c = Client::new();
+    for (setup, post) in [("Setup1", "Haas"), ("Setup2", "Fanuc Lathe")] {
+        c.ok("add_setup", json!({ "name": setup }));
+        c.ok("set_setup_post", json!({ "setup": setup, "post": post }));
+    }
+    // `add_setup` made Setup2 the active setup.
+
+    // A miss before the fix: the active Setup2's lathe post serves a lathe.
+    let lathe = c.ok("load_machine", json!({ "setup": "Setup1", "builtin": "Lathe" }));
+    let findings = &lathe["switch_findings"];
+    assert_eq!(findings["post"], json!("Haas"), "Setup1's mill post does not serve a lathe: {lathe}");
+    assert_eq!(findings["lines"], json!(["The post Haas does not serve a turning machine"]), "{lathe}");
+    assert_eq!(findings["fits"], json!(false), "{lathe}");
+    assert!(lathe["posts_with"].as_str().unwrap_or_default().contains("Haas"), "{lathe}");
+
+    // A false warning before the fix: Setup2's lathe post is not Setup1's.
+    let mill = c.ok("load_machine", json!({ "setup": "Setup1", "builtin": "VMC 3-axis" }));
+    assert_eq!(mill["switch_findings"]["post"], Value::Null, "{mill}");
+    assert_eq!(mill["switch_findings"]["fits"], json!(true), "{mill}");
 }

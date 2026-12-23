@@ -16,6 +16,7 @@
 //! no HSMWorks material involved.
 
 pub(crate) mod glyphs;
+pub(crate) mod hover;
 pub(crate) mod timeline;
 pub(crate) mod tools;
 

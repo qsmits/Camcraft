@@ -331,7 +331,7 @@ impl Record {
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
             Record::Signal(g) => g.label(),
-            Record::TorchDwell(secs) => format!("torch dwell {secs:.3} s"),
+            Record::TorchDwell(secs) => super::cnc_torch::dwell::label(*secs),
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
             Record::Found(f) => match f.set_wcs {
@@ -523,10 +523,7 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Torch(t) => s.push_str(&t.line()),
             Record::Mark => s.push_str("MARK\n"),
             Record::Signal(g) => s.push_str(&g.line()),
-            Record::TorchDwell(secs) => {
-                s.push_str(&crate::cl::torch_dwell_word(*secs));
-                s.push('\n');
-            }
+            Record::TorchDwell(secs) => s.push_str(&super::cnc_torch::dwell::write_line(*secs)),
             Record::Waterjet(w) => s.push_str(&w.line()),
             Record::Jet(j) => s.push_str(&j.line()),
         }
@@ -540,6 +537,10 @@ pub fn serialize(records: &[Record]) -> String {
 pub enum CncError {
     #[error("line {line}: {why}")]
     Syntax { line: usize, why: String },
+    /// #7999: a text field of a record holds a control character. A record
+    /// of the CL text is one line of printable text.
+    #[error("record {record}: {why}")]
+    Text { record: usize, why: String },
 }
 
 /// Split one word into (key, value-text): `X: 5`, `X=5`, or the joined
@@ -757,7 +758,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 out.push(Record::Signal(g));
                 continue;
             }
-            if let Some(secs) = crate::cl::parse_torch_dwell(t).map_err(fail)? {
+            if let Some(secs) = super::cnc_torch::dwell::parse_secs(t).map_err(fail)? {
                 out.push(Record::TorchDwell(secs));
                 continue;
             }
@@ -1127,7 +1128,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 }
                 out.push(Record::Mark);
             }
-            "DWELL" => match crate::cl::parse_torch_dwell(line).map_err(fail)? {
+            "DWELL" => match super::cnc_torch::dwell::parse_secs(line).map_err(fail)? {
                 Some(secs) => out.push(Record::TorchDwell(secs)),
                 None => return Err(fail("DWELL is not a dwell record".into())),
             },

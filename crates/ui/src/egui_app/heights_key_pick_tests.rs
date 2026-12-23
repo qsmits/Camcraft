@@ -7,9 +7,9 @@
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
 use camcraft_app::geometry::feature::FaceKind;
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{FeatureSel, GeoSel, SrcRef, seed_params};
+use camcraft_app::operation::{FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef, seed_params};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -44,15 +44,38 @@ pub(crate) fn face_of(state: &State, axis: usize) -> GeoSel {
 /// when `src` picks, with `src`'s pick in the page's draft (a wall is
 /// refused as a Face source at creation, so the draft carries it).
 pub(crate) fn shown(src: impl Fn(&State) -> Option<GeoSel>) -> State {
+    shown_on(block(), src)
+}
+
+fn block() -> Mesh {
+    cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 20.0))
+}
+
+/// The block with one facet of its bottom gone: an open shell, whose top
+/// face looks sound.
+pub(crate) fn open_block() -> Mesh {
+    let mut tris = block().facets.to_vec();
+    let bottom = tris.iter().position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == 0.0)).expect("a bottom facet");
+    tris.remove(bottom);
+    Mesh::from_facets(tris)
+}
+
+/// [`shown`] over a part of the caller's.
+pub(crate) fn shown_on(part: Mesh, src: impl Fn(&State) -> Option<GeoSel>) -> State {
     let mut state = State::new();
     run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 22.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
     let em = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
     state.history.execute(&state.world, AddTool::new(&state.world, TOOL, em).expect("tool"));
-    let part = ImportModel::from_mesh("part", cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 20.0)));
+    let part = ImportModel::from_mesh("part", part);
     state.history.execute(&state.world, part);
     let pick = src(&state);
     let source = if pick.is_some() { SrcRef::Selection(vec![face_of(&state, 2)]) } else { SrcRef::Stock };
-    let params = seed_params(0);
+    // Cut Z stated at the stock top, so the Cut row and the picked face
+    // read two different heights (a new Face cuts to the part top, #7910).
+    let mut params = seed_params(0);
+    if let OpParams::Face { cut_z, .. } = &mut params {
+        *cut_z = Height::of(HeightReference::TopOfStock, 0.0);
+    }
     let op = CreateOperation::new(&state.world, "F1", TOOL, source, params.clone()).expect("operation");
     state.history.execute(&state.world, op);
     run(&mut state, CommandKind::Select(Some("F1".into())));
@@ -109,22 +132,59 @@ fn an_empty_pick_list_shows_no_row() {
     assert!(!names(&state).iter().any(|n| n == PICKED_FACE));
 }
 
-/// Each refusal has its own few words; an unknown reason reads "no plane".
+/// #6367 (review of #7984): each refusal has words of its own - the cause,
+/// then what to pick instead - and only an unknown reason reads "no plane"
+/// for a cause.
 #[test]
-fn each_refusal_has_its_short_words() {
+fn each_refusal_names_its_cause_and_what_to_pick() {
     use camcraft_app::operation::face_plane as fp;
     let several = format!("{} (Z7.000, Z9.000) - pick faces at one height", fp::SEVERAL_LEVELS);
-    for (why, words) in [
-        (fp::SLOPING, "slopes - no plane"),
-        (fp::FACES_DOWN, "faces down - no plane"),
-        (fp::NOT_A_FACE, "not a face - no plane"),
+    let mut seen = std::collections::HashSet::new();
+    for (why, cause) in [
+        (fp::SLOPING, "not level"),
+        (fp::FACES_DOWN, "faces down"),
+        (fp::EDGE_PICK, "an edge"),
+        (fp::VERTEX_PICK, "a vertex"),
+        (fp::CURVED_PICK, "curved face"),
+        (fp::SKETCH_PICK, "a sketch"),
+        (fp::NOT_PLANAR, "faulty face"),
+        (fp::GONE, "not in the model"),
+        (fp::OPEN_BODY, "open body"),
+        (fp::INSIDE_OUT_BODY, "inside-out body"),
+        (fp::NON_MANIFOLD_BODY, "non-manifold body"),
+        (fp::MIXED_BODY, "mixed facet sides"),
+        (fp::NO_VOLUME_BODY, "no volume"),
         (fp::ABOVE_STOCK, "above the stock"),
         (fp::BELOW_STOCK, "below the stock"),
         (fp::OUTSIDE_STOCK, "outside the stock"),
-        (fp::TILTED, "tilted - not proposed"),
+        (fp::TILTED, "tilted operation"),
         (several.as_str(), "several heights"),
-        (fp::NOT_PLANAR, "no plane"),
+        ("a reason with no words here", "no plane"),
     ] {
-        assert_eq!(short(why), words, "{why}");
+        let words = short(why);
+        let (head, detail) = words.split_once(" (").expect("a cause and a detail");
+        assert_eq!(head, cause, "{why}");
+        assert!(detail.ends_with(')') && (detail.contains("pick ") || why == fp::TILTED), "{words}");
+        assert!(seen.insert(cause), "two reasons read {cause:?}");
     }
+}
+
+/// #6367 (review of #7984): a flat top of a body with a hole in its shell
+/// says that the body is open; the edge says that it is an edge.
+#[test]
+fn an_open_body_and_an_edge_name_their_cause_in_the_row() {
+    use camcraft_app::operation::face_plane as fp;
+    let value = |state: &State| {
+        let rows = crate::egui_app::heights_key::rows(state);
+        rows.into_iter().find(|r| r.name == PICKED_FACE).expect("a picked-face row").value
+    };
+    let open = shown_on(open_block(), |s| Some(face_of(s, 2)));
+    assert_eq!(value(&open), short(fp::OPEN_BODY));
+    let edge = shown(|s| {
+        let e = model::find_by_name(&s.world, "part").expect("part");
+        let f = model::features_of(&s.world, &e).expect("features");
+        let id = camcraft_app::geometry::feature::chains(&f).first().map(|c| c.id).expect("an edge");
+        Some(GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) })
+    });
+    assert_eq!(value(&edge), short(fp::EDGE_PICK));
 }

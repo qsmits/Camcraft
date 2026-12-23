@@ -22,6 +22,8 @@ use camcraft_gpu::{
 #[path = "cut_parity/fixtures.rs"]
 mod fixtures;
 use fixtures::{fixture, fnv, Fixture, BALL, FIXTURES, FLAT};
+#[path = "cut_parity/turning_refusals.rs"]
+mod turning_refusals;
 
 /// The one-sided law of `stock_cut_twin::parity`, the same tolerance:
 /// never more removal than the f64 cut, never more than `tol` less.

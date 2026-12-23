@@ -26,8 +26,8 @@ use crate::{Bounds, KERNEL_TOL, Loop, MaterialSide, PlanePoint, PlannerEngine, P
 
 /// Refusal reason: the recipe was asked on the old planner.
 pub const RECIPE_PLANNER_OLD: &str = "the kernel recipe of 2D Adaptive (Spiral) runs only on the new planner; the old planner is the default";
-/// Refusal reason: the entry is not a helix centred on S.
-pub const RECIPE_ENTRY_OFF_SEED: &str = "the entry of the spiral recipe is not a helix centred on the entry point of the spiral";
+/// Refusal reason of the two recipes with a spiral (Spiral, and the opening of Trochoidal): the entry is not a helix centred on S.
+pub const RECIPE_ENTRY_OFF_SEED: &str = "the entry of the recipe is not a helix centred on the entry point of the spiral";
 /// Refusal reason: the first cut or the swept region of the spiral could not be built.
 pub const RECIPE_GEOMETRY: &str = "the geometry of the spiral recipe failed (the first cut or the swept region of the spiral)";
 
@@ -193,5 +193,10 @@ struct Bored<'a> {
 impl StockRead for Bored<'_> {
     fn material_at(&self, q: Point2) -> Option<bool> {
         if (q.x - self.at.x).hypot(q.y - self.at.y) <= self.radius { Some(false) } else { self.stock.material_at(q) }
+    }
+    /// The bore is air, and this reader owns no circle loop, so the material
+    /// boundary is the inner stock's. The bore circle is not marked.
+    fn boundary(&self) -> Vec<&Loop> {
+        self.stock.boundary()
     }
 }

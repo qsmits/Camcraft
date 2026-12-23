@@ -4,6 +4,7 @@
 use std::sync::mpsc;
 
 use camcraft_app::document_copy::{DocumentPrint, Staged};
+use camcraft_app::post_run::{run_post, PostTarget};
 use camcraft_app::posting;
 use camcraft_app::posting::job::{self, InWindow, Inputs, PostRequest};
 
@@ -92,8 +93,8 @@ impl State {
 
     fn show_post_error(&mut self, request: PostRequest, why: String) -> bool {
         match request {
-            PostRequest::Program(path) => self.show_program_post(path, Err(why)),
-            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why)),
+            PostRequest::Program(path) => self.show_program_post(path, Err(why.into())),
+            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why.into())),
         }
     }
 
@@ -118,13 +119,19 @@ impl State {
     /// it did not run on the job. Returns whether a program went out.
     fn post_in_window(&mut self, request: PostRequest, cause: Option<&str>) -> bool {
         count_read();
+        // #6896 (partial): the post orchestration the script verb runs too.
+        // The background job (`job::check_with_inputs`) still picks its
+        // writer on its own.
         let out = match request {
             PostRequest::Program(path) => {
-                let result = posting::post_mounts(&self.world, &path);
+                // #5859: a refusal keeps its findings through `run_post`.
+                let result = run_post(&self.world, PostTarget::Mounts(&path), None, None)
+                    .and_then(|run| run.files.into_mounts().map_err(Into::into));
                 self.show_program_post(path, result)
             }
             PostRequest::PerOp { dir, program } => {
-                let result = posting::post_per_op(&self.world, &dir, &program).map(|files| {
+                let target = PostTarget::PerOp { dir: &dir, program: &program };
+                let result = run_post(&self.world, target, None, None).and_then(|run| run.files.into_per_op().map_err(Into::into)).map(|files| {
                     let left = posting::leftover_files(&dir, &program, &files);
                     (files, left)
                 });

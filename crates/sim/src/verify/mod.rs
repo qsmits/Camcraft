@@ -237,6 +237,7 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+mod posed_erode;
 mod posed_gouge;
 mod prior;
 mod prior_bound;
@@ -328,6 +329,8 @@ mod plunge_depth;
 mod thin_stock;
 pub use thin_stock::ThinStock;
 mod upright;
+// The body length an upright ball reaches through (finish envelope, `scan_reach`).
+mod upright_reach;
 mod workholding;
 mod corner_relief;
 

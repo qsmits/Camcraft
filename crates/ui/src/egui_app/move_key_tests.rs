@@ -116,3 +116,18 @@ fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
         assert!(pane.contains(card.max), "the card stays in the pane");
     }
 }
+
+/// #8007: Rotary Flow has no height plane, only cylinders; the heights key
+/// still stands, so the move key still yields.
+#[test]
+fn the_move_key_yields_to_the_rows_of_a_cylinder() {
+    use crate::radial_view_fixture::{Bar, generate, open, params};
+    use camcraft_app::operation::OpType;
+    let mut state = open(Bar { axis: 0, at: [0.0; 3] }, true, 1.0, params(OpType::RotaryFlow));
+    generate(&mut state);
+    state.show_all_paths = true;
+    assert!(crate::interact::height_planes(&state).is_empty(), "no plane stands");
+    assert!(!hk::rows(&state).is_empty() && rows(&state).is_empty(), "the heights key has the place");
+    state.op_ui.name.clear();
+    assert!(!rows(&state).is_empty(), "with no operation open the paths' key draws");
+}

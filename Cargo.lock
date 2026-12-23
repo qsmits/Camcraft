@@ -1046,6 +1046,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-nclint"
+version = "0.32.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "camcraft-pathkernel"
 version = "0.32.0"
 dependencies = [

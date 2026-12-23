@@ -240,8 +240,8 @@ impl Run {
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });
         }
-        let mut cache = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
-        cache.extend(s.env.iter().cloned());
+        let gate = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
+        let cache = crate::cache_probe::step_cargo_env(gate, s);
         if cache.iter().any(|(k, v)| *k == "RUSTC_WRAPPER" && !v.is_empty()) {
             println!("     (compile cache: sccache on)");
             if std::env::var_os("CARGO_TARGET_DIR").is_some() {

@@ -84,6 +84,8 @@ pub mod tip_post;
 // #3573: the reamer and counterbore kinds.
 pub mod hole_kinds;
 pub mod spot_kinds;
+// #8000: the characters a tool name can have.
+pub mod tool_name;
 // #1186: the tool sanity law, said by name.
 pub mod tool_sanity;
 // #2566: machine controller tool tables (Tormach PathPilot CSV, Hurco WinMax TCM).

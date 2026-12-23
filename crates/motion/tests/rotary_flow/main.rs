@@ -48,6 +48,10 @@ mod leave;
 // The radial stepdown (#7470).
 mod stepdown;
 mod stepdown_groove;
+// The stepdown of the spiral link styles (#8033).
+mod stepdown_spiral;
+// What a spiral level meets, on an independent stock model (#8033).
+mod stepdown_engage;
 
 // The stepdown plans its pattern once (#7573).
 mod stepdown_once;
@@ -56,3 +60,5 @@ mod stepdown_once;
 mod stepdown_lean;
 // The stepdown's air read by station, and under a lean (#7574).
 mod stepdown_station;
+// The stepdown after earlier operations of its setup (#7511).
+mod stepdown_prior;

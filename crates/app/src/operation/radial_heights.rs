@@ -18,7 +18,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::multiaxis::axis::{self, Axis};
 
-use super::types::{OpParams, RadialHeight, RadialSource};
+use super::types::{Height, OpParams, RadialHeight, RadialSource};
 
 /// The four radial heights of one rotary op, resolved to millimetres.
 /// `None` on a field means the op still runs the Z-plane law there.
@@ -60,6 +60,20 @@ pub fn radial_fields(params: &OpParams) -> Option<[Option<RadialHeight>; 4]> {
         }
         OpParams::RotaryOffset { clearance_r, top_r, .. } => {
             Some([*clearance_r, None, *top_r, None])
+        }
+        _ => None,
+    }
+}
+
+/// The clearance and retract of a kind that reads them as BALL-CENTER radii
+/// about the axis (Rotary Flow #2826, Rotary Guided #6462), or `None` for
+/// every other kind. They are stored as heights and resolve as heights
+/// (`resolve_params`); the resolved number is the radius.
+#[must_use]
+pub fn ball_center_fields(params: &OpParams) -> Option<(Height, Option<Height>)> {
+    match params {
+        OpParams::RotaryFlow { clearance_z, retract_z, .. } | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
+            Some((*clearance_z, *retract_z))
         }
         _ => None,
     }
@@ -119,6 +133,16 @@ pub struct RadialContext {
     pub axis: Axis,
     pub part_rho: f64,
     pub stock_rho: Option<f64>,
+    /// The first and the last station of the setup stock along `axis`, mm
+    /// from its origin; the source's own with no stock (#8007).
+    pub span: Option<(f64, f64)>,
+}
+
+/// The stations of `facets`' vertices along the line `ax`, lowest and
+/// highest, in mm from its origin. None when no vertex is finite.
+fn stations(facets: &[Triangle], ax: &Axis) -> Option<(f64, f64)> {
+    let at = facets.iter().flat_map(|t| [t.a, t.b, t.c]).map(|q| (q - ax.origin).dot(ax.dir));
+    at.filter(|v| v.is_finite()).fold(None, |s, v| Some(s.map_or((v, v), |(lo, hi): (f64, f64)| (lo.min(v), hi.max(v)))))
 }
 
 /// Read the source and stock facets and take the axis line the radii are
@@ -205,7 +229,8 @@ fn radial_context_by(
     let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
         .and_then(|e| crate::model::world_facets(world, &e));
     let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
-    Ok(RadialContext { axis: ax, part_rho, stock_rho })
+    let span = stock.as_deref().and_then(|s| stations(s, &ax)).or_else(|| stations(&part, &ax));
+    Ok(RadialContext { axis: ax, part_rho, stock_rho, span })
 }
 
 /// Resolve every radial height of `params` against the world. A non-rotary

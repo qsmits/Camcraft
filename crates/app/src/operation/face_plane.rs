@@ -2,19 +2,18 @@
 //! proposal, as data. Nothing here changes a height, a default or a path:
 //! it answers "which plane does this pick name, and how much stock lies
 //! over it" for the operation page, the viewport heights key and the
-//! headless tools. The default Cut Z of a new Face is unchanged (stock
-//! top); a selection default waits for the staged stepdown of #6588, as
-//! a single bite from the stock top down to the face would break the
-//! stepdown law.
+//! headless tools. A new Face finishes at the part top, with or without a
+//! pick (#7910); a pick as the default is a later slice of #6367.
 //!
 //! The rule, per pick list (setup Z = the frame every height resolves in,
 //! [`super::resolve_height`]):
 //!
-//! - only picked faces name a plane; an edge, chain, vertex or welded wall
-//!   pick refuses, as do sketch picks;
+//! - only picked faces name a plane; an edge, a vertex, a curved wall and a
+//!   sketch pick refuse, each by its own name;
 //! - each face is planar, faces up along the tool axis (outward normal,
 //!   from the body's winding) and holds one height within [`LEVEL_TOL`];
-//!   a sloping or down-facing face refuses by name;
+//!   a sloping or down-facing face refuses by name, and so does a face of
+//!   a body whose winding tells no outside (open, inside-out, ...);
 //! - every picked face stands at one level; several levels refuse and
 //!   list them;
 //! - with a stock: the face lies inside the stock's plan and between its
@@ -34,6 +33,7 @@ use super::{FeatureSel, GeoSel, OpParams, SrcRef};
 use crate::geometry::feature::FaceKind;
 use crate::geometry::{Point3, transform_point};
 use crate::model;
+use crate::pick::winding::{BodyWinding, verdict_for, winding_of};
 
 /// One height, in mm: a face whose own Z varies more than this slopes,
 /// and two faces further apart than this are two levels. Below any
@@ -44,11 +44,25 @@ pub const LEVEL_TOL: f64 = 1e-4;
 pub const NOT_A_FACE_OP: &str = "only a Face proposes a finish plane";
 pub const TILTED: &str = "a tilted Face - the finish plane is proposed only along the setup's Z axis";
 pub const NOT_PICKED: &str = "the Face machines its whole source - pick a planar face to propose a finish plane";
-pub const NOT_A_FACE: &str =
-    "an edge, chain, vertex or wall pick names no finish plane - pick planar faces only";
+pub const EDGE_PICK: &str = "an edge pick names no finish plane - pick flat faces only";
+pub const VERTEX_PICK: &str = "a vertex pick names no finish plane - pick flat faces only";
+pub const CURVED_PICK: &str = "a curved face names no finish plane - pick flat faces only";
+pub const SKETCH_PICK: &str = "a sketch pick names no finish plane - pick flat faces of a model";
+pub const GONE: &str = "a picked face is no longer in the model - re-pick it";
 pub const NOT_PLANAR: &str = "the picked face is not planar";
 pub const SLOPING: &str = "the picked face slopes - it is not square to the tool axis";
 pub const FACES_DOWN: &str = "the picked face faces down - the tool cannot reach it from above";
+/// The bodies whose winding tells no outside, so "faces up" is not known.
+pub const OPEN_BODY: &str =
+    "the picked face is on an open body (its shell has holes), so its outside is not known - repair the mesh, or pick a face of a closed body";
+pub const INSIDE_OUT_BODY: &str =
+    "the picked face is on a body whose facets are inside-out - re-export the model, or pick a face of another body";
+pub const NON_MANIFOLD_BODY: &str =
+    "the picked face is on a non-manifold body (more than two facets share an edge), so its outside is not known - repair the mesh, or pick a face of another body";
+pub const MIXED_BODY: &str =
+    "the picked face is on a body whose facets are wound both ways, so its outside is not known - repair the mesh, or pick a face of another body";
+pub const NO_VOLUME_BODY: &str =
+    "the picked face is on a body with no volume, so its outside is not known - pick a face of a solid body";
 pub const ABOVE_STOCK: &str = "the picked face is above the stock top - there is no stock to face down to it";
 pub const BELOW_STOCK: &str = "the picked face is below the stock bottom";
 pub const OUTSIDE_STOCK: &str = "the picked face lies outside the stock's plan";
@@ -134,8 +148,14 @@ fn flats(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<Arc<[[f
 
 /// One picked flat face: (Z, min X, min Y, max X, max Y), or the refusal.
 fn one_face(world: &World, setup: Option<&str>, g: &GeoSel) -> Result<[f64; 5], String> {
-    let FeatureSel::Face(fid) = g.feature else { return Err(NOT_A_FACE.into()) };
-    let gone = || "a picked face is no longer in the model - re-pick it".to_owned();
+    let fid = match g.feature {
+        FeatureSel::Face(fid) => fid,
+        FeatureSel::Chain(_) => return Err(EDGE_PICK.into()),
+        FeatureSel::Vertex(_) => return Err(VERTEX_PICK.into()),
+        FeatureSel::Patch(_) => return Err(CURVED_PICK.into()),
+        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => return Err(SKETCH_PICK.into()),
+    };
+    let gone = || GONE.to_owned();
     let e = model::find_by_name(world, &g.entity).ok_or_else(gone)?;
     let features = model::features_of(world, &e).ok_or_else(gone)?;
     let f = features.faces.iter().find(|f| f.id == fid).ok_or_else(gone)?;
@@ -158,14 +178,33 @@ fn one_face(world: &World, setup: Option<&str>, g: &GeoSel) -> Result<[f64; 5], 
     if hi[2] - lo[2] > LEVEL_TOL {
         return Err(SLOPING.into());
     }
-    // The outward side from the body's winding (refused by name when the
-    // body is open or inside-out), posed into the setup like the vertices.
+    // The outward side from the body's winding, posed into the setup like
+    // the vertices. A body that tells no outside is refused here, in words
+    // for a Face pick: the helper's own words are for an alignment.
+    let tris = model::facets_of(world, &e).ok_or_else(gone)?;
+    if let Some(why) = body_refusal(verdict_for(&winding_of(&tris), &f.facets)) {
+        return Err(why.into());
+    }
     let n = crate::pick::align::outward_normal(world, g, |w, e| crate::setup_align::pose_in(w, e, setup))?
         .ok_or_else(|| NOT_PLANAR.to_owned())?;
     if n[2] <= 0.0 {
         return Err(FACES_DOWN.into());
     }
     Ok([(lo[2] + hi[2]) / 2.0, lo[0], lo[1], hi[0], hi[1]])
+}
+
+/// Why a face of a body with this winding names no plane; None when the
+/// winding is the outside.
+fn body_refusal(v: Option<BodyWinding>) -> Option<&'static str> {
+    Some(match v {
+        Some(BodyWinding::Outward) => return None,
+        Some(BodyWinding::Open) => OPEN_BODY,
+        Some(BodyWinding::InsideOut) => INSIDE_OUT_BODY,
+        Some(BodyWinding::NonManifold) => NON_MANIFOLD_BODY,
+        Some(BodyWinding::Mixed) => MIXED_BODY,
+        Some(BodyWinding::Flat) => NO_VOLUME_BODY,
+        None => NOT_PLANAR, // no readable facet
+    })
 }
 
 #[cfg(test)]

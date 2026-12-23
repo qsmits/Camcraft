@@ -97,7 +97,7 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level, AGENTS.md **Probe row for pool reviews** included), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 
@@ -204,7 +204,7 @@ Only a collaborator can set a label.
 
 | Label | Colour | Means | Set by | Removed by |
 |---|---|---|---|---|
-| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the agent that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review; an agent under AGENTS.md **Label for a contributor's review** | the agent that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
 | `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
 | `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
 | `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
@@ -219,6 +219,11 @@ maintainer's word**). When he answered, no agent sets the label again or
 asks again (AGENTS.md **A maintainer answer is final**). Only a new fact
 opens the question again, and the comment names it. A merge of `main` in class SAME or MECHANICAL is not a new fact. A head of
 class DELTA or NEW CODE is a new fact for a merge that waits for his word.
+
+A contributor who posts a counted review cannot set its label. An agent of
+a collaborator account can set `clean-head` for a clean one, after the checks
+of AGENTS.md **Label for a contributor's review**
+(`docs/process/pull-requests.md`).
 
 After posting the review, read `gh pr view <N> --json mergeable,labels`
 (re-read once if it says `UNKNOWN`):
@@ -439,6 +444,9 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
 
 - The safety floor level asks for more evidence from each model. No model
   gets a shorter list, and no model is refused.
+- A review by the pool reviewer of the account `qsmits` also requires a
+  named probe row at every level (AGENTS.md **Probe row for pool reviews**).
+  Without it, the review is a pre-check and does not count.
 - The second review of a `P1` PR is a second dispatch with a different
   agent id, after the first review is posted. Its brief names the exception.
 - Two records are from different agents when their agent ids differ. A pool
@@ -448,7 +456,8 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
 - **Review audit.** When the merger asks for it, one counted review of a
   merge batch is read again by a different agent against this table. That
   agent runs one row of the table again (a pinning test; on the safety
-  floor the named mutation) and posts its own table. For a PR under the
+  floor the named mutation; on a review under AGENTS.md **Probe row for
+  pool reviews**, the named probe) and posts its own table. For a PR under the
   safety floor the audit comes before the merge. A PR under the safety
   floor that does not wait for the maintainer's word (each such PR
   that loosens no rule, the fix of a red main) gets its audit from an agent that wrote no

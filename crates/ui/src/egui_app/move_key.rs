@@ -48,7 +48,7 @@ pub(crate) fn kind_name(kind: MoveKind) -> &'static str {
 /// (the heights key wins), gives no rows and no card.
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
-    if !crate::interact::height_planes(state).is_empty() {
+    if !crate::interact::height_planes(state).is_empty() || !crate::radial_view::heights(state).is_empty() {
         return Vec::new();
     }
     let pal = super::colorvision::palette_of(&state.session_prefs);

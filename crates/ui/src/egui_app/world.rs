@@ -38,6 +38,9 @@ use crate::viewport::GpuPart;
 
 use super::world_verts::model_src;
 
+#[path = "scene_fills.rs"]
+mod scene_fills;
+
 /// The shell's whole scene for one frame: what `View3D::set_document` and
 /// `set_overlay` take.
 pub struct Scene {
@@ -302,31 +305,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
         parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
-    let fills = crate::frame_cost::span("scene/parts.region_fills");
-    for (z, region, fill_id, plane) in crate::interact::shown_regions(state) {
-        let Some(region) = region else { continue };
-        let Ok(tris) = crate::frame_cost::time("scene/parts.region_fills.triangulate", || region.triangles()) else { continue };
-        if tris.is_empty() {
-            continue;
-        }
-        // #4266: the fill rides the work turn, cached under its kept
-        // region's own id (frame_memo's, the input itself - a still
-        // frame computes nothing again). An unkept region (its stamp
-        // cannot resolve) is rebuilt every frame like the region itself.
-        let id = fill_id.map(|i| (i, tris.len()));
-        let verts = crate::region_plane::turned_flat(state, &tris, z, plane.as_ref(), id, work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
-    drop(fills);
-    // The Boundary group's preview of the area the draft machines (M11.5
-    // UX), filled like the committed region while the group is open.
-    let _preview = crate::frame_cost::span("scene/parts.boundary_preview");
-    // #2246: the triangles were made with the preview; a frame reads them.
-    if let Some((z, tris, plane)) = crate::boundary_viz::preview_fill(state) {
-        let id = (tris.as_ptr() as u64, tris.len());
-        let verts = crate::region_plane::turned_flat(state, tris, z, plane.as_ref(), Some(id), work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
+    scene_fills::push(state, work_view.as_ref(), &mut parts, &mut sources);
     (parts, bodies, sources)
 }
 

@@ -117,7 +117,7 @@ fn batch_prebuild_leaves_suite_steps_fresh_with_truck_dev_dep() {
     write("crates/kernel/src/lib.rs", "pub fn k() -> bool { cfg!(feature = \"truck\") }\n");
     write("crates/geometry/Cargo.toml", "[package]\nname = \"camcraft-geometry\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ncamcraft-kernel = { path = \"../kernel\" }\n");
     write("crates/geometry/src/lib.rs", "pub fn g() -> bool { camcraft_kernel::k() }\n");
-    for d in ["pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "gpu", "ui-kit", "i18n"] {
+    for d in ["pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "gpu", "ui-kit", "i18n", "nclint"] {
         write(&format!("crates/{d}/Cargo.toml"), &format!("[package]\nname = \"camcraft-{d}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"));
         write(&format!("crates/{d}/src/lib.rs"), "");
     }
@@ -218,4 +218,29 @@ fn step_env_reaches_direct_execution() {
     );
     let cmd = crate::exec::step_command(&step, &root.join("crates").join("ui"), &step.args, Some(&direct), &root);
     assert!(cmd.contains("CAMCRAFT_REQUIRE_GPU=1 "), "direct dry-run line must surface env: {cmd}");
+}
+
+#[test]
+fn step_env_reaches_the_cargo_call() {
+    // #8014: the cargo-path env build of a step must keep the step's own env, so the release
+    // GPU snapshot lane keeps CAMCRAFT_REQUIRE_GPU=1 through the gate cargo call.
+    let step = Step::new(
+        "ui gpu_render snapshot lane (debug --ignored)",
+        &["test", "-j", "6", "-p", "camcraft-ui", "--test", "gpu_render"],
+        "ui",
+    )
+    .with_env("CAMCRAFT_REQUIRE_GPU", "1");
+    let env = crate::cache_probe::step_cargo_env(
+        vec![("RUSTC_WRAPPER", "/bin/sccache".to_string()), ("RAYON_NUM_THREADS", "6".to_string())],
+        &step,
+    );
+    assert!(
+        env.contains(&("RUSTC_WRAPPER", "/bin/sccache".to_string())),
+        "cargo call env must keep the gate cache env: {env:?}"
+    );
+    assert_eq!(
+        env.last(),
+        Some(&("CAMCRAFT_REQUIRE_GPU", "1".to_string())),
+        "cargo call env must end with the step env: {env:?}"
+    );
 }

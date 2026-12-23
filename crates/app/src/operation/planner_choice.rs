@@ -48,6 +48,17 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 
+/// True when the path on record of the operation `entity` was planned by
+/// the V2 path planner: one of its notes starts with [`V2_EXPERIMENTAL`].
+/// The one test of a V2 path (#8179): the post hold (#7774) and the
+/// experimental mark of the status line and the operation list read it,
+/// for each kind that V2 plans, so the UI never parses the note again.
+#[must_use]
+pub fn is_v2_path(world: &World, entity: &Entity) -> bool {
+    crate::model::with_toolpath(world, entity, |tp| tp.path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)))
+        .unwrap_or(false)
+}
+
 /// What one generation job carries to choose its planner: the override of
 /// the process and the Settings choice, both as they stood at the collect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -147,13 +158,15 @@ pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
 }
 
-/// The planner of one generation job (#7754), and the earlier passes that
-/// a 2D Contour reads as its cleared material under the V2 planner (#7774;
-/// empty otherwise).
+/// The planner of one generation job (#7754), the earlier passes that a
+/// 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise), and the earlier cuts that Rotary Flow's stepdown
+/// skips as air (#7511; empty otherwise).
 #[derive(Debug, Clone, Default)]
 pub struct JobPlanner {
     pub planner: Planner,
     pub wall_passes: Vec<crate::machining2d::WallPass>,
+    pub prior_cuts: Vec<crate::multiaxis::PriorCut>,
 }
 
 impl JobPlanner {
@@ -166,7 +179,7 @@ impl JobPlanner {
         } else {
             Vec::new()
         };
-        Self { planner, wall_passes }
+        Self { planner, wall_passes, prior_cuts: crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params) }
     }
 
     /// The effective engine of the job.

@@ -8,6 +8,9 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 #[path = "dxf/block_curves.rs"]
 mod block_curves;
+// #5149: pinned drawing fixtures, in this directory suite.
+#[path = "dxf/corpus.rs"]
+mod corpus;
 #[path = "dxf/blocks.rs"]
 mod blocks;
 // #3194: shapes stated by their dimensions.
