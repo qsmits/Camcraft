@@ -74,7 +74,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
             }
             if tab == SEC_PASSES {
-                prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
+                // R5: a noun; the rows' direction is in the hover.
+                prop_row(ui, "Stepover", |ui| num(ui, u, stepover));
+                hint(ui, "the spacing between rows across the face");
                 // #7910 F4: which way the rows run; Auto takes fewer rows.
                 use camcraft_app::machining2d::FaceRows;
                 let mut r_idx = match picks.face_rows {
@@ -106,7 +108,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let before = h_idx;
                 prop_row(ui, "Holes", |ui| {
-                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air, lift over islands", "Cut straight through"])
+                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air", "Cut straight through"])
                 });
                 if h_idx != before {
                     *holes = match h_idx {
@@ -115,7 +117,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         _ => FaceHoles::Lift,
                     };
                 }
-                hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut-across runs through a bore at feed");
+                hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut across air runs through a bore at feed and still lifts over islands");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -187,7 +189,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
                 // #5502: the tabs are a pass choice on the Contour.
                 let mut tabs = f64::from(*tab_count);
-                prop_row(ui, "Tab count", |ui| num_plain(ui, &mut tabs));
+                // A whole number: "0", not "0.0".
+                prop_row(ui, "Tab count", |ui| super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) }));
                 *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
                 prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
                 prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));

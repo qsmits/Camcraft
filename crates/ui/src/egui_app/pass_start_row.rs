@@ -72,6 +72,10 @@ pub(super) fn pass_start_row(ui: &mut Ui, tag: &str, start: &mut PassStart) {
 /// The row for a kind with no pass order (#3356): the same label and
 /// combo, held at Auto and disabled, with `why` in view under it.
 pub(super) fn no_pass_order_row(ui: &mut Ui, tag: &str, why: &str) {
+    // G8: in a grammar card a setting the kind never uses is not shown.
+    if super::layout::grammar::label_column().is_some() {
+        return;
+    }
     let names = pass_start_names();
     let mut idx = 0;
     ui.add_enabled_ui(false, |ui| {

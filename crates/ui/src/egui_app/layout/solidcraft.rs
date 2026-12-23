@@ -52,6 +52,8 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     // The kit draws its arrow from the host's icon set.
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
+    // Card grammar R2: in a grammar card a dropdown fills the field column.
+    let width = if super::grammar::fills() { ui.available_width().max(width) } else { width };
     let r = ui
         .allocate_ui(Vec2::new(width, h), |ui| {
             // A long shown name is cut to the column; in a row's left to

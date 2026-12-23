@@ -152,6 +152,24 @@ fn row(ui: &mut Ui, label: &str, value: &str) {
 /// hover shows it whole); the button follows it at the row's right end.
 /// Its accessible name is "Edit <label>", so each row's button has its own.
 fn edit_row(ui: &mut Ui, label: &'static str, value: &str, field: &'static str, hover: &str, edit: &mut Option<&'static str>) {
+    // Card grammar R7 (coordinator, 22 Dec): no Edit button on every row -
+    // the value itself opens its field (a link on hover), and never cuts.
+    if super::layout::grammar::label_column().is_some() {
+        prop_row(ui, label, |ui| {
+            // The value wraps in the column less the link's room.
+            let room = (ui.available_width() - 16.0).max(0.0);
+            ui.allocate_ui(egui::vec2(room, ui.available_height()), |ui| {
+                ui.set_min_width(room);
+                ui.add(egui::Label::new(value).wrap());
+            });
+            // R7: a light link at the row's end opens the value's field.
+            let r = ui.link("\u{203a}").on_hover_text(hover);
+            if super::fields::named(r, &format!("{EDIT} {label}")).clicked() {
+                *edit = Some(field);
+            }
+        });
+        return;
+    }
     prop_row(ui, label, |ui| {
         let room = (ui.available_width() - EDIT_ROOM).max(0.0);
         ui.allocate_ui(egui::vec2(room, ui.available_height()), |ui| {

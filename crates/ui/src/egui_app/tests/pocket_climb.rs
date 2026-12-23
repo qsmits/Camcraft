@@ -19,8 +19,13 @@ fn open_feeds(h: &mut H, name: &str) {
     // #5502: a Contour's Climb milling is in its Geometry group, open on
     // first show; a Pocket's is in its Tool group (flow slice 14).
     if name != CONTOUR {
-        h.get_by_label("Tool group").click();
-        h.run();
+        // Flow v1 design 2.4: the Tool group may already stand open (the
+        // groups that do not fit beside it folded): a click would fold it.
+        let st = &h.state().state;
+        if !st.op_groups.is_open(st.op_ui.params.kind(), super::super::op_tabs::SEC_FEEDS) {
+            h.get_by_label("Tool group").click();
+            h.run();
+        }
     }
     h.get_by_role_and_label(Role::CheckBox, CLIMB)
         .scroll_to_me();

@@ -58,6 +58,24 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     cutting_data(ui, state, rows.target, rows.pal);
 }
 
+/// The Tool group of every other kind that mounts a library tool, on the
+/// Drill's pattern (coordinator, 22 Dec): Tool, one Spindle speed with Vc in
+/// it, the kind's own feed rows, Coolant; then Cutting data with the feed
+/// per tooth.
+pub(super) fn tool_any(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    let u = state.units();
+    grammar::form(ui, |ui| {
+        tool_row(ui, state);
+        if let Some(t) = draft_tool(state) {
+            spindle(ui, state, &t, u);
+        }
+        // Coolant before the kind's feed rows: their Advanced fold ends the group (G2).
+        coolant(ui, state, rows.live.is_some());
+        super::super::params_page::params_fields(ui, state, super::table::GroupId::Tool.section());
+    });
+    cutting_data(ui, state, rows.target, rows.pal);
+}
+
 fn tool_row(ui: &mut Ui, state: &mut State) {
     let tools = state.tool_names();
     if tools.is_empty() {
@@ -66,7 +84,17 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
     }
     let mut idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
     let before = idx;
-    prop_row(ui, TOOL_FIELD, |ui| combo_owned(ui, "drill_tool", &mut idx, &tools));
+    // The tool's glyph and the library's picker (each item paints its kind).
+    let control = prop_row(ui, TOOL_FIELD, |ui| {
+        super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool);
+        super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut idx, &tools);
+        ui.min_rect()
+    });
+    // An issue whose cause is the tool lands here (flow design 2.7).
+    if super::super::layout::field_find::take(ui.ctx(), TOOL_FIELD) {
+        ui.scroll_to_rect(control, Some(egui::Align::Center));
+    }
+    super::super::layout::field_mark::paint(ui, TOOL_FIELD, control);
     if idx != before
         && let Some(t) = tools.get(idx)
     {
@@ -84,20 +112,29 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
 }
 
 fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
+    // Owner rule of 22 Dec: the operation runs the tool's speed unless it
+    // states its own; what is typed here is the operation's own (stored as
+    // rpm, as on main), and "Back to automatic" gives the tool's back. The
+    // field shows rpm or surface speed (#225's switch, coordinator 22 Dec);
+    // the other one is the dim word in the field.
     let typed = state.op_ui.spindle_rpm;
-    let shown = typed.unwrap_or(t.rpm);
+    let rpm_now = typed.unwrap_or(t.rpm);
+    let as_vc = state.spindle_as_vc;
+    let vc_of = |rpm: f64| super::super::spindle_row::surface_speed(rpm, t.diameter, u);
+    let shown = if as_vc { vc_of(rpm_now) } else { rpm_now };
+    let vc_unit = if u == Unit::Inches { "SFM" } else { "m/min" };
+    let suffix = if as_vc { if u == Unit::Inches { " SFM" } else { " m/min" } } else { " rpm" };
     // The value being typed is held until the field is left (Enter moves the
     // focus on through the pane's field ring), then it lands in the draft.
-    let id = ui.make_persistent_id("drill-spindle-held");
+    let id = ui.make_persistent_id(("op-spindle-held", as_vc));
     let held = ui.data(|d| d.get_temp::<f64>(id));
     let mut v = held.unwrap_or(shown);
+    let mut flip = false;
     let r = prop_row(ui, SPINDLE, |ui| {
-        // R2: the field fills the field column, its number at the left as
-        // in the other fields (the lens of `fields::num_lens`).
         let width = super::super::layout::field_width(ui, 96.0);
         let h = ui.spacing().interact_size.y;
         let layout = egui::Layout::centered_and_justified(ui.layout().main_dir()).with_main_align(egui::Align::Min).with_cross_align(egui::Align::Min);
-        let field = super::super::fields::numeric::Field { suffix: " rpm", max_decimals: Some(0), ..super::super::fields::numeric::Field::new(10.0) };
+        let field = super::super::fields::numeric::Field { suffix, max_decimals: Some(0), ..super::super::fields::numeric::Field::new(10.0) };
         let r = ui.allocate_ui_with_layout(egui::vec2(width, h), layout, |ui| super::super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field)).inner;
         grammar::note_field(r.rect, true);
         super::super::layout::name_by_row(ui, r)
@@ -105,29 +142,64 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     if typed.is_some() {
         grammar::typed_dot(ui, r.rect, "typed for this operation - the field's menu has Back to automatic");
     }
-    let back = [solidcraft_ui_kit::Item::action(grammar_back(), grammar_back(), "").on_if(typed.is_some())];
+    // The field menu: Back to automatic, and the unit the field shows
+    // (#225's rpm / surface switch; R1 keeps the field column clear).
+    let unit_item = if as_vc { SHOW_RPM } else { SHOW_VC };
+    let back = [
+        solidcraft_ui_kit::Item::action(grammar_back(), grammar_back(), "").on_if(typed.is_some()),
+        solidcraft_ui_kit::Item::action(unit_item, unit_item, ""),
+    ];
     let editing = r.has_focus() || r.dragged();
     if editing {
         ui.data_mut(|d| d.insert_temp(id, v));
     } else {
         ui.data_mut(|d| d.remove::<f64>(id));
     }
-    let landed = (!editing).then(|| Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6))).flatten();
-    if solidcraft_ui_kit::Menu::context_items(&r, &back).is_some() {
+    let landed = (!editing && !flip).then(|| Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6))).flatten();
+    let picked = solidcraft_ui_kit::Menu::context_items(&r, &back).map(|i| i.id);
+    if picked.as_deref() == Some(unit_item) {
+        flip = true;
+    }
+    if flip {
+        state.spindle_as_vc = !as_vc;
+        ui.data_mut(|d| d.remove::<f64>(id));
+    } else if picked.is_some() {
         state.op_ui.spindle_rpm = None;
     } else if let Some(v) = landed {
-        let max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
-        let (rpm, held) = super::super::spindle_row::hold_to_machine(v, max);
-        state.op_ui.spindle_rpm = (rpm > 0.0 && (rpm - t.rpm).abs() > 1e-6).then_some(rpm);
-        if let Some(note) = held {
-            *state.status = note;
+        // A typed surface speed is this operation's rpm for its tool.
+        let rpm = if as_vc { super::super::spindle_row::rpm_for(v, t.diameter, u) } else { Some(v) };
+        match rpm {
+            Some(rpm) => {
+                let max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
+                let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
+                state.op_ui.spindle_rpm = (rpm > 0.0 && (rpm - t.rpm).abs() > 1e-6).then_some(rpm);
+                if let Some(note) = held {
+                    *state.status = note;
+                }
+            }
+            None => *state.status = "a surface speed needs the tool's diameter".to_owned(),
         }
     }
-    let vc = super::super::spindle_row::surface_speed(state.op_ui.spindle_rpm.unwrap_or(t.rpm), t.diameter, u);
-    let unit = if u == Unit::Inches { "SFM" } else { "m/min" };
+    let rpm_now = state.op_ui.spindle_rpm.unwrap_or(t.rpm);
     let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation" } else { "from the tool" };
-    grammar::result_as(ui, &format!("Vc {vc:.0} {unit} · {from}"), &format!("Vc {vc:.0}"));
+    let (text, short) = if as_vc {
+        (format!("S {rpm_now:.0} rpm · {from}"), format!("S {rpm_now:.0}"))
+    } else {
+        let vc = vc_of(rpm_now);
+        (format!("Vc {vc:.0} {vc_unit} · {from}"), format!("Vc {vc:.0}"))
+    };
+    grammar::result_as(ui, &text, &short);
+    // The machine's limit is a fact of the job: in view, not only in a hover.
+    if let Some(op) = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)) {
+        for note in cutting::spindle_override_notes(&state.world, &op, t) {
+            grammar::line(ui, &note);
+        }
+    }
 }
+
+/// The field menu items that switch the unit the speed shows in.
+pub(crate) const SHOW_VC: &str = "Show surface speed (Vc)";
+pub(crate) const SHOW_RPM: &str = "Show rpm";
 
 /// The words of the field menu item that gives a typed value back.
 fn grammar_back() -> &'static str {
@@ -213,6 +285,10 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     let flutes = z_idx.checked_sub(1).and_then(|i| counts.get(i).copied());
     if tm != tool.tool_material || flutes != tool.flutes {
         state.pending.push_back(CommandKind::ChangeTool { name: tool_name.clone(), tool: Tool { tool_material: tm, flutes, ..tool.clone() } });
+    } else if !matches!(state.op_ui.params, OpParams::Drill { .. }) {
+        // A milling kind: the feed per tooth of its feeds, at the speed it runs.
+        let op_tool = Tool { rpm: state.op_ui.spindle_rpm.unwrap_or(tool.rpm), ..tool.clone() };
+        super::super::feeds_page::op_chip_load_rows(ui, state, &op_tool, state.units(), false);
     }
     suggestion(ui, state, name, op, &tool);
 }
@@ -235,7 +311,8 @@ fn suggestion(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sch
             solidcraft_ui_kit::check_status_line(ui, "drill-suggestion", &words, solidcraft_ui_kit::CheckStatus::Warning);
         }
         Ok(s) => {
-            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params).unwrap_or(0.0);
+            let mut params = op.params.clone();
+            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params).or_else(|| cutting::feed_mut(&mut params).map(|f| *f)).unwrap_or(0.0);
             let rpm_now = op.spindle_rpm.unwrap_or(tool.rpm);
             let same = (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let words = format!("Suggested S{:.0} · F{} ({})", s.rpm, units::feed(s.feed, u), s.material.label());

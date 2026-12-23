@@ -200,8 +200,10 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let counts: Vec<String> = rows.iter().map(|r| r[3].clone()).collect();
     let columns = [
         fixed(ui, TOOL_HEADS[0], &numbers),
-        Column::new(TOOL_HEADS[1], 2.0).flex().min_content_width(120.0),
-        Column::new(TOOL_HEADS[2], 1.0).flex().min_content_width(80.0),
+        // Fits the 296 pt card at 1366 x 768 (T, tool, size, Ops), no
+        // sideways scroll; slice 37 replaces this table.
+        Column::new(TOOL_HEADS[1], 2.0).flex().min_content_width(80.0),
+        Column::new(TOOL_HEADS[2], 1.0).flex().min_content_width(52.0),
         fixed(ui, TOOL_HEADS[3], &counts),
         Column::new(TOOL_HEADS[4], 0.0).icon_only().min_content_width(button_width(ui, EDIT)),
     ];

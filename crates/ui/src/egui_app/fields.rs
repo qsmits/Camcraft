@@ -74,6 +74,10 @@ pub(crate) fn field(ui: &mut Ui, label: &str) {
 /// [`field`] over one control: the caption names the seam's control that
 /// `add` draws under it (#1119). Nothing visible changes.
 pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    // In a grammar card the caption is the row's label (R1).
+    if super::layout::grammar::label_column().is_some() {
+        return super::layout::prop_row(ui, label, add);
+    }
     ui.add_space(3.0);
     let lab = ui.label(label);
     super::layout::named_by(ui, lab.id, add)
@@ -270,6 +274,16 @@ pub(crate) fn num_unit_row(ui: &mut Ui, v: &mut f64, unit: &str) {
 }
 
 fn unit_drag(ui: &mut Ui, v: &mut f64, unit: &str) -> egui::Response {
+    // Card grammar: the number at the field's left, as in every other field.
+    if super::layout::grammar::label_column().is_some() {
+        let width = super::layout::field_width(ui, CTRL_W);
+        let layout = egui::Layout::centered_and_justified(ui.layout().main_dir()).with_main_align(egui::Align::Min).with_cross_align(egui::Align::Min);
+        let suffix = format!(" {unit}");
+        let field = numeric::Field { suffix: &suffix, decimals: Some(1), ..numeric::Field::new(0.1) };
+        let r = ui.allocate_ui_with_layout([width, ui.spacing().interact_size.y].into(), layout, |ui| numeric::add(ui, v, numeric::UNBOUNDED, field)).inner;
+        super::layout::grammar::note_field(r.rect, true);
+        return super::layout::name_by_row(ui, ring(ui, r));
+    }
     let r = super::layout::value_with_unit(ui, v, unit, 0.1);
     ring(ui, r)
 }

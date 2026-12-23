@@ -101,7 +101,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // Vc and fz of this operation read the speed it runs at: its
             // own spindle speed when set (#5172), else the tool's.
             let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or(tool.rpm), ..tool.clone() };
-            op_chip_load_rows(ui, state, &op_tool, u);
+            op_chip_load_rows(ui, state, &op_tool, u, true);
         }
     }
 
@@ -190,13 +190,17 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     }
 }
 
-fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools::Tool, u: units::Unit) {
+/// The surface speed (`vc`: the row; the grammar card has it in the
+/// spindle field) and the feed per tooth of the cutting and plunge feeds.
+pub(super) fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools::Tool, u: units::Unit, vc: bool) {
     use super::tool_library_dialog::{recipes_derived, recipes_fill, recipes_speeds};
     let vc_line = recipes_fill::surface_speed(tool.diameter, tool.rpm).map_or_else(
         || "not stated (needs tool diameter and spindle rpm)".to_owned(),
         |vc| recipes_derived::vc_text(vc, u),
     );
-    prop_row(ui, "Surface speed (Vc)", |ui| list_row(ui, vc_line));
+    if vc {
+        prop_row(ui, "Surface speed (Vc)", |ui| list_row(ui, vc_line));
+    }
     let refusal = recipes_speeds::fz_refusal(tool.rpm, tool.flutes);
     let (prec, speed) = match u {
         units::Unit::Millimeters => (3, 0.001),
@@ -209,7 +213,8 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         } else {
             format!("{} per tooth (edits cutting feed)", recipes_derived::fz_text(fz, u))
         };
-        prop_row(ui, "Feed per tooth (fz)", |ui| {
+        // R5: the row says it in 16 characters; the field keeps its full name.
+        prop_row(ui, "Feed per tooth", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(fz, u),

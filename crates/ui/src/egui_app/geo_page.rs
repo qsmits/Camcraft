@@ -82,13 +82,15 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
-    list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
     let opts = [
         Seg::new(GeoPick::Model, "Models"),
         Seg::new(GeoPick::Face, "Faces"),
         Seg::new(GeoPick::Edge, "Edges"),
         Seg::new(GeoPick::Vertex, "Vertices"),
     ];
+    // The four choices need the card's whole width at 1366: the label
+    // stands above them (one row would cut "Vertices").
+    list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
     if state.geo_pick != GeoPick::Model
         && small_button(ui, "Select all")
@@ -162,11 +164,20 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     if let Some(msg) = refusal.or(door) {
         super::error_text::error_text(ui, text_inks(ui, &state.session_prefs).error, &msg);
     }
+    let grammar = super::layout::grammar::label_column().is_some();
     if state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
         let n = state.op_ui.src_name.clone();
-        list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        if grammar {
+            super::layout::grammar::line(ui, &format!("whole of '{n}' until a pick"));
+        } else {
+            list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        }
     } else if state.op_ui.src_kind != 2 {
-        list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        if grammar {
+            super::layout::grammar::line(ui, "whole stock contour until a pick");
+        } else {
+            list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        }
     }
     let sketches = camcraft_app::sketch::placed_in(&state.world, live_setup);
     if !sketches.is_empty() {

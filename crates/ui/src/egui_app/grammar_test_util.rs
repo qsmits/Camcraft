@@ -58,3 +58,18 @@ pub(crate) fn type_into<S>(h: &mut Harness<'static, S>, label: &str, text: &str)
     h.run_steps(3);
 }
 
+/// Open the fold whose row says `words` ("Import detail", "Mesh repair").
+pub(crate) fn open_fold<S>(h: &mut Harness<'static, S>, words: &str) {
+    use egui_kittest::kittest::NodeT;
+    let closed = h.query_all_by_role_and_label(Role::Button, words).any(|n| n.accesskit_node().data().is_expanded() != Some(true));
+    if closed {
+        if let Some(n) = h.query_all_by_role_and_label(Role::Button, words).next() {
+            n.scroll_to_me();
+        }
+        h.run_steps(2);
+        if let Some(n) = h.query_all_by_role_and_label(Role::Button, words).next() {
+            n.click();
+        }
+        h.run_steps(3);
+    }
+}

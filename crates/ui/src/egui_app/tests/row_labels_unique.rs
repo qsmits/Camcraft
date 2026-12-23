@@ -39,7 +39,10 @@ const KIND: OpType = OpType::Contour;
 
 /// The rows of the group that #7529 names: the two fields whose labels the
 /// suggestion's read-outs once repeated, and the two read-outs themselves.
-const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested spindle speed"];
+// Coordinator, 22 Dec (card grammar G5): the suggestion is the group's one
+// status line ("Suggested S… · F…") with "Use suggestion", no longer two
+// rows; the rows that stay are each drawn once.
+const WANTED: [&str; 2] = ["Feed", "Spindle speed"];
 
 /// The labels of the rows of the group "Tool and cutting data", with the
 /// top of the row each one labels.

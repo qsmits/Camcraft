@@ -47,11 +47,12 @@ fn the_stepdown_row_shows_for_waterline_only() {
     set_pattern(&mut h, FinishPattern::Waterline);
     evidence(&mut h, "1531-ball-waterline");
     assert!(h.query_by_label("Stepdown").is_some(), "Waterline reads the stepdown");
-    // The pass-start note stays under its own row: the Stepdown row comes
-    // after it, so the note never reads as if it were about the stepdown.
+    // Card grammar G8 (coordinator, 22 Dec): the pass-start reason is the
+    // hover of its own row (the row's description), never a line that could
+    // read as if it were about the Stepdown row under it.
     let note = crate::egui_app::pass_start_row::finish3d_no_ring_order("Waterline");
-    let note_bottom = h.query_by_label_contains(&note).expect("the pass-start note").rect().max.y;
-    assert!(h.get_by_label("Stepdown").rect().min.y >= note_bottom, "the Stepdown row sits under the pass-start note");
+    let holder = h.query_all_by(|n| n.description().is_some_and(|d| d.contains(&note))).next().expect("the pass-start reason").rect().max.y;
+    assert!(h.get_by_label("Stepdown").rect().min.y >= holder, "the Stepdown row sits under the Pass starts at row");
     for pat in [FinishPattern::Parallel, FinishPattern::Scallop, FinishPattern::Contour, FinishPattern::Pencil] {
         set_pattern(&mut h, pat);
         assert!(h.query_by_label("Stepdown").is_none(), "{pat:?} does not read the stepdown");

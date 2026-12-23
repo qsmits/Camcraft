@@ -147,6 +147,7 @@ pub fn hint(ui: &mut Ui, help: &str) {
 /// A dimmed caption under a row - the ONE consequence line a safety rule
 /// may keep visible (e.g. what stands in when an entry cannot fit).
 pub fn consequence(ui: &mut Ui, text: &str) {
+    if super::grammar::auto_word(ui, text) { return; }
     ui.horizontal(|ui| {
         let indent = column(ui, CTRL_W) + label_gap();
         ui.add_space(indent);
@@ -167,11 +168,8 @@ pub fn consequence_wide(ui: &mut Ui, text: &str) {
 /// their rows inside one `egui::Grid`: `add` calls `ui.end_row()` after
 /// each row. The label column keeps the rows' floor ([`label_floor`]).
 pub fn prop_grid<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Grid::new(id)
-        .num_columns(2)
-        .min_col_width(label_floor())
-        .spacing(Vec2::new(ui.spacing().item_spacing.x, 4.0))
-        .striped(false)
+    egui::Grid::new(id).num_columns(2).min_col_width(label_floor())
+        .spacing(Vec2::new(ui.spacing().item_spacing.x, 4.0)).striped(false)
         .show(ui, add)
         .inner
 }

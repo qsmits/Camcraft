@@ -83,6 +83,9 @@ fn geo_page_layer_picker_and_mill2d_per_chain_overrides_work_and_generate() {
     assert!(chips[0].label.contains("1 closed, 0 open"), "layer chip label: {}", chips[0].label);
 
     // Toggle "Reverse" under Per-chain overrides on the active Geometry tab.
+    // The row may stand under the fold of the Properties card: scroll first.
+    harness.get_by_label("Reverse").scroll_to_me();
+    harness.run_steps(3);
     harness.get_by_label("Reverse").click();
     harness.run_steps(2);
     let has_reverse = match &harness.state().state.op_ui.params {
@@ -137,7 +140,8 @@ fn whole_sketch_entity_source_stays_selected_and_shows_per_chain_overrides_befor
     );
     assert!(
         harness
-            .query_by_label("Whole of 'plate' - the first pick replaces this.")
+            // Card grammar (coordinator, 22 Dec): the note is a short dim line.
+            .query_by_label("whole of 'plate' until a pick")
             .is_some(),
         "Geometry tab should show whole-sketch label before any layer click"
     );

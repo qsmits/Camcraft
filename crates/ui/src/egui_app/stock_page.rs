@@ -52,11 +52,16 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     }
     shape_row(ui, state);
     size_rows(ui, state, u);
+    let grammar = super::layout::grammar::label_column().is_some();
     if let Some(line) = size_line(state, u) {
-        ui.label(line);
+        if grammar { super::layout::grammar::line(ui, &line) } else { ui.label(line); }
     }
     // #197: the models' size, beside the numbers it informs.
     match super::stock_info::part_size_lines(&state.world, u) {
+        Some([size, extents]) if grammar => {
+            super::layout::grammar::line(ui, &size);
+            super::layout::hint(ui, &extents);
+        }
         Some([size, extents]) => {
             ui.label(RichText::new(size).weak()).on_hover_text(extents);
         }
@@ -125,6 +130,15 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// One size row: a kit row in a grammar card, else a grid row.
+fn size_row<R>(ui: &mut Ui, grammar: bool, label: &str, add: impl FnOnce(&mut Ui) -> R) {
+    if grammar {
+        super::layout::prop_row(ui, label, add);
+    } else {
+        grid_row(ui, label, add);
+    }
+}
+
 /// The size of the chosen shape, or the source picker.
 fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     if state.stock_ui.shape == 2 {
@@ -132,9 +146,11 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     }
     let around = has_part(state);
     let mut mode = usize::from(state.stock_ui.fixed || !around);
-    prop_grid(ui, "stock_size_grid", |ui| {
+    // Card grammar: the size rows are the card's kit rows; elsewhere a grid.
+    let grammar = super::layout::grammar::label_column().is_some();
+    let mut rows = |ui: &mut Ui| {
         if around {
-            grid_row(ui, "Size", |ui| {
+            size_row(ui, grammar, "Size", |ui| {
                 let size = super::layout::kit_dropdown(ui, "stock_size_mode", &mut mode, &SIZES, 150.0);
                 super::layout::name_by_row(ui, size)
             });
@@ -152,7 +168,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
         for (label, v) in &mut fields {
-            grid_row(ui, *label, |ui| num(ui, u, v));
+            size_row(ui, grammar, label, |ui| num(ui, u, v));
         }
         let edited = fields.iter().zip(was).any(|((_, v), was)| v.to_bits() != was);
         drop(fields);
@@ -163,7 +179,12 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             }
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         }
-    });
+    };
+    if grammar {
+        rows(ui);
+    } else {
+        prop_grid(ui, "stock_size_grid", rows);
+    }
     if around && (mode == 1) != state.stock_ui.fixed {
         state.stock_ui.fixed = mode == 1;
         // "Around the model" is the block around the model from here on; the
@@ -173,8 +194,12 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     }
     if mode == 0 && state.stock_ui.shape == 0 {
-        ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
-            .on_hover_text("A room of its own on each side of the box"); // #198
+        let r = if grammar {
+            super::layout::check_row(ui, "Each side on its own", &mut state.stock_ui.fit_per_side)
+        } else {
+            ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
+        };
+        r.on_hover_text("A room of its own on each side of the box"); // #198
     }
 }
 

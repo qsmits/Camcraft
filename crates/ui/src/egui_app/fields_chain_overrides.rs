@@ -77,7 +77,9 @@ fn sketch_chain_overrides_inner(
                     names.push(format!("Invalid: {}", side.map(ChainSide::word).unwrap_or("unset")));
                 }
                 let mut idx = choices.iter().position(|value| *value == side).unwrap_or(0);
-                crate::egui_app::layout::named_by(ui, lab.id, |ui| combo_owned(ui, &format!("c_ov_side_{i}"), &mut idx, &names));
+                // A row of several controls: the dropdown keeps its width (R2
+                // fills only a row's one control).
+                crate::egui_app::layout::grammar::shared_row(|| crate::egui_app::layout::named_by(ui, lab.id, |ui| combo_owned(ui, &format!("c_ov_side_{i}"), &mut idx, &names)));
                 side = choices.get(idx).copied().flatten();
                 ui.checkbox(&mut reverse, "Reverse");
             });

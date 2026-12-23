@@ -99,12 +99,21 @@ fn every_input_of_the_six_groups_has_one_name() {
     harness.run();
     let kind = harness.state().state.op_ui.params.kind();
     assert!(crate::op_groups::plan_b(kind), "the seed's operation is the Contour pilot");
+    // Flow v1 design 2.4: groups that do not fit together fold, so each
+    // group is opened alone and its inputs read in turn.
+    let (mut bad, mut seen) = (Vec::new(), 0);
     for (sec, _) in super::super::op_page::names_of(kind) {
-        harness.state_mut().state.op_groups.set_open(kind, sec, true);
+        let st = &mut harness.state_mut().state;
+        st.op_tab = sec;
+        st.op_groups.show_only(kind, sec);
+        harness.run();
+        harness.run();
+        let (b, s) = unnamed_in_properties(&harness);
+        bad.extend(b);
+        seen += s;
     }
-    harness.run();
-    harness.run();
-    let (bad, seen) = unnamed_in_properties(&harness);
+    bad.sort();
+    bad.dedup();
     assert!(seen > 20, "the walk reached only {seen} inputs");
     assert!(bad.is_empty(), "{} Contour inputs have no single name:\n{}", bad.len(), bad.join("\n"));
 }

@@ -25,6 +25,8 @@ use super::colorvision::text_inks;
 mod actions;
 pub(super) mod advanced; // ops proposal 3.1
 mod drill_card; // the card grammar
+#[cfg(test)]
+pub(super) use drill_card::SHOW_VC;
 mod band;
 mod bodies;
 pub(super) mod groups;

@@ -25,6 +25,8 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
     let mut h = shell_harness();
     h.state_mut().state.ui_target = UiTarget::Model("Block".into());
     h.run();
+    // Card grammar: the import facts fold under "Import detail".
+    crate::egui_app::grammar_test_util::open_fold(&mut h, "Import detail");
     assert!(h.query_by_label("STEP facet budget (next import)").is_some(), "the setting is on the model page");
     assert!(h.query_by_label("Imported under a STEP facet budget of 30000000 facets").is_some());
 
@@ -63,6 +65,7 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
         st.ui_target = UiTarget::Model("Milling-test".into());
     }
     h.run();
+    crate::egui_app::grammar_test_util::open_fold(&mut h, "Import detail");
     assert!(h.query_by_label("Imported under a STEP facet budget of 2000 facets").is_some());
     assert!(h.query_all_by_label_contains("Reduced fidelity").next().is_some(), "the undone model is flagged again");
 }

@@ -30,13 +30,16 @@ pub struct OpGroups {
     seen: Option<(OpType, usize)>,
     /// The group that stays open after a fold to fit: the page scrolls to it once.
     pub reveal: Option<(OpType, usize)>,
+    /// The one group that `show_only` opened: an `op_tab` left from before
+    /// does not open a second one beside it (the fold rule would fold it).
+    only: Option<(OpType, usize)>,
 }
 
 impl Default for OpGroups {
     /// Geometry is open on first show: viewport picking is locked while it is
     /// folded, and picking is the first step.
     fn default() -> Self {
-        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None, reveal: None }
+        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None, reveal: None, only: None }
     }
 }
 
@@ -61,7 +64,13 @@ impl OpGroups {
     /// `kind`, open its group, remember it and return it (the page scrolls
     /// that header into view). `None` when nothing changed.
     pub fn sync_tab(&mut self, kind: OpType, tab: usize) -> Option<usize> {
+        // Only the first sync after `show_only` reads it.
+        let only = self.only.take();
         if self.seen == Some((kind, tab)) {
+            return None;
+        }
+        if only.is_some_and(|(k, s)| k == kind && s != tab) {
+            self.seen = Some((kind, tab));
             return None;
         }
         self.set_open(kind, tab, true);
@@ -81,11 +90,15 @@ impl OpGroups {
     /// last, for the page to scroll to.
     pub fn fold_first_opened(&mut self, kind: OpType, keep: Option<usize>) -> Option<usize> {
         let mine: Vec<usize> = self.open.iter().filter(|(k, _)| *k == kind).map(|(_, s)| *s).collect();
-        let (&first, &last) = (mine.first()?, mine.last()?);
-        if mine.len() < 2 || keep == Some(first) {
+        let last = *mine.last()?;
+        // Every group opened before the last one folds at once (one frame),
+        // except the one that holds the focus, and Geometry: folding it
+        // would lock viewport picking, the first step of an operation.
+        let gone: Vec<usize> = mine.iter().copied().filter(|s| *s != last && Some(*s) != keep && *s != GEO).collect();
+        if gone.is_empty() {
             return None;
         }
-        self.open.retain(|k| *k != (kind, first));
+        self.open.retain(|(k, s)| *k != kind || !gone.contains(s));
         Some(last)
     }
 
@@ -95,6 +108,7 @@ impl OpGroups {
         self.open.retain(|(k, _)| *k != kind);
         self.open.push((kind, sec));
         self.seen = Some((kind, sec));
+        self.only = Some((kind, sec));
     }
 
     /// Fold every group of `kind`, and mark `tab` synced so that the next

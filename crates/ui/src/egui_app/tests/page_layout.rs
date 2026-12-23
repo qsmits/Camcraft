@@ -205,6 +205,8 @@ fn layout_page_model() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Model("Block".into()));
     // #1992: Set under its label. #6191: at 720 (was 724), the body scrolls to Apply.
+    // Card grammar: the budget folds under "Import detail".
+    crate::egui_app::grammar_test_util::open_fold(&mut h, "Import detail");
     assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
     assert_page_reachable(&mut h, "Model", &["Set", "Apply"]);
 }

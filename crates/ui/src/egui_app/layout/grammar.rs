@@ -157,6 +157,74 @@ fn same_row(ui: &mut Ui, text: &str) -> bool {
     true
 }
 
+/// A note that says what "Auto" chose ("Auto -> Waterline: the outline is
+/// round …") right under its dropdown: in a grammar card the choice stands
+/// dim at the dropdown's right ("· Waterline"), the whole note in the row's
+/// hover. False when it does not apply: the caller draws its line.
+pub fn auto_word(ui: &mut Ui, note: &str) -> bool {
+    let Some(rest) = note.strip_prefix("Auto -> ") else { return false };
+    if label_column().is_none() {
+        return false;
+    }
+    let Some((field, false)) = LAST.get() else { return false };
+    if ui.cursor().top() - field.bottom() > 8.0 {
+        return false;
+    }
+    let word = rest.split([':', '.']).next().unwrap_or(rest);
+    let word = word.split(" for ").next().unwrap_or(word).trim();
+    let t = solidcraft_theme::Tokens::get();
+    // Clear of the dropdown's chevron.
+    let room = Rect::from_min_max(egui::pos2(field.center().x, field.top()), egui::pos2(field.right() - 24.0, field.bottom()));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    child.add(egui::Label::new(RichText::new(format!("\u{b7} {word}")).size(t.font_small).color(t.form_dim)).selectable(false).sense(egui::Sense::hover()));
+    super::hint(ui, note);
+    true
+}
+
+/// A dim fact line in the field column that belongs to no one field
+/// ("= 64.000 x 53.720 x 29.000 mm" under the stock's sizes).
+pub fn line(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(field_left());
+        let t = solidcraft_theme::Tokens::get();
+        ui.add(egui::Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).wrap());
+    });
+}
+
+/// Why a greyed row does not apply now (G8): in a grammar card in the
+/// row's hover, not a paragraph under it; elsewhere the line under it.
+pub fn reason(ui: &mut Ui, text: &str) {
+    if label_column().is_some() {
+        super::hint(ui, text);
+    } else {
+        super::consequence(ui, text);
+    }
+}
+
+/// A row whose controls keep their own names (segmented choices): the
+/// label in the label column, the controls in the field column, no kit
+/// row naming them by the label.
+pub fn plain_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.set_min_height(row_height().unwrap_or_else(solidcraft_ui_kit::row_height));
+        let left = ui.cursor().left();
+        ui.add(egui::Label::new(label).truncate());
+        ui.add_space((left + field_left() - ui.cursor().left()).max(0.0));
+        add(ui)
+    })
+    .inner
+}
+
+/// A fact the page must show (a pick's room, a circle from the picks): in a
+/// grammar card a dim line in the field column; elsewhere a hint.
+pub fn fact(ui: &mut Ui, text: &str) {
+    if label_column().is_some() {
+        line(ui, text);
+    } else {
+        super::hint(ui, text);
+    }
+}
+
 /// The value dot of a typed value (R3, C4), inside the left edge of the
 /// field `field`: the field does not move. Its meaning is in `words`.
 pub fn typed_dot(ui: &Ui, field: Rect, words: &str) {
@@ -189,21 +257,16 @@ pub fn value(ui: &mut Ui, label: &str, value: &str) {
 /// A fix or a search that names one of `rows` opens it. Kit gap: the kit
 /// has no plain disclosure row.
 pub fn fold(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, rows: &[&str], add: impl FnOnce(&mut Ui)) {
+    fold_as(ui, key, ADVANCED, rows, add);
+}
+
+/// [`fold`] with its own words ("Import detail", "Mesh repair").
+pub fn fold_as(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, words: &str, rows: &[&str], add: impl FnOnce(&mut Ui)) {
     let id = egui::Id::unique("card-grammar-fold").with(key);
     let ctx = ui.ctx().clone();
     let wanted = super::field_find::pending(&ctx).is_some_and(|l| rows.contains(&l)) || rows.iter().any(|l| super::field_mark::is(&ctx, l));
     let mut open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    let h = ui.spacing().interact_size.y;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::click());
-    let t = solidcraft_theme::Tokens::get();
-    let ink = if resp.hovered() { t.form_ink } else { t.form_dim };
-    crate::egui_app::icons::ensure_kit_icons();
-    let painter = ui.painter_at(rect);
-    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + 8.0, rect.center().y), open, ink);
-    painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), egui::Align2::LEFT_CENTER, ADVANCED, egui::FontId::proportional(t.font_label), ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADVANCED));
-    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
-    if resp.clicked() {
+    if fold_row_as(ui, open, words, words).clicked() {
         open = !open;
         ui.ctx().data_mut(|d| d.insert_temp(id, open));
     }
@@ -239,13 +302,26 @@ pub fn sub_group<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, 
 /// A check box in a grammar card (R2): at the left of the field column,
 /// its words after it, named by them.
 pub fn check(ui: &mut Ui, label: &str, value: &mut bool) -> egui::Response {
+    // The words stand in the label column where they fit (coordinator, 22
+    // Dec: an empty label column reads as a hole): the plain check row.
+    let words = ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Body.resolve(ui.style()), egui::Color32::WHITE).size().x;
+    if words <= LABEL_W {
+        return super::form::check_row_with(ui, label, value, |ui, v| solidcraft_ui_kit::checkbox(ui, "", v));
+    }
+    // Longer words: the box at the field column's left, the words after it.
     ui.horizontal(|ui| {
         ui.set_min_height(row_height().unwrap_or_else(solidcraft_ui_kit::row_height));
         ui.add_space(field_left());
         let mut r = solidcraft_ui_kit::checkbox(ui, "", value);
         r.ctx.accesskit_node_builder(r.id, |b| b.set_label(label));
-        // The words toggle the box, as a check box's caption does.
-        if ui.add(egui::Label::new(label).selectable(false).sense(egui::Sense::click())).clicked() {
+        // The words toggle the box, as a check box's caption does; the box
+        // carries the name, so the words are paint and a click area.
+        let t = solidcraft_theme::Tokens::get();
+        let room = ui.available_width().max(40.0);
+        let galley = ui.painter().layout(label.to_owned(), egui::FontId::proportional(t.font_label), t.form_ink, room);
+        let (rect, hit) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+        ui.painter().galley(rect.left_top(), galley, t.form_ink);
+        if hit.clicked() {
             *value = !*value;
             r.mark_changed();
         }
@@ -272,6 +348,30 @@ pub fn shared_row<R>(add: impl FnOnce() -> R) -> R {
 #[must_use]
 pub fn fills() -> bool {
     label_column().is_some() && !SHARED.get()
+}
+
+/// The "Advanced" row of a fold (G2): the kit's disclosure chevron and the
+/// word, named `name` for a screen reader ("Advanced: Stock").
+pub fn fold_row(ui: &mut Ui, open: bool, name: &str) -> egui::Response {
+    fold_row_as(ui, open, ADVANCED, name)
+}
+
+/// [`fold_row`] with its own words.
+pub fn fold_row_as(ui: &mut Ui, open: bool, words: &str, name: &str) -> egui::Response {
+    let h = ui.spacing().interact_size.y;
+    let t = solidcraft_theme::Tokens::get();
+    // As wide as the chevron and its words: never under the scroll bar.
+    let w = ui.painter().layout_no_wrap(words.to_owned(), egui::FontId::proportional(t.font_label), t.form_dim).size().x + 26.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w.min(ui.available_width()), h), egui::Sense::click());
+    let ink = if resp.hovered() { t.form_ink } else { t.form_dim };
+    crate::egui_app::icons::ensure_kit_icons();
+    let painter = ui.painter_at(rect);
+    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + 8.0, rect.center().y), open, ink);
+    painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), egui::Align2::LEFT_CENTER, words, egui::FontId::proportional(t.font_label), ink);
+    let name = name.to_owned();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
+    resp
 }
 
 /// The fold's words.

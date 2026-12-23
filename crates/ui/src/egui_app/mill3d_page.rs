@@ -120,7 +120,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #3361: the shared row; only the ring strategies read it.
                 super::pass_start_row::pass_start_row(ui, "pocket3d", pass_start);
                 if !matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings) {
-                    consequence(ui, super::pass_start_row::POCKET3D_NO_RING_ORDER);
+                    super::layout::grammar::reason(ui, super::pass_start_row::POCKET3D_NO_RING_ORDER);
                 }
                 if matches!(strategy, PocketStrategy::Adaptive) && *method == camcraft_app::machining2d::AdaptiveMethod::Trochoidal {
                     hint(ui, TROCHOIDAL_HINT);
@@ -196,7 +196,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #3362: the shared row; only Contour and Flat read it.
                 super::pass_start_row::pass_start_row(ui, "finish3d", pass_start);
                 if !camcraft_app::finishing3d::reads_pass_start(*pattern) {
-                    consequence(ui, &super::pass_start_row::finish3d_no_ring_order(pattern_row::name(*pattern)));
+                    super::layout::grammar::reason(ui, &super::pass_start_row::finish3d_no_ring_order(pattern_row::name(*pattern)));
                 }
                 // #1531: under the pass-start note, so that note stays with its row.
                 super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);

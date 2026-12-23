@@ -55,8 +55,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #1504: picks seed the slot and bound it - echoed here,
                 // or the refusal generation would make.
                 match cx.slot_fit {
-                    Some(Ok(note)) => hint(ui, note),
-                    Some(Err(e)) => hint(ui, e),
+                    Some(Ok(note)) => super::layout::grammar::fact(ui, note),
+                    Some(Err(e)) => super::layout::grammar::fact(ui, e),
                     None => {}
                 }
                 // #1732: the hand-typed ends, their own section; the
@@ -324,7 +324,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // fields greyed but kept, so clearing the picks restores them.
                 let typed = cx.circle_fit.is_none();
                 match cx.circle_fit {
-                    Some(Ok((c, r))) => hint(ui, &format!("From selection: Ø{:.3} at ({:.3}, {:.3})", 2.0 * r, c.x, c.y)),
+                    Some(Ok((c, r))) => super::layout::grammar::fact(ui, &format!("From selection: Ø{:.3} at ({:.3}, {:.3})", 2.0 * r, c.x, c.y)),
                     Some(Err(e)) => hint(ui, e),
                     None => {}
                 }

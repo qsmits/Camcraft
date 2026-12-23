@@ -6,7 +6,7 @@ use super::*;
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::NodeT;
 
-const SPACING: &str = "Stepover (Y spacing)";
+const SPACING: &str = "Stepover";
 const EXTEND: &str = "Extend past open edges";
 
 fn row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_kittest::Node<'a> {

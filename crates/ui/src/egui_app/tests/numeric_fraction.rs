@@ -7,7 +7,7 @@ use super::super::dialog_tests::{face, opened, page};
 use super::*;
 use egui::accesskit::Role;
 
-const SPACING: &str = "Stepover (Y spacing)";
+const SPACING: &str = "Stepover";
 const REFUSAL: &str = "Enter a finite number; previous value kept.";
 
 fn spacing(st: &State) -> f64 {

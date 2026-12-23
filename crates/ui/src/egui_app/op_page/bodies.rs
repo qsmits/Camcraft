@@ -19,6 +19,11 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     if state.op_ui.params.kind() == camcraft_app::operation::OpType::Drill {
         return super::drill_card::tool(ui, state, rows);
     }
+    // Every other kind with a library tool (not a wire EDM): the same card.
+    let info = state.op_ui.params.kind().info();
+    if info.mounts_tool() && info.family() != camcraft_app::operation::Family::WireEdm {
+        return super::drill_card::tool_any(ui, state, rows);
+    }
     prop_grid(ui, "op_header_tool", |ui| header::tool_rows(ui, state, rows.live, rows.live.is_some()));
     params_fields(ui, state, GroupId::Tool.section());
     // M13.2: material, edge, flutes and the suggestion.

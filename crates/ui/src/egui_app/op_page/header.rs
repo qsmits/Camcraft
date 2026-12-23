@@ -40,11 +40,10 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
         list_row(ui, "Tool");
         list_row(ui, "none").on_hover_text("no tools in the document - the Tools page has a catalog");
     } else {
-        let l = list_row(ui, "Tool");
         let mut t_idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
         let before = t_idx;
         // #1119: the combo is named by the row's label.
-        let control = named_by(ui, l.id, |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
+        let control = labelled(ui, "Tool", |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
         // An issue whose cause is the tool lands here (flow design 2.7).
         if field_find::take(ui.ctx(), TOOL_FIELD) {
             ui.scroll_to_rect(control, Some(egui::Align::Center));
@@ -66,6 +65,16 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
     }
 }
 
+/// A `label | control` row: a kit row in a grammar card (R1), else a cell
+/// pair of the property grid.
+fn labelled<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::super::layout::grammar::label_column().is_some() {
+        return super::super::layout::prop_row(ui, label, add);
+    }
+    let l = list_row(ui, label);
+    named_by(ui, l.id, add)
+}
+
 /// The Source and Setup rows (call inside a property grid).
 pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>) {
     // Source: the stock, one of the user's parts, or (for 2D milling,
@@ -78,7 +87,6 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     };
     let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), &state.op_ui.params);
     let models: Vec<String> = src_items.iter().skip(1).cloned().collect();
-    let source_label = list_row(ui, "Source");
     let mut s_idx: usize = if state.op_ui.src_kind == 2 {
         src_items.push("Selection".to_owned());
         src_items.len() - 1
@@ -101,7 +109,7 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         src_items.len() - 1
     });
     let before = s_idx;
-    let control = named_by(ui, source_label.id, |ui| ui.horizontal(|ui| combo_owned(ui, "op_src", &mut s_idx, &src_items)).response.rect);
+    let control = labelled(ui, "Source", |ui| ui.horizontal(|ui| combo_owned(ui, "op_src", &mut s_idx, &src_items)).response.rect);
     // A refusal about the source lands here (flow design 2.7).
     if field_find::take(ui.ctx(), SOURCE_FIELD) {
         ui.scroll_to_rect(control, Some(egui::Align::Center));
@@ -133,11 +141,10 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     if setups.is_empty() {
         return;
     }
-    let setup_label = list_row(ui, "Setup");
     let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
     let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
     let before = s_idx;
-    named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
+    labelled(ui, "Setup", |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
     if s_idx != before
         && let Some(n) = setups.get(s_idx)
     {

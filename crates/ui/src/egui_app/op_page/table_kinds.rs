@@ -15,7 +15,7 @@ pub(super) static FACE: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Feed"),
             param("plunge_feed", "Plunge feed"),
             param("climb", "Climb milling"),
@@ -47,7 +47,7 @@ pub(super) static FACE: &[Group] = &[
     Group {
         id: GroupId::Passes,
         controls: &[
-            param("stepover", "Stepover (Y spacing)"),
+            param("stepover", "Stepover"),
             param("rows", "Rows"),
             param("picks.rows", "Rows"),
             param("blend_turns", "Arc turns at row ends"),
@@ -67,7 +67,7 @@ pub(super) static POCKET: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Feed"),
             param("plunge_feed", "Plunge feed"),
             param("climb", "Climb milling"),
@@ -185,7 +185,7 @@ pub(super) static ADAPTIVE: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Feed"),
             param("plunge_feed", "Plunge feed"),
             param("climb", "Climb milling"),

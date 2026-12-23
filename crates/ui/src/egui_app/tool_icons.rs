@@ -91,7 +91,9 @@ pub(crate) fn named_glyph(ui: &mut Ui, world: &World, name: &str) {
 /// labels are unchanged); the glyph is decoration.
 pub(crate) fn tool_combo(ui: &mut Ui, world: &World, id: &str, idx: &mut usize, names: &[String]) {
     let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
-    let r = ComboBox::from_id_salt(id).width(CTRL_W).selected_text(cur).show_ui(ui, |ui| {
+    // Card grammar R2: in a grammar card the dropdown fills the field column.
+    let w = if super::layout::grammar::fills() { ui.available_width().max(CTRL_W) } else { CTRL_W };
+    let r = ComboBox::from_id_salt(id).width(w).selected_text(cur).show_ui(ui, |ui| {
         for (i, n) in names.iter().enumerate() {
             ui.horizontal(|ui| {
                 let tool = model::find_by_name(world, n).and_then(|e| model::tool_of(world, &e));

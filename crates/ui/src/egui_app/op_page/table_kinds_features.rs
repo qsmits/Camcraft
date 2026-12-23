@@ -13,7 +13,7 @@ use super::{Control, Field, Group, GroupId, on, param};
 const TOOL: &[Control] = &[
     on(Field::Tool, "Tool"),
     on(Field::Coolant, "Coolant"),
-    on(Field::Spindle, "Operation spindle speed"),
+    on(Field::Spindle, "Spindle speed"),
     param("feed", "Feed"),
     param("plunge_feed", "Plunge feed"),
     param("climb", "Climb milling"),
@@ -178,7 +178,7 @@ pub(super) static THREAD: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Feed"),
             param("plunge_feed", "Plunge feed"),
             param("climb", "Climb milling"),
@@ -287,7 +287,7 @@ pub(super) static TROCHOID: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Cutting feed"),
             param("return_feed", "Return feed"),
             param("plunge_feed", "Plunge feed"),
@@ -351,7 +351,7 @@ pub(super) static UNDERCUT: &[Group] = &[
         controls: &[
             on(Field::Tool, "Tool"),
             on(Field::Coolant, "Coolant"),
-            on(Field::Spindle, "Operation spindle speed"),
+            on(Field::Spindle, "Spindle speed"),
             param("feed", "Cutting feed"),
             param("plunge_feed", "Plunge feed"),
             param("climb", "Climb milling"),

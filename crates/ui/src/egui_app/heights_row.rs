@@ -216,6 +216,16 @@ pub(super) fn height_row(
     h: &mut Height,
     tag: &str,
 ) {
+    // Card grammar (coordinator, 22 Dec): every kind's heights read as the
+    // Drill's - a titled part with From and Offset, the Z in the field.
+    if super::layout::grammar::label_column().is_some() {
+        super::heights_page::height_editor(ui, label, world, setup, h, tag);
+        if let Some(text) = hover {
+            super::layout::hint(ui, text);
+        }
+        let _ = session;
+        return;
+    }
     let u = units::of(world);
     let src = op_src(ui);
     let tilt = op_tilt(ui);

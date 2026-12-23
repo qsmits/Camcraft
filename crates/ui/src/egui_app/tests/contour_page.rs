@@ -317,17 +317,19 @@ fn folding_a_group_queues_no_command_and_survives_a_resync() {
     h.get_by_label("Passes").click();
     h.run_steps(2);
     assert!(h.state().state.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_PASSES), "a click opens the group");
-    h.get_by_label("Geometry").scroll_to_me();
+    // Flow v1 design 2.4: Geometry, opened first, may have folded to fit;
+    // a click on the open Passes header folds Passes.
+    h.get_by_label("Passes").scroll_to_me();
     h.run_steps(3);
-    h.get_by_label("Geometry").click();
+    h.get_by_label("Passes").click();
     h.run_steps(2);
-    assert!(!h.state().state.op_groups.is_open(KIND, SEC_GEO), "a click folds it");
+    assert!(!h.state().state.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_PASSES), "a click folds it");
     let st = &mut h.state_mut().state;
     assert!(st.pending.is_empty());
     assert_eq!(st.history.done_len(), undo_before, "no history entry");
     st.sync_ops_ui();
     h.run_steps(2);
-    assert!(!h.state().state.op_groups.is_open(KIND, SEC_GEO), "the fold survives a resync");
+    assert!(!h.state().state.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_PASSES), "the fold survives a resync");
 }
 
 #[test]
@@ -381,15 +383,12 @@ fn each_height_row_shows_its_result_in_the_work_offset() {
     let results: Vec<String> = h
         .get_all_by_role(Role::Label)
         .filter_map(|n| n.accesskit_node().value().map(|s| s.to_string()))
-        .filter(|l| l.starts_with("= Z ") || l.starts_with("world Z ") || l.starts_with("unresolved: "))
+        .filter(|l| l.starts_with("Z ") || l.starts_with("world Z ") || l.starts_with("unresolved: "))
         .collect();
-    assert_eq!(results.len(), 4, "one result line per height: {results:?}");
-    let word = camcraft_app::setup::wcs_name(&h.state().state.world, None);
-    for r in &results {
-        if r.starts_with("= Z ") {
-            assert!(r.ends_with(&format!(" in {word}")), "a claim names its work offset: {r}");
-        }
-    }
+    // Card grammar D1 (owner, Compact default, 22 Dec): each height's
+    // result stands in its Offset field as "Z +47.000"; the whole line with
+    // its work offset ("(= Z +47.000 in G54)") is the row's hover.
+    assert_eq!(results.len(), 4, "one result per height: {results:?}");
     let summary = op_page::group_summary(&h.state().state, SEC_HEIGHTS);
     assert!(summary.starts_with("Clearance "), "{summary}");
 }

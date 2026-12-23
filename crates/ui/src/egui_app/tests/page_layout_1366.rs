@@ -142,16 +142,22 @@ fn layout_page_feeds_suggestion_at_1366() {
     let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
-    h.get_by_label("Tool group").click();
+    // The Tool group may already stand open (flow v1 design 2.4).
+    let st = &h.state().state;
+    if !st.op_groups.is_open(st.op_ui.params.kind(), super::super::op_tabs::SEC_FEEDS) {
+        h.get_by_label("Tool group").click();
+    }
     // A wrapped read-out grows its row on the next frame.
     h.run_steps(4);
     let all = texts(&h);
+    // Card grammar (coordinator, 22 Dec): the speed's Vc stands in its field,
+    // the suggestion is the status line "Suggested S… · F…".
     let readouts: Vec<_> = all
         .iter()
-        .filter(|(t, ..)| t.starts_with("Vc ") || t.contains(" -> "))
+        .filter(|(t, ..)| t.starts_with("Vc ") || t.starts_with("Suggested S"))
         .collect();
     assert!(
-        readouts.len() >= 3,
+        readouts.len() >= 2,
         "the seeded op shows the Suggested, Spindle and Feed read-outs; painted: {:?}",
         all.iter().map(|(t, ..)| t.as_str()).collect::<Vec<_>>()
     );

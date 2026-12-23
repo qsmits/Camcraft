@@ -19,20 +19,34 @@ pub(super) const ORIENT_HELP: &str = "How the part sits in this setup; each way 
 
 /// #6570: the setup's machine and post, one line each, with "Change..." that
 /// opens the window of that choice. A summary, not a picker: no command.
+/// A machine or post name as a row shows it: no bracketed control, and no
+/// maker's word on a name of three words or more ("Picomax 55").
+fn short_name(words: &str) -> String {
+    let base = words.split(" (").next().unwrap_or(words).trim();
+    let parts: Vec<&str> = base.split_whitespace().collect();
+    if parts.len() >= 3 { parts[1..].join(" ") } else { base.to_owned() }
+}
+
 pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
     let ctx = Some(name).filter(|n| !n.is_empty());
     let machine = camcraft_app::setup_mount::machine_label(&camcraft_app::setup_mount::machine_of(&state.world, ctx));
     let post = super::panes::status_chips::setup_post_words(&state.world, ctx);
     let mut open = None;
     for (which, words) in [("Machine", machine), ("Post", post)] {
-        solidcraft_ui_kit::row(ui, which, |ui| {
-            // The button first: a long machine name then runs out at the edge, never over the button.
-            let change = super::layout::button(ui, "Change...").on_hover_text(format!("Open the {which} window for {name}"));
-            if super::fields::named(change, &format!("Change {which}")).clicked() {
-                open = Some(which);
-            }
-            solidcraft_ui_kit::text(ui, &words, solidcraft_ui_kit::Text::Inline);
+        // Card grammar R7 (coordinator, 22 Dec): the value first, "Change…"
+        // at the row's end; the short name (the group header has the long
+        // one), the whole name in the hover.
+        let clicked = super::layout::prop_row(ui, which, |ui| {
+            ui.label(short_name(&words)).on_hover_text(&words);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let change = ui.link("Change\u{2026}").on_hover_text(format!("Open the {which} window for {name}"));
+                super::fields::named(change, &format!("Change {which}")).clicked()
+            })
+            .inner
         });
+        if clicked {
+            open = Some(which);
+        }
     }
     match open {
         Some("Machine") => state.open_machines_window(name),

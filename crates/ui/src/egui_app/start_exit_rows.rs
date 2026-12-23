@@ -170,18 +170,45 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
     let is_armed = armed == Some(w.role);
     let (mut arm, mut typed, mut auto) = (false, false, false);
     let title = if w.role == StartExitRole::Start { START_GROUP } else { EXIT_GROUP };
-    head(ui, title, |ui| {
+    // In a grammar card the buttons say "Pick" and "X Y" (their names stay whole).
+    let short = super::layout::grammar::label_column().is_some();
+    let buttons = |ui: &mut Ui, auto: &mut bool, typed: &mut bool, arm: &mut bool| {
         if picked {
-            auto = small_button(ui, AUTOMATIC).on_hover_text(format!("clear the {}: the planner decides", w.role.label())).clicked();
+            *auto = small_button(ui, AUTOMATIC).on_hover_text(format!("clear the {}: the planner decides", w.role.label())).clicked();
         } else {
-            typed = small_button(ui, TYPE).on_hover_text("type the point in model X and Y").clicked();
+            let r = small_button(ui, if short { "X Y" } else { TYPE }).on_hover_text("type the point in model X and Y");
+            *typed = super::fields::named(r, TYPE).clicked();
         }
         if let Some(help) = w.pick {
             let label = if is_armed { "Stop picking" } else if w.role == StartExitRole::Start { "Pick start" } else { "Pick exit" };
-            arm = pick_button(ui, is_armed, label).on_hover_text(help).clicked();
+            let r = pick_button(ui, is_armed, if short && !is_armed { "Pick" } else { label }).on_hover_text(help);
+            *arm = super::fields::named(r, label).clicked();
         }
-    });
+    };
+    // Card grammar (coordinator, 22 Dec): one row - "Start  Automatic
+    // [Pick start] [Type X Y]"; the planner's way in the hover.
+    let grammar = super::layout::grammar::label_column().is_some();
+    if grammar {
+        let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
+        // A plain row: its buttons keep their own names.
+        super::layout::grammar::plain_row(ui, title, |ui| {
+            let words = if picked { "picked" } else { AUTOMATIC };
+            let r = list_row(ui, RichText::new(words).weak()).on_hover_text(w.auto);
+            // The whole words for a screen reader, as the line said them.
+            if !picked {
+                let whole = format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}");
+                r.ctx.accesskit_node_builder(r.id, |b| {
+                    b.set_label(whole.clone());
+                    b.set_value(whole);
+                });
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| buttons(ui, &mut auto, &mut typed, &mut arm));
+        });
+    } else {
+        head(ui, title, |ui| buttons(ui, &mut auto, &mut typed, &mut arm));
+    }
     match list.first_mut() {
+        None if grammar => {}
         None => {
             // F2: the planner's words describe a way, not a point the page
             // can show, so the row says "Automatic" plainly; the way is the hover.

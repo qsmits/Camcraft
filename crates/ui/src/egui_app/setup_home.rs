@@ -154,12 +154,8 @@ fn body_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group) {
     (group.body)(ui, state, ctx);
     let Some(more) = group.more else { return };
     let open = state.setup_groups.more_open(group.id);
-    let r = solidcraft_ui_kit::button(ui, ADVANCED, solidcraft_ui_kit::Button::Ghost);
-    let name = format!("{ADVANCED}: {}", group.title);
-    r.ctx.accesskit_node_builder(r.id, |b| {
-        b.set_label(name);
-        b.set_expanded(open);
-    });
+    // The grammar's fold row (G2), named by its group.
+    let r = super::layout::grammar::fold_row(ui, open, &format!("{ADVANCED}: {}", group.title));
     if r.on_hover_text(if open { "Fold what a job needs now and then" } else { "Open what a job needs now and then" }).clicked() {
         state.setup_groups.toggle_more(group.id);
     }
