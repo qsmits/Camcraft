@@ -261,8 +261,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
     let mut values = resolved_values(&schema, &stored);
     let mut reset = false;
     let mut changed = false;
-    ui.separator();
-    ui.collapsing(egui::RichText::new("Post script options").strong(), |ui| {
+    solidcraft_ui_kit::section(ui, "post-script-options", "Post script options", false, |ui| {
         changed = render_draft(
             ui,
             "post_page",

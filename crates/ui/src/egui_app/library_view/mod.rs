@@ -18,6 +18,7 @@ pub(crate) mod frame;
 pub(crate) mod item_menu;
 pub(crate) mod list;
 pub(crate) mod sort;
+pub(crate) mod star;
 
 /// A page at least this wide stands its detail beside the list; a narrower
 /// one (a dock pane) stands it under the list.
