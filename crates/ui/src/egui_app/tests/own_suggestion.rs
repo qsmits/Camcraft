@@ -38,8 +38,11 @@ fn two_on_one_state() -> State {
     st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 15.0 }, Default::default()).expect("stock"));
     st.history.execute(&st.world, SetStockMaterial::new(&st.world, Some(WorkMaterial::MildSteel)).expect("material"));
     let k = KindInfo::ALL.iter().position(|i| i.label == "2D Pocket").expect("kind");
+    // Made as the app makes an operation, with the numbers of its tool.
+    let mut params = operation::seed_params(k);
+    operation::seed_for_tool(&st.world, &mut params, &tool(&st));
     for name in ["A", "B"] {
-        let op = CreateOperation::new(&st.world, name, MILL, SrcRef::Entity("hole_on_pocket_wall".into()), operation::seed_params(k)).expect("operation");
+        let op = CreateOperation::new(&st.world, name, MILL, SrcRef::Entity("hole_on_pocket_wall".into()), params.clone()).expect("operation");
         st.history.execute(&st.world, op);
     }
     st.pending.push_back(CommandKind::Select(Some("A".into())));
@@ -238,4 +241,40 @@ fn the_values_row_keeps_its_link_clear_at_the_narrowest_pane() {
     assert!(value.right() <= link.left() + 0.5 || value.top() >= link.bottom() - 0.5, "the value stays clear of the link: {value:?} {link:?}");
     assert!(value.right() <= 300.0 + 0.5, "inside the pane");
     assert!(h.query_by_label_contains("This tool has no values for mild steel").is_some(), "and why the suggestion differs");
+}
+
+/// Seen in a picture (walk f37): the numbers were the suggestion's, and the
+/// row said "the tool's general values (Aluminium)" over a steel cut. The page,
+/// its folded group and MCP say the source that the law used.
+#[test]
+fn the_values_row_names_the_source_that_the_law_used() {
+    let shows = |typed: Option<f64>| {
+        let mut st = two_on_one_state();
+        // The shipped tool as it is.
+        let shipped = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog tool");
+        st.pending.push_back(CommandKind::ChangeTool { name: MILL.to_owned(), tool: shipped });
+        st.drain_actions();
+        if typed.is_some() {
+            let c = camcraft_app::commands::EditOperationParams::with_spindle_rpm(&st.world, "A", typed).expect("speed");
+            st.execute_edit(c);
+        }
+        st.sync_ops_ui();
+        let ask = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "get_job", "arguments": {} } });
+        let answer = camcraft_app::mcp::answer_live(&st.world, &mut st.history, None, &ask.to_string()).reply.expect("a reply");
+        let job = serde_json::from_str::<serde_json::Value>(&answer).expect("JSON")["result"]["structuredContent"].clone();
+        let row = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == "A")).cloned().expect("A");
+        let mut h = super::super::dialog_tests::page(st);
+        h.run_steps(3);
+        let sees = |h: &Harness<'static, State>, words: &str| h.query_all_by(|n| [n.label(), n.value()].into_iter().flatten().any(|l| l.contains(words))).next().is_some();
+        assert!(!sees(&h, "general values") && !sees(&h, "has no values for mild steel"), "steel is not cut with aluminium numbers");
+        let open = (sees(&h, "the suggestion for mild steel"), sees(&h, "speed typed, feed the suggestion for mild steel"));
+        h.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("drill-cutting-data-open"), false));
+        h.run_steps(3);
+        // The folded group paints its summary, and says it as the header's text.
+        let folded = h.query_all_by(|n| n.description().is_some_and(|d| d.contains("the suggestion for mild steel"))).next().is_some();
+        (open, folded, row["values_from"].clone())
+    };
+    let suggestion = "the suggestion for mild steel";
+    assert_eq!(shows(None), ((true, false), true, serde_json::json!({ "speed": suggestion, "feed": suggestion })));
+    assert_eq!(shows(Some(5000.0)), ((true, true), true, serde_json::json!({ "speed": "typed", "feed": suggestion })));
 }

@@ -152,9 +152,10 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     };
     let hint_text = format!("tool ({tool_shown})");
     let material = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
-    let source = match material.filter(|_| given.is_some()) {
-        Some(m) => camcraft_app::cutting_law::suggestion_words(m).trim_start_matches("from ").to_owned(),
-        None => camcraft_app::cutting_rows::speed_source(tool, material),
+    let source = {
+        // The automatic speed, also while another one is typed.
+        let auto_op = camcraft_app::schema::Operation { spindle_rpm: given, ..op.clone() };
+        camcraft_app::cutting_law::speed_from(&auto_op, tool, material)
     };
     let suffix = match (as_vc, u) {
         (false, _) => "rpm",

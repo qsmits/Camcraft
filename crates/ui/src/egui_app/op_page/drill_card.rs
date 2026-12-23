@@ -146,19 +146,14 @@ fn auto_rpm(state: &State, t: &Tool) -> f64 {
     camcraft_app::cutting_rows::rpm_in(&state.world, setup.as_deref(), t)
 }
 
-/// Where the automatic speed comes from, in words ("the Aluminium row").
+/// Where the automatic speed comes from, in words ("from the Aluminium row").
 fn auto_source(state: &State, t: &Tool) -> String {
-    let given = state.draft_given_rpm().is_some();
+    let given = state.draft_given_rpm();
     let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
-    let setup = match live {
-        Some(op) => op.setup,
-        None => camcraft_app::setup::active(&state.world),
-    };
-    let material = camcraft_app::stock_material::in_force(&state.world, setup.as_deref());
-    match material.filter(|_| given) {
-        Some(m) => camcraft_app::cutting_law::suggestion_words(m),
-        None => format!("from {}", camcraft_app::cutting_rows::speed_source(t, material)),
-    }
+    let Some(op) = live.map(|op| state.drafted_operation(&state.op_ui.name, op)) else { return "from the tool".to_owned() };
+    let material = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+    let op = camcraft_app::schema::Operation { spindle_rpm: given, ..op };
+    format!("from {}", camcraft_app::cutting_law::speed_from(&op, t, material))
 }
 
 fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
@@ -338,7 +333,7 @@ fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, pal: &super::super::
     let wanted = super::super::layout::field_find::pending(ui.ctx()).is_some_and(|l| [camcraft_app::chip_pair::TOOL_MATERIAL_FIELD, camcraft_app::chip_pair::FLUTES_FIELD].contains(&l));
     let open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     let summary = match super::super::suggestion_own::for_page(&state.world, &op) {
-        Ok(s) => format!("suggests {}", super::super::suggestion_own::speed_feed_words(&s, state.units())),
+        Ok(s) => folded_words(state, &op, &s),
         Err(_) => "no suggestion".to_owned(),
     };
     let marks = super::groups::Marks { warn: None, field: false, check: None };
@@ -349,6 +344,14 @@ fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, pal: &super::super::
     if open {
         grammar::form(ui, |ui| cutting_body(ui, state, name, &op));
     }
+}
+
+/// The folded group: where the numbers come from when the suggestion is in
+/// them, else what it would be.
+fn folded_words(state: &State, op: &camcraft_app::schema::Operation, s: &cutting::Suggestion) -> String {
+    use camcraft_app::cutting_law::{At, Source, Sources};
+    let sources = At::of(&state.world, op).map(|at| Sources::of(op, &at)).filter(|s| s.has_suggestion());
+    sources.map_or_else(|| format!("suggests {}", super::super::suggestion_own::speed_feed_words(s, state.units())), |s| s.phrase(Source::words))
 }
 
 /// The group's title.

@@ -81,15 +81,18 @@ fn speed_words(op: &Operation, after: &Operation, at: &At, typed: Option<f64>, u
 }
 
 impl EditOperationParams {
-    /// The operation takes the feeds of its tool's row: `tool` is the tool as
-    /// the same step writes it. The other numbers of the edit stay as they are.
+    /// The operation takes the feed of its tool's row: `tool` is the tool as
+    /// the same step writes it. Only the feed that the suggestion shows was
+    /// accepted (a drill's is the one that its cycle posts). A plunge feed that
+    /// the user typed is a limit: it stays typed, also where the suggestion
+    /// holds it lower.
     pub(in crate::commands) fn with_row_of(world: &World, name: &str, params: OpParams, tool: &Tool) -> Result<Self, CommandError> {
         let mut edit = Self::new(world, name, params)?;
-        for n in [Number::Feed, Number::Plunge] {
-            edit.next.origins.set(n, Origin::Given);
-        }
-        let at = At::with(world, &edit.next, tool.clone());
-        edit.next = cutting_law::settled_at(&edit.next, None, &at);
+        edit.next.origins.set(Number::Feed, Origin::Given);
+        let plunge = edit.prev.origins.of(Number::Plunge);
+        edit.next.origins.set(Number::Plunge, if matches!(edit.next.params, OpParams::Drill { .. }) { Origin::Given } else { plunge });
+        let (was, at) = (At::of(world, &edit.prev), At::with(world, &edit.next, tool.clone()));
+        edit.next = cutting_law::settled_at(&edit.next, was.as_ref(), &at);
         Ok(edit)
     }
 

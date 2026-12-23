@@ -155,6 +155,10 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    let made = model::find_by_name(&env.world, &name).and_then(|e| model::operation_of(&env.world, &e));
+    if let Some(from) = made.and_then(|o| super::job::values_from(&env.world, &o)) {
+        out["values_from"] = from;
+    }
     // #5172: the command took the override; report it back.
     if let Some(rpm) = a.get("params").and_then(|p| p.get("spindle_rpm")).and_then(Value::as_f64) {
         out["spindle_rpm"] = json!(rpm);
@@ -188,6 +192,9 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
         "params": params,
         "after": updated.as_ref().map(|o| o.after),
     });
+    if let Some(from) = updated.as_ref().and_then(|o| super::job::values_from(&env.world, o)) {
+        out["values_from"] = from;
+    }
     // #6123: the same word as get_job (a refusal, `incomplete` with its count).
     super::do_not_touch::put_status(&env.world, &e, crate::operation::status_of(&env.world, &e), &mut out);
     clearance_warning(env, &key, &mut out);

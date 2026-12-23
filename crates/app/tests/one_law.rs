@@ -246,5 +246,119 @@ fn an_old_project_keeps_its_numbers_until_a_door() {
     }
 }
 
+/// Third read, F1: "Save in the tool" shows a speed and a cut feed. A typed
+/// plunge feed is a limit that the user did not give up.
+#[test]
+fn a_saved_suggestion_leaves_a_typed_plunge_feed() {
+    use camcraft_app::operation::origins::{Number, Origin};
+    let own = Tool { feed: 1700.0, tool_material: Some(ToolMaterial::Carbide), ..shipped("EM-1000-4FL", &[]) };
+    for mcp in [false, true] {
+        let (w, mut h) = doc(&[("T", own.clone())], STEEL);
+        add(&w, &mut h, "Face", "A", "T");
+        h.execute(&w, EditOperationParams::with_params_patch(&w, "A", &serde_json::json!({ "plunge_feed": 20.0 })).expect("typed"));
+        let c = if mcp { ApplyCuttingData::new(&w, "A") } else { ApplyCuttingData::in_tool(&w, "A") };
+        h.execute(&w, c.expect("the suggestion"));
+        assert_eq!(cut(&w, "A"), (5889.0, 1413.0, 20.0), "MCP: {mcp}");
+        let o = op(&w, "A").origins;
+        assert_eq!((o.of(Number::Feed), o.of(Number::Plunge)), (Origin::Given, Origin::Typed));
+    }
+}
+
+/// Third read, F2: a number that a creation names is typed, also where it is a
+/// start value of the kind (300) or the tool's own number.
+#[test]
+fn every_creation_keeps_the_numbers_that_it_names() {
+    use camcraft_app::mcp::Server;
+    use serde_json::{Value, json};
+    let drill = Tool { tool_material: Some(ToolMaterial::Hss), ..shipped("DR-1000", &[]) };
+    let mut s = Server::new();
+    let mut id = 0;
+    let mut call = |name: &str, args: Value| {
+        id += 1;
+        let reply = s.handle(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } })).expect("an answer");
+        assert_ne!(reply["result"]["isError"], json!(true), "{name}: {reply}");
+        reply["result"]["structuredContent"].clone()
+    };
+    call("add_tool", json!({ "name": "D", "definition": project::tool_to_json(&drill), "holder": "none" }));
+    call("add_tool", json!({ "name": "M", "catalog": "EM-1000-4FL", "holder": "none" }));
+    call("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    call("set_stock_material", json!({ "material": "mild_steel" }));
+    let hole = |params: Value, name: &str| json!({ "kind": "drill", "tool": "D", "name": name, "diameter": 10.0, "depth": 5.0, "pattern": { "points": [[0.0, 0.0]] }, "params": params });
+    call("add_hole_pattern", hole(json!({ "plunge_feed": 300.0 }), "Named"));
+    call("add_hole_pattern", hole(json!({}), "Open"));
+    call("add_operation", json!({ "kind": "face", "tool": "M", "name": "Face", "params": { "feed": 1200.0, "plunge_feed": 300.0 } }));
+    let size = |feeds: Value| {
+        let mut v = json!({ "tool": "M", "top_z": 20.0, "final_z": 19.0, "stepdown": 0.5, "stepover": 5.0 });
+        v.as_object_mut().expect("an object").extend(feeds.as_object().expect("an object").clone());
+        v
+    };
+    let named = call("face_to_size", size(json!({ "feed": 1200.0 })))["operation"].clone();
+    let open = call("face_to_size", size(json!({})))["operation"].clone();
+    call("add_quick_op", json!({ "tool": "M", "operation": "Quick", "depth": 2.0, "recipe": { "shape": "rectangle", "width": 30.0, "height": 20.0 }, "params": { "feed": 1200.0 } }));
+    let job = call("get_job", json!({}));
+    let feeds = |name: &Value| {
+        let o = job["operations"].as_array().into_iter().flatten().find(|o| o["name"] == *name).unwrap_or_else(|| panic!("{name}"));
+        let p = o["params"].as_object().and_then(|k| k.values().next()).expect("the fields");
+        (p["feed"].as_f64().unwrap_or(0.0), p["plunge_feed"].as_f64().unwrap_or(0.0))
+    };
+    assert_eq!(feeds(&json!("Named")).1, 300.0, "stated");
+    assert_eq!(feeds(&json!("Open")).1, 82.0, "left open: the suggestion");
+    assert_eq!(feeds(&json!("Face")), (1200.0, 300.0));
+    assert_eq!(feeds(&named).0, 1200.0);
+    assert_eq!(feeds(&open).0, 1413.0);
+    assert_eq!(feeds(&json!("Quick")).0, 1200.0);
+}
+
+/// Third read, R1: the count before the save is what the save moves. B runs
+/// the row's speed, C has a typed speed and an automatic feed, D has all typed,
+/// E is on another tool.
+#[test]
+fn the_count_of_a_save_is_what_it_moves() {
+    let t = Tool { tool_material: Some(ToolMaterial::Carbide), feed: 1700.0, ..mill(&[row(STEEL, 9000.0, 800.0)]) };
+    let (w, mut h) = doc(&[("T", t.clone()), ("U", t)], STEEL);
+    for (name, on) in [("A", "T"), ("B", "T"), ("C", "T"), ("D", "T"), ("E", "U")] {
+        add(&w, &mut h, "Face", name, on);
+    }
+    h.execute(&w, EditOperationParams::with_spindle_rpm(&w, "C", Some(4500.0)).expect("speed"));
+    h.execute(&w, EditOperationParams::with_params_patch(&w, "D", &serde_json::json!({ "feed": 500.0, "plunge_feed": 100.0, "spindle_rpm": 4000.0 })).expect("all typed"));
+    let before: Vec<_> = ["B", "C", "D", "E"].map(|n| cut(&w, n)).to_vec();
+    let save = ApplyCuttingData::in_tool(&w, "A").expect("save");
+    let said = save.others_moved(&w, "A");
+    h.execute(&w, save);
+    let after: Vec<_> = ["B", "C", "D", "E"].map(|n| cut(&w, n)).to_vec();
+    let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!((said, moved), (2, 2), "{before:?} -> {after:?}");
+}
+
+/// Third read, R2: an operation of an old file and a copy of it, taken before
+/// the first edit, end the same; a feed that only a scaled row would give is no
+/// proof that the tool gave it.
+#[test]
+fn an_old_operation_and_its_copy_have_one_history() {
+    for (feed, brass, want) in [(1800.0, 240.0, 120.0), (1200.0, 3600.0, 1200.0)] {
+        let (w, mut h) = doc(&[("T", mill(&[row(STEEL, 9000.0, 1800.0), row(BRASS, 12000.0, brass)]))], STEEL);
+        add(&w, &mut h, "Face", "A", "T");
+        let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&w).expect("save")).expect("json");
+        for e in file["entities"].as_array_mut().expect("entities") {
+            if let Some(o) = e.get_mut("operation").and_then(|o| o.as_object_mut()) {
+                o.remove("origins");
+                o.insert("spindle_rpm".into(), 6000.0.into());
+                let fields = o["params"].as_object_mut().and_then(|k| k.values_mut().next()).expect("fields");
+                (fields["feed"], fields["plunge_feed"]) = (feed.into(), 450.0.into());
+            }
+        }
+        file["version"] = 101.into();
+        let old = new_world();
+        project::open(&old, &file.to_string()).expect("open");
+        let copy = camcraft_app::cutting_law::remembered(&old, &op(&old, "A"));
+        let mut h = History::default();
+        let c = SetStockMaterial::new(&old, BRASS).expect("brass");
+        assert_eq!(c.kept().iter().any(|(_, k)| k.contains("F1200 kept")), feed == 1200.0, "{:?}", c.kept());
+        h.execute(&old, c);
+        h.execute(&old, PasteOperation::new(&old, "B", copy, Vec::new()).expect("paste"));
+        assert_eq!((cut(&old, "A"), cut(&old, "A").1), (cut(&old, "B"), want), "F{feed}");
+    }
+}
+
 #[path = "one_law/chains.rs"]
 mod chains;

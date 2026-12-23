@@ -50,6 +50,8 @@ pub struct FaceToSizeSpec {
     feed: f64,
     /// Plunge feed.
     plunge_feed: f64,
+    /// The feeds that the caller left open: a default, not a stated number.
+    open: Vec<&'static str>,
 }
 
 impl FaceToSizeSpec {
@@ -73,7 +75,13 @@ impl FaceToSizeSpec {
         feed: f64,
         plunge_feed: f64,
     ) -> Self {
-        Self { name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed }
+        Self { name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed, open: Vec::new() }
+    }
+
+    /// The feeds of `fields` are defaults that nobody stated.
+    #[must_use]
+    pub fn leaving_open(self, fields: Vec<&'static str>) -> Self {
+        Self { open: fields, ..self }
     }
 
     /// The operation's name as stated; `None` takes [`DEFAULT_NAME`].
@@ -348,7 +356,11 @@ impl FaceToSize {
         if let Some(s) = &stock {
             s.apply(world);
         }
-        let op = CreateOperation::new(world, &name, &spec.tool, SrcRef::Stock, params);
+        // What the group shows, or the caller names, is stated.
+        let numbers = [("stepdown", spec.stepdown), ("stepover", spec.stepover), ("feed", spec.feed), ("plunge_feed", spec.plunge_feed)];
+        let stated: serde_json::Map<String, serde_json::Value> =
+            numbers.into_iter().filter(|(n, _)| !spec.open.contains(n)).map(|(n, v)| (n.to_owned(), v.into())).collect();
+        let op = CreateOperation::new(world, &name, &spec.tool, SrcRef::Stock, params.clone()).map(|op| op.stating(&stated.into(), &params));
         if let Some(s) = &stock {
             s.invert(world);
         }

@@ -34,11 +34,15 @@ pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
     camcraft_app::suggestion_feeds::with_suggestion(params, s).unwrap_or_else(|| params.clone())
 }
 
-/// Operations other than `name` on `tool` without a speed of their own: the
-/// ones a write to the tool's row moves.
-fn others_on(state: &State, name: &str, tool: &str, material: camcraft_app::tools::WorkMaterial) -> usize {
+/// What "Save in the tool" does to the other operations on the tool, counted
+/// as the save itself will settle them. Only asked under the pointer.
+fn others_words(state: &State, name: &str) -> String {
     let _span = crate::frame_cost::span("ui/properties.op.tool_usage");
-    camcraft_app::operation_tool_usage::other_automatic_users(&state.world, tool, name, Some(material))
+    match ApplyCuttingData::in_tool(&state.world, name).map_or(0, |c| c.others_moved(&state.world, name)) {
+        0 => "it moves no other operation".to_owned(),
+        1 => "it moves the automatic numbers of 1 other operation".to_owned(),
+        n => format!("it moves the automatic numbers of {n} other operations"),
+    }
 }
 
 /// Tapping speed and feed are set on the tool as a synchronised pair.
@@ -92,14 +96,9 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
         state.take_own_numbers(own, (!turning).then_some(s.rpm));
     }
     // The quiet second way: the tool's row for this material.
-    let n = others_on(state, name, &op.tool, s.material);
-    let moves = match n {
-        0 => "no other operation runs it".to_owned(),
-        1 => "1 other operation without its own speed runs it too".to_owned(),
-        n => format!("{n} other operations without their own speed run it too"),
-    };
-    let hover = format!("writes S{:.0} · F{} into tool '{}' for {}: {moves}", s.rpm, units::feed(s.feed, u), op.tool, s.material.label());
-    let link = ui.add_enabled(!dirty, egui::Link::new(egui::RichText::new(SAVE).small())).on_hover_text(&hover);
+    let link = ui.add_enabled(!dirty, egui::Link::new(egui::RichText::new(SAVE).small())).on_hover_ui(|ui| {
+        ui.label(format!("writes S{:.0} · F{} into tool '{}' for {}: {}", s.rpm, units::feed(s.feed, u), op.tool, s.material.label(), others_words(state, name)));
+    });
     let link = link.on_disabled_hover_text("apply or revert the page's own edits first");
     if link.clicked() {
         save(state, name, &op.tool);

@@ -14,6 +14,7 @@ use camcraft_app::schema::Operation;
 use camcraft_app::tool_cutting_rows::material_label;
 use camcraft_app::tools::{Tool, WorkMaterial};
 use camcraft_app::units::{self, Unit};
+use camcraft_app::cutting_law::{At, Source, Sources};
 use camcraft_app::{cutting, cutting_rows};
 
 use super::layout::grammar;
@@ -38,17 +39,41 @@ pub(crate) fn record_words(tool: &Tool, material: Option<WorkMaterial>) -> Strin
     }
 }
 
-/// How the numbers of the operation stand to the record.
+/// How the numbers of the operation stand to the record. A number of the
+/// suggestion has no record: it says so.
 #[must_use]
-pub(crate) fn value_words(op: &Operation, tool: &Tool, material: Option<WorkMaterial>, u: Unit) -> Option<String> {
+pub(crate) fn value_words(op: &Operation, tool: &Tool, material: Option<WorkMaterial>, u: Unit, from_law: Option<Sources>) -> Option<String> {
     let r = cutting_rows::row_in(tool, material)?;
     let from = format!("the {} row", material_label(r.material));
     let unit = u.feed_suffix();
     let rpm = posted_rpm(op, tool, material);
-    let speed = if same(rpm, r.rpm) { format!("Speed: value from {from}") } else { format!("Speed: {rpm:.0} rpm, {from} has {:.0}", r.rpm) };
+    let suggested = |s: Option<Source>| s.filter(|s| matches!(s, Source::Suggestion(_))).map(Source::words);
+    let speed = match suggested(from_law.map(|f| f.speed)) {
+        Some(words) => format!("Speed: {rpm:.0} rpm, {words}"),
+        None if same(rpm, r.rpm) => format!("Speed: value from {from}"),
+        None => format!("Speed: {rpm:.0} rpm, {from} has {:.0}", r.rpm),
+    };
     let feed = cutting::feed_of(&op.params)?;
-    let feed = if same(feed, r.feed) { format!("Feed: value from {from}") } else { format!("Feed: {} {unit}, {from} has {}", units::feed(feed, u), units::feed(r.feed, u)) };
+    let feed = match suggested(from_law.map(|f| f.feed)) {
+        Some(words) => format!("Feed: {} {unit}, {words}", units::feed(feed, u)),
+        None if same(feed, r.feed) => format!("Feed: value from {from}"),
+        None => format!("Feed: {} {unit}, {from} has {}", units::feed(feed, u), units::feed(r.feed, u)),
+    };
     Some(format!("{speed} · {feed}"))
+}
+
+/// Where the speed and the feed come from, by the law that wrote them
+/// (`cutting_law::Sources`): "Mild steel (this tool)", "the suggestion for mild
+/// steel", or one for each where they differ.
+#[must_use]
+pub(crate) fn source_words(sources: Sources, tool: &Tool) -> String {
+    sources.phrase(|s| match s {
+        Source::Row(m) => format!("{} (this tool)", m.label()),
+        // What the general values were picked for, when the tool says
+        // ("aluminum"): the user sees why they differ from the suggestion.
+        Source::General if !tool.material_group.trim().is_empty() => format!("{NO_RECORD} ({})", group_words(&tool.material_group)),
+        s => s.words(),
+    })
 }
 
 /// The speed that posts (#8143): the operation's own, else that of the tool's
@@ -84,18 +109,12 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool, m
     }
     let u = state.units();
     let row = cutting_rows::row_in(tool, material);
-    // "Mild steel (this tool)" for a row of its own, else the general values.
-    // The general values say what they were picked for, when the tool says
-    // ("aluminum"): the user sees why they differ from the suggestion.
-    let value = match row.as_ref().and_then(|r| r.material) {
-        Some(m) => format!("{} (this tool)", m.label()),
-        None if !tool.material_group.trim().is_empty() => format!("{NO_RECORD} ({})", group_words(&tool.material_group)),
-        None => NO_RECORD.to_owned(),
-    };
-    let change = grammar::value_link(ui, RECORD, &value, CHANGE);
+    let sources = Sources::of(op, &At::with(&state.world, op, tool.clone()));
+    let change = grammar::value_link(ui, RECORD, &source_words(sources, tool), CHANGE);
     // The whole comparison stays on hover; the line says only what is missing.
-    let whole = [Some(record_words(tool, material)), value_words(op, tool, material, u)].into_iter().flatten().collect::<Vec<_>>().join("\n");
-    if let Some(m) = material.filter(|_| row.as_ref().is_none_or(|r| r.material.is_none())) {
+    let whole = [(!sources.has_suggestion()).then(|| record_words(tool, material)), value_words(op, tool, material, u, Some(sources))].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    // Under the suggestion the value says it: these are no general values.
+    if let Some(m) = material.filter(|_| row.as_ref().is_none_or(|r| r.material.is_none()) && !sources.has_suggestion()) {
         ui.scope(|ui| grammar::fact(ui, &format!("This tool has no values for {}", m.label().to_lowercase()))).response.on_hover_text(whole);
     }
     if change {
