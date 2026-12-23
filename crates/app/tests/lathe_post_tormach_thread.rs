@@ -86,7 +86,7 @@ fn a_thread_posts_as_one_g76_block_with_the_option_in_mm_and_inch() {
             // end face (#2952); peak Ø12, so I -0.1;
             // J 0.8 = the first 0.4 rung on the diameter; K 2.4 = 1.2
             // deep; R1 equal rungs, Q0 radial, H0 no spring pass.
-            assert!(text.contains("G0 X12.1\nG0 Z16\nG76 "), "X first after G30, then Z (#1604): {text}");
+            assert!(text.contains("G0 X12.1\nG0 Z24\nG0 X12.1 Z16\nG76 "), "X first after G30, then Z (#1604): {text}");
             assert_eq!(line, "G76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0");
         } else {
             // The grid law: Ø12.1 is 0.4764, Ø12 0.4724 (I -0.004, not a
@@ -96,7 +96,7 @@ fn a_thread_posts_as_one_g76_block_with_the_option_in_mm_and_inch() {
             // ceil(K/J) passes, and 0.0944 / 0.0314 is four where the
             // record lays three; 0.0315 is 0.000004 in over Ø0.8 mm.
             // z 16 is 0.62992 in.
-            assert!(text.contains("G0 X0.4764\nG0 Z0.6299\nG76 "), "X first after G30, then Z (#1604): {text}");
+            assert!(text.contains("G0 X0.4764\nG0 Z0.9449\nG0 X0.4764 Z0.6299\nG76 "), "X first after G30, then Z (#1604): {text}");
             assert_eq!(line, "G76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0");
         }
         assert_eq!(gated(&world, file), text, "the in-app post follows the document's option");

@@ -494,7 +494,7 @@ function toolNote() {
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0 && BLADE_KINDS.indexOf(toolKind) < 0) desc.push("D" + fn(toolDia));
   if (toolCr > 0) desc.push("R" + fn(toolCr));
-  if (toolQ > 0) desc.push("ORIENTATION " + toolQ);
+  if (toolQ > 0) desc.push("LINUXCNC ORIENTATION " + toolQ);
   note(joinDash([tWord() + (toolName ? " " + toolName : ""), desc.join(" ")]));
   toolKind = ""; toolCr = 0; toolQ = 0;
 }

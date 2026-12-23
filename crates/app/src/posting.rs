@@ -518,6 +518,8 @@ mod edm_params;
 mod laser_params;
 #[path = "posting_stock_shape.rs"]
 mod stock_shape;
+#[path = "posting_lathe_links.rs"]
+mod lathe_links;
 #[path = "posting_nose.rs"]
 pub mod nose;
 #[path = "posting_index_swing.rs"]
@@ -947,6 +949,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // precedent: what the room is made of is verified now, never baked
     // into a digest).
     gate.add(K::Fixture, fixture_problems(world));
+    gate.add(K::Fixture, lathe_links::problems(world)); // #8351: the rapid between two lathe operations
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
@@ -984,6 +987,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
         crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
         crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
+        lathe_links::not_judged(world),                   // #8351 the turret at a tool change
     ]
     .into_iter()
     .flatten()

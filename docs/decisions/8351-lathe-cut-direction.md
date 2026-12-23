@@ -25,6 +25,12 @@
    path from an older file cannot post the wrong way. The generation stamp has the orientation too: such a path
    reads out of date and is made again.
 
+7. **A start or exit point does not turn the tool round.** A feed between the point and the pass that cuts the bar
+   against the way of the tool is refused by name. A start point for a pass toward the chuck stands in front of the
+   free end. *Dropped:* a way round through the air, because the point then no longer says where the first pass starts.
+8. **The stepdown of Profile Rough and Multi-Pass is a maximum**, also for the first pass. Before, the first pass took up to
+   two nose radii: 1.25 mm with a stepdown of 0.5 on a 44 mm bar. Such a job has two more passes now.
+
 ## #8352 - The fixture check of a turning tool
 
 **Decided:**
@@ -35,6 +41,27 @@
    that the holder check has. A chuck is one box, thus a disc: a cut below the end of the jaws is refused, also in
    the hole of the chuck. That was so before.
 
+3. **A boring bar's head and shank are read on each move**, not only next to a start or exit point.
+4. **A round nose is a circle.** Its box finds the steel near it, and the circle decides. So steel beside the corner of
+   the box is clear.
+
+## Where a lathe operation starts and ends
+
+**Decided:** each lathe operation, the axial Drill too, starts and ends in front of the bar. These moves are part of its own
+path (`turning::ends`), so the viewport, the simulation, the stamp and each check read them. The post adds no move.
+
+1. **In front** is 1 mm of air between the bar and the whole edge: the nose circle, the full width of a blade. The point that
+   the program writes is not used. A clearance height under the end of the bar moves up to that place, for the way in
+   and the way out only.
+2. **The way out is along the axis**, at the radius where the kernel leaves the work. The next operation moves the tool in or
+   out, and it is in front of the bar then. *Dropped:* a correction at the post, because no check saw those moves, and
+   the operation before could still end beside the bar.
+3. **The rapid between two operations** is in no path. The post judges it as the whole rectangle between the two points,
+   because a control need not run G00 as a straight line. Steel in it holds the post.
+4. **The swing of the turret is not checked.** No machine file states it. A program with a tool change says so once.
+5. **The tool note names its chart** (`LINUXCNC ORIENTATION 2`). Fanuc numbers the same outside tool 3. The post writes G40,
+   so the number changes no motion.
+
 ## The depth of a turning pass
 
 **Decided:** a pass that cuts much deeper than it is made for is named with its depth (`heavy_cut`). A finish before its
@@ -43,8 +70,7 @@ rough was held only because it left the bar at rapid. Now each of its moves is a
 1. **The depth comes from the stock that the checks have**: the revolved bar less the drills, the turning operations and
    the passes before. It is measured square to the pass. *Dropped:* a run of the stock simulation for each operation.
 2. **To look at above 1.5 mm on radius** for a finish, a chamfer, a taper and a bore. For Profile Rough and Multi-Pass
-   the limit is also at least the stepdown and two nose radii, because the first rung may take that much by the design of the
-   ladder. *Not changed:* the ladder. With the default stepdown 0.5 its first pass can take 1.25 mm.
+   the limit is the stepdown, and the small radius that the pass before leaves in the corner of a shoulder.
 3. **Held above the cutting length of the insert**, the length that the tool states. The catalog insert states 8 mm for a size
    of 16 mm. That is one half of the edge, the low end of the usual one half to two thirds.
 4. **A boring bar states no edge**, so its depth is only to look at. Its head in uncut stock is held already (#146).

@@ -176,3 +176,19 @@ fn the_gate_names_a_part_it_cannot_read_never_passing_it_clear() -> Result<(), S
     assert_eq!(lathe_steel_hits(&world, &op, &ride(8.0, 8.0, &[0.0]), &body, (&[], &[])), Ok(vec![]));
     Ok(())
 }
+
+#[test]
+fn a_round_nose_is_a_circle_and_not_its_box() {
+    // A nose of 0.8 at radius 10.8, station 0: steel at the corner of its
+    // box stands 0.96 mm from its centre. One nearer is met.
+    let (from, to) = ((0.0, 10.8), (0.0, 10.85));
+    let ring = |r, s| Steel::Revolved { s, r };
+    assert!(!disc_meets(from, to, 0.8, &ring((10.10, 10.20), (-1.0, -0.75))));
+    assert!(disc_meets(from, to, 0.8, &ring((10.10, 10.20), (-1.0, -0.4))));
+    // A ring stands on both sides of the spindle, a standing block on one.
+    assert!(disc_meets((0.0, -10.8), (0.0, -10.8), 0.8, &ring((10.10, 10.20), (-0.1, 0.1))));
+    let block = Steel::Standing { s: (-0.1, 0.1), u: (10.1, 10.2), v: (-1.0, 1.0) };
+    assert!(!disc_meets((0.0, -10.8), (0.0, -10.8), 0.8, &block));
+    // Through it, with neither end near.
+    assert!(disc_meets((-5.0, 10.15), (5.0, 10.15), 0.8, &block));
+}

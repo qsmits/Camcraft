@@ -29,7 +29,7 @@ fn bar() -> Vec<Triangle> {
 }
 
 fn law() -> PickLaw<'static> {
-    PickLaw { kind: "Test Kind", nose: 0.8, leave: 0.0, tolerance: 0.05 }
+    PickLaw { kind: "Test Kind", nose: 0.8, leave: 0.0, tolerance: 0.05, way: None }
 }
 
 /// The world point of lathe (Z, X) in the bar's own frame.
@@ -82,7 +82,7 @@ fn no_pick_gives_the_path_back_unchanged() {
     let f = Frame::about(&facets).expect("a frame");
     let plain = path(&f);
     // Not even the law's numbers are read: an old program cannot change.
-    let dead = PickLaw { kind: "Test Kind", nose: 0.0, leave: f64::NAN, tolerance: 0.0 };
+    let dead = PickLaw { kind: "Test Kind", nose: 0.0, leave: f64::NAN, tolerance: 0.0, way: None };
     let out = with_picks(plain.clone(), &facets, None, &PathPicks::default(), &dead).expect("unchanged");
     assert_eq!(out.moves, plain.moves);
 }
@@ -190,4 +190,35 @@ fn the_segment_distance_is_zero_only_on_a_crossing() {
     assert_eq!(seg_seg((0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)), 0.0);
     assert!((seg_seg((0.0, 1.0), (0.0, 2.0), (-1.0, 0.0), (1.0, 0.0)) - 1.0).abs() < 1e-12);
     assert!((point_seg((3.0, 4.0), (0.0, 0.0), (0.0, 0.0)) - 5.0).abs() < 1e-12, "a zero-length segment is a point");
+}
+
+/// B1 of #8351: a start beside the bar feeds to a pass that begins at the
+/// free end through the bar, against a tool that cuts toward the chuck.
+#[test]
+fn a_feed_against_the_way_of_the_tool_is_refused_by_name() {
+    let facets = bar();
+    let f = Frame::about(&facets).expect("a frame");
+    // One pass from the free end down the bar, 1 mm deep.
+    let down = Toolpath::new(vec![
+        Move::new(MoveKind::Rapid, at(&f, 30.0, 12.0), at(&f, 20.0, 5.8), None),
+        Move::new(MoveKind::Feed, at(&f, 20.0, 5.8), at(&f, 16.0, 5.8), Some(60.0)),
+        Move::new(MoveKind::Feed, at(&f, 16.0, 5.8), at(&f, 0.0, 5.8), Some(60.0)),
+        Move::new(MoveKind::Feed, at(&f, 0.0, 5.8), at(&f, 0.0, 12.0), Some(60.0)),
+        Move::new(MoveKind::Rapid, at(&f, 0.0, 12.0), at(&f, 30.0, 12.0), None),
+    ]);
+    // The part under the bar's skin is smaller than the pass.
+    let run = |way, p| with_picks(down.clone(), &thin(), Some(&facets), &p, &PickLaw { way, ..law() });
+    let chuck = Some(Way::Chuck { both: false });
+    let beside = || picks(Some(pick(10.0, 9.0)), None);
+    let Err(GenError::Invalid(why)) = run(chuck, beside()) else { panic!("a cut toward the free end was laid") };
+    assert!(why.contains("start point") && why.contains("this tool cuts toward the chuck") && why.contains("in front of the free end"), "{why}");
+    run(chuck, picks(Some(pick(19.0, 8.0)), None)).expect("in front of the free end");
+    run(Some(Way::Chuck { both: true }), beside()).expect("a neutral tool may");
+}
+
+/// A bar about Z of radius 5, z -16..16.
+fn thin() -> Vec<Triangle> {
+    let k = 5.0 / 6.0;
+    let s = |p: Point3| Point3::new(p.x * k, p.y * k, p.z);
+    bar().iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect()
 }

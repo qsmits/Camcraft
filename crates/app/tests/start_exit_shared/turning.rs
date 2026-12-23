@@ -172,8 +172,8 @@ type Case = (&'static str, OpParams, (f64, f64), (f64, f64));
 /// in air, outside the bar (r 6) by more than the nose (0.8).
 fn cases() -> [Case; 3] {
     [
-        ("Profile Finish", finish(), (10.0, 9.0), (18.0, 10.0)),
-        ("Profile Rough", rough(), (10.0, 9.5), (19.0, 8.0)),
+        ("Profile Finish", finish(), (18.5, 9.0), (18.0, 10.0)),
+        ("Profile Rough", rough(), (19.5, 9.5), (19.0, 8.0)),
         ("Facing", facing(), (20.0, 9.0), (22.0, 4.0)),
     ]
 }
@@ -251,6 +251,9 @@ fn a_pick_whose_move_crosses_the_part_or_the_stock_is_refused_by_name() {
     // Profile kinds: the first pass begins at the window's top (z 16,
     // #8351). A start in front of the face near the axis feeds through it.
     for (label, params) in [("Profile Finish", finish()), ("Profile Rough", rough())] {
+        // Beside the bar: the feed to the pass climbs toward the free end
+        // through the stock, and the default insert cuts the other way.
+        refused(label, picked(params.clone(), Some(at(10.0, 9.0)), None), &["start point", "this tool cuts toward the chuck", "in front of the free end"]);
         refused(label, picked(params.clone(), Some(at(20.0, 1.0)), None), &["start point", "to the first pass", "crosses the part"]);
         // The last pass ends at the window's foot (z 2) beside the shoulder.
         // An exit in front of the face near the axis goes through the neck.
@@ -282,7 +285,7 @@ fn undo_and_redo_restore_the_path() {
     let create = CreateOperation::new(&world, "Op", INSERT, SrcRef::Entity("bar".into()), finish()).expect("create");
     history.execute(&world, create);
     let plain = moves(&world, &mut history).expect("the automatic path");
-    let (start, exit) = ((10.0, 9.0), (18.0, 10.0));
+    let (start, exit) = ((18.5, 9.0), (18.0, 10.0));
     let edit = EditOperationParams::new(&world, "Op", picked(finish(), Some(at(start.0, start.1)), Some(at(exit.0, exit.1))));
     history.execute(&world, edit.expect("the picks are taken"));
     let live = |world: &World| {

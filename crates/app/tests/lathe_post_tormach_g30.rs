@@ -193,7 +193,7 @@ fn the_first_move_after_g30_is_x_alone_then_z_alone() {
     // the section's ClearancePlane first, then X onto the centre, then Z.
     let text = program_with(&drill_world().0, PostOptions::default());
     let (after, _) = around_g30(&text);
-    assert_eq!(after[0][..3], ["G0 Z30", "G0 X0", "G0 Z20"], "{text}");
+    assert_eq!(after[0][..3], ["G0 Z30", "G0 X0", "G0 X0 Z20"], "{text}");
 }
 
 #[test]

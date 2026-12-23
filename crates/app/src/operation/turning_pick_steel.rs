@@ -1,11 +1,12 @@
-//! A turning tool's own cutting edge against the setup's fixtures and
-//! chuck, on every move (#8352), and a pick's links with the whole bar.
+//! A turning tool's cutting edge, and a boring bar's head and shank,
+//! against the setup's fixtures and chuck on every move (#8352).
 //!
 //! The path of an insert carries its nose CENTRE. The edge reaches one nose
 //! radius past it toward the chuck, so steel is read against the full
 //! outline of the edge and never from the centre up. Steel that turns with
 //! the part is read revolved: it passes the tool's plane once in each turn,
-//! at whatever angle it stands in the model.
+//! at whatever angle it stands in the model. A round nose is read as the
+//! circle it is: its box only finds what the circle then decides.
 //!
 //! Provenance: the existing lathe insert footprints, bore spans and continuous holder/steel intersection law.
 
@@ -13,7 +14,7 @@ use camcraft_tools::lathe_holder::Reach;
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::fixture::FixtureBox;
-use crate::geometry::Triangle;
+use crate::geometry::{Point3, Triangle};
 use crate::tools::{Tool, ToolKind};
 use crate::turning::profile::Frame;
 use crate::verify::{FixturePart, Warning};
@@ -21,7 +22,7 @@ use crate::verify::{FixturePart, Warning};
 use super::OpParams;
 use super::kinds::Section;
 use super::turning_holder::pieces_of;
-use super::turning_holder_steel::{meets, read};
+use super::turning_holder_steel::{disc_meets, meets, read};
 use super::turning_pick_verdict::{Links, picks};
 use super::turning_rapids::SignedMeridian;
 
@@ -95,6 +96,8 @@ pub(super) fn hits(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let bands = tool_bands(tool)?;
+    // An insert and a boring bar cut with a round nose at the path's point.
+    let nose = matches!(tool.kind, ToolKind::Turning | ToolKind::Bore).then_some(tool.nose_radius);
     let mut hits = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
         let link = links.as_ref().is_some_and(|l| l.role(i).is_some());
@@ -104,18 +107,19 @@ pub(super) fn hits(
         let Some((pieces, _)) = pieces_of(m, &sm, super::Z_TOL) else {
             return Err(format!("the cutting edge cannot be judged against the fixtures: move {i} leaves the turning plane"));
         };
-        // Off a link only the edge (the first band) is read here: the body
-        // above it has the upright check and, when modelled, its own law.
-        let read = if link { &bands[..] } else { &bands[..1] };
-        if let Some((_, _, _, band)) = read.iter().find(|(z0, z1, reach, _)| {
-            steel.iter().any(|(st, turns)| {
+        if let Some((_, _, _, band)) = bands.iter().enumerate().find_map(|(n, b)| {
+            let (z0, z1, reach, _) = b;
+            let struck = steel.iter().any(|(st, turns)| {
                 // The edge stands at centre height, and a circular boring
                 // bar's full signed diameter already gives both extreme
                 // radii: against spinning steel neither has a width.
                 let revolved = Reach { y_hi: 0.0, ..*reach };
                 let band = if *turns && (tool.kind == ToolKind::Bore || !link) { &revolved } else { reach };
-                pieces.iter().any(|&(p, q)| meets(p, q, *z0, *z1, band, st))
-            })
+                // The first band is the edge.
+                let round = nose.filter(|_| n == 0);
+                pieces.iter().any(|&(p, q)| meets(p, q, *z0, *z1, band, st) && round.is_none_or(|r| disc_meets(p, q, r, st)))
+            });
+            struck.then_some(b)
         }) {
             let fixture_part = if *band == FixturePart::Flute && m.kind == MoveKind::Rapid {
                 FixturePart::Rapid
@@ -126,6 +130,47 @@ pub(super) fn hits(
         }
     }
     Ok(hits)
+}
+
+/// Does `tool` meet steel anywhere in the rectangle between the points `a`
+/// and `b` (world), on its way to `op`? Two operations are joined by one rapid, and a control
+/// need not run it as a straight line: X can arrive before Z. The index of the struck box, turning ones first.
+pub(crate) fn between(
+    world: &flecs_ecs::prelude::World,
+    op: &crate::schema::Operation,
+    (a, b): (Point3, Point3),
+    tool: &Tool,
+    (turning, fixed): (&[FixtureBox], &[FixtureBox]),
+) -> Result<Option<usize>, String> {
+    let part = super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;
+    let frame = Frame::about(&part.facets).map_err(|e| e.to_string())?;
+    let mut line = crate::cl::PathBuilder::new(a);
+    line.push(MoveKind::Rapid, b, None);
+    let sm = SignedMeridian::of(&frame, &line.finish());
+    let (p, q) = (sm.sr(a), sm.sr(b));
+    let corner = (p.0.min(q.0), p.1.min(q.1));
+    let (ds, dx) = ((q.0 - p.0).abs(), (q.1 - p.1).abs());
+    // A drill stands on the spindle: the turning laws have no profile of it.
+    let bands = match crate::stock_sim::lathe::profile_of(tool) {
+        Some(_) => tool_bands(tool)?,
+        None => {
+            let half = tool.diameter.max(tool.shank_d) * 0.5;
+            let reach = Reach { x_lo: -half, x_hi: half, y_lo: 0.0, y_hi: half };
+            vec![(0.0, tool.flute_len + tool.shank_len, reach, FixturePart::Rapid)]
+        }
+    };
+    for (n, (b, turns)) in turning.iter().map(|b| (b, true)).chain(fixed.iter().map(|b| (b, false))).enumerate() {
+        let steel = read(&sm, b, turns, super::GOUGE_TOL, 1.0).ok_or("the fixture box is not finite")?;
+        let struck = bands.iter().any(|(z0, z1, r, _)| {
+            let y_hi = if turns { 0.0 } else { r.y_hi };
+            let wide = Reach { x_hi: r.x_hi + dx, y_hi, ..*r };
+            meets(corner, corner, *z0, *z1 + ds, &wide, &steel)
+        });
+        if struck {
+            return Ok(Some(n));
+        }
+    }
+    Ok(None)
 }
 
 /// `hits` of moves that no fixture warning in `known` names yet: one
@@ -159,7 +204,6 @@ pub(crate) fn cutting_edge_steel_hits(
 mod tests {
     use super::*;
     use crate::cl::PathBuilder;
-    use crate::geometry::Point3;
     use crate::operation::Height;
     use crate::path_picks::{PathPick, PathPicks};
 
@@ -200,7 +244,13 @@ mod tests {
             max: Point3::new(r + 0.2, 0.05, 6.0),
         };
         assert!(
-            hits(&p, &path, &part.facets, &bar, (&[jaw(5.6)], &[]))
+            hits(&p, &path, &part.facets, &bar, (&[jaw(6.0)], &[]))
+                .unwrap()
+                .is_empty()
+        );
+        // The last feed takes the bar 0.8 mm out, its head with it (#8352).
+        assert!(
+            !hits(&p, &path, &part.facets, &bar, (&[jaw(5.6)], &[]))
                 .unwrap()
                 .is_empty()
         );

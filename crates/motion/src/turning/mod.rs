@@ -36,6 +36,7 @@ pub mod blade_law;
 pub mod bore;
 pub mod contour;
 pub mod direction;
+pub mod ends;
 pub mod face;
 pub mod form;
 pub mod g76_clearance;

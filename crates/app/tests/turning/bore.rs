@@ -71,12 +71,12 @@ fn a_boring_approach_into_a_solid_bar_with_no_pilot_is_convicted_and_blocks_the_
     away_from_the_chuck(&world, &mut history, "BR-1000");
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
-    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the approach went unnamed: {:?}", c.warnings);
+    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 1 }), "the approach went unnamed: {:?}", c.warnings);
     let out = std::env::temp_dir().join(format!("camcraft-bore-nopilot-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     match camcraft_app::posting::post_setup(&world, &out) {
         Ok(_) => panic!("a boring bar rapiding into a solid bar posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains("rapid move 0 "), "refused, but not by the rapid law: {e}"),
+        Err(e) => assert!(e.contains("post blocked") && e.contains("rapid move 1 "), "refused, but not by the rapid law: {e}"),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -90,7 +90,7 @@ fn a_ten_mm_bar_down_a_four_mm_pilot_is_convicted() {
     away_from_the_chuck(&world, &mut history, "BR-1000");
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
-    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the body rode a 4 mm hole unnamed: {:?}", c.warnings);
+    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 1 }), "the body rode a 4 mm hole unnamed: {:?}", c.warnings);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn a_bar_whose_shank_outgrows_its_head_is_judged_by_its_full_shank() {
     let c = cache(&world, "BR1").expect("cached");
     let r0 = rho(c.path.moves[0].to);
     assert!((r0 - 5.0).abs() < 1e-6, "the kernel centres the whole bar, nose r 5: {r0}");
-    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the shank rode through the pilot wall: {:?}", c.warnings);
+    assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 1 }), "the shank rode through the pilot wall: {:?}", c.warnings);
 }
 
 #[test]

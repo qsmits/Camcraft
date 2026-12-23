@@ -478,7 +478,7 @@ function toolNote() {  // just before the tool change it describes
   if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fn(toolCr));
   if (toolForm) desc.push("FORM " + toolForm);
-  if (toolQ > 0) desc.push("ORIENTATION " + toolQ);  // #630: the tip the program's points are for
+  if (toolQ > 0) desc.push("LINUXCNC ORIENTATION " + toolQ);  // #630: the tip the program's points are for
   note(joinDash(["T" + pad2(tNo) + pad2(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
   toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = ""; toolQ = 0;
 }

@@ -11,6 +11,7 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::machining2d::GenError;
 
 use super::direction::{self, Way};
+use super::ends;
 use super::offset;
 use super::profile;
 use super::stock::StockEnv;
@@ -41,10 +42,6 @@ impl Exit {
     }
 }
 
-/// The air in front of the free end that a ride toward the chuck enters
-/// from: how far the nose's edge stands before the bar (mm).
-const FRONT_GAP: f64 = 1.0;
-
 /// What every ride of one operation shares: its frame, the clear radius
 /// of its rapids, its feeds, how it leaves the cut, and its way (#8351).
 /// `pub(crate)` from M5.2 E: the contour kinds chain the same rides.
@@ -62,10 +59,10 @@ pub(crate) struct Rail<'a> {
     pub stock: Option<StockEnv>,
 }
 
-/// The station in front of the free end a nose centre stands at with its
-/// edge [`FRONT_GAP`] clear of the part and of the bar.
+/// The station in front of the free end a nose centre enters from, clear of
+/// the part and of the bar.
 pub(crate) fn front(part_top: f64, bar_top: Option<f64>, nose: f64) -> f64 {
-    bar_top.filter(|s| s.is_finite()).map_or(part_top, |s| s.max(part_top)) + nose + FRONT_GAP
+    ends::front(bar_top.filter(|s| s.is_finite()).map_or(part_top, |s| s.max(part_top)), nose)
 }
 
 impl Rail<'_> {

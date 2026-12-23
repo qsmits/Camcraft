@@ -151,5 +151,5 @@ fn inch_g76_pass_bottoms_match_pathpilot_hub_8l_readings() {
     assert_eq!(r1_pass_schedule(&posted, true), want, "posted R1 schedule must match Hub 8L DRO pass bottoms: {posted}");
     assert_eq!(r1_pass_schedule(&golden, true), want, "golden R1 schedule must match Hub 8L DRO pass bottoms: {golden}");
     assert_eq!(posted.replace("\r\n", "\n"), golden);
-    assert!(golden.contains("G0 X0.4764\nG0 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\nG0 X0.4764 Z0.9449\n"));
+    assert!(golden.contains("G0 X0.4764\nG0 Z0.9449\nG0 X0.4764 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\nG0 X0.4764 Z0.9449\n"));
 }

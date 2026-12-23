@@ -69,8 +69,8 @@ fn tormach_g76_refuses_by_name_when_the_start_point_is_inside_a_solid_bar() {
 
 #[test]
 fn tormach_g76_posts_when_the_start_point_is_in_free_air_in_front_of_the_end_face() {
-    for (inch, start) in [(false, "G0 X12.1\nG0 Z16\nG76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0\n"),
-        (true, "G0 X0.4764\nG0 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\n")]
+    for (inch, start) in [(false, "G0 X12.1\nG0 Z24\nG0 X12.1 Z16\nG76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0\n"),
+        (true, "G0 X0.4764\nG0 Z0.9449\nG0 X0.4764 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\n")]
     {
         // The bar ends at its free end face z 14.693; the cycle starts at
         // z 16, so the insert's band [15.134, 16.866] is clear of it.

@@ -4031,7 +4031,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 },
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Facing", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Facing", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance, way: None };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4081,7 +4081,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Profile Rough", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Profile Rough", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance, way: Some(cut_way(false)?) };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4120,7 +4120,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Profile Finish", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Profile Finish", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance, way: Some(cut_way(false)?) };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4385,7 +4385,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Chamfering", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Chamfering", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance, way: Some(cut_way(false)?) };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4428,7 +4428,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Taper Turning", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Taper Turning", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance, way: Some(cut_way(false)?) };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4476,7 +4476,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
-            let law = crate::turning::PickLaw { kind: "Multi-Pass Turning", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance };
+            let law = crate::turning::PickLaw { kind: "Multi-Pass Turning", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance, way: Some(cut_way(false)?) };
             let path = crate::turning::with_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
@@ -4592,6 +4592,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // draws. The seed is in the path's own (3+2 or yaw) frame.
     let mut path = path;
     path.seat_approach(Point3::new(0.0, 0.0, hl.clearance));
+    // #8351: a lathe operation starts and ends in front of the bar, read
+    // with its whole edge. Before every law below, so they judge it.
+    if params.kind().info().section == super::kinds::Section::Turning || lathe_axial {
+        path = super::turning_stock::ends_in_front(path, &tool, &material.facets, stock_facets.as_deref()).map_err(GenError::Invalid)?;
+    }
     let (region, path, relief_zones, finish_scope) = if let Some((yw, saved)) = yaw_ctx {
         material.facets = saved.material_facets;
         stock_facets = saved.stock_facets;

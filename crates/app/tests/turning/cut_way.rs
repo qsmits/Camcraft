@@ -108,7 +108,7 @@ pub(super) fn post(world: &World, tag: &str) -> Result<String, String> {
 }
 
 /// The motion lines of a program as (G word, X, Z), modal X and Z kept.
-fn motion(text: &str) -> Vec<(String, f64, f64)> {
+pub(super) fn motion(text: &str) -> Vec<(String, f64, f64)> {
     let (mut x, mut z) = (f64::NAN, f64::NAN);
     let mut out = Vec::new();
     for l in text.lines().filter(|l| l.starts_with("G00 ") || l.starts_with("G01 ")) {
@@ -205,6 +205,16 @@ fn the_post_check_refuses_a_path_of_the_wrong_way() {
             }
         }
     }
+    // The feed into a pass cuts too: here it climbs through the bar toward
+    // the free end, and the pass after it is right.
+    let p = |r, z| Point3::new(0.0, r, z);
+    let mut t = PathBuilder::new(p(26.6, 67.0));
+    t.push(MoveKind::Rapid, p(26.6, 20.0), None);
+    t.push(MoveKind::Feed, p(15.8, 40.0), Some(300.0));
+    t.push(MoveKind::Feed, p(15.8, 0.0), Some(1200.0));
+    tool.orientation = Some(2);
+    let e = nose::checked_orientation(&finish(), INSERT, &tool, &t.finish(), [0.0; 3]).expect_err("the way in cuts the wrong way");
+    assert!(e.contains("+Z"), "{e}");
 }
 
 #[test]

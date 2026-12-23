@@ -329,7 +329,7 @@ function toolNote() {
   if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
   if (toolForm) desc.push("FORM " + toolForm);
-  if (toolQ > 0) desc.push("ORIENTATION " + toolQ);  // #630: the tip the program's points are for
+  if (toolQ > 0) desc.push("LINUXCNC ORIENTATION " + toolQ);  // #630: the tip the program's points are for
   note(joinDash([tWord() + (toolName ? " " + toolName : ""), desc.join(" ")]));
   toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = ""; toolQ = 0;
 }

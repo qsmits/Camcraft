@@ -118,7 +118,12 @@ pub fn with_radial_picks(
                 )));
             }
             if !split_centred_rapid(&mut path, i, cut, at, start, &frame) {
-                return Err(refuse("is outside the centred axial approach or retract"));
+                let (a, b) = centred_reach(&path, i, start, &frame);
+                return Err(refuse(&format!(
+                    "is outside the centred axial {} between Z {a:.3} and Z {b:.3}: the bar is centred only there{} - state a Z between them, or clear it",
+                    if start { "approach" } else { "retract" },
+                    if start { ". A bar that cuts toward the chuck goes out to the wall in front of the hole" } else { "" }
+                )));
             }
             continue;
         }
@@ -211,6 +216,15 @@ pub fn with_radial_picks(
         }
     }
     Ok(path)
+}
+
+/// The heights between which the native centred rapid beside cut `i` runs,
+/// low to high; the cut's own height where there is none.
+fn centred_reach(path: &Toolpath, i: usize, start: bool, frame: &Frame) -> (f64, f64) {
+    let j = if start { i.checked_sub(1) } else { i.checked_add(2) };
+    let m = j.and_then(|j| path.moves.get(j)).unwrap_or(&path.moves[i]);
+    let z = |p: Point3| frame.height_of(frame.sr(p).0);
+    (z(m.from).min(z(m.to)), z(m.from).max(z(m.to)))
 }
 
 /// Split the native centred rapid at a point on that very segment. Its

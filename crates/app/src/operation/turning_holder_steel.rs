@@ -216,6 +216,33 @@ pub(super) fn meets(p: (f64, f64), q: (f64, f64), z0: f64, z1: f64, reach: &Reac
     }
 }
 
+/// Does a disc of radius `r` riding straight from `p` to `q` (station,
+/// signed radius) meet the meridian section of `steel`? Turning steel
+/// stands on both sides of the axis.
+pub(super) fn disc_meets(p: (f64, f64), q: (f64, f64), r: f64, steel: &Steel) -> bool {
+    match *steel {
+        Steel::Standing { s, u, .. } => ride_gap(p, q, s, u) < r,
+        Steel::Revolved { s, r: (near, far) } => ride_gap(p, q, s, (near, far)).min(ride_gap(p, q, s, (-far, -near))) < r,
+    }
+}
+
+/// The distance from the segment `p`-`q` to the box `s` x `x`, 0 inside.
+fn ride_gap(p: (f64, f64), q: (f64, f64), s: Span, x: Span) -> f64 {
+    let (ds, dx) = (q.0 - p.0, q.1 - p.1);
+    if meet(along(p.0, ds, s.0, s.1), along(p.1, dx, x.0, x.1)).is_some() {
+        return 0.0;
+    }
+    // Apart: an end of the segment to the box, or a corner to the segment.
+    let out = |v: f64, (lo, hi): Span| (lo - v).max(v - hi).max(0.0);
+    let end = |e: (f64, f64)| out(e.0, s).hypot(out(e.1, x));
+    let len2 = ds * ds + dx * dx;
+    let corner = |c: (f64, f64)| {
+        let t = if len2 > 0.0 { (((c.0 - p.0) * ds + (c.1 - p.1) * dx) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        (c.0 - p.0 - ds * t).hypot(c.1 - p.1 - dx * t)
+    };
+    [(s.0, x.0), (s.0, x.1), (s.1, x.0), (s.1, x.1)].into_iter().map(corner).fold(end(p).min(end(q)), f64::min)
+}
+
 /// The `t` in `[0, 1]` with `lo < a + d t < hi`.
 fn along(a: f64, d: f64, lo: f64, hi: f64) -> Option<Span> {
     if d == 0.0 || !d.is_finite() {

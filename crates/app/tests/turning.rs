@@ -56,6 +56,8 @@ mod turning_holder;
 mod turning_holder_steel;
 #[path = "turning/insert_zone.rs"]
 mod turning_insert_zone;
+#[path = "turning/lathe_ends.rs"]
+mod turning_lathe_ends;
 #[path = "turning/pass_depth.rs"]
 mod turning_pass_depth;
 #[path = "turning/profile.rs"]
@@ -324,8 +326,10 @@ fn a_facing_pass_set_generates_and_verifies_clean() {
             ends += 1;
             assert!(rho(m.from) >= 5.8 - 1e-9, "a pass that started inside the skin: {:?}", m.from);
         }
+        // The block of stock ends at 40: the path opens and closes 1 mm in
+        // front of it with the whole nose (#8351).
         for q in [m.from, m.to] {
-            assert!(q.z >= 14.0 + 0.8 - 1e-9 && q.z <= 25.0 + 0.8 + 1e-9, "a CL point off the ladder: {q:?}");
+            assert!(q.z >= 14.0 + 0.8 - 1e-9 && q.z <= 40.0 + 0.8 + 1.0 + 1e-9, "a CL point off the ladder: {q:?}");
         }
     }
     assert_eq!(ends, 5, "the 14..16 ladder is five stations of infeed at 0.5");

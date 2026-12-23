@@ -77,7 +77,9 @@ with the operation and the point:
 - Facing, Profile Rough, Profile Finish, Chamfer, Taper and Multi-Pass
   (the nose-insert kinds): the point must be in air, the rapid to and from
   it must not cross the bar, and the feed between the point and the cut must
-  keep the nose off the part. An impossible point is refused by name.
+  keep the nose off the part. The feed must not cut the bar against the way
+  of the tool: for a tool that cuts toward the chuck, put the start point in
+  front of the free end. An impossible point is refused by name.
 - Groove Rough and Groove Finish: the blade law tests the width of the
   blade, not one circle. A point inside the bar radius or before the free
   end of the bar by half the blade width, a rapid that crosses the bar, a
@@ -97,9 +99,17 @@ with the operation and the point:
   current fixture placement. A pick can be refused beside a local step
   because the clearance envelope of the exterior kinds is conservative.
 
+**In and out in front of the bar.** Each lathe operation starts and ends in
+front of the bar with its whole edge, also when its clearance height is lower
+than the end of the bar. It goes along the bar from there and comes back
+along it. The post reads the rapid between two operations against the
+fixtures as a full rectangle, because a control may move X before Z. The
+swing of the turret at a tool change is not checked: make sure that the
+longest tool clears the part, the chuck and the tailstock.
+
 **The depth of a pass.** Each of these kinds reads the stock that stands
-before the pass. A single pass deeper than 1.5 mm on radius is named with its
-depth, so that a finish that stands before its rough is seen. Put Profile
+before the pass. A single pass deeper than 1.5 mm on radius (for Profile
+Rough and Multi-Pass: deeper than the stepdown) is named with its depth, so that a finish that stands before its rough is seen. Put Profile
 Rough before it. A pass deeper than the cutting length of the insert (the
 flute length on the tool page) holds the post.
 

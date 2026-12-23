@@ -191,7 +191,7 @@ fn every_fitting_orientation_posts_the_nose_path_moved_by_its_tip() {
             assert!((p[1] - (c.y + R * ox)).abs() < 1e-3, "orientation {q}: radius {} for CL {}", p[1], c.y);
             assert!((p[2] - (c.z + R * oz)).abs() < 1e-3, "orientation {q}: Z {} for CL {}", p[2], c.z);
         }
-        assert!(program(&world).contains(&format!("ORIENTATION {q})")), "the tool note names {q}");
+        assert!(program(&world).contains(&format!("LINUXCNC ORIENTATION {q})")), "the tool note names {q}");
     }
 }
 

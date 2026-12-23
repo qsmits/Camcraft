@@ -15,6 +15,8 @@
 //! - a feed between the pick and the cut keeps the nose `nose + leave`
 //!   off the part, less the tolerance - the finished surface and the stock
 //!   to leave stay as the kernel left them;
+//! - a feed between the pick and the cut does not cut the bar against the
+//!   way of the tool (#8351): the back of the insert would cut it;
 //! - a feed away from the cut lifts off the surface it leaves, so the nose
 //!   is not dragged along a fresh face.
 //!
@@ -28,6 +30,7 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::path_picks::{PathPick, PathPicks, PickRole};
 
+use super::direction::Way;
 use super::profile::{self, Frame};
 
 /// What the pick law reads of the operation.
@@ -41,6 +44,9 @@ pub struct PickLaw<'a> {
     pub leave: f64,
     /// The kind's tolerance (mm): the slack of the clearance test.
     pub tolerance: f64,
+    /// The way the tool cuts along the bar (#8351); `None` for a kind that
+    /// cuts across it.
+    pub way: Option<Way>,
 }
 
 /// How far along a feed away from the cut the lift is measured (mm).
@@ -100,6 +106,12 @@ pub fn with_picks(
                 law.nose + law.leave.max(0.0)
             )));
         }
+        if against(law, &bar, p, t) {
+            return Err(refuse(format!(
+                "the move from the {what} {} to the first pass cuts the stock {} - move the point {} or clear it",
+                said(&f, p), wrong_way(law), start_side(law)
+            )));
+        }
         let at = f.point(p.1, p.0);
         let mut lead = vec![Move { kind: MoveKind::Rapid, to: at, feed: None, arc: None, ..open }, Move { from: at, to: end, arc: None, ..cut }];
         if cut.arc.is_some() {
@@ -124,6 +136,12 @@ pub fn with_picks(
                 law.nose + law.leave.max(0.0)
             )));
         }
+        if against(law, &bar, e, p) {
+            return Err(refuse(format!(
+                "the move from the last pass to the {what} {} cuts the stock {} - move the point outside the bar beside the end of the pass or clear it",
+                said(&f, p), wrong_way(law)
+            )));
+        }
         if !part.lifts(e, p, law) {
             return Err(refuse(format!(
                 "the move from the last pass to the {what} {} runs along the surface that the pass cut - move the point away from that surface or clear it",
@@ -139,6 +157,31 @@ pub fn with_picks(
         path.moves.splice(last + 1.., tail);
     }
     Ok(path)
+}
+
+/// Does the feed `a -> b` run through the bar against the way of the tool?
+fn against(law: &PickLaw, bar: &Bar, a: Sr, b: Sr) -> bool {
+    let ds = b.0 - a.0;
+    let wrong = match law.way {
+        None | Some(Way::Chuck { both: true } | Way::FreeEnd { both: true }) => false,
+        Some(Way::Chuck { both: false }) => ds > law.tolerance,
+        Some(Way::FreeEnd { both: false }) => ds < -law.tolerance,
+    };
+    wrong && bar.crossed(a, b)
+}
+
+fn wrong_way(law: &PickLaw) -> &'static str {
+    match law.way {
+        Some(Way::FreeEnd { .. }) => "toward the chuck, and this tool cuts toward the free end",
+        _ => "toward the free end, and this tool cuts toward the chuck",
+    }
+}
+
+fn start_side(law: &PickLaw) -> &'static str {
+    match law.way {
+        Some(Way::FreeEnd { .. }) => "outside the bar beside the start of the pass",
+        _ => "in front of the free end",
+    }
 }
 
 fn leave_word(law: &PickLaw) -> &'static str {

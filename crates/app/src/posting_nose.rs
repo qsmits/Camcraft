@@ -65,32 +65,32 @@ pub fn nose_contacts(params: &OpParams, tool: &Tool, path: &Toolpath, origin: [f
 }
 
 /// The contacts along Z that the cutting moves of `path` need: the one
-/// they lead with, and the other one where the wall falls away. The feed
-/// that brings the nose to a pass is no cut along the wall and is not
-/// read, nor is the feed out to an exit point.
+/// they lead with, and the other one where the wall falls away. Every feed
+/// is read, the one into a pass too: it cuts like the rest. Only the links
+/// of a start or exit point are left out - they may run through air either
+/// way, and the pick laws refuse one that cuts against the tool
+/// (`turning::start_exit`) or judge it as a rapid (a bore's).
 fn along_contacts(params: &OpParams, tolerance: f64, path: &Toolpath, origin: [f64; 3], inside: bool) -> Vec<Contact> {
     let rho = |p: Point3| (p.x - origin[0]).hypot(p.y - origin[1]);
+    let picks = params.path_picks();
+    let feed = |m: &Move| m.kind != MoveKind::Rapid;
+    let first = path.moves.iter().position(feed).filter(|_| picks.first(PickRole::Start).is_some());
+    let last = path.moves.iter().rposition(feed).filter(|_| picks.first(PickRole::Exit).is_some());
     let mut passes: Vec<Vec<&Move>> = Vec::new();
     let mut open = false;
-    for m in &path.moves {
-        if m.kind == MoveKind::Rapid {
+    for (i, m) in path.moves.iter().enumerate() {
+        if !feed(m) || Some(i) == first || Some(i) == last {
             open = false;
-        } else if open {
-            if let Some(p) = passes.last_mut() {
-                p.push(m);
-            }
-        } else {
-            open = true;
+            continue;
+        }
+        if !std::mem::replace(&mut open, true) {
             passes.push(Vec::new());
         }
+        if let Some(p) = passes.last_mut() {
+            p.push(m);
+        }
     }
-    if params.path_picks().first(PickRole::Exit).is_some()
-        && let Some(p) = passes.last_mut()
-    {
-        p.pop();
-    }
-    // A radial lead after a feed through air (a start point) is no cut
-    // along the wall either.
+    // A radial way in is no cut along the wall.
     for p in &mut passes {
         let lead = p.iter().take_while(|m| (m.to.z - m.from.z).abs() <= ALONG).count();
         p.drain(..lead);
@@ -181,6 +181,19 @@ pub fn checked_blade_corner(params: &OpParams, tool_name: &str, tool: &Tool) -> 
         return Err(format!("blade '{tool_name}' has no usable width to find its corner by"));
     }
     Ok(Some((q, side * w * 0.5)))
+}
+
+/// How far the touched-off point stands from the point that a path of
+/// `params` carries, as (radius, Z) in mm; none for a tool whose path
+/// carries that point itself.
+pub(super) fn tip_shift(params: &OpParams, tool: &Tool) -> (f64, f64) {
+    let q = tool.lathe_orientation().unwrap_or(orientation::CENTRE);
+    if is_blade_cut(params, tool) {
+        return (0.0, orientation::blade_corner(q).unwrap_or(0.0) * tool.width * 0.5);
+    }
+    let rides = matches!(params, OpParams::Facing { .. }) || params.nose_ride_tolerance().is_some();
+    let (r, z) = if rides { orientation::tip_offset(q).unwrap_or((0.0, 0.0)) } else { (0.0, 0.0) };
+    (r * tool.nose_radius, z * tool.nose_radius)
 }
 
 /// The path the post is handed, and the orientation it was converted

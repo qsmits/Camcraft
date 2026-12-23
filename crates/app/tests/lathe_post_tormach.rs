@@ -122,7 +122,7 @@ fn turning_posts_to_the_pathpilot_lathe_goldens_in_mm_and_inch() {
         // finish stands ON the part's Ø7 neck and its Z2 shoulder face
         // (the nose centre would read X8.6 Z2.8: +1.6 on X, +0.8 on Z),
         // and the tool note names the orientation to touch it off by.
-        assert_eq!(text.matches("TURNING INSERT ORIENTATION 2)").count(), 2, "{text}");
+        assert_eq!(text.matches("TURNING INSERT LINUXCNC ORIENTATION 2)").count(), 2, "{text}");
         let finish = &text[text.find("PROFILE FINISH").expect("the finish")..];
         let neck = if inch { "G1 X0.2756 Z0.0787 " } else { "G1 X7 Z2 " };
         assert!(finish.contains(neck), "the tip on the neck and the shoulder: {finish}");

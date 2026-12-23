@@ -169,16 +169,17 @@ fn every_facing_retract_lifts_z_before_it_moves_out_in_x() {
 }
 
 #[test]
-fn a_clearance_plane_inside_the_bar_is_convicted_not_posted() {
-    // The approach is a judged rapid: on a clearance plane at Z5 -
-    // inside the bar - it would traverse through solid stock, and the
-    // meridian law names it and the post refuses.
+fn a_clearance_plane_inside_the_bar_is_reached_from_the_front_beside_it() {
+    // A clearance plane at Z5 lies behind the end of the bar at Z16. The
+    // tool starts in front of the bar (#8351), at the radius outside it, and
+    // goes along it: no rapid stands in the stock, and the program posts.
     let (world, mut history) = bar_world();
     let warns = create(&world, &mut history, 5.0);
-    assert!(warns.contains(&Warning::RapidInStock { at: 0 }), "the approach through the bar went unnamed: {warns:?}");
-    let out = std::env::temp_dir().join(format!("camcraft-face-inside-{}.nc", std::process::id()));
-    let _ = std::fs::remove_file(&out);
-    let posted = posting::post_setup(&world, &out);
-    let _ = std::fs::remove_file(&out);
-    assert!(posted.is_err(), "an approach through the bar posted");
+    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    let lines = motion(&world);
+    let (first, last) = (xz(&lines[0]), xz(lines.last().expect("a program")));
+    for (x, z) in [first, last] {
+        assert!(x > 12.0 && z >= 17.0 - 1e-9, "in front of the bar and outside it: {lines:?}");
+    }
+    assert!(lines.windows(2).all(|w| !w[1].starts_with("G00 ") || xz(&w[0]).0 == xz(&w[1]).0 || xz(&w[1]).1 >= 15.0), "{lines:?}");
 }

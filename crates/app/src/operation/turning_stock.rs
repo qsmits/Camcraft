@@ -87,6 +87,37 @@ pub(super) fn free_end(part: &[Triangle], stock: Option<&[Triangle]>) -> Option<
     profile_of(s, &Frame::about(part).ok()?).ok().map(|p| p.z_top).filter(|z| z.is_finite())
 }
 
+/// The stamp of a lathe operation: it starts and ends in front of the bar
+/// since #8351, so a path from before that is out of date.
+pub(super) fn stamp_ends(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+    let axial = matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
+        && crate::machine::kind(crate::machine::of_setup(world, setup).1.as_ref()) == crate::machine::Kind::Lathe;
+    if axial || params.kind().info().family() == super::Family::Turn {
+        std::hash::Hasher::write(h, b"lathe-ends-8351");
+    }
+}
+
+/// How far the edge of `tool` reaches past the point that its path carries,
+/// toward the chuck (mm): a nose radius, half a blade; 0 for a drill.
+pub(crate) fn edge_below(tool: &crate::tools::Tool) -> Result<f64, String> {
+    let Some(p) = crate::stock_sim::lathe::profile_of(tool) else { return Ok(0.0) };
+    let (outline, round) = p.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
+    Ok(outline.iter().fold(0.0f64, |lo, q| lo.max(round - q[1])))
+}
+
+/// `path` opened and closed in front of the bar (`crate::turning::ends`),
+/// read with the whole edge of `tool`: a path carries the nose's centre or
+/// the middle of a blade, and the edge reaches past it toward the chuck. A
+/// drill's path carries its point.
+pub(super) fn ends_in_front(path: Toolpath, tool: &crate::tools::Tool, part: &[Triangle], stock: Option<&[Triangle]>) -> Result<Toolpath, String> {
+    let said = |e: String| format!("the way in and out in front of the bar cannot be laid: {e}");
+    let frame = Frame::about(part).map_err(|e| said(e.to_string()))?;
+    let below = edge_below(tool).map_err(said)?;
+    let own = profile_of(part, &frame).map_err(|e| said(e.to_string()))?.z_top;
+    let top = free_end(part, stock).map_or(own, |s| s.max(own));
+    Ok(crate::turning::ends::in_front(path, &frame, top, below))
+}
+
 /// The path with the no-stock note, once.
 pub(super) fn noted(mut path: Toolpath, note: Option<String>) -> Toolpath {
     if let Some(n) = note
