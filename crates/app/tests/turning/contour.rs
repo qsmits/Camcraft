@@ -138,6 +138,15 @@ fn machine(word: &str) -> Machine {
     }
 }
 
+/// Mount the insert as a neutral one: the promised corner stands at the
+/// chuck end and falls away from a tool that only cuts toward the chuck
+/// (#8351).
+fn neutral(world: &World, history: &mut History) {
+    let mut t = catalog_tool("TN-1600-0R8");
+    t.orientation = Some(6);
+    history.execute(world, camcraft_app::commands::ChangeTool::new(world, "TN-1600-0R8", t).expect("a neutral insert"));
+}
+
 /// A document the contour kinds live in: the four bars in bar-sized
 /// stock, the lathe mounted, the turning insert and the wrong
 /// steels on the rack.
@@ -253,6 +262,7 @@ fn a_chamfered_face_rides_clean_in_the_document() {
     // verdict stands silent because the ride is tangent everywhere
     // it claims, and the rapids clear every CL point.
     let (world, mut history) = contour_world();
+    neutral(&world, &mut history);
     create_on(&world, &mut history, "CH1", "TN-1600-0R8", "bar", ch_params(45.0));
     let c = cache(&world, "CH1").expect("cached");
     assert_eq!(status(&world, "CH1"), OpStatus::Ok, "the verdict is silent");
@@ -316,30 +326,25 @@ fn a_lying_angle_refuses_through_the_generate_command() {
 #[test]
 fn a_taper_rides_the_modeled_cone_and_a_square_bar_refuses() {
     // The two diameters state the cone; the ride walks the model's
-    // offset bottom-up, a nose off the skin at both ends. The same
+    // offset toward the chuck, a nose off the skin at both ends. The same
     // numbers over a cylinder are a promise the model does not
     // keep, and that refusal reads by name too.
-    // On the Ø20 bar the ride ends at r 8.8 on Z 40 - its nose clears
-    // r <= 9.6 there, the bar stands to r 10 - and the radial retract
-    // out to r 10.85 drives through that ring: convicted by name.
+    // On the Ø20 bar the ride enters at r 8.8 from the front and leaves at
+    // the chuck end, where the cone has the bar's own size: it is a heavy
+    // cut, but no rapid goes through the ring that stands on the cone.
     let (world, mut history) = contour_world();
     create_on(&world, &mut history, "TP0", "TN-1600-0R8", "taper", tp_params(20.0, 16.0));
     let c = cache(&world, "TP0").expect("cached");
-    let last = c.warnings.iter().find_map(|w| match w {
-        camcraft_app::verify::Warning::RapidInStock { at } => Some(*at),
-        _ => None,
-    });
-    let m = last.and_then(|at| c.path.moves.get(at)).expect("the retract through the ring is named");
-    assert!(m.kind == camcraft_app::cl::MoveKind::Rapid && rho(m.from) < 9.0 && rho(m.to) > 10.0, "the radial retract: {m:?}");
+    assert!(!c.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })), "{:?}", c.warnings);
     let (world, mut history) = taper_blank_world();
     create_on(&world, &mut history, "TP1", "TN-1600-0R8", "taper", tp_params(20.0, 16.0));
     let c = cache(&world, "TP1").expect("cached");
     assert_eq!(status(&world, "TP1"), OpStatus::Ok);
     assert!(c.warnings.is_empty(), "the cone ride reported: {:?}", c.warnings);
     let fs = feeds(&c.path);
-    assert!(fs[0].to.z < fs[fs.len() - 1].to.z, "the ride walks bottom-up");
-    assert!((rho(fs[0].to) - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "start: {}", rho(fs[0].to));
-    assert!((rho(fs[fs.len() - 1].to) - (8.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "end: {}", rho(fs[fs.len() - 1].to));
+    assert!(fs[0].to.z > fs[fs.len() - 1].to.z, "the ride walks toward the chuck");
+    assert!((rho(fs[0].to) - (8.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "start: {}", rho(fs[0].to));
+    assert!((rho(fs[fs.len() - 1].to) - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "end: {}", rho(fs[fs.len() - 1].to));
 
     history.execute(
         &world,
@@ -406,6 +411,7 @@ fn the_seeds_of_the_contour_kinds_stand() {
     // ride with the verdict silent - the defaults must be a
     // program someone can create by two clicks and run.
     let (world, mut history) = contour_world();
+    neutral(&world, &mut history);
     let carried = |top: f64, bottom: f64, clearance: f64| Carried {
         feed: 200.0,
         plunge: 50.0,
@@ -449,6 +455,7 @@ fn an_angle_edit_rides_the_history_both_ways() {
     // lie (30 against a 45 face) only speaks at REgenerate; a
     // Stale op is an honest not-yet, never a silent wrong.
     let (world, mut history) = contour_world();
+    neutral(&world, &mut history);
     create_on(&world, &mut history, "CH1", "TN-1600-0R8", "bar", ch_params(45.0));
     assert_eq!(status(&world, "CH1"), OpStatus::Ok);
     history.execute(
@@ -473,11 +480,13 @@ fn a_nose_regrind_marks_the_rides_stale_both_ways() {
     // reads the nose, and the ball still stands tangent to the
     // face) and undo reads Stale again.
     let (world, mut history) = contour_world();
+    neutral(&world, &mut history);
     create_on(&world, &mut history, "CH1", "TN-1600-0R8", "bar", ch_params(45.0));
     create_on(&world, &mut history, "TP1", "TN-1600-0R8", "taper", tp_params(20.0, 16.0));
     assert_eq!(status(&world, "CH1"), OpStatus::Ok);
     let mut worn = catalog_tool("TN-1600-0R8");
     worn.nose_radius = 0.9;
+    worn.orientation = Some(6);
     history.execute(&world, ChangeTool::new(&world, "TN-1600-0R8", worn).expect("a sane insert"));
     assert_eq!(status(&world, "CH1"), OpStatus::Stale, "a different nose is a different skin");
     assert_eq!(status(&world, "TP1"), OpStatus::Stale);

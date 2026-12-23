@@ -14,10 +14,12 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
     groove_finish, groove_finish_in, profile_finish, profile_finish_in, profile_rough, profile_rough_in,
-    GrooveFinishParams, ProfileFinishParams, ProfileRoughParams, StockEnv,
+    GrooveFinishParams, ProfileFinishParams, ProfileRoughParams, StockEnv, Way,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
+/// The way these pins read a ride (#229: it leaves at the free end).
+const UP: Way = Way::FreeEnd { both: true };
 const NOSE: f64 = 0.8;
 const CLEAR: f64 = 1.0;
 /// The part's top end (Z): every window here climbs to it.
@@ -89,7 +91,7 @@ fn rough() -> ProfileRoughParams {
 
 #[test]
 fn a_rough_in_a_wider_bar_starts_at_the_bar_and_rapids_clear_of_it() {
-    let path = profile_rough_in(&part(), &rough(), bar(10.0)).expect("rough");
+    let path = profile_rough_in(&part(), &rough(), bar(10.0), UP).expect("rough");
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.from.z - m.to.z).abs() > 1e-9) {
         assert!(rho(m.from) >= 10.0 + NOSE + CLEAR - 1e-9, "an axial rapid inside the bar: {m:?}");
     }
@@ -114,13 +116,13 @@ fn a_rough_in_a_wider_bar_starts_at_the_bar_and_rapids_clear_of_it() {
 #[test]
 fn a_snug_bar_or_no_stock_leaves_the_part_based_path() {
     let blind = profile_rough(&part(), &rough()).expect("rough");
-    assert!(same(&blind, &profile_rough_in(&part(), &rough(), None).expect("rough")));
-    assert!(same(&blind, &profile_rough_in(&part(), &rough(), bar(6.0)).expect("rough")), "a snug bar moved the rough");
+    assert!(same(&blind, &profile_rough_in(&part(), &rough(), None, UP).expect("rough")));
+    assert!(same(&blind, &profile_rough_in(&part(), &rough(), bar(6.0), UP).expect("rough")), "a snug bar moved the rough");
     let fin = ProfileFinishParams { clearance_z: 35.0, top_z: 28.0, bottom_z: -16.0, feed: 150.0, plunge_feed: 80.0, nose_radius: NOSE, tolerance: 0.05 };
     let blind = profile_finish(&part(), &fin).expect("finish");
-    assert!(same(&blind, &profile_finish_in(&part(), &fin, bar(6.0)).expect("finish")), "a snug bar moved the finish");
+    assert!(same(&blind, &profile_finish_in(&part(), &fin, bar(6.0), UP).expect("finish")), "a snug bar moved the finish");
     // A wider bar moves only the rapids out; the cut is the same ride.
-    let wide = profile_finish_in(&part(), &fin, bar(10.0)).expect("finish");
+    let wide = profile_finish_in(&part(), &fin, bar(10.0), UP).expect("finish");
     let feeds = |p: &Toolpath| p.moves.iter().filter(|m| m.kind == MoveKind::Feed).skip(1).map(|m| m.to).collect::<Vec<_>>();
     assert_eq!(feeds(&blind), feeds(&wide), "the finish ride itself moved");
 }
@@ -149,8 +151,8 @@ fn exits(path: &Toolpath, top: f64) -> Vec<&Move> {
 /// Nothing else about the path moves.
 #[test]
 fn a_pass_ending_inside_a_longer_bar_leaves_its_cut_at_feed() {
-    let short = profile_rough_in(&part(), &rough(), bar(10.0)).expect("rough");
-    let long = profile_rough_in(&part(), &rough(), long_bar(10.0, 8.0)).expect("rough");
+    let short = profile_rough_in(&part(), &rough(), bar(10.0), UP).expect("rough");
+    let long = profile_rough_in(&part(), &rough(), long_bar(10.0, 8.0), UP).expect("rough");
     let ends: Vec<Point3> = long.moves.iter().map(|m| m.to).collect();
     assert_eq!(ends, short.moves.iter().map(|m| m.to).collect::<Vec<_>>(), "the long bar moved the path");
     assert!(exits(&short, PART_TOP).iter().all(|m| m.kind == MoveKind::Rapid), "a bar ending with the part keeps the rapid out");
@@ -158,7 +160,7 @@ fn a_pass_ending_inside_a_longer_bar_leaves_its_cut_at_feed() {
     assert!(out.len() > 1, "one exit per rung: {}", out.len());
     assert!(out.iter().all(|m| m.kind == MoveKind::Feed && m.feed == Some(rough().plunge_feed)), "{out:?}");
     let fin = ProfileFinishParams { clearance_z: 35.0, top_z: PART_TOP, bottom_z: -16.0, feed: 150.0, plunge_feed: 80.0, nose_radius: NOSE, tolerance: 0.05 };
-    let finish = profile_finish_in(&part(), &fin, long_bar(10.0, 8.0)).expect("finish");
+    let finish = profile_finish_in(&part(), &fin, long_bar(10.0, 8.0), UP).expect("finish");
     let out = exits(&finish, PART_TOP);
     assert!(out.len() == 1 && out[0].kind == MoveKind::Feed, "{out:?}");
 }
@@ -169,7 +171,7 @@ fn a_pass_ending_inside_a_longer_bar_leaves_its_cut_at_feed() {
 fn a_pass_stopping_partway_along_the_bar_leaves_its_cut_at_feed() {
     const STOP: f64 = 20.0;
     let p = ProfileRoughParams { top_z: STOP, ..rough() };
-    let path = profile_rough_in(&part(), &p, bar(10.0)).expect("rough");
+    let path = profile_rough_in(&part(), &p, bar(10.0), UP).expect("rough");
     let out = exits(&path, STOP);
     assert!(!out.is_empty() && out.iter().all(|m| m.kind == MoveKind::Feed), "{out:?}");
 }

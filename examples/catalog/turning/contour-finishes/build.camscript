@@ -9,13 +9,35 @@ cam.call("set_raw_stock_only", { on: true });
 cam.call("load_machine", { builtin: "Lathe" });
 cam.call("add_setup", { name: "Turning" });
 cam.call("set_setup_post", { post: "Fanuc Lathe" });
-cam.call("add_tool", { catalog: "TN-1600-0R8" });
+// A neutral insert (lathe orientation 6). The corner at the chuck end falls
+// away from a tool that cuts toward the chuck, so its back must cut too.
+cam.call("add_tool", {
+  name: "TN-NEUTRAL-0R8",
+  definition: {
+    kind: "turning",
+    diameter: 16.0,
+    width: 0.0,
+    tip_angle: 0.0,
+    flute_len: 8.0,
+    shank_d: 16.0,
+    shank_len: 60.0,
+    holder_d: 0.0,
+    holder_len: 0.0,
+    corner_r: 0.0,
+    nose_radius: 0.8,
+    orientation: 6,
+    pitch: 0.0,
+    rpm: 2500.0,
+    feed: 150.0,
+    material_group: "aluminum"
+  }
+});
 
 var z = function (v) { return { reference: "fixed", offset: v }; };
 
 // Cut the model's 45-degree bottom corner.
 cam.call("add_operation", {
-  kind: "Chamfering", name: "Chamfer bottom", tool: "TN-1600-0R8", source: "contour-finishes",
+  kind: "Chamfering", name: "Chamfer bottom", tool: "TN-NEUTRAL-0R8", source: "contour-finishes",
   params: {
     tolerance: 0.05, clearance_z: z(70.0), top_z: z(2.0), bottom_z: z(0.0),
     angle_deg: 45.0, feed: 200.0, plunge_feed: 50.0
@@ -24,7 +46,7 @@ cam.call("add_operation", {
 
 // Rough with 0.25 mm allowance, then take three finishing rides to model size.
 cam.call("add_operation", {
-  kind: "Multi-Pass Turning", name: "Step rough and finish", tool: "TN-1600-0R8", source: "contour-finishes",
+  kind: "Multi-Pass Turning", name: "Step rough and finish", tool: "TN-NEUTRAL-0R8", source: "contour-finishes",
   params: {
     tolerance: 0.05, clearance_z: z(70.0), top_z: z(60.0), bottom_z: z(0.0),
     stepdown: 0.5, stock_to_leave: 0.25, passes: 3,

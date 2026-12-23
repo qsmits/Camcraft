@@ -248,13 +248,13 @@ fn an_impossible_pick_is_refused_by_name() {
 
 #[test]
 fn a_pick_whose_move_crosses_the_part_or_the_stock_is_refused_by_name() {
-    // Profile kinds: the first pass begins at the window's foot (z 2). A
-    // start in front of the face near the axis feeds through the neck.
+    // Profile kinds: the first pass begins at the window's top (z 16,
+    // #8351). A start in front of the face near the axis feeds through it.
     for (label, params) in [("Profile Finish", finish()), ("Profile Rough", rough())] {
         refused(label, picked(params.clone(), Some(at(20.0, 1.0)), None), &["start point", "to the first pass", "crosses the part"]);
-        // The last pass ends at the window's top (z 16) on the neck. An
-        // exit far below, just outside the wall (r 6), grazes its corner.
-        refused(label, picked(params, None, Some(at(-10.0, 6.9))), &["exit point", "from the last pass", "crosses the part"]);
+        // The last pass ends at the window's foot (z 2) beside the shoulder.
+        // An exit in front of the face near the axis goes through the neck.
+        refused(label, picked(params, None, Some(at(20.0, 1.0))), &["exit point", "from the last pass", "crosses the part"]);
     }
     // Facing opens on the axis at the clearance plane. The rapid from
     // there to a start beside the bar cuts the bar's corner.

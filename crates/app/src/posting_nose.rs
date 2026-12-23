@@ -11,7 +11,10 @@
 //! `camcraft_tools::orientation`): an outside turn rides diameters
 //! from the -X side of the nose; facing cuts the free-end face from
 //! its -Z side and runs inward, leading with -X; boring rides the
-//! hole wall from the +X side. An orientation whose nose cannot
+//! hole wall from the +X side. A ride along the bar also needs the
+//! contact it leads with, read off the path itself (#8351): -Z toward
+//! the chuck, +Z toward the free end, and both where the wall falls
+//! away behind the edge. An orientation whose nose cannot
 //! present every contact is refused by name, listing the ones that
 //! fit - never posted as a cut that rubs or a tip touched off on the
 //! wrong corner. Threading and form gauges are not nose-centre paths
@@ -32,43 +35,108 @@
 
 use std::borrow::Cow;
 
-use crate::cl::Toolpath;
+use crate::cl::{Move, MoveKind, Toolpath};
+use crate::geometry::Point3;
 use crate::operation::OpParams;
 use crate::orientation::{self, Contact};
+use crate::path_picks::PickRole;
 use crate::tools::{Tool, ToolKind};
+use crate::turning::direction;
 
-/// The nose contacts an operation's cut needs, or None when the
-/// operation does not post a nose-centre path at all.
+/// Travel along Z under this is the lattice's rounding, not a cut (mm).
+const ALONG: f64 = 1e-3;
+
+/// The nose contacts an operation's cut needs along `path`, or None when
+/// the operation does not post a nose-centre path at all. `origin` is the
+/// WCS origin the radii are read from.
 #[must_use]
-pub fn nose_contacts(params: &OpParams, tool: &Tool) -> Option<&'static [Contact]> {
+pub fn nose_contacts(params: &OpParams, tool: &Tool, path: &Toolpath, origin: [f64; 3]) -> Option<Vec<Contact>> {
     if !matches!(tool.kind, ToolKind::Turning | ToolKind::Bore) {
         return None;
     }
-    match params {
-        OpParams::Facing { .. } => Some(&[Contact::MinusZ, Contact::MinusX]),
-        OpParams::ProfileRough { .. }
-        | OpParams::ProfileFinish { .. }
-        | OpParams::Chamfering { .. }
-        | OpParams::TaperTurning { .. }
-        | OpParams::MultiPassTurning { .. } => Some(&[Contact::MinusX]),
-        OpParams::BoringTurning { .. } => Some(&[Contact::PlusX]),
-        _ => None,
+    if matches!(params, OpParams::Facing { .. }) {
+        return Some(vec![Contact::MinusZ, Contact::MinusX]);
     }
+    let tolerance = params.nose_ride_tolerance()?;
+    let inside = matches!(params, OpParams::BoringTurning { .. });
+    let mut need = vec![direction::wall_contact(inside)];
+    need.extend(along_contacts(params, tolerance, path, origin, inside));
+    Some(need)
 }
 
-/// The orientation `tool` posts `params` with, or a refusal by name
-/// when its nose cannot present the cut's contacts. Ok(None) for an
+/// The contacts along Z that the cutting moves of `path` need: the one
+/// they lead with, and the other one where the wall falls away. The feed
+/// that brings the nose to a pass is no cut along the wall and is not
+/// read, nor is the feed out to an exit point.
+fn along_contacts(params: &OpParams, tolerance: f64, path: &Toolpath, origin: [f64; 3], inside: bool) -> Vec<Contact> {
+    let rho = |p: Point3| (p.x - origin[0]).hypot(p.y - origin[1]);
+    let mut passes: Vec<Vec<&Move>> = Vec::new();
+    let mut open = false;
+    for m in &path.moves {
+        if m.kind == MoveKind::Rapid {
+            open = false;
+        } else if open {
+            if let Some(p) = passes.last_mut() {
+                p.push(m);
+            }
+        } else {
+            open = true;
+            passes.push(Vec::new());
+        }
+    }
+    if params.path_picks().first(PickRole::Exit).is_some()
+        && let Some(p) = passes.last_mut()
+    {
+        p.pop();
+    }
+    // A radial lead after a feed through air (a start point) is no cut
+    // along the wall either.
+    for p in &mut passes {
+        let lead = p.iter().take_while(|m| (m.to.z - m.from.z).abs() <= ALONG).count();
+        p.drain(..lead);
+    }
+    let (mut up, mut down) = (0.0f64, 0.0f64);
+    for m in passes.iter().flatten() {
+        let dz = m.to.z - m.from.z;
+        up += dz.max(0.0);
+        down += (-dz).max(0.0);
+    }
+    let mut need = Vec::new();
+    if up > ALONG {
+        need.push(Contact::PlusZ);
+    }
+    if down > ALONG {
+        need.push(Contact::MinusZ);
+    }
+    // One way only: a fall in cutting order needs the other contact too.
+    if let [lead] = need[..] {
+        let allowed = direction::fall_allowed(tolerance);
+        let deep = passes.iter().filter(|p| !p.is_empty()).map(|p| {
+            let radii = std::iter::once(rho(p[0].from)).chain(p.iter().map(|m| rho(m.to)));
+            direction::fall(radii, inside)
+        });
+        if deep.fold(0.0f64, f64::max) > allowed + ALONG {
+            need.push(if lead == Contact::PlusZ { Contact::MinusZ } else { Contact::PlusZ });
+        }
+    }
+    need
+}
+
+/// The orientation `tool` posts `path` of `params` with, or a refusal by
+/// name when its nose cannot present the cut's contacts. Ok(None) for an
 /// operation that posts no nose centre.
-pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool) -> Result<Option<u8>, String> {
-    let Some(need) = nose_contacts(params, tool) else { return Ok(None) };
+pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool, path: &Toolpath, origin: [f64; 3]) -> Result<Option<u8>, String> {
+    let Some(need) = nose_contacts(params, tool, path, origin) else { return Ok(None) };
     let Some(q) = tool.lathe_orientation().filter(|q| orientation::is_valid(*q)) else {
         return Err(format!("tool '{tool_name}' states no lathe orientation (1-9) - set it in the tool editor"));
     };
-    if need.iter().all(|c| orientation::covers(q, *c)) {
+    // #8351: code 9 names no insert, so it cannot say which way it cuts.
+    let says_a_way = q != orientation::CENTRE || matches!(params, OpParams::Facing { .. });
+    if says_a_way && need.iter().all(|c| orientation::covers(q, *c)) {
         return Ok(Some(q));
     }
     let needs: Vec<String> = need.iter().map(ToString::to_string).collect();
-    let fit: Vec<String> = orientation::fitting(need).iter().map(ToString::to_string).collect();
+    let fit: Vec<String> = orientation::fitting(&need).iter().map(ToString::to_string).collect();
     Err(format!(
         "a {} cut needs the {} nose contact{}, which call for orientation [{}]; tool '{tool_name}' is orientation {q} - \
          set the tool's orientation to match how it is mounted, or pick a tool that is",
@@ -131,7 +199,7 @@ pub fn posted_path<'a>(
             .map_err(|e| format!("the touched-off corner for orientation {q}: {e}"))?;
         return Ok((Cow::Owned(posted), Some(q)));
     }
-    let Some(q) = checked_orientation(params, tool_name, tool)? else {
+    let Some(q) = checked_orientation(params, tool_name, tool, path, origin)? else {
         return Ok((Cow::Borrowed(path), None));
     };
     let (ox, oz) = orientation::tip_offset(q).unwrap_or((0.0, 0.0));

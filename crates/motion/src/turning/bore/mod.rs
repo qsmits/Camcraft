@@ -47,6 +47,7 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
+use super::direction::{self, Way};
 use super::offset;
 
 use doors::bore_doors;
@@ -103,10 +104,19 @@ pub fn centred_nose(head_d: f64, shank_d: f64, nose: f64) -> f64 {
 /// reads as a bite.
 const HAIR: f64 = 1e-9;
 
-/// Turning boring: rapids down the bore's axis, a radial lead-out
-/// onto the nose offset of the hole's inner wall, one ascending
-/// ride to the window's top, and retract along the axis.
+/// [`bore_in`] toward the free end, with no stock.
 pub fn bore(facets: &[Triangle], p: &BoreParams) -> Result<Toolpath, GenError> {
+    bore_in(facets, p, None, Way::FreeEnd { both: true })
+}
+
+/// Turning boring, the way the insert cuts (#8351). Toward the free end:
+/// rapid down the bore's axis, a radial lead-out onto the nose offset of
+/// the hole's inner wall, one ascending ride to the window's top. Toward
+/// the chuck: out to the ride's radius in front of the hole's mouth
+/// (`bar_top`: the free end of the stock along the part's axis), then one
+/// ride down to the window's bottom. Off the wall and out along the axis
+/// either way.
+pub fn bore_in(facets: &[Triangle], p: &BoreParams, bar_top: Option<f64>, way: Way) -> Result<Toolpath, GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to bore".into()));
     }
@@ -188,25 +198,80 @@ pub fn bore(facets: &[Triangle], p: &BoreParams) -> Result<Toolpath, GenError> {
     }
 
     // The ride: in with the bar centred on the spindle, out to the
-    // wall at the plunge feed, up the offset, off the wall and back up
-    // the same line (#103): the whole bar ([`centred_nose`]: head,
+    // wall at the plunge feed, along the offset, off the wall and back
+    // out centred (#103): the whole bar ([`centred_nose`]: head,
     // shank and the nose past the head's edge) centred on the spindle
     // - never past the ride's own first radius.
     let centred = centred_nose(p.head_d, p.shank_d, p.nose_radius);
-    let r_in = centred.min(cl[0].1.max(0.0));
-    let r_out = centred.min(cl[cl.len() - 1].1.max(0.0));
+    let (lo, hi) = (cl[0], cl[cl.len() - 1]);
     let s_home = f.station_of(p.clearance_z);
-    let mut b = PathBuilder::new(f.point(r_in, s_home));
-    b.push(MoveKind::Rapid, f.point(r_in, cl[0].0), None);
-    b.push(MoveKind::Feed, f.point(cl[0].1, cl[0].0), Some(p.plunge_feed));
-    for q in &cl[1..] {
-        b.push(MoveKind::Feed, f.point(q.1, q.0), Some(p.feed));
+    let at = |q: &(f64, f64)| f.point(q.1, q.0);
+    // Off the wall and out along the axis from the ride's end.
+    let leave = |b: &mut PathBuilder, end: (f64, f64)| {
+        let r_out = centred.min(end.1.max(0.0));
+        b.push(MoveKind::Rapid, f.point(r_out, end.0), None);
+        b.push(MoveKind::Rapid, f.point(r_out, s_home), None);
+    };
+    let r_in = |r: f64| centred.min(r.max(0.0));
+    if let Way::FreeEnd { both } = way {
+        if !both {
+            no_fall(cl.iter().map(|q| q.1), p.tolerance, "the free end", 3)?;
+        }
+        let mut b = PathBuilder::new(f.point(r_in(lo.1), s_home));
+        b.push(MoveKind::Rapid, f.point(r_in(lo.1), lo.0), None);
+        b.push(MoveKind::Feed, at(&lo), Some(p.plunge_feed));
+        for q in &cl[1..] {
+            b.push(MoveKind::Feed, at(q), Some(p.feed));
+        }
+        leave(&mut b, hi);
+        return Ok(b.finish());
     }
-    b.push(
-        MoveKind::Rapid,
-        f.point(r_out, cl[cl.len() - 1].0),
-        None,
-    );
-    b.push(MoveKind::Rapid, f.point(r_out, s_home), None);
+    let both = way == Way::Chuck { both: true };
+    if !both {
+        no_fall(cl.iter().rev().map(|q| q.1), p.tolerance, "the chuck", 4)?;
+    }
+    // The way in from the mouth: the wall between it and the window must
+    // not stand inside the ride. A tip with both contacts goes in centred
+    // and out to the wall at the window's top, as a bar that cuts the other
+    // way does at its bottom.
+    let mouth = wall.last().map_or(hi.0, |q| q.0);
+    let ahead = wall.iter().filter(|q| q.0 > hi.0 + HAIR).map(|q| q.1).fold(f64::INFINITY, f64::min) - d;
+    let mut b = if both && mouth > hi.0 + p.tolerance {
+        let mut b = PathBuilder::new(f.point(r_in(hi.1), s_home));
+        b.push(MoveKind::Rapid, f.point(r_in(hi.1), hi.0), None);
+        b.push(MoveKind::Feed, at(&hi), Some(p.plunge_feed));
+        b
+    } else if ahead >= hi.1 - p.tolerance {
+        let front = super::ride::front(mouth, bar_top, d);
+        let mut b = PathBuilder::new(f.point(r_in(hi.1), s_home));
+        b.push(MoveKind::Rapid, f.point(r_in(hi.1), front), None);
+        b.push(MoveKind::Feed, f.point(hi.1, front), Some(p.plunge_feed));
+        b.push(MoveKind::Feed, at(&hi), Some(p.feed));
+        b
+    } else {
+        return Err(GenError::Invalid(format!(
+            "the hole is {:.3} mm smaller in radius between its mouth and the top of the cut at Z {:.3}, so a bar that cuts toward the chuck cannot reach the cut from the mouth - \
+             raise the top height past that step, or use a bar that cuts away from the chuck (orientation 4)",
+            hi.1 - ahead,
+            f.height_of(hi.0)
+        )));
+    };
+    for q in cl.iter().rev().skip(1) {
+        b.push(MoveKind::Feed, at(q), Some(p.feed));
+    }
+    leave(&mut b, lo);
     Ok(b.finish())
+}
+
+/// Refuse a wall that opens out behind the edge of a bar whose insert has
+/// no contact there: `radii` in cutting order.
+fn no_fall(radii: impl Iterator<Item = f64>, tol: f64, toward: &str, other: u8) -> Result<(), GenError> {
+    let deep = direction::fall(radii, true);
+    if deep <= direction::fall_allowed(tol) {
+        return Ok(());
+    }
+    Err(GenError::Invalid(format!(
+        "the hole gets {deep:.3} mm larger in radius toward {toward}, and this bar cuts toward {toward}: its trailing flank would cut that wall - \
+         end the cut before it, or use a bar that cuts the other way (orientation {other}) or a neutral one (orientation 8)"
+    )))
 }

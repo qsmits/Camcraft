@@ -40,6 +40,29 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 
 ## What every turning kind shares
 
+**The way of the cut.** Profile Rough, Profile Finish, Chamfer, Taper,
+Multi-Pass and Bore cut the way the tool points. The tool states it in its
+**Lathe orientation**:
+
+| Orientation | Outside kinds | Bore |
+|---|---|---|
+| 1 | away from the chuck | refused |
+| 2 (default insert) | toward the chuck | refused |
+| 3 (default boring bar) | refused | toward the chuck |
+| 4 | refused | away from the chuck |
+| 5 | away from the chuck | away from the chuck |
+| 6 (neutral) | toward the chuck | refused |
+| 7 | toward the chuck | toward the chuck |
+| 8 (neutral) | refused | toward the chuck |
+| 9 | refused: it names the nose centre and no insert | refused |
+
+A pass toward the chuck starts in the air in front of the free end, or of
+the hole's mouth. A profile that gets smaller along the cut (a neck behind a
+shoulder, a chamfer at the chuck end) needs a neutral tool, or a tool that
+cuts the other way: the back of any other insert would cut it. Such a
+profile is refused by name, and so is a cut that a larger part in front of
+it hides from the free end.
+
 **Start and exit points.** A turning kind works from the model turned
 about its axis: its limit is the turned profile's own silhouette, read
 between the two heights, and the Boundary settings do not apply. Every
@@ -171,8 +194,8 @@ Multi-Pass for roughing and finishing in one operation.
 | Passes | Tolerance | 0.05 |
 | Feeds | Feed / Plunge feed | 1200 / 300 |
 
-The tool plunges in at one end of the window and slides out at the
-other.
+Each rung enters at one end of the window and leaves radially at the
+other, the way the tool cuts (see "The way of the cut").
 
 Profile Rough accepts a revolved part with a cone and square shoulders. A
 generation that refused such a model because its normals shared no rotation

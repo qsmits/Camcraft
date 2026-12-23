@@ -294,7 +294,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 height_editor(ui, "Top of Part Z", world, op_ctx.as_deref(), top_z, "bore.top");
                 height_editor(ui, "Bottom of Part Z", world, op_ctx.as_deref(), bottom_z, "bore.bottom");
-                hint(ui, "the length of wall the bar rides - the bar enters along the axis, so the window must stand inside one open hole");
+                hint(ui, "the length of wall the bar rides, inside one open hole: a bar that cuts toward the chuck goes from the mouth down, one that cuts away from it goes the other way (the tool's Lathe orientation)");
             }
             if tab == SEC_PASSES {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));

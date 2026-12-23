@@ -7,9 +7,12 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    ChamferParams, MultiPassParams, StockEnv, TaperParams, chamfer, chamfer_in, multi_pass,
+    ChamferParams, MultiPassParams, StockEnv, TaperParams, Way, chamfer, chamfer_in, multi_pass,
     multi_pass_in, taper, taper_in,
 };
+
+/// The way these pins read a ride (#229: it leaves at the free end).
+const UP: Way = Way::FreeEnd { both: true };
 
 fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
     let v = |j: usize, r: f64, z: f64| {
@@ -148,7 +151,7 @@ fn chamfer_stock_exits_preserve_geometry_and_cover_interior_windows() {
         nose_radius: 0.8,
     };
     controls(&part, chamfer(&part, &p).expect("blind"), |s, top| {
-        chamfer_in(&part, &ChamferParams { top_z: top, ..p }, s).expect("chamfer")
+        chamfer_in(&part, &ChamferParams { top_z: top, ..p }, s, UP).expect("chamfer")
     });
 }
 
@@ -175,6 +178,7 @@ fn taper_stock_exits_preserve_geometry_and_cover_interior_windows() {
                 ..p
             },
             s,
+            UP,
         )
         .expect("taper")
     });
@@ -203,7 +207,7 @@ fn multipass_stock_exits_preserve_geometry_and_cover_interior_windows() {
         nose_radius: 0.8,
     };
     controls(&part, multi_pass(&part, &p).expect("blind"), |s, top| {
-        multi_pass_in(&part, &MultiPassParams { top_z: top, ..p }, s).expect("multi")
+        multi_pass_in(&part, &MultiPassParams { top_z: top, ..p }, s, UP).expect("multi")
     });
 }
 
@@ -239,6 +243,7 @@ fn a_wide_stock_ladder_drops_air_rungs_outside_a_restricted_window() {
             s_top: frame.station_of(48.0),
             s_bot: f64::NAN,
         }),
+        UP,
     )
     .expect("windowed multipass");
     let plunges: Vec<_> = path

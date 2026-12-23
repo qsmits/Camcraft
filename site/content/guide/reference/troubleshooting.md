@@ -405,7 +405,9 @@ instead.
 which corner is touched off.
 
 **Fix.** Open the tool in the tool editor and set its lathe orientation to
-the number 1 to 9 that matches the insert.
+the number that matches the insert. For a Profile, Chamfer, Taper,
+Multi-Pass or Bore operation use 1 to 8: the number 9 does not say which way
+the insert cuts.
 
 ### `holder not set: <reason>` / `holder profile not set: <reason>`
 

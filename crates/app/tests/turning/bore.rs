@@ -55,7 +55,10 @@ fn a_bored_op_runs_clean_in_the_document() {
     for m in t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
         assert!((rho(m.to) - (5.0 - D * 0.5)).abs() < 1e-6, "a boring rapid off the bar's centred line: {:?}", m.to);
     }
-    assert!((feeds.last().unwrap().to.z - 40.0).abs() < 0.05, "the ride spends the window's top");
+    // The default bar cuts toward the chuck (#8351): in at the mouth, down
+    // to the window's bottom.
+    assert!(t.moves[0].to.z > 50.0, "the approach ends in front of the mouth: {:?}", t.moves[0]);
+    assert!((feeds.last().unwrap().to.z + 10.0).abs() < 0.05, "the ride spends the window's bottom");
     assert!(t.is_chained(), "the chain holds");
 }
 
@@ -65,6 +68,7 @@ fn a_boring_approach_into_a_solid_bar_with_no_pilot_is_convicted_and_blocks_the_
     // with no drill ahead the solid bar stands there - the part's own
     // hole is not in the stock until something cuts it.
     let (world, mut history) = bore_world();
+    away_from_the_chuck(&world, &mut history, "BR-1000");
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
     assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the approach went unnamed: {:?}", c.warnings);
@@ -83,6 +87,7 @@ fn a_ten_mm_bar_down_a_four_mm_pilot_is_convicted() {
     // does not - the body is judged, not the nose alone.
     let (world, mut history) = bore_world();
     pilot_of(&world, &mut history, "DR-0400-L", 2.05);
+    away_from_the_chuck(&world, &mut history, "BR-1000");
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
     assert!(c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the body rode a 4 mm hole unnamed: {:?}", c.warnings);
@@ -102,6 +107,7 @@ fn a_bar_whose_shank_outgrows_its_head_is_judged_by_its_full_shank() {
     let mut bar = catalog_tool("BR-1000");
     bar.diameter = 8.0;
     bar.shank_d = 12.0;
+    bar.orientation = Some(4);
     history.execute(&world, AddTool::new(&world, "BR-0812", bar).expect("a sane bar"));
     let mut drill = catalog_tool("DR-0400");
     drill.flute_len = 70.0;

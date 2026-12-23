@@ -35,6 +35,7 @@ pub mod blade;
 pub mod blade_law;
 pub mod bore;
 pub mod contour;
+pub mod direction;
 pub mod face;
 pub mod form;
 pub mod g76_clearance;
@@ -49,6 +50,7 @@ mod radial_picks;
 pub use radial_picks::{with_radial_picks, RadialCut};
 pub mod revolve;
 mod revolve_blade;
+mod ride;
 pub mod start_exit;
 pub mod start_exit_blade;
 pub mod stock;
@@ -63,10 +65,11 @@ pub use blade::{
     groove_finish, groove_finish_in, groove_rough, groove_rough_in, part, part_in,
     GrooveFinishParams, GrooveRoughParams, PartParams,
 };
-pub use bore::{bar_spans, bore, centred_nose, BoreParams};
+pub use bore::{bar_spans, bore, bore_in, centred_nose, BoreParams};
 pub use contour::{
     chamfer, chamfer_in, multi_pass, multi_pass_in, taper, taper_in, ChamferParams, MultiPassParams, TaperParams,
 };
+pub use direction::Way;
 pub use face::{facing, FacingParams};
 pub use form::{form, form_in, form_warnings, form_warnings_excess, FormParams};
 pub use offset::profile_offset;

@@ -9,7 +9,7 @@ use camcraft_app::path_picks::{PathPick, PickRole};
 use camcraft_app::schema::PostRef;
 use flecs_ecs::prelude::World;
 
-use crate::common::bore::{bore_params, bore_world, cache, pilot, pilot_of, rho, status};
+use crate::common::bore::{away_from_the_chuck, bore_params, bore_world, cache, pilot, pilot_of, rho, status};
 use crate::turning_blade::{blade_world, part_params};
 use crate::turning_form::{form_params, form_world};
 
@@ -191,6 +191,7 @@ fn boring_start_pick_needs_a_real_pilot_for_the_whole_bar() {
     for (drill, hint) in [("DR-0400-L", 2.05), ("DR-1100-L", 5.65)] {
         let (w, mut h) = bore_world();
         pilot_of(&w, &mut h, drill, hint);
+        away_from_the_chuck(&w, &mut h, "BR-1000");
         let mut p = bore_params();
         // In the smaller pilot the entire centred bar cannot enter. In the
         // larger one its centred entry clears, but the nose at r5.5 reaches
@@ -214,6 +215,7 @@ fn boring_exit_cannot_feed_the_head_through_material_above_the_last_station() {
         camcraft_app::commands::AddTool::new(&w, "pilot-10.7", drill).unwrap(),
     );
     pilot_of(&w, &mut h, "pilot-10.7", 5.4);
+    away_from_the_chuck(&w, &mut h, "BR-1000");
     let p = bore_params();
     create(&w, &mut h, p.clone(), "BR-1000");
     // The r5.2 centred assembly fits the r5.35 pilot, but the head at
@@ -341,6 +343,7 @@ fn exterior_picks_change_station_in_air_and_keep_the_native_kerf_or_valley() {
 #[test]
 fn boring_picks_split_the_centred_approach_and_retract_at_the_requested_z() {
     let (w, mut h, p, tool) = fixture(OpType::BoringTurning);
+    away_from_the_chuck(&w, &mut h, tool);
     create(&w, &mut h, p.clone(), tool);
     let plain = generate(&w, &mut h);
     let centre = rho(plain.first().unwrap().from);
@@ -361,6 +364,7 @@ fn boring_picks_split_the_centred_approach_and_retract_at_the_requested_z() {
 #[test]
 fn the_centred_boring_air_feed_cannot_cut_ahead_of_a_shallow_pilot() {
     let (w, mut h, mut p, tool) = fixture(OpType::BoringTurning);
+    away_from_the_chuck(&w, &mut h, tool);
     let e = camcraft_app::model::find_by_name(&w, "AX0").unwrap();
     let mut drill = camcraft_app::model::operation_of(&w, &e).unwrap().params;
     let OpParams::Drill { holes, .. } = &mut drill else {

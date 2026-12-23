@@ -45,21 +45,23 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     Mesh::from_facets(facets)
 }
 
-fn assert_long_bar_exit(tag: &str, mesh: Mesh, diameter: f64, params: OpParams, top: f64) {
+/// A bar from Z-24 to Z48 round a part from Z-16 to Z40: each pass cuts
+/// toward the chuck (#8351) and leaves its cut at Z`end`, inside the bar.
+fn assert_long_bar_exit(tag: &str, mesh: Mesh, diameter: f64, params: OpParams, end: f64) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let stock = SetStock::new(
         &world,
         StockShape::Cylinder {
             diameter,
-            height: 64.0,
+            height: 72.0,
         },
         Location {
-            pos: Point3::new(0.0, 0.0, -16.0),
+            pos: Point3::new(0.0, 0.0, -24.0),
             ..Location::default()
         },
     )
-    .expect("bar to Z48");
+    .expect("bar Z-24 to Z48");
     history.execute(&world, stock);
     history.execute(
         &world,
@@ -100,17 +102,14 @@ fn assert_long_bar_exit(tag: &str, mesh: Mesh, diameter: f64, params: OpParams, 
         .moves
         .iter()
         .filter(|m| {
-            (m.from.z - top).abs() < 1e-8
-                && (m.to.z - top).abs() < 1e-8
+            (m.from.z - end).abs() < 1e-8
+                && (m.to.z - end).abs() < 1e-8
                 && m.to.x.hypot(m.to.y) > m.from.x.hypot(m.from.y) + 1e-6
         })
         .collect();
-    assert!(!ends.is_empty(), "the generated pass must end at Z{top}");
+    assert!(!ends.is_empty(), "the generated pass must end at Z{end}");
     assert!(
-        top < 48.0
-            && ends
-                .iter()
-                .any(|m| m.from.x.hypot(m.from.y) < diameter * 0.5),
+        ends.iter().any(|m| m.from.x.hypot(m.from.y) - 0.8 < diameter * 0.5 - 0.5),
         "exit begins inside the uncut bar"
     );
     let out = std::env::temp_dir().join(format!("camcraft-323-{tag}-{}.nc", std::process::id()));
@@ -154,7 +153,7 @@ fn a_multipass_in_a_longer_bar_exits_at_feed_and_posts() {
     assert_long_bar_exit(
         "multi",
         part,
-        12.0,
+        16.0,
         OpParams::MultiPassTurning {
             tolerance: 0.05,
             clearance_z: Height::fixed(56.0),
@@ -167,7 +166,7 @@ fn a_multipass_in_a_longer_bar_exits_at_feed_and_posts() {
             plunge_feed: 50.0,
             picks: Default::default(),
         },
-        40.0,
+        -16.0,
     );
 }
 
@@ -183,7 +182,7 @@ fn a_chamfer_in_a_longer_bar_exits_at_feed_and_posts() {
     assert_long_bar_exit(
         "chamfer",
         part,
-        20.0,
+        24.0,
         OpParams::Chamfering {
             tolerance: 0.05,
             clearance_z: Height::fixed(56.0),
@@ -194,7 +193,7 @@ fn a_chamfer_in_a_longer_bar_exits_at_feed_and_posts() {
             plunge_feed: 50.0,
             picks: Default::default(),
         },
-        40.0,
+        38.0,
     );
 }
 
@@ -204,7 +203,7 @@ fn a_taper_in_a_longer_bar_exits_at_feed_and_posts() {
     assert_long_bar_exit(
         "taper",
         part,
-        20.0,
+        24.0,
         OpParams::TaperTurning {
             tolerance: 0.05,
             clearance_z: Height::fixed(56.0),
@@ -216,6 +215,6 @@ fn a_taper_in_a_longer_bar_exits_at_feed_and_posts() {
             plunge_feed: 50.0,
             picks: Default::default(),
         },
-        40.0,
+        -16.0,
     );
 }

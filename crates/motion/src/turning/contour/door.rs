@@ -6,7 +6,7 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::machining2d::GenError;
 
-use crate::turning::{offset, prof, profile, StockEnv};
+use crate::turning::{offset, profile, ride, StockEnv, Way};
 
 /// Station equality tolerance for the anchor lookup and window clipping.
 const EPS_S: f64 = 1e-9;
@@ -89,7 +89,7 @@ pub(super) fn worst_dev(
 
 /// The ride every contour kind shares with the profile finish: the
 /// nose's offset walk along the model's own skin inside the window,
-/// lead in radially, slide out radially, rapids clear of every CL
+/// in and out as [`ride::Rail::ride`] does, rapids clear of every CL
 /// point by the tolerance - [`prof::profile_finish`]'s construction
 /// stated once so the contour kinds cannot drift from it.
 #[allow(clippy::too_many_arguments)] // the ride's whole frame (window, nose, feed, clear) - a struct would only rename the threading
@@ -103,13 +103,16 @@ pub(super) fn face_ride(
     feed: f64,
     plunge_feed: f64,
     stock: Option<StockEnv>,
+    way: Way,
 ) -> Result<Toolpath, GenError> {
     let cl = offset::profile_offset(pts, nose, tol * 0.25, win.0, win.1)?;
     let rho_clear = cl.iter().map(|q| q.1).fold(0.0f64, f64::max) + tol;
     let part_r = pts.iter().map(|q| q.1).fold(0.0f64, f64::max);
     let rho_clear = StockEnv::rapid_radius(stock, part_r, rho_clear, nose);
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(clearance_z)));
-    prof::ride(&mut b, f, &cl, rho_clear, feed, plunge_feed, prof::Exit::inside(stock, win.1));
+    let rail = ride::Rail { f, pts, win, rho_clear, feed, plunge_feed, nose, tol, way, stock };
+    rail.no_fall(&cl)?;
+    rail.ride(&mut b, &cl, nose)?;
     b.push(
         MoveKind::Rapid,
         f.point(rho_clear, f.station_of(clearance_z)),
