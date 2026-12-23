@@ -1,5 +1,5 @@
-//! The machine editor window (M3.3 stage C): "edit a machine" from
-//! the Setup pane's machine group.
+//! The editor of the mounted machine (M3.3 stage C), in the Machines window
+//! (flow v2 slice 41): "edit a machine" from the setup's machine page.
 //!
 //! Provenance: the workflow is specced from published CAM user
 //! documentation behavior (a machine definition is picked or edited,
@@ -18,7 +18,6 @@
 use egui::{ComboBox, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
-use solidcraft_ui_kit::Action;
 
 use super::{fields, pages};
 #[path = "machine_stroke_row.rs"]
@@ -46,76 +45,78 @@ const KIND_WORDS: [&str; 9] = [
     "laser",
 ];
 
-pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    // Take the draft out for the frame: the draw wants `&mut` on it
-    // while the buttons want `&mut` on the queue, and egui windows
-    // span both. Re-attached at the end unless Apply or ✖ retires it.
-    let Some(mut ed) = state.machine_editor.take() else { return };
+/// The footer's third button while the editor is open.
+pub(crate) const REVERT: &str = "Revert to mounted";
+
+/// The window's title while the editor is open.
+pub(crate) fn title(ed: &MachineEditor) -> String {
+    let model = ed.machine.model.trim();
+    if model.is_empty() { "Machine".to_owned() } else { format!("Machine: {model}") }
+}
+
+/// The editor's fields, in the room of the Machines window's page (flow v2
+/// slice 41). The window's footer has Close editor, Revert and Apply.
+pub(crate) fn body(ui: &mut Ui, state: &mut State) {
     let u = state.units();
-    let title = if ed.machine.model.trim().is_empty() {
-        String::from("Machine")
-    } else {
-        format!("Machine: {}", ed.machine.model)
-    };
-    // The kit window (#5958): the fields scroll in its bounded body; Apply
-    // and Revert stand in its footer. Enter and Escape never touch the
-    // draft; the title row's close drops it.
-    let (closed, answer) = super::kit_window::editor(
-        ctx,
-        egui::Id::unique("machine-editor"),
-        ("settings", &title),
-        940.0,
-        ("Apply", Some("Revert to mounted")),
-        |ui| {
-            ui.horizontal_wrapped(|ui| {
-                list_row(ui, "Model");
-                fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.model).desired_width(150.0)), "Machine model");
-                list_row(ui, "Vendor");
-                fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.vendor).desired_width(110.0)), "Machine vendor");
-            });
-            draw_kind(ui, &mut ed.machine);
-            // #535: a wire EDM has no spindle, tool changer or coolant -
-            // its own section (the wire keys, codes and conditions) stands
-            // in their place.
-            // #548: a sinker EDM likewise (`Machine::edm_sane`: no
-            // spindle or coolant) - its keys, orbits, conditions and codes.
-            match machine::kind(Some(&ed.machine)) {
-                Kind::WireEdm => {
-                    super::machine_edm::section(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                }
-                Kind::SinkerEdm => {
-                    super::machine_edm_editor::draw(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                }
-                _ => {
-                    draw_spindle(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                    draw_tooling(ui, u, &mut ed.machine);
-                    draw_coolants(ui, &mut ed.machine);
-                }
-            }
-            ui.separator();
-            super::machine_table::machine_table(ui, "machine_editor_overview", &ed.machine, u);
-        },
-    );
-    let (apply, revert, open) = (answer == Action::Ok, answer == Action::Apply, !closed);
-    if apply {
-        state.pending.push_back(CommandKind::EditMachineApply {
-            path: ed.path.clone(),
-            machine: Box::new(ed.machine.clone()),
-        });
-        // The draft waits for the command's verdict: Apply's arm
-        // closes the window on success and keeps it open on refusal
-        // (an invalid edit is the user's to fix, not ours to discard).
-        state.machine_editor = Some(ed);
-    } else {
-        if revert {
-            ed.machine = machine::of(&state.world).1.unwrap_or_default();
+    let Some(ed) = state.machine_editor.as_mut() else { return };
+    ui.horizontal_wrapped(|ui| {
+        list_row(ui, "Model");
+        fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.model).desired_width(280.0)), "Machine model");
+        list_row(ui, "Vendor");
+        fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.vendor).desired_width(110.0)), "Machine vendor");
+    });
+    draw_kind(ui, &mut ed.machine);
+    // #535: a wire EDM has no spindle, tool changer or coolant -
+    // its own section (the wire keys, codes and conditions) stands
+    // in their place.
+    // #548: a sinker EDM likewise (`Machine::edm_sane`: no
+    // spindle or coolant) - its keys, orbits, conditions and codes.
+    match machine::kind(Some(&ed.machine)) {
+        Kind::WireEdm => {
+            super::machine_edm::section(ui, u, &mut ed.machine);
+            draw_axes(ui, u, &mut ed.machine);
         }
-        if open {
-            state.machine_editor = Some(ed);
+        Kind::SinkerEdm => {
+            super::machine_edm_editor::draw(ui, u, &mut ed.machine);
+            draw_axes(ui, u, &mut ed.machine);
         }
+        _ => {
+            draw_spindle(ui, u, &mut ed.machine);
+            draw_axes(ui, u, &mut ed.machine);
+            draw_tooling(ui, u, &mut ed.machine);
+            draw_coolants(ui, &mut ed.machine);
+        }
+    }
+    ui.separator();
+    super::machine_table::machine_table(ui, "machine_editor_overview", &ed.machine, u);
+}
+
+/// Queue the draft. The editor waits for the command's verdict: it closes when
+/// the edit lands and stays open on a refusal (an invalid edit is the user's
+/// to fix, not ours to discard).
+pub(crate) fn apply(state: &mut State) {
+    if let Some(ed) = &state.machine_editor {
+        let command = CommandKind::EditMachineApply { path: ed.path.clone(), machine: Box::new(ed.machine.clone()) };
+        state.pending.push_back(command);
+    }
+}
+
+/// Leave the editor (flow v2 2.4): an edit is applied, as one undo step; a
+/// draft that is the mounted machine queues nothing.
+pub(crate) fn leave(state: &mut State) {
+    let mounted = machine::of(&state.world).1;
+    if state.machine_editor.as_ref().is_some_and(|ed| mounted.as_ref() != Some(&ed.machine)) {
+        apply(state);
+    } else {
+        state.machine_editor = None;
+    }
+}
+
+/// Put the mounted machine back into the draft.
+pub(crate) fn revert(state: &mut State) {
+    let mounted = machine::of(&state.world).1.unwrap_or_default();
+    if let Some(ed) = state.machine_editor.as_mut() {
+        ed.machine = mounted;
     }
 }
 
@@ -364,7 +365,7 @@ fn opt(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui, &mut f64, &str), v: &
     }
 }
 
-/// A harness frame that draws only this window: it installs the theme
+/// A harness frame that draws only the Machines window: it installs the theme
 /// (the kit window needs its fonts) on the first frame, then draws.
 #[cfg(test)]
 pub(crate) fn test_frame() -> impl FnMut(&mut Ui, &mut State) {
@@ -374,6 +375,6 @@ pub(crate) fn test_frame() -> impl FnMut(&mut Ui, &mut State) {
             super::theme::apply(ui.ctx());
             themed = true;
         }
-        window(ui.ctx(), st);
+        super::machines_window::window(ui.ctx(), st);
     }
 }

@@ -192,7 +192,6 @@ fn a_draft_survives_a_change_of_the_use_for_setup() {
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, "Setup1").click();
     h.run_steps(5);
-    h.get_by_role_and_label(Role::Button, "Use for Setup1");
     h.get_by_label("Close editor");
     assert_eq!(model(&h).as_deref(), Some("DRAFT 6570"));
 }

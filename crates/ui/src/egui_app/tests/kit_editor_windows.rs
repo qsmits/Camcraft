@@ -186,3 +186,23 @@ fn a_tool_refusal_stands_in_the_shape_window_above_the_shape() {
     let first_tab = h.get_by_label("Body").rect();
     assert!(msg.bottom() <= first_tab.top() + 1.0, "the refusal {msg:?} stands above the shape {first_tab:?}");
 }
+
+/// Flow v2 slice 41: Close editor applies an edit of the mounted machine, as
+/// the title row's close does; a look at it queues nothing.
+#[test]
+fn leaving_the_machine_editor_applies_an_edit_and_a_look_queues_nothing() {
+    let mut h = machine_harness();
+    h.get_by_role_and_label(Role::Button, "Close editor").click();
+    h.run_steps(3);
+    assert!(h.state().machine_editor.is_none() && queued_apply(&h) == 0, "a look is no edit");
+    for close in ["Close editor", crate::egui_app::layout::KIT_CLOSE] {
+        let mut h = machine_harness();
+        if let Some(e) = h.state_mut().machine_editor.as_mut() {
+            e.machine.model = "edited".to_owned();
+        }
+        h.run_steps(2);
+        h.get_all_by_role_and_label(Role::Button, close).next().expect("the button").click();
+        h.run_steps(3);
+        assert_eq!(queued_apply(&h), 1, "{close}: the edit is applied, not dropped");
+    }
+}
