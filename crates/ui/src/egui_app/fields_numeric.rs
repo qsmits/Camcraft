@@ -124,7 +124,7 @@ pub(in crate::egui_app) fn add_with_commit<T: Numeric>(ui: &mut Ui, value: &mut 
             commit = false;
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
-            let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
+            let invalid = typed.as_ref().is_some_and(|t| solidcraft_ui_kit::parse_number(t).is_none());
             commit &= !invalid;
             accepted_text = typed.is_some() && !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
