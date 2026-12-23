@@ -344,7 +344,8 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         }
         Leaf::Tool(n) => actions::target(state, UiTarget::Tool(n)),
         // Flow slice 28: the program is no entity; the selection clears.
-        Leaf::Program => {
+        Leaf::Program(path) => {
+            state.show_program(&path);
             actions::target(state, UiTarget::Program);
             state.pending.push_back(CommandKind::Select(None));
         }

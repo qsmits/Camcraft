@@ -1,18 +1,19 @@
 //! Flow slice 28 (flow v1 2.8, flow v2 4.4): the program row of the Browser
 //! and its page in Properties. After a post the Browser shows the program
-//! after the last setup, with its word: "Posted", or "Out of date" when the
-//! document moved since. Its page has the band, a find field (a text finds
+//! after the last setup that it holds, one row for each posted file (flow
+//! slice 46), with its word: "Posted", or "Out of date" when an input of its
+//! own setups moved since. Its page has the band, a find field (a text finds
 //! the next line that holds it; a number and Enter goes to that line), the
 //! listing, and Close and "Post again…". A click on a line marks its move in
 //! the view (`PostView::line`, the path of the G-code window). The record is
-//! the post's own, in memory (`PostRecord`); nothing here is a command.
+//! the post's own, in memory (`programs::PostRecord`); nothing here is a command.
 //! Provenance: our own design notes (flow v1 2.8) over the SolidCraft kit's
 //! banner, search field and table; no HSMWorks material consulted.
 
 use egui::{Id, Label, RichText, ScrollArea, Sense, Ui, Vec2};
 use solidcraft_ui_kit::AssistantTone;
 
-use crate::state::{State, UiTarget};
+use crate::state::{PostView, State, UiTarget};
 
 use super::browser_tree::{Leaf, push_row};
 use super::icons::Icon;
@@ -44,23 +45,40 @@ struct Facts {
 }
 
 fn facts(state: &State) -> Option<Facts> {
-    let view = state.post_view.as_ref()?;
+    facts_of(state, state.post_view.as_ref()?)
+}
+
+fn facts_of(state: &State, view: &PostView) -> Option<Facts> {
     let record = view.record.as_ref()?;
     let name = view.path.file_name().map_or_else(|| view.path.display().to_string(), |n| n.to_string_lossy().into_owned());
     // One entry per program line (`posting::Posted::line_pos`).
     let review = super::issues_card::rows::Counts::from_rows(&super::issues_card::rows::collect(state)).review;
-    Some(Facts { name, lines: view.line_pos.len(), at: record.ago(), current: record.stamp == state.post_stamp(), review, partial: view.not_judged.is_some() })
+    Some(Facts { name, lines: view.line_pos.len(), at: record.ago(), current: record.current(state), review, partial: view.not_judged.is_some() })
 }
 
-/// The program row, at the setups' level after the last setup; none before
-/// the first post of this document.
-pub(super) fn row(state: &State, t: &UiTarget, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
-    let Some(f) = facts(state) else { return };
-    let selected = matches!(t, UiTarget::Program);
-    push_row(rows, leaves, f.name, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program);
-    let (word, tone, glyph) = if f.current { (POSTED, Tone::Quiet, Icon::BadgeOk) } else { (OUT_OF_DATE, Tone::Warn, Icon::BadgeStale) };
-    if let Some(row) = rows.last_mut() {
-        row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program \u{b7} {} lines \u{b7} {}", f.lines, f.at) });
+/// The program rows whose last setup is `after` (`""`: the implicit one, and
+/// each program whose setups are gone), at the setups' level; none before the
+/// first post of this document.
+pub(super) fn rows(state: &State, t: &UiTarget, after: &str, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
+    let names = camcraft_app::setup::names(&state.world);
+    let shown = state.post_view.as_ref().map(|v| v.path.as_path());
+    for view in state.programs() {
+        let setups = view.record.as_ref().map(|r| r.setups.as_slice()).unwrap_or_default();
+        if names.iter().rfind(|n| setups.contains(n)).map_or("", String::as_str) != after {
+            continue;
+        }
+        let Some(f) = facts_of(state, view) else { continue };
+        let selected = matches!(t, UiTarget::Program) && shown == Some(view.path.as_path());
+        push_row(rows, leaves, f.name, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program(view.path.clone()));
+        let (word, tone, glyph) = if f.current { (POSTED, Tone::Quiet, Icon::BadgeOk) } else { (OUT_OF_DATE, Tone::Warn, Icon::BadgeStale) };
+        if let Some(row) = rows.last_mut() {
+            row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program \u{b7} {} lines \u{b7} {}", f.lines, f.at) });
+            // With more setups the row says which ones the file holds.
+            if names.len() > 1 {
+                let post = super::panes::status_chips::setup_post_words(&state.world, setups.first().map(String::as_str)).replace(" (built-in)", "");
+                row.subtitle = format!("{} \u{b7} {post}", setups.join(", "));
+            }
+        }
     }
 }
 
