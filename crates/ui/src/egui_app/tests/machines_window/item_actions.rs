@@ -217,3 +217,51 @@ fn a_question_of_the_footer_comes_into_view() {
         assert!(at.top() > 130.0 && at.bottom() < foot.top(), "{button}: {answer} at {at:?}, footer {foot:?}");
     }
 }
+
+/// Save as gives the machine the typed name, so the copy is not in the list
+/// under the name of the shipped one. A name typed in the Model field stays,
+/// and an accepted file name reads as Duplicate's: "<name> copy".
+#[test]
+fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
+    use super::super::machines_edit::{read_json, type_into};
+    for (model, file, want) in [(None, Some("shop-haas"), "shop-haas"), (Some("Shop mill"), Some("shop-2"), "Shop mill"), (None, None, "Haas DM-1 copy")] {
+        let dir = user_dir("save_as_name");
+        let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
+        click_machine(&mut h, "Haas DM-1");
+        act(&mut h, "Edit...");
+        if let Some(text) = model {
+            type_into(&mut h, "Model", text);
+        }
+        act(&mut h, "Save machine as...");
+        if let Some(text) = file {
+            type_into(&mut h, "File name", text);
+        }
+        act(&mut h, "Write file");
+        let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).collect();
+        assert_eq!(files.len(), 1, "{want}: {files:?}");
+        assert_eq!(read_json(&files[0]).pointer("/general/model").and_then(|v| v.as_str()), Some(want));
+        let names: Vec<String> = h.state().state.machines_pane.list.iter().flat_map(|l| l.iter().map(|e| e.name.clone())).collect();
+        assert_eq!(names.iter().filter(|n| *n == "Haas DM-1").count(), 1, "{want}: the shipped one stays, once");
+        assert!(names.iter().any(|n| n == want), "{want} is in the list");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// A file name that is taken asks first; "Cancel" leaves the machine's name.
+#[test]
+fn a_save_as_that_writes_nothing_keeps_the_name() {
+    let dir = user_dir("save_as_taken");
+    std::fs::write(dir.join("taken.mch"), "{}").expect("write");
+    let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
+    click_machine(&mut h, "Haas DM-1");
+    act(&mut h, "Edit...");
+    act(&mut h, "Save machine as...");
+    super::super::machines_edit::type_into(&mut h, "File name", "taken");
+    act(&mut h, "Write file");
+    let model = |h: &H| h.state().state.machines_pane.editor.as_ref().map(|e| e.draft.model());
+    assert_eq!(model(&h).as_deref(), Some("Haas DM-1"));
+    assert_eq!(std::fs::read_to_string(dir.join("taken.mch")).ok().as_deref(), Some("{}"), "nothing was written");
+    act(&mut h, "Replace file");
+    assert_eq!(model(&h).as_deref(), Some("taken"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
