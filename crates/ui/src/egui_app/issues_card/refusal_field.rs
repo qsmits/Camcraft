@@ -37,7 +37,19 @@ const FIELDS: &[(&str, OpType, usize)] = &[
     ("Source", OpType::Offset2D, SEC_GEO),
     ("Source", OpType::Slot, SEC_GEO),
     ("Source", OpType::Circular, SEC_GEO),
+    // #8347: a wire tab that does not hold lands on the tab positions.
+    (TABS_FIELD, OpType::WireContour, SEC_PASSES),
 ];
+
+/// The row a wire tab refusal lands on (#8347): the tab positions of the
+/// wire page's Tabs group (drawn while tabs are on - a tab refusal has
+/// them on).
+pub(crate) const TABS_FIELD: &str = "Tab positions";
+
+/// The fix button's words for a field without a word of its own.
+pub(crate) fn label_of(key: &str) -> &'static str {
+    if key == TABS_FIELD { "Open Tabs" } else { "Open field" }
+}
 
 /// The hole row of the kinds that take a hole pick (flow slice 43w): a
 /// refusal on "Source" lands there, where the Pick holes button is.

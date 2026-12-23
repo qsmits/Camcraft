@@ -203,9 +203,11 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         Ok(None) => "",
     };
     let is_op = |n: &str| model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e)).is_some();
-    let fix = match cause_op(why, is_op) {
-        Some(op) => Fix::Open(op.to_owned()),
-        None => Fix::ChoosePost(setup),
+    let fix = match (tab_op(why, is_op), cause_op(why, is_op)) {
+        // #8347: a wire tab that does not hold opens its operation at its tabs.
+        (Some(op), _) => Fix::Field(op.to_owned(), crate::egui_app::issues_card::refusal_field::TABS_FIELD),
+        (None, Some(op)) => Fix::Open(op.to_owned()),
+        (None, None) => Fix::ChoosePost(setup),
     };
     Some(IssueRow { level, cause, fix, op: None, say })
 }
@@ -239,6 +241,18 @@ fn cause_op(why: &str, is_op: impl Fn(&str) -> bool) -> Option<&str> {
 }
 
 
+/// #8347: the operation of a wire tab refusal in the hold ("...: Punch1:
+/// wire slug: ... the tabs do not hold it ..." or the plate-edge words);
+/// `None` for any other reason.
+fn tab_op(why: &str, is_op: impl Fn(&str) -> bool) -> Option<&str> {
+    why.split("; ").find_map(|part| {
+        let (head, said) = part.split_once(": wire slug: ")?;
+        let tabs = said.contains("the tabs do not hold it") || said.contains("the tab holds only a loose strip");
+        let name = head.rsplit(": ").next()?.rsplit(" - ").next()?.trim();
+        (tabs && !name.is_empty() && is_op(name)).then_some(name)
+    })
+}
+
 /// The line, on both tabs: the word and a count. The reasons are in the
 /// Issues card; "See Issues" opens it.
 pub(crate) fn show(ui: &mut Ui, state: &mut State, v: &Verdict) {
@@ -268,7 +282,34 @@ pub(crate) fn show(ui: &mut Ui, state: &mut State, v: &Verdict) {
 
 #[cfg(test)]
 mod cause_op_tests {
-    use super::cause_op;
+    use super::{cause_op, tab_op};
+
+    /// #8347: the hold of a wire tab that does not hold names its
+    /// operation, in both of its words; any other reason, wire or not,
+    /// does not.
+    #[test]
+    fn a_wire_tab_refusal_names_its_operation() {
+        let ops = |n: &str| n == "Punch1";
+        let enclosed = "post blocked - Punch1: wire slug: the main cut already frees the piece near X0.000 Y0.000 at Z0.001 - the tabs do not hold it; place them on the cut that encloses it";
+        let edge = "post blocked - 2 warning(s): Drill1: no post; Punch1: wire slug: the main cut runs off the plate at Y-10.100: the tab holds only a loose strip near X0.000 Y-10.050 at Z0.001. Put the tab on a side with more plate behind it, or use a bigger plate";
+        assert_eq!(tab_op(enclosed, ops), Some("Punch1"));
+        assert_eq!(tab_op(edge, ops), Some("Punch1"));
+        assert_eq!(tab_op("post blocked - Punch1: wire gouge: the kerf of move 3 enters the part", ops), None);
+        assert_eq!(tab_op("post blocked - Punch1: wire slug: the piece freed near X0 Y0 at Z0 holds none of the part", ops), None);
+        assert_eq!(tab_op("post blocked - Other: wire slug: the tabs do not hold it", ops), None, "not an operation");
+    }
+
+    /// The row lands on the wire page's tab positions, with its own words.
+    #[test]
+    fn the_tab_field_is_on_the_wire_page_passes() {
+        use crate::egui_app::issues_card::refusal_field::{find, label_of, TABS_FIELD};
+        use crate::egui_app::op_tabs::SEC_PASSES;
+        use camcraft_app::operation::OpType;
+        assert_eq!(find(OpType::WireContour, TABS_FIELD), Some((TABS_FIELD, SEC_PASSES)));
+        assert_eq!(find(OpType::Contour, TABS_FIELD), None);
+        assert_eq!(label_of(TABS_FIELD), "Open Tabs");
+        assert_eq!(label_of("Other"), "Open field");
+    }
 
     /// The walk of 22 Dec: the post-refused row of a failed operation
     /// offers that operation, and any other reason keeps the post's button.
