@@ -275,6 +275,7 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("the same in one mesh with a known error", real_bodies::in_one_mesh(0.0, Some(0.01)), Warns("not checked")),
         ("the same, its jaws in the stock by less than that error", real_bodies::in_one_mesh(0.05, Some(0.1)), Warns("not checked")),
         ("the same, its jaws 3 in the stock", real_bodies::in_one_mesh(3.0, Some(0.01)), Holds("a part of it stands inside")),
+        ("the same, its jaws 0.3 in the stock with an error of 0.5", real_bodies::in_one_mesh(0.3, Some(0.5)), Warns("its mesh is known to 0.500 mm only")),
         ("the same, and nobody knows its error", real_bodies::in_one_mesh(0.0, Some(model_fidelity::UNKNOWN_MM)), Warns("nobody knows how exact")),
         ("a jaw of a spare vise in an uncut stock", a_jaw_of_a_spare_vise(), Holds("a part of it stands inside")),
         ("a square block in a three-jaw chuck", uncut_in_a_chuck(SQUARE, "three_jaw_chuck", 0.0), Holds("not round where the jaws are")),
