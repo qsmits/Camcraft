@@ -124,6 +124,23 @@ pub(crate) fn turned_flat(
     }
 }
 
+pub(crate) type SelectedOps = camcraft_app::fixture_view::VersionCache<
+    (u64, u64, camcraft_app::selection::Selection), Vec<(String, Operation)>,
+>;
+
+/// The fill and outline need the same committed operation. A draft can
+/// move independently. Visibility and playback stay live in each reader.
+pub(crate) fn selected_ops(state: &State) -> std::sync::Arc<Vec<(String, Operation)>> {
+    let w = &state.world;
+    let key = (state.history.revision().get(), operation::display_revision(w), state.selection.clone());
+    state.frame_cache.selected_ops.get_or(key, || {
+        let _span = crate::frame_cost::span("region/selection.build");
+        state.selection.named_entities(w).into_iter()
+            .filter_map(|(name, e)| model::operation_of(w, &e).map(|op| (name, op)))
+            .collect()
+    })
+}
+
 /// The selected operation's cutting region, in warning orange (our own
 /// display choice): "what gets cut", outlined even before the operation
 /// has ever been generated. The loops come straight from
@@ -156,27 +173,21 @@ pub(crate) fn visit_region_outlines(
     includes_level: impl Fn(f64) -> bool,
     mut visit: impl FnMut(f64, Option<&RegionPlane>, &[Point2], bool),
 ) {
-    for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name) || crate::play_setup::elsewhere(state, &name)
-            || !model::is_operation(&state.world, &entity)
-            || !state.selection.is_selected(&state.world, &entity)
-        {
+    for (name, op) in selected_ops(state).iter() {
+        if state.hidden_paths.contains(name) || crate::play_setup::elsewhere(state, name) {
             continue;
         }
-        let Some(op) = model::operation_of(&state.world, &entity) else {
-            continue;
-        };
         let Some(z) = operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params) else {
             continue; // the region plane's source is gone - draw nothing
                       // rather than an outline at a guessed level
         };
-        let Some(plane) = RegionPlane::of(state, &op) else { continue };
+        let Some(plane) = RegionPlane::of(state, op) else { continue };
         if !includes_level(z) {
             continue;
         }
-        let drill = state.frame_cache.drill_regions.read(state, &name, &op);
+        let drill = state.frame_cache.drill_regions.read(state, name, op);
         let no_runs = drill.is_some();
-        let region = drill.map_or_else(|| crate::frame_memo::region_of(&state.world, &name, &op), |(region, _)| region);
+        let region = drill.map_or_else(|| crate::frame_memo::region_of(&state.world, name, op), |(region, _)| region);
         if let Some(region) = region {
             for shape in region.loops() {
                 let points = shape.points();
@@ -189,8 +200,8 @@ pub(crate) fn visit_region_outlines(
             continue;
         }
         // Open runs have no closing chord.
-        for run in crate::frame_memo::chains_of(&state.world, &name, &op) {
-            if run.len() >= 2 && tilted_frame(&op).is_none() {
+        for run in crate::frame_memo::chains_of(&state.world, name, op) {
+            if run.len() >= 2 && tilted_frame(op).is_none() {
                 visit(z, None, &run, false);
             }
         }
@@ -215,27 +226,21 @@ pub(crate) type Shown = (f64, Option<Region>, Option<u64>, Option<RegionPlane>);
 /// fill never covers where no outline stands.
 pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
     let mut out = Vec::new();
-    for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name) || crate::play_setup::elsewhere(state, &name)
-            || !model::is_operation(&state.world, &entity)
-            || !state.selection.is_selected(&state.world, &entity)
-        {
+    for (name, op) in selected_ops(state).iter() {
+        if state.hidden_paths.contains(name) || crate::play_setup::elsewhere(state, name) {
             continue;
         }
-        let Some(op) = model::operation_of(&state.world, &entity) else {
-            continue;
-        };
         // A per-frame display read: a sketch Z span may come from the frame memo.
-        let drill = state.frame_cache.drill_regions.read(state, &name, &op);
+        let drill = state.frame_cache.drill_regions.read(state, name, op);
         let no_runs = drill.is_some();
         let ((region, fill_id), z, plane) = operation::display_heights(|| {
             (
-                drill.unwrap_or_else(|| crate::frame_memo::region_with_id(&state.world, &name, &op)),
+                drill.unwrap_or_else(|| crate::frame_memo::region_with_id(&state.world, name, op)),
                 operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params),
-                RegionPlane::of(state, &op),
+                RegionPlane::of(state, op),
             )
         });
-        let runs = || !no_runs && tilted_frame(&op).is_none() && !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty();
+        let runs = || !no_runs && tilted_frame(op).is_none() && !crate::frame_memo::chains_of(&state.world, name, op).is_empty();
         if let (Some(z), Some(plane)) = (z, plane)
             && (region.is_some() || runs())
         {
@@ -259,3 +264,7 @@ mod tests;
 #[cfg(test)]
 #[path = "region_plane_shot_tests.rs"]
 mod shots;
+
+#[cfg(test)]
+#[path = "region_plane_selection_tests.rs"]
+mod selection_tests;

@@ -53,6 +53,7 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    pub(crate) selected_ops: crate::region_plane::SelectedOps,
     pub(crate) drill_regions: drill_regions::DrillRegions,
     pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
     pub(crate) program: crate::egui_app::browser_tree::program::Program,

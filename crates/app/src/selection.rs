@@ -44,6 +44,18 @@ impl Selection {
             .collect()
     }
 
+    /// Live picks in the same name order as `model::named_entities`.
+    /// Viewport passes need only the selected operations, whatever the program size.
+    #[must_use]
+    pub fn named_entities(&self, world: &World) -> Vec<(String, Entity)> {
+        let mut live: Vec<_> = self.picks.iter()
+            .filter(|e| world.is_alive(**e))
+            .filter_map(|e| model::name_of(world, e).map(|name| (name, *e)))
+            .collect();
+        live.sort_by(|a, b| a.0.cmp(&b.0));
+        live
+    }
+
     /// The first picked name that still exists.
     #[must_use]
     pub fn first_name(&self, world: &World) -> Option<String> {

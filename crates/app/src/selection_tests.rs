@@ -73,3 +73,29 @@ fn a_reused_slot_never_inherits_a_stale_pick() {
     selection.retain_live(&world);
     assert_eq!(selection, Selection::new());
 }
+
+#[test]
+fn selected_entities_sort_by_name_without_changing_pick_order() {
+    let world = new_world();
+    let mut picks = Selection::new();
+    let z = model::spawn(&world, "z");
+    let a = model::spawn(&world, "a");
+    let _unselected = model::spawn(&world, "middle");
+    assert!(SelectEntity::new(Some("z")).select(&world, &mut picks));
+    assert!(SelectEntity::new(Some("a")).add_to(&world, &mut picks));
+    assert_eq!(picks.named_entities(&world), [("a".to_owned(), a), ("z".to_owned(), z)]);
+    assert_eq!(picks.names(&world), ["z", "a"]);
+}
+
+#[test]
+fn selected_entities_exclude_a_deleted_pick_and_its_replacement() {
+    let world = new_world();
+    let mut picks = Selection::new();
+    let gone = model::spawn(&world, "gone");
+    let live = model::spawn(&world, "live");
+    assert!(SelectEntity::new(Some("gone")).select(&world, &mut picks));
+    assert!(SelectEntity::new(Some("live")).add_to(&world, &mut picks));
+    model::remove(&world, &gone);
+    let _replacement = model::spawn(&world, "gone");
+    assert_eq!(picks.named_entities(&world), [("live".to_owned(), live)]);
+}
