@@ -15,7 +15,7 @@
 //! threaded in its slug, a punch outside it; a tab is a short bridge on a
 //! straight stretch, sized with the plate); no vendor material consulted.
 
-use flecs_ecs::prelude::World;
+use crate::world::World;
 
 use crate::geo2d::{Loop, Point2, Region};
 use crate::path_picks::PathPick;
