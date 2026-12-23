@@ -184,8 +184,48 @@ fn cuts_that_take_too_long_are_not_tried_again() {
     incoming_view::refresh(&mut state);
     assert_eq!(crate::play_setup::seed(&state, false).err().as_deref(), Some(TOO_LONG));
     let note = crate::play_setup::uncut_note(&state).expect("a word");
-    assert!(note.contains("does not show the cuts of Setup2 yet"), "{note}");
+    assert!(note.contains("without the cuts of Setup2: on this computer it takes more than 10 seconds"), "{note}");
     state.doc_version += 1;
     crate::egui_app::shell::cached_script(&mut state);
     assert!(crate::play_setup::seed(&state, false).is_ok(), "another version is tried");
+}
+
+/// The display field of a setup that takes the stock over is no judgement: with
+/// Deviate on it plays without colours and says so, and neither the program's
+/// verdict nor its post is another one, whatever the size of the cells.
+#[test]
+fn a_carried_playback_judges_nothing() {
+    use camcraft_app::posting::job::{PostRequest, check_here};
+    use camcraft_app::stock_play::{FieldPlay, PlaySeed};
+    let mut state = crate::play_setup::tests::turned_job();
+    let answers = |state: &State| {
+        let sim = camcraft_app::stock_sim::simulate_document(&state.world).expect("a verdict");
+        let cells: Vec<u64> = sim.dev.dev.iter().map(|d| d.to_bits()).collect();
+        let post = check_here(&state.world, PostRequest::Program("job.nc".into()));
+        let post = post.map(|p| p.texts().iter().map(|(_, text)| (*text).to_owned()).collect::<Vec<_>>()).map_err(|why| why.to_string());
+        (cells, sim.dev.gouge_cells, sim.dev.rest_volume.to_bits(), post)
+    };
+    let before = answers(&state);
+    let mut sizes = Vec::new();
+    for coarser in [1.0, 8.0] {
+        let seed = PlaySeed::gather_carried(&state.world, camcraft_app::stock_view::DEFAULT_TEXELS / coarser, "Setup2").expect("a seed");
+        let view = FieldPlay::from_seed(seed).expect("a field").view();
+        assert!(view.target.is_none(), "nothing to judge against");
+        sizes.push(view.cell);
+        assert_eq!(answers(&state), before, "with cells of {}", view.cell);
+    }
+    assert!(sizes[1] > sizes[0], "{sizes:?}");
+
+    crate::actions::toggle_deviate(&mut state);
+    let at = |state: &mut State, t: f64| {
+        state.sim = Some(crate::state::Sim { t, playing: false, speed: 1.0 });
+        crate::egui_app::shell::cached_script(state);
+        crate::actions::ensure_field_view(state);
+        crate::play_setup::colours_note(state)
+    };
+    assert_eq!(at(&mut state, 0.0), None, "Setup1 has its colours");
+    let note = at(&mut state, 1e9).expect("a word");
+    assert!(note.contains("not shown while Setup2 plays") && note.contains("no verdict"), "{note}");
+    state.program_sim = None;
+    assert_eq!(crate::play_setup::colours_note(&state), None);
 }

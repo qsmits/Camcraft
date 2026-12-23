@@ -68,9 +68,21 @@ pub(crate) fn uncut_note(state: &State) -> Option<String> {
     let failed = crate::incoming_view::measured(state, &of).and_then(Result::err);
     Some(match from {
         Some(prev) if failed.is_some() => format!("The view cannot show what {prev} leaves for {of}: {}", failed.unwrap_or_default()),
-        Some(prev) => format!("The view shows the stock as {prev} leaves it. CamCraft does not show the cuts of {of} yet; the checks do cover them."),
+        Some(prev) => {
+            let why = why_uncut(state, &of, &prev).map(|why| format!(": {why}")).unwrap_or_default();
+            format!("The view shows the stock as {prev} leaves it, without the cuts of {of}{why}. The checks do cover them.")
+        }
         None => format!("The view shows the raw block of {of}, without its cuts. The checks do cover them."),
     })
+}
+
+/// The reason of the refusal in shop words, when it has one.
+fn why_uncut(state: &State, of: &str, prev: &str) -> Option<String> {
+    let Some(Err(why)) = &state.field_view else { return None };
+    if why == TOO_LONG {
+        return Some(format!("on this computer it takes more than 10 seconds to show what {prev} cuts"));
+    }
+    why.strip_prefix(&format!("the view does not cut the stock that {of} takes over: ")).map(str::to_owned)
 }
 
 /// "Setup2: calculating what Setup1 leaves", while the playhead waits for it.
@@ -102,9 +114,18 @@ pub(crate) fn seed(state: &State, judged: bool) -> Result<PlaySeed, String> {
         None => PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS),
         // Tried in this document version, and given up: not a second wait.
         Some(of) if takes_over(state, &of) && state.incoming_view.slow == Some(state.doc_version) => Err(TOO_LONG.to_owned()),
-        Some(of) if takes_over(state, &of) => PlaySeed::gather_carried(&state.world, judged, DEFAULT_TEXELS, &of),
+        Some(of) if takes_over(state, &of) => PlaySeed::gather_carried(&state.world, DEFAULT_TEXELS, &of),
         Some(of) => PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of),
     }
+}
+
+/// With Deviate on, the setup that takes the stock over plays as plain material:
+/// said by name, so that a stock without colours never reads as one without fault.
+#[must_use]
+pub(crate) fn colours_note(state: &State) -> Option<String> {
+    state.program_sim.as_ref()?;
+    let of = one_of_several(state).filter(|_| removal_carries(state))?;
+    Some(format!("The colours of Deviate are not shown while {of} plays: it takes the stock over. This is no verdict. Close the simulation to see them."))
 }
 
 /// Whether the removal shows the stock that the playing setup takes over, or is

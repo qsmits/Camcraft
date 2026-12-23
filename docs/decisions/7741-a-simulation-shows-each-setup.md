@@ -15,6 +15,15 @@ display field, and that field is turned into the new setup by its own index law
 **At the border.** The removal is built on the playback's worker. The playhead
 waits and no stock is drawn, neither the block of the new setup nor the one before.
 
+**How fast, and one picture.** These cuts run on all cores but one, tile by tile;
+the field is bit for bit the one of a single core. The size of the cells comes from
+the job alone: as in each other playback up to 100,000 moves in the setups before,
+four times fewer above that. So a job has the same picture on each computer. The
+limit of 10 seconds is the last resort, and the sentence gives the reason.
+
+**No verdict.** A setup that takes the stock over plays without the colours of
+Deviate, and the card says so. No check, no verdict and no post reads this field.
+
 **When it cannot.** A part that is put on its side, a rotary or turning operation
 before the turn, a program that goes back to an earlier setup, and cuts that take
 more than 10 seconds to make once more (given up once for each version of the

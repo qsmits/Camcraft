@@ -114,7 +114,7 @@ impl FieldPlay {
 
     /// [`FieldPlay::from_seed`] with a stop that the cuts of the setups before
     /// (`PlayInputs::before`) read.
-    pub(crate) fn from_seed_until(seed: impl Into<PlayInputs>, stop: &dyn Fn() -> bool) -> Result<Self, String> {
+    pub(crate) fn from_seed_until(seed: impl Into<PlayInputs>, stop: &(dyn Fn() -> bool + Sync)) -> Result<Self, String> {
         let seed = seed.into();
         let index = seed.index();
         let PlayInputs { stock_facets, before, ops, cell, part, tol, rest: _, clock } = seed;

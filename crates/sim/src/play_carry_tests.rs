@@ -134,3 +134,38 @@ fn a_long_start_is_given_up() {
     let block = cuboid(p(0.0, 0.0, 0.0), p(40.0, 30.0, 20.0));
     assert_eq!(start(&block, &[stage], CELL, (slow, &|| false)).err().as_deref(), Some(TOO_LONG));
 }
+
+/// The tiles are the walk of one thread, bit for bit, whatever their number.
+#[test]
+fn tiles_cut_the_same_field() {
+    let block = build_stock(&cuboid(p(0.3, 0.2, 0.1), p(40.1, 30.7, 20.2)), CELL).expect("a block");
+    let Stock::Field(field) = block else { panic!("a field") };
+    let ops: Vec<PlayOpPlan> = (0..5).map(|i| op(&format!("Slot{i}"), 9.0 + f64::from(i), 3.0 + 5.7 * f64::from(i))).collect();
+    let go = || Ok(Duration::ZERO);
+    let cut = |field: &SdfField| {
+        let mut whole = Stock::Field(field.clone());
+        ops.iter().for_each(|op| cut_op(&mut whole, op, &go).expect("cut"));
+        let Stock::Field(f) = whole else { panic!("a field") };
+        f
+    };
+    let one = cut(&field);
+    for n in [1, 3, threads().saturating_mul(3), 500] {
+        let tiles = field.tiles(n);
+        assert!(!tiles.is_empty() && tiles.len() <= n);
+        let mut joined = field.clone();
+        for tile in tiles {
+            joined.join_tile(tile, cut(&field.in_tile(tile)));
+        }
+        let mut seen = 0;
+        for i in 0..60 {
+            for j in 0..46 {
+                for k in 0..34 {
+                    let q = p(-3.0 + f64::from(i) * 0.79, -3.0 + f64::from(j) * 0.81, -3.0 + f64::from(k) * 0.83);
+                    assert_eq!(joined.distance(q).to_bits(), one.distance(q).to_bits(), "{n} tiles, at {q:?}");
+                    seen += usize::from(one.distance(q) < 0.0);
+                }
+            }
+        }
+        assert!(seen > 10_000);
+    }
+}
