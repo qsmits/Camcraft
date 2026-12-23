@@ -74,6 +74,8 @@ mod f0_setup_reorder;
 mod f0_setup_sheet;
 #[path = "../setup_start_holes.rs"]
 mod f0_setup_start_holes;
+#[path = "../start_hole_tie.rs"]
+mod f0_start_hole_tie;
 #[path = "../setup_stock_source.rs"]
 mod f0_setup_stock_source;
 #[path = "../setup_stock_view.rs"]
