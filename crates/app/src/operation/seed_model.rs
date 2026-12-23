@@ -2,7 +2,7 @@
 //! proposal E2 and E3, decisions O1, O2, O3, O5 and O10): the part, not the
 //! stock outline. A pocket kind takes the first pocket of the part that its
 //! tool fits; a Slot the first slot it fits; a Circular the first round
-//! pocket; a Drill the holes that fit its tool; the 3D kinds, the chamfer
+//! pocket; a Drill one remaining diameter; the 3D kinds, the chamfer
 //! and the deburr the whole part; a Contour the outside outline (O4,
 //! `seed_contour`). A kind that needs a place and finds none
 //! gets no fixed coordinates: it waits for one pick and says which
@@ -19,7 +19,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::drilling::{CycleChoice, DIAMETER_GROUP_TOL};
+use crate::drilling::DIAMETER_GROUP_TOL;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::model;
 use crate::recognize::{self, Pocket, PocketKind};
@@ -49,6 +49,16 @@ fn diameter(tool: Option<&Tool>) -> Option<f64> {
 /// stock, or (a pocket, slot or circle the part does not offer) the one
 /// pick it waits for.
 pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, params: &mut OpParams) -> SrcRef {
+    let src = source_for_new(world, setup, tool, params);
+    if super::hole_proposal::list(params).is_some() {
+        super::hole_proposal::propose(world, setup, &src, None, tool, params);
+    }
+    src
+}
+
+/// Resolve the source before the command applies any explicit fields.
+/// The command proposes holes after the patch (including external Thread).
+pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, params: &mut OpParams) -> SrcRef {
     let kind = params.kind();
     let unpicked = unpicked_source(kind);
     // With no part (or several) the stock is all there is to cut: the
@@ -64,8 +74,8 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
             d.and_then(|d| from_pocket(world, setup, &part, d, params))
         }
         // The holes are in the part, not in its stock: Detect holes reads it.
-        OpType::Drill => tool.and_then(|t| from_holes(world, setup, &part, t, params)).or(Some(SrcRef::Entity(part))),
-        OpType::Bore | OpType::Thread => Some(SrcRef::Entity(part)),
+        // Auto runs a mounted tap as a tap and follows a later tool change.
+        OpType::Drill | OpType::Bore | OpType::Thread => Some(SrcRef::Entity(part)),
         OpType::Pocket3D => {
             stock_top(world, setup, params);
             Some(SrcRef::Entity(part))
@@ -115,6 +125,14 @@ fn r_plane(world: &World, setup: Option<&str>, params: &mut OpParams) {
 #[must_use]
 pub fn proposed_tool(world: &World, setup: Option<&str>, kind: usize, fitting: &[String]) -> Option<String> {
     let base = super::seed_params(kind);
+    if base.kind() == OpType::Drill {
+        return the_part(world)
+            .and_then(|part| super::hole_proposal::drill_for(world, setup, &SrcRef::Entity(part), &base, fitting))
+            .or_else(|| fitting.last().cloned());
+    }
+    if matches!(base.kind(), OpType::Bore | OpType::Thread) {
+        return fitting.last().cloned();
+    }
     let unpicked = unpicked_source(base.kind());
     let offers = |name: &&String| {
         let Some(tool) = model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)) else { return false };
@@ -259,33 +277,15 @@ fn stock_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
 }
 
 /// Does the hole group of diameter `hole` fit `tool`?
-fn hole_fits(tool: &Tool, hole: f64) -> bool {
+pub(super) fn hole_fits(tool: &Tool, hole: f64) -> bool {
     match tool.kind {
         ToolKind::Drill | ToolKind::Reamer => (tool.diameter - hole).abs() <= DIAMETER_GROUP_TOL,
-        ToolKind::Tap => matches_tap_diameter(hole, tool.diameter - tool.pitch) || matches_tap_diameter(hole, tool.diameter),
+        ToolKind::Tap => super::hole_groups::tap_match_distance(tool, hole) <= crate::drilling::TAP_MATCH_TOL
+            || matches_tap_diameter(hole, tool.diameter),
         ToolKind::SpotDrill | ToolKind::CenterDrill => true,
         _ => false,
     }
 }
-
-/// The holes of `part` that fit `tool`, as a Drill's holes; `None` when
-/// none fits (the Drill then keeps its source and names that no hole was
-/// found).
-fn from_holes(world: &World, setup: Option<&str>, part: &str, tool: &Tool, params: &mut OpParams) -> Option<SrcRef> {
-    let src = SrcRef::Entity(part.to_owned());
-    let groups = detect_hole_groups(world, setup, &src).ok()?;
-    let taken: Vec<_> = groups.into_iter().filter(|g| hole_fits(tool, g.diameter)).flat_map(|g| g.holes).collect();
-    if taken.is_empty() {
-        return None;
-    }
-    let OpParams::Drill { holes, cycle, .. } = params else { return None };
-    *holes = taken;
-    if tool.kind == ToolKind::Tap {
-        *cycle = CycleChoice::Tap;
-    }
-    Some(src)
-}
-
 
 /// Walk 4 (c): which tools of the job fit a hole of the part, or which
 /// drill sizes would, so the user knows what to choose.
@@ -325,6 +325,9 @@ pub(super) fn holes_wait(world: &World, op: &crate::schema::Operation) -> Option
         return None;
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
+    if super::hole_proposal::Remaining::read(world, op.setup.as_deref(), &op.src, None, &op.params).all_made() {
+        return Some(crate::machining2d::GenError::invalid_field(super::hole_proposal::ALL_MADE.to_owned(), "Source"));
+    }
     let groups = the_part(world)
         .and_then(|part| detect_hole_groups(world, op.setup.as_deref(), &SrcRef::Entity(part)).ok())
         .unwrap_or_default();

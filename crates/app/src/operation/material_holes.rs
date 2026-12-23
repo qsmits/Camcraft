@@ -73,6 +73,28 @@ pub fn holes_of(
     Ok(holes)
 }
 
+fn refine_mouths(
+    world: &World, setup: Option<&str>, src: &SrcRef,
+    axial: &mut [crate::drilling::Hole], rings: &mut [crate::drilling::Counterbore],
+    facets: &[camcraft_geometry::geometry::Triangle],
+) {
+    let before = axial.to_vec();
+    brep_centres(world, setup, src, axial, facets);
+    if let SrcRef::Entity(name) = src {
+        hole_brep::brep_ring_centres(world, setup, name, rings, &before, axial, facets);
+    }
+}
+
+/// The same refined mouth rings as Detect, before a new Bore has a
+/// mounted tool in the document.
+pub(super) fn bore_mouths(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<crate::drilling::Hole>, GenError> {
+    let mat = material_of(world, setup, src)?;
+    let ((mut axial, _, mut rings), _) = crate::drilling::analyze_noted(&mat.facets);
+    refine_mouths(world, setup, src, &mut axial, &mut rings, &mat.facets);
+    super::bore_rings::take_rings(&mut axial, &rings);
+    Ok(axial)
+}
+
 /// The counterbore rings of one source, read from the same facets as
 /// [`holes_of`] (#6535): the wide wall that recognition folds away.
 pub fn counterbores_of(
@@ -191,11 +213,7 @@ fn detect_holes_inner(
     let ((mut axial, mut found_cross, mut rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
     // #6594 S2: before the filter, so it reads the B-rep diameter. The
     // counterbore rings follow their holes, so a Bore still finds each ring.
-    let before = axial.clone();
-    brep_centres(world, setup, src, &mut axial, &mat.facets);
-    if let SrcRef::Entity(name) = src {
-        hole_brep::brep_ring_centres(world, setup, name, &mut rings, &before, &axial, &mat.facets);
-    }
+    refine_mouths(world, setup, src, &mut axial, &mut rings, &mat.facets);
     if !filter.is_empty() {
         let tap_dias = super::document_tap_diameters(world);
         axial.retain(|h| filter.matches(h, &tap_dias));

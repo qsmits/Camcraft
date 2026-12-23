@@ -27,7 +27,7 @@ fn part(path: &str, kind: &str, detect: bool) -> (Client, String) {
     let model = c.ok("import_model", json!({ "path": path }))["model"].as_str().expect("the model's name").to_owned();
     let tool = if kind == "thread" { "TMS-0600-P050-150" } else { "DR-0400" };
     c.ok("add_tool", json!({ "catalog": tool }));
-    c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": model, "name": "H1" }));
+    c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": model, "name": "H1", "params": { "holes": [] } }));
     if detect {
         c.ok("detect_holes", json!({ "name": "H1" }));
     }
@@ -258,7 +258,7 @@ fn picking_a_model_hole_on_a_stock_source_switches_source_and_undoes() {
     let (mut c, model) = milling_test("drill", true);
     let h = holes(&mut c, "drill")[0].clone();
     c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 100.0, "dz": 20.0 } }));
-    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill" }));
+    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill", "source": "stock" }));
     let op_src = |c: &mut Client| {
         c.ok("get_job", json!({}))["operations"]
             .as_array()
@@ -297,7 +297,7 @@ fn a_pick_on_a_fixture_hole_on_a_stock_source_is_refused_and_keeps_stock() {
     let (mut c, model) = part(FIG8, "drill", true);
     let h = holes(&mut c, "drill")[0].clone();
     c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 100.0, "dz": 20.0 } }));
-    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill" }));
+    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill", "source": "stock" }));
     c.ok("add_fixture", json!({ "model": model }));
     let why = c.refused("add_picked_hole", json!({ "name": "HStock", "at": wall_point(&h), "model": model }));
     assert!(why.contains("is not the source of this operation"), "a fixture's hole is refused: {why}");
@@ -318,7 +318,7 @@ fn b1_picked_holes_follow_a_turn_in_the_same_undo_step() {
     c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
     c.ok("fit_stock", json!({ "margin": 2 }));
     c.ok("add_tool", json!({ "catalog": "DR-0800" }));
-    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1" }));
+    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1", "params": { "holes": [] } }));
     for x in [6.0, 38.0] {
         c.ok("add_picked_hole", json!({ "name": "H1", "at": [x + 4.0, 151.0, 7.5] }));
     }
@@ -346,3 +346,6 @@ fn b1_picked_holes_follow_a_turn_in_the_same_undo_step() {
     }
     assert!(!program.contains("Y+151"), "stale place: {program}");
 }
+
+#[path = "owner_holes.rs"]
+mod owner_holes;

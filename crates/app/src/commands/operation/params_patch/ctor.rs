@@ -45,6 +45,14 @@ fn read_patch(
 }
 
 impl CreateOperation {
+    /// Quick add and MCP share this door. Ordinary CreateOperation::new
+    /// callers supply complete parameters (including an intentional empty list).
+    pub fn proposing(
+        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>,
+    ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
+        Self::patched(world, name, tool, src, seed, patch, true)
+    }
+
     /// A new operation from the draft `seed` and an optional params patch
     /// over it. The patch's tool diameter seeds a rest group that is turned
     /// on; a patch that names `entry` keeps it as stated (#3863).
@@ -56,12 +64,32 @@ impl CreateOperation {
         seed: OpParams,
         patch: Option<&Value>,
     ) -> Result<Self, CommandError> {
-        let Some(patch) = patch else {
-            return Self::with_named_entry(world, name, tool, src, seed, false);
+        Self::patched(world, name, tool, src, seed, patch, false).map(|(cmd, _)| cmd)
+    }
+
+    fn patched(
+        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>, suggest: bool,
+    ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
+        use crate::operation::{hole_proposal as proposal, origins::{Number, Origin}};
+        if patch.is_none() && (!suggest || proposal::list(&seed).is_none()) {
+            return Self::new(world, name, tool, src, seed).map(|cmd| (cmd, None));
+        }
+        let (rpm, rest) = match patch {
+            Some(p) => split_spindle_rpm(p).map_err(CommandError::Needs)?,
+            None => (None, serde_json::json!({})),
         };
-        let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
-        let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        Ok(Self::with_spindle_rpm(world, name, tool, src, params.clone(), rpm.flatten(), names_entry(&rest))?.stating(&rest, &params))
+        let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
+        let report = if suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
+            let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
+            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, None, cutter.as_ref(), &mut params))
+        } else {
+            None
+        };
+        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params.clone(), rpm.flatten(), names_entry(&rest))?.stating(&rest, &params);
+        if report.is_some() {
+            cmd.operation.origins.set(Number::Holes, Origin::Given);
+        }
+        Ok((cmd, report))
     }
 
     /// The numbers that `patch` names were stated by whoever asked for the
@@ -100,6 +128,12 @@ impl EditOperationParams {
             Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
         }?;
+        // The wire representation snaps coordinates to its lattice. An
+        // unrelated patch is not a user pick even if a centre rounded.
+        if rest.get("holes").is_none() && rest.get("cross").is_none() && crate::operation::hole_proposal::automatic(&op) {
+            use crate::operation::origins::{Number, Origin};
+            cmd.next.origins.set(Number::Holes, Origin::Given);
+        }
         cmd.next.origins.name(&rest);
         Ok(cmd)
     }

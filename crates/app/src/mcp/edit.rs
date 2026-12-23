@@ -142,22 +142,33 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     if !states_depth {
         operation::seed_for_part(&env.world, crate::setup::active(&env.world).as_deref(), &mut params);
     }
-    // Flow slice 12e (O1): source "auto" is what the quick-add proposes, the
-    // part's own geometry (`propose_source`). No source stays the stock.
-    let auto = opt_str(a, "source")?.is_some_and(|s| s.eq_ignore_ascii_case("auto"));
+    // With no stated holes the lone part is the quick-add source.
+    let infer = operation::hole_proposal::list(&params).is_some()
+        && !a.get("params").is_some_and(|p| p.get("holes").is_some() || p.get("cross").is_some() || p.get("external") == Some(&Value::Bool(true)));
+    let auto = opt_str(a, "source")?.map_or(infer, |s| s.eq_ignore_ascii_case("auto"));
     let src = if auto {
-        operation::propose_source(&env.world, crate::setup::active(&env.world).as_deref(), found.as_ref(), &mut params)
+        operation::source_for_new(&env.world, crate::setup::active(&env.world).as_deref(), found.as_ref(), &mut params)
     } else {
         src
     };
     // #6883: the patch is read and checked by the command's own door.
-    let cmd = CreateOperation::with_params_patch(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    let (cmd, proposal) = CreateOperation::proposing(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     let made = model::find_by_name(&env.world, &name).and_then(|e| model::operation_of(&env.world, &e));
     if let Some(from) = made.and_then(|o| super::job::values_from(&env.world, &o)) {
         out["values_from"] = from;
+    }
+    if let Some(report) = proposal {
+        let message = if report.all_made {
+            operation::hole_proposal::ALL_MADE.to_owned()
+        } else if let Some(d) = report.diameter {
+            format!("Proposed {} holes of diameter {d:.3} mm.", report.count)
+        } else {
+            "No suitable holes found. Pick holes in the view.".to_owned()
+        };
+        out["hole_proposal"] = json!({"count": report.count, "diameter_mm": report.diameter, "message": message});
     }
     // #5172: the command took the override; report it back.
     if let Some(rpm) = a.get("params").and_then(|p| p.get("spindle_rpm")).and_then(Value::as_f64) {

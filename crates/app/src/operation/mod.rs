@@ -77,7 +77,7 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed; mod seed_source; mod groove_words; pub use seed_source::seed_source; pub mod tool_seed; pub mod origins; // flow slice 12d
 mod seed_part;
-pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod waits; pub use waits::waits_for_picks; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool}; // flow slice 12e, O4
+pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod waits; pub use waits::waits_for_picks; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool, source_for_new}; // flow slice 12e, O4
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params};
 pub(crate) use seed::tool_seeded;
 pub(crate) mod face_step; pub use face_step::{face_step, face_step_source}; // #7910, owner 23 Dec
@@ -124,7 +124,7 @@ pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_proble
 mod sheet_tab_pick;
 pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #6131: group detected holes by diameter and type; plan one op per group.
-mod hole_groups;
+pub mod hole_proposal; mod hole_groups;
 pub use hole_groups::*;
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;

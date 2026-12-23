@@ -8,32 +8,48 @@ use flecs_ecs::prelude::World;
 use super::{At, Reader, settled_at};
 use crate::commands::Command;
 use crate::model;
+use crate::operation::hole_proposal;
 use crate::schema::Operation;
 
 /// Each operation of the document with what its numbers depend on, by name.
-struct Watch(HashMap<String, (At, Option<f64>)>);
+struct Watch(HashMap<String, (At, Option<f64>, String)>);
 
 impl Watch {
     fn new(world: &World) -> Self {
         let reader = Reader::new(world);
-        Self(operations(world).into_iter().filter_map(|(name, op)| At::read(&reader, &op).map(|at| (name, (at, op.spindle_rpm)))).collect())
+        Self(operations(world).into_iter().filter_map(|(name, op)| At::read(&reader, &op).map(|at| (name, (at, op.spindle_rpm, op.tool)))).collect())
     }
 
     /// The operations whose tool, material or speed changed since, as they
     /// stand and as they must be. An operation that is new was made for its
     /// tool by the command that made it.
-    fn moved(&self, world: &World) -> Vec<(String, Operation, Operation)> {
+    fn apply_changes(&self, world: &World) -> Vec<(String, Operation, Operation)> {
         let reader = Reader::new(world);
         operations(world)
             .into_iter()
             .filter_map(|(name, op)| {
-                let (was, rpm) = self.0.get(&name)?;
+                let (was, rpm, tool) = self.0.get(&name)?;
                 let at = At::read(&reader, &op)?;
-                if at.same_as(was) && op.spindle_rpm == *rpm {
+                // Link changes already proposed before the command's tool
+                // checks. A resize of the same document tool (including a
+                // library update) still needs to follow in this undo step.
+                let size = |t: &crate::tools::Tool| (t.kind, t.diameter, t.pitch, t.corner_r);
+                let resize = op.tool == *tool && hole_proposal::automatic(&op) && size(&was.tool) != size(&at.tool);
+                if !resize && at.same_as(was) && op.spindle_rpm == *rpm {
                     return None;
                 }
-                let next = settled_at(&op, Some(was), &at);
-                (next != op).then_some((name, op, next))
+                let mut next = settled_at(&op, Some(was), &at);
+                if resize {
+                    hole_proposal::follow(world, &name, &mut next, &at.tool);
+                    if next.params != op.params {
+                        next.stamp = None;
+                    }
+                }
+                if next == op { return None; }
+                // A shared cutter can change several proposals at once.
+                // Each later one sees the holes already taken by the first.
+                land(world, &name, &next);
+                Some((name, op, next))
             })
             .collect()
     }
@@ -55,13 +71,11 @@ struct Followed {
 pub(crate) fn execute(world: &World, command: Box<dyn Command>) -> Box<dyn Command> {
     let watch = Watch::new(world);
     command.apply(world);
-    let operations = watch.moved(world);
+    let operations = watch.apply_changes(world);
     if operations.is_empty() {
         return command;
     }
-    let followed = Followed { command, operations };
-    followed.follow(world);
-    Box::new(followed)
+    Box::new(Followed { command, operations })
 }
 
 fn land(world: &World, name: &str, op: &Operation) {

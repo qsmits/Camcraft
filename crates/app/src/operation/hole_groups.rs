@@ -192,7 +192,7 @@ pub fn detect_hole_groups(
     Ok(group_holes(&holes, &tap_dias))
 }
 
-fn tap_match_distance(tool: &Tool, hole_dia: f64) -> f64 {
+pub(super) fn tap_match_distance(tool: &Tool, hole_dia: f64) -> f64 {
     let mut best = f64::INFINITY;
     if let Ok(r) = cutting_radius(tool) {
         best = best.min((2.0 * r - hole_dia).abs());
