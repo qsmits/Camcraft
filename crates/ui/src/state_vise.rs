@@ -38,7 +38,7 @@ pub struct ViseDraft {
     pub fit: Option<vise_fit::VisePreview>,
     /// What `fit` was read from: a fit to a machined stock runs the program
     /// simulation, so it is read again only when one of these changed.
-    fit_of: Option<(u64, u64, String, ViseParams, f64)>,
+    pub(crate) fit_of: Option<(u64, u64, String, ViseParams, f64)>,
 }
 
 impl ViseDraft {

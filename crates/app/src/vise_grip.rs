@@ -29,7 +29,7 @@ pub fn quarter_of(pose: &Location) -> Option<u8> {
 /// quarter turn `q`; its own inverse.
 #[must_use]
 pub fn across_along<T>(q: u8, x: T, y: T) -> (T, T) {
-    if q % 2 == 0 { (y, x) } else { (x, y) }
+    if q.is_multiple_of(2) { (y, x) } else { (x, y) }
 }
 
 /// +1 when the vise frame's +y runs along the world axis across the jaws,
