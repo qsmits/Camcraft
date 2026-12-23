@@ -130,9 +130,9 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     // context (M3.2 A); an operation that does not exist yet - a draft
     // name - resolves `None`, the first setup, what CreateOperation will
     // declare for it if the cursor is untouched.
-    let op_ctx: Option<String> = model::find_by_name(&state.world, &nm)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .and_then(|o| o.setup);
+    let saved = super::op_page::details_of(state, &nm);
+    let op = saved.operation.as_ref();
+    let op_ctx = op.and_then(|o| o.setup.clone());
     // ...and against the operation's own source, which a From: Selection
     // height reads (M11.3 A): handed to every height editor of this
     // pass through the frame's temp data, so no row signature moves.
@@ -145,15 +145,12 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         let tool = model::find_by_name(&state.world, &state.op_ui.tool).and_then(|e| model::tool_of(&state.world, &e));
         cycle_note = Some(format!("Auto: {}", crate::operations::auto_cycle_words(tool.map(|t| t.kind))));
     }
-    let op = model::find_by_name(&state.world, &nm)
-        .as_ref()
-        .and_then(|e| model::operation_of(&state.world, e));
     // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
     // page runs this once for each open group - read it for Geometry only.
     if tab == SEC_GEO
         && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
-        let resolved = op.as_ref().and_then(|o| {
+        let resolved = op.and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");
             operation::contour_auto_side(
                 &state.world,
@@ -179,7 +176,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     } = &state.op_ui.params
     {
         let _s = crate::frame_cost::span("ui/properties.op.fields.pocket_auto_note");
-        auto_note = Some(pocket_auto_note(&state.world, &nm, op.as_ref(), *stepover, rest.is_some()));
+        auto_note = Some(pocket_auto_note(&state.world, &nm, op, *stepover, rest.is_some()));
     }
 
     // Which Trace-shape name the arm below renders: the engrave twin

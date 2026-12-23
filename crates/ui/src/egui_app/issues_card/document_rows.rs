@@ -1,7 +1,7 @@
 //! The document-derived Issues rows. Action failures, dialog drafts and
 //! page-specific notes remain live in rows::collect. Provenance: CamCraft #2238.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use camcraft_app::{model, program_entry, setup, setup_mount};
 use super::checks_cache::Key;
@@ -12,7 +12,14 @@ use crate::state::State;
 type Reading = (Key, Option<super::checks::Verdict>, Arc<Vec<IssueRow>>);
 
 #[derive(Default)]
-pub(crate) struct DocumentRows(RefCell<Option<Reading>>);
+pub(crate) struct DocumentRows(RefCell<Option<Reading>>, Cell<bool>);
+
+impl DocumentRows {
+    /// A secondary reader filled a cache outside a document rows build.
+    pub(super) fn filled(&self) {
+        self.1.set(true);
+    }
+}
 
 pub(super) fn get(state: &State) -> Arc<Vec<IssueRow>> {
     let key = Key::of(state);
@@ -21,7 +28,9 @@ pub(super) fn get(state: &State) -> Arc<Vec<IssueRow>> {
     if let Some((was, was_checked, rows)) = cache.borrow().as_ref()
         && *was == key && *was_checked == checked
     {
-        prune(state, rows);
+        if state.checks_cache.document_rows.1.get() {
+            prune(state, rows);
+        }
         return Arc::clone(rows);
     }
     let _span = crate::frame_cost::span("issues_rows/build");
@@ -93,6 +102,8 @@ fn build(state: &State) -> Vec<IssueRow> {
 }
 
 fn prune(state: &State, rows: &[IssueRow]) {
+    let _span = crate::frame_cost::span("issues/prune");
+    state.checks_cache.document_rows.1.set(false);
     // #6185: the cached lines of an operation that is no longer Stale go.
     let live: Vec<String> = rows.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
     state.checks_cache.stale_lines.retain(&live);

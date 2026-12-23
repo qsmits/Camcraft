@@ -217,14 +217,15 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let open = state.setup_open(name);
     let label = if name.is_empty() { "Setup" } else { name };
     let hidden = ctx.is_some_and(|n| !state.setup_displayed(n));
-    let ops = setup_ops(state, ctx);
+    let entries = setup_ops(state, ctx);
+    let ops = &entries.ops;
     let mount = setup_mount::machine_of(w, ctx);
     let icon = if machine_missing(&mount) { Icon::Setup } else { setup_state::kind_icon(camcraft_app::machine::kind(mount.1.as_ref())) };
-    push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
+    push_row(rows, leaves, label.to_owned(), facts(state, ctx, entries.tools), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
     if let Some(row) = rows.last_mut() {
         // D26: the machine alone. The post belongs to the program row.
         row.subtitle = setup_mount::machine_label(&mount);
-        row.state = (!open).then(|| setup_state::folded(state, &ops)).flatten();
+        row.state = (!open).then(|| setup_state::folded(state, ops)).flatten();
         // revD (#5498): a setup without a machine has a warning mark.
         if machine_missing(&mount) && row.state.as_ref().is_none_or(|s| s.tone == Tone::Quiet) {
             row.state = Some(RowState {
@@ -243,7 +244,7 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     if ops.is_empty() {
         push_row(rows, leaves, "(no operations yet)".into(), String::new(), tree_rows::Kind::Section, None, false, true, 1, Leaf::Section);
     }
-    for (key, entity) in &ops {
+    for (key, entity) in ops {
         if camcraft_app::program_entry::is_entry(w, entity) {
             super::tree_entry::entry_row(state, key, entity, 1, rows, leaves);
         } else {
@@ -254,14 +255,14 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
 
 /// The facts of a setup, one line each, for the tooltip of its node: what the
 /// rows under it said before its page had them.
-fn facts(state: &State, ctx: Option<&str>, ops: &[(String, camcraft_app::world::Entity)]) -> String {
+fn facts(state: &State, ctx: Option<&str>, tools: usize) -> String {
     let w = &state.world;
     let mut lines = vec![
         format!("Stock: {}", super::browser_stock_dims::stock_row_text(state, ctx)),
         format!("Work zero: {}", setup::wcs_name(w, ctx)),
         format!("Post: {}", super::panes::status_chips::setup_post_words(w, ctx)),
     ];
-    for (n, word) in [(distinct_tools(state, ops), "tool"), (camcraft_app::fixture::tagged(w, ctx).len(), "fixture")] {
+    for (n, word) in [(tools, "tool"), (camcraft_app::fixture::tagged(w, ctx).len(), "fixture")] {
         lines.extend(Some(count(n, word)).filter(|line| !line.is_empty()));
     }
     for (own, line) in [
@@ -290,31 +291,9 @@ pub(super) fn count(n: usize, word: &str) -> String {
     }
 }
 
-/// The setup's operations in program order (`None` - every operation),
-/// its Pause / Home entries among them (#155).
-fn setup_ops(state: &State, ctx: Option<&str>) -> Vec<(String, flecs_ecs::prelude::Entity)> {
-    let w = &state.world;
-    camcraft_app::program_entry::sequence(w)
-        .into_iter()
-        .filter(|(_, e)| {
-            ctx.is_none_or(|s| {
-                setup::belongs(w, camcraft_app::program_entry::declared_setup(w, e).as_deref(), s)
-            })
-        })
-        .collect()
-}
-
-fn distinct_tools(state: &State, ops: &[(String, flecs_ecs::prelude::Entity)]) -> usize {
-    let mut seen: Vec<String> = Vec::new();
-    for (_, e) in ops {
-        if let Some(op) = model::operation_of(&state.world, e)
-            && !seen.contains(&op.tool)
-        {
-            seen.push(op.tool);
-        }
-    }
-    seen.len()
-}
+#[path = "browser_program.rs"]
+pub(crate) mod program;
+use program::setup_ops;
 
 /// One operation row: warnings and flow marks in the suffix, the state word
 /// and glyph in the fixed column, the kind and a refusal reason on hover.
@@ -328,8 +307,7 @@ fn op_row(
     leaves: &mut Vec<Leaf>,
 ) {
     let w = &state.world;
-    let (kind, icon) = model::operation_of(w, entity)
-        .map(|op| {
+    let (kind, icon) = model::with_operation(w, entity, |op| {
             let k = op.params.kind();
             (k.to_string(), op_icon(k))
         })
@@ -342,14 +320,14 @@ fn op_row(
     };
     // #110: a stop / home after the operation says so on the row; that it is
     // suppressed is its state word.
-    let flow = model::operation_of(w, entity).map_or_else(String::new, |op| {
+    let flow = model::with_operation(w, entity, |op| {
         let mut s = String::new();
         if !op.after.is_default() {
             s.push_str("  then ");
             s.push_str(op.after.label());
         }
         s
-    });
+    }).unwrap_or_default();
     let meta = model::operation_meta_of(w, entity);
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
     // #8179: the V2 planner made this path - the one test of the post hold.
@@ -358,7 +336,7 @@ fn op_row(
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     // #6108: a current op's estimated time; a state row shows it on its tooltip (row_tip).
-    let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
+    let est = crate::operation_state::cached_estimate(state, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
     let suffix = format!("{v2}{review}{warn_text}{flow}{est}").trim_start().to_owned();
     let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.

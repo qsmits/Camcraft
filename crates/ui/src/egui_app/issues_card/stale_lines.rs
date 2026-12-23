@@ -18,6 +18,7 @@ use crate::state::State;
 #[derive(Clone, Debug, PartialEq)]
 struct Key {
     docs: u64,
+    display: u64,
     stamp: Option<GenStamp>,
     warnings: usize,
     moves: usize,
@@ -58,7 +59,7 @@ impl StaleLines {
 
 /// The lines of operation `name`, from the cache while the key is unchanged.
 pub(crate) fn lines_of(state: &State, name: &str, stamp: Option<GenStamp>, warnings: usize, moves: usize) -> Arc<Vec<String>> {
-    let key = Key { docs: state.doc_version, stamp, warnings, moves };
+    let key = Key { docs: state.doc_version, display: camcraft_app::operation::display_revision(&state.world), stamp, warnings, moves };
     let cache = &state.checks_cache.stale_lines;
     if let Ok(map) = cache.by_op.lock()
         && let Some((k, v)) = map.get(name)
@@ -70,6 +71,7 @@ pub(crate) fn lines_of(state: &State, name: &str, stamp: Option<GenStamp>, warni
     let fresh = Arc::new(crate::egui_app::op_page::status_text(state, name).2);
     if let Ok(mut map) = cache.by_op.lock() {
         map.insert(name.to_owned(), (key, Arc::clone(&fresh)));
+        state.checks_cache.document_rows.filled();
     }
     if let Ok(mut n) = cache.built.lock() {
         *n += 1;

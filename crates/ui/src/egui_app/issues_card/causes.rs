@@ -473,6 +473,7 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
     let groups = Arc::new(super::places::named(&state.world, e, unit, group(&warnings, &tool.0, unit)));
     if let Ok(mut map) = cache.by_op.lock() {
         map.insert(name.to_owned(), Entry { warnings, tool, unit, groups: Arc::clone(&groups) });
+        state.checks_cache.document_rows.filled();
     }
     if let Ok(mut n) = cache.built.lock() {
         *n += 1;

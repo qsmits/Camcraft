@@ -65,5 +65,5 @@ pub(super) fn folded(state: &State, ops: &[(String, Entity)]) -> Option<RowState
 pub(crate) fn refused_op(state: &State, setup: &str) -> Option<String> {
     let ops = super::setup_ops(state, Some(setup).filter(|n| !n.is_empty()));
     let refused = |e: &Entity| matches!(OperationState::read(state, e).word, Word::Blocked | Word::Failed | Word::PostRefused);
-    ops.into_iter().find(|(_, e)| !program_entry::is_entry(&state.world, e) && refused(e)).map(|(n, _)| n)
+    ops.ops.iter().find(|(_, e)| !program_entry::is_entry(&state.world, e) && refused(e)).map(|(n, _)| n.clone())
 }

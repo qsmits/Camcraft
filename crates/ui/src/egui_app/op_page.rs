@@ -88,10 +88,8 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         *state.status = format!("Field search: {field} did not take the focus");
     }
     let target = name.to_owned();
-    let live: Option<Operation> = model::find_by_name(&state.world, &target)
-        .as_ref()
-        .filter(|e| model::is_operation(&state.world, e))
-        .and_then(|e| model::operation_of(&state.world, e));
+    let saved = details_of(state, &target);
+    let live = saved.operation.as_ref();
     let label = model::find_by_name(&state.world, &target)
         .map(|e| model::operation_label(&state.world, &target, &e))
         .unwrap_or_else(|| target.clone());
@@ -99,10 +97,10 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     // The heights' context is the operation's declared setup, never the
     // active cursor: what the page echoes is what that operation's
     // generate will see.
-    let live_setup = live.as_ref().and_then(|o| o.setup.clone());
+    let live_setup = live.and_then(|o| o.setup.clone());
     // #5502: the Contour pilot draws the plan-B page (fold groups).
     if crate::op_groups::plan_b(state.op_ui.params.kind()) {
-        plan_b::page(ui, state, &target, &label, live.as_ref(), live_setup.as_deref(), pal);
+        plan_b::page(ui, state, &target, &label, live, live_setup.as_deref(), pal);
         return;
     }
     // Everything but the action bar scrolls; the scroll's own viewport is
@@ -115,13 +113,13 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         // a check_row is 18 px - then sits under the bar and the bar
         // takes clicks meant for it. Stop the content short of that zone.
         super::layout::keep_scroll_gutter(ui, 120.0);
-        menu::header(ui, state, &target, &label, live.as_ref(), pal);
-        if let Some(op) = &live {
+        menu::header(ui, state, &target, &label, live, pal);
+        if let Some(op) = live {
             list_row(ui, format!("Type: {}", op.params.kind()));
         }
         menu::rename_editor(ui, state, &target);
-        crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
-        super::engrave_text::text_group(ui, state, &target, live.as_ref());
+        crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live, exists));
+        super::engrave_text::text_group(ui, state, &target, live);
         if exists {
             crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);
@@ -136,9 +134,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
             start_exit_pick::disarm(state);
         }
         if tab == SEC_GEO
-            && let Some(note) = live
-                .as_ref()
-                .and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, &target, op))
+            && let Some(note) = live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, &target, op))
         {
             super::layout::consequence_wide(ui, &note);
         }
@@ -209,7 +205,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
     let top = ui.cursor().min.y;
-    crate::frame_cost::time("ui/properties.op.actions", || actions::actions(ui, state, &target, live.as_ref()));
+    crate::frame_cost::time("ui/properties.op.actions", || actions::actions(ui, state, &target, live));
     super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
 }
 
@@ -217,6 +213,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
 /// open operation page needs a slot. The busy word and verdict stay live.
 #[derive(Default)]
 pub(crate) struct Details {
+    pub(super) operation: Option<Operation>,
     lines: Arc<Vec<String>>,
     links: Vec<bool>,
     focus: Vec<Option<[f64; 3]>>,
@@ -224,7 +221,7 @@ pub(crate) struct Details {
 
 pub(crate) type PageDetails = camcraft_app::fixture_view::VersionCache<(Key, String), Details>;
 
-fn details_of(state: &State, target: &str) -> Arc<Details> {
+pub(super) fn details_of(state: &State, target: &str) -> Arc<Details> {
     state.checks_cache.page_details.get_or((Key::of(state), target.to_owned()), || {
         let _span = crate::frame_cost::span("op/details.build");
         let Some(e) = model::find_by_name(&state.world, target) else { return Details::default() };
@@ -234,7 +231,7 @@ fn details_of(state: &State, target: &str) -> Arc<Details> {
         lines.extend(state.struck_lines(target));
         let focus = model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus).unwrap_or_default();
         let links = focus.iter().map(Option::is_some).collect();
-        Details { lines: Arc::new(lines), links, focus }
+        Details { operation: model::operation_of(&state.world, &e), lines: Arc::new(lines), links, focus }
     })
 }
 

@@ -267,6 +267,7 @@ impl OperationState {
 pub(crate) struct DerivedStates {
     key: RefCell<Option<crate::egui_app::issues_card::checks_cache::Key>>,
     entries: RefCell<HashMap<Entity, (OperationState, OpStatus)>>,
+    estimates: RefCell<HashMap<Entity, Option<String>>>,
 }
 
 impl DerivedStates {
@@ -279,6 +280,7 @@ impl DerivedStates {
         };
         if self.key.borrow().as_ref() != Some(&key) {
             self.entries.borrow_mut().clear();
+            self.estimates.borrow_mut().clear();
             *self.key.borrow_mut() = Some(key);
             state.checks_cache.holds.holds.borrow_mut().clear();
         }
@@ -380,4 +382,19 @@ pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
         return None;
     }
     camcraft_app::op_time::cached(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
+}
+
+/// Cache the display estimate under the same inputs as the state word.
+/// Even a hit in the app tally would otherwise digest every drill dwell.
+pub(crate) fn cached_estimate(state: &crate::state::State, entity: &Entity, word: Word) -> Option<String> {
+    if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::CheckAgain) { return None; }
+    let cache = &state.checks_cache.operations;
+    let _ = cache.read(state, entity);
+    let mut entries = cache.estimates.borrow_mut();
+    if let Some(text) = entries.get(entity) {
+        return text.clone();
+    }
+    let text = crate::frame_cost::time("op/estimate.build", || estimate_text(&state.world, entity, word));
+    entries.insert(*entity, text.clone());
+    text
 }

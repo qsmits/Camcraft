@@ -149,7 +149,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params.clone())
+        operation::selection_account(&state.world, live_setup, &state.op_ui.geo, &state.op_ui.params)
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());
