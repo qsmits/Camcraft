@@ -36,6 +36,8 @@ mod turning_bore_feeds;
 mod turning_contour;
 #[path = "turning/contour_stock.rs"]
 mod turning_contour_stock;
+#[path = "turning/cut_way.rs"]
+mod turning_cut_way;
 #[path = "turning/face_approach.rs"]
 mod turning_face_approach;
 #[path = "turning/face_seed.rs"]

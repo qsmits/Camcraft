@@ -293,11 +293,12 @@ fn profile_rough_and_finish_post_to_the_lathe_golden() {
 }
 
 #[test]
-fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
+fn a_finish_posted_ahead_of_its_rough_only_feeds_through_the_bar() {
     // #159: ops created without an order post by name - P1 ahead of R1.
-    // The finish then rides the raw Ø12 bar, and its radial retract at
-    // Z 16 (r 4.3 -> 6.85) drives the nose through the neck's uncut
-    // r 5.1..6 band: a rapid in stock, named on P1, and the post refuses.
+    // The finish then rides the raw Ø12 bar. It once left the neck's uncut
+    // band at rapid at Z 16 and was convicted. Since #8351 it enters from
+    // the front and leaves at the chuck end, outside the bar: every move
+    // through uncut stock is a feed, and no rapid is left to name.
     let (world, mut history) = flanged_world();
     let (rough, finish) = rough_finish(-16.0);
     // P1 is made first: R1 runs behind it, so its stamp digests P1
@@ -307,17 +308,16 @@ fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     let e = camcraft_app::model::find_by_name(&world, "P1").expect("op");
     let warns = camcraft_app::model::toolpath_of(&world, &e).expect("cache").warnings;
-    assert!(
-        warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
-        "the finish ahead of its rough went unnamed: {warns:?}"
-    );
-    let out = std::env::temp_dir().join(format!("camcraft-finish-first-{}.nc", std::process::id()));
-    let _ = std::fs::remove_file(&out);
-    match posting::post_setup(&world, &out) {
-        Ok(_) => panic!("a finish ahead of its rough posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains("P1: rapid move"), "refused, but not by the rapid law on P1: {e}"),
+    assert!(warns.is_empty(), "{warns:?}");
+    let path = camcraft_app::model::toolpath_of(&world, &e).expect("cache").path;
+    for m in path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
+        let r = |p: Point3| p.x.hypot(p.y);
+        assert!(r(m.from).min(r(m.to)) >= 6.0 + 0.8 || m.from.z.min(m.to.z) >= 16.0 + 0.8, "a rapid through the bar: {m:?}");
     }
-    assert!(!out.exists(), "a refused post writes nothing");
+    let out = std::env::temp_dir().join(format!("camcraft-finish-first-{}.nc", std::process::id()));
+    let posted = posting::post_setup(&world, &out);
+    let _ = std::fs::remove_file(&out);
+    assert!(posted.is_ok(), "{posted:?}");
 }
 
 #[test]

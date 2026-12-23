@@ -23,11 +23,12 @@ fn mcp_edits_undoes_redoes_and_posts_each_final_turning_pick() {
     for ty in KINDS {
         let (file, name, a, b) = if ty == OpType::BoringTurning {
             // The shipped hollow blank already has clearance for the centred
-            // bar. Its native approach is Z70 to Z42.
+            // bar. Its approach ends in front of the mouth at Z60 (#8351),
+            // its retract goes from Z42 to Z70.
             (
                 bushing_project(),
                 "Bore finish",
-                pick(53.0, 4.8),
+                pick(65.0, 4.8),
                 pick(62.0, 4.8),
             )
         } else {
@@ -132,5 +133,5 @@ fn a_boring_start_at_home_positions_the_turret_before_the_axial_air_feed() {
         .find("G00 X10.4 Z69.6")
         .expect("position at the compensated pick");
     let feed = nc[rapid..].lines().nth(1).unwrap();
-    assert!(feed.starts_with("G01 X10.4 Z41.6 "), "{feed}");
+    assert!(feed.starts_with("G01 X10.4 Z61. "), "{feed}");
 }

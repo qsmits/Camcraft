@@ -455,6 +455,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     };
     // The bar the turning kinds approach from (#130), read once.
     let (turn_stock, turn_note) = super::turning_stock::read(&params, &material.facets, stock_facets.as_deref());
+    // #8351: a nose ride cuts the way its tool points.
+    let cut_way = |inside| {
+        crate::turning::Way::of(tool.lathe_orientation().unwrap_or(crate::orientation::CENTRE), inside)
+            .map_err(|why| GenError::Invalid(format!("tool '{tool_name}': {why}")))
+    };
     // #894 x #1205: the thread's walls read round (set in its arm).
     let mut thread_round = true;
     // #1557: the through holes' break-through, said and judged below.
@@ -4073,6 +4078,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tolerance: *tolerance,
                 },
                 turn_stock,
+                cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
             let law = crate::turning::PickLaw { kind: "Profile Rough", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance };
@@ -4111,6 +4117,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tolerance: *tolerance,
                 },
                 turn_stock,
+                cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
             let law = crate::turning::PickLaw { kind: "Profile Finish", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
@@ -4375,6 +4382,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tolerance: *tolerance,
                 },
                 turn_stock,
+                cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
             let law = crate::turning::PickLaw { kind: "Chamfering", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
@@ -4417,6 +4425,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tolerance: *tolerance,
                 },
                 turn_stock,
+                cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
             let law = crate::turning::PickLaw { kind: "Taper Turning", nose: tool.nose_radius, leave: 0.0, tolerance: *tolerance };
@@ -4464,6 +4473,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tolerance: *tolerance,
                 },
                 turn_stock,
+                cut_way(false)?,
             )?;
             // #3331: the user's start and exit picks, in the lathe (Z, X) plane.
             let law = crate::turning::PickLaw { kind: "Multi-Pass Turning", nose: tool.nose_radius, leave: *stock_to_leave, tolerance: *tolerance };
@@ -4544,7 +4554,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            let path = crate::turning::bore(
+            let path = crate::turning::bore_in(
                 &material.facets,
                 &crate::turning::BoreParams {
                     tolerance: *tolerance,
@@ -4559,6 +4569,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     head_d: tool.diameter,
                     shank_d: tool.shank_d,
                 },
+                super::turning_stock::free_end(&material.facets, stock_facets.as_deref()),
+                cut_way(true)?,
             )?;
             let path = crate::turning::with_radial_picks(
                 path, &material.facets, stock_facets.as_deref(), picks, crate::turning::RadialCut::Bore, tool.width, *tolerance,

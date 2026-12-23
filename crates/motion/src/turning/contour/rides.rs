@@ -6,7 +6,7 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
-use crate::turning::{offset, prof, StockEnv};
+use crate::turning::{offset, prof, ride, StockEnv, Way};
 
 use super::{ChamferParams, MultiPassParams, TaperParams};
 use super::door::{self, face_ride};
@@ -21,11 +21,11 @@ const MAX_PASSES: u32 = 64;
 /// slope's size, and the model says which way it falls - so both
 /// readings are tried and the door judges the honest one.
 pub fn chamfer(facets: &[Triangle], p: &ChamferParams) -> Result<Toolpath, GenError> {
-    chamfer_in(facets, p, None)
+    chamfer_in(facets, p, None, Way::FreeEnd { both: true })
 }
 
 /// [`chamfer`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn chamfer_in(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn chamfer_in(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv>, way: Way) -> Result<Toolpath, GenError> {
     if !p.angle_deg.is_finite() {
         return Err(GenError::Invalid(
             "chamfer turning was asked with a number that is not one".into(),
@@ -84,6 +84,7 @@ pub fn chamfer_in(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv
         p.feed,
         p.plunge_feed,
         stock,
+        way,
     )
 }
 
@@ -92,11 +93,11 @@ pub fn chamfer_in(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv
 /// the door still judges honestly; the ride does not care which
 /// name the op carries.
 pub fn taper(facets: &[Triangle], p: &TaperParams) -> Result<Toolpath, GenError> {
-    taper_in(facets, p, None)
+    taper_in(facets, p, None, Way::FreeEnd { both: true })
 }
 
 /// [`taper`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn taper_in(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn taper_in(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>, way: Way) -> Result<Toolpath, GenError> {
     if !p.bottom_dia.is_finite() || !p.top_dia.is_finite() {
         return Err(GenError::Invalid(
             "taper turning was asked with a number that is not one".into(),
@@ -147,6 +148,7 @@ pub fn taper_in(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>) -
         p.feed,
         p.plunge_feed,
         stock,
+        way,
     )
 }
 
@@ -158,11 +160,11 @@ pub fn taper_in(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>) -
 /// program with more rides polishes toward the model instead of
 /// cutting stock - which is exactly what the extra passes are for.
 pub fn multi_pass(facets: &[Triangle], p: &MultiPassParams) -> Result<Toolpath, GenError> {
-    multi_pass_in(facets, p, None)
+    multi_pass_in(facets, p, None, Way::FreeEnd { both: true })
 }
 
 /// [`multi_pass`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<StockEnv>, way: Way) -> Result<Toolpath, GenError> {
     if !(p.stepdown.is_finite() && p.stock_to_leave.is_finite()) {
         return Err(GenError::Invalid(
             "multi-pass turning was asked with a number that is not one".into(),
@@ -230,16 +232,10 @@ pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<Sto
         )));
     }
     let n = rungs as usize + 1;
-    let mut blocks: Vec<Vec<(f64, f64)>> = Vec::with_capacity(n + p.passes as usize);
+    let mut blocks: Vec<(f64, Vec<(f64, f64)>)> = Vec::with_capacity(n + p.passes as usize);
     for j in (0..n).rev() {
         let d = p.nose_radius + p.stock_to_leave + (j as f64) * p.stepdown;
-        blocks.push(offset::profile_offset(
-            &pts,
-            d,
-            p.tolerance * 0.25,
-            win.0,
-            win.1,
-        )?);
+        blocks.push((d, offset::profile_offset(&pts, d, p.tolerance * 0.25, win.0, win.1)?));
     }
     // The clipped window may miss the part's deepest radius. As in
     // profile_rough_in, discard roughing rungs that never reach stock;
@@ -247,7 +243,7 @@ pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<Sto
     if let Some(e) = StockEnv::usable(stock, prof_pd.r_max) {
         let last = blocks.len().saturating_sub(1);
         let mut k = 0usize;
-        blocks.retain(|cl| {
+        blocks.retain(|(_, cl)| {
             let keep = k == last || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
             k += 1;
             keep
@@ -256,24 +252,21 @@ pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<Sto
     let passes = p.passes as f64;
     for k in 1..=p.passes {
         let d = p.nose_radius + p.stock_to_leave * (passes - k as f64) / passes;
-        blocks.push(offset::profile_offset(
-            &pts,
-            d,
-            p.tolerance * 0.25,
-            win.0,
-            win.1,
-        )?);
+        blocks.push((d, offset::profile_offset(&pts, d, p.tolerance * 0.25, win.0, win.1)?));
     }
     let rho_clear = blocks
         .iter()
-        .flat_map(|cl| cl.iter().map(|q| q.1))
+        .flat_map(|(_, cl)| cl.iter().map(|q| q.1))
         .fold(0.0f64, f64::max)
         + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof_pd.r_max, rho_clear, p.nose_radius);
-    let exit = prof::Exit::inside(stock, win.1);
+    let rail = ride::Rail { f: &f, pts: &pts, win, rho_clear, feed: p.feed, plunge_feed: p.plunge_feed, nose: p.nose_radius, tol: p.tolerance, way, stock };
+    if let Some((_, last)) = blocks.last() {
+        rail.no_fall(last)?;
+    }
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
-    for cl in &blocks {
-        prof::ride(&mut b, &f, cl, rho_clear, p.feed, p.plunge_feed, exit);
+    for (d, cl) in &blocks {
+        rail.ride(&mut b, cl, *d)?;
     }
     b.push(
         MoveKind::Rapid,

@@ -62,6 +62,31 @@ pub(super) fn read(params: &OpParams, part: &[Triangle], stock: Option<&[Triangl
     }
 }
 
+impl OpParams {
+    /// The tolerance of an operation that rides an insert's nose along the
+    /// bar or along a hole, and `None` for each other kind. Facing cuts
+    /// across the bar: it is not one.
+    pub(crate) fn nose_ride_tolerance(&self) -> Option<f64> {
+        match self {
+            OpParams::ProfileRough { tolerance, .. }
+            | OpParams::ProfileFinish { tolerance, .. }
+            | OpParams::Chamfering { tolerance, .. }
+            | OpParams::TaperTurning { tolerance, .. }
+            | OpParams::MultiPassTurning { tolerance, .. }
+            | OpParams::BoringTurning { tolerance, .. } => Some(*tolerance),
+            _ => None,
+        }
+    }
+}
+
+/// The free end of the setup stock along the part's axis (#8351): the
+/// station a boring bar must stand in front of before it goes out to the
+/// wall. `None` with no readable stock: the part's own end is then read.
+pub(super) fn free_end(part: &[Triangle], stock: Option<&[Triangle]>) -> Option<f64> {
+    let s = stock.filter(|s| !s.is_empty())?;
+    profile_of(s, &Frame::about(part).ok()?).ok().map(|p| p.z_top).filter(|z| z.is_finite())
+}
+
 /// The path with the no-stock note, once.
 pub(super) fn noted(mut path: Toolpath, note: Option<String>) -> Toolpath {
     if let Some(n) = note

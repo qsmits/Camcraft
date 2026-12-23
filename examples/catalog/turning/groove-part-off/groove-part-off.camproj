@@ -40,7 +40,8 @@
           "mCode": "M8"
         }
       ],
-      "spindles": 1
+      "spindles": 1,
+      "g_code_system": "A"
     }
   },
   "active_setup": "Turning",

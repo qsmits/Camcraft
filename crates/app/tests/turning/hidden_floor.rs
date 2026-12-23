@@ -45,8 +45,12 @@ const SHAFT: &[(f64, f64)] = &[
     (7.0, 40.0), (5.0, 40.0), (5.0, 48.0), (0.0, 48.0),
 ];
 
+/// The house insert mounted as a neutral one (#8351): these pins let the
+/// profiles ride into a neck, which only a neutral tip may follow.
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
+    let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry");
+    t.orientation = Some(6);
+    t
 }
 
 /// A closed revolve about Z of a meridian, `segs` turns - the issue's
