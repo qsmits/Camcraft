@@ -22,6 +22,7 @@ mod face_memo;
 mod patch_memo;
 mod geometry;
 mod spatial;
+pub(crate) mod tiling;
 mod toolpath;
 mod tool_attachment;
 mod world_rev;
