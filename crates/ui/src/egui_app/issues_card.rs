@@ -37,7 +37,7 @@ mod row_card;
 pub(crate) mod same_offset;
 mod of_setup;
 pub(crate) mod separation_reason;
-mod shank_out;
+mod shank_out; mod places;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
 pub(crate) mod stale_reason_cache;

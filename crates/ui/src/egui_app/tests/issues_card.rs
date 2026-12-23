@@ -14,7 +14,7 @@ use super::pane_fold::{chip_texts, make_stale, seeded, H};
 use super::*;
 use crate::egui_app::issues_card::rows::{self, Counts, Fix, IssueRow, Level};
 use crate::state::PanelSetupAsk;
-mod cause_rows; mod shank_cases; mod field_lands; mod checks_review; // #5504: the Jobs and Checks tabs, in their own files.
+mod cause_rows; mod shank_cases; mod hole_places; mod field_lands; mod checks_review; // #5504: the Jobs and Checks tabs, in their own files.
 mod fixture_cover;
 mod issues_checks;
 mod issues_jobs;

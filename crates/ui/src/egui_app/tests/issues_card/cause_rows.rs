@@ -88,7 +88,8 @@ fn the_opened_row_groups_the_findings_and_shows_a_move() {
     h.run_steps(4);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     for line in ["the shank or the holder of EM-0600-4FL goes into the part, on 2 moves", "a rapid move goes through the stock, on 1 move"] {
-        assert!(texts.iter().any(|t| t == line), "{line}: {texts:?}");
+        // After the count: the place of the move that the button shows.
+        assert!(texts.iter().any(|t| t.strip_prefix(line).is_some_and(|at| at.starts_with(" \u{b7} ") && at.contains("at X "))), "{line}: {texts:?}");
     }
     let done = h.state().state.history.done_len();
     h.state_mut().state.cam.target = [-999.0; 3];
@@ -204,4 +205,18 @@ fn a_long_cause_wraps_whole_and_the_fix_comes_first_inside_the_row() {
     assert!(summary.right() <= fix.left() + 1.0 && fix.right() <= report.left() + 1.0, "cause, fix, then Report: {summary:?} {fix:?} {report:?}");
     assert!(fix.center().y >= summary.top() && fix.center().y <= summary.bottom(), "the fix sits in the row: {fix:?} {summary:?}");
     assert!(h.query_by_label("Delete - not available for issues").is_none(), "no word-less delete in an Issues row");
+}
+
+/// An operation without holes: the opened row says the place of the move that
+/// "Show move" shows, as the path has it.
+#[test]
+fn a_finding_without_a_hole_says_its_place() {
+    let h = with_findings(vec![Warning::Gouge { at: 3 }, Warning::Gouge { at: 4 }]);
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    let to = model::toolpath_of(&st.world, &e).expect("path").path.moves[3].to;
+    let len = |v: f64| camcraft_app::units::len(v, camcraft_app::units::Unit::Millimeters, 3);
+    let line = format!("the tool cuts into the finished part, on 2 moves \u{b7} one at X {} Y {} Z {}", len(to.x), len(to.y), len(to.z));
+    let cause = contour_row(&h).cause;
+    assert!(cause.contains(&line), "{line}\nin {cause}");
 }
