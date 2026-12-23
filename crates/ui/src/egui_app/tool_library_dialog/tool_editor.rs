@@ -24,12 +24,11 @@ use crate::state::{EditorFace, State, ToolSection, UiTarget};
 /// The width of the drawing beside the rows, and the least editor that has
 /// room for it there (else it stands under Geometry).
 const PREVIEW_W: f32 = 320.0;
+/// The height of the drawing with its row of switches.
 const PREVIEW_H: f32 = 330.0;
 /// The drawing of a tool with a component stack: it stands over the table of
 /// the stack, and both are in view on a small screen.
 const PREVIEW_LOW: f32 = 230.0;
-/// The row of switches over the drawing.
-const SWITCHES_H: f32 = 40.0;
 /// The sections that start below the fold: each has a button to go there.
 const JUMPS: [ToolSection; 3] = [ToolSection::Holder, ToolSection::Cutting, ToolSection::Details];
 pub(crate) const BESIDE: f32 = 640.0;
@@ -163,7 +162,7 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
                 // beside it reach.
                 let hidden = ui.clip_rect().top() + Tokens::get().space_4 - ui.cursor().top();
                 let high = if split { PREVIEW_LOW } else { PREVIEW_H };
-                ui.add_space(hidden.min(height - high - SWITCHES_H).max(0.0).round());
+                ui.add_space(hidden.min(height - high).max(0.0).round());
                 drawing(ui, state, face, vec2(side, high));
             });
         });
@@ -182,7 +181,7 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
         // The jump of such a tool ends on the table, with the drawing over it;
         // a table that has no room under it starts at the top of the view.
         if jump == Some(ToolSection::Holder) {
-            let tall = table_end - top + PREVIEW_LOW + SWITCHES_H > ui.clip_rect().height();
+            let tall = table_end - top + PREVIEW_LOW > ui.clip_rect().height();
             let end = if tall { top } else { table_end + Tokens::get().space_12 };
             let at = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), end..=end);
             ui.scroll_to_rect(at, Some(if tall { Align::TOP } else { Align::BOTTOM }));
