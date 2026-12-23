@@ -3,7 +3,7 @@
 //!   another number than the page shows (`approach_page::entry_status_lines`),
 //!   and each note whose text is not known here, because nobody can say that
 //!   it is harmless;
-//! - a quiet note: a report of a cut that went as asked ([`HARMLESS`]).
+//! - a quiet note: a report of a cut that went as asked ([`harmless`]).
 //!
 //! The first group counts in the status line and in the Issues pill. Both
 //! stand in the opened Issues row and under the details of the operation page,
@@ -14,37 +14,10 @@ use camcraft_app::model;
 use camcraft_app::world::{Entity, World};
 
 use crate::egui_app::approach_page::entry_status_lines;
+use crate::path_notes_known::harmless;
 
 /// The lead of a line that is a note as the generator wrote it.
 const NOTE: &str = "Note: ";
-
-/// Words of the notes that only report what was asked. A new note text is not
-/// in this list, so it counts until somebody has read it.
-const HARMLESS: &[&str] = &[
-    // The depth of the through holes, as the page states it.
-    "through holes run ",
-    // How many loops and passes, and the measured engagement under its limit.
-    "deg engagement (limit",
-    "corner/wall clean-up pass(es) emitted",
-    "3D Finish boundary pass: one pass at",
-    "rest machining reads the stock that the previous operations leave",
-    // A cut deeper than the flutes in small steps is a normal way to work
-    // (owner, 21 Dec); the shank that touches has its own finding.
-    " has a flute length of ",
-    // Where the first level of a Face stands when no Top Z is set.
-    "facing staged from the stock top by the stepdown",
-    // The levels, the bands and the sides of a rotary cut.
-    ": radial stepdown ",
-    " air moves (outside the stock, or the level above's own)",
-    " mm developed at R ",
-    "the picked chains group into ",
-    // The facts of a burn and of a jet, from the numbers of the page.
-    "sinker orbit: ",
-    "sinker burn: ",
-    "sinker side burn: ",
-    "laser: requested power ",
-    "past its start (overcut)",
-];
 
 /// The lines of `notes` to look at and the quiet ones, each text once. `lost`:
 /// the notes about uncut material, which the incomplete state names itself.
@@ -55,7 +28,7 @@ pub(crate) fn split(notes: &[String], lost: &[String]) -> (Vec<String>, Vec<Stri
             continue;
         }
         let known = entry_status_lines(std::slice::from_ref(n));
-        let harmless = known.is_empty() && HARMLESS.iter().any(|w| n.contains(w));
+        let harmless = known.is_empty() && harmless(n);
         let lines = if known.is_empty() { vec![format!("{NOTE}{n}")] } else { known };
         let to = if harmless { &mut quiet } else { &mut look };
         for line in lines {
