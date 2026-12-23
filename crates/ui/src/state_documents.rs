@@ -233,6 +233,7 @@ impl State {
     pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
             && self.history.is_empty()
+            && self.unapplied_tool_name().is_none()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()
             && !self.gen_jobs.busy()

@@ -61,6 +61,11 @@ impl State {
         choice: UnsavedChoice,
         save_target: impl FnOnce(&mut Self) -> Option<std::path::PathBuf>,
     ) {
+        // An answer to the document question cannot discard a tool draft
+        // that appeared in the meantime.
+        if choice != UnsavedChoice::Cancel && self.unapplied_tool_name().is_some() {
+            return;
+        }
         let Some(action) = self.unsaved_prompt.take() else {
             return;
         };

@@ -272,10 +272,10 @@ impl State {
     /// Land a checked page edit as one undo step.
     fn land_page_edit(&mut self, name: &str, command: EditOperationPage, edit: &PageEdit, n: usize) {
         let before = op_of(self, name).map(|op| Fields::of(&op));
-        self.execute_edit(command);
-        // What the draft holds is in the document now: nothing to apply twice,
-        // also when an undo takes it back later. The page shows what the
-        // document wrote, also where its door rewrote the edit (#2599, #3843).
+        self.history.execute(&self.world, command);
+        self.operation_edit_recorded();
+        // Take the committed values, including corrections (#2599, #3843),
+        // so an undo does not apply the draft twice.
         if self.op_ui.name == name
             && let Some(op) = op_of(self, name)
         {

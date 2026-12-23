@@ -40,7 +40,7 @@ impl State {
                 );
             }
             Landed::Written => {
-                self.doc_version += 1;
+                self.operation_edit_recorded();
                 self.gen_jobs.live.note(name, LiveLanded::Generated);
                 let cache = model::find_by_name(&self.world, name).and_then(|e| model::toolpath_of(&self.world, &e));
                 // #5488: the count and the refusal come from the one operation state.
@@ -64,7 +64,7 @@ impl State {
                 // document (it would retire otherwise). A staged run
                 // records only against the inputs it read (#6876, #6891).
                 if wrote {
-                    self.doc_version += 1;
+                    self.operation_edit_recorded();
                 }
                 // #7031: a live generate call answers with the same text.
                 self.gen_jobs.live.note(name, LiveLanded::Refused(LiveGenerate::refusal_text(name, &err)));

@@ -196,3 +196,5 @@ fn after_use_suggestion_the_drill_card_shows_the_f_its_cycle_posts() {
     eprintln!("after the suggestion: shown {shown}, (feed, plunge feed) {:?}, posted F {fs:?}", feeds(&p));
     assert!(fs.iter().any(|f| (f - shown).abs() < 0.5), "the shown Feed {shown} is the F posted: {fs:?}");
 }
+
+mod tool_draft;

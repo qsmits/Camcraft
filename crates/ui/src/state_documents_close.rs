@@ -28,7 +28,7 @@ impl State {
         if !self.discard_confirmed && !self.flush_open_page("the document stays open") {
             return;
         }
-        if self.history.is_dirty() && !self.discard_confirmed {
+        if self.close_needs_answer() && !self.discard_confirmed {
             if self.unsaved_prompt.is_none() {
                 self.unsaved_prompt = Some(CommandKind::CloseDocument(id));
             }
@@ -152,13 +152,32 @@ impl State {
         camcraft_app::world::forget_closed_document();
     }
 
+    fn close_needs_answer(&self) -> bool {
+        self.history.is_dirty() || self.unapplied_tool_name().is_some()
+    }
+
+    /// Only the editor's own question may drop its draft. Start the close
+    /// again so that a dirty document still gets the normal save question.
+    pub(crate) fn discard_tool_and_retry_close(&mut self) {
+        if self.unapplied_tool_name().is_none() {
+            return;
+        }
+        if let Some(action) = self.unsaved_prompt.take() {
+            if let Some(view) = self.tool_library.as_mut() {
+                view.stack = None;
+            }
+            self.close_tool_in_library();
+            self.pending.push_back(action);
+        }
+    }
+
     fn next_dirty_for_quit(&self) -> Option<DocumentId> {
         let approved = &self.documents.quit_approved;
-        if self.history.is_dirty() && !approved.contains(&self.documents.active_id) {
+        if self.close_needs_answer() && !approved.contains(&self.documents.active_id) {
             return Some(self.documents.active_id);
         }
         self.documents.slots.iter().filter_map(Option::as_ref).find_map(|slot| {
-            (slot.state.history.is_dirty() && !approved.contains(&slot.id)).then_some(slot.id)
+            (slot.state.close_needs_answer() && !approved.contains(&slot.id)).then_some(slot.id)
         })
     }
 }
