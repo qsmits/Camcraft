@@ -37,10 +37,10 @@ pub(crate) struct Group {
     pub(crate) count: usize,
     /// The move of the worst finding (the first one, when they weigh the same).
     pub(crate) first: usize,
-    /// The findings stop the post.
-    pub(crate) stops: bool,
-    /// The cause's name (`Said::kind`).
-    kind: &'static str,
+    pub(crate) stops: bool, // the findings stop the post
+    pub(super) kind: &'static str, // the cause's name (`Said::kind`)
+    pub(super) at: Vec<usize>, // the move of each finding
+    pub(super) more: String, // where it is and what to do, for the opened row (`places`)
 }
 
 impl Group {
@@ -57,10 +57,9 @@ impl Group {
     /// One line of the opened row and of the whole reason: the cause and
     /// its count.
     pub(crate) fn line(&self) -> String {
-        match self.on_moves() {
-            Some(count) => format!("{}, {count}", self.sentence),
-            None => self.sentence.clone(),
-        }
+        let count = self.on_moves().map(|c| format!(", {c}")).unwrap_or_default();
+        let dot = if self.more.is_empty() { "" } else { " \u{b7} " };
+        format!("{}{count}{dot}{}", self.sentence, self.more)
     }
 }
 
@@ -379,7 +378,7 @@ pub(crate) fn group(warnings: &[Warning], tool: &Named, unit: Unit) -> Vec<Group
         let at = camcraft_app::verify::kind_and_move(w).1;
         match out.iter_mut().find(|f| f.group.kind == kind && f.apart == apart) {
             Some(f) => {
-                f.group.count += 1;
+                f.group.count += 1; f.group.at.push(at);
                 f.group.stops |= w.blocks_post();
                 let heavier = weight > f.weight;
                 f.worst = worst(&f.worst, w, heavier);
@@ -391,7 +390,7 @@ pub(crate) fn group(warnings: &[Warning], tool: &Named, unit: Unit) -> Vec<Group
                 }
             }
             None => {
-                let group = Group { sentence, remedy, field, count: 1, first: at, stops: w.blocks_post(), kind };
+                let group = Group { sentence, remedy, field, count: 1, first: at, stops: w.blocks_post(), kind, at: vec![at], more: String::new() };
                 out.push(Found { group, apart, weight, worst: *w });
             }
         }
@@ -417,7 +416,7 @@ pub(crate) fn lead(groups: &[Group]) -> Option<(&Group, Cow<'_, str>)> {
 /// What the groups of one operation were built from.
 struct Entry {
     warnings: Arc<Vec<Warning>>,
-    tool: Named,
+    tool: (Named, super::places::Key),
     unit: Unit,
     groups: Arc<Vec<Group>>,
 }
@@ -457,7 +456,7 @@ impl Causes {
 pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>> {
     let warnings = first_traverse_entity_warnings_cached(&state.world, e);
     let unit = state.units();
-    let tool = Named::of(&state.world, e);
+    let tool = (Named::of(&state.world, e), super::places::key(&state.world, e));
     let cache = &state.checks_cache.causes;
     if let Ok(mut map) = cache.by_op.lock()
         && let Some(hit) = map.get_mut(name)
@@ -471,7 +470,7 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
         return Arc::clone(&hit.groups);
     }
     let _span = crate::frame_cost::span("issues_causes");
-    let groups = Arc::new(group(&warnings, &tool, unit));
+    let groups = Arc::new(super::places::named(&state.world, e, unit, group(&warnings, &tool.0, unit)));
     if let Ok(mut map) = cache.by_op.lock() {
         map.insert(name.to_owned(), Entry { warnings, tool, unit, groups: Arc::clone(&groups) });
     }
