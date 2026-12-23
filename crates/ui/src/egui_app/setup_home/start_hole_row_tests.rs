@@ -64,9 +64,10 @@ fn the_drilled_holes_are_taken_over_and_a_hole_that_is_not_made_is_said() {
     let mut h = Harness::builder().with_size(egui::vec2(420.0, 200.0)).build_ui_state(|ui, st: &mut State| row(ui, st, "Setup2", "none \u{b7} from the operations"), state);
     h.run();
     assert!(h.query_by_label("none \u{b7} from the operations").is_some());
+    let at = h.get_by_label("Take 2 drilled holes").rect();
     h.get_by_label("Take 2 drilled holes").click();
     h.run_steps(3);
-    assert!(h.query_by_label("2 \u{b7} Drill1 of Setup1").is_some(), "{}", *h.state().status);
+    assert!(h.query_by_label("2 \u{b7} Drill1 of Setup1").is_some(), "{} (clicked at {at:?})", *h.state().status);
     assert!(h.query_by_label_contains("Take ").is_none(), "nothing is left to take");
     assert_eq!(h.state().history.done_len(), steps + 1, "one undo step");
     assert!(asked(h.state()).is_empty());

@@ -17,7 +17,7 @@ use camcraft_app::{setup, setup_mount};
 use crate::state::{ErrorScope, State};
 
 use super::super::browser_tree::count;
-use super::super::layout::{grammar, kit_button, prop_row};
+use super::super::layout::{grammar, kit_button};
 
 /// The row of the start holes.
 pub(in crate::egui_app) const START_HOLES: &str = "Start holes";
@@ -101,15 +101,14 @@ pub(in crate::egui_app) fn broken(state: &State) -> Vec<(String, Vec<String>)> {
 pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str, asked: &str) {
     let Facts { words, broken, free, .. } = facts(state).iter().find(|f| f.setup == setup).cloned().unwrap_or_default();
     let mut take = false;
-    prop_row(ui, START_HOLES, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(words.as_deref().unwrap_or(asked));
-            if !free.is_empty() {
-                let label = format!("Take {}", count(free.len(), "drilled hole"));
-                take = kit_button(ui, true, false, &label).on_hover_text("Tie a start hole to each hole that an earlier setup drills through the part").clicked();
-            }
+    grammar::value(ui, START_HOLES, words.as_deref().unwrap_or(asked));
+    if !free.is_empty() {
+        // On its own line: a row of the page is one line high.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            let label = format!("Take {}", count(free.len(), "drilled hole"));
+            take = kit_button(ui, true, false, &label).on_hover_text("Tie a start hole to each hole that an earlier setup drills through the part").clicked();
         });
-    });
+    }
     for why in broken {
         grammar::result(ui, &why);
     }
