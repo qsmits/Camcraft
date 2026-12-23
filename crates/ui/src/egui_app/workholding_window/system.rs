@@ -22,7 +22,7 @@ use crate::egui_app::layout::{Look, Seg, kit_segments, prop_row, readout};
 /// Why the primary does not add a system to the setup.
 pub(crate) const NOT_PLACED: &str = "A zero-point system is not workholding by itself: Edit... an item and state that it fits it";
 /// What a system does today, on its card and in its editor.
-pub(crate) const FOR_NOW: &str = "It says which items fit together. CamCraft does not place a fixture by it and does not set the work zero from it.";
+pub(crate) const FOR_NOW: &str = "It only says what fits together. It is not checked for collisions, it places no fixture and it sets no work zero.";
 /// The words of "Fits" with no system.
 const NO_SYSTEM: &str = "No system";
 
@@ -63,6 +63,8 @@ pub(crate) fn turns_words(turns: u32) -> String {
 /// The figures of `s` in the detail card, then the items of `list` that fit
 /// it (their copy of the figures agrees).
 pub(super) fn figures(ui: &mut Ui, s: &ZeroPointSystem, list: &[Entry], u: Unit) {
+    // First, so nobody takes the body for one that is checked.
+    text(ui, FOR_NOW, Text::Note("workholding-system-now"));
     section(ui, ("workholding-sheet", "Pattern"), "Pattern", true, |ui| {
         value_row(ui, "Pattern", &pattern_words(s.pattern));
         if let Pattern::Studs { columns, rows, spacing_x, spacing_y } = s.pattern {
@@ -86,7 +88,6 @@ pub(super) fn figures(ui: &mut Ui, s: &ZeroPointSystem, list: &[Entry], u: Unit)
         let names: Vec<&str> = list.iter().filter(|e| e.fits.as_ref().is_some_and(|f| s.differs(&f.system).is_none())).map(|e| e.name.as_str()).collect();
         let words = if names.is_empty() { "None yet: Edit... an item and pick the system under Fits".to_owned() } else { names.join(", ") };
         text(ui, &words, Text::Note("workholding-fitters"));
-        text(ui, FOR_NOW, Text::Note("workholding-system-now"));
     });
 }
 
@@ -141,6 +142,7 @@ pub(super) fn fits_row(ui: &mut Ui, fits: &mut Option<Fits>, list: &[Entry]) {
 /// The form of a system in the editor, in fold sections, and its law in
 /// words as long as a figure breaks it.
 pub(super) fn form(ui: &mut Ui, u: Unit, s: &mut ZeroPointSystem) {
+    text(ui, FOR_NOW, Text::Note("workholding-system-now"));
     section(ui, ("workholding-system", "Pattern"), "Pattern", true, |ui| pattern(ui, u, s));
     section(ui, ("workholding-system", "Clamping"), "Clamping", true, |ui| {
         prop_row(ui, "Clamping height", |ui| num_row(ui, u, &mut s.clamping_height));
@@ -155,7 +157,6 @@ pub(super) fn form(ui: &mut Ui, u: Unit, s: &mut ZeroPointSystem) {
         }
     });
     section(ui, ("workholding-system", "Body"), "Body", true, |ui| body(ui, u, s));
-    text(ui, FOR_NOW, Text::Note("workholding-system-now"));
     if let Err(why) = s.check() {
         status_line(ui, &why, StatusTone::Error);
     }

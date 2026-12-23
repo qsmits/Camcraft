@@ -45,6 +45,7 @@ fn a_user_defines_a_zero_point_system_and_a_vise_that_fits_it() {
     click_any(&mut h, "New...");
     click_any(&mut h, NEW_SYSTEM);
     assert!(h.query_by_label("New zero-point system").is_some(), "the editor is open");
+    assert!(h.query_by_label(system::FOR_NOW).is_some() && system::FOR_NOW.contains("not checked for collisions"), "the editor says it is no collision body");
     assert!(!path.exists(), "nothing is written before Save");
     choose(&mut h, "Pattern", "Studs");
     choose(&mut h, "Datum", "First stud");
@@ -65,6 +66,7 @@ fn a_user_defines_a_zero_point_system_and_a_vise_that_fits_it() {
     click(&mut h, "Save");
     assert_eq!(selected(&h).as_deref(), Some(NEW_NAME), "the new system is selected");
     assert!(h.state().state.session_prefs.library.fixture_is_favorite(&format!("mine:{NEW_NAME}")), "and starred");
+    assert!(h.query_by_label(system::FOR_NOW).is_some(), "its card says it too");
     assert!(off(&h, "Add to the setup"), "a system is not placed: {}", system::NOT_PLACED);
 
     click(&mut h, "Vise 125 mm");
