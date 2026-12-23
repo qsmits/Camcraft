@@ -161,3 +161,54 @@ fn a_look_does_not_answer_a_gap_that_the_document_knows() {
     assert!(found.len() == 1 && !found[0].by_eye(), "{found:?}");
     assert!(ConfirmHang::new(&world, &plate).is_ok(), "the word for the height is another one");
 }
+
+/// Each thing that puts a warning on the job, with the vise named `vise`
+/// standing at `floor`.
+fn warn(world: &World, h: &mut History, what: &str, floor: f64) {
+    let p = Point3::new;
+    let base = low_vise(36.0).base_height;
+    match what {
+        "a plate 2 mm under the vise" => {
+            let params = plate::preset("12 x 12 in").expect("preset").params();
+            let cmd = InsertPlate::new(world, &params, Some("Setup2"), PlatePlacement::At(at(-150.0, -150.0, floor - base - 2.0))).expect("plate");
+            h.execute(world, cmd);
+        }
+        "an imported table under the vise" => {
+            import(world, h, "Table", &[(p(-200.0, -200.0, floor - base - 40.0), p(200.0, 200.0, floor - base - 3.0))]);
+        }
+        "an imported clamp beside the part" => import(world, h, "Clamp", &[(p(90.0, -8.0, -60.0), p(110.0, 8.0, 40.0))]),
+        "a block in the air under the vise" => {
+            put(world, h, &block(10.0), at(0.0, 0.0, floor - base - 14.0));
+        }
+        _ => panic!("{what}"),
+    }
+}
+
+/// A finding that does not hold the post never replaces one that does: each
+/// warning together with each hold.
+#[test]
+fn a_warning_never_takes_a_hold_away() {
+    for (hold, z, open) in [("fits within a cell", -11.5, 60.0), ("5 mm low", -16.5, 60.0), ("in the flat", -8.5, 60.0), ("jaws 20 off", -11.5, 100.0)] {
+        let kinds = |w: &World, vise: &str| -> Vec<&'static str> {
+            of(w, Level::Hold).into_iter().filter(|f| f.fixture == vise).map(|f| f.kind).collect()
+        };
+        let (world, _, vise) = flat_on_a_bar(z, open);
+        let alone = kinds(&world, &vise);
+        assert_eq!(alone.len(), 1, "{hold}: {:?}", seat_check::findings(&world));
+        for what in ["a plate 2 mm under the vise", "an imported table under the vise", "an imported clamp beside the part", "a block in the air under the vise"] {
+            let (world, mut h, vise) = flat_on_a_bar(z, open);
+            warn(&world, &mut h, what, z);
+            let all = seat_check::findings(&world);
+            assert_eq!(kinds(&world, &vise), alone, "{hold}, {what}: {all:?}");
+            assert!(posting::post_setup_unwritten(&world).is_err(), "{hold}, {what}: held at the post");
+            if hold == "fits within a cell" {
+                // The word still answers the hold, and only the hold.
+                let said = all.iter().filter(|f| f.level != Level::Hold).count();
+                assert!(said > 0, "{what}: a warning is there: {all:?}");
+                confirm(&world, &mut h, &vise);
+                assert!(kinds(&world, &vise).is_empty(), "{what}: {:?}", seat_check::findings(&world));
+                assert_eq!(seat_check::findings(&world).len(), said, "{what}: the warnings stay");
+            }
+        }
+    }
+}
