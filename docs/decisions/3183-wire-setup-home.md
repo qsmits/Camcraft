@@ -41,3 +41,30 @@ look editable and do nothing.
 
 **Cost to change later.** Words and one group table; the count gives way
 to the stored start holes in 51b.
+
+## Slice 51c (and the 51a fixes): what the wire Setup home does
+
+**Decided.**
+1. *A refused plate thickness stands at its field and in Issues* (Q3): the
+   field keeps what was typed with the kit's warning outline and one line;
+   an Issues row whose fix opens the Stock group at the field and marks it
+   (a new `Fix::SetupField`, the field-mark mechanism of the operation
+   pages pumped by the Setup home). The refusal is view state, never a
+   document edit. *Dropped:* a clamp to the least thickness (a silent
+   change of what was typed).
+2. *Pick start holes* (Q1/D24): a click on a hole's edge or wall stores the
+   recognised hole's centre (the Drill page's rule), a flat level face the
+   clicked point; each pick one `SetStartHoles`. The row merges the stored
+   holes with the contours' own Start picks, each point once. The
+   diameters are read once for each document edit. *Dropped:* "Start hole
+   n" in the Wire Contour's Geometry group (left for slice 52a, which
+   rebuilds that page), and a diameter in the store (recognition answers
+   it; the store's shape is the coordinator's).
+3. *The wire of the setup* (Q2): a dropdown of the document's wires that
+   fit the machine; a confirm lists each contour's wire and offset before
+   Apply; one `RetoolSetupWire` undo step over each contour's own tool
+   door; refused by the contour's name when its condition states another
+   wire. *Dropped:* the library's wires in the list (they need an AddTool
+   in the same step; later), and a re-tool without a confirm.
+
+**Cost to change later.** View state and two commands; no file key.

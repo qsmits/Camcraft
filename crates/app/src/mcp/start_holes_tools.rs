@@ -4,12 +4,14 @@
 //! refusal is the command's own text, returned as a tool error. A hole can
 //! name the drilled hole of an earlier setup that makes it (`made_by`, flow
 //! slice 50); the read-back says why a tie does not hold any more.
+//! Flow slice 51c: the wire of a setup (`RetoolSetupWire`, one undo step).
 //!
 //! Provenance: our own tool surface over this repo's setup command.
 
 use super::setup_tools::{cmd_err, obj, setup_or_active};
 use super::tools::Tool;
 use crate::commands::setup_start_holes::SetStartHoles;
+use crate::commands::setup_wire::RetoolSetupWire;
 use crate::script::{fnum, Env};
 use crate::setup_start_holes::{self as store, HoleTie, StartHole};
 use crate::start_hole_tie;
@@ -28,6 +30,12 @@ pub(super) const TOOLS: &[Tool] = &[
         description: "Read a setup's start holes: each hole's at [x, y] (mm, part frame) and made_by, the operation and its hole [x, y] that make it (null when none is named), and problem, why that tie does not hold (null when it does). sources lists the drilled holes of earlier setups that go through the part: op, label, setup, at, diameter.",
         schema: s_get,
         run: get_start_holes,
+    },
+    Tool {
+        name: "set_setup_wire",
+        description: "Put one EDM wire (a wire tool of the document) on every Wire Contour of a wire EDM setup, in one undo step. Refused by name: no such wire, no Wire Contour, every contour on it already, a contour whose condition states another wire diameter, and each contour's own tool door. Returns each changed contour with its wire and main-cut offset (wire radius + gap, mm; null when not stated) before and after.",
+        schema: s_wire,
+        run: set_setup_wire,
     },
 ];
 
@@ -90,6 +98,29 @@ fn get_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         .map(|h| json!({ "op": h.op, "label": h.label, "setup": h.setup, "at": [fnum(h.at[0]), fnum(h.at[1])], "diameter": fnum(h.diameter) }))
         .collect();
     Ok(json!({ "setup": name, "holes": view(env, &name), "sources": sources }))
+}
+
+fn set_setup_wire(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
+    let wire = a.get("wire").and_then(Value::as_str).ok_or("\"wire\" is required: the name of a wire tool of the document")?;
+    let name = setup_or_active(env, a)?;
+    let cmd = RetoolSetupWire::new(&env.world, name.as_deref(), wire).map_err(cmd_err)?;
+    let changed: Vec<Value> = cmd
+        .changes()
+        .iter()
+        .map(|c| json!({ "op": c.op, "from": c.from, "to": c.to, "offset_from": c.offset_from.map(fnum), "offset_to": c.offset_to.map(fnum) }))
+        .collect();
+    super::workholding_tools::run(env, cmd);
+    Ok(json!({ "setup": name, "wire": wire, "changed": changed }))
+}
+
+fn s_wire() -> Value {
+    obj(
+        json!({
+            "wire": { "type": "string", "description": "The wire tool of the document to put on every Wire Contour of the setup." },
+            "setup": { "type": "string", "description": "A declared setup; defaults to the active one." }
+        }),
+        &["wire"],
+    )
 }
 
 fn s_set() -> Value {

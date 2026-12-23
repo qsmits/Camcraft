@@ -142,7 +142,8 @@ fn wire_tools_group_lists_conditions_with_offset_wire_radius_plus_gap() {
     add_wire_contour(&mut h);
     let st = &h.state().state;
     assert_eq!(wire::tools_fact(st, ctx(&h).as_deref()), (Check::Set, "EDM-W025 \u{b7} 3 conditions".to_owned()));
-    assert!(has(&h, "EDM-W025"), "the Wire row names the wire");
+    let shown = |h: &H, v: &str| h.query_all_by(|n| n.value().as_deref() == Some(v)).next().is_some();
+    assert!(shown(&h, "EDM-W025"), "the Wire row names the wire");
     assert!(has(&h, "= \u{d8} 0.250 \u{b7} brass"), "with its diameter and material");
     assert!(h.state().state.pending.is_empty(), "the group only reads");
 }

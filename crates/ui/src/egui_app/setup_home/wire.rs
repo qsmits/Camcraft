@@ -245,21 +245,12 @@ pub(super) fn tools(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let wires = wires(state, ctx);
     let conds = conditions(state, ctx);
     grammar::form(ui, |ui| {
-        match wires.as_slice() {
-            [] => grammar::value(ui, WIRE, "none yet \u{b7} a Wire Contour chooses one"),
-            [(name, tool)] => {
-                grammar::value(ui, WIRE, name);
-                if let Some(t) = tool {
-                    grammar::result(ui, &wire_facts(t, u));
-                }
-            }
-            many => {
-                grammar::value(ui, WIRE, &format!("{} wires", many.len()));
-                for (name, tool) in many {
-                    let facts = tool.as_ref().map(|t| format!(" \u{b7} {}", wire_facts(t, u))).unwrap_or_default();
-                    grammar::result(ui, &format!("{name}{facts}"));
-                }
-            }
+        // Flow slice 51c (Q2): the wire of the setup's Wire Contours is a
+        // choice; a new one waits for a confirm that lists the change.
+        if wires.is_empty() {
+            grammar::value(ui, WIRE, "none yet \u{b7} a Wire Contour chooses one");
+        } else {
+            super::wire_rows::wire_row(ui, state, ctx, &wires);
         }
         // One wire: its radius stands in for a condition that states none.
         let wire = match wires.as_slice() {
