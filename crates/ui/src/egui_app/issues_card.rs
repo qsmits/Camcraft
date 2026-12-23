@@ -274,7 +274,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
-        Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
+        Fix::KeepModelOrigin(_) => "Use the current program zero as the work zero".to_owned(),
         Fix::RegenerateSetup(n) => format!("Generate the stale operations of {n} again"),
         Fix::CheckNumber(tool, _) => format!("Open {tool}, where its number on each machine is"),
         Fix::NumberIsRight(..) => "The tool stands at the new number in the control: this row goes".to_owned(),

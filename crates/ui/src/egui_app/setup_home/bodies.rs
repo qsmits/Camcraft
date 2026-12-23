@@ -104,7 +104,7 @@ pub(super) fn work_zero(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         }
     }
     if setup::wcs_entity(&state.world, ctx).is_none()
-        && layout::button(ui, MODEL_ORIGIN_RIGHT).on_hover_text("Set the work zero at the model origin").clicked()
+        && layout::button(ui, MODEL_ORIGIN_RIGHT).on_hover_text("Use the current program zero as the work zero").clicked()
     {
         super::super::issues_card::apply(state, Fix::KeepModelOrigin(ctx.unwrap_or_default().to_owned()));
     }

@@ -65,7 +65,7 @@ pub(crate) fn caption_fit(
         let name = camcraft_app::setup::wcs_name(&state.world, active.as_deref());
         let forms = [
             format!("{wcs} \u{b7} {view}"),
-            format!("{} \u{b7} {view}", crate::gizmo_label::NOT_PLACED),
+            format!("{} \u{b7} {view}", crate::gizmo_label::unplaced(&state.world, active.as_deref())),
             format!("{short} \u{b7} {view}"),
             format!("{name} \u{b7} {short}"),
         ];
