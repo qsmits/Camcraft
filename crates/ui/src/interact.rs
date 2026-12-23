@@ -482,11 +482,12 @@ pub(crate) const GIZMO_OUTLINE_PX: f32 = 5.0;
 const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// Triad extent for the current document (never smaller than 10 mm).
-/// The bounds are `model::solid_world_aabb`'s, each body's read from the
-/// frame cache (#5933: three uncached triangle walks a frame before).
+/// The bounds are the bodies' from the frame cache (#5933), without the
+/// fixtures: a vise three times the part made the axes cover it.
 pub(crate) fn gizmo_len(state: &State) -> f64 {
     let b = model::model_entities(&state.world)
         .into_iter()
+        .filter(|(_, e)| !model::is_fixture(&state.world, e))
         .filter_map(|(_, e)| crate::body_extent::world_bounds(state, &e))
         .fold(crate::body_extent::Bounds::empty(), crate::body_extent::Bounds::union);
     let extent = if b.any {
@@ -1441,9 +1442,8 @@ pub(crate) fn selection_feature_lines_fresh(state: &State) -> Vec<[f32; 6]> {
 
 /// The picks shown: the collecting Setups page draft, else the open operation's.
 pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
-    // #330: while the Setups page collects a lay-on-a-plane pick, its
-    // draft picks are the ones drawn.
-    // #561: the locate draft's mates and its waiting half.
+    // #330: the Setups page's lay-on-a-plane draft; #561: the locate draft's
+    // mates and its waiting half.
     if let Some(d) = &state.locate_pick {
         return d.mates.iter().flat_map(|m| [m.part.clone(), m.fixture.clone()]).chain(d.half.clone()).collect();
     }
@@ -1463,7 +1463,7 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
     if let Some(d) = state.axis_pick.as_ref().filter(|d| d.picking.is_some()) {
         return [&d.axes.y, &d.axes.x].into_iter().flatten().flat_map(|p| p.picks.clone()).collect();
     }
-    if state.op_ui.name.is_empty() || state.hidden_paths.contains(&state.op_ui.name) {
+    if crate::stock_as_left::page_left(state) || state.op_ui.name.is_empty() || state.hidden_paths.contains(&state.op_ui.name) {
         return Vec::new(); // nothing open: nothing picked to pin down
     }
     let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));

@@ -29,6 +29,13 @@ pub(crate) fn operation(state: &State) -> Option<String> {
     }
 }
 
+/// Another page is open and no operation is selected: the draft of the
+/// operation that was left stays in memory, but its picks are not what is on
+/// screen (as its heights, `interact_heights::operation_shown`).
+pub(crate) fn page_left(state: &State) -> bool {
+    state.ui_target != UiTarget::None && operation(state).is_none()
+}
+
 /// The plane (world Z) the stock stands at before that operation, `None`
 /// to draw the raw stock.
 #[must_use]
