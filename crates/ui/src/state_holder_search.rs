@@ -63,8 +63,10 @@ pub fn holder_searches() -> u64 {
 /// Does `item` match each of `terms`?
 fn matches(item: &HolderItem, terms: &[String]) -> bool {
     terms.iter().all(|t| {
+        let plain = t.trim_end_matches("mm");
         item.words.contains(t.as_str())
-            || t.trim_end_matches("mm").parse::<f64>().is_ok_and(|v| v.is_finite() && v >= item.from - 1e-9 && v <= item.to + 1e-9)
+            || plain != t.as_str() && item.words.contains(&format!("{plain} mm"))
+            || plain.parse::<f64>().is_ok_and(|v| v.is_finite() && v >= item.from - 1e-9 && v <= item.to + 1e-9)
     })
 }
 
@@ -86,7 +88,7 @@ pub fn holder_hits(
             return Rc::clone(hits);
         }
         SEARCHES.with(|s| s.set(s.get().saturating_add(1)));
-        let terms: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+        let terms: Vec<String> = crate::egui_app::tool_library_dialog::search::terms(query);
         let in_taper = |i: &HolderItem| taper.is_none_or(|t| i.taper == t);
         let lib: Vec<usize> = library.iter().enumerate().filter(|(_, i)| in_taper(i)).map(|(n, _)| n).collect();
         let users: Vec<(usize, HolderItem)> = user.iter().enumerate().filter_map(|(n, r)| user_item(r).map(|i| (n, i))).collect();
