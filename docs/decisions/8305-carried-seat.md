@@ -28,15 +28,24 @@
    be told (two parts in two pieces, a part over two pieces, no part), the fit is refused and the post is held. A
    frame on tabs is one piece with the part. The #321 check still reads the whole stock, so a jaw that stands
    where the loose frame was is refused; the way out is a stock of the setup's own.
-8. **Without a vise, a carrier must touch the part.** A plate, a block or parallels under the part carry it when
-   the top of one of them touches it over its own footprint. When none does, the post is held. A vise that has
-   the part keeps its own rule. **Limit:** what a carrier or a vise stands on, and whether the part tips on the
-   carriers that touch, is not judged. A lower carrier with nothing on it is named in a warning. A clamp or a
-   plain soft jaw never carries. A gap in such a stack gives a warning in the Issues and in the post. A
-   later issue makes a rule of it. *Why split:* the size of this change.
+8. **One function says who carries the part** (`seat_check_carriers::who_carries`). Shown to carry it: a vise, a chuck
+   or a mod vise that has it, a plate, a block, parallels or a nest floor that touch it from below, and what one of
+   these stands on. A mesh or a step block with steel right under the part can carry it, at a height that nobody
+   knows: that is a warning which names each lower plate and its gap. Nothing else excuses a low plate: not a clamp, a
+   stop, a plain soft jaw or a fixture beside the part. With nothing shown to carry the part, the post is held.
+   A shank holder is shown to carry the part only where the end of its shank touches it. One with a gap or beside the
+   part excuses nothing.
+   *Dropped:* to let any unknown fixture end the hold, because a normal clamp then hid a plate that was too low.
+   In a vise with soft jaws, the faces of the soft jaws and their nest floor are judged. The grip in a nest is not.
+   **Limit:** a gap between a carrier and what is under it, and whether the part tips on the carriers that touch, are
+   not judged. Both give a warning in the Issues and in the post. The rule for them is #8329. *Why split:* the size of
+   this change.
 9. **A spare vise is a note.** It has no stock over its jaw opening at any height. It goes up with the vise that
    holds the part. **An imported fixture is a warning:** nothing says where its seat is.
 10. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
    MCP: `seat_fixture`) moves the vise, its parallels, a chuck, or a plate with its mod vise, in one undo step.
    The parallels keep their height: they are real bars.
 11. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.
+12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
+   (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
+   *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.

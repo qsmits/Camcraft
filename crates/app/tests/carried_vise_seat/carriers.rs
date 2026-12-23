@@ -113,7 +113,8 @@ fn a_carrier_with_an_unknown_top_is_said_and_a_tilted_one_holds() {
     h.execute(&world, ImportModel::from_mesh("My vise", cube(Point3::new(-20.0, -20.0, -60.0), Point3::new(20.0, 20.0, 0.0))));
     h.execute(&world, TagFixture::new(&world, "My vise", Some("Setup2")).expect("tag"));
     let found = seat_check::findings(&world);
-    assert!(found.len() == 1 && found[0].level == Level::Unchecked && found[0].fixture == "My vise", "{found:?}");
+    assert!(found.iter().all(|f| f.level == Level::Unchecked && f.fixture == "My vise"), "{found:?}");
+    assert!(found.iter().any(|f| f.what.contains("does not know its top") && f.what.contains("by 60.000 mm")), "the plate and its gap: {found:?}");
     // A step block has several tops.
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let step = Accessory::default_of("step_block").expect("kind");
