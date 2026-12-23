@@ -379,6 +379,8 @@ fn retargeting_a_tool_and_bad_params() {
 
     // Degenerate parameters are refused at construction: status explains,
     // and the operation keeps its exact previous values and stamp.
+    // (The new tool brought its own numbers, #8143.)
+    let before = stored_params(&state, "Face1");
     let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 0.0,
@@ -397,7 +399,7 @@ fn retargeting_a_tool_and_bad_params() {
     });
     state.drain_actions();
     assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
-    assert_eq!(stored_params(&state, "Face1"), face_params(), "world unchanged");
+    assert_eq!(stored_params(&state, "Face1"), before, "world unchanged");
 }
 
 #[test]
