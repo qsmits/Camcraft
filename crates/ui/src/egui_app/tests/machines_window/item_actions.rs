@@ -221,11 +221,12 @@ fn a_question_of_the_footer_comes_into_view() {
 
 /// Save as gives the machine the typed name, so the copy is not in the list
 /// under the name of the shipped one. A name typed in the Model field stays,
-/// and an accepted file name reads as Duplicate's: "<name> copy".
+/// and an accepted file name reads as Duplicate's: "<name> copy" (the shipped
+/// file calls itself "HAAS DM-1").
 #[test]
 fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
     use super::super::machines_edit::{read_json, type_into};
-    for (model, file, want) in [(None, Some("shop-haas"), "shop-haas"), (Some("Shop mill"), Some("shop-2"), "Shop mill"), (None, None, "Haas DM-1 copy")] {
+    for (model, file, want) in [(None, Some("shop-haas"), "shop-haas"), (Some("Shop mill"), Some("shop-2"), "Shop mill"), (None, None, "HAAS DM-1 copy")] {
         let dir = user_dir("save_as_name");
         let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
         click_machine(&mut h, "Haas DM-1");
@@ -254,13 +255,17 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     let dir = user_dir("save_as_taken");
     std::fs::write(dir.join("taken.mch"), "{}").expect("write");
     let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
+    // A file of the user is starred, so the page starts on Favourites.
+    act(&mut h, "All");
+    super::super::machines_pane::open_groups(&mut h);
+    h.run_steps(5);
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Edit...");
     act(&mut h, "Save machine as...");
     super::super::machines_edit::type_into(&mut h, "File name", "taken");
     act(&mut h, "Write file");
     let model = |h: &H| h.state().state.machines_pane.editor.as_ref().map(|e| e.draft.model());
-    assert_eq!(model(&h).as_deref(), Some("Haas DM-1"));
+    assert_eq!(model(&h).as_deref(), Some("HAAS DM-1"));
     assert_eq!(std::fs::read_to_string(dir.join("taken.mch")).ok().as_deref(), Some("{}"), "nothing was written");
     act(&mut h, "Replace file");
     assert_eq!(model(&h).as_deref(), Some("taken"));
