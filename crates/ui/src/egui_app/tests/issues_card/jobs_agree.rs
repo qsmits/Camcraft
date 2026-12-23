@@ -48,7 +48,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ShowStockSource(_)
         | Fix::CheckStock(_) | Fix::RegenerateSetup(_)
         | Fix::SetWorkZero(_)
-        | Fix::KeepModelOrigin(_)
+        | Fix::KeepModelOrigin(_) | Fix::CheckNumber(..) | Fix::NumberIsRight(..)
         | Fix::ToolLibrary(_) => None,
         Fix::Reselect(n) => Some(n.clone()),
     }

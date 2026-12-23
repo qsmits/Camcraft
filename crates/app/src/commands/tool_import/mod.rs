@@ -128,6 +128,7 @@ impl ImportTools {
             .map_err(CommandError::Invalid)?
             .into_iter()
             .filter(|(n, _)| !removed_names.contains(n) && !reassigned.contains(&n.as_str()))
+            .chain(numbers::on_machines(world, &removed_names))
             .collect();
 
         let mut steps: Vec<Step> = Vec::with_capacity(library.len() + remove_steps.len());

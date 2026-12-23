@@ -418,8 +418,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
     )));
-    // #7882's v104, then the proposed stock's v107 last.
-    super::proposed_stock_version::newest_with(super::contour_tab_version::newest_with(chip))
+    // #7882's v104, then the proposed stock's v107, then D17's v109 last.
+    super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(super::contour_tab_version::newest_with(chip)))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -713,10 +713,10 @@ pub struct ToolDto {
     #[serde(default = "centre_cutting", skip_serializing_if = "is_centre_cutting")]
     pub center_cutting: bool,
     /// #221 / #2442 addition: the controller's tool number (`T..` / `H..`).
-    /// Legacy files without it are frozen to their 1-based name-sorted list
-    /// position on load so adding or deleting tools later never shifts them.
+    /// Legacy files without it freeze to their name-sorted list position on load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v109)
     /// #368 (v58): the tool's modelled body. Absent is none - the
     /// holder cylinder, what every older tool judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -959,7 +959,7 @@ impl ToolDto {
             }),
             flutes: t.flutes,
             center_cutting: t.center_cutting,
-            number: None,
+            number: None, numbers_on: Vec::new(), numbers_moved: Vec::new(),
             body: None,
             holder: None,
             cutter: None,

@@ -211,7 +211,9 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
 /// click as the geometry, as its own undoable command. #3667: the compare
 /// uses the number `AddTool` gives, which skips the machine's reserved
 /// pockets.
-pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind> {
+/// D17: the numbers on the machines come with it, in one command: they are
+/// judged as they stand together.
+pub(super) fn number_if_changed(state: &State, name: &str) -> Vec<CommandKind> {
     let want = (state.tool_ui.number > 0).then_some(state.tool_ui.number);
     let have = model::find_by_name(&state.world, name)
         .and_then(|e| model::tool_number_of(&state.world, &e));
@@ -220,8 +222,9 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind
     } else {
         want.is_some() && want != camcraft_app::tool_numbers::next_free_for(&state.world, name, state.tool_ui.tool_kind())
     };
-    changed.then(|| CommandKind::SetToolNumber {
-        name: name.to_owned(),
-        number: want,
-    })
+    let on = state.tool_ui.number_on_changes(&state.world, name);
+    if on.is_empty() {
+        return changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want }).into_iter().collect();
+    }
+    vec![CommandKind::SetToolNumbers { name: name.to_owned(), own: want.filter(|_| changed), on }]
 }

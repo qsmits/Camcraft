@@ -134,8 +134,7 @@ impl AddTool {
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
-        let taken: Vec<u32> = crate::tool_numbers::numbers(world).map_err(CommandError::Invalid)?
-            .into_iter().map(|(_, n)| n).collect();
+        let taken = crate::tool_numbers_on::taken(world).map_err(CommandError::Invalid)?;
         let number = crate::tool_reservations::allocate(world, name, tool.kind, &taken)
             .map_err(CommandError::Invalid)?;
         Ok(AddTool {

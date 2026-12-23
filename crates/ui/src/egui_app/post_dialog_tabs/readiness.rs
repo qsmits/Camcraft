@@ -135,11 +135,21 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
         Verdict::Unapplied => (CheckStatus::Warning, "apply the changes to check them".to_owned()),
         _ => check_facts(checks),
     };
+    // D17: a T number that a change of the machine changed is an open point of
+    // the program, also when it is in another setup than the one that shows.
+    let numbers: Vec<&IssueRow> = all.iter().filter(|r| matches!(r.fix, Fix::CheckNumber(..))).collect();
+    let elsewhere: String = numbers
+        .iter()
+        .filter(|r| !matches!(&r.fix, Fix::CheckNumber(_, s) if camcraft_app::setup::effective(&state.world, Some(s.as_str()).filter(|s| !s.is_empty())) == camcraft_app::setup::effective(&state.world, ctx)))
+        .map(|r| format!(" \u{b7} {}", r.title().trim_end_matches('.')))
+        .collect();
+    let tools_check = if numbers.is_empty() { tools_check } else { Check::Issue };
     let zero_status = match (of_check(zero_check), of_check(tools_check)) {
         (CheckStatus::Ok, CheckStatus::Ok) => CheckStatus::Ok,
         _ => CheckStatus::Warning,
     };
-    let zero_button = matches!(zero_check, Check::Open | Check::Issue).then(|| ("Set work zero", Fix::SetWorkZero(setup.clone())));
+    let zero_button = matches!(zero_check, Check::Open | Check::Issue).then(|| ("Set work zero", Fix::SetWorkZero(setup.clone())))
+        .or_else(|| numbers.first().map(|r| (r.fix.label(), r.fix.clone())));
     let mut out = vec![
         Line { subject: OPERATIONS, status: CheckStatus::Ok, facts: op_facts(state), button: None, rows: Vec::new() },
         Line {
@@ -156,7 +166,7 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
             button: Some(("Change\u{2026}", Fix::ChooseMachine(setup.clone()))),
             rows: Vec::new(),
         },
-        Line { subject: WORK_ZERO, status: zero_status, facts: format!("{zero} \u{b7} {tools}"), button: zero_button, rows: Vec::new() },
+        Line { subject: WORK_ZERO, status: zero_status, facts: format!("{zero} \u{b7} {tools}{elsewhere}"), button: zero_button, rows: Vec::new() },
     ];
     for r in held {
         let subject = subject_of(&r.fix);

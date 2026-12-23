@@ -72,6 +72,10 @@ pub struct MachinesPane {
     /// D30: the open question of an operation that the machine of the active
     /// setup cannot run.
     pub elsewhere: Option<crate::op_elsewhere::OpElsewhere>,
+    /// The machine files that were saved as a copy in this session, each with
+    /// the mount path of its original: a mount of the copy takes over the tool
+    /// numbers that are stated for the original (D17). One entry for a file.
+    pub copies: Vec<(String, String)>,
     /// "New setup…" asks its one question (flow v2 4.1).
     pub ask_new_setup: bool,
     /// Slice 32: the outcome of the last file action (Export..., Remove...).
@@ -82,6 +86,23 @@ pub struct MachinesPane {
 }
 
 impl MachinesPane {
+    /// The file `saved` was written from the machine `origin`.
+    pub(crate) fn note_copy(&mut self, saved: &Path, origin: Option<&str>) {
+        let saved = MachineSource::File(saved.to_owned()).mount_path();
+        let Some(origin) = origin.filter(|o| *o != saved) else { return };
+        self.copies.retain(|(copy, _)| *copy != saved);
+        self.copies.push((saved, origin.to_owned()));
+    }
+
+    /// The originals of the machine `path`, the nearest first.
+    pub(crate) fn originals(&self, path: &str) -> Vec<String> {
+        let mut out = vec![path.to_owned()];
+        while let Some((_, from)) = self.copies.iter().find(|(copy, from)| out.last() == Some(copy) && !out.contains(from)) {
+            out.push(from.clone());
+        }
+        out.split_off(1)
+    }
+
     /// Take a catalogue that was just read.
     pub(crate) fn set_list(&mut self, list: Arc<Vec<MachineEntry>>) {
         self.last = Some(Arc::clone(&list));

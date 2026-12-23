@@ -107,8 +107,11 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
         state.put_tool_in_draft(t);
     }
     if let Some(t) = draft_tool(state) {
-        let number = model::find_by_name(&state.world, &state.op_ui.tool)
-            .and_then(|e| model::tool_number_of(&state.world, &e))
+        // D17: the number that the program has, on the machine of the setup.
+        let setup = crate::interact::shown_setup(state);
+        let number = camcraft_app::tool_numbers_on::in_setup(&state.world, setup.as_deref(), &state.op_ui.tool)
+            .ok()
+            .flatten()
             .map(|n| format!("T{n} · "))
             .unwrap_or_default();
         let tip = if t.tip_angle.is_finite() && t.tip_angle > 0.0 { format!(" · {:.0}°", t.tip_angle) } else { String::new() };
