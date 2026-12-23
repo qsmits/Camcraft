@@ -506,7 +506,7 @@ fn a_mod_vise_closes_on_the_milled_sides_once_its_plate_is_seated() {
     let (fixed, adj) = (row.fixed(), row.adjustable());
     // C3 stands (2.5 in, 2.5 in) in from the corner; its face touches Y -24.
     let inch = 25.4;
-    let params = plate::PlateParams::clone(&plate::preset("12 x 12 in").expect("preset").params);
+    let params = plate::preset("12 x 12 in").expect("preset").params();
     let corner = at(-3.5 * inch, -24.0 - fixed.face_offset - 2.5 * inch, -2.0);
     let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(corner)).expect("plate");
     let name = cmd.name().to_owned();
