@@ -24,9 +24,13 @@ fn face(feed: f64) -> OpParams {
 fn state_with(material: WorkMaterial) -> State {
     let mut st = State::new();
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog tool");
+    // The user's own tool, and feeds that the user states: no material moves them.
+    let tool = camcraft_app::tools::Tool { feed: 1000.0, ..tool };
     st.history.execute(&st.world, AddTool::new(&st.world, "EM-0400-2FL", tool).expect("tool"));
     st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
     st.history.execute(&st.world, CreateOperation::new(&st.world, "Face1", "EM-0400-2FL", SrcRef::Stock, face(1200.0)).expect("face"));
+    let stated = serde_json::json!({ "feed": 1200.0, "plunge_feed": 300.0, "stepdown": 0.5, "stepover": 3.0 });
+    st.history.execute(&st.world, EditOperationParams::with_params_patch(&st.world, "Face1", &stated).expect("stated"));
     st.history.execute(&st.world, SetWorkMaterial::new(&st.world, Some(material)).expect("material"));
     st.history.execute(&st.world, GenerateOperation::new(&st.world, "Face1").expect("generate"));
     st
@@ -39,7 +43,7 @@ fn word(st: &State) -> Word {
 
 #[test]
 fn a_pair_up_to_twice_the_table_reads_review_with_an_issues_row_and_the_post_goes_on() {
-    // The shipped EM-0400-2FL at the seed feed 1200 in aluminium: x1.50.
+    // An EM-0400-2FL at the stated feed 1200 in aluminium: x1.50.
     let st = state_with(WorkMaterial::Aluminium6061);
     eprintln!("aluminium: word {:?}", word(&st));
     assert_eq!(word(&st), Word::Review);

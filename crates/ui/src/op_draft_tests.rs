@@ -382,19 +382,19 @@ fn review_s10_tool_usage_tracks_links_and_automatic_speed() {
     let mut state = two_pockets();
     let before = users(&state.world, TOOL);
     assert_eq!(before.len(), 2);
-    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish"), 1);
+    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish", None), 1);
     state.put_tool_in_draft(OTHER);
     state.apply_operation_params("Rough");
     state.drain_actions();
     assert_eq!(users(&state.world, TOOL).as_ref(), &["Finish".to_owned()]);
     assert_eq!(users(&state.world, OTHER).as_ref(), &["Rough".to_owned()]);
-    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish"), 0);
+    assert_eq!(other_automatic_users(&state.world, TOOL, "Finish", None), 0);
     state.op_ui.spindle_rpm = Some(1888.0);
     state.apply_operation_params("Rough");
     state.drain_actions();
-    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish"), 0);
+    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish", None), 0);
     run(&mut state, CommandKind::Undo);
-    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish"), 1);
+    assert_eq!(other_automatic_users(&state.world, OTHER, "Finish", None), 1);
     run(&mut state, CommandKind::Undo);
     assert_eq!(users(&state.world, TOOL).as_ref(), before.as_ref());
 }

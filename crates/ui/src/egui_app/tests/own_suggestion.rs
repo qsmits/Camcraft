@@ -31,7 +31,9 @@ fn two_on_one_state() -> State {
     st.pending.push_back(CommandKind::ImportFile(path));
     st.settle();
     let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog tool");
-    let t = camcraft_app::tools::Tool { tool_material: Some(ToolMaterial::Carbide), flutes: t.flutes.or(Some(4)), ..t };
+    // The user's own tool (another general feed): a shipped one has the
+    // suggestion already.
+    let t = camcraft_app::tools::Tool { tool_material: Some(ToolMaterial::Carbide), flutes: t.flutes.or(Some(4)), feed: t.feed - 100.0, ..t };
     st.history.execute(&st.world, AddTool::new(&st.world, MILL, t).expect("tool"));
     st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 15.0 }, Default::default()).expect("stock"));
     st.history.execute(&st.world, SetStockMaterial::new(&st.world, Some(WorkMaterial::MildSteel)).expect("material"));

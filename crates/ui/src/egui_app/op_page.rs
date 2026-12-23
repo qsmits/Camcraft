@@ -71,7 +71,9 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
     state.sync_ops_ui();
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     keys::mark(ui.ctx(), state, name);
+    state.settle_draft_speed();
     draw_page(ui, state, name, pal);
+    state.settle_draft_speed(); // a speed typed in this frame
     keys::note(ui, state, pane);
 }
 

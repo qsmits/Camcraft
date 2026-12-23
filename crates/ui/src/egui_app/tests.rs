@@ -5041,7 +5041,11 @@ fn dragging_an_operation_row_reorders_within_global_setup() {
 fn copying_and_pasting_an_operation_keeps_settings_and_is_undoable() {
     let mut shell = ShellUi::seeded();
     let original = model::find_by_name(&shell.state.world, "Contour1").expect("source operation");
+    // The seed has the fixed start values: with the numbers of its tool, as the
+    // app makes an operation, a copy is the same.
     let source = model::operation_of(&shell.state.world, &original).expect("source settings");
+    let source = camcraft_app::cutting_law::settled(&shell.state.world, &source, None);
+    original.entity_view(&shell.state.world).set(source.clone());
     shell.state.copy_operation("Contour1");
     shell.state.paste_operation();
     shell.state.drain_actions();

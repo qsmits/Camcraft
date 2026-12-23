@@ -138,17 +138,24 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     }
     let diameter = speed_diameter(state, op.setup.as_deref(), tool);
     let as_vc = state.spindle_as_vc;
-    let shown = op_shown_text(op.spindle_rpm, as_vc, diameter, u);
+    // The suggestion's speed is automatic: the field stays blank for it.
+    let given = op.spindle_rpm.filter(|_| op.origins.speed_given());
+    let typed = camcraft_app::cutting_law::typed_rpm(op);
+    let shown = op_shown_text(typed, as_vc, diameter, u);
     // The speed that posts without an override: the tool's row for the
     // material in force (#8151), not the tool's general number.
-    let auto = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
+    let auto = given.unwrap_or_else(|| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool));
     let tool_shown = if as_vc {
         format!("{:.1} {}", surface_speed(auto, diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
     } else {
         format!("{auto:.0} rpm")
     };
     let hint_text = format!("tool ({tool_shown})");
-    let source = camcraft_app::cutting_rows::speed_source(tool, camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()));
+    let material = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+    let source = match material.filter(|_| given.is_some()) {
+        Some(m) => camcraft_app::cutting_law::suggestion_words(m).trim_start_matches("from ").to_owned(),
+        None => camcraft_app::cutting_rows::speed_source(tool, material),
+    };
     let suffix = match (as_vc, u) {
         (false, _) => "rpm",
         (true, Unit::Millimeters) => "m/min",
@@ -172,7 +179,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     let mut clear_clicked = false;
     let mut committed: Option<String> = None;
     prop_row_hint(ui, "Spindle speed", &help, |ui| {
-        if op.spindle_rpm.is_some()
+        if typed.is_some()
             && ui.small_button("Clear").on_hover_text("clear this operation's override and use the tool's speed").clicked()
         {
             clear_clicked = true;
@@ -220,7 +227,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             };
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
-            let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
+            let same = typed.is_some_and(|cur| (r - cur).abs() < 1e-6);
             if !same {
                 state.op_ui.spindle_rpm = Some(r);
             }

@@ -80,3 +80,7 @@ Their original source paths identify public QA assets; replay uses the
 embedded facets and does not read those external paths.
 
 To record another fixture, follow [the recording guide](../../../../../../../docs/agents/ai-chat-replay.md).
+
+`expected_operations` states what the app makes of the recorded calls. The
+feeds of the finishing operation are the suggestion for the stock's aluminium
+since #8143 (a shipped tool without a row for the material).

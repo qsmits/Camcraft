@@ -13,7 +13,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::cut_recipe::CutRecipe;
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{OpParams, SrcRef, origins::NumberOrigins};
 
 use super::CreateOperation;
 
@@ -57,8 +57,11 @@ impl ApplyCutRecipe {
             super::edit::validate_spindle_rpm(world, &recipe.tool, &recipe.params, rpm)
                 .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
         }
-        CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
-            .map(Self)
+        let mut made = CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)?;
+        // A saved recipe states each of its numbers.
+        made.operation.origins = NumberOrigins::all_typed(&recipe.params);
+        made.operation.origins.restore_typed(&mut made.operation.params, &recipe.params);
+        Ok(Self(made))
     }
 }
 

@@ -60,6 +60,7 @@ pub(crate) fn plunge_mut(p: &mut OpParams) -> Option<&mut f64> {
         | OpParams::RotaryGuided { plunge_feed, .. }
         | OpParams::Flow5D { plunge_feed, .. }
         | OpParams::MultiAxisContour { plunge_feed, .. } => Some(plunge_feed),
+        OpParams::SlotUndercut(p) => Some(&mut p.plunge_feed),
         _ => None,
     }
 }

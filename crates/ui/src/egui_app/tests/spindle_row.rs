@@ -113,14 +113,16 @@ fn a_speed_left_untouched_sends_no_command() {
             if let Some(r) = own {
                 let s = &mut h.state_mut().state;
                 let cmd = camcraft_app::commands::EditOperationParams::with_spindle_rpm(&s.world, &name, Some(r)).expect("seed");
-                s.history.execute(&s.world, cmd);
+                s.execute_edit(cmd);
                 s.sync_ops_ui();
+                h.run_steps(3);
             }
             h.state_mut().state.spindle_as_vc = as_vc;
             open_tool(&mut h);
             for key in [Some(egui::Key::Enter), Some(egui::Key::Tab), Some(egui::Key::Escape), None] {
                 let before = h.state().state.history.done_len();
                 let draft = h.state().state.op_ui.spindle_rpm;
+                assert!(h.query_by_role_and_label(Role::SpinButton, SPINDLE).is_some(), "the field is there: {own:?} vc={as_vc} key={key:?}, {}", *h.state().state.status);
                 let f = h.get_by_role_and_label(Role::SpinButton, SPINDLE);
                 f.focus();
                 h.run();

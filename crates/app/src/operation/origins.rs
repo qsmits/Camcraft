@@ -33,10 +33,14 @@ pub enum Number {
     Helix,
     Lead,
     Peck,
+    /// The entry feeds that a suggestion raised for a thin chip states: at full
+    /// engagement no raise is allowed (`suggestion_feeds`).
+    Ramp,
+    LeadPct,
 }
 
 /// Each number with its name in the project file (its parameter's name).
-const NUMBERS: [(Number, &str); 7] = [
+const NUMBERS: [(Number, &str); 9] = [
     (Number::Feed, "feed"),
     (Number::Plunge, "plunge_feed"),
     (Number::Stepover, "stepover"),
@@ -44,7 +48,11 @@ const NUMBERS: [(Number, &str); 7] = [
     (Number::Helix, "helix_radius"),
     (Number::Lead, "lead"),
     (Number::Peck, "peck"),
+    (Number::Ramp, "ramp_feed"),
+    (Number::LeadPct, "lead_feed_pct"),
 ];
+/// The operation's own speed, where it is not the user's.
+const SPEED: &str = "spindle_rpm";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Origin {
@@ -59,7 +67,11 @@ pub enum Origin {
 /// The origin of each number of one operation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "BTreeMap<String, Vec<String>>", into = "BTreeMap<String, Vec<String>>")]
-pub struct NumberOrigins([Origin; NUMBERS.len()]);
+pub struct NumberOrigins {
+    numbers: [Origin; NUMBERS.len()],
+    /// `Operation::spindle_rpm` is from the suggestion, nobody typed it.
+    speed_given: bool,
+}
 
 /// In the file: the names under the word, `{"tool": ["feed"], "typed": ["stepdown"]}`.
 impl From<NumberOrigins> for BTreeMap<String, Vec<String>> {
@@ -72,6 +84,9 @@ impl From<NumberOrigins> for BTreeMap<String, Vec<String>> {
                 Origin::Given => "tool",
             };
             out.entry(word.to_owned()).or_default().push(name.to_owned());
+        }
+        if o.speed_given {
+            out.entry("tool".to_owned()).or_default().push(SPEED.to_owned());
         }
         out
     }
@@ -89,6 +104,7 @@ impl From<BTreeMap<String, Vec<String>>> for NumberOrigins {
                 }
             }
         }
+        out.speed_given = map.get("tool").is_some_and(|names| names.iter().any(|x| x == SPEED));
         out
     }
 }
@@ -96,13 +112,29 @@ impl From<BTreeMap<String, Vec<String>>> for NumberOrigins {
 impl NumberOrigins {
     #[must_use]
     pub fn of(&self, n: Number) -> Origin {
-        self.0.get(n as usize).copied().unwrap_or_default()
+        self.numbers.get(n as usize).copied().unwrap_or_default()
     }
 
     pub(crate) fn set(&mut self, n: Number, origin: Origin) {
-        if let Some(o) = self.0.get_mut(n as usize) {
+        if let Some(o) = self.numbers.get_mut(n as usize) {
             *o = origin;
         }
+    }
+
+    /// `mine`, with the speed's origin of `other`.
+    #[must_use]
+    pub(crate) fn with_speed_of(mine: Self, other: Self) -> Self {
+        Self { speed_given: other.speed_given, ..mine }
+    }
+
+    /// Is the operation's own speed from the suggestion, not typed?
+    #[must_use]
+    pub fn speed_given(&self) -> bool {
+        self.speed_given
+    }
+
+    pub fn set_speed_given(&mut self, given: bool) {
+        self.speed_given = given;
     }
 
     #[must_use]
@@ -156,11 +188,40 @@ impl NumberOrigins {
         out
     }
 
+    /// The typed numbers as they are in `from`.
+    pub(crate) fn restore_typed(self, params: &mut OpParams, from: &OpParams) {
+        for (n, _) in NUMBERS {
+            if self.of(n) == Origin::Typed {
+                put(params, n, from);
+            }
+        }
+    }
+
+    /// Every number was stated: a saved recipe, or a suggestion that is the
+    /// operation's own.
+    #[must_use]
+    pub fn all_typed(params: &OpParams) -> Self {
+        let mut out = Self::default();
+        for n in numbers(params) {
+            out.set(n, Origin::Typed);
+        }
+        out
+    }
+
+    /// The feeds are the user's own (a suggestion taken for one operation).
+    pub fn own_feeds(&mut self) {
+        for n in [Number::Feed, Number::Plunge, Number::Ramp, Number::LeadPct] {
+            self.set(n, Origin::Typed);
+        }
+    }
+
     /// The numbers that a params patch names were stated, also with the value
     /// that they had.
     pub(crate) fn name(&mut self, patch: &serde_json::Value) {
+        let entry = patch.get("links").and_then(|l| l.get("approach"));
         for (n, name) in NUMBERS {
-            if patch.get(name).is_some_and(|v| !v.is_null()) {
+            let at = if matches!(n, Number::Ramp | Number::LeadPct) { entry.or_else(|| patch.get("approach")) } else { Some(patch) };
+            if at.and_then(|p| p.get(name)).is_some_and(|v| !v.is_null()) {
                 self.set(n, Origin::Typed);
             }
         }
@@ -205,7 +266,7 @@ fn same(a: Option<Value>, b: Option<Value>) -> bool {
 }
 
 /// The numbers that a tool gives to the kind of `p`, by [`Number`].
-fn slots(p: &mut OpParams) -> [Option<Slot<'_>>; NUMBERS.len()] {
+fn slots(p: &mut OpParams) -> [Option<Slot<'_>>; 7] {
     use Slot::{Maybe, Plain, Shape};
     match p {
         OpParams::Face { feed, plunge_feed, stepover, stepdown, .. } => [Some(Plain(feed)), Some(Plain(plunge_feed)), Some(Plain(stepover)), Some(Maybe(stepdown)), None, None, None],
@@ -224,18 +285,42 @@ fn slots(p: &mut OpParams) -> [Option<Slot<'_>>; NUMBERS.len()] {
     }
 }
 
+/// The entry feeds of the kinds that cut under an adaptive load.
+fn entry(p: &mut OpParams, n: Number) -> Option<&mut f64> {
+    crate::cutting::adaptive_load(p)?;
+    let a = &mut p.links_mut()?.approach;
+    match n {
+        Number::Ramp => Some(&mut a.ramp_feed),
+        Number::LeadPct => Some(&mut a.lead_feed_pct),
+        _ => None,
+    }
+}
+
 fn read(p: &OpParams) -> Values {
     let mut p = p.clone();
-    Values(slots(&mut p).map(|s| {
-        s.map(|s| match s {
+    let mut out = Values([None; NUMBERS.len()]);
+    for (to, s) in out.0.iter_mut().zip(slots(&mut p)) {
+        *to = s.map(|s| match s {
             Slot::Plain(v) => Value::Plain(Some(*v)),
             Slot::Maybe(v) => Value::Plain(*v),
             Slot::Shape(l) => Value::Shape(*l),
-        })
-    }))
+        });
+    }
+    for n in [Number::Ramp, Number::LeadPct] {
+        if let (Some(v), Some(to)) = (entry(&mut p, n).copied(), out.0.get_mut(n as usize)) {
+            *to = Some(Value::Plain(Some(v)));
+        }
+    }
+    out
 }
 
 fn write(p: &mut OpParams, n: Number, value: Option<Value>) {
+    if matches!(n, Number::Ramp | Number::LeadPct) {
+        if let (Some(f), Some(Value::Plain(Some(v)))) = (entry(p, n), value) {
+            *f = v;
+        }
+        return;
+    }
     let slot = slots(p).into_iter().nth(n as usize).flatten();
     match (slot, value) {
         (Some(Slot::Plain(f)), Some(Value::Plain(Some(v)))) => *f = v,
@@ -243,6 +328,11 @@ fn write(p: &mut OpParams, n: Number, value: Option<Value>) {
         (Some(Slot::Shape(f)), Some(Value::Shape(l))) => *f = l,
         _ => {}
     }
+}
+
+/// Put `v` in the number `n` of `p`.
+pub(crate) fn set_number(p: &mut OpParams, n: Number, v: f64) {
+    write(p, n, Some(Value::Plain(Some(v))));
 }
 
 /// Put the number `n` of `from` in `p`.
@@ -259,14 +349,41 @@ pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {
     }
 }
 
+/// The numbers that a tool gives to the kind of `p`.
+pub(crate) fn numbers(p: &OpParams) -> Vec<Number> {
+    read(p).numbers().collect()
+}
+
+pub(crate) fn same_number(a: &OpParams, b: &OpParams, n: Number) -> bool {
+    same(read(a).of(n), read(b).of(n))
+}
+
+pub(crate) fn scale_feeds(p: &mut OpParams, k: f64) {
+    for n in [Number::Feed, Number::Plunge, Number::Ramp] {
+        // A ramp feed of 0 is "Auto".
+        if let Some(v) = number(p, n).filter(|v| *v > 0.0) {
+            write(p, n, Some(Value::Plain(Some((v * k).round().max(1.0)))));
+        }
+    }
+}
+
 /// `params` with every number that `tool` gives for `material` (`document` is
-/// the document's material, which the tool's running feed follows, #2724).
-/// The one chain of a new operation; a Face in one level and a lead that is
-/// no arc stay so.
+/// the document's material, which the tool's running feed follows, #2724), at
+/// the row's own speed. The one chain of a new operation, from the start values
+/// of the kind, so that what stands in a number now does not count. A Face in
+/// one level and a lead that is no arc stay so.
 #[must_use]
 pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> OpParams {
+    let start = super::seed_params(params.kind().ordinal());
     let mut q = params.clone();
+    for n in read(params).numbers() {
+        put(&mut q, n, &start);
+    }
+    // The entry feeds are "Auto", also where the start of the kind has no load.
+    set_number(&mut q, Number::Ramp, crate::links::Approach::DEFAULT.ramp_feed);
+    set_number(&mut q, Number::LeadPct, crate::links::Approach::DEFAULT.lead_feed_pct);
     super::seed::seed_face_for_tool(&mut q, tool);
+    super::seed_helix_for_tool(&mut q, tool.diameter);
     tool_seed::seed_from_tool(&mut q, tool, material);
     crate::cutting_rows::seed_into(&mut q, tool, material);
     super::feed_rating::seed_into(&mut q, tool, material, document);
@@ -277,83 +394,6 @@ pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMateria
         put(&mut q, Number::Lead, params);
     }
     q
-}
-
-/// An operation's numbers after another tool or another material.
-pub(crate) struct Followed {
-    pub params: OpParams,
-    pub origins: NumberOrigins,
-    /// Not remembered, and maybe a start value: kept, with the tool's number.
-    pub unclear: Vec<(Number, f64, f64)>,
-}
-
-/// A typed speed under the feeds of a tool's row: the row's feed per tooth at
-/// that speed. Each factor is the typed speed over the row's.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TypedSpeed {
-    pub before: f64,
-    pub now: f64,
-}
-
-fn scale_feeds(p: &mut OpParams, k: f64) {
-    for n in [Number::Feed, Number::Plunge] {
-        if let Some(v) = number(p, n) {
-            write(p, n, Some(Value::Plain(Some((v * k).round().max(1.0)))));
-        }
-    }
-}
-
-/// The numbers that nobody typed become those of `tool` for `material`; the
-/// typed ones stay. `old` is the tool and the material that they were made for.
-/// With a typed `speed` the feeds are the row's per tooth, not per minute.
-pub(crate) fn follow(
-    params: &OpParams,
-    mut origins: NumberOrigins,
-    old: Option<(&Tool, Option<WorkMaterial>)>,
-    (tool, material): (&Tool, Option<WorkMaterial>),
-    document: Option<WorkMaterial>,
-    speed: Option<TypedSpeed>,
-) -> Followed {
-    let mut to = given(params, tool, material, document);
-    let mut before = Vec::new();
-    if let Some((t, m)) = old {
-        before.extend([given(params, t, m, document), given(params, t, m, m)]);
-        before.extend(super::tool_seeded(params, t, m));
-    }
-    // What the tool gave: where it gives the same now, nothing follows.
-    let mut gave = before.first().cloned();
-    if let Some(s) = speed {
-        scale_feeds(&mut to, s.now);
-        if let Some(p) = &mut gave {
-            scale_feeds(p, s.before);
-        }
-        // The feeds of an earlier change under this speed are the tool's too.
-        before.extend(gave.clone());
-    }
-    let start = super::seed_params(params.kind().ordinal());
-    let mut next = params.clone();
-    let mut unclear = Vec::new();
-    for n in read(params).numbers() {
-        let now = read(params).of(n);
-        if gave.as_ref().is_some_and(|p| same(read(p).of(n), read(&to).of(n))) {
-            continue;
-        }
-        if origins.of(n) == Origin::Unknown && before.iter().any(|p| same(read(p).of(n), now)) {
-            origins.set(n, Origin::Given);
-        }
-        match origins.of(n) {
-            Origin::Given => put(&mut next, n, &to),
-            Origin::Unknown if same(read(&start).of(n), now) => {
-                if let (Some(now), Some(new)) = (number(params, n), number(&to, n))
-                    && !close(now, new)
-                {
-                    unclear.push((n, now, new));
-                }
-            }
-            _ => {}
-        }
-    }
-    Followed { params: next, origins, unclear }
 }
 
 /// "F1200 kept, the file does not say if it was typed (the tool: F2400)".

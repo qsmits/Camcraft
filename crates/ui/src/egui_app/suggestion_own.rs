@@ -36,9 +36,9 @@ pub(crate) fn own_params(params: &OpParams, s: &Suggestion) -> OpParams {
 
 /// Operations other than `name` on `tool` without a speed of their own: the
 /// ones a write to the tool's row moves.
-fn others_on(state: &State, name: &str, tool: &str) -> usize {
+fn others_on(state: &State, name: &str, tool: &str, material: camcraft_app::tools::WorkMaterial) -> usize {
     let _span = crate::frame_cost::span("ui/properties.op.tool_usage");
-    camcraft_app::operation_tool_usage::other_automatic_users(&state.world, tool, name)
+    camcraft_app::operation_tool_usage::other_automatic_users(&state.world, tool, name, Some(material))
 }
 
 /// Tapping speed and feed are set on the tool as a synchronised pair.
@@ -77,7 +77,7 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
     let own = own_params(&op.params, &s);
     let rpm_now = camcraft_app::posting::posted_rpm_in(&state.world, op, tool);
     let turning = s.turning.is_some();
-    let same = own == op.params && (turning || (rpm_now - s.rpm).abs() < 1e-9);
+    let same = camcraft_app::cutting_law::runs(op, &own) && (turning || (rpm_now - s.rpm).abs() < 1e-9);
     let words = format!("Suggested {} ({})", speed_feed_words(&s, u), s.material.label());
     let status = if same { solidcraft_ui_kit::CheckStatus::Ok } else { solidcraft_ui_kit::CheckStatus::Warning };
     solidcraft_ui_kit::check_status_line(ui, id, &words, status);
@@ -88,13 +88,11 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
         ok = ok.on_disabled_hover_text(w);
     }
     if ok.clicked() {
-        state.op_ui.params = own_params(&state.op_ui.params, &s);
-        if !turning {
-            state.op_ui.spindle_rpm = Some(s.rpm);
-        }
+        let own = own_params(&state.op_ui.params, &s);
+        state.take_own_numbers(own, (!turning).then_some(s.rpm));
     }
     // The quiet second way: the tool's row for this material.
-    let n = others_on(state, name, &op.tool);
+    let n = others_on(state, name, &op.tool, s.material);
     let moves = match n {
         0 => "no other operation runs it".to_owned(),
         1 => "1 other operation without its own speed runs it too".to_owned(),

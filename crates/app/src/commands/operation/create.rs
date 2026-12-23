@@ -210,7 +210,7 @@ impl CreateOperation {
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
-        let cmd = CreateOperation {
+        let mut cmd = CreateOperation {
             name: name.to_string(),
             meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
             reordered,
@@ -224,6 +224,7 @@ impl CreateOperation {
                 spindle_rpm,
             },
         };
+        cmd.operation = crate::cutting_law::made(world, cmd.operation);
         if inspection {
             crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
         }
@@ -276,6 +277,8 @@ impl PasteOperation {
         {
             return Err(CommandError::NotFound(setup_name.clone()));
         }
+        // The tool, the material and the setup of here, not of the copy.
+        operation = crate::cutting_law::settled(world, &operation, None);
         let context = operation.setup.as_deref();
         tool_door(world, &operation.params, &operation.tool)?;
         if let Some(rpm) = operation.spindle_rpm {
