@@ -98,3 +98,57 @@ fn the_converted_holder_outline_is_the_library_outline_or_a_listed_wider_differe
         }
     }
 }
+
+#[test]
+fn drill_chuck_refuses_an_oversize_shank_edit_before_and_after_conversion() {
+    use camcraft_app::commands::{ChangeTool, SetToolBody};
+    let (w, mut h) = shop();
+    let t = tool(&w, SIX);
+    let held = Some(t.flute_len + t.shank_len - 10.0);
+    h.execute(&w, SetToolBody::library(&w, SIX, "BT40 Keyless drill chuck 1-13 mm", None, held).expect("pick"));
+    let refused = || {
+        let next = camcraft_app::tools::Tool { shank_d: 13.01, ..tool(&w, SIX) };
+        let Err(reason) = ChangeTool::new(&w, SIX, next) else { panic!("oversize shank accepted") };
+        assert!(reason.to_string().contains("13.01"), "{reason}");
+        assert_eq!(tool(&w, SIX).shank_d, t.shank_d);
+    };
+    refused();
+    h.execute(&w, ConvertToComponents::new(&w, &[SIX.to_owned()]).expect("component stack"));
+    refused();
+    assert!(h.undo(&w));
+    refused();
+}
+
+#[test]
+fn drill_chuck_import_over_drawn_steel_and_unchanged_assembly_redraw_keep_review() {
+    use camcraft_app::commands::{AddTool, ImportMode, SetToolBody};
+    use camcraft_app::tool_library::export_tool_library;
+
+    let (w, mut h) = shop();
+    let t = tool(&w, SIX);
+    let held = Some(t.flute_len + t.shank_len - 10.0);
+    let chuck = "BT40 Keyless drill chuck 1-13 mm";
+    let src = camcraft_app::world::new_world();
+    let mut source_history = History::default();
+    source_history.execute(&src, AddTool::new(&src, SIX, t).expect("tool"));
+    source_history.execute(&src, SetToolBody::library(&src, SIX, chuck, None, held).expect("pick"));
+    let file = export_tool_library(&src).expect("export");
+
+    let points = |world: &World| body(world, SIX).spun.expect("spun holder").points().to_vec();
+    let review = || posting::verification_report(&w).warnings.iter().any(|r| r.kind == "drill_chuck" && r.op == "FaceSix");
+    h.execute(&w, SetToolBody::spun(&w, SIX, Some(points(&src))).expect("custom copy"));
+    regenerate(&w, &mut h);
+    assert!(!review());
+    assert!(body(&w, SIX).library.is_none());
+    let report = super::import_as(&w, &mut h, &file, ImportMode::Update, true).expect("the reference is a change");
+    assert_eq!(report.holders, 1);
+    assert_eq!(body(&w, SIX).library.expect("holder reference").entry, chuck);
+    regenerate(&w, &mut h);
+    assert!(review());
+    h.execute(&w, ConvertToComponents::new(&w, &[SIX.to_owned()]).expect("component stack"));
+    let stack = body(&w, SIX);
+    h.execute(&w, SetToolBody::spun(&w, SIX, Some(points(&w))).expect("unchanged outline"));
+    regenerate(&w, &mut h);
+    assert_eq!(body(&w, SIX), stack);
+    assert!(review());
+}

@@ -155,7 +155,10 @@ pub(super) fn read_all(
         if let Some(t) = dto.tool.as_ref()
             && let Some(links) = t.assembly.as_ref()
         {
-            stacks.insert(dto.name.clone(), read_stack(&dto.name, t.to_tool().kind, links, &table)?);
+            let tool = t.to_tool();
+            let read = read_stack(&dto.name, tool.kind, links, &table)?;
+            crate::tool_body::drill_chuck::stack_fit(&dto.name, tool.shank_d, &read.0, &table)?;
+            stacks.insert(dto.name.clone(), read);
         }
     }
     Ok((table, stacks))

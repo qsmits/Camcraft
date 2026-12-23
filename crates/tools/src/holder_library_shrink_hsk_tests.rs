@@ -76,10 +76,10 @@ fn the_hsk_a100_a50_a80_and_a40_shrink_rows_match_the_recorded_table() {
 }
 
 /// The four tapers list their shrink-fit entries after SK50's, at the
-/// end of the library, and get one grouped picker row each, in order.
+/// end of the shrink series, and get one grouped picker row each, in order.
 #[test]
 fn the_hsk_a100_a50_a80_and_a40_shrink_entries_are_listed() {
-    let lib = library();
+    let lib: Vec<_> = library().into_iter().filter(|e| !matches!(e.clamp, Clamp::DrillChuck { .. })).collect();
     let tail: Vec<String> = lib.iter().rev().take(38).rev().map(HolderEntry::name).collect();
     assert_eq!(tail.first().map(String::as_str), Some("HSK-A100 Shrink 6 mm"));
     assert_eq!(tail.last().map(String::as_str), Some("HSK-A40 Shrink 16 mm"));

@@ -326,8 +326,13 @@ fn build(k: &Key) -> ToolModel {
         flute_len: t.flute_len,
         shank_d: t.shank_d,
         shank_len: t.shank_len,
-        // A library holder states its nose face (#3895).
-        stick_out: body.as_ref().and_then(|b| b.library.as_ref()).map_or(top, |r| r.projection),
+        // A stack can bury part of the shank in the jaws. Its first
+        // holder band, not the end of the shank, locates the nose.
+        stick_out: match body.as_ref() {
+            Some(b) if b.source == camcraft_app::tool_assembly::ASSEMBLY_SOURCE => profile.map_or(top, |p| p.bottom()),
+            Some(b) => b.library.as_ref().map_or(top, |r| r.projection),
+            None => top,
+        },
         gauge,
         holder,
     };

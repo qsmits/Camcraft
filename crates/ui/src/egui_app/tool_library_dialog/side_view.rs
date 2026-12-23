@@ -143,11 +143,15 @@ fn spindle_nose(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, top:
     let word = p.layout_no_wrap(NOSE.to_owned(), font(), note_ink()).size().x;
     let (x, align) = if r + 12.0 + word <= labels.bounds.right() { (r + 10.0, Align2::LEFT_CENTER) } else { (r - 6.0, Align2::RIGHT_CENTER) };
     labels.put(p, Pos2::new(x, (top + face) * 0.5), align, NOSE.to_owned());
-    // The name stands left of the outline; where it has no room there (the
-    // narrow card, which names the holder in a row) it is left out.
+    // A long name can sit above the outline if it clears the unit labels.
     let room = |name: &str| l - 6.0 - p.layout_no_wrap(name.to_owned(), font(), note_ink()).size().x >= labels.bounds.left();
     if let Some(name) = m.holder_name.as_ref().filter(|n| room(n)) {
         labels.put(p, Pos2::new(l - 4.0, (top + face) * 0.5), Align2::RIGHT_CENTER, name.clone());
+    } else if let Some(name) = &m.holder_name
+        && top - labels.bounds.top() >= 38.0
+        && p.layout_no_wrap(name.clone(), font(), note_ink()).size().x <= labels.bounds.width() - 8.0
+    {
+        labels.put(p, Pos2::new(labels.bounds.center().x, top - 4.0), Align2::CENTER_BOTTOM, name.clone());
     }
 }
 

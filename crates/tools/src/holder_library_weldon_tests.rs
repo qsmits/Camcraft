@@ -26,8 +26,8 @@ fn the_picker_shows_one_weldon_row_for_each_taper() {
     assert_eq!(names, want.map(|t| format!("{t} Weldon")));
     let rows = picker_rows();
     assert!(rows.iter().all(|r| !matches!(r, PickerRow::Entry(e) if matches!(e.clamp, Clamp::Weldon { .. }))));
-    let ers = library().into_iter().filter(|e| matches!(e.clamp, Clamp::Er(_))).count();
-    assert_eq!(rows.iter().filter(|r| matches!(r, PickerRow::Entry(_))).count(), ers);
+    let single = library().into_iter().filter(|e| matches!(e.clamp, Clamp::Er(_) | Clamp::DrillChuck { .. })).count();
+    assert_eq!(rows.iter().filter(|r| matches!(r, PickerRow::Entry(_))).count(), single);
     // Each row stands for every bore the library has for its taper.
     let bores = |t: &Taper| {
         library().iter().filter(|e| e.taper == Some(*t)).filter_map(|e| match e.clamp {

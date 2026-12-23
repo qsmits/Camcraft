@@ -28,10 +28,13 @@ fn note_ink() -> Color32 {
 /// then the holder's own gauge length; the group shows the total and the
 /// clamping-range check (`assembly_group`).
 pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
+    let rows = holder_library::picker_rows();
+    if camcraft_app::tool_body::drill_chuck::axial(state.tool_ui.tool_kind()) {
+        quick_holders(ui, state, &rows);
+    }
     let picked = state.tool_profile_ui.library.clone();
     let mut choose = None;
     super::layout::prop_row(ui, HOLDER, |ui| {
-        let rows = holder_library::picker_rows();
         let items: Vec<super::layout::SearchItem> = rows
             .iter()
             .map(|r| {
@@ -41,7 +44,8 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
                 it
             })
             .collect();
-        let shown = picked.as_deref().unwrap_or("choose a holder");
+        let short = picked.as_deref().map(|name| name.replace(holder_library::DRILL_CHUCK, "Drill chuck"));
+        let shown = short.as_deref().unwrap_or("choose a holder");
         let (resp, chosen) = super::layout::searchable_combo(ui, "tool_library_holder", shown, 170.0, &items);
         // #7414: the Holder row's Edit door (a field request, #7202) gives
         // the pick the focus, so the request ends on a held focus.
@@ -64,10 +68,13 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
         super::layout::prop_row_hint(ui, STICK_OUT, STICK_OUT_HINT, |ui| {
             super::layout::readout(ui, format!("{} {}", units::len(at, u, 3), u.suffix()))
         });
-        lengths_note(ui, None);
+        lengths_note(ui, None, STICK_OUT_HINT);
         return;
     };
-    super::layout::prop_row_hint(ui, STICK_OUT, STICK_OUT_HINT, |ui| {
+    let resolved = holder_library::resolve(&n, state.tool_ui.shank_d);
+    let jaws = resolved.as_ref().is_ok_and(|e| matches!(e.clamp, Clamp::DrillChuck { .. }));
+    let hint = if jaws { "Measure from the tip to the closed jaws. Leave out the part of the shank inside the chuck." } else { STICK_OUT_HINT };
+    super::layout::prop_row_hint(ui, STICK_OUT, hint, |ui| {
         super::fields::num_row(ui, u, &mut state.tool_profile_ui.projection)
     });
     let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
@@ -76,7 +83,7 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     let differs = ((stick - outside).abs() > 1e-6 && shank >= 0.0).then(|| {
         format!("Flutes and shank are {} together, the stick-out is {}: the shank outside the holder is then {}.", l(outside), l(stick), l(shank))
     });
-    lengths_note(ui, differs);
+    lengths_note(ui, differs, hint);
     super::layout::prop_row_hint(
         ui,
         HOLDER_GAUGE,
@@ -85,13 +92,41 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     );
     // What the pick is: the entry as the tool's shank resolves it (a
     // Weldon row takes its bore from the shank, #2018), else the row.
-    let shank = state.tool_ui.shank_d;
-    let what = holder_library::resolve(&n, shank).map(|e| describe(&e, u)).ok().or_else(|| {
+    let what = resolved.map(|e| describe(&e, u)).ok().or_else(|| {
         holder_library::picker_rows().into_iter().find(|r| r.name() == n).map(|r| describe_row(&r, u))
     });
     if let Some(w) = what {
         ui.colored_label(note_ink(), w);
     }
+    if jaws && !camcraft_app::tool_body::drill_chuck::axial(state.tool_ui.tool_kind()) {
+        super::layout::note(ui, camcraft_app::tool_body::drill_chuck::SIDE_LOAD);
+    }
+}
+
+/// Offer a pair on the same taper. A pick changes only the draft.
+fn quick_holders(ui: &mut Ui, state: &mut State, rows: &[PickerRow]) {
+    let picked = state.tool_profile_ui.library.as_deref();
+    let d = state.tool_ui.shank_d;
+    let mount = camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount);
+    let current = picked.and_then(|n| holder_library::resolve(n, d).ok()).and_then(|e| e.taper);
+    let taper = mount.as_deref().or(current.map(|t| t.name)).unwrap_or("BT40");
+    let mut fits = rows.iter().filter_map(|row| match row {
+        PickerRow::Entry(e) if e.taper.is_some_and(|t| t.name.eq_ignore_ascii_case(taper)) && e.fits_shank(d).is_ok() => Some(e),
+        _ => None,
+    });
+    let chuck = fits.clone().filter(|e| matches!(e.clamp, Clamp::DrillChuck { .. }))
+        .min_by_key(|e| !matches!(e.clamp, Clamp::DrillChuck { max_shank: 13.0, .. }));
+    let Some(chuck) = chuck else { return };
+    super::layout::prop_row(ui, "Round shank", |ui| {
+        let er = fits.find(|e| matches!(e.clamp, Clamp::Er(_)));
+        for (label, entry) in [("ER", er), ("Drill chuck", Some(chuck))] {
+            if let Some(entry) = entry
+                && super::layout::button(ui, label).on_hover_text(entry.name()).clicked()
+            {
+                state.pick_library_holder(&entry.name());
+            }
+        }
+    });
 }
 
 /// #4336: the row labels of the picker.
@@ -104,8 +139,8 @@ pub(crate) const HOLDER_GAUGE: &str = "Holder gauge length";
 
 /// The lines under the stick-out: what to measure, and a word when the three
 /// lengths do not agree (#8277).
-fn lengths_note(ui: &mut Ui, differs: Option<String>) {
-    super::layout::note(ui, STICK_OUT_HINT);
+fn lengths_note(ui: &mut Ui, differs: Option<String>, hint: &str) {
+    super::layout::note(ui, hint);
     super::layout::note(ui, EXAMPLE);
     if let Some(line) = differs {
         ui.colored_label(note_ink(), line);
@@ -143,6 +178,10 @@ fn describe_row(r: &PickerRow, u: Unit) -> String {
 fn describe(e: &HolderEntry, u: Unit) -> String {
     let l = |v: f64| units::len(v, u, 2);
     let nose = match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d } => format!(
+            "Keyless drill chuck Ø{}–{}, nose Ø{}, sleeve Ø{}",
+            l(min_shank), l(max_shank), l(nose_d), l(body_d)
+        ),
         Clamp::Er(er) => format!(
             "{} nut Ø{} × {}, collets Ø{}-{}",
             er.name,

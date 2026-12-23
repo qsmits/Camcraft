@@ -63,15 +63,26 @@ fn shipped(ui: &mut Ui, state: &mut State, name: &str) -> Option<String> {
     text(ui, &format!("Shipped · {taper} · {}", u.suffix()), Text::Note("holder-about"));
     check_status_line(ui, "holder-verdict", SHIPPED, CheckStatus::Ok);
     ui.add_space(Tokens::get().space_4);
-    facts(ui, &e, machine.as_deref(), u);
+    // Keep the entire stepped chuck visible even on a short display.
+    let jaws = matches!(e.clamp, Clamp::DrillChuck { .. });
+    if !jaws {
+        facts(ui, &e, machine.as_deref(), u);
+    }
+    drawing(ui, state, &e, u);
+    if jaws {
+        facts(ui, &e, machine.as_deref(), u);
+    }
+    used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
+}
+
+fn drawing(ui: &mut Ui, state: &mut State, e: &HolderEntry, u: Unit) {
     let mut dims = !state.tool_library.as_ref().is_some_and(|v| v.holders.hide_dims);
     checkbox(ui, DIMS, &mut dims).on_hover_text("Show the dimension lines of the drawing");
     let size = Vec2::new(ui.available_width().max(160.0), DRAWING_H);
-    super::holder_drawing::outline(ui, &e, clamps(&e), size, u, dims);
+    super::holder_drawing::outline(ui, e, clamps(e), size, u, dims);
     if let Some(v) = state.tool_library.as_mut() {
         v.holders.hide_dims = !dims;
     }
-    used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
 }
 
 /// A holder of the document. Gives the tool that the user opened.
@@ -82,6 +93,13 @@ fn mine(ui: &mut Ui, state: &mut State, id: &str) -> Option<String> {
     text(ui, r.component.name(), Text::Heading("holder-name"));
     text(ui, "A holder of this document", Text::Note("holder-about"));
     ui.add_space(Tokens::get().space_4);
+    if let Some(shape) = crate::state::shape_of(r)
+        && matches!(shape.clamp, camcraft_app::holder_library::ShapeClamp::DrillChuck { .. })
+        && let Ok(entry) = shape.entry()
+    {
+        let u = state.units();
+        drawing(ui, state, &entry, u);
+    }
     section(ui, ("holder-sides", id), "Sides", true, |ui| {
         value_row(ui, "Machine side", &machine);
         value_row(ui, "Tool side", &tool);
@@ -93,6 +111,7 @@ fn mine(ui: &mut Ui, state: &mut State, id: &str) -> Option<String> {
 /// The shank diameters the holder clamps, from and to.
 pub(crate) fn clamps(e: &HolderEntry) -> (f64, f64) {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => (min_shank, max_shank),
         Clamp::Er(er) => (er.min_bore, er.max_bore),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => (bore, bore),
     }
@@ -117,7 +136,7 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
         value_row(ui, "Clamping range", &format!("Ø {} {}", holders::range_text(e, u), u.suffix()));
         value_row(ui, "Gauge length", &l(e.gauge_len));
         value_row(ui, "Largest diameter", &l(super::holder_drawing::largest_d(e)));
-        value_row(ui, "Nose diameter", &l(e.body_r() * 2.0));
+        value_row(ui, "Nose diameter", &l(e.nose_r() * 2.0));
     });
 }
 

@@ -26,6 +26,9 @@ use crate::tools::ToolKind;
 /// `.camtools` readers apply the same law to each row on file.
 pub(crate) fn row_refusal(row: &DocumentComponent) -> Option<String> {
     let id = row.component.id();
+    if let Some(why) = tool_body::drill_chuck::refusal(row) {
+        return Some(format!("the tool component '{id}': {why}"));
+    }
     if row.milling.is_some() && !matches!(row.component.kind(), ComponentKind::ToolItem { .. }) {
         return Some(format!("the tool component '{id}' states cutter facts, but it is not a cutter body"));
     }

@@ -146,10 +146,13 @@ impl SetToolBody {
                 // holder: the reference stays. Any edit of a point
                 // makes it a custom holder (a drawn copy).
                 if let Some(held) = &prev
-                    && held.library.is_some()
                     && held.spun == body.spun
                 {
-                    body.library = held.library.clone();
+                    if held.source == crate::tool_assembly::ASSEMBLY_SOURCE {
+                        body = held.clone();
+                    } else {
+                        body.library = held.library.clone();
+                    }
                 }
                 Some(body)
             }

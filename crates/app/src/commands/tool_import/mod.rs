@@ -52,8 +52,9 @@ enum Step {
     Remove(DeleteTool),
 }
 
-fn body_key(b: Option<&ToolBody>) -> Option<ToolBodyDto> {
-    b.map(ToolBodyDto::from_body)
+// An identical drawn outline lacks the library holder's grip and warnings.
+fn body_key(b: Option<&ToolBody>) -> Option<(ToolBodyDto, Option<&crate::holder_library::HolderRef>)> {
+    b.map(|body| (ToolBodyDto::from_body(body), body.library.as_ref()))
 }
 
 /// Import a library in one step; undo restores every changed tool exactly.
@@ -266,7 +267,10 @@ impl ImportTools {
                     // #3645: the library's tool takes its own stack (none
                     // clears a stack its record no longer comes from).
                     landing.extend(assembly);
-                    let assembly = (doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
+                    // A retained jaw body needs its connection to keep the warning and fit.
+                    let keep_jaws = body.is_none() && lib_stack.is_none()
+                        && existing.is_some_and(|e| tool_body::drill_chuck::holder(world, &e).is_some());
+                    let assembly = (!keep_jaws && doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
                     steps.push(Step::Change {
                         name,
                         prev,

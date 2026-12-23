@@ -119,6 +119,9 @@ fn read_row(i: usize, row: &Value, duplicate: bool, table: &[DocumentComponent],
     let body = read_body(def, &tool, name)?;
     let cutter = read_cutter(def, &tool, name)?;
     let (assembly, body) = assembly::read_assembly(def, name, tool.kind, table, version, body)?;
+    if let Some(a) = &assembly {
+        crate::tool_body::drill_chuck::stack_fit(name, tool.shank_d, &a.stack, table)?;
+    }
     Ok(LibraryTool {
         name: name.to_owned(),
         tool,
