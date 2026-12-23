@@ -57,6 +57,8 @@ pub enum SaveError {
     NeedsSaveAs,
     /// Save As would replace this file; ask before replacing.
     Exists(PathBuf),
+    /// The machine on disk is no longer the one the user saw.
+    Changed(PathBuf),
     /// No user machines folder could be resolved.
     NoFolder,
     /// The file name is not a plain name.
@@ -73,6 +75,7 @@ impl fmt::Display for SaveError {
             }
             SaveError::NeedsSaveAs => write!(f, "a shipped or new machine is saved with Save As"),
             SaveError::Exists(p) => write!(f, "{} already exists", p.display()),
+            SaveError::Changed(p) => write!(f, "{} changed or was removed. Reopen the file or save under a new name.", p.display()),
             SaveError::NoFolder => {
                 write!(f, "no user machines folder (set {ENV_VAR} or a home folder)")
             }
@@ -225,6 +228,31 @@ pub fn remove(dir: &Path, path: &Path) -> Result<(), String> {
         return Err(format!("{} is not a machine file in {}", path.display(), dir.display()));
     }
     std::fs::remove_file(path).map_err(|e| e.to_string())
+}
+
+/// Remove exactly the machine shown when the window asked.
+pub fn remove_shown(dir: &Path, entry: &super::library::MachineEntry) -> Result<(), String> {
+    let super::library::MachineSource::File(path) = &entry.source else {
+        return Err("A shipped machine cannot be removed".into());
+    };
+    crate::file_change::alone(path, |why| why, || {
+        let seen = entry.text.as_deref().ok_or("Cannot check this machine. Read the file again.")?;
+        if std::fs::read_to_string(path).as_deref().ok() != Some(seen) {
+            return Err(format!("{} changed or was removed. Refresh the list and check the machine.", path.display()));
+        }
+        remove(dir, path)
+    })
+}
+
+/// Export has no preview of a file at the chosen destination. Only
+/// publish under a free name, keeping the original text verbatim.
+pub fn export_new(path: &Path, text: &str) -> Result<(), String> {
+    crate::file_change::alone(path, |why| why, || {
+        write_atomic_new(path, text).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => "File already exists. Choose a new name.".to_owned(),
+            _ => e.to_string(),
+        })
+    })
 }
 
 /// Validate, then write atomically. A refused file is not written.

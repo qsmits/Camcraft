@@ -139,6 +139,10 @@ fn finish(ed: &mut MachineFileEditor, out: &mut EditorOut, r: Result<PathBuf, Sa
         Err(SaveError::Exists(p)) => {
             ed.prompt = Some(Prompt::Replace(p.display().to_string()));
         }
+        Err(e @ SaveError::Changed(_)) => {
+            ed.status = Some((false, "File changed. Reopen it or save under a new name.".into()));
+            ed.save_error = Some(e.to_string());
+        }
         Err(e) => {
             ed.status = Some((false, SAVE_FAILED.to_owned()));
             ed.save_error = Some(e.to_string());

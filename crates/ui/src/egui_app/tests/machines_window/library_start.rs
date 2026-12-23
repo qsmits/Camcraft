@@ -161,7 +161,7 @@ fn an_added_machine_file_is_starred() {
     act(&mut h, "Duplicate");
     act(&mut h, "Save machine as...");
     act(&mut h, "Write file");
-    let saved: Vec<String> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path().display().to_string()).collect();
+    let saved: Vec<String> = std::fs::read_dir(&dir).expect("folder").flatten().filter(|e| e.path().extension().is_none_or(|x| x != "lock")).map(|e| e.path().display().to_string()).collect();
     assert_eq!(saved.len(), 1, "one file was written: {saved:?}");
     assert_eq!(h.state().state.session_prefs.library.favorite_machines, saved, "the copy is starred");
     let name = "unit-6570-dropped.mch";

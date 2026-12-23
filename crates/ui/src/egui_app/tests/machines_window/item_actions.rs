@@ -239,7 +239,7 @@ fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
             type_into(&mut h, "File name", text);
         }
         act(&mut h, "Write file");
-        let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).collect();
+        let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().filter(|e| e.path().extension().is_none_or(|x| x != "lock")).map(|e| e.path()).collect();
         assert_eq!(files.len(), 1, "{want}: {files:?}");
         assert_eq!(read_json(&files[0]).pointer("/general/model").and_then(|v| v.as_str()), Some(want));
         let names: Vec<String> = h.state().state.machines_pane.list.iter().flat_map(|l| l.iter().map(|e| e.name.clone())).collect();
@@ -332,5 +332,19 @@ fn long_own_names_leave_the_end_of_their_rows_in_the_setup_page() {
         h.run_steps(3);
         assert!(h.state().state.post_window.is_some(), "{size:?}: it opens the Post window");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn remove_keeps_the_machine_saved_after_the_question() {
+    let (dir, file) = shop_file("remove_changed");
+    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+    click_machine(&mut h, "SHOP LATHE");
+    pick_menu(&mut h, "More", actions::REMOVE);
+    let ok = crate::egui_app::kit_prompt::named("Remove", &["SHOP LATHE".to_owned()]);
+    let other = camcraft_app::posting::builtin_machine_text("Lathe").unwrap();
+    std::fs::write(&file, other).unwrap();
+    act(&mut h, &ok);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), other);
     let _ = std::fs::remove_dir_all(&dir);
 }

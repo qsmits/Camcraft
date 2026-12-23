@@ -81,8 +81,8 @@ pub struct MachinesPane {
     /// Slice 32: the outcome of the last file action (Export..., Remove...).
     pub note: Option<String>,
     /// Slice 32: the machine file that the Remove question asks about: its
-    /// name and its path.
-    pub remove: Option<(String, PathBuf)>,
+    /// name, path and original text.
+    pub remove: Option<Arc<MachineEntry>>,
 }
 
 impl MachinesPane {

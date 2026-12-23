@@ -63,6 +63,8 @@ pub struct MachineEntry {
     /// (its file name when it states none or does not read).
     pub name: String,
     pub source: MachineSource,
+    /// File as displayed, retained for destructive file actions.
+    pub(crate) text: Option<std::sync::Arc<str>>,
     /// Declared or inferred kind; `None` when the file does not read.
     pub kind: Option<Kind>,
     /// Linear axis letters, in the file's controller order.
@@ -130,7 +132,7 @@ impl MachineEntry {
             (Some(v), Some(m)) => super::sheet::groups(v, m, kind, &posts),
             _ => Vec::new(),
         };
-        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, refusals }
+        Self { name: name.to_owned(), source, text: Some(text.into()), kind, axes, rotaries, units, posts, named_post, groups, refusals }
     }
 
     /// Read an entry from a `.mch` file. An unreadable file is an
@@ -151,6 +153,7 @@ impl MachineEntry {
             }
             Err(e) => {
                 let mut entry = Self::from_text(&file_name, MachineSource::File(path.to_path_buf()), "{}");
+                entry.text = None;
                 entry.refusals = vec![Refusal { key: "file".to_owned(), rule: format!("cannot be read ({e})") }];
                 entry
             }
@@ -199,6 +202,7 @@ pub fn builtins_of(scan: &posting::FolderScan) -> Vec<MachineEntry> {
             // The file went between the scan and the read: list it with its refusal.
             Err(why) => {
                 let mut entry = MachineEntry::from_text(name, MachineSource::Builtin(name), "{}");
+                entry.text = None;
                 entry.refusals = vec![Refusal { key: "file".to_owned(), rule: why }];
                 entry
             }
