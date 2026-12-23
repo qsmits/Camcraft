@@ -378,8 +378,7 @@ fn retargeting_a_tool_and_bad_params() {
     assert_eq!(state.op_ui.tool, "EM-0600-4FL", "the draft follows the world");
 
     // Degenerate parameters are refused at construction: status explains,
-    // and the operation keeps its exact previous values and stamp.
-    // (The new tool brought its own numbers, #8143.)
+    // and the operation keeps the numbers that the new tool brought (#8143).
     let before = stored_params(&state, "Face1");
     let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
@@ -393,10 +392,7 @@ fn retargeting_a_tool_and_bad_params() {
         climb: true,
         picks: Default::default(),
     };
-    state.pending.push_back(CommandKind::EditOperationParams {
-        name: "Face1".into(),
-        params: junk,
-    });
+    state.pending.push_back(CommandKind::EditOperationParams { name: "Face1".into(), params: junk });
     state.drain_actions();
     assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
     assert_eq!(stored_params(&state, "Face1"), before, "world unchanged");
