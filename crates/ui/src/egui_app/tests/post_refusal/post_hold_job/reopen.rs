@@ -56,3 +56,34 @@ fn a_reopened_dialog_drops_the_hold_of_the_closed_one() {
     settle_hold(&mut h);
     assert_eq!((starts(&h), line(&h).as_str()), (2, "Verification: passed"));
 }
+
+/// A byte change with identical file metadata while the hold runs must be
+/// observed at landing, before an answer for the previous copy is retained.
+#[test]
+fn changed_script_discards_a_late_hold() {
+    let mut h = postable();
+    let file = std::env::temp_dir().join(format!("camcraft-late-hold-{}.cps", std::process::id()));
+    let good = posting::builtin_post_text("Fanuc").unwrap();
+    std::fs::write(&file, format!("{good}\n// A")).unwrap();
+    let time = file.metadata().unwrap().modified().unwrap();
+    let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+    posting::post_set(&h.state().state.world, &post);
+    let release = gate(&mut h);
+    open(&mut h);
+    until_running(&mut h);
+    std::fs::write(&file, format!("{good}\n// B")).unwrap();
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+    assert_eq!(file.metadata().unwrap().modified().unwrap(), time);
+    drop(release);
+    let st = &mut h.state_mut().state;
+    for _ in 0..3000 {
+        st.advance_hold();
+        if !st.post_jobs.hold.running() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    std::fs::remove_file(file).unwrap();
+    assert!(!st.post_jobs.hold.running());
+    assert!(st.post_jobs.hold.reading().is_none(), "retained a verdict for an older script");
+}
