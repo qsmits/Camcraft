@@ -77,6 +77,40 @@ fn seat_check_timing() {
                 let n = seat_check::findings(&world).len();
                 println!("TIMING {what} z {z} {ask}: {:.1} ms, {n} findings", 1e3 * t.elapsed().as_secs_f64());
             }
+            let part = |name: &str, run: &dyn Fn()| {
+                let t = Instant::now();
+                run();
+                println!("TIMING {what} z {z} part {name}: {:.1} ms", 1e3 * t.elapsed().as_secs_f64());
+            };
+            use camcraft_app::held_stock::{ALL, Plan, before_the_cut, signature};
+            let held = before_the_cut(&world, "Setup1").expect("known").expect("stock");
+            let (plan, wide) = (Plan::WORLD, (-60.0, 60.0));
+            part("stock", &|| {
+                let _ = before_the_cut(&world, "Setup1");
+            });
+            part("signature", &|| {
+                let _ = signature(&world, "Setup1");
+            });
+            part("whole", &|| {
+                let _ = held.whole();
+            });
+            part("faces", &|| {
+                let _ = held.faces(&plan, (0.0, 20.0), wide);
+            });
+            part("heights", &|| {
+                let _ = held.heights(&plan, (wide, wide));
+            });
+            part("steady", &|| {
+                let _ = held.steady(0.0, &[(plan, (wide, ALL))]);
+            });
+            part("parts", &|| {
+                let _ = model::model_entities(&world).iter().map(|(_, e)| model::entity_world_aabb(&world, e)).collect::<Vec<_>>();
+            });
+            part("own mesh", &|| {
+                let _ = model::model_entities(&world).iter().map(|(_, e)| model::world_facets(&world, e)).collect::<Vec<_>>();
+            });
+            {
+            }
         }
     }
 }

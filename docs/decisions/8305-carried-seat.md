@@ -73,3 +73,11 @@
    it, for the parts, and for each fixture with its place, sizes and mesh. A change of one of them asks again.
    *Dropped:* a word with no end, because the same vise is used for the next job; and no number for a stock that is
    known to one cell, because a vise at the raw bar then read as a right one.
+15. **Steel in the stock is held, whatever else carries the part.** A carrier that reaches into the part has its own hold.
+   In a setup with its own stock, each fixture without jaws is scanned as the #321 check scans a taken-over stock.
+16. **A word for a height needs jaws that touch now.** The grip is measured where the chuck, the mod vise or the soft jaws
+   stand, not where they would go. The key of the word has every size of each fixture.
+17. **A fixture is its outline in its own frame.** The box round a turned plate reaches past the plate, so it carried a
+   part that was not over it, and it made another holder a spare one.
+18. **One state of the document is judged once.** The gate, the warnings, the Issues and MCP share the answer. An uncut
+   stock is read from its own surface, because a grid that is fine enough for every face costs a second.

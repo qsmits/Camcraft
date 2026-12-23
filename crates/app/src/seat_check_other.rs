@@ -69,7 +69,15 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     }
     f.what = what.join(", ");
     f.steps.push(Step::Move(c.name.clone(), to));
-    if closed && up > s.held.tol {
+    // The word covers a gap under the part, never a jaw that does not touch it:
+    // the grip is read where the jaws are now.
+    let holds_it = || {
+        let now = chuck::box_from(a, &s.held, c.at.pos.z + chuck::seat_over_frame(a)).and_then(|b| chuck::fit_to_stock(a, &b));
+        now.is_ok_and(|(fit, at)| {
+            (grip_of(&fit) - grip_of(a)).abs() <= s.held.tol && (at.x - c.at.pos.x).hypot(at.y - c.at.pos.y) <= s.held.tol
+        })
+    };
+    if closed && up > s.held.tol && holds_it() {
         f.hang = Some(s.hang(vec![grip_of(a), chuck::seat_over_frame(a)], &[c]));
     }
     out.extend(s.unless_said(f, c));
@@ -205,7 +213,12 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         return None;
     }
     f.what = what.join(", ");
-    if touch && up > s.held.tol {
+    // The blocks must touch it where they stand now, not where they would go.
+    let holds_it = || {
+        let now = s.held.section((top, top + tall)).ok().flatten().map(|(x, y)| boxed(x, y, (s.all.min.z, s.all.max.z)));
+        now.is_some_and(|now| jaws.iter().all(|(o, j)| reach::face_gap(j, o.at, &now).is_some_and(|gap| gap.abs() <= s.held.tol)))
+    };
+    if touch && up > s.held.tol && holds_it() {
         let steel: Vec<&Steel> = std::iter::once(t).chain(jaws.iter().map(|(o, _)| *o)).collect();
         let key: Vec<f64> = std::iter::once(def.top_z).chain(jaws.iter().flat_map(|(_, j)| [j.jaw_height, j.face_y()])).collect();
         f.hang = Some(s.hang(key, &steel));

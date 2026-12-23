@@ -41,14 +41,20 @@ pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<
         let (p, q) = (s.at.pos, s.at.rot);
         at.extend([p.x, p.y, p.z, q[0], q[1], q[2], q[3]]);
         at.extend(s.solid.map(corners).into_iter().flatten());
-        let own = FixtureDef { hangs: None, ..s.def.clone() };
-        at.extend(digest(&format!("{own:?}"), super::is_plain(&own).then(|| shape(&s.name)).flatten().as_deref()));
+        at.extend(sizes(&s.def));
+        at.extend(digest("", super::is_plain(&s.def).then(|| shape(&s.name)).flatten().as_deref()));
     }
     for (name, e) in model::model_entities(world).into_iter().filter(|(_, e)| crate::setup_align::is_part(world, e)) {
         at.extend(model::entity_world_aabb(world, &e).map(corners).into_iter().flatten());
         at.extend(digest(&name, shape(&name).as_deref()));
     }
     Some(Hang { setup: setup.to_owned(), at })
+}
+
+/// Two numbers that change with each size and choice of a fixture. The word itself
+/// is not one of them.
+pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
+    digest(&format!("{:?}", FixtureDef { hangs: None, ..def.clone() }), None)
 }
 
 /// Two numbers that change with `words` and with a mesh.

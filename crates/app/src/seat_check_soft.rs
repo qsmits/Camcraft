@@ -88,23 +88,27 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
         f.refusal = Some(format!("set the {} on its floor", t.word()));
     }
     let mut touch = true;
-    let mut sides: Vec<(String, Result<f64, String>)> = Vec::new();
-    for j in soft {
-        let z: Range = (j.steel.at.pos.z + up, j.steel.at.pos.z + up + j.height);
-        let gap = match j.nest {
-            Some(n) => in_the_nest(s, j, n, z.1),
-            None => s.held.faces(plan, z, around(0.0, j.width)).map(|on| side_gap(jaws, on, j.fixed_side)),
-        };
-        sides.push((format!("soft jaw '{}'", j.steel.name), gap));
-    }
-    for fixed in [true, false] {
-        if !soft.iter().any(|j| j.fixed_side == fixed) {
-            let floor = v.at.pos.z + up;
-            let on = s.held.faces(plan, (floor, floor + vise_grip::jaw_reach(p)), around(0.0, p.jaw_width));
-            sides.push(("jaw with no soft jaw on it".into(), on.map(|on| side_gap(jaws, on, fixed))));
+    // Each side of the grip, with the vise `up` higher than it stands.
+    let sides = |up: f64| {
+        let mut sides: Vec<(String, Result<f64, String>)> = Vec::new();
+        for j in soft {
+            let z: Range = (j.steel.at.pos.z + up, j.steel.at.pos.z + up + j.height);
+            let gap = match j.nest {
+                Some(n) => in_the_nest(s, j, n, z.1),
+                None => s.held.faces(plan, z, around(0.0, j.width)).map(|on| side_gap(jaws, on, j.fixed_side)),
+            };
+            sides.push((format!("soft jaw '{}'", j.steel.name), gap));
         }
-    }
-    for (name, gap) in sides {
+        for fixed in [true, false] {
+            if !soft.iter().any(|j| j.fixed_side == fixed) {
+                let floor = v.at.pos.z + up;
+                let on = s.held.faces(plan, (floor, floor + vise_grip::jaw_reach(p)), around(0.0, p.jaw_width));
+                sides.push(("jaw with no soft jaw on it".into(), on.map(|on| side_gap(jaws, on, fixed))));
+            }
+        }
+        sides
+    };
+    for (name, gap) in sides(up) {
         let gap = match gap {
             Ok(gap) => gap,
             Err(why) => {
@@ -137,7 +141,9 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
             f.steps.push(Step::Move(t.name.clone(), to));
         }
     }
-    if up > s.held.tol && touch && f.refusal.is_none() {
+    // They must touch it where they stand now, not where they would go.
+    let holds_it = || sides(0.0).iter().all(|(_, gap)| gap.as_ref().is_ok_and(|gap| gap.abs() <= s.held.tol));
+    if up > s.held.tol && touch && f.refusal.is_none() && holds_it() {
         let key = [jaws.0, jaws.1, p.opening, p.jaw_height].into_iter();
         f.hang = Some(s.hang(key.chain(soft.iter().flat_map(|j| [j.width, j.height, j.thickness])).collect(), &steel));
     }

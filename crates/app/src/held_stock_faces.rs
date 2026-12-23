@@ -57,6 +57,23 @@ impl Plan {
     }
 }
 
+/// Do two footprints lie over each other, by more than a touch? Two rectangles
+/// do not when one side of one of them parts them.
+#[must_use]
+pub fn overlap(a: (&Plan, Foot), b: (&Plan, Foot)) -> bool {
+    let corners = |(plan, f): (&Plan, Foot)| {
+        [(f.0.0, f.1.0), (f.0.1, f.1.0), (f.0.1, f.1.1), (f.0.0, f.1.1)].map(|(x, y)| plan.world(x, y))
+    };
+    let apart = |of: (&Plan, Foot), other: (&Plan, Foot)| {
+        let seen = corners(other).map(|(x, y)| of.0.local(x, y));
+        let span = |v: [f64; 4]| v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |o: Range, v| (o.0.min(*v), o.1.max(*v)));
+        let (x, y) = (span(seen.map(|p| p.0)), span(seen.map(|p| p.1)));
+        let clear = |r: Range, s: Range| r.1.min(s.1) - r.0.max(s.0) <= TOL;
+        clear(of.1.0, x) || clear(of.1.1, y)
+    };
+    !apart(a, b) && !apart(b, a)
+}
+
 /// A footprint: ranges along and across a [`Plan`].
 pub type Foot = (Range, Range);
 
