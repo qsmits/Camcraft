@@ -864,7 +864,11 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
     let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
-    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
+    // The flute note names the tool and its flutes, not the entry (23 Dec: it
+    // stands on each milling kind whose cut is deeper than the flutes).
+    let of_flutes = |n: &String| n.starts_with("EM-0600-4FL has a flute length of ") || n.starts_with("EM-0600-4FL: the shank ");
+    let (top, rest): (Vec<_>, Vec<_>) = tp.path.notes.iter().filter(|n| !of_flutes(n)).partition(|n| n.starts_with(TOP_STOCK_WARNING));
+    top.len() == 1 && rest.is_empty() && first_low == 1
 }
 
 #[test]
