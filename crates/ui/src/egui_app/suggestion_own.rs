@@ -13,6 +13,7 @@ use egui::Ui;
 
 use camcraft_app::commands::ApplyCuttingData;
 use camcraft_app::cutting::{self, Suggestion};
+use camcraft_app::model;
 use camcraft_app::operation::OpParams;
 use camcraft_app::schema::Operation;
 use camcraft_app::tools::Tool;
