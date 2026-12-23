@@ -45,8 +45,8 @@ judges the posted S and F pair of every operation of a judged kind, every
 time, whether or not the tool has rows.
 
 **What is judged, per kind.** Judged: end, ball, bull and taper cutters (feed
-per tooth against the table's window, raised by the radial chip thinning that
-the engagement allows) and twist, spot and center drills (feed per revolution
+per tooth against the table's window; on a side pass raised by the radial chip
+thinning that the engagement allows, on a plunge, ramp or helix not raised) and twist, spot and center drills (feed per revolution
 against the drill table's top, which is `drill_data::FEED_CEILING_SHARE` (2.0)
 times its start: the table states a start at or under the middle of a range,
 not a window). Not judged, with the reason: a tap (its feed is the pitch
@@ -57,6 +57,61 @@ keyseat, dovetail, lollipop, form or form-mill cutter and the turning tools
 thread mill against its own row, #2598); a tool that states no tool material,
 or a mill that states no flutes (the unstated-limit law). These ops are
 not judged, never judged as fine.
+
+**The feed judged is the feed posted.** `chip_pair::feeds::posted` states, for
+each kind, every number that its generator writes as F on a move that cuts. It
+has no wildcard arm, so a new kind does not compile without its feeds. The
+check judges each of them and names the worst by its row on the page ("plunge
+feed 630 at 300 rpm"). "Pass" allows chip thinning. "Full" does not: the tool
+can stand in material at its full width. A Full feed (and an entry feed that a
+job does not need) counts only where a move of the generated path runs at it;
+an operation with no path yet is judged on all of them.
+
+| Kind | Posted feeds (F) | Judged as | Path read by |
+|---|---|---|---|
+| Drill (all cycles but taps; twist, spot, center drill, chamfer mill) | `plunge_feed` only. `feed` is not posted | per revolution (drills) or per tooth (chamfer mill), Full | `posted_feed` (the F word), shipped projects |
+| Drill, tapping cycles | pitch x speed | not judged: right by construction | `tap_cycle_7453` |
+| 2D Pocket, 2D Adaptive, Slot, Circular, Bore, 3D Pocket, Rotary Offset | `feed`; `plunge_feed`; `approach.plunge_feed` where stated; ramp, helix and arc entry (`Approach::descent_feed`: `ramp_feed`, else `feed`); lead-in (`Approach::lead_feed`) | `feed` Pass, the others Full | shipped projects; 2D Pocket also by the F word (`posted_feed`) |
+| 2D Offset | as above | as above | `setup_align_2d_kinds` |
+| Multi-Axis Rough | as above | as above | `setup_align_multiaxis` |
+| 2D Contour | as above, and `finish_feed` where the finish sequence is on | `finish_feed` Pass | shipped projects |
+| 3D Finish | `feed`; `plunge_feed`; `boundary_feed` where the boundary pass is on | `boundary_feed` Pass | shipped projects |
+| Face, Trace, Engrave, 2D Chamfer, Deburr, Trochoidal slot, 5-Axis Contour, 5-Axis Flow, Swarf, Rotary Contour, Rotary Parallel, Rotary Guided | `feed`; `plunge_feed` | Pass; Full | shipped projects |
+| 5-Axis Parallel, Advanced Swarf, Multi-Axis Contour, Rotary Flow | `feed`; `plunge_feed` | Pass; Full | `setup_align_multiaxis` |
+| V-Carve | `feed`; `plunge_feed` | Pass; Full | `v_carve_op` |
+| Multi-Axis Deburr | `feed`; `plunge_feed` | Pass; Full | `mcp_multiaxis_deburr` |
+| Thread | `feed` scaled to the tool centre; `plunge_feed` | not judged: no chip table for a thread mill (`feed_rating`, #2598) | - |
+| Slot Undercut | `feed`; `plunge_feed` | not judged: no chip table for its cutters | - |
+| Turning kinds (12) | `feed`; `plunge_feed` | not judged: feed per revolution of the work | - |
+| Probe, plasma, waterjet, laser, wire, sinker, center punch | no chip | not judged | - |
+
+Every row is pinned by `every_kind_has_a_row_and_each_of_its_posted_feeds_is_judged`:
+each feed in turn is over the table and must be named. "Path read by" names
+the suite that reads the generated moves with `feeds::unlisted` and fails on a
+number that the table does not know. A ladder can run a pass slower than its
+feed (a corner, a thin wall, the engagement limit, the feed modulation), never
+faster; the check reads the stated feed.
+
+Not judged, because the move cuts nothing: the return feed of a trochoidal
+path (over its own cut floor) and the retract feed (straight up).
+
+Choice: a plunge feed is judged as a cut in every milling kind, also where one
+job plunges beside the stock. The parameters do not say which plunge is in
+air, and several entries fall back to a plunge into material. The safe side is
+the refusal; a lower plunge feed clears it. Dropped: a warning only for a
+plunge (a plunge into solid at many times the table would post).
+
+An adaptive feed that is raised for a thin chip (`Apply suggestion` at a small
+optimal load) also runs the ramp or helix entry, at the full width, while no
+ramp feed is stated. Under an optimal load of about 17% of the diameter such an
+operation can read Review. The entry's own ramp feed clears it.
+
+**Spindle hold on a row.** `ChangeTool` held only the tool's own speed to the
+machine's maximum. A row that is in force (on the active setup, or on the
+setup of an operation of the tool) is what posts, so it is held to that
+setup's machine too, with a note that names the row. A row in force nowhere
+stays as typed; the post judges it when it comes in force. The chip refusal of
+a held edit reads each operation at its own row's speed.
 
 **Drills, in plain words.** For a drill the limit is the table's top, which is
 twice its start, and a refusal is above twice that limit: four times the

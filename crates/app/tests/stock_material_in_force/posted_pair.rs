@@ -140,7 +140,7 @@ fn a_row_speed_edit_on_the_document_material_is_stale_and_checked() {
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let gate = camcraft_app::posting::verification_gate(&w);
-    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 120 at 150 rpm")), "{gate:?}");
+    assert!(gate.iter().any(|p| p.starts_with("Face1: plunge feed 300 at 150 rpm")), "{gate:?}");
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn a_drill_follows_the_materials_feed_and_a_typed_drill_feed_is_judged_per_revol
     assert_eq!(feeds(&w), (650.0, 650.0), "the typed drill feed stays");
     let (t, op) = (read(&w, "DR"), op_of(&w, "Drill1"));
     let said = camcraft_app::chip_pair::problem(&w, "Drill1", &op, &t, camcraft_app::posting::posted_rpm_in(&w, &op, &t));
-    assert!(said.as_deref().is_some_and(|m| m.starts_with("Drill1: feed 650 at 1500 rpm") && m.contains("mm/rev")), "{said:?}");
+    assert!(said.as_deref().is_some_and(|m| m.starts_with("Drill1: plunge feed 650 at 1500 rpm") && m.contains("mm/rev")), "{said:?}");
 }
 
 #[test]

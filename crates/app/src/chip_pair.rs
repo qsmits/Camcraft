@@ -1,10 +1,11 @@
 //! #8143: the chip load of an operation at the speed that POSTS (the row of
 //! its setup's material, `cutting_rows::rpm_in`, or the operation's own) and
-//! the feed it states, judged every time for every operation that spins the
-//! spindle and that the table speaks for: a milling cutter by feed per tooth
-//! (with the radial chip thinning its engagement allows), a twist, spot or
-//! center drill by feed per revolution against twice the table's start
-//! (`drill_data::FEED_CEILING_SHARE`). A tap's feed is its pitch times the
+//! the feeds it writes as F ([`feeds::posted`], one arm for each kind), judged
+//! every time for every operation that spins the spindle and that the table
+//! speaks for: a milling cutter by feed per tooth (a side pass with the radial
+//! chip thinning its engagement allows, a plunge, ramp or helix with none), a
+//! twist, spot or center drill by feed per revolution against twice the
+//! table's start (`drill_data::FEED_CEILING_SHARE`). The worst feed speaks. A tap's feed is its pitch times the
 //! speed by construction (generation reads the same speed, and the stamp
 //! digests it), so it is not judged here. Judged only where every input is
 //! stated (the unstated-limit law of `cutting`). A feed the user typed is
@@ -24,6 +25,10 @@ use flecs_ecs::prelude::World;
 use crate::posting::GateWarning;
 use crate::schema::Operation;
 use crate::tools::{Tool, ToolKind};
+
+pub mod feeds;
+
+use feeds::{Cut, PostedFeed};
 
 /// The factor over the table's limit above which a pair refuses the post.
 pub const BLOCK_FACTOR: f64 = 2.0;
@@ -50,7 +55,9 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
     let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
     let name = crate::model::name_of(world, entity).unwrap_or_default();
-    judge(world, &name, &op, &tool, rpm).map(|(factor, message)| {
+    let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
+        .unwrap_or_else(|| feeds::posted(&op.params));
+    judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
         let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
         Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
     })
@@ -95,44 +102,58 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 /// The line for `op` (named `name`) at the posted `rpm` when its pair is over the limit, at any factor.
 #[must_use]
 pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
-    judge(world, name, op, tool, rpm).map(|(_, m)| m)
+    judge(world, name, op, tool, rpm, &feeds::posted(&op.params)).map(|(_, m)| m)
 }
 
-/// The factor over the limit and the line, or `None` while the pair is inside the table.
-fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<(f64, String)> {
+/// The factor over the limit and the line of the worst of `feeds`, or `None`
+/// while each pair is inside the table.
+fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
     let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
         return None;
     }
-    let (feed, limit, unit, per) = if crate::cutting_hole::tabulated(tool.kind) {
-        let feed = crate::cutting_hole::hole_feed(&op.params)?;
-        let fd = crate::cutting_hole::feed_diameter(tool);
-        let mut start = camcraft_tools::drill_data::feed_per_rev(material, tm, fd)?;
+    // The limit of a side pass and of a full-width cut, and the edges that share the feed.
+    let (side, full, unit, edges) = if crate::cutting_hole::tabulated(tool.kind) {
+        // The drill table speaks for a feed along the axis: a spot drill that breaks an edge has no row.
+        if !matches!(op.params, crate::operation::OpParams::Drill { .. }) {
+            return None;
+        }
+        let mut start = camcraft_tools::drill_data::feed_per_rev(material, tm, crate::cutting_hole::feed_diameter(tool))?;
         if tool.kind == ToolKind::SpotDrill {
             start *= camcraft_tools::drill_data::SPOT_FEED_SHARE;
         }
-        (feed, start * camcraft_tools::drill_data::FEED_CEILING_SHARE, "mm/rev", feed / rpm)
+        let top = start * camcraft_tools::drill_data::FEED_CEILING_SHARE;
+        (top, top, "mm/rev", 1.0)
     } else if crate::cutting::tabulated(tool.kind) {
         let z = tool.flutes.filter(|z| *z > 0)?;
-        let feed = crate::cutting::feed_of(&op.params)?;
         let d = if material.router() && tool.kind == ToolKind::Taper { 0.5 * tool.diameter } else { tool.diameter };
         if !(d.is_finite() && d > 0.0) {
             return None;
         }
         let thin = crate::cutting::engagement(&op.params, tool.diameter)
             .map_or(1.0, |(_, ae)| camcraft_tools::cutting::thinning_factor(ae / tool.diameter));
-        (feed, material.window(tm).fz10.1 * material.chip_scale(d) / thin, "mm/tooth", feed / (rpm * f64::from(z)))
+        let top = material.window(tm).fz10.1 * material.chip_scale(d);
+        (top / thin, top, "mm/tooth", f64::from(z))
     } else {
         return None;
     };
-    (feed.is_finite() && feed > 0.0 && per > limit + 1e-9).then(|| {
-        let factor = per / limit;
-        (factor, format!(
-            "{name}: feed {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the feed, or give the operation its own spindle speed (the speed comes from {} of tool {})",
+    let mut worst: Option<(f64, &PostedFeed, f64, f64)> = None;
+    for f in feeds {
+        let per = f.feed / (rpm * edges);
+        let limit = if f.cut == Cut::Pass { side } else { full };
+        if f.feed.is_finite() && f.feed > 0.0 && per > limit + 1e-9 && worst.as_ref().is_none_or(|w| per / limit > w.0 + 1e-9) {
+            worst = Some((per / limit, f, per, limit));
+        }
+    }
+    let (factor, PostedFeed { feed, what, .. }, per, limit) = worst?;
+    Some((
+        factor,
+        format!(
+            "{name}: {what} {feed:.0} at {rpm:.0} rpm is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the {what}, or give the operation its own spindle speed (the speed comes from {} of tool {})",
             material.label(),
             crate::cutting_rows::speed_source(tool, Some(material)),
             op.tool
-        ))
-    })
+        ),
+    ))
 }

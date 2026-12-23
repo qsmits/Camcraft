@@ -175,7 +175,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             for n in &s.notes {
                 hint(ui, n);
             }
-            let same = data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
+            // Every feed that posts, not only the cutting feed (#8151 v7, B1).
+            let feeds_same = s.turning.is_some() || super::suggestion_own::own_params(&op.params, &s) == op.params;
+            let same = data_same && feeds_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let why = if dirty {
                 Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
             } else if same {

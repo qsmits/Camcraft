@@ -263,8 +263,14 @@ pub fn typed_dot(ui: &Ui, field: Rect, words: &str) {
 /// whether the link was clicked.
 pub fn value_link(ui: &mut Ui, label: &str, value: &str, link: &str) -> bool {
     super::prop_row(ui, label, |ui| {
-        ui.label(value);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.link(format!("{link} \u{203a}")).clicked()).inner
+        // The link takes its place first (the walk of 23 Dec: a long value
+        // ran into "Change ›"); the value wraps in the room that is left.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let clicked = ui.link(format!("{link} \u{203a}")).clicked();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(value).wrap()));
+            clicked
+        })
+        .inner
     })
 }
 

@@ -25,6 +25,7 @@ pub mod cutting_rows;
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_hole;
+pub mod suggestion_feeds; // the feeds a suggestion writes (#8151 v7 B1, S4)
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
