@@ -282,3 +282,60 @@ fn the_results_do_not_read_the_active_setup() {
         }
     }
 }
+
+/// At the border into a setup that takes the stock over, the body is measured on
+/// a worker: the playhead waits, no stock is drawn meanwhile, the card says why,
+/// and the result is the one of the window, kept for the document version.
+#[test]
+fn the_border_waits_for_the_stock_and_the_window_does_not() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let end = play(&mut state, 0.0).total;
+    play(&mut state, end);
+    state.drain_actions();
+    let body = |state: &State| super::seen(state, || crate::incoming_view::mesh(state).map(<[_]>::to_vec));
+    let here = body(&state).expect("measured in the window");
+    let stocks = |state: &State| crate::egui_app::world::collect(state).parts.iter().filter(|p| p.stock).count();
+    assert!(stocks(&state) > 0 && !crate::play_precalc::holds_playhead(&state));
+
+    state.post_jobs.background = true;
+    state.doc_version += 1;
+    let measured = state.incoming_view.measured;
+    play(&mut state, end);
+    for _ in 0..2 {
+        state.drain_actions();
+    }
+    assert!(state.incoming_view.job.busy(), "a worker measures");
+    assert!(crate::play_precalc::holds_playhead(&state), "the playhead waits");
+    crate::play_precalc::advance_playhead(&mut state, -1.0, end);
+    assert_eq!(state.sim.map(|s| s.t), Some(end));
+    assert_eq!((stocks(&state), body(&state)), (0, None), "no stock of the other setup and no old one");
+    assert_eq!(super::uncut_note(&state).as_deref(), Some("Setup2: calculating what Setup1 leaves"));
+
+    // A change of the document stops it; the next one is for the new version.
+    state.doc_version += 1;
+    play(&mut state, end);
+    let since = std::time::Instant::now();
+    while crate::play_precalc::holds_playhead(&state) {
+        state.drain_actions();
+        assert!(since.elapsed() < std::time::Duration::from_secs(120), "no answer");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(state.incoming_view.measured, measured + 1, "only the last version counts");
+    assert_eq!(body(&state).expect("the body"), here, "the same body as in the window");
+    assert!(!state.incoming_view.job.busy() && stocks(&state) > 0);
+    // Back into Setup1 and again over the border: kept.
+    play(&mut state, 0.0);
+    state.drain_actions();
+    play(&mut state, end);
+    state.drain_actions();
+    assert_eq!((state.incoming_view.measured, crate::play_precalc::holds_playhead(&state)), (measured + 1, false));
+    // The end of the playback stops a job.
+    state.doc_version += 1;
+    play(&mut state, end);
+    state.drain_actions();
+    assert!(state.incoming_view.job.busy());
+    state.sim = None;
+    state.pending.push_back(crate::state::CommandKind::Select(None));
+    state.drain_actions();
+    assert!(!state.incoming_view.job.busy());
+}

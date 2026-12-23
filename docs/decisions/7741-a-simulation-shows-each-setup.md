@@ -10,6 +10,12 @@ setup border starts the next one, with the same "calculating" wait as the start 
 a simulation. A setup that takes over what the setups before it leave shows that
 body without its own cuts, and the simulation card says so.
 
+**At the border.** What the setups before leave is measured on a worker, on a copy
+of the document (1.6 s for 68,000 moves). The playhead waits, no stock is drawn
+and the card says "Setup2: calculating what Setup1 leaves". A change of the
+document or the end of the simulation stops it, and the result is kept for the
+version of the document.
+
 **Left out.** The cuts on a body that is taken over. That body is known as columns
 with steps and is drawn as open surfaces; the removal needs a closed solid. It
 takes a closed mesh of the columns, or a removal that starts from the carried

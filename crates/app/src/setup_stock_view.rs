@@ -79,3 +79,22 @@ pub fn incoming_shape(world: &World, setup: &str) -> Result<IncomingShape, Strin
     }
     Ok(IncomingShape { incoming, mesh })
 }
+
+/// [`incoming_shape`] on a copy of the document, for a worker thread: `active`
+/// is the setup whose frame the viewport draws in, and a stop of `watch` ends it.
+///
+/// # Errors
+/// The copy could not be made: no answer about the stock.
+pub fn incoming_shape_of_copy(
+    staged: crate::document_copy::Staged,
+    setup: &str,
+    active: Option<String>,
+    watch: std::sync::Arc<camcraft_post::watch::Watch>,
+) -> Result<Result<IncomingShape, String>, crate::document_copy::NotCopyable> {
+    let _scope = camcraft_post::watch::Scope::install(watch);
+    let copy = staged.into_world()?;
+    Ok(copy.run(|world| {
+        crate::setup::set_active(world, active);
+        incoming_shape(world, setup)
+    }))
+}

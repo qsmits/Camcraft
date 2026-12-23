@@ -50,10 +50,12 @@ pub fn playback_stop(state: &State) -> Option<String> {
 /// True while the calculation before playback runs (#2611). The stock
 /// on screen stays uncut until the calculation ends, so the transport
 /// holds its playhead (and its scrub) as the line says: a tool that
-/// moved on would show cuts that the picture does not have.
+/// moved on would show cuts that the picture does not have. The same at the
+/// border into a setup whose incoming stock is not measured yet.
 #[must_use]
 pub fn holds_playhead(state: &State) -> bool {
     state.field_play.as_ref().is_some_and(|p| matches!(p.precalc(), Precalc::Running { .. }))
+        || crate::incoming_view::calculating(state).is_some()
 }
 
 /// One frame of the transport clock: `Sim::advance`, held while the
