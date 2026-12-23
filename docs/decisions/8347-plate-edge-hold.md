@@ -146,3 +146,8 @@ refused there. The earlier 0.05 mm "held" pin is now refused.
 - *The agie die-group test.* With A the case "three die works" (DieR2
   on DieR's opening) reaches the die-group rule again, and a new case
   with a third, different opening asserts the rule's own words too.
+- *An earlier cut is no plate edge.* The slug law gets the earlier cuts
+  that were taken out (their region and names, `WireJob::earlier`). A
+  piece that stands on one is named by it: "the cut of A1 leaves no
+  steel to the plate behind the tab ... Move the tab or put the parts
+  farther apart", never "runs off the plate ... use a bigger plate".

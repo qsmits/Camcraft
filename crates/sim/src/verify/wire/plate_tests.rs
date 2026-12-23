@@ -76,6 +76,7 @@ fn run_wire(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture
         verify_tol: 0.0,
         taper_chord: false,
         wire_diameter: wire,
+        earlier: None,
     })
 }
 

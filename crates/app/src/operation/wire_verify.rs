@@ -97,6 +97,8 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         let facet_arcs = !selected && w.four_axis.is_none() && w.taper_deg == 0.0 && cache.path.moves.iter().any(|m| m.arc.is_some());
         // #8347 A: the sections as drawn, when earlier cuts were taken out.
         let mut drawn: Option<Vec<WireSection>> = None;
+        // #8347: the earlier cuts taken out, and their names, for the words.
+        let mut earlier_cut: Option<(crate::geo2d::Region, String)> = None;
         let sections = if selected {
             let name = model::name_of(world, e).ok_or("the selected wire operation has no name")?;
             let sketch = super::wire_sketch::resolve(world, &op, &name, &hs)?;
@@ -114,7 +116,9 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             if earlier.taken.is_some() {
                 drawn = Some(model_sections(world, &op, &hs, None)?);
             }
-            model_sections(world, &op, &hs, earlier.taken.as_ref())?
+            let sections = model_sections(world, &op, &hs, earlier.taken.as_ref())?;
+            earlier_cut = earlier.taken.map(|t| (t, earlier.read.join(", ")));
+            sections
         };
         let side = match w.side {
             WireSide::Die => CutSide::Die,
@@ -156,6 +160,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             taper_chord: w.four_axis.is_none() && (w.taper_deg != 0.0 || facet_arcs),
             // #8347: the least steel that holds is the cutting wire's diameter.
             wire_diameter: Some(cond.wire_diameter),
+            earlier: earlier_cut,
         };
         let mut v = judge(&job);
         // #8347 A: a cut that frees nothing only because an earlier cut

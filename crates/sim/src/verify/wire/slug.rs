@@ -57,16 +57,19 @@ fn centre(r: &Region) -> Point2 {
 
 /// A freed piece with the plate edge that parts it and the steel left
 /// to the plate when too thin a link joins it (#8347).
-type Said = (Slug, Option<PlateEdge>, Option<Link>);
+/// And the names of the earlier cuts it stands on, when it does.
+type Said = (Slug, Option<PlateEdge>, Option<Link>, Option<String>);
 
 /// One height's cut: its kerf, the kerf's filled outline, and the
 /// filled outline of the whole path (#8347: what the cut is meant to
 /// enclose - the punch or the slug - even while a tab gap leaves it
 /// open).
-struct Cut {
+struct Cut<'a> {
     kerf: Region,
     fill: Region,
     whole: Region,
+    /// The earlier cuts of the plate and their names (#8347).
+    earlier: Option<&'a (Region, String)>,
 }
 
 /// What one height frees: each piece with the plate edge that parts it
@@ -81,13 +84,13 @@ struct Freed {
 
 /// The pieces freed at one height, or why they cannot be read.
 /// `stock`: the stock's section and the least link (the wire's diameter).
-fn freed_at(material: &Region, product: &Region, cut: &Cut, stock: Option<(&Region, f64)>, z: f64) -> Result<Freed, String> {
+fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&Region, f64)>, z: f64) -> Result<Freed, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let rest = material.difference(&cut.kerf).map_err(e)?;
     let mut pieces = Vec::new();
     for piece in components(&rest)? {
         if piece.area() > SLUG_AREA_TOL && piece.difference(&cut.fill).map_err(e)?.area() <= SLUG_AREA_TOL {
-            pieces.push((piece, None, None));
+            pieces.push((piece, None, None, None));
         }
     }
     // #8347: what the kerf parts from the clamped plate drops too; a
@@ -105,7 +108,7 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut, stock: Option<(&Regi
     let mut scrap = Vec::new();
     for (l, core) in loose.map(|l| l.pieces).into_iter().flatten() {
         let mut said = false;
-        for (p, _, _) in &pieces {
+        for (p, ..) in &pieces {
             said |= p.intersect(&l).map_err(e)?.area() > SLUG_AREA_TOL;
         }
         if said {
@@ -120,14 +123,22 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut, stock: Option<(&Regi
                 (Some((_, link)), Some(plate)) => super::plate::link_of(&rest, &core, plate, link)?,
                 _ => None,
             };
-            pieces.push((l, edge, link));
+            // An earlier cut of the plate it stands on is named, not
+            // read as a plate edge.
+            let mut by = None;
+            if let Some((t, names)) = cut.earlier
+                && l.offset(super::plate::ON).map_err(e)?.intersect(t).map_err(e)?.area() > 1e-9
+            {
+                by = Some(names.clone());
+            }
+            pieces.push((l, edge, link, by));
         } else {
             scrap.push(slug(&l)?);
         }
     }
     let mut said = Vec::new();
-    for (piece, edge, link) in pieces {
-        said.push((slug(&piece)?, edge, link));
+    for (piece, edge, link, by) in pieces {
+        said.push((slug(&piece)?, edge, link, by));
     }
     Ok(Freed { said, scrap, judged })
 }
@@ -157,7 +168,7 @@ fn kerf_at(wire: &Wire, passes: &[Pass], z: f64) -> Result<(Region, Region), Str
 struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
-    any: Option<(f64, Point2, Option<PlateEdge>, Option<Link>)>,
+    any: Option<(f64, Point2, Option<PlateEdge>, Option<Link>, Option<String>)>,
     /// The plate edge was judged at some height (#8347).
     plate: bool,
     /// The scrap parted at the first height that holds material.
@@ -183,7 +194,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: &Wire, passes: &[Pass], opening: 
         }
         let (kerf, fill) = kerf_at(wire, passes, s.z).map_err(unreadable)?;
         let (_, enclosed) = kerf_at(whole, passes, s.z).map_err(unreadable)?;
-        let cut = Cut { kerf, fill, whole: enclosed };
+        let cut = Cut { kerf, fill, whole: enclosed, earlier: job.earlier.as_ref() };
         // #8347: the least link is the wire's diameter; not known, the
         // plate is not judged at a guess.
         let stock = match s.stock.as_ref() {
@@ -196,8 +207,8 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: &Wire, passes: &[Pass], opening: 
         }
         .map_err(unreadable)?;
         out.plate |= judged;
-        let any = said.first().map(|(f, edge, link)| (s.z, f.at, *edge, *link));
-        let freed: Vec<Slug> = said.into_iter().map(|(f, _, _)| f).collect();
+        let any = said.first().map(|(f, edge, link, by)| (s.z, f.at, *edge, *link, by.clone()));
+        let freed: Vec<Slug> = said.into_iter().map(|(f, ..)| f).collect();
         if !reported {
             out.first.clone_from(&freed);
             out.scrap = scrap;
@@ -244,8 +255,8 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 v.plate = s.plate;
-                if let Some((z, at, edge, link)) = s.any {
-                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge, link });
+                if let Some((z, at, edge, link, by)) = s.any {
+                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge, link, by });
                 }
             }
         }
