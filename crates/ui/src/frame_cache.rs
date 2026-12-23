@@ -15,6 +15,8 @@ mod rotary_axis_cache;
 mod rest_sources_cache;
 #[path = "drill_tip_cache.rs"]
 pub(crate) mod drill_tip_cache;
+#[path = "drill_regions.rs"]
+mod drill_regions;
 #[path = "turning_diameter_cache.rs"]
 mod turning_diameter_cache;
 
@@ -51,6 +53,7 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    pub(crate) drill_regions: drill_regions::DrillRegions,
     pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
     pub(crate) program: crate::egui_app::browser_tree::program::Program,
     /// The path lines turned by the playhead's work turn (#4266).

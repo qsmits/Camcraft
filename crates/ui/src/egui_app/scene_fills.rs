@@ -15,7 +15,8 @@ pub(super) fn push(state: &State, work_view: Option<&TurnView>, parts: &mut Vec<
     let fills = crate::frame_cost::span("scene/parts.region_fills");
     for (z, region, fill_id, plane) in crate::interact::shown_regions(state) {
         let Some(region) = region else { continue };
-        let Ok(tris) = crate::frame_cost::time("scene/parts.region_fills.triangulate", || region.triangles()) else { continue };
+        let tris = fill_id.and_then(|id| state.frame_cache.drill_regions.triangles(id))
+            .unwrap_or_else(|| crate::frame_memo::triangles(&region, fill_id));
         if tris.is_empty() {
             continue;
         }

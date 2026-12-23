@@ -174,13 +174,19 @@ pub(crate) fn visit_region_outlines(
         if !includes_level(z) {
             continue;
         }
-        if let Some(region) = crate::frame_memo::region_of(&state.world, &name, &op) {
+        let drill = state.frame_cache.drill_regions.read(state, &name, &op);
+        let no_runs = drill.is_some();
+        let region = drill.map_or_else(|| crate::frame_memo::region_of(&state.world, &name, &op), |(region, _)| region);
+        if let Some(region) = region {
             for shape in region.loops() {
                 let points = shape.points();
                 if points.len() >= 3 {
                     visit(z, plane.as_ref(), points, true);
                 }
             }
+        }
+        if no_runs {
+            continue;
         }
         // Open runs have no closing chord.
         for run in crate::frame_memo::chains_of(&state.world, &name, &op) {
@@ -220,14 +226,16 @@ pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
             continue;
         };
         // A per-frame display read: a sketch Z span may come from the frame memo.
+        let drill = state.frame_cache.drill_regions.read(state, &name, &op);
+        let no_runs = drill.is_some();
         let ((region, fill_id), z, plane) = operation::display_heights(|| {
             (
-                crate::frame_memo::region_with_id(&state.world, &name, &op),
+                drill.unwrap_or_else(|| crate::frame_memo::region_with_id(&state.world, &name, &op)),
                 operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params),
                 RegionPlane::of(state, &op),
             )
         });
-        let runs = || tilted_frame(&op).is_none() && !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty();
+        let runs = || !no_runs && tilted_frame(&op).is_none() && !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty();
         if let (Some(z), Some(plane)) = (z, plane)
             && (region.is_some() || runs())
         {

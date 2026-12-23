@@ -12,6 +12,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::operation::{self, GenStamp};
@@ -27,6 +28,7 @@ struct Kept {
     stamp: GenStamp,
     region: Option<Region>,
     chains: Option<Vec<Vec<Point2>>>,
+    triangles: Option<Arc<Vec<[Point2; 3]>>>,
     /// The answer's identity as the frame-cost caches read it (#4266):
     /// fresh at each keep, so a changed input is a new key and a still
     /// frame reads its cached answer. `None` while the stamp cannot
@@ -110,12 +112,9 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
         None => {
             CALLS.with(|n| n.set(n.get().saturating_add(1)));
             let region = crate::frame_cost::time("region/build", || operation::region_of(world, op));
-            let fill_id = stamp.map(|_| IDS.with(|n| {
-                n.set(n.get().saturating_add(1));
-                n.get()
-            }));
+            let fill_id = stamp.map(|_| next_id());
             if let Some(stamp) = stamp {
-                keep(Kept { name: name.to_owned(), op: op.clone(), stamp, region: region.clone(), chains: None, fill_id });
+                keep(Kept { name: name.to_owned(), op: op.clone(), stamp, region: region.clone(), chains: None, triangles: None, fill_id });
             }
             (region, fill_id)
         }
@@ -150,6 +149,28 @@ pub fn chains_of(world: &World, name: &str, op: &Operation) -> Vec<Vec<Point2>> 
     })
 }
 
+pub(crate) fn next_id() -> u64 {
+    IDS.with(|n| {
+        n.set(n.get().saturating_add(1));
+        n.get()
+    })
+}
+
+/// The triangulation is local to the planar region. The caller still
+/// projects it into the current plane and applies the current work turn.
+/// Even a failed triangulation draws nothing until its region changes.
+pub(crate) fn triangles(region: &Region, id: Option<u64>) -> Arc<Vec<[Point2; 3]>> {
+    let build = || crate::frame_cost::time("scene/parts.region_fills.triangulate", || {
+        Arc::new(region.triangles().unwrap_or_default())
+    });
+    let Some(id) = id else { return build() };
+    KEPT.with(|entries| {
+        let mut entries = entries.borrow_mut();
+        let Some(entry) = entries.iter_mut().find(|e| e.fill_id == Some(id)) else { return build() };
+        Arc::clone(entry.triangles.get_or_insert_with(build))
+    })
+}
+
 /// Real open-ride builds on this thread; still-frame and changed-input pins read it.
 #[must_use]
 pub fn chain_builds() -> u64 { CHAIN_CALLS.with(Cell::get) }
@@ -176,3 +197,7 @@ pub fn region_builds() -> u64 {
 /// Full generation-stamp requests made by this memo on the current test thread.
 #[cfg(test)]
 pub(crate) fn stamp_reads() -> u64 { STAMP_CALLS.with(Cell::get) }
+
+#[cfg(test)]
+#[path = "frame_memo_tests.rs"]
+mod tests;
