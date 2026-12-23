@@ -194,7 +194,9 @@ fn both_densities_show_the_same_controls() {
     set_compact(true);
     assert!(v_compact.contains(&format!("{:?} {}", Role::SpinButton, super::vise_card::ABOVE)), "{v_compact:?}");
     assert_eq!(v_compact, v_comfy, "the Workholding card");
-    assert!(d_compact.iter().any(|c| c.ends_with(super::layout::grammar::ADVANCED)), "{d_compact:?}");
+    // The Drill's Advanced fold held only Plunge feed; that is now the one
+    // Feed row (the F its cycle posts, coordinator check 23 Dec).
+    assert!(d_compact.iter().any(|c| c == &format!("{:?} {}", Role::SpinButton, "Feed")), "{d_compact:?}");
     assert_eq!(d_compact, d_comfy, "the Drill's Tool and Cutting data cards");
 }
 

@@ -77,6 +77,7 @@ mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
+mod drill_feed_posted; // the Drill's one Feed is the F its cycle posts (23 Dec)
 mod op_graph;
 mod op_graph_snarl;
 // #7534: the graph's fields edit the operation through the panel's command.
