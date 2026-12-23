@@ -25,6 +25,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
+use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::{fixture, model, setup};
@@ -206,26 +207,29 @@ pub fn findings(world: &World) -> Vec<Finding> {
     out
 }
 
+/// The stable name of the warning on a gap (the MCP finding kind).
+pub const GAP_KIND: &str = "fixture_off_the_stock";
+
 /// Does `f` hold the post: steel at the raw block, in a setup that posts?
 #[must_use]
 pub fn holds(world: &World, f: &Finding) -> bool {
-    f.why == Why::RawBlock && in_program(world, f)
+    f.why == Why::RawBlock && first_op(world, f).is_some()
 }
 
-/// Does an operation of the program cut in the setup of `f`?
-fn in_program(world: &World, f: &Finding) -> bool {
-    crate::active_program::active(world)
-        .iter()
-        .any(|(_, e)| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str()))
+/// The first operation of the program that cuts in the setup of `f`.
+fn first_op(world: &World, f: &Finding) -> Option<String> {
+    let here = |e: &Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
+    crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
 }
 
 /// The post gate's clause, read once: steel at the raw block holds the post,
-/// another gap is a warning.
-pub(crate) fn judge(world: &World, gate: &mut crate::posting::GateReport) {
-    for f in findings(world).iter().filter(|f| in_program(world, f)) {
+/// another gap is a warning on the first operation that it is under.
+pub(crate) fn judge(world: &World, gate: &mut GateReport) {
+    for f in findings(world) {
+        let Some(op) = first_op(world, &f) else { continue };
         match f.why {
-            Why::RawBlock => gate.add(crate::posting::GateProblemKind::CarriedFixture, [f.text()]),
-            Why::Gap => gate.warnings.push(f.text()),
+            Why::RawBlock => gate.add(GateProblemKind::CarriedFixture, [f.text()]),
+            Why::Gap => gate.warnings.push(GateWarning { op, kind: GAP_KIND, message: f.text() }),
         }
     }
 }

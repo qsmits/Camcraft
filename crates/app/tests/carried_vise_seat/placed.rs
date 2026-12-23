@@ -102,7 +102,7 @@ fn a_gap_that_is_not_the_raw_block_is_said_and_not_refused() {
     op(&world, &mut h, "Outline", part(), contour(27.0, 21.0));
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty(), "{:?}", gate.problems);
-    assert!(gate.warnings.iter().any(|w| w.contains("6.000 mm up")), "{:?}", gate.warnings);
+    assert!(gate.warnings.iter().any(|w| w.op == "Outline" && w.kind == seat_check::GAP_KIND && w.message.contains("6.000 mm up")), "{:?}", gate.warnings);
     // A block that fills the gap ends it.
     h.execute(&world, ImportModel::from_mesh("Rest", cube(Point3::new(-10.0, -10.0, -6.0), Point3::new(10.0, 10.0, 0.0))));
     h.execute(&world, TagFixture::new(&world, "Rest", Some("Setup2")).expect("tag"));
