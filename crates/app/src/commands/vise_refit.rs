@@ -53,12 +53,17 @@ pub fn refits_after(world: &World, setup: Option<&str>, turn: &dyn Command) -> R
         let quarter = vise::quarter_turn(*yaw).map_err(|_| {
             CommandError::Invalid(format!("'{name}' stands at {yaw:.1} degrees, not a quarter turn: place it again after the turn"))
         })?;
-        let (fitted, at) = vise_fit::fit(world, params, setup, f64::from(quarter) * 90.0).map_err(|r| {
+        let pose = vise_fit::fit(world, params, setup, f64::from(quarter) * 90.0).map_err(|r| {
             let why = match r {
                 vise_fit::FitRefusal::NoStock(m) | vise_fit::FitRefusal::Refused(m) => m,
             };
             CommandError::Invalid(format!("'{name}' cannot hold the turned stock: {why}"))
         })?;
+        if let Some(pair) = super::accessory::turned_pair(world, setup, name, &pose)? {
+            out.push(Box::new(pair));
+            return Ok(out);
+        }
+        let (fitted, at) = pose;
         out.push(Box::new(SetVise::new(world, name, fitted)?));
         out.push(Box::new(MoveFixture::new(world, name, at)?));
         Ok(out)

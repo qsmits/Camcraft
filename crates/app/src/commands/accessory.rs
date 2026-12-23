@@ -5,7 +5,8 @@
 //! accessory is an ordinary meshed fixture to the collision laws, the
 //! project file and every fixture command. Parallels fitted under the
 //! stock inside a built-in vise also drop the vise (`MoveFixture`) in the
-//! same unit. Resizing regenerates the mesh through `UpdateModel` (the
+//! same unit. Exchanging a pair keeps the existing fixture identity.
+//! Resizing regenerates the mesh through `UpdateModel` (the
 //! revision moves, so caches see the new steel) and swaps the marker.
 //!
 //! Provenance: our own composition of the insert, move, update and marker
@@ -13,14 +14,19 @@
 
 use flecs_ecs::prelude::World;
 
+#[path = "parallel_pair.rs"]
+mod pair;
+pub(crate) use pair::existing;
+pub use pair::{Preview, pair_in, preview};
+
 use crate::accessory::{self, Accessory};
-use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel, shank_turn};
+use crate::commands::{BatchCommand, Command, CommandError, InsertFixture, UpdateModel, shank_turn};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
 use crate::geometry::{IDENTITY_Q, Mesh, Point3};
+use crate::held_stock;
 use crate::model;
 use crate::schema::{FixtureDef, Location};
-use crate::{held_stock, vise_grip};
 
 /// Where a new accessory goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +37,10 @@ pub enum AccessoryPlacement {
     /// `vise`, so the stock's top stands `above` mm over the jaws - the
     /// parallels' height is set to fit and the vise drops to suit.
     UnderStockInVise { vise: String, above: f64 },
+    /// Keep the pair's physical height. A stated above must agree.
+    FixedParallels { vise: String, above: Option<f64> },
+    /// Remove this vise's pair and seat the vise on the stock again.
+    ViseFloor { vise: String },
     /// Lathe chucks only (#1442): closed on the setup's round stock,
     /// standing on its axis - the grip (or collet bore) set to the
     /// stock's diameter, the face at its underside (a collet chuck's
@@ -43,16 +53,10 @@ pub enum AccessoryPlacement {
 /// Place accessory `params` into setup context `setup` (`None` - the
 /// implicit first setup).
 pub struct InsertAccessory {
-    inner: InsertFixture,
-    /// The vise's part of a parallels fit, applied after the insert.
-    lift: Option<Lift>,
-}
-
-/// What a parallels fit does to the vise: its jaws close on what they now
-/// hold, and it drops to suit.
-struct Lift {
-    jaws: Option<SetVise>,
-    drop: MoveFixture,
+    name: String,
+    at: Location,
+    params: Option<Accessory>,
+    batch: BatchCommand,
 }
 
 impl InsertAccessory {
@@ -63,104 +67,84 @@ impl InsertAccessory {
     /// (fitting on the stock) the accessory is no chuck or shank holder, the
     /// setup has no stock, the stock is not round about a vertical axis,
     /// or the chuck cannot close on it.
-    pub fn new(
-        world: &World,
-        params: &Accessory,
-        setup: Option<&str>,
-        placement: AccessoryPlacement,
-    ) -> Result<Self, CommandError> {
-        let (params, pick, lift) = match placement {
-            AccessoryPlacement::At(loc) => (params.clone(), loc, None),
-            AccessoryPlacement::UnderStockInVise { vise, above } => fit_under_stock(world, params, setup, &vise, above)?,
+    pub fn new(world: &World, params: &Accessory, setup: Option<&str>, placement: AccessoryPlacement) -> Result<Self, CommandError> {
+        let (params, at) = match placement {
+            AccessoryPlacement::At(loc) => (params.clone(), loc),
             AccessoryPlacement::OnStock => fit_on_stock(world, params, setup)?,
+            AccessoryPlacement::UnderStockInVise { vise, above } => {
+                return pair::place(world, setup, &vise, params, pair::Fit::Above(above), None);
+            }
+            AccessoryPlacement::FixedParallels { vise, above } => {
+                return pair::place(world, setup, &vise, params, pair::Fit::Fixed(above), None);
+            }
+            AccessoryPlacement::ViseFloor { vise } => return pair::floor(world, setup, &vise),
         };
-        let facets = params.mesh().map_err(CommandError::Invalid)?;
-        let entry = FixtureEntry {
-            name: params.label().to_owned(),
-            note: None,
-            datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
-            facets,
-            step_source: None,
-            profile: None,
-            fits: None,
-        };
-        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
-        Ok(Self { inner, lift })
+        let inner = insert(world, &params, setup, at)?;
+        let name = inner.name().to_owned();
+        let at = inner.location();
+        Ok(Self {
+            name,
+            at,
+            params: Some(params),
+            batch: BatchCommand::new("place an accessory", vec![Box::new(inner)]),
+        })
     }
 
-    /// The model name the accessory lands as.
+    /// The inserted or updated fixture name. On removal, the seated vise.
     #[must_use]
     pub fn name(&self) -> &str {
-        self.inner.name()
+        &self.name
     }
 
-    /// The pose of the accessory frame.
+    /// The pose of the accessory frame, or the seated vise on removal.
     #[must_use]
     pub fn location(&self) -> Location {
-        self.inner.location()
+        self.at
     }
 
-    /// The parameters it is built from (a fit's height included).
+    /// The landed parameters, including the fitted height. None on removal.
     #[must_use]
     pub fn params(&self) -> Option<&Accessory> {
-        self.inner.def().accessory.as_ref()
+        self.params.as_ref()
     }
 }
 
-/// The parallels, their pose and the vise's drop for an under-stock fit.
-fn fit_under_stock(
+fn insert(world: &World, params: &Accessory, setup: Option<&str>, pick: Location) -> Result<InsertFixture, CommandError> {
+    let entry = FixtureEntry {
+        name: params.label().to_owned(),
+        note: None,
+        datum: Location {
+            pos: Point3::ZERO,
+            rot: IDENTITY_Q,
+        },
+        facets: params.mesh().map_err(CommandError::Invalid)?,
+        step_source: None,
+        profile: None,
+        fits: None,
+    };
+    Ok(InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params.clone()))
+}
+
+/// A part turn already refits the vise. A fixed pair follows that refit
+/// as part of the same step, including the spacing and both poses.
+pub(super) fn turned_pair(
     world: &World,
-    params: &Accessory,
     setup: Option<&str>,
     vise: &str,
-    above: f64,
-) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
-    let Accessory::Parallels { thickness, length, .. } = *params else {
-        return Err(CommandError::Invalid(format!(
-            "only parallels fit under the stock in a vise, not a {}",
-            params.label().to_lowercase()
-        )));
+    turned: &(crate::vise::ViseParams, Location),
+) -> Result<Option<InsertAccessory>, CommandError> {
+    let Some((_, params, true)) = existing(world, setup, vise)? else {
+        return Ok(None);
     };
-    let entity = model::find_by_name(world, vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
-    let vp = fixture::def_of(world, &entity)
-        .and_then(|d| d.vise)
-        .ok_or_else(|| CommandError::Invalid(format!("'{vise}' is not a built-in vise")))?;
-    // A grip jaw's frame z = 0 is its ledge, not the floor: a fit from
-    // the floor would stand the stock clear of the jaws (#1274 review).
-    if vp.seat_height() > 0.0 {
-        return Err(CommandError::Invalid(format!(
-            "'{vise}' is a grip-jaw vise: it seats the stock on its steps, parallels do not go under it"
-        )));
-    }
-    let pose = model::transform_of(world, &entity).unwrap_or_default();
-    let named = |e: String| CommandError::Invalid(format!("parallels in '{vise}': {e}"));
-    let was = vp.clone();
-    let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
-        // #8305: the jaws close on what they hold once the pair lifts the part.
-        Some(h) => vise_grip::on_parallels(&h, &vp, &pose, vise_grip::Rails { thickness, length, along: 0.0 }, above).map_err(named)?,
-        None => {
-            let own = model::stock_world_aabb_for(world, setup)
-                .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
-            (own, vp, pose)
-        }
-    };
-    let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above).map_err(named)?;
-    let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
-    let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
-    let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
-    Ok((fitted, fit.parallels, Some(lift)))
+    pair::place(world, setup, vise, &params, pair::Fit::Fixed(None), Some(turned.clone())).map(Some)
 }
 
 /// A lathe chuck closed on the setup's round stock, or a shank holder under
 /// the middle of it, and its pose.
-fn fit_on_stock(
-    world: &World,
-    params: &Accessory,
-    setup: Option<&str>,
-) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
+fn fit_on_stock(world: &World, params: &Accessory, setup: Option<&str>) -> Result<(Accessory, Location), CommandError> {
     if let Accessory::ShankHolder(h) = params {
         let at = shank_turn::seat(world, setup, h)?;
-        return Ok((params.clone(), Location { pos: at, rot: IDENTITY_Q }, None));
+        return Ok((params.clone(), Location { pos: at, rot: IDENTITY_Q }));
     }
     if !accessory::chuck::is_chuck(params) {
         return Err(CommandError::Invalid(format!(
@@ -175,28 +159,16 @@ fn fit_on_stock(
             .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the chuck on")))?,
     };
     let (fit, at) = accessory::chuck::fit_to_stock(params, &stock).map_err(named)?;
-    Ok((fit, Location { pos: at, rot: IDENTITY_Q }, None))
+    Ok((fit, Location { pos: at, rot: IDENTITY_Q }))
 }
 
 impl Command for InsertAccessory {
     fn apply(&self, world: &World) {
-        self.inner.apply(world);
-        if let Some(lift) = &self.lift {
-            if let Some(jaws) = &lift.jaws {
-                jaws.apply(world);
-            }
-            lift.drop.apply(world);
-        }
+        self.batch.apply(world);
     }
 
     fn invert(&self, world: &World) {
-        if let Some(lift) = &self.lift {
-            lift.drop.invert(world);
-            if let Some(jaws) = &lift.jaws {
-                jaws.invert(world);
-            }
-        }
-        self.inner.invert(world);
+        self.batch.invert(world);
     }
 }
 
@@ -213,6 +185,18 @@ impl SetAccessory {
     /// Set accessory `name` to `params`. Refused when `name` is not a
     /// built-in accessory, `params` is another kind, or breaks the law.
     pub fn new(world: &World, name: &str, params: Accessory) -> Result<Self, CommandError> {
+        let cmd = Self::resize(world, name, params)?;
+        if cmd.prev.fixed_parallels && cmd.prev.accessory != cmd.next.accessory {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is a fixed pair: change its size on the vise's Parallels row"
+            )));
+        }
+        Ok(cmd)
+    }
+
+    /// The fit and SeatFixture update the spacing along with the jaw
+    /// opening. A free resize cannot detach a chosen pair from its seat.
+    pub(super) fn resize(world: &World, name: &str, params: Accessory) -> Result<Self, CommandError> {
         let prev = accessory_def(world, name)?;
         let was = prev.accessory.as_ref().map_or("", Accessory::kind);
         if was != params.kind() {
@@ -229,8 +213,16 @@ impl SetAccessory {
             crate::commands::fixture_plate::still_seated(world, name, m, &params, &facets)?;
         }
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        let next = FixtureDef { accessory: Some(params), ..prev.clone() };
-        Ok(Self { name: name.to_owned(), update, prev, next })
+        let next = FixtureDef {
+            accessory: Some(params),
+            ..prev.clone()
+        };
+        Ok(Self {
+            name: name.to_owned(),
+            update,
+            prev,
+            next,
+        })
     }
 
     /// The parameters the edit lands.
@@ -243,8 +235,7 @@ impl SetAccessory {
 /// The accessory marker of fixture `name`, or why not.
 pub fn accessory_def(world: &World, name: &str) -> Result<FixtureDef, CommandError> {
     let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-    let def = fixture::def_of(world, &entity)
-        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    let def = fixture::def_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     if def.accessory.is_none() {
         return Err(CommandError::Invalid(format!(
             "'{name}' is not a built-in accessory (an imported fixture has a fixed shape)"

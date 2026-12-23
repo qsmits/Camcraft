@@ -117,6 +117,7 @@ impl TagFixture {
                 // ...and a mod-vise jaw block's (#820).
                 mod_jaw: prev.as_ref().and_then(|d| d.mod_jaw.clone()),
                 accessory: prev.as_ref().and_then(|d| d.accessory.clone()),
+                fixed_parallels: prev.as_ref().is_some_and(|d| d.fixed_parallels),
                 profile: prev.as_ref().and_then(|d| d.profile.clone()),
                 hangs: None, // #8305: the word was given in the setup before
             },

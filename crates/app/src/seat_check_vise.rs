@@ -106,6 +106,9 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
 
     let shims = shims::between(s, v, p, &plan);
     let on_top = shims::highest(&shims);
+    // A changed vise or a new, thinner stock cannot turn a chosen pair
+    // into a grip on an edge. Keep the same minimum as the placement.
+    let fixed = on_top.iter().any(|t| t.steel.def.fixed_parallels);
     let soft = super::soft::in_the_jaws(s, v, p, &plan);
     if !soft.is_empty() {
         return seen(super::soft::judge(s, v, p, &plan, &shims, &soft), false);
@@ -133,15 +136,34 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         to = low.unwrap_or(s.all.min.z) - under;
     }
     let up = to - floor;
+    if fixed {
+        let tall = s.all.max.z - to - under;
+        let grip = crate::accessory::parallel_above(reach, tall, under);
+        let seat = shims::seat(&s.held, &on_top, &plan, on, &floors(s, v));
+        if let Err(why) = grip.and(seat) {
+            f.what = format!("the chosen parallels cannot carry the stock: {why}");
+            f.refusal = Some(why);
+            return seen(Some(f), false);
+        }
+    }
     let side = gaps(jaws, on);
     let loose: Vec<&Shim> = shims.iter().filter(|t| t.over.abs() > TOL || t.across()).collect();
     let tol = s.held.tol;
-    if up.abs() <= tol && touches(side, tol) && loose.is_empty() {
+    let shifted = shims.iter().any(|t| {
+        let Kind::Bars { rails, spacing, .. } = t.kind else { return false };
+        let across = plan.local(t.steel.at.pos.x, t.steel.at.pos.y).1;
+        t.steel.def.fixed_parallels && ((spacing + 2.0 * rails.thickness - p.opening).abs() > TOL
+            || (across - 0.5 * (jaws.0 + jaws.1)).abs() > TOL)
+    });
+    if up.abs() <= tol && touches(side, tol) && loose.is_empty() && !shifted {
         let thin = on_an_edge(s, &plan, (to, to + reach), wide, on);
         return seen(thin.and_then(|what| super::unless_seen(s.unchecked(&v.name, what), s.word.as_ref(), v)), false);
     }
 
     let mut what = Vec::new();
+    if shifted {
+        what.push("the chosen parallels no longer stand against both jaws".to_owned());
+    }
     if up.abs() > tol {
         let on_what = on_top.first().map_or("its floor".to_owned(), |t| format!("the {} on its floor", t.word()));
         what.push(if up > 0.0 {
@@ -170,7 +192,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     // The word that the part hangs: a gap under it, and jaws that touch it
     // where they stand now.
     let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
-    if up > tol && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n), tol)) {
+    if up > tol && !shifted && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n), tol)) {
         let mut key = vec![now.0, now.1, reach, p.opening, p.jaw_width, under];
         key.extend(shims.iter().flat_map(Shim::sizes));
         let steel: Vec<&Steel> = std::iter::once(v).chain(shims.iter().map(|t| t.steel)).collect();
@@ -188,8 +210,6 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     seen(s.unless_said(f, v), false)
 }
 
-/// Material that is lower than this in the jaws is an edge and no side, mm.
-const EDGE: f64 = 1.0;
 /// How far the side can stand behind such an edge before it is said, mm.
 const BEHIND: f64 = 0.5;
 
@@ -199,7 +219,7 @@ fn on_an_edge(s: &Scene, plan: &Plan, z: Range, wide: Range, on: Range) -> Optio
     if !s.held.cut() || !s.held.exact() {
         return None;
     }
-    let side = s.held.faces_over(plan, z, wide, EDGE).ok()?;
+    let side = s.held.faces_over(plan, z, wide, vise_grip::EDGE).ok()?;
     // With nothing higher there, each column is of the edge.
     let (behind, off) = match side {
         Some(side) => (side, (side.0 - on.0).max(on.1 - side.1)),
@@ -232,16 +252,18 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim]
         let mut pose = t.steel.at;
         pose.pos.z = to.0;
         if let Kind::Bars { rails: Rails { thickness, length, along }, spacing, .. } = t.kind
-            && !to.1
+            && (!to.1 || t.steel.def.fixed_parallels)
         {
             (pose.pos.x, pose.pos.y) = plan.world(along, 0.5 * (on.0 + on.1));
             // A pair that stood against both jaws does so again.
-            if (spacing + 2.0 * thickness - p.opening).abs() <= TOL {
+            if t.steel.def.fixed_parallels || (spacing + 2.0 * thickness - p.opening).abs() <= TOL {
                 let pair = Accessory::Parallels { height: t.height, thickness, length, spacing: closed.opening - 2.0 * thickness };
                 if let Err(why) = pair.check() {
                     f.refusal = Some(why);
                 }
-                f.steps.push(Step::Accessory(t.steel.name.clone(), pair));
+                if t.steel.def.accessory.as_ref() != Some(&pair) {
+                    f.steps.push(Step::Accessory(t.steel.name.clone(), pair));
+                }
             }
         }
         f.steps.push(Step::Move(t.steel.name.clone(), pose));

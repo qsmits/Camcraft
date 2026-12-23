@@ -78,7 +78,7 @@ impl SeatFixture {
 fn command(world: &World, step: &Step) -> Result<Box<dyn Command>, CommandError> {
     Ok(match step {
         Step::Vise(n, p) => Box::new(SetVise::new(world, n, (**p).clone())?),
-        Step::Accessory(n, a) => Box::new(SetAccessory::new(world, n, a.clone())?),
+        Step::Accessory(n, a) => Box::new(SetAccessory::resize(world, n, a.clone())?),
         Step::Move(n, at) => Box::new(MoveFixture::locating(world, n, *at)?),
         Step::Refit(n) => Box::new(RefitModVise::to_partner(world, n)?),
     })

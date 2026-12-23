@@ -32,7 +32,8 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::Triangle;
 
 pub use camcraft_sim::chuck::{ColletChuck, JawChuck};
-pub use parallels::{ParallelsFit, fit_parallels};
+pub use parallels::{ParallelsFit, fit_parallels, parallel_above};
+pub(crate) use parallels::fixed_fit;
 pub use shank::ShankHolder;
 
 pub mod chuck;

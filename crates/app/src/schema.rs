@@ -635,9 +635,9 @@ pub struct FixtureDef {
     /// A mod-vise jaw block's parameters (#820): its facets were
     /// generated from these. `None` - every other fixture.
     pub mod_jaw: Option<crate::modvise::JawParams>,
-    /// A built-in accessory's parameters (#789: parallels, blocks, a
-    /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
+    /// A pair chosen by height, also when the set-up is used on new stock.
+    pub fixed_parallels: bool,
     /// #744: the editable 2D profile. #8305: the user's word that the part hangs in the jaws.
     pub profile: Option<crate::fixture_profile::FixtureProfile>, pub hangs: Option<crate::seat_check::Hang>,
 }

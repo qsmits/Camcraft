@@ -170,3 +170,21 @@ fn parallels_fitted_under_the_stock_lift_it_over_the_jaws() {
     let e = InsertAccessory::new(&world, &par, None, fit).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("not a built-in vise"), "{e}");
 }
+
+/// The same 4 mm tool plunges through at Y20. An 8 mm pair reaches
+/// Y22 (tangent), a 12 mm pair reaches Y18 and a 4 mm pair stops at Y26.
+#[test]
+fn bench_parallels_real_thickness_decides_a_through_plunge() {
+    let (world, mut h) = face_world(29., 28.5);
+    let params = vise::size("125 mm").expect("vise").half_open();
+    let cmd = InsertVise::new(&world, &params, None, VisePlacement::FitStock).expect("vise");
+    let name = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let plunge = || Move::new(MoveKind::Plunge, Point3::new(0., 20., 32.), Point3::new(0., 20., -2.), Some(120.));
+    for (thickness, hit) in [(4., false), (12., true), (4., false)] {
+        let pair = Accessory::Parallels { height: 16., thickness, length: 100., spacing: 40. };
+        let fit = AccessoryPlacement::FixedParallels { vise: name.clone(), above: None };
+        h.execute(&world, InsertAccessory::new(&world, &pair, None, fit).expect("fixed pair"));
+        assert_eq!(hits(&world, vec![plunge()]).contains(&0), hit, "{thickness} mm");
+    }
+}

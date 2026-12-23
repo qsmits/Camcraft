@@ -12,6 +12,9 @@ use crate::held_stock::{ALL, Foot, Held, Plan, Range, TOL, boxed};
 use crate::schema::Location;
 use crate::vise::{ViseParams, ViseStyle};
 
+/// Material lower than this in the jaws is an edge and no side, mm.
+pub(crate) const EDGE: f64 = 1.0;
+
 pub(crate) fn around(c: f64, width: f64) -> Range {
     (c - 0.5 * width, c + 0.5 * width)
 }

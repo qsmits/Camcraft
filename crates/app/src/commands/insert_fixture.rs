@@ -149,6 +149,11 @@ impl InsertFixture {
         self
     }
 
+    pub(super) fn with_fixed_parallels(mut self, fixed: bool) -> Self {
+        self.def.fixed_parallels = fixed;
+        self
+    }
+
     /// The marker the insert writes.
     #[must_use]
     pub fn def(&self) -> &FixtureDef {
