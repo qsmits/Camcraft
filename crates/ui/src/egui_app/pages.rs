@@ -184,7 +184,7 @@ fn setup_error(ui: &mut Ui, state: &State) {
 // through `pages` are re-exported here.
 #[path = "pages_post.rs"]
 mod pages_post;
-pub(super) use pages_post::post_section;
+pub(super) use pages_post::{post_offer_banner, post_section};
 #[path = "pages_model.rs"]
 mod pages_model;
 
