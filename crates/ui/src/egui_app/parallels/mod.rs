@@ -64,6 +64,12 @@ fn typed(set: &Set, fit: &Preview, above: f64) -> Option<ParallelSize> {
     best.map(|(_, p)| p).or_else(|| matching_parallel(&set.rows, above - fit.above_floor).filter(|&p| fit.measure(p).is_err()))
 }
 
+const EXAMPLE: &str = "Example set, change it to yours";
+
+fn projection(above: f64, u: Unit) -> String {
+    format!("{} above the jaws", units::len(above, u, 3))
+}
+
 fn menu(ui: &mut Ui, set: &mut Set, fit: &Preview, u: Unit, shown: &str) -> Option<Pick> {
     let mut pick = None;
     let mut edit = false;
@@ -76,28 +82,31 @@ fn menu(ui: &mut Ui, set: &mut Set, fit: &Preview, u: Unit, shown: &str) -> Opti
             if ui.add_enabled_ui(fit.pair.is_some(), |ui| ui.selectable_label(shown == "None", "None")).inner.clicked() {
                 pick = Some(Pick::Floor);
             }
-            if set.starter {
-                layout::list_row(ui, egui::RichText::new("not yours yet: edit").small().weak());
+            if set.starter && set.error.is_none() {
+                edit = ui.link(egui::RichText::new(EXAMPLE).small()).clicked();
             }
             let mut rows = set.rows.iter().peekable();
             let mut prev = None;
             while let Some(&p) = rows.next() {
                 let repeated = prev == Some(p.height) || rows.peek().is_some_and(|q| q.height == p.height);
                 prev = Some(p.height);
-                let mut words = if repeated { section(p, u) } else { label(p.height, u) };
-                let valid = fit.measure(p);
-                if let Err(why) = &valid {
-                    let why = if u == Unit::Inches {
-                        why.replace("less than 1 mm in", &format!("less than {} in", label(1.0, u)))
-                            .replace(&format!("{:.3} mm", p.thickness), &label(p.thickness, u))
-                            .replace(&format!("{:.3} mm", fit.opening), &label(fit.opening, u))
-                    } else {
-                        why.clone()
-                    };
-                    words.push_str(" · ");
-                    words.push_str(&why);
-                }
-                let row = ui.add_enabled_ui(valid.is_ok(), |ui| ui.selectable_label(false, words)).inner;
+                let words = if repeated { section(p, u) } else { label(p.height, u) };
+                let row = match fit.measure(p) {
+                    Ok((above, _)) => {
+                        let result = egui::RichText::new(projection(above, u)).small().weak();
+                        ui.add(egui::Button::selectable(false, words).right_text(result))
+                    }
+                    Err(why) => {
+                        let why = if u == Unit::Inches {
+                            why.replace("less than 1 mm in", &format!("less than {} in", label(1.0, u)))
+                                .replace(&format!("{:.3} mm", p.thickness), &label(p.thickness, u))
+                                .replace(&format!("{:.3} mm", fit.opening), &label(fit.opening, u))
+                        } else {
+                            why
+                        };
+                        ui.add_enabled(false, egui::Button::selectable(false, format!("{words} · {why}")))
+                    }
+                };
                 if row.on_hover_text(section(p, u)).clicked() {
                     pick = Some(Pick::Pair(p));
                 }
@@ -105,7 +114,7 @@ fn menu(ui: &mut Ui, set: &mut Set, fit: &Preview, u: Unit, shown: &str) -> Opti
             if ui.selectable_label(false, "Other height…").clicked() {
                 pick = Some(Pick::Other);
             }
-            edit = ui.add_enabled_ui(set.error.is_none(), |ui| ui.selectable_label(false, "Edit my parallels…")).inner.clicked();
+            edit |= ui.add_enabled_ui(set.error.is_none(), |ui| ui.selectable_label(false, "Edit my parallels…")).inner.clicked();
         });
         layout::name_by_row(ui, r);
     });
@@ -133,7 +142,7 @@ fn suggestions(ui: &mut Ui, set: &Set, fit: &Preview, u: Unit, h: f64) -> Option
     let mut pick = None;
     for (_, p, above) in nearest.into_iter().flatten() {
         let height = if same { section(p, u) } else { label(p.height, u) };
-        let words = format!("{height}: {} above the jaws", units::len(above, u, 3));
+        let words = format!("{height}: {}", projection(above, u));
         if layout::small_button(ui, words).on_hover_text(section(p, u)).clicked() {
             pick = Some(p);
         }

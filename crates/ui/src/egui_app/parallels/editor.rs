@@ -142,7 +142,7 @@ impl Draft {
     fn table(&mut self, ui: &mut Ui) {
         let u = self.unit;
         if self.seen.is_none() {
-            layout::note(ui, "Workshop sizes · not yours yet: edit and save.");
+            layout::note(ui, super::EXAMPLE);
         }
         layout::note(ui, format!("Dimensions ({}). Blank length uses {} {}.", u.suffix(), short(6.0 * 25.4, u), u.suffix()));
         if let Some(why) = &self.error {
