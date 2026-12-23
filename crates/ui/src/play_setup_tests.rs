@@ -247,7 +247,7 @@ fn a_part_on_its_side_shows_the_measured_stock_and_says_so() {
     crate::incoming_view::refresh(&mut state);
     assert!(state.field_play.is_none() && matches!(state.field_view, Some(Err(_))));
     let note = super::uncut_note(&state).expect("a word");
-    assert_eq!(note, "The view shows the stock as Setup1 leaves it. CamCraft does not show the cuts of Setup2 yet; the checks do cover them.");
+    assert_eq!(note, "The view shows the stock as Setup1 leaves it, without the cuts of Setup2: the part is put on its side. The checks do cover them.");
     assert!(super::seen(&state, || crate::incoming_view::mesh(&state).is_some()), "the measured body stands there");
 }
 

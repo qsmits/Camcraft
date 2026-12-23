@@ -232,5 +232,5 @@ fn the_card_names_the_setup_that_plays() {
     assert!(h.query_by_label("Setup2: calculating what Setup1 leaves").is_some(), "nobody measured it yet");
     crate::incoming_view::refresh(&mut h.state_mut().state);
     h.run_steps(3);
-    assert!(h.query_by_label_contains("CamCraft does not show the cuts of Setup2 yet").is_some());
+    assert!(h.query_by_label_contains("without the cuts of Setup2").is_some());
 }

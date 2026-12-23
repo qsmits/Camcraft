@@ -184,7 +184,7 @@ fn cuts_that_take_too_long_are_not_tried_again() {
     incoming_view::refresh(&mut state);
     assert_eq!(crate::play_setup::seed(&state, false).err().as_deref(), Some(TOO_LONG));
     let note = crate::play_setup::uncut_note(&state).expect("a word");
-    assert!(note.contains("does not show the cuts of Setup2 yet"), "{note}");
+    assert!(note.contains("without the cuts of Setup2: on this computer it takes more than 10 seconds"), "{note}");
     state.doc_version += 1;
     crate::egui_app::shell::cached_script(&mut state);
     assert!(crate::play_setup::seed(&state, false).is_ok(), "another version is tried");
