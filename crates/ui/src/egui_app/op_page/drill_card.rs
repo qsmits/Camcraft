@@ -173,12 +173,25 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         solidcraft_ui_kit::Item::action(unit_item, unit_item, ""),
     ];
     let editing = r.has_focus() || r.dragged();
+    // Typed into (not only focused): a confirmed value is the operation's
+    // own even when it equals the number shown (as main stores it), so a
+    // later material or tool change never moves a speed the user typed.
+    let touched_id = id.with("touched");
+    if editing && r.changed() {
+        ui.data_mut(|d| d.insert_temp(touched_id, true));
+    }
+    let touched = ui.data(|d| d.get_temp::<bool>(touched_id)).unwrap_or(false);
     if editing {
         ui.data_mut(|d| d.insert_temp(id, v));
     } else {
-        ui.data_mut(|d| d.remove::<f64>(id));
+        ui.data_mut(|d| {
+            d.remove::<f64>(id);
+            d.remove::<bool>(touched_id);
+        });
     }
-    let landed = (!editing && !flip).then(|| Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6))).flatten();
+    let landed = (!editing && !flip)
+        .then(|| if touched { held.or(Some(v)) } else { Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6)) })
+        .flatten();
     let picked = solidcraft_ui_kit::Menu::context_items(&r, &back).map(|i| i.id);
     if picked.as_deref() == Some(unit_item) {
         flip = true;

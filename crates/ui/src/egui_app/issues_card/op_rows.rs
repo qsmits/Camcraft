@@ -79,8 +79,15 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
         Word::PostRefused if st.refusing > 0 => {
             let line = st.refusal_line().unwrap_or_default();
             // The first word after the name is a colon in the old text: keep it.
+            let chip = crate::operation_state::chip_tail(state, e);
             let mut row = found_row(state, Level::Failed, st.word, name.clone(), e, String::new());
-            row.cause = row.cause.replacen(&format!("{name} "), &format!("{name}: the post refuses it - {line}.{}", crate::operation_state::chip_tail(state, e)), 1);
+            row.cause = row.cause.replacen(&format!("{name} "), &format!("{name}: the post refuses it - {line}.{chip}"), 1);
+            // A refusal with no cause group (the chip load above 2x alone)
+            // still names what holds the post in its title.
+            if row.say.title.as_deref().is_some_and(|t| t.trim() == name) {
+                let words = if line.is_empty() { chip.trim().to_owned() } else { format!("the post refuses it - {line}.{chip}") };
+                row.say.title = Some(format!("{name}: {}", words.trim()));
+            }
             row
         }
         // Review notes alone: the page has them, with "Mark reviewed".
