@@ -320,11 +320,39 @@ fn a_stock_no_larger_than_the_kerf_holds_nothing() {
 /// it encloses; a posed path is not read.
 #[test]
 fn taken_is_the_kerf_and_what_it_encloses() {
-    let t = taken(&untabbed(), K).expect("reads");
+    let t = taken(&untabbed(), K, &[], CutSide::Punch, None).expect("reads");
     // The ring's outer edge stands 2k off the part; the lead slot adds
     // about 2.8 x 2k.
     let want = (40.0 + 4.0 * K) * (20.0 + 4.0 * K);
     assert!(t.area() > want && t.area() < want + 1.5, "{} vs {want}", t.area());
     assert!(t.contains(Point2::new(0.0, 0.0)), "the punch has left the plate");
-    assert!(taken(&untabbed(), 0.0).is_err());
+    assert!(taken(&untabbed(), 0.0, &[], CutSide::Punch, None).is_err());
+}
+
+/// S3 of the final review: an earlier cut takes out what each of its
+/// passes burns at that pass's own offset. A rough at X60.165 (k 0.165)
+/// and a skim at X60.145 (k 0.145) both stop at X60.000: no steel left
+/// of X60 is taken.
+#[test]
+fn an_earlier_cut_takes_each_pass_at_its_own_offset() {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(60.165, -5.0));
+    b.push(MoveKind::Feed, p(60.165, 55.0), None);
+    b.push(MoveKind::Rapid, p(60.145, 55.0), None);
+    b.push(MoveKind::Feed, p(60.145, -5.0), None);
+    let t = taken(&b.finish(), K, &[0.145], CutSide::Open, None).expect("reads");
+    assert!(!t.contains(Point2::new(59.99, 25.0)), "the skim burns to X60.000, not X59.980");
+    assert!(t.contains(Point2::new(60.1, 25.0)));
+}
+
+/// S3: a rapid carries no wire and cuts nothing: steel on its line stays.
+#[test]
+fn an_earlier_cut_takes_nothing_along_a_rapid() {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(60.165, -5.0));
+    b.push(MoveKind::Feed, p(60.165, 55.0), None);
+    b.push(MoveKind::Rapid, p(30.0, 25.0), None);
+    b.push(MoveKind::Feed, p(30.0, 26.0), None);
+    let t = taken(&b.finish(), K, &[0.145], CutSide::Open, None).expect("reads");
+    assert!(!t.contains(Point2::new(45.0825, 40.0)), "the travel's line is steel still");
 }
