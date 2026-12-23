@@ -4,7 +4,6 @@
 use super::super::dialog_tests::{face, opened, page};
 use super::*;
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 const SPACING: &str = "Stepover";
 const EXTEND: &str = "Extend past open edges";
