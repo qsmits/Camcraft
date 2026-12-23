@@ -5209,7 +5209,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             // #3525: a cut deeper than the flute length is named by its
             // cause, FIRST - before the move findings that it explains.
-            super::flute_law::name_first(&params, &mut path, &mut warns, &geom, &tool_name, stock_top_z);
+            super::flute_law::name_first(&params, &mut path, &mut warns, &super::flute_law::Mounted { geom: &geom, cutter: &cutter, name: &tool_name }, &super::flute_law::Solids { stock_top_z, source: &material.facets, of_stock: matches!(src, SrcRef::Stock), kept: &keep_parts, neighbours: &neighbour_parts, law: depth_law, stl, excess: material.excess, file_tolerance: material.file_tolerance, bores: &thread_bores });
             if let Some(why) = super::turning_pick_verdict::refusal(&params, &path, &warns, &material.facets) {
                 return Err(GenError::Invalid(why));
             }
