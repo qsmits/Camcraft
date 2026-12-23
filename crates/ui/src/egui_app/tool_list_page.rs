@@ -3,8 +3,8 @@
 //! readout, the exports - with the readout as a real table instead of
 //! space-padded text lines. Read-only by law: tools live in the Tool
 //! Library and operations pick them (M3.2 stage C), so the only writes
-//! here are the Properties navigation and the export dialogs;
-//! nothing new is a command and no project field changes.
+//! here are the export dialogs and the row menu's Remove (`DeleteTool`), off
+//! while an operation uses the tool; a row opens the tool library's editor.
 //!
 //! #5960: both tables are the SolidCraft kit's table (`table_custom`,
 //! its heads, rows and cells).
@@ -21,11 +21,10 @@ use camcraft_app::{model, op_time, setup, tool_numbers};
 use crate::state::{CommandKind, State};
 use camcraft_app::units;
 
-use solidcraft_ui_kit::{Button, Column, Text, table_custom};
+use solidcraft_ui_kit::{Button, Column, Item, Menu, Text, table_custom};
 
 use super::kit_table::{Face, button_width, cell_width, revealed};
 use super::layout::group;
-use super::panes::kind_name;
 
 /// The time and travel readout, and the exports.
 pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
@@ -55,11 +54,15 @@ fn sheet_footer(ui: &mut Ui, state: &mut State) {
 /// The heads of the time and travel readout.
 /// #6108: cut and rapid minutes apart, so air time is visible.
 const READOUT_HEADS: [&str; 8] = ["Tool", "Ops", "Changes", "Cut", "Rapid", "Cut (min)", "Rapid (min)", "Est (min)"];
-/// The heads of the tools table; the last column holds Edit and shows no
-/// head (its name is for automation).
-const TOOL_HEADS: [&str; 5] = ["T", "Tool", "Size", "Ops", "Actions"];
-/// The button that opens a tool in Properties.
-const EDIT: &str = "Edit";
+/// The heads of the tools table beside its diameter; the last column holds the
+/// row's menu and shows no head (its name is for automation).
+const TOOL_HEADS: [&str; 3] = ["T", "Tool", "Actions"];
+/// A row's menu: the button, and its items.
+const DOTS: &str = "\u{b7}\u{b7}\u{b7}";
+pub(super) const EDIT: &str = "Edit\u{2026}";
+pub(super) const REMOVE: &str = "Remove from the document";
+const EDIT_ID: &str = "tool-edit";
+const REMOVE_ID: &str = "tool-remove";
 
 /// A fixed column as wide as its head and its widest cell.
 fn fixed<'a>(ui: &Ui, head: &'a str, cells: &[String]) -> Column<'a> {
@@ -168,12 +171,12 @@ fn op_cells(state: &State, op: &str) -> [String; 8] {
     }
 }
 
-/// The tools this setup's operations use, in program order: number,
-/// size, kind, how many operations - and the editor one click away.
-/// Tools live in the document's library (decision #343 (b)), so the note
-/// says plainly that an edit reaches every setup using the tool.
-/// #5960: the SolidCraft kit's table; Edit (and Enter on a row) opens
-/// the tool in Properties, as before.
+/// The tools of the setup in one table that fits the narrowest Properties
+/// pane (flow v2 slice 37): number, name, diameter and the row's menu. Tools
+/// live in the document's library (decision #343 (b)), so the note says
+/// plainly that an edit reaches every setup using the tool. A click on the
+/// row, Enter and Edit open the tool in the tool library's editor; the setup
+/// stays the subject of Properties.
 pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let used = table_rows(state, ctx);
     if used.is_empty() {
@@ -186,29 +189,30 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         "Tools live in the document's tool library: editing one here edits it in every setup that uses it."
     };
     ui.label(RichText::new(note).small().weak());
-    let rows: Vec<[String; 4]> = used
+    let u = state.units();
+    let rows: Vec<[String; 3]> = used
         .iter()
-        .map(|(tool, ops)| {
+        .map(|(tool, _)| {
             let number = tool_numbers::number_of(&state.world, tool).map_or_else(|| "?".to_owned(), |n| n.to_string());
-            let size = model::find_by_name(&state.world, tool)
+            let d = model::find_by_name(&state.world, tool)
                 .and_then(|e| model::tool_of(&state.world, &e))
-                .map_or_else(|| "missing".to_owned(), |t| format!("Ø{} {}", t.diameter, kind_name(t.kind)));
-            [number, tool.clone(), size, ops.to_string()]
+                .map_or_else(|| "missing".to_owned(), |t| units::len(t.diameter, u, 3));
+            [number, tool.clone(), d]
         })
         .collect();
-    let numbers: Vec<String> = rows.iter().map(|r| r[0].clone()).collect();
-    let counts: Vec<String> = rows.iter().map(|r| r[3].clone()).collect();
+    let of = |i: usize| rows.iter().filter_map(|r| r.get(i).cloned()).collect::<Vec<_>>();
+    let diameter = format!("\u{d8} {}", u.suffix());
     let columns = [
-        fixed(ui, TOOL_HEADS[0], &numbers),
-        Column::new(TOOL_HEADS[1], 2.0).flex().min_content_width(120.0),
-        Column::new(TOOL_HEADS[2], 1.0).flex().min_content_width(80.0),
-        fixed(ui, TOOL_HEADS[3], &counts),
-        Column::new(TOOL_HEADS[4], 0.0).icon_only().min_content_width(button_width(ui, EDIT)),
+        fixed(ui, TOOL_HEADS[0], &of(0)),
+        Column::new(TOOL_HEADS[1], 2.0).flex().min_content_width(110.0),
+        fixed(ui, &diameter, &of(2)),
+        Column::new(TOOL_HEADS[2], 0.0).icon_only().min_content_width(button_width(ui, DOTS)),
     ];
     let mut open: Option<String> = None;
+    let mut remove: Option<String> = None;
     table_custom(ui, "setup_tool_table", &columns, "", |ui, table| {
         table.headers(ui, |_, _| false);
-        for [number, tool, size, ops] in &rows {
+        for [number, tool, d] in &rows {
             let mut reveal = false;
             let row = table.row(ui, tool, false, |row| {
                 row.cell(|ui| text(ui, number));
@@ -216,12 +220,11 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
                     super::tool_icons::named_glyph(ui, &state.world, tool);
                     text(ui, tool);
                 });
-                row.cell(|ui| text(ui, size));
-                row.cell(|ui| text(ui, ops));
-                row.cell(|ui| {
-                    if revealed(ui, &mut reveal, |ui| solidcraft_ui_kit::button(ui, EDIT, Button::Small)).clicked() {
-                        open = Some(tool.clone());
-                    }
+                row.cell(|ui| text(ui, d));
+                row.cell(|ui| match revealed_menu(ui, state, tool, &mut reveal) {
+                    Some(Pick::Edit) => open = Some(tool.clone()),
+                    Some(Pick::Remove) => remove = Some(tool.clone()),
+                    None => {}
                 });
             });
             if row.clicked() {
@@ -238,8 +241,46 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         super::error_text::error_text(ui, ink, &why);
     }
     if let Some(tool) = open {
-        crate::actions::target(state, crate::state::UiTarget::Tool(tool));
+        state.open_tool_in_library(&tool);
     }
+    if let Some(tool) = remove {
+        state.pending.push_back(CommandKind::DeleteTool(tool));
+    }
+}
+
+/// What the user picked in a row's menu.
+enum Pick {
+    Edit,
+    Remove,
+}
+
+/// The menu button of the row `tool`; it asks for its row when it takes the
+/// keyboard.
+fn revealed_menu(ui: &mut Ui, state: &State, tool: &str, reveal: &mut bool) -> Option<Pick> {
+    let name = menu_name(tool);
+    let r = revealed(ui, reveal, |ui| solidcraft_ui_kit::button(ui, DOTS, Button::Small)).on_hover_text(&name);
+    r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
+    if !r.clicked() && !Menu::response_is_open(&r) {
+        return None;
+    }
+    let used = super::tool_library_dialog::help::users(state, tool).all;
+    let why = (used > 0).then(|| format!("{used} operation{} of the job use it", if used == 1 { "" } else { "s" }));
+    let items = [
+        Item::action(EDIT_ID, EDIT, ""),
+        Item::sep(),
+        Item { danger: true, ..Item::action(REMOVE_ID, REMOVE, "") }.off_because(why),
+    ];
+    match Menu::button_items(&r, &items)?.id.as_str() {
+        EDIT_ID => Some(Pick::Edit),
+        REMOVE_ID => Some(Pick::Remove),
+        _ => None,
+    }
+}
+
+/// The accessible name of a row's menu button.
+#[must_use]
+pub(super) fn menu_name(tool: &str) -> String {
+    format!("Actions of {tool}")
 }
 
 /// The rows of the tools table, T1 first (the walk of 22 Dec): the tools
