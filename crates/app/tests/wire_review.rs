@@ -331,16 +331,21 @@ fn a_start_in_solid_steel_is_a_review_row() {
     assert!(rows(&world).is_empty(), "outside the stock: {:?}", rows(&world));
 }
 
-/// A die opening of a plate model: its start stands in the model's own
-/// hole - known, no row.
+/// A die opening of a plate model, the opening that this very cut makes
+/// (third read): the plate is solid there until it is cut, so a start in
+/// it with no hole registered or drilled is a Review row - the earlier
+/// expectation (no row) was wrong. The program still posts.
 #[test]
-fn a_start_in_a_modeled_hole_says_nothing() {
+fn a_start_in_the_opening_being_cut_is_a_review_row() {
     let plate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/agie/die-pair.obj");
     let script = include_str!("../../../examples/agie/die-pair.camscript").replace("examples/agie/die-pair.obj", plate);
     let at = script.find("cam.post(").expect("the example posts");
     let out = camcraft_app::script::run(&format!("{}cam.verify();", &script[..at]));
     let warnings = out.result["gate"]["warnings"].to_string();
-    assert!(!warnings.contains("no start hole is known"), "{warnings} / {:?}", out.errors);
+    for op in ["DieL", "DieR"] {
+        assert!(warnings.contains(&format!("{op}: no start hole is known")), "{op}: {warnings} / {:?}", out.errors);
+    }
+    assert_eq!(out.result["gate"]["ok"], serde_json::json!(true), "a row, not a refusal: {}", out.result["gate"]);
 }
 
 /// B5: a drilled hole that does not go through (to Z6 of the 12 mm part)

@@ -137,3 +137,37 @@ hole, and the lost-tie case above now has the row.
   when a hole of the setup cannot be placed (on its side, or saved
   before the mark). A drilled hole named for typing is one on the
   threading side of this cut.
+
+**Delta (third read of the final review).**
+- *F6, an unregistered opposite hole.* Before the old-place test, the
+  start check asks whether a DRILLED passage stands at the start (an
+  earlier drilling that goes through, clear for the wire and the margin):
+  then it is a real hole, registered or not. Only the drilled part of the
+  passage law is asked: a modeled opening is what this cut makes, and
+  would let a stale start through.
+- *R6, depth and breakthrough.* A drilling goes through only when its
+  full diameter goes through the stock that the WIRE setup cuts, in that
+  setup's frame (a turn or flip between the setups included) - and through
+  the part, as before, so no tie, default or row reads looser. A blank
+  with steel left under the drill's point is not gone through. A spot's
+  depth is read from the material's top at the drilling (the entry
+  surface of the hole it drills: its own list, else the holes of its
+  source), not from the box of all parts nor from its R plane; not
+  known, the full diameter is taken. A part on its side in the wire
+  setup keeps B4's own words (no start of its top face). Dropped: the
+  operation's Top height (it is the R plane, a gap above the steel).
+- *The opening this cut makes is no passage.* An opening of the part
+  model is a passage only when it is another opening than this
+  operation's profile (compared by geometry: an opening that overlaps the
+  profile by 90 % both ways is this cut's). A start in the opening being
+  cut, with nothing drilled or registered, is a Review row; the post
+  still writes. A start where an earlier wire cut already took the piece
+  out (a finish after the rough) is in the air: known. The die-pair test
+  that counted the opening being cut as known had the wrong expectation;
+  it now expects the row for DieL and DieR. Dropped: telling the
+  opening by the pick (an edge, a chain or a whole body pick read the
+  same opening three ways).
+- The fixed-seed property test also takes an unregistered opposite hole
+  and a blank 4 mm under the part in each turn; the taller second part
+  is pinned unturned (the reach is read in the drilling setup, the same
+  for each wire turn).

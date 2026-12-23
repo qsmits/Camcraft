@@ -43,6 +43,9 @@ pub(super) struct Earlier {
     /// The earlier operations of other kinds (milling, boring, ...): what
     /// they take out of the plate is not judged (a named limit).
     pub(super) unjudged: Vec<String>,
+    /// What the earlier WIRE cuts alone took out (third read: a start
+    /// there is in the air - the piece is out).
+    pub(super) wire_taken: Option<crate::geo2d::Region>,
 }
 
 pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
@@ -85,6 +88,10 @@ pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String>
         })();
         match read {
             Ok(t) => {
+                out.wire_taken = Some(match out.wire_taken.take() {
+                    None => t.clone(),
+                    Some(acc) => acc.union(&t).map_err(|e| format!("the cut of {name} cannot be joined to the earlier cuts: {e}"))?,
+                });
                 out.taken = Some(match out.taken.take() {
                     None => t,
                     Some(acc) => acc.union(&t).map_err(|e| format!("the cut of {name} cannot be joined to the earlier cuts: {e}"))?,
@@ -161,7 +168,8 @@ pub(super) fn near(a: [f64; 2], b: [f64; 2]) -> bool {
 /// part-frame numbers of a start hole and not where that hole stands
 /// here - a start taken before the part was turned. A drilled hole says
 /// the Start row's words. A start typed at the hole's place here passes.
-pub(super) fn start_problem(world: &World, setup: Option<&str>, w: &crate::operation::WireContourOp) -> Option<String> {
+pub(super) fn start_problem(world: &World, e: &Entity, op: &crate::schema::Operation, w: &crate::operation::WireContourOp) -> Option<String> {
+    let setup = op.setup.as_deref();
     use crate::start_hole_tie::{hole_words, placed, turns};
     if w.side.is_open_side() || !turns(world, setup) {
         return None;
@@ -172,6 +180,13 @@ pub(super) fn start_problem(world: &World, setup: Option<&str>, w: &crate::opera
     // Second read 1: a start that fits a placed hole exactly is that hole
     // (a symmetric pair: the other hole's old place is this one's place).
     if holes.iter().any(|h| h.xy.is_some_and(|xy| near(xy, pick))) {
+        return None;
+    }
+    // Third read F6: a drilled passage at the start (an earlier drilling
+    // through, clear for the wire) is a real hole, registered or not. Only
+    // the drilled part of the passage law: a modeled opening is what this
+    // cut makes, and would let a stale start through.
+    if super::passage::drilled_at(world, e, op, w, pick) {
         return None;
     }
     let h = holes.into_iter().filter(|h| !h.legacy).find(|h| near(h.hole.at, pick) && h.xy.is_none_or(|xy| !near(xy, pick)))?;

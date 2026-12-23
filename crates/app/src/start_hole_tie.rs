@@ -12,7 +12,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::MoveKind;
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
-use crate::operation::OpType;
+use crate::operation::{OpParams, OpType};
 use crate::schema::Location;
 use crate::setup_align::{alignment, inverse, part_aabb_in};
 use crate::setup_start_holes::StartHole;
@@ -43,6 +43,33 @@ pub struct DrilledHole {
     /// The height of the drill's point (mm); `None` when its angle is not
     /// stated (the plate law then takes the full diameter).
     pub cone: Option<f64>,
+    /// Where its full diameter runs, part frame Z (low, high); `None` when
+    /// the full diameter is never reached (a spot). Third read R6: a
+    /// wire setup reads it against the stock it cuts (`goes_through`).
+    pub span: Option<[f64; 2]>,
+}
+
+/// Third read R6: whether the drilled hole `h` goes through the stock that
+/// the wire setup `wire` cuts, at its full diameter, in that setup's frame
+/// (a part turned or flipped between the setups included): a blank with
+/// steel left under the drill's point is not gone through. It needs the
+/// part's own test too (`through`), so no tie or row reads looser.
+#[must_use]
+pub fn goes_through(world: &World, wire: Option<&str>, h: &DrilledHole) -> bool {
+    if !h.through {
+        return false;
+    }
+    let map = alignment(world, wire).unwrap_or_default();
+    // The part on its side there: its top face's holes are no start at all,
+    // said by B4's own words (`placed`, `holes_on_their_side`) - not here.
+    if quat_rotate_point(map.rot, Point3::new(0.0, 0.0, 1.0)).z.abs() <= 1.0 - 1e-9 {
+        return true;
+    }
+    let Some([low, high]) = h.span else { return false };
+    let Some(stock) = crate::setup_stock::effective_stock_aabb(world, wire) else { return false };
+    let z = |z: f64| transform_point(Point3::new(h.at[0], h.at[1], z), map.pos, map.rot).z;
+    let (a, b) = (z(low), z(high));
+    a.min(b) <= stock.min.z + DEPTH_TOL && a.max(b) >= stock.max.z - DEPTH_TOL
 }
 
 /// From the frame of the setup `declared` to the part; `None` when the part
@@ -150,8 +177,10 @@ fn near(a: [f64; 2], b: [f64; 2]) -> bool {
 
 /// The holes that the Drill operation `entity` makes, from its own toolpath.
 /// Empty for another kind, without a toolpath, for a tilted one, and in a setup
-/// where the part stands on its side.
-fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
+/// where the part stands on its side. `deep`: also read each hole's reach,
+/// which may recognise the holes of its source (the wire laws only - not
+/// the rows that the UI draws each frame; there it stays `None`).
+fn drilled(world: &World, key: &str, entity: &Entity, deep: bool) -> Vec<DrilledHole> {
     let Some(op) = model::operation_of(world, entity).filter(|op| op.params.kind() == OpType::Drill && op.params.tilt().is_none()) else {
         return Vec::new();
     };
@@ -178,6 +207,20 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
     let height = if point >= 180.0 { 0.0 } else { radius / (point * 0.5).to_radians().tan() };
     let cone = stated.then_some(height);
     let part = part_aabb_in(world, op.setup.as_deref());
+    // Third read R6: the depth of a spot is read from the top of the
+    // material at the drilling - the entry surface of the hole it drills
+    // (its own list, else the holes of its source) - never from the box of
+    // all parts (a taller part elsewhere), nor from its R plane. Not known:
+    // no reach, and the plate law takes the full diameter (the safe side).
+    let mut entries: Vec<([f64; 2], f64)> = match &op.params {
+        OpParams::Drill { holes, .. } if deep => holes.iter().map(|h| ([h.xy.x, h.xy.y], h.entry_z)).collect(),
+        _ => Vec::new(),
+    };
+    if deep && entries.is_empty() {
+        let found = crate::operation::holes_of(world, op.setup.as_deref(), &op.src).unwrap_or_default();
+        entries = found.iter().map(|h| ([h.xy.x, h.xy.y], h.entry_z)).collect();
+    }
+    let entry = |at: [f64; 2]| entries.iter().find(|(p, z)| near(*p, at) && z.is_finite()).map(|(_, z)| *z);
     let label = model::operation_label(world, key, entity);
     let of = setup::effective(world, op.setup.as_deref()).unwrap_or_default();
     places
@@ -185,8 +228,14 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
         .map(|(at, top, end)| {
             let p = transform_point(Point3::new(at[0], at[1], 0.0), map.pos, map.rot);
             let through = part.is_some_and(|b| end + height <= b.min.z + DEPTH_TOL && top >= b.max.z - DEPTH_TOL);
-            let reach = part.map(|b| b.max.z - end);
-            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through, reach, cone }
+            let reach = entry(at).map(|t| t - end);
+            // The full diameter's run, from the drilling setup to the part frame.
+            let part_z = |z: f64| transform_point(Point3::new(at[0], at[1], z), map.pos, map.rot).z;
+            let span = (end + height < top).then(|| {
+                let (a, b) = (part_z(end + height), part_z(top));
+                [a.min(b), a.max(b)]
+            });
+            DrilledHole { op: key.to_owned(), label: label.clone(), setup: of.clone(), at: [p.x, p.y], diameter: tool.diameter, through, reach, cone, span }
         })
         .collect()
 }
@@ -195,7 +244,7 @@ fn drilled(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
 /// part frame (final review B5: the hold law takes them out of the plate).
 #[must_use]
 pub fn drilled_by(world: &World, key: &str, entity: &Entity) -> Vec<DrilledHole> {
-    drilled(world, key, entity)
+    drilled(world, key, entity, true)
 }
 
 /// Whether the operation of `declared` runs before the setup `wire`.
@@ -213,7 +262,7 @@ pub fn sources(world: &World, wire: &str) -> Vec<DrilledHole> {
     for (key, entity) in setup::operation_order(world) {
         let earlier = model::operation_of(world, &entity).is_some_and(|op| before(world, op.setup.as_deref(), wire));
         if earlier && !active_program::is_suppressed(world, &entity) {
-            out.extend(drilled(world, &key, &entity).into_iter().filter(|h| h.through));
+            out.extend(drilled(world, &key, &entity, false).into_iter().filter(|h| goes_through(world, Some(wire), h)));
         }
     }
     out
@@ -244,12 +293,12 @@ pub fn made(world: &World, wire: &str, hole: &StartHole) -> Option<Result<Drille
         if !before(world, op.setup.as_deref(), wire) {
             return Err(format!("'{name}' does not run before {wire}"));
         }
-        let found = drilled(world, &tie.op, &entity).into_iter().find(|h| near(h.at, tie.at));
+        let found = drilled(world, &tie.op, &entity, false).into_iter().find(|h| near(h.at, tie.at));
         let Some(found) = found else {
             return Err(format!("'{name}' has no hole at X{:.3} Y{:.3} any more", tie.at[0], tie.at[1]));
         };
-        if !found.through {
-            return Err(format!("the hole of '{name}' does not go through the part"));
+        if !goes_through(world, Some(wire), &found) {
+            return Err(format!("the hole of '{name}' does not go through the part (and the stock the wire cuts)"));
         }
         if !near(hole.at, found.at) {
             return Err(format!("the start hole does not stand on the hole of '{name}'"));
