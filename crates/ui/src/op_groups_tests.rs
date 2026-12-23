@@ -20,7 +20,7 @@ fn the_kinds_of_the_page_table_draw_the_plan_b_page() {
 fn geometry_of_the_contour_is_open_on_first_show() {
     let g = OpGroups::default();
     assert!(g.is_open(OpType::Contour, 0));
-    for sec in 1..7 {
+    for sec in 1..9 {
         assert!(!g.is_open(OpType::Contour, sec), "section {sec}");
     }
     assert!(!g.is_open(OpType::MultiAxisRough, 0), "the mask is per kind");

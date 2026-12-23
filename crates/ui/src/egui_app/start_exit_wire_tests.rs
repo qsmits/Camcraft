@@ -25,10 +25,12 @@ fn the_wire_geometry_tab_shows_the_start_hole_and_an_editable_exit() {
         wire.picks.exit = vec![PathPick::xy(Point2::new(7.0, 8.0))];
     }
     state.op_tab = crate::egui_app::op_tabs::SEC_GEO;
+    // Flow slice 52: the start hole on Geometry, the exit on Entry and exit.
+    state.op_groups.set_open(camcraft_app::operation::OpType::WireContour, crate::egui_app::op_tabs::SEC_LEADS, true);
     let mut harness = page(state);
     harness.run();
     for label in [START_GROUP, EXIT_GROUP, "Start hole X", "Start hole Y", "Exit X", "Exit Y"] {
-        assert!(harness.query_by_label(label).is_some(), "Wire Contour has {label} on Geometry");
+        assert!(harness.query_by_label(label).is_some(), "Wire Contour has {label} on Geometry or Entry and exit");
     }
     assert_eq!(harness.query_all_by_label_contains(crate::egui_app::start_exit_rows::NOT_TAKEN).count(), 0, "the wire takes both picks");
     assert!(same(draft(&harness).1, 7.0, 8.0), "the saved exit is preserved while drawn");

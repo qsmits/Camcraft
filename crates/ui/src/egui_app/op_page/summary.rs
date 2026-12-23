@@ -18,6 +18,9 @@ const DOT: &str = " \u{b7} ";
 // The kinds after the 2D Adaptive (the 400-line law).
 #[path = "summary_kinds.rs"]
 pub(super) mod kinds;
+// The wire family (flow slice 52).
+#[path = "summary_wire.rs"]
+pub(super) mod wire;
 
 /// The tool, the feed and the coolant.
 pub(super) fn contour_tool(state: &State) -> String {

@@ -40,6 +40,11 @@ pub(super) const SEC_MACHINE: usize = 5;
 /// The Contour page's "Accuracy and output" group (Tolerance, Cutter
 /// compensation) is guarded by it.
 pub(crate) const SEC_ACCURACY: usize = 6;
+/// The plan-B fold groups of the wire family (flow slice 52), not in
+/// `SECTIONS`: the Wire Contour's "Tabs" (the tabs, what holds the freed
+/// piece) and "Taper" (the taper, the part's two planes, the 4-axis cut).
+pub(crate) const SEC_TABS: usize = 7;
+pub(crate) const SEC_TAPER: usize = 8;
 /// The Advanced level of section `sec` (ops proposal 3.1): its rows draw
 /// only inside that group's "Advanced" fold (`op_page::advanced`).
 pub(crate) const fn adv(sec: usize) -> usize {

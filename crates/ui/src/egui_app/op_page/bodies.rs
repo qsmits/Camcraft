@@ -92,3 +92,24 @@ pub(super) fn pick_groups(ui: &mut Ui, state: &mut State) {
 pub(super) fn accuracy(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
     params_fields(ui, state, GroupId::Accuracy.section());
 }
+
+/// The wire family's groups (flow slice 52). Tool: the wire alone.
+pub(super) fn wire_tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    super::drill_card::tool_wire(ui, state, rows);
+}
+
+/// The wire's Geometry: the source, its picks, the side and the start hole.
+/// No Boundary group: a wire cuts its profile, never an area.
+pub(super) fn wire_geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    header::link_rows(ui, state, rows.target, rows.live);
+    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
+    params_fields(ui, state, GroupId::Geometry.section());
+}
+
+pub(super) fn tabs(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Tabs.section());
+}
+
+pub(super) fn taper(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Taper.section());
+}
