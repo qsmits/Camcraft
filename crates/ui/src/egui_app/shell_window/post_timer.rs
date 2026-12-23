@@ -67,13 +67,15 @@ fn advance_without_draw(ctx: &Context, state: &mut State, events: Option<&mut Ve
 /// consume only the input that would retire a post before it can land.
 /// The kit already publishes both buttons’ geometry during layout.
 fn apply_post_input(ctx: &Context, state: &mut State, events: &mut Vec<Event>) {
+    use crate::egui_app::panes::input_owner::{Owner, owner};
+    let document = owner(ctx, state) == Owner::Document;
     let focused = ctx.memory(|memory| memory.focused());
-    let mut cancel_focused = focused.is_some_and(|id| {
+    let mut cancel_focused = document && focused.is_some_and(|id| {
         ctx.data(|data| data.get_temp(crate::egui_app::view_notices::post_card::focused_cancel_id())) == Some(id)
     });
     events.retain(|event| match event {
         Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. }
-            if solidcraft_ui_registry::rects(&format!("dialog:button:{CANCEL_SCOPE}:"))
+            if document && solidcraft_ui_registry::rects(&format!("dialog:button:{CANCEL_SCOPE}:"))
                 .iter().any(|(_, rect)| rect.contains(*pos)) =>
         {
             state.cancel_post();
@@ -84,7 +86,7 @@ fn apply_post_input(ctx: &Context, state: &mut State, events: &mut Vec<Event>) {
             false
         }
         Event::Key { key: Key::Q, pressed: true, modifiers, .. }
-            if modifiers.command && focused.is_none() =>
+            if modifiers.command && (!document || focused.is_none()) =>
         {
             crate::actions::quit(state);
             false
