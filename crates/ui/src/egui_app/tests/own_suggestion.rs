@@ -94,3 +94,64 @@ fn save_in_the_tool_writes_the_tools_row_for_the_material() {
     eprintln!("saved S{} F{}; B posts {b:?}", s.rpm, s.feed);
     assert_eq!(b.0, s.rpm, "B, without a speed of its own, follows the tool's row");
 }
+
+/// The coordinator's rule (23 Dec): under a low load the cutting feed takes
+/// the raised F, but a helix, ramp or plunge cuts at full engagement and
+/// takes the table's feed without the raise. Use suggestion, Apply,
+/// generate: no chip finding on the operation, and every helix or ramp move
+/// (a move that falls while it cuts) runs at most at the table's feed.
+fn entry_feeds_after_use(kind: &str, edit: impl Fn(&mut camcraft_app::operation::OpParams)) {
+    let mut h = two_on_one_tool();
+    {
+        let st = h.state_mut();
+        let k = KindInfo::ALL.iter().position(|i| i.label == kind).expect("kind");
+        let mut p = operation::seed_params(k);
+        edit(&mut p);
+        st.history.execute(&st.world, CreateOperation::new(&st.world, "C", MILL, SrcRef::Entity("hole_on_pocket_wall".into()), p).expect("operation"));
+        st.pending.push_back(CommandKind::Select(Some("C".into())));
+        st.drain_actions();
+        st.ui_target = UiTarget::Operation("C".into());
+        st.sync_ops_ui();
+        st.op_tab = super::super::op_tabs::SEC_FEEDS;
+        st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
+    }
+    h.run_steps(3);
+    let s = camcraft_app::cutting::suggest(&h.state().world, "C").expect("a suggestion");
+    let table = crate::egui_app::suggestion_own::table_feed(&s);
+    h.get_by_role_and_label(Role::Button, crate::egui_app::suggestion_own::USE).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.run_steps(3);
+    let st = h.state_mut();
+    st.drain_actions();
+    st.history.execute(&st.world, camcraft_app::commands::GenerateOperation::new(&st.world, "C").expect("generate"));
+    let e = model::find_by_name(&st.world, "C").expect("op");
+    let op = model::operation_of(&st.world, &e).expect("op");
+    let tp = model::toolpath_of(&st.world, &e).expect("path");
+    let falling: Vec<f64> = tp.path.moves.iter().filter(|m| m.feed.is_some() && m.to.z < m.from.z - 1e-9).filter_map(|m| m.feed).collect();
+    let chips = camcraft_app::chip_pair::warning_texts(&st.world, Some(&["C".to_owned()]));
+    let held = camcraft_app::chip_pair::of_entity(&st.world, &e);
+    eprintln!("{kind}: F {} (thinning {:?}), table {table}; cut at {:?}; entry feeds {:?}; chip warnings {chips:?}; finding {held:?}", s.feed, s.thinning, camcraft_app::cutting::feed_of(&op.params), falling.iter().fold(Vec::<f64>::new(), |mut v, f| { if !v.contains(f) { v.push(*f) } v }));
+    assert_eq!(camcraft_app::cutting::feed_of(&op.params), Some(s.feed), "{kind}: the cut takes F");
+    assert!(falling.iter().all(|f| *f <= table + 1e-6), "{kind}: every helix, ramp or plunge at most the table's {table}");
+    assert!(chips.is_empty() && held.is_none(), "{kind}: our own suggestion trips no chip check");
+}
+
+#[test]
+fn after_use_suggestion_the_entry_feeds_are_the_tables_and_no_chip_check_trips() {
+    use camcraft_app::operation::OpParams;
+    for load in [0.10, 0.17] {
+        entry_feeds_after_use("2D Adaptive", |p| {
+            if let OpParams::Adaptive2D { optimal_load, .. } = p {
+                *optimal_load = load;
+            }
+        });
+    }
+    entry_feeds_after_use("2D Pocket", |p| {
+        if let OpParams::Pocket { stepover, .. } = p {
+            *stepover = 0.6;
+        }
+    });
+    entry_feeds_after_use("2D Contour", |_| {});
+}
+
