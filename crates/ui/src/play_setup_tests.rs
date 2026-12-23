@@ -22,6 +22,12 @@ pub(crate) fn turned_job() -> State {
 
 /// [`turned_job`] with the Face of Setup1 at `cut`: the top of the part is 40.
 fn turned_job_to(cut: f64) -> State {
+    turned_job_in(2.0, cut)
+}
+
+/// The turned job in a block that is `over` larger than the part above and
+/// below; Face2 takes half of that.
+fn turned_job_in(over: f64, cut: f64) -> State {
     let mut state = State::new();
     let w = &state.world;
     let h = &mut state.history;
@@ -30,13 +36,13 @@ fn turned_job_to(cut: f64) -> State {
     mesh.facets = mesh.facets.iter().chain(step.facets.iter()).cloned().collect();
     h.execute(w, ImportModel::from_mesh("part", mesh));
     h.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
-    let at = Location { pos: Point3::new(50.0, 30.0, -2.0), ..Location::default() };
-    h.execute(w, SetStock::new(w, StockShape::Box { dx: 104.0, dy: 64.0, dz: 44.0 }, at).expect("stock"));
+    let at = Location { pos: Point3::new(50.0, 30.0, -over), ..Location::default() };
+    h.execute(w, SetStock::new(w, StockShape::Box { dx: 104.0, dy: 64.0, dz: 40.0 + 2.0 * over }, at).expect("stock"));
     h.execute(w, CreateSetup::new(w, None, Some("Setup1")).expect("Setup2"));
     h.execute(w, AlignPartToSetup::angles(w, "Setup2", [180.0, 0.0, 0.0]).expect("turned over"));
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("tool").1;
     h.execute(w, AddTool::new(w, "EM", tool).expect("tool"));
-    for (name, of, cut) in [("Face1", "Setup1", cut), ("Face2", "Setup2", 41.0)] {
+    for (name, of, cut) in [("Face1", "Setup1", cut), ("Face2", "Setup2", 40.0 + over * 0.5)] {
         let face = OpParams::Face {
             floor_stock: 0.0,
             holes: Default::default(),
@@ -166,9 +172,7 @@ fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
             && state.field_play.as_ref().is_some_and(|p| !p.needs_poll())
             && let Some(Ok(view)) = &state.field_view
         {
-            let d = view.stock.distance(Point3::new(x, 30.0, z));
-            println!("t {t:.3} at ({x}, 30, {z}): {d:.3}, cell {:.3}, {:?}", view.cell, state.field_play.as_ref().map(|p| p.precalc()));
-            return d < 0.0;
+            return view.stock.distance(Point3::new(x, 30.0, z)) < 0.0;
         }
         assert!(since.elapsed() < std::time::Duration::from_secs(120), "the removal does not land at {t}");
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -176,25 +180,29 @@ fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
 }
 
 /// The stock removal runs through all setups: Setup1 cuts its block, Setup2
-/// starts from what Setup1 leaves, turned over, and cuts that. The block is 2 mm
-/// over the part on each side and each Face takes 1 mm of it.
+/// starts from what Setup1 leaves, turned over, and cuts that. The block is
+/// 10 mm over the part above and below and each Face takes 5 mm of it; the
+/// points are more than one cell of the drawn stock (1 mm) from each surface.
 #[test]
 fn the_stock_is_cut_through_all_setups() {
-    let mut state = turned_job();
+    let mut state = turned_job_in(10.0, 45.0);
     let sc = play(&mut state, 0.0);
     let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
     let end = sc.total;
-    assert!(stands(&mut state, 0.0, 60.0, 41.5), "the raw block of Setup1");
-    assert!(!stands(&mut state, border - 1e-6, 60.0, 41.5), "Face1 cut it");
-    assert!(stands(&mut state, border - 1e-6, 60.0, 40.5) && stands(&mut state, border - 1e-6, 60.0, -1.5), "and no more");
+    let (before, after) = (border - 1e-6, border + 1e-6);
+    let (top, under_the_cut, bottom, over_the_cut) = (47.5, 42.5, -7.5, -2.5);
+    let x = 60.0;
+    assert!(stands(&mut state, 0.0, x, top), "the raw block of Setup1");
+    assert!(!stands(&mut state, before, x, top), "Face1 cut it");
+    assert!(stands(&mut state, before, x, under_the_cut) && stands(&mut state, before, x, bottom), "and no more");
     // Turned over about the centre of the part (Z 20): the face that Setup1 cut
-    // lies down, at Z -1.
-    assert!(stands(&mut state, border + 1e-6, 60.0, 41.5), "the other side is raw");
-    assert!(!stands(&mut state, border + 1e-6, 60.0, -1.5), "what Setup1 cut is gone");
-    assert!(stands(&mut state, border + 1e-6, 60.0, -0.5));
-    assert!(!stands(&mut state, end, 60.0, 41.5) && stands(&mut state, end, 60.0, 40.5), "Face2 cut its side");
+    // lies down, at Z -5.
+    assert!(stands(&mut state, after, x, top), "the other side is raw");
+    assert!(!stands(&mut state, after, x, bottom), "what Setup1 cut is gone");
+    assert!(stands(&mut state, after, x, over_the_cut));
+    assert!(!stands(&mut state, end, x, top) && stands(&mut state, end, x, under_the_cut), "Face2 cut its side");
     // Back over the border: the first removal again, with the lower side whole.
-    assert!(!stands(&mut state, border - 1e-6, 60.0, 41.5) && stands(&mut state, border - 1e-6, 60.0, -1.5), "Setup1 again");
+    assert!(!stands(&mut state, before, x, top) && stands(&mut state, before, x, bottom), "Setup1 again");
     assert_eq!(super::uncut_note(&state), None, "the view draws the cuts");
 }
 
