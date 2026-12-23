@@ -85,6 +85,26 @@ pub(super) fn row_of(h: &H) -> Option<rows::IssueRow> {
     rows::collect(&h.state().state).into_iter().find(|r| matches!(r.fix, Fix::SetSeparation(_)))
 }
 
+/// Coordinator, 23 Dec: the note of a wire cut that it is not swept is quiet
+/// because one row of the job says so. The two go together: a job without the
+/// row shows the note.
+#[test]
+fn the_check_that_a_wire_cut_does_not_get_is_said_by_the_row_of_the_job() {
+    let (_fixture, mut h) = punch("not-swept");
+    let st = &mut h.state_mut().state;
+    let order = camcraft_app::setup::operation_order(&st.world);
+    for (name, _) in &order {
+        st.history.execute(&st.world, camcraft_app::commands::GenerateOperation::new(&st.world, name).expect("generate"));
+        st.doc_version += 1;
+    }
+    let (name, e) = order.first().expect("a wire cut");
+    let (look, quiet) = crate::path_notes::of(&st.world, e);
+    let swept = |l: &[String]| l.iter().any(|n| n.contains("no wire sweep against the part yet"));
+    assert!(swept(&quiet) && !swept(&look), "{name}: quiet {quiet:?}, to look at {look:?}");
+    let rows: Vec<String> = rows::collect(st).into_iter().map(|r| r.cause).collect();
+    assert!(rows.iter().any(|c| c.contains(camcraft_app::stock_sim::wire::WIRE_VERDICT_REFUSAL)), "the row of the job: {rows:?}");
+}
+
 #[test]
 fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_the_fix_clears_it() {
     let (_fixture, mut h) = punch("zero");

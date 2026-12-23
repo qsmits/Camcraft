@@ -3,7 +3,8 @@
 //! of it fits: a new note with the same start and other words is not.
 //!
 //! In a text, `#` is a number, `@` one or more numbers with commas between
-//! them, `~` the name of a tool, `&` the names of sides, and `[a|b]` one of the
+//! them, `~` a name (a tool, a condition), `&` the names of sides, `*` one or
+//! more points ("X1 Y2") with commas between them, and `[a|b]` one of the
 //! wordings that the generator has there. Everything else stands as it is.
 //! Provenance: our own design; no vendor material.
 
@@ -40,8 +41,18 @@ const HARMLESS: &[&str] = &[
     "sinker orbit: [starts at the start point's angle (# degrees from +X)|ends at the exit point's angle (# degrees from +X)|starts at the start point's angle (# degrees from +X) and ends at the exit point's angle (# degrees from +X)]; it returns to the burn position before the retract",
     "sinker burn: # from the [work top|cavity floor|electrode tip] to Z #, tip at Z #[| in # layer(s)] (spark gap #; cavity floor datum Z #)",
     "laser: requested power # % of the source's maximum at # mm/min",
+    // Side, offset and kerf, where the wire threads, and its tabs: the page.
+    // The arc lead-in is left out: it says that a small waste piece drops.
+    "wire EDM: [die side - the wire runs inside|punch side - the wire runs outside] the profile at # mm (wire radius # + spark gap #[|, condition ~]); kerf width # mm",
+    "wire EDM: threaded at X# Y#; straight lead-in of # mm to the path's nearest point, the profile cut [|counter-]clockwise, the lead-out back along the lead-in to the threading point",
+    "wire EDM: # tab(s) of # mm left in the main cut (each a gap of # mm in the wire path at *) - the slug is held; each stretch between tabs is entered by its own straight lead from the threading point and left back along its own kerf",
+    "wire EDM: the tab cut-off follows the main cut with condition ~ - the wire travels in the kerf to each tab, cuts across it on the main path's line and retraces; it frees the slug",
     "[plasma|wire|waterjet|laser]: contour C# is cut on # mm past its start (overcut)",
 ];
+
+/// The note of a wire cut about its check. It is quiet only beside the row of
+/// the job that says the same (`path_notes::Around`).
+pub(crate) const NOT_SWEPT: &str = "wire EDM: a vertical cut - the moves state no pose (XY only) and no feed (the control's generator sets the rate); not verified here (no wire sweep against the part yet)";
 
 /// The generator held a helix pitch: of the entry, of the way between levels.
 const HELD: &[(&str, (bool, bool))] = &[
@@ -68,6 +79,7 @@ fn fits(known: &str, note: &str) -> bool {
         '#' => number(note).is_some_and(|n| fits(rest, n)),
         '@' => number(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
         '&' => side(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
+        '*' => point(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
         // A name stands at the start: try each place where it ends. No name goes
         // on after ": ", so "warning: " before it is not a part of it.
         '~' => note.char_indices().skip(1).any(|(i, _)| !note[..i].contains(": ") && fits(rest, &note[i..])),
@@ -95,6 +107,11 @@ fn number(note: &str) -> Option<&str> {
 fn side(note: &str) -> Option<&str> {
     let n = note.strip_prefix("Side ")?;
     number(n).or_else(|| n.strip_prefix(|c: char| c.is_ascii_uppercase()))
+}
+
+/// `note` after a point ("X1.000 Y-2.000").
+fn point(note: &str) -> Option<&str> {
+    number(number(note.strip_prefix('X')?)?.strip_prefix(" Y")?)
 }
 
 /// The wordings of `[a|b]`, `text` being after its bracket, and what follows.
@@ -145,6 +162,10 @@ mod tests {
         "sinker orbit: starts at the start point's angle (90.000 degrees from +X) and ends at the exit point's angle (180.000 degrees from +X); it returns to the burn position before the retract",
         "sinker burn: 5 from the work top to Z -5.000, tip at Z -4.900 in 4 layer(s) (spark gap 0.1; cavity floor datum Z -5.000)",
         "laser: requested power 80.0 % of the source's maximum at 3000 mm/min",
+        "wire EDM: die side - the wire runs inside the profile at 0.1650 mm (wire radius 0.1250 + spark gap 0.0400, condition C001); kerf width 0.3300 mm",
+        "wire EDM: threaded at X0.000 Y0.000; straight lead-in of 4.835 mm to the path's nearest point, the profile cut counter-clockwise, the lead-out back along the lead-in to the threading point",
+        "wire EDM: 2 tab(s) of 1.000 mm left in the main cut (each a gap of 1.330 mm in the wire path at X-5.000 Y0.000, X5.000 Y0.000) - the slug is held; each stretch between tabs is entered by its own straight lead from the threading point and left back along its own kerf",
+        "wire EDM: the tab cut-off follows the main cut with condition C001 - the wire travels in the kerf to each tab, cuts across it on the main path's line and retraces; it frees the slug",
         "waterjet: contour C1 is cut on 2.000 mm past its start (overcut)",
     ];
 
@@ -165,6 +186,8 @@ mod tests {
     #[test]
     fn a_note_that_can_name_a_fault_counts() {
         for n in [
+            super::NOT_SWEPT,
+            "wire EDM: sharp inside corners stated - an inside corner keeps the wire's own radius 0.1650 mm (wire radius + spark gap), and a notch or slot narrower than 0.3300 mm stays uncut; worst uncut rest 0.0683 mm near X5.000 Y-5.000",
             "sinker side burn: 0.300 mm to +X; side wear not compensated",
             "rest machining reads the stock that the previous operations leave (on a 0.250 mm grid, read large by one cell) at 2 cut depth(s) down to Z-5.000: residue thinner than 0.354 mm is the reading's own band along a cut wall, and no pass is planned for it",
             "adaptive: wall corners rounded at R2.50 to keep the load - up to 0.01 mm corner scallop (worst at (-5.30, -5.30)) left for the finishing pass",

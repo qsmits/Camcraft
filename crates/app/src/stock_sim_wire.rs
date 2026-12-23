@@ -22,6 +22,13 @@ pub fn skips(op: &Operation) -> bool {
     op.params.kind().info().family() == crate::operation::Family::WireEdm
 }
 
+/// Whether the program sim says of its program, by name, that a wire cut is
+/// left to the wire laws ([`refuse_wire_cuts`]).
+#[must_use]
+pub fn says_so(world: &flecs_ecs::prelude::World) -> bool {
+    refuse_wire_cuts(world).is_err_and(|e| e.ends_with(WIRE_VERDICT_REFUSAL))
+}
+
 /// The verdict's refusal: the first program op the plan left out, by
 /// name. Without it the column verdict would read the stock the wire
 /// cut through as rest material - a wrong answer, not a judged one.
