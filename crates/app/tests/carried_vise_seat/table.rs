@@ -74,6 +74,41 @@ fn soft_vise_low(low: f64) -> Job {
     (world, h)
 }
 
+/// Normal jobs in a stock that nothing cut yet, with steel `hair` in it: what a
+/// modelled size or a sum of lengths leaves.
+fn uncut_in_imported_jaws(hair: f64) -> Job {
+    let (world, mut h, low) = law::turned_over(RAW);
+    let (p, y) = (Point3::new, 26.86 - hair);
+    let bed = (p(-60.0, -90.0, low - 40.0), p(60.0, 90.0, low + hair));
+    let jaws = [(p(-60.0, y, low - 40.0), p(60.0, 90.0, low + 15.0)), (p(-60.0, -90.0, low - 40.0), p(60.0, -y, low + 15.0))];
+    import(&world, &mut h, "My vise", &[bed, jaws[0], jaws[1]]);
+    (world, h)
+}
+
+fn uncut_in_soft_jaws(hair: f64) -> Job {
+    let (world, h, low) = law::turned_over(RAW);
+    let (mut j, face) = ((world, h), 26.86 - hair);
+    vise_in(&mut j, &low_vise(20.0).with_opening(2.0 * (face + 25.0)), at(0.0, face + 25.0, low));
+    add(&mut j, &soft(20.0, None), at(0.0, face, low));
+    add(&mut j, &soft(20.0, None), turned(face, low));
+    j
+}
+
+fn uncut_on_parallels(hair: f64) -> Job {
+    let (world, h, low) = law::turned_over(RAW);
+    let mut j = (world, h);
+    vise_in(&mut j, &low_vise(25.0).with_opening(53.72), at(0.0, 26.86, low - 7.0));
+    add(&mut j, &bars(7.0 + hair, 47.72), at(0.0, 0.0, low - 7.0));
+    j
+}
+
+fn uncut_on_a_shank(hair: f64) -> Job {
+    let (world, h, low) = law::turned_over(RAW);
+    let mut j = (world, h);
+    add(&mut j, &Accessory::ShankHolder(camcraft_app::accessory::ShankHolder::generic()), at(0.0, 0.0, low + hair));
+    j
+}
+
 /// A vise round the middle of the part, `open` wide with its floor at `z`.
 fn one_vise(open: f64, z: f64) -> Job {
     let mut j = faced();
@@ -200,6 +235,15 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("a turned plate beside the part, a low block under it", turned_plate(-92.677_67), Holds("2.000 mm over its top")),
         ("a turned plate under the part, a low block beside it", turned_plate(-20.0), Warns("by 2.000 mm")),
         ("soft jaws that end under the part", soft_vise_low(25.0), Holds("25.000 mm over")),
+        ("an uncut stock in an imported vise", uncut_in_imported_jaws(0.0), Warns("not checked")),
+        ("the same, its jaws a hair in the stock", uncut_in_imported_jaws(0.001), Warns("not checked")),
+        ("an uncut stock in soft jaws", uncut_in_soft_jaws(0.0), Nothing),
+        ("the same, the soft jaws a hair in the stock", uncut_in_soft_jaws(0.001), Nothing),
+        ("an uncut stock on parallels of the exact height", uncut_on_parallels(0.0), Nothing),
+        ("the same, the parallels a hair too high", uncut_on_parallels(0.001), Nothing),
+        ("the same, the parallels 2 too high", uncut_on_parallels(2.0), Holds("2.000 mm under the top of the parallels")),
+        ("an uncut stock on a shank holder", uncut_on_a_shank(0.0), Nothing),
+        ("the same, the end of the shank a hair in the stock", uncut_on_a_shank(0.001), Nothing),
         ("a right vise", one_vise(53.72, 0.0), Nothing),
         ("2 of air over the vise floor", one_vise(53.72, -2.0), Holds("2.000 mm over its floor")),
         ("the part 2 in the vise floor", one_vise(53.72, 2.0), Holds("2.000 mm under the top of its floor")),

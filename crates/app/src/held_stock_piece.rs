@@ -22,14 +22,16 @@ const CRUMB: f64 = 1.0;
 /// How many columns a part is looked up in.
 const SAMPLES: usize = 4096;
 
-/// `body` with the piece of it that has the part, to keep.
+/// `body` with the piece of it that has the part, to keep. `uncut`: no operation
+/// cut it, and its own surface where that is known.
 ///
 /// # Errors
 /// As [`of_the_part`]: the inner one, which needs no other words.
-pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, whole: Option<Uncut>) -> Result<Read, String> {
+pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, uncut: Option<Option<Uncut>>) -> Result<Read, String> {
     Ok(of_the_part(world, name, from, &body).map(|(columns, pieces)| {
-        let whole = whole.filter(|_| pieces == 1); // of more pieces, only one is held
-        Arc::new(Kept { body, columns, pieces, whole })
+        let cut = uncut.is_none();
+        let whole = uncut.flatten().filter(|_| pieces == 1); // of more pieces, only one is held
+        Arc::new(Kept { body, columns, pieces, cut, whole })
     }))
 }
 

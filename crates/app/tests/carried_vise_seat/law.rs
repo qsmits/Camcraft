@@ -220,3 +220,51 @@ fn a_nest_cut_right_through_at_the_height_of_the_part_carries_nothing() {
     let found = of(&world, Level::Hold);
     assert!(found.iter().any(|f| f.fixture == low && near(f.up, 2.0)), "{:?}", seat_check::findings(&world));
 }
+
+/// `shape` that nothing cut yet, turned over in Setup2 with a cut there, and the
+/// height of its underside.
+pub(super) fn turned_over(shape: StockShape) -> (World, History, f64) {
+    let (world, mut h) = bare(None, Some(AlignPreset::FlipX), shape);
+    activate(&world, &mut h, "Setup2");
+    op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
+    let low = held_stock::held(&world, Some("Setup2")).expect("known").expect("carried").whole().expect("box").min.z;
+    (world, h, low)
+}
+
+/// Steel in the stock holds the post beside a block that carries: under the part,
+/// and all inside it, where the #321 check does not read an uncut stock.
+#[test]
+fn steel_in_an_uncut_stock_that_is_taken_over_is_held() {
+    let small = Accessory::Block { length: 20.0, width: 40.0, height: 20.0 };
+    for (z, held) in [(0.0, false), (2.0, true), (25.0, true)] {
+        let (world, mut h, low) = turned_over(RAW);
+        put(&world, &mut h, &small, at(16.0, 0.0, low - 20.0));
+        put(&world, &mut h, &small, at(-16.0, 0.0, low - 20.0 + z));
+        assert_eq!(refused(&world), held, "{z} up: {:?}", posting::verification_gate(&world));
+    }
+}
+
+/// The same once an operation of the first setup cut the stock.
+#[test]
+fn steel_all_inside_a_cut_stock_is_held_too() {
+    for (z, held) in [(-20.0, false), (3.0, true)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
+        put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
+        put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(-16.0, 0.0, z));
+        assert_eq!(refused(&world), held, "{z}: {:?}", posting::verification_gate(&world));
+    }
+}
+
+/// An imported fixture alone, inside a stock that nothing cut yet.
+#[test]
+fn an_imported_fixture_alone_inside_an_uncut_stock_is_held() {
+    let p = Point3::new;
+    for (inside, held) in [(0.0, false), (3.0, true)] {
+        let (world, mut h, low) = turned_over(RAW);
+        import(&world, &mut h, "Stop", &[(p(32.0 - inside, -8.0, low + 5.0), p(60.0, 8.0, low + 20.0))]);
+        let found = of(&world, Level::Hold);
+        assert_eq!(found.iter().any(|f| f.fixture == "Stop"), held, "{inside}: {:?}", seat_check::findings(&world));
+        assert_eq!(posting::post_setup_unwritten(&world).is_err(), held, "{inside}: {:?}", posting::verification_gate(&world));
+    }
+}
