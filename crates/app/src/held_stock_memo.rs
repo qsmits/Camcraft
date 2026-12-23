@@ -46,6 +46,10 @@ impl Meshes {
         Self::those(world, |_| true)
     }
 
+    pub(crate) fn has(&self, w: &std::sync::Weak<[Triangle]>) -> bool {
+        self.0.iter().any(|m| std::ptr::addr_eq(Arc::as_ptr(m), w.as_ptr()))
+    }
+
     fn those(world: &World, of: impl Fn(&Entity) -> bool) -> Self {
         Self(model::model_entities(world).into_iter().filter(|(_, e)| of(e)).filter_map(|(_, e)| model::facets_of(world, &e)).collect())
     }

@@ -40,13 +40,15 @@ pub fn blank_document() -> World {
 }
 
 /// Drop every kept answer that names a released mesh: the model bounds
-/// in a setup's frame (#5933) and the selection Z span (#6629). Call it
+/// in a setup's frame (#5933), the selection Z span (#6629) and the findings of
+/// the seat check. Call it
 /// after a closed or replaced document's world and history let go of
 /// their meshes, so no `Weak` keeps a dead allocation until a later
 /// lookup.
 pub fn forget_closed_document() {
     crate::setup_align::prune_bounds_memo();
     crate::operation::prune_picks_z_memo();
+    crate::seat_check::forget();
 }
 
 /// Whether any kept answer still names the mesh allocation `w` points
@@ -54,7 +56,7 @@ pub fn forget_closed_document() {
 #[doc(hidden)]
 #[must_use]
 pub fn holds_kept_mesh(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
-    crate::setup_align::bounds_memo_holds(w) || crate::operation::picks_z_memo_holds(w)
+    crate::setup_align::bounds_memo_holds(w) || crate::operation::picks_z_memo_holds(w) || crate::seat_check::keeps(w)
 }
 
 /// Fill in flecs' process-global OS API (malloc, free, abort, the clock)
