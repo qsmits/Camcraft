@@ -16,6 +16,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::file_change::alone;
 use super::{FixtureEntry, Library, LibraryItem, VERSION_2, check_entry, check_item, library_text, parse_library};
 
 /// The override: an absolute folder holding the library file.
@@ -159,15 +160,17 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
             return Err(LibraryError::Refused(format!("fixture '{}' is saved twice", e.name)));
         }
     }
-    let mut lib = load_library(path)?;
-    let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
-    if !clash.is_empty() && !replace {
-        return Err(LibraryError::Exists(clash));
-    }
-    lib.fixtures.retain(|o| !new.iter().any(|e| e.name == o.name));
-    lib.items.retain(|o| !new.iter().any(|e| e.name == o.name));
-    lib.fixtures.extend(new);
-    save_library(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
+        if !clash.is_empty() && !replace {
+            return Err(LibraryError::Exists(clash));
+        }
+        lib.fixtures.retain(|o| !new.iter().any(|e| e.name == o.name));
+        lib.items.retain(|o| !new.iter().any(|e| e.name == o.name));
+        lib.fixtures.extend(new);
+        save_library(path, &lib)
+    })
 }
 
 /// Add the parameter entry `new` to the library at `path` (slice 42a): the
@@ -175,25 +178,29 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
 /// `replace`). The file becomes version 2.
 pub fn add_item(path: &Path, new: LibraryItem, replace: bool) -> Result<(), LibraryError> {
     check_item(&new).map_err(LibraryError::Refused)?;
-    let mut lib = load_library(path)?;
-    if lib.has(&new.name) && !replace {
-        return Err(LibraryError::Exists(vec![new.name]));
-    }
-    lib.fixtures.retain(|o| o.name != new.name);
-    lib.items.retain(|o| o.name != new.name);
-    lib.items.push(new);
-    save_library(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        if lib.has(&new.name) && !replace {
+            return Err(LibraryError::Exists(vec![new.name]));
+        }
+        lib.fixtures.retain(|o| o.name != new.name);
+        lib.items.retain(|o| o.name != new.name);
+        lib.items.push(new);
+        save_library(path, &lib)
+    })
 }
 
 /// Remove entry `name` from the library at `path` (a confirmed file
 /// edit; there is no undo, as for a deleted machine file).
 pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
-    let mut lib = load_library(path)?;
-    let before = lib.fixtures.len() + lib.items.len();
-    lib.fixtures.retain(|e| e.name != name);
-    lib.items.retain(|e| e.name != name);
-    if lib.fixtures.len() + lib.items.len() == before {
-        return Err(LibraryError::NotFound(name.to_owned()));
-    }
-    save_library(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        let before = lib.fixtures.len() + lib.items.len();
+        lib.fixtures.retain(|e| e.name != name);
+        lib.items.retain(|e| e.name != name);
+        if lib.fixtures.len() + lib.items.len() == before {
+            return Err(LibraryError::NotFound(name.to_owned()));
+        }
+        save_library(path, &lib)
+    })
 }
