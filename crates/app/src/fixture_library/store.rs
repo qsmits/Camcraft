@@ -104,9 +104,16 @@ pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
     }
 }
 
-/// Write the mesh entries `entries` to `path` atomically (see `save_library`).
+/// Replace just the meshes. A caller of the mesh-only API has never
+/// seen the parameter entries or the user's set of parallels.
 pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
-    save_library(path, &Library { fixtures: entries.to_vec(), ..Library::default() })
+    change_library(path, |lib| {
+        for entry in entries {
+            readable(lib, &entry.name)?;
+        }
+        lib.fixtures = entries.to_vec();
+        Ok(())
+    })
 }
 
 /// Write `lib` to `path` atomically: a temp file in the same folder,
