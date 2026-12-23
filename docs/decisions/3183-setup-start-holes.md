@@ -83,3 +83,16 @@ same edit (one undo step); the hole list, "Take start hole N" and "Start
 from the stock's edge" on the Start row are choices. Revert, a reopened
 group and a hole added later write nothing; a cleared start (Automatic)
 stays clear. Generate with no start refuses as before.
+
+**Delta: a start in solid steel is a Review row.** A closed cut's start
+that lies inside the stock (not on its edge) and on no known hole gets
+one Review row in Issues, in MCP's verify and in the post gate's
+warnings: "<op>: no start hole is known at X.. Y..: make sure that it is
+drilled". The post still writes: CamCraft does not know every hole in
+the shop's blank. Known: a start hole of the setup (tied or set by hand,
+where it stands there), an earlier drilled hole wider than the wire
+(where the drill plunged, placed in the setup), or a hole of the part
+model (inside one of its outlines, in no steel of it). Nothing new is
+said without a stated stock, for a start outside the stock or on its
+edge, or for an open run. It replaces the note about a start on no tied
+hole, and the lost-tie case above now has the row.

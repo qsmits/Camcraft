@@ -18,7 +18,7 @@ use super::SrcRef;
 #[path = "wire_verify_others.rs"]
 mod others;
 use others::{cut_side, earlier_cuts};
-pub use others::others_said;
+pub use others::{others_said, start_warnings};
 
 /// The most heights the wire laws slice: both ends and the planes
 /// between them, about every 2 mm.

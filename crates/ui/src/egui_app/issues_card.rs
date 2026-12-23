@@ -21,6 +21,7 @@ mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod seat_rows;
+pub(crate) mod wire_start_rows;
 pub(crate) mod turning_unreleased; // owner's version only
 pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
