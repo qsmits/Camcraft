@@ -84,6 +84,53 @@ fn a_changed_number_stands_until_it_is_answered() {
     assert_eq!(asks(&world), was(12, 2), "a setup that follows the document's machine too");
 }
 
+/// A copy that a setup is on already takes no number over: its programs would
+/// change without a word. The setup that comes to it asks instead.
+#[test]
+fn a_copy_in_use_takes_no_number_over() {
+    use camcraft_app::commands::CarryToolNumbers;
+    use camcraft_app::tool_numbers_moved::pending;
+    let (world, mut h) = two_machines();
+    h.execute(&world, SetOperationSetup::new(&world, "Face2", Some("Setup1")).expect("B runs in Setup1"));
+    h.execute(&world, mount(&world, "Setup1", "copy.mch", reserved()));
+    let original = path(&world, "Setup2");
+    h.execute(&world, SetOperationSetup::new(&world, "Face1", Some("Setup2")).expect("A runs in Setup2"));
+    h.execute(&world, SetToolNumberOn::new(&world, A, &original, Some(40)).expect("T40"));
+    h.execute(&world, SetToolNumberOn::new(&world, B, &original, Some(12)).expect("T12"));
+    assert!(CarryToolNumbers::new(&world, &original, "copy.mch").is_none());
+    h.execute(&world, mount(&world, "Setup2", "copy.mch", reserved()));
+    let asks: Vec<_> = pending(&world).into_iter().map(|p| (p.tool, p.setup, p.from, p.to)).collect();
+    assert_eq!(asks, [(A.to_owned(), "Setup2".to_owned(), 40, 1)], "Setup1 keeps T2 for B");
+}
+
+/// D3: the posted program carries one warning for each change that stands, and
+/// the same number typed for that machine answers it.
+#[test]
+fn a_posted_program_warns_about_a_changed_number() {
+    use camcraft_app::posting::PostWarningKind;
+    let (world, mut h) = two_tool_job();
+    let warned = |world: &World| {
+        let p = posting::post_setup_unwritten(world).expect("the program");
+        let kinds = p.warning_kinds.clone();
+        p.warnings.into_iter().zip(kinds).filter(|(_, k)| *k == PostWarningKind::ToolNumberChanged).map(|(w, _)| w).collect::<Vec<_>>()
+    };
+    h.execute(&world, SetToolNumberOn::new(&world, B, "", Some(12)).expect("T12 without a machine"));
+    assert!(warned(&world).is_empty());
+    let mill = camcraft_app::posting::builtin_path(MILL);
+    h.execute(&world, LoadMachine::builtin(&world, MILL).expect("a mill"));
+    let said = warned(&world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(B) && said[0].contains("T2 ") && said[0].contains("T12"), "{said:?}");
+    h.execute(&world, SetToolNumberOn::new(&world, B, &mill, Some(2)).expect("T2 is right"));
+    assert!(warned(&world).is_empty(), "typed, so confirmed");
+    h.undo(&world);
+    assert_eq!(warned(&world).len(), 1);
+    let why = SetToolNumberOn::all(&world, B, Some(1), &[(mill, Some(9))]).err().map(|e| e.to_string()).expect("T1 is A's own number");
+    assert!(why.contains(A), "{why}");
+    h.execute(&world, LoadMachine::new(&world, String::new(), None).expect("no machine"));
+    assert!(warned(&world).is_empty(), "back where it has T12");
+}
+
 /// S3: a control loads one tool for each T number. Two setups on separate
 /// machines can have one number each: the table of a machine then has its own
 /// tool, and says which one it leaves out. Two tools that stand on one machine

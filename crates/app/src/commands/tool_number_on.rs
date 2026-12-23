@@ -8,6 +8,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::schema::ToolDef;
+use crate::tool_numbers_moved::Moves;
 use crate::{model, tool_numbers, tool_numbers_on};
 
 /// The own number of a tool and the ones stated for machines.
@@ -17,6 +18,8 @@ pub struct SetToolNumberOn {
     tool: String,
     prev: Numbers,
     next: Numbers,
+    /// A typed number answers the question about a changed one there.
+    answered: Moves,
 }
 
 impl SetToolNumberOn {
@@ -60,7 +63,9 @@ impl SetToolNumberOn {
                 (None, Some(n)) => next.1.push((path.clone(), *n)),
             }
         }
-        if next == prev {
+        let typed: Vec<&str> = on.iter().filter(|(_, n)| n.is_some()).map(|(p, _)| p.as_str()).collect();
+        let answered = Moves::answered(world, tool, &typed);
+        if next == prev && answered.is_empty() {
             let there = on.first().and_then(|(path, _)| machines.iter().find(|(p, _)| p == path)).map_or_else(String::new, |(_, m)| format!(" on {m}"));
             return Err(refuse(format!("'{tool}' already has that tool number{there}")));
         }
@@ -68,6 +73,9 @@ impl SetToolNumberOn {
             if !tool_numbers::valid(*n) {
                 return Err(refuse(format!("tool number {n} is out of range - tool numbers run {}", tool_numbers::RANGE_TEXT)));
             }
+        }
+        if let Some(other) = own.filter(|n| prev.0 != Some(*n)).and_then(|n| super::tool_number::own_taken(world, tool, n)) {
+            return Err(refuse(format!("tool number {} is already '{other}''s", own.unwrap_or_default())));
         }
         let used = tool_numbers_on::paths_of(world, tool);
         let own_now = next.0.or_else(|| tool_numbers::number_of(world, tool));
@@ -90,7 +98,7 @@ impl SetToolNumberOn {
                 return Err(refuse(format!("tool number {n} is already '{other}''s on {machine}")));
             }
         }
-        Ok(Self { tool: tool.to_owned(), prev, next })
+        Ok(Self { tool: tool.to_owned(), prev, next, answered })
     }
 
     fn write(&self, world: &World, (own, on): &Numbers) {
@@ -114,9 +122,11 @@ fn mounted(world: &World, path: &str) -> Option<crate::machine::Machine> {
 impl Command for SetToolNumberOn {
     fn apply(&self, world: &World) {
         self.write(world, &self.next);
+        self.answered.apply(world);
     }
 
     fn invert(&self, world: &World) {
         self.write(world, &self.prev);
+        self.answered.invert(world);
     }
 }

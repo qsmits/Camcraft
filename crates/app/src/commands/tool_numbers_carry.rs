@@ -18,9 +18,14 @@ pub struct CarryToolNumbers(Vec<Row>);
 
 impl CarryToolNumbers {
     /// Each tool with a number on the machine `from` gets it on `to` too,
-    /// unless it has one there. `None` when there is nothing to take over.
+    /// unless it has one there. `None` when there is nothing to take over, and
+    /// when a setup is on `to` already: its programs have the numbers of `to`,
+    /// so the setup that comes to it asks about the change instead.
     #[must_use]
     pub fn new(world: &World, from: &str, to: &str) -> Option<Self> {
+        if tool_numbers_on::machines(world).iter().any(|(p, _)| p == to) {
+            return None;
+        }
         let rows: Vec<Row> = model::named_entities(world)
             .into_iter()
             .filter_map(|(name, e)| {

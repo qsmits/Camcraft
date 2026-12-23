@@ -19,12 +19,14 @@ changes the number of a tool that the setup uses records it on the tool, in the
 same undo step ("Setup2: T12 is T2 now"). The Issues row stands, also in the
 saved file, until the user says that the number is right, types another one or
 mounts the old machine again. An operation that goes to a setup on another
-machine is recorded and asked in the same way. It is a review row and does not hold the post. A
+machine is recorded and asked in the same way. It is a review row and does not hold the
+post; the checklist of the setup and each posted file name it as a warning. A
 copy of a machine (Save as in the machine editor) takes over the numbers that
 are stated for its original, in the undo step of the mount. The app knows a copy
 in the session that made it; a file from elsewhere gets the row instead. A
 number for a machine that no setup uses stays visible in the tool editor and can
-be cleared.
+be cleared. A copy that a setup is on already
+takes no number over: the setup that comes to it asks instead.
 
 **One Apply of the tool editor is one undo step.** All of it lands or none of
 it, and the numbers are judged as they stand together.

@@ -43,6 +43,15 @@ fn exclusive_different_machines(world: &World, a: &str, b: &str) -> bool {
     !ma.is_empty() && !mb.is_empty() && ma.iter().all(|m| !mb.contains(m))
 }
 
+/// The other tool that has `n` as its own number, unless the two run on
+/// separate machines.
+pub(super) fn own_taken(world: &World, name: &str, n: u32) -> Option<String> {
+    model::named_entities(world)
+        .into_iter()
+        .find(|(other, e)| other != name && model::tool_number_of(world, e) == Some(n) && !exclusive_different_machines(world, name, other))
+        .map(|(other, _)| other)
+}
+
 impl SetToolNumber {
     /// Set `name`'s number to `next`. Refused: `None` (tools always carry a
     /// stable number, #2442), an unknown or non-tool name, a number outside
@@ -70,12 +79,7 @@ impl SetToolNumber {
         if let Some(tool) = model::tool_of(world, &entity) {
             crate::tool_reservations::for_tool(world, name, tool.kind, n).map_err(CommandError::Invalid)?;
         }
-        let taken = model::named_entities(world).into_iter().find(|(other, e)| {
-            other != name
-                && model::tool_number_of(world, e) == Some(n)
-                && !exclusive_different_machines(world, name, other)
-        });
-        if let Some((other, _)) = taken {
+        if let Some(other) = own_taken(world, name, n) {
             return Err(CommandError::Invalid(format!(
                 "tool number {n} is already '{other}''s"
             )));

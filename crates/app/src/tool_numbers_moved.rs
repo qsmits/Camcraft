@@ -77,6 +77,18 @@ pub fn pending(world: &World) -> Vec<Pending> {
     out
 }
 
+/// The changes of `setups` that nobody confirmed, one line for each, for the
+/// warnings of their posted program.
+pub(crate) fn post_warnings(world: &World, setups: &[String]) -> Vec<String> {
+    let here: Vec<_> = setups.iter().map(|s| setup::effective(world, context(s))).collect();
+    let mine = pending(world).into_iter().filter(|p| here.contains(&setup::effective(world, context(&p.setup))));
+    mine.map(|Pending { tool, setup, from, to, machine }| {
+        let whose = if setup.is_empty() { String::new() } else { format!("{setup}: ") };
+        format!("{whose}tool '{tool}' is T{to} in this program and was T{from} before the machine changed: check that it stands at T{to} in the tool table of {machine}")
+    })
+    .collect()
+}
+
 fn context(setup: &str) -> Option<&str> {
     Some(setup).filter(|s| !s.is_empty())
 }
@@ -157,6 +169,19 @@ impl Moves {
             next.push(Moved { setup: here, from: started, to: after });
         }
         if next == prev { Self::default() } else { Self::one(tool, prev, next) }
+    }
+
+    /// The user states the number of `tool` on the machines `paths`: a question
+    /// about it in a setup on one of them is answered.
+    pub(crate) fn answered(world: &World, tool: &str, paths: &[&str]) -> Self {
+        let prev = model::find_by_name(world, tool).map(|e| records(world, &e)).unwrap_or_default();
+        let on = |m: &&Moved| paths.contains(&machine_of(world, context(&m.setup)).0.as_str());
+        let next: Vec<Moved> = prev.iter().filter(|m| !on(m)).cloned().collect();
+        if next == prev { Self::default() } else { Self::one(tool, prev, next) }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// Change the record of one tool.
