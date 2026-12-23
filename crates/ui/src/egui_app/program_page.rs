@@ -66,25 +66,30 @@ fn facts_of(state: &State, view: &PostView) -> Option<Facts> {
 pub(super) fn rows(state: &State, t: &UiTarget, after: &str, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
     let names = camcraft_app::setup::names(&state.world);
     let shown = state.post_view.as_ref().map(|v| v.path.as_path());
-    for view in state.programs() {
+    let programs = state.programs();
+    let several = programs.len() > 1;
+    for view in programs {
         let setups = view.record.as_ref().map(|r| r.setups.as_slice()).unwrap_or_default();
         if names.iter().rfind(|n| setups.contains(n)).map_or("", String::as_str) != after {
             continue;
         }
         let Some(f) = facts_of(state, view) else { continue };
         let selected = matches!(t, UiTarget::Program) && shown == Some(view.path.as_path());
-        push_row(rows, leaves, f.name, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program(view.path.clone()));
+        // The row cuts a long name at its end, and there the files of one job
+        // differ: with more programs the setup stands first.
+        let label = if several { format!("{} \u{b7} {}", setups.join(", "), f.name) } else { f.name.clone() };
+        push_row(rows, leaves, label, String::new(), tree_rows::Kind::Section, Some(Icon::Post), selected, false, 0, Leaf::Program(view.path.clone()));
         let (word, tone, glyph) = match f.word {
             Word::Posted => (POSTED, Tone::Quiet, Icon::BadgeOk),
             Word::OutOfDate => (OUT_OF_DATE, Tone::Warn, Icon::BadgeStale),
             Word::NotChecked => (NOT_CHECKED, Tone::Warn, Icon::BadgeStale),
         };
         if let Some(row) = rows.last_mut() {
-            row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program \u{b7} {} lines \u{b7} {}", f.lines, f.at) });
+            row.state = Some(RowState { word, tone, glyph: Some(glyph), hover: format!("Program {} \u{b7} {} lines \u{b7} {}", f.name, f.lines, f.at) });
             // With more setups the row says which ones the file holds.
             if names.len() > 1 {
                 let post = super::panes::status_chips::setup_post_words(&state.world, setups.first().map(String::as_str)).replace(" (built-in)", "");
-                row.subtitle = format!("{} \u{b7} {post}", setups.join(", "));
+                row.subtitle = if several { post } else { format!("{} \u{b7} {post}", setups.join(", ")) };
             }
         }
     }
