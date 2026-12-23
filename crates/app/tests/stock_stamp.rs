@@ -69,6 +69,8 @@ fn generated() -> (World, History) {
     let mut h = History::default();
     h.execute(&world, SetStock::new(&world, block(5.0), Default::default()).expect("box stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    // Without a stated tool material no material has a suggestion for it.
+    let tool = camcraft_app::tools::Tool { tool_material: None, ..tool };
     h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
     let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), contour());

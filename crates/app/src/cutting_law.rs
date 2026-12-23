@@ -33,7 +33,6 @@ use crate::operation::OpParams;
 use crate::operation::origins::{self, Number, NumberOrigins, Origin};
 use crate::schema::Operation;
 use crate::tools::{Tool, WorkMaterial};
-use camcraft_tools::cutting_rows::CuttingRow;
 use crate::{cutting, model, stock_material};
 
 mod gate;
@@ -169,22 +168,21 @@ impl At {
         Reader::new(world).at(op, tool, material, document)
     }
 
-    /// What makes a door: another cutter, source row or limit, material or
-    /// speed. The running numbers of the tool follow the document's material
-    /// (#890); they count only where they are the row's limit (#2724).
-    fn key(&self) -> Self {
-        let mut tool = self.tool.clone();
-        let running = if self.material == self.document { tool.feed } else { 0.0 };
-        let steps = camcraft_tools::cutting_rows::steps_in_tool(&tool, self.material);
-        let row = cutting_rows::row_in(&tool, self.material).map(|r| CuttingRow { stepdown: steps.0, stepover: steps.1, ..r });
-        (tool.rpm, tool.feed, tool.cutting) = (0.0, running, row.into_iter().collect());
-        Self { tool, document: None, ..self.clone() }
-    }
-
     /// Is nothing changed between `self` and `other` that an automatic number
-    /// depends on?
+    /// depends on? The cutter's size and edges, the source row, the limit of a
+    /// hole, the suggestion and the typed speed do; a holder, a shank or a
+    /// corner does not. The running numbers of the tool follow the document's
+    /// material (#890) and count only where they are the row's limit (#2724).
     pub(crate) fn same_as(&self, other: &Self) -> bool {
-        self.key() == other.key()
+        let of = |at: &Self| {
+            let t = &at.tool;
+            let row = cutting_rows::row_in(t, at.material).map(|r| (r.rpm, r.feed));
+            let limit = (at.material == at.document).then_some(t.feed);
+            let steps = camcraft_tools::cutting_rows::steps_in_tool(t, at.material);
+            let cutter = (t.kind, t.diameter, t.flute_len, t.flutes, t.center_cutting, t.indexable.is_some());
+            (cutter, row, limit, steps, at.typed_rpm, at.suggested, at.raised)
+        };
+        of(self) == of(other)
     }
 
     /// The speed of the source: the suggestion's, else that of the row in force.
