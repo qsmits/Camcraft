@@ -1,5 +1,5 @@
 //! #4095, review of #8022: a pre-positioning feed above the plunge feed is refused where the deepened
-//! start has no pilot hole; the group is refused for radial holes and below the posted resolution;
+//! start has no pilot hole; the group is refused for radial holes and below its smallest length;
 //! the project step takes the number 108.
 //!
 //! Provenance: our own tests of the deep-hole pecking group (see the parent module).
@@ -36,7 +36,7 @@ fn a_pre_positioning_feed_above_the_plunge_feed_is_refused_where_the_start_has_n
 }
 
 #[test]
-fn the_group_is_refused_by_name_for_radial_holes_and_below_the_posted_resolution() {
+fn the_group_is_refused_by_name_for_radial_holes_and_below_its_smallest_length() {
     let (world, _h) = fresh();
     let mut p = drill(CycleChoice::Deep, 4.0, Some(group()));
     if let OpParams::Drill { cross, .. } = &mut p {
@@ -45,7 +45,22 @@ fn the_group_is_refused_by_name_for_radial_holes_and_below_the_posted_resolution
     let why = refusal(&world, p);
     assert!(why.contains("deep-hole pecking is for the mill's Z holes, not for radial (cross) holes"), "{why}");
     let why = refusal(&world, drill(CycleChoice::Deep, 4.0, Some(DeepPeck { advance_stop: 0.0005, ..group() })));
-    assert!(why.contains("the advance stop 0.000500 mm is under the posted resolution 0.001 mm"), "{why}");
+    assert!(why.contains("the advance stop 0.000500 mm is under 0.005 mm"), "{why}");
+}
+
+/// Review of #8022: one step of an inch program (0.0001 in) can write the advance stop and the cut depth
+/// as the same Z. It is refused in both units, because the unit can change after the path is made; two
+/// steps (0.0002 in) make a chain.
+#[test]
+fn an_advance_stop_of_one_inch_step_is_refused_in_each_unit() {
+    let stop = |inches: f64| drill(CycleChoice::Deep, 4.0, Some(DeepPeck { advance_stop: inches * 25.4, ..group() }));
+    let (world, mut h) = fresh();
+    let why = refusal(&world, stop(0.0001));
+    assert!(why.contains("the advance stop 0.002540 mm is under 0.005 mm"), "{why}");
+    units::set(&world, Unit::Inches);
+    let why = refusal(&world, stop(0.0001));
+    assert!(why.contains("the advance stop 0.00010000 in is under 0.00020 in"), "{why}");
+    made(&world, &mut h, "D1", stop(0.0002));
 }
 
 /// Review of #8022: v105 is #7907's, v106 is #8037's and v107 is the UI branch's of this issue. The

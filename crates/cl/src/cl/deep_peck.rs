@@ -33,10 +33,14 @@ pub struct DeepPeck {
     pub preposition_feed: Option<f64>,
 }
 
-/// The smallest length the group may state (mm): the resolution of the CL
-/// text and of the posted coordinates. A smaller length is written as zero,
-/// so the move it makes lands on the cut face (an advance stop) or is lost.
-pub const MIN_LENGTH: f64 = super::text::TEXT_SCALE;
+/// The smallest length the group may state (mm). A length that the program
+/// cannot write is lost there: a rapid to the advance stop then ends on the
+/// cut face. An inch program writes steps of 0.0001 in (0.00254 mm), and the
+/// stream before it rounds each depth to a whole 0.001 mm, so two depths need
+/// more than 0.00354 mm between them to stay two words. The floor is the round
+/// value above that (0.0002 in as shown). It is one value for both units: the
+/// document's unit can change after the path is made, and the path stays.
+pub const MIN_LENGTH: f64 = 0.005;
 
 impl DeepPeck {
     /// Every number is finite (a cached or typed value that is not is not used).
@@ -88,12 +92,12 @@ impl DeepPeck {
         if let Some((name, v)) = lengths.iter().find(|(_, v)| *v < 0.0) {
             return Some(format!("deep-hole pecking: the {name} {} must be zero or more", l(*v)));
         }
-        // The posted resolution: a length above zero and under it is refused (zero = off).
+        // What each program can write: a length above zero and under the floor is refused (zero = off).
         let all = [("peck depth", peck), ("advance stop", self.advance_stop)];
         if let Some((name, v)) = lengths.iter().chain(all.iter()).find(|(_, v)| *v > 0.0 && *v < MIN_LENGTH) {
             let (shown, floor) = (format!("{} {}", units::len(*v, unit, 6), unit.suffix()), l(MIN_LENGTH));
             return Some(format!(
-                "deep-hole pecking: the {name} {shown} is under the posted resolution {floor}: state zero (off) or at least {floor}"
+                "deep-hole pecking: the {name} {shown} is under {floor}, the smallest length that a mm and an inch program both write: state zero (off) or at least {floor}"
             ));
         }
         if self.preposition_feed.is_some_and(|f| f <= 0.0) {

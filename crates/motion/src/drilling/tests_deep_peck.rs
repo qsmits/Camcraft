@@ -188,35 +188,36 @@ fn a_deepened_start_below_one_holes_bottom_names_that_hole() {
 }
 
 #[test]
-fn every_length_of_the_group_has_a_floor_at_the_posted_resolution() {
+fn every_length_of_the_group_has_a_floor_that_a_mm_and_an_inch_program_both_write() {
     let tool = drill_tool(6.0);
     let hs = [hole(10.0, FLOOR)];
     let bad = |d: DeepPeck, peck: f64| refused(&params(&tool, &hs, peck, Some(d)));
-    let tiny = 0.0005;
+    // Above the step of a mm program (0.001) and of an inch program (0.00254), and still under the floor.
+    let tiny = 0.0049;
     let cases = [
         (DeepPeck { decrement: tiny, min_peck: 1.0, ..dp() }, 5.0, "decrement per peck"),
         (DeepPeck { min_peck: tiny, ..dp() }, 5.0, "minimum peck"),
-        (DeepPeck { chip_break_depth: tiny, chip_break_retract: 0.0002, ..dp() }, 5.0, "chip-break depth"),
-        (DeepPeck { chip_break_depth: 2.0, chip_break_retract: 0.0002, ..dp() }, 5.0, "chip-break retract"),
+        (DeepPeck { chip_break_depth: tiny, chip_break_retract: 0.004, ..dp() }, 5.0, "chip-break depth"),
+        (DeepPeck { chip_break_depth: 2.0, chip_break_retract: 0.004, ..dp() }, 5.0, "chip-break retract"),
         (DeepPeck { advance_stop: tiny, ..dp() }, 5.0, "advance stop"),
         (DeepPeck { start_depth: tiny, ..dp() }, 5.0, "deepened start"),
         (dp(), tiny, "peck depth"),
     ];
     for (d, peck, name) in cases {
         let e = bad(d, peck);
-        assert!(e.contains(name) && e.contains("posted resolution"), "{name}: {e}");
+        assert!(e.contains(name) && e.contains("the smallest length that a mm and an inch program both write"), "{name}: {e}");
     }
     // At the floor the same values make a chain.
-    let t = chain(5.0, DeepPeck { advance_stop: 0.001, ..dp() }, FLOOR);
+    let t = chain(5.0, DeepPeck { advance_stop: 0.005, ..dp() }, FLOOR);
     assert_eq!(plunges(&t).last(), Some(&FLOOR));
 }
 
 #[test]
 fn a_chain_of_millions_of_moves_from_tiny_values_is_refused_by_name_with_the_numbers() {
-    // Peck 0.05, chip-break depth 0.002, retract at the floor 0.001, hole 50 deep: about 100 000 moves for one hole.
+    // Peck 0.05, chip-break depth 0.01, retract at the floor 0.005, hole 50 deep: about 11 000 moves for one hole.
     let tool = drill_tool(6.0);
     let hs = [hole(10.0, -50.0)];
-    let deep = DeepPeck { chip_break_depth: 0.002, chip_break_retract: 0.001, advance_stop: 0.01, ..dp() };
+    let deep = DeepPeck { chip_break_depth: 0.01, chip_break_retract: 0.005, advance_stop: 0.01, ..dp() };
     let e = refused(&params(&tool, &hs, 0.05, Some(deep)));
     assert!(e.contains("more than 8192 moves") && e.contains("so far"), "{e}");
     // A chain under the cap is kept: 20 mm in pecks of 1 with breaks of 0.1 is about 400 moves.

@@ -51,7 +51,7 @@ mod touch;
 pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
 pub use comp::{CompSide, CompSpan};
 pub use cycle::{Cycle, CycleKind};
-pub use deep_peck::DeepPeck;
+pub use deep_peck::{DeepPeck, MIN_LENGTH as DEEP_PECK_MIN_LENGTH};
 pub use edge_break::EdgeBreak;
 pub use edge_volume::{BreakFrame, BreakProfile, EdgeBreakVolume};
 pub use frame::TiltedFrame;

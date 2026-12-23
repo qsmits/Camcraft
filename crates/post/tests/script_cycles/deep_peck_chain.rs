@@ -13,7 +13,7 @@
 //! Gate map: covers assets/posts/*.cps (the chain of a hole), camcraft_post::post::dump,
 //! camcraft_post::post::engine.
 
-use camcraft_post::cl::{Cycle, CycleKind, DeepPeck, MoveKind, PathBuilder, Toolpath};
+use camcraft_post::cl::{Cycle, CycleKind, DeepPeck, MoveKind, PathBuilder, Toolpath, DEEP_PECK_MIN_LENGTH};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::post::{cnc, dump, engine, Dump};
@@ -98,6 +98,10 @@ fn stream() -> String {
 
 /// The same hole over (`xy`, `xy`); a lathe's axial hole is on the spindle axis (0, 0).
 fn stream_at(xy: f64) -> String {
+    stream_of(&program(xy))
+}
+
+fn stream_of(t: &Toolpath) -> String {
     let d = Dump {
         op_name: "Deep",
         tool_number: 4,
@@ -113,7 +117,7 @@ fn stream_at(xy: f64) -> String {
         stock_bottom_z: Some(-30.0),
         ..Dump::default()
     };
-    cnc::serialize(&dump(&program(xy), &d))
+    cnc::serialize(&dump(t, &d))
 }
 
 /// The 3-axis mill (the lathe file for a lathe post); the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
@@ -250,4 +254,55 @@ fn every_lathe_post_is_audited_for_the_chain() {
     // On the spindle axis each lathe post writes the chain; a hole off the axis is the posts' own milling refusal.
     let want: Vec<String> = LATHE_POSTS.iter().map(|s| format!("{s}: writes the chain")).collect();
     assert_eq!(seen, want);
+}
+
+/// Holes with an advance stop at the floor of the group (`DEEP_PECK_MIN_LENGTH`), each cut to its own
+/// depth: from -5 down in steps of 0.0013 mm, so that the depths fall anywhere between the posted steps.
+fn floor_program(holes: usize) -> Toolpath {
+    let mut b = PathBuilder::new(Point3::new(0.0, 0.0, HOP));
+    for i in 0..holes {
+        let x = i as f64;
+        let cut = -5.0 - 0.0013 * i as f64;
+        let at = |z: f64| Point3::new(x, 0.0, z);
+        b.push(MoveKind::Rapid, at(HOP), None);
+        b.push(MoveKind::Rapid, at(R), None);
+        b.push(MoveKind::Plunge, at(cut), Some(100.0));
+        b.push(MoveKind::Rapid, at(R), None);
+        b.push(MoveKind::Rapid, at(cut + DEEP_PECK_MIN_LENGTH), None);
+        b.push(MoveKind::Plunge, at(cut - 5.0), Some(100.0));
+        b.push(MoveKind::Rapid, at(HOP), None);
+    }
+    b.finish()
+}
+
+/// Review of #8022: the rapid back into the hole must end above the depth already cut in the program as
+/// written, not only in the chain. An inch post writes 0.0001 in = 0.00254 mm steps, and the stream rounds
+/// to 0.001 mm before that: at a floor of 0.001 mm the two words were the same in many depths.
+#[test]
+fn the_smallest_advance_stop_is_written_above_the_cut_depth_in_each_program_unit() {
+    const HOLES: usize = 40;
+    let text = stream_of(&floor_program(HOLES));
+    let (mut checked, mut wrong) = (Vec::new(), Vec::new());
+    for stem in posts() {
+        let cps = read(&format!("assets/posts/{stem}.cps"));
+        let mill_post = !NO_MILL_DRILLING.contains(&stem.as_str()) && !LATHE_POSTS.contains(&stem.as_str());
+        if !mill_post || !cps.contains("programUnits = \"mm inch\"") {
+            continue;
+        }
+        for unit in ["mm", "inch"] {
+            let out = engine::run_with(&cps, &mill(&stem), &text, &serde_json::json!({ "Units": unit })).unwrap_or_else(|e| panic!("{stem} {unit}: {e}"));
+            assert!(out.warnings.is_empty(), "{stem} {unit}: {:?}", out.warnings);
+            let zs = z_words(&out.program);
+            // The cut, the rapid to R (Z0), the rapid back into the hole.
+            let back: Vec<_> = zs.windows(3).filter(|w| w[0] < 0.0 && w[1] == 0.0 && w[2] < 0.0).collect();
+            assert_eq!(back.len(), HOLES, "{stem} {unit}: {zs:?}");
+            let on_the_cut = back.iter().filter(|w| w[2] <= w[0]).count();
+            if on_the_cut > 0 {
+                wrong.push(format!("{stem} {unit}: {on_the_cut} of {HOLES} rapids end on the cut depth"));
+            }
+        }
+        checked.push(stem);
+    }
+    assert!(checked.len() >= 5 && checked.iter().any(|s| s == "fanuc"), "the mill posts that write inch: {checked:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
