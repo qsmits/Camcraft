@@ -136,18 +136,21 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
 }
 
 #[test]
-fn delete_undo_and_redo_cannot_revive_a_stale_draft_row() {
+fn delete_undo_restores_the_pending_draft_and_its_live_refusal() {
     let mut st = opened(face());
     set_plunge_feed(&mut st, -5.0);
-    assert_refusal(&st, "Op", "plunge feed");
+    let pending = st.op_ui.params.clone();
+    let before = assert_refusal(&st, "Op", "plunge feed");
     st.run(CommandKind::DeleteOperation("Op".into()));
     assert!(refusal_rows(&st).is_empty(), "the operation is deleted");
     st.run(CommandKind::Undo);
     assert_eq!(st.pane_target(), UiTarget::Operation("Op".into()));
-    assert!(refusal_rows(&st).is_empty(), "undo cannot revive the draft before Properties syncs");
+    assert_eq!(assert_refusal(&st, "Op", "plunge feed"), before, "undo restores the draft and its current refusal");
     st.sync_ops_ui();
-    assert_eq!(st.op_ui.params, face());
-    assert!(refusal_rows(&st).is_empty(), "undo restores the committed operation");
+    assert_eq!(st.op_ui.params, pending, "unapplied values are restored");
+    let restored = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("restored operation");
+    assert_eq!(restored.params, face(), "the invalid draft has not been applied");
+    assert_refusal(&st, "Op", "plunge feed");
     st.run(CommandKind::Redo);
     assert!(refusal_rows(&st).is_empty(), "redo removes the operation again");
 }
