@@ -101,6 +101,7 @@
 
 
 mod descent;
+mod ring_feed3d; // S1 of the #8151 v7 read
 mod descent_place;
 mod descent_retry;
 mod developed_entry;
