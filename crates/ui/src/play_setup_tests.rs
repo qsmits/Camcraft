@@ -151,6 +151,49 @@ fn the_region_of_the_selected_operation_stays_in_its_setup() {
     assert_eq!(drawn(&state), (1, true), "Setup2 plays");
 }
 
+/// Whether the cut stock of the view has material at `(x, 30, z)`, in the frame
+/// of the setup that plays, with the playhead at `t`.
+fn stands(state: &mut State, t: f64, x: f64, z: f64) -> bool {
+    play(state, t);
+    let since = std::time::Instant::now();
+    loop {
+        crate::actions::ensure_field_view(state);
+        if let Some(Err(why)) = &state.field_view {
+            panic!("at {t}: {why}");
+        }
+        if state.field_play.as_ref().is_some_and(|p| !p.needs_poll())
+            && let Some(Ok(view)) = &state.field_view
+        {
+            return view.stock.distance(Point3::new(x, 30.0, z)) < 0.0;
+        }
+        assert!(since.elapsed() < std::time::Duration::from_secs(120), "the removal does not land at {t}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// The stock removal runs through all setups: Setup1 cuts its block, Setup2
+/// starts from what Setup1 leaves, turned over, and cuts that. The block is 2 mm
+/// over the part on each side and each Face takes 1 mm of it.
+#[test]
+fn the_stock_is_cut_through_all_setups() {
+    let mut state = turned_job();
+    let sc = play(&mut state, 0.0);
+    let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
+    let end = sc.total;
+    assert!(stands(&mut state, 0.0, 60.0, 41.5), "the raw block of Setup1");
+    assert!(!stands(&mut state, border - 1e-6, 60.0, 41.5), "Face1 cut it");
+    assert!(stands(&mut state, border - 1e-6, 60.0, 40.5) && stands(&mut state, border - 1e-6, 60.0, -1.5), "and no more");
+    // Turned over about the centre of the part (Z 20): the face that Setup1 cut
+    // lies down, at Z -1.
+    assert!(stands(&mut state, border + 1e-6, 60.0, 41.5), "the other side is raw");
+    assert!(!stands(&mut state, border + 1e-6, 60.0, -1.5), "what Setup1 cut is gone");
+    assert!(stands(&mut state, border + 1e-6, 60.0, -0.5));
+    assert!(!stands(&mut state, end, 60.0, 41.5) && stands(&mut state, end, 60.0, 40.5), "Face2 cut its side");
+    // Back over the border: the first removal again, with the lower side whole.
+    assert!(!stands(&mut state, border - 1e-6, 60.0, 41.5) && stands(&mut state, border - 1e-6, 60.0, -1.5), "Setup1 again");
+    assert_eq!(super::uncut_note(&state), None, "the view draws the cuts");
+}
+
 /// One setup: nothing changes, the simulation cuts its stock as before.
 #[test]
 fn a_job_with_one_setup_has_no_playing_setup() {

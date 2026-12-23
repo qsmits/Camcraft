@@ -13,6 +13,8 @@
 //! the user's active setup.
 //! Provenance: our own view-state design; no vendor material.
 
+use camcraft_app::stock_play::PlaySeed;
+use camcraft_app::stock_view::DEFAULT_TEXELS;
 use camcraft_app::{model, program_entry, setup};
 
 use crate::state::State;
@@ -42,14 +44,21 @@ pub(crate) fn elsewhere(state: &State, op: &str) -> bool {
     playing(state).is_some_and(|(_, of)| setup_of(state, op) != Some(of))
 }
 
-/// What the view says of the stock when the playback runs through more than one
-/// setup: it draws what the playing setup starts from and no cuts (the field
-/// view holds one setup's stock).
+/// The setup that plays in a program that runs through more than one: the stock
+/// removal is calculated for one setup at a time.
 #[must_use]
-pub(crate) fn uncut_note(state: &State) -> Option<String> {
+pub(crate) fn one_of_several(state: &State) -> Option<String> {
     let (_, of) = playing(state)?;
     let (_, sc) = state.sim_script_cache.as_ref()?;
-    if sc.ops.iter().all(|op| setup_of(state, op).as_deref() == Some(of.as_str())) {
+    sc.ops.iter().any(|op| setup_of(state, op).as_deref() != Some(of.as_str())).then_some(of)
+}
+
+/// What the view says of the stock when it draws no cuts in a program with more
+/// setups (no 3D device, a refusal): what the playing setup starts from.
+#[must_use]
+pub(crate) fn uncut_note(state: &State) -> Option<String> {
+    let of = one_of_several(state)?;
+    if state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))) {
         return None;
     }
     let carried = camcraft_app::setup_stock::effective(&state.world, &of) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
@@ -58,6 +67,15 @@ pub(crate) fn uncut_note(state: &State) -> Option<String> {
         Some(prev) => format!("the view shows the stock as {prev} leaves it, without the cuts of {of}"),
         None => format!("the view shows the raw block of {of}, without its cuts"),
     })
+}
+
+/// The stock removal that the playback starts: the whole program, or with more
+/// setups the operations of the playing one on what it starts from. The mode of
+/// the view names that setup, so a border starts the next removal.
+pub(crate) fn seed(state: &mut State, judged: bool) -> Result<PlaySeed, String> {
+    let Some(of) = one_of_several(state) else { return PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS) };
+    let start = crate::incoming_view::start_of_play(state)?;
+    PlaySeed::gather_setup(&state.world, judged, DEFAULT_TEXELS, &of, start)
 }
 
 /// Whether the sheet of the program verdict stands in the shown frame: the

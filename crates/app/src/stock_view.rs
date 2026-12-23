@@ -96,17 +96,19 @@ pub(crate) fn display_inputs(
     if !(texels.is_finite() && texels >= 1.0) {
         return Err(format!("the field view needs a positive texel budget, not {texels}"));
     }
-    display_inputs_of(world, texels, plan_program(world)?, None)
+    display_inputs_of(world, texels, plan_program(world)?, None, None)
 }
 
 /// `display_inputs` over a given plan (#2280: the playback's plan ends
 /// before an op with no toolpath). `fallback_setup` names the setup
-/// whose stock is drawn when the plan is empty.
+/// whose stock is drawn when the plan is empty. `start`: the body that the
+/// setup starts from, when it is not its own block.
 pub(crate) fn display_inputs_of(
     world: &flecs_ecs::prelude::World,
     texels: f64,
     planned: Vec<crate::stock_sim::Planned>,
     fallback_setup: Option<String>,
+    start: Option<Vec<Triangle>>,
 ) -> Result<(Vec<Triangle>, Vec<crate::stock_sim::Planned>, f64), String> {
     if !(texels.is_finite() && texels >= 1.0) {
         return Err(format!("the field view needs a positive texel budget, not {texels}"));
@@ -120,7 +122,10 @@ pub(crate) fn display_inputs_of(
     if planned.iter().any(|p| crate::setup::effective(world, p.setup.as_deref()) != eff) {
         return Err("the field view draws one setup's stock; a multi-setup program keeps the sheet (the flip transform is M7.3's)".into());
     }
-    let stock_facets = stock_facets(world, first.as_deref())?;
+    let stock_facets = match start {
+        Some(body) => body,
+        None => stock_facets(world, first.as_deref())?,
+    };
     let (lo, hi) = bounds(&stock_facets).ok_or("the stock meshed empty - nothing to draw")?;
     let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
     let (sx, sy, sz) = (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);

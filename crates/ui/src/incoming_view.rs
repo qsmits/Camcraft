@@ -83,7 +83,11 @@ pub fn refresh(state: &mut State) {
 
 fn measure(state: &mut State) {
     let Some(name) = wanted(state) else {
-        state.incoming_view.clear();
+        // A playback that goes back to the first setup comes here again: the
+        // measured body stays for the way forward. It is not drawn meanwhile.
+        if crate::play_setup::playing(state).is_none() {
+            state.incoming_view.clear();
+        }
         return;
     };
     let key = key_of(state, name);
@@ -112,6 +116,26 @@ pub fn measured(state: &State, name: &str) -> Option<Result<Incoming, String>> {
         Ok(s) => Some(Ok(s.incoming.clone())),
         Err(why) => Some(Err(why.clone())),
     }
+}
+
+/// The body that the playing setup starts from, for the stock removal: `None`
+/// when it starts from its own block. Measured now when it was not.
+///
+/// # Errors
+/// The refusal of the measurement, by name.
+pub(crate) fn start_of_play(state: &mut State) -> Result<Option<Vec<Triangle>>, String> {
+    refresh(state);
+    crate::play_setup::seen(state, || {
+        let Some(name) = wanted(state) else { return Ok(None) };
+        if state.incoming_view.key.as_ref() != Some(&key_of(state, name.clone())) {
+            return Err(format!("the stock that {name} starts from is not measured"));
+        }
+        match state.incoming_view.shape.as_ref() {
+            Some(Ok(s)) => Ok(Some(s.mesh.clone())),
+            Some(Err(why)) => Err(why.clone()),
+            None => Err(format!("the stock that {name} starts from is not measured")),
+        }
+    })
 }
 
 /// The sheet to draw this frame: only while still wanted and measured for

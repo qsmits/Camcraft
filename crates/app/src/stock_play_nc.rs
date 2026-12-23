@@ -20,7 +20,7 @@ impl PlaySeed {
         tol: f64,
         texels: f64,
     ) -> Result<Self, String> {
-        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup)?;
+        let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup, None)?;
         let ops = planned.into_iter().map(op_plan).collect();
         Ok(PlaySeed(PlayInputs {
             stock_facets,

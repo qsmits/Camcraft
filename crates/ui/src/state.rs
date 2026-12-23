@@ -1359,7 +1359,7 @@ pub struct State {
     /// What `field_view` was walked for: (transport up, Deviate armed,
     /// the document version a playback plan was frozen at). A change
     /// retires the view and the playback - never a stale picture.
-    pub field_mode: Option<(bool, bool, u64)>,
+    pub field_mode: Option<(bool, bool, u64, Option<String>)>,
     /// M7.2 D: the machined stock's mesh, one extraction per field view.
     pub stock_mesh: camcraft_app::stock_export::MeshCache,
     /// The open menu of an operation family on the ribbon (M6.2): its
