@@ -32,7 +32,10 @@ impl JobTools {
 pub(super) fn collect(world: &World, ops: &[JobOp]) -> Result<JobTools, String> {
     let numbers = tool_numbers::numbers(world)?;
     let names: Vec<String> = ops.iter().map(|o| o.tool.clone()).collect();
-    if let Some(why) = tool_numbers::clash(world, &names) {
+    // The numbers are the machine's (D17, joined): the job's machine is the
+    // one the program is on now.
+    let path = crate::machine::of(world).0;
+    if let Some(why) = tool_numbers::clash(world, &path, &names) {
         return Err(why);
     }
     let mut out = JobTools { used: Vec::new(), entries: Vec::new() };
