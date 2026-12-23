@@ -175,6 +175,43 @@ fn a_mod_vise_closes_on_the_milled_sides_once_its_plate_is_seated() {
 }
 
 #[test]
+fn a_mod_vise_that_was_placed_before_goes_up_with_its_plate_and_slides_to_the_stock() {
+    // The part touches the raw block at Y -21, where the fixed block holds
+    // it; Setup1 mills the other side 5.86 mm in, after the pair was placed.
+    let mesh = cube(Point3::new(-30.0, -21.0, 0.0), Point3::new(30.0, 26.86, 27.0));
+    let (world, mut h) = bare(Some(mesh), Some(AlignPreset::FlipX), RAW);
+    activate(&world, &mut h, "Setup2");
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let corner = at(-3.5 * 25.4, -21.0 - fixed.face_offset - 2.5 * 25.4, -2.0);
+    let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(corner)).expect("plate");
+    let name = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let cmd = PlaceModVisePair::new(&world, &name, &fixed, &adj, "C3", 0.0).expect("on the raw block");
+    assert!(near(cmd.fit().opening, 53.72), "{:?}", cmd.fit());
+    let block = cmd.names().1.to_owned();
+    h.execute(&world, cmd);
+    let reach = |world: &World| {
+        let d = fixture::def_of(world, &model::find_by_name(world, &block).expect("block")).and_then(|d| d.mod_jaw).expect("jaw");
+        pose(world, &block).y - d.face_y()
+    };
+    let before = reach(&world);
+    activate(&world, &mut h, "Setup1");
+    op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));
+    op(&world, &mut h, "Sides", part(), contour(27.0, 0.0));
+    let cmd = SeatFixture::new(&world, &name).expect("seats");
+    assert!(cmd.finding().why == Why::RawBlock && near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
+    assert!(near(pose(&world, &name).z, -2.0) && near(reach(&world), before), "planning changes nothing");
+    h.execute(&world, cmd);
+    assert!(near(pose(&world, &name).z, 0.0) && near(pose(&world, &block).z, 0.0));
+    assert!(near(before - reach(&world), 5.86), "the jaw face came to the milled side: {before} {}", reach(&world));
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    assert!(h.undo(&world));
+    assert!(near(pose(&world, &name).z, -2.0) && near(reach(&world), before), "one undo step");
+}
+
+#[test]
 fn mcp_verify_names_the_vise_and_seat_fixture_seats_it() {
     let (world, mut h) = job(true, Some(AlignPreset::FlipX));
     let name = vise_on_raw(&world, &mut h, 12.0);
