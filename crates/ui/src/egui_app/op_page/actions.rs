@@ -86,7 +86,8 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
                 let text = egui::RichText::new(line).small().weak();
                 let w = egui::WidgetText::from(text.clone()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x;
                 if w <= ui.available_width() {
-                    ui.add(egui::Label::new(text));
+                    // It fits: as before, beside the buttons on their row.
+                    ui.add(egui::Label::new(text).truncate());
                 } else {
                     below = Some(text);
                 }
