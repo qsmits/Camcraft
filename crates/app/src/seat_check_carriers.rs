@@ -153,26 +153,32 @@ pub(super) fn gap_over_top(s: &Scene, t: &Steel) -> Option<(f64, f64)> {
     lowest_over(s, &top).map(|low| (top.z, low - top.z))
 }
 
-/// Has a fixture with an unknown top steel right under the piece: in its
-/// outline, and not over its lowest face there? A clamp has only its toe over
-/// the part, and its foot beside it. A mesh that cannot be read (it is open)
-/// may have it: it is said, and it neither carries nor holds.
-fn steel_under(s: &Scene, t: &Steel) -> bool {
-    let (Some(mesh), Some(b)) = (&t.mesh, t.solid) else { return true };
+/// How high the steel of a fixture with an unknown top reaches right under the
+/// piece: in its outline, and not over its lowest face there. `None`: it has no
+/// steel there. A clamp has only its toe over the part, and its foot beside it.
+/// A mesh that cannot be read (it is open) can reach to the top of its box.
+fn steel_under(s: &Scene, t: &Steel) -> Option<f64> {
+    let b = t.solid?;
+    let Some(mesh) = &t.mesh else { return Some(b.max.z) };
     let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
     let lows = s.held.lows(((b.min.x, b.max.x), (b.min.y, b.max.y)));
     let step = lows.len().div_ceil(4096).max(1);
-    lows.iter()
-        .step_by(step)
-        .any(|(x, y, low)| mesh.steel_on_line(*x, *y, &mut budget).is_none_or(|steel| steel.iter().any(|z| z.1 <= low + TOL)))
+    let mut reach: Option<f64> = None;
+    for (x, y, low) in lows.iter().step_by(step) {
+        let Some(steel) = mesh.steel_on_line(*x, *y, &mut budget) else { return Some(b.max.z) };
+        for z in steel.iter().map(|z| z.1).filter(|z| *z <= low + s.held.tol) {
+            reach = Some(reach.map_or(z, |r| r.max(z)));
+        }
+    }
+    reach
 }
 
 /// Who carries the piece.
 struct Carriers<'a> {
     /// Shown to carry it, or to stand under one that does.
     proven: Vec<&'a Steel>,
-    /// Steel under it at a height that the document does not know.
-    perhaps: Vec<&'a Steel>,
+    /// Steel under it that the document cannot judge, and how high it reaches.
+    perhaps: Vec<(&'a Steel, f64)>,
     /// The known tops under it, each with its gap.
     tops: Vec<(&'a Steel, f64)>,
     /// Tilted ones, and bars that stand past the part: they carry nothing.
@@ -189,9 +195,7 @@ fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
         match carry(&t.def) {
             Carry::Never => continue,
             Carry::Unknown => {
-                if steel_under(s, t) {
-                    c.perhaps.push(t);
-                }
+                c.perhaps.extend(steel_under(s, t).map(|reach| (t, reach)));
                 continue;
             }
             Carry::Top => {}
@@ -205,7 +209,10 @@ fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
             None => c.past.push(t),
         }
     }
-    c.proven.extend(c.tops.iter().filter(|(_, gap)| gap.abs() <= TOL).map(|(t, _)| *t));
+    c.proven.extend(c.tops.iter().filter(|(_, gap)| gap.abs() <= s.held.tol).map(|(t, _)| *t));
+    // Steel that ends under a known top cannot have the part before that top has.
+    let top = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol).filter_map(|(t, _)| top_of(t)).map(|t| t.z).reduce(f64::max);
+    c.perhaps.retain(|(_, reach)| top.is_none_or(|top| *reach > top + TOL));
     // Down the stack: what a proven one stands on.
     while let Some(next) = s
         .tagged
@@ -223,7 +230,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     let low: Vec<String> = c
         .tops
         .iter()
-        .filter(|(t, gap)| *gap > TOL && !c.proven.iter().any(|p| p.name == t.name))
+        .filter(|(t, gap)| *gap > s.held.tol && !c.proven.iter().any(|p| p.name == t.name))
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
@@ -237,22 +244,22 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         );
         return std::iter::once(lower(s, first, what)).chain(line).collect();
     }
-    if let Some(first) = c.perhaps.first() {
-        if !low.is_empty() {
-            let what = format!(
-                "it can carry the part, but the document does not know its top, and other fixtures under the part are lower: {}. Check those heights",
-                low.join(", ")
-            );
-            return super::unless_seen(lower(s, first, what), s.word.as_ref(), first).into_iter().collect();
-        }
-        // An imported fixture has its own line already.
-        let said = c.perhaps.iter().filter(|t| !super::is_plain(&t.def));
-        return said
-            .filter_map(|t| {
-                let f = s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into());
-                super::unless_seen(f, s.word.as_ref(), t)
-            })
-            .collect();
+    if let Some((first, _)) = c.perhaps.first() {
+        // Each cause has its own line, on its own fixture, with its own word: an
+        // imported fixture has its line already.
+        let unknown = c.perhaps.iter().filter(|(t, _)| !super::is_plain(&t.def)).filter_map(|(t, _)| {
+            let f = s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into());
+            super::unless_seen(f, s.word.as_ref(), t)
+        });
+        let below = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol).filter_map(|(t, gap)| {
+            let what = format!("it is {gap:.3} mm lower than the part. '{}' can carry the part, but the document does not know its top. Check both heights", first.name);
+            let word = s.word.clone().map(|mut w| {
+                w.at.push(*gap);
+                w
+            });
+            super::unless_seen(lower(s, t, what), word.as_ref(), t)
+        });
+        return unknown.chain(below).collect();
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
@@ -295,7 +302,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         to.pos.z += up;
         f.steps.push(Step::Move(t.name.clone(), to));
     }
-    if up > TOL {
+    if up > s.held.tol {
         let steel: Vec<&Steel> = c.tops.iter().map(|(t, _)| *t).collect();
         f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
@@ -308,7 +315,7 @@ fn on_a_line(s: &Scene, c: &Carriers, holders: &[&Steel]) -> Option<Finding> {
     if !holders.is_empty() || !c.perhaps.is_empty() {
         return None;
     }
-    let touching: Vec<&Steel> = c.tops.iter().filter(|(_, gap)| gap.abs() <= TOL).map(|(t, _)| *t).collect();
+    let touching: Vec<&Steel> = c.tops.iter().filter(|(_, gap)| gap.abs() <= s.held.tol).map(|(t, _)| *t).collect();
     let first = touching.first()?;
     let seats: Vec<f64> = touching.iter().filter_map(|t| top_of(t)).map(|t| t.z).collect();
     if !s.held.on_a_line(&seats) {

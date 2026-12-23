@@ -2,11 +2,14 @@
 //! `seat_check`): the word that he did, and when it ends.
 //! Provenance: our own design, the `Hang` word of a part that hangs in the jaws.
 
+use std::hash::Hasher;
+
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
-use super::{Finding, Steel};
-use crate::geometry::Aabb;
+use super::{Finding, Level, NOT_KNOWN, Scene, Steel, carriers, finding};
+use crate::geometry::{Aabb, Triangle};
+use crate::schema::FixtureDef;
 use crate::{held_stock, model};
 
 /// The user's word that the part hangs in the jaws with a gap under it: the
@@ -28,18 +31,64 @@ impl Hang {
 }
 
 /// The word that the user checked the seat of what stands in `setup` by eye.
-/// It ends when the stock, a part or one of the fixtures changes.
+/// It ends when the stock, a part or one of the fixtures changes: its place, its
+/// own sizes, or the mesh that it was imported as.
 pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<Hang> {
     let mut at = held_stock::signature(world, setup)?.to_vec();
     let corners = |b: Aabb| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+    let shape = |name: &str| model::find_by_name(world, name).and_then(|e| model::facets_of(world, &e));
     for s in tagged {
         let (p, q) = (s.at.pos, s.at.rot);
         at.extend([p.x, p.y, p.z, q[0], q[1], q[2], q[3]]);
         at.extend(s.solid.map(corners).into_iter().flatten());
+        let own = FixtureDef { hangs: None, ..s.def.clone() };
+        at.extend(digest(&format!("{own:?}"), super::is_plain(&own).then(|| shape(&s.name)).flatten().as_deref()));
     }
-    let parts = model::model_entities(world).into_iter().filter(|(_, e)| crate::setup_align::is_part(world, e));
-    at.extend(parts.filter_map(|(_, e)| model::entity_world_aabb(world, &e)).flat_map(corners));
+    for (name, e) in model::model_entities(world).into_iter().filter(|(_, e)| crate::setup_align::is_part(world, e)) {
+        at.extend(model::entity_world_aabb(world, &e).map(corners).into_iter().flatten());
+        at.extend(digest(&name, shape(&name).as_deref()));
+    }
     Some(Hang { setup: setup.to_owned(), at })
+}
+
+/// Two numbers that change with `words` and with a mesh.
+fn digest(words: &str, mesh: Option<&[Triangle]>) -> [f64; 2] {
+    let mut h = std::hash::DefaultHasher::new();
+    h.write(words.as_bytes());
+    for p in mesh.into_iter().flatten().flat_map(|t| [t.a, t.b, t.c]) {
+        for v in [p.x, p.y, p.z] {
+            h.write_u64(v.to_bits());
+        }
+    }
+    let key = h.finish();
+    [f64::from((key >> 32) as u32), f64::from(key as u32)]
+}
+
+/// The stock is known to one grid cell only: what is further off than that has
+/// its finding. The steel that has the part and fits within the cell is held
+/// until the user compared the model with the machine.
+pub(super) fn within_a_cell(s: &Scene, holders: &[&Steel], out: &mut Vec<Finding>) {
+    if s.held.exact() {
+        return;
+    }
+    // A height cannot be confirmed over a face that is read to a cell.
+    out.iter_mut().filter(|f| f.setup == s.setup && f.level == Level::Hold).for_each(|f| f.hang = None);
+    let under = s.tagged.iter().filter(|t| holders.is_empty() && carriers::has_top(&t.def) && carriers::under_the_piece(s, t));
+    let named = |t: &Steel| out.iter().any(|f| f.setup == s.setup && f.fixture == t.name);
+    // The end of a shank reads a stock of the setup's own from its mesh.
+    let by_mesh = |t: &Steel| s.held.own && super::shank_of(t).is_some();
+    let judged = holders.iter().copied().chain(under).filter(|t| !named(t) && !by_mesh(t));
+    let more: Vec<Finding> = judged
+        .filter_map(|t| {
+            let what = format!(
+                "it fits the stock, but the side faces of that stock are read to {:.3} mm only. In the model it stands at Z {:.3} mm",
+                s.held.cell(),
+                t.at.pos.z
+            );
+            unless_seen(finding(&t.name, &s.setup, &s.held.from, Level::Hold, NOT_KNOWN, what), s.word.as_ref(), t)
+        })
+        .collect();
+    out.extend(more);
 }
 
 /// `f` with `word` for an answer; `None` when `steel` has that word.

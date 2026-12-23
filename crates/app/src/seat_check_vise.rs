@@ -68,8 +68,8 @@ fn gaps(jaws: Range, on: Range) -> (f64, f64) {
     (on.0 - jaws.0, jaws.1 - on.1)
 }
 
-fn touches(g: (f64, f64)) -> bool {
-    g.0.abs() <= TOL && g.1.abs() <= TOL
+fn touches(g: (f64, f64), tol: f64) -> bool {
+    g.0.abs() <= tol && g.1.abs() <= tol
 }
 
 fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
@@ -91,7 +91,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Ok(Some(on)) if on.1.min(jaws.1) - on.0.max(jaws.0) > TOL => {}
         Ok(_) => {
             let up = s.all.min.z - floor;
-            if up.abs() <= TOL {
+            if up.abs() <= s.held.tol {
                 return seen(Some(super::note(s, v, SPARE)), true);
             }
             f.what = format!("no stock stands between its jaws, and its floor is {:.3} mm {} the stock", up.abs(), if up > 0.0 { "under" } else { "over the lowest face of" });
@@ -135,12 +135,13 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     let up = to - floor;
     let side = gaps(jaws, on);
     let loose: Vec<&Shim> = shims.iter().filter(|t| t.over.abs() > TOL || t.across()).collect();
-    if up.abs() <= TOL && touches(side) && loose.is_empty() {
+    let tol = s.held.tol;
+    if up.abs() <= tol && touches(side, tol) && loose.is_empty() {
         return seen(None, false);
     }
 
     let mut what = Vec::new();
-    if up.abs() > TOL {
+    if up.abs() > tol {
         let on_what = on_top.first().map_or("its floor".to_owned(), |t| format!("the {} on its floor", t.word()));
         what.push(if up > 0.0 {
             format!("{} starts {up:.3} mm over {on_what}", s.held.stock())
@@ -156,25 +157,25 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         });
     }
     let (off, into) = (side.0.max(side.1), -side.0.min(side.1));
-    if off > TOL {
+    if off > tol {
         what.push(format!("a jaw stands {off:.3} mm off the stock"));
     }
-    if into > TOL {
+    if into > tol {
         what.push(format!("a jaw stands {into:.3} mm in the stock"));
     }
     f.what = what.join(", ");
-    f.up = if up.abs() > TOL { up } else { 0.0 };
+    f.up = if up.abs() > tol { up } else { 0.0 };
 
     // The word that the part hangs: a gap under it, and jaws that touch it
     // where they stand now.
     let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
-    if up > TOL && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n))) {
+    if up > tol && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n), tol)) {
         let mut key = vec![now.0, now.1, reach, p.opening, p.jaw_width, under];
         key.extend(shims.iter().flat_map(Shim::sizes));
         let steel: Vec<&Steel> = std::iter::once(v).chain(shims.iter().map(|t| t.steel)).collect();
         f.hang = Some(s.hang(key, &steel));
     }
-    steps(&mut f, v, p, &plan, &shims, on, (to, touches(side)));
+    steps(&mut f, v, p, &plan, &shims, on, (to, touches(side, tol)));
     let seat = if on_top.is_empty() {
         vise_grip::floor_seat(&s.held, p, &plan, 0.0, on, &floors(s, v))
     } else {

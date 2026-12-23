@@ -63,8 +63,13 @@
    nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
    warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
    the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
-   cut has no exact round sides in the simulation (#8363). It is refused by name.
-14. **What cannot be judged can be checked by eye.** An imported fixture, and a stock with no exact round sides, have
-   the button "I checked the seat" (MCP: `seat_fixture` with `hangs`). It uses the same key as the word that a part
-   hangs. The word stands for this stock with all that cut it, for the parts and for each fixture where it stands. A
-   change of one of them asks again. *Dropped:* a word with no end, because the same vise is used for the next job.
+   cut has no exact round sides in the simulation (#8363). A fit to it is refused by name, and a placed vise is
+   judged to one grid cell (point 14).
+14. **What cannot be judged can be checked by eye.** The word "I checked the seat" (MCP: `seat_fixture` with `hangs`)
+   answers "the document cannot know", never "the document says no". It is offered for an imported fixture, and for
+   steel that fits a stock with no exact sides within one grid cell. What is further off is measured and held with its
+   number. One word answers one cause: a plate that is lower than the part under an imported vise has its own line and
+   its own word. The word uses the same key as the word that a part hangs. It stands for this stock with all that cut
+   it, for the parts, and for each fixture with its place, sizes and mesh. A change of one of them asks again.
+   *Dropped:* a word with no end, because the same vise is used for the next job; and no number for a stock that is
+   known to one cell, because a vise at the raw bar then read as a right one.

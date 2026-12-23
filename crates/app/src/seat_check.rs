@@ -28,8 +28,9 @@
 //!   It never covers a jaw that does not touch, and no shank holder: the
 //!   part is bolted to the end of the shank, so it cannot hang over it.
 //! - **What cannot be judged can be checked by eye** ([`Finding::by_eye`]): an
-//!   imported fixture, or a stock whose round sides are not exact. The user's
-//!   word stands for this stock, these parts and each fixture where it is.
+//!   imported fixture, or steel that fits a stock with no exact sides within one
+//!   grid cell. It answers "the document cannot know", never "the document says
+//!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
@@ -152,7 +153,7 @@ impl Finding {
             out = format!("setup '{}': {out}", self.setup);
         }
         if self.by_eye() {
-            out.push_str(". Look at the machine and confirm that the part lies right on it");
+            out.push_str(". Compare the model with the machine, and confirm only when they agree");
         }
         if self.level != Level::Hold {
             return out;
@@ -313,10 +314,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
                     continue;
                 }
                 let what = format!("its seat cannot be judged: {why}");
-                let f = finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what);
-                // Only where a look at the machine says what the document cannot.
-                let word = word.as_ref().filter(|_| held_stock::is_coarse(&why));
-                out.extend(unless_seen(f, word, s));
+                out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
             return;
         }
@@ -365,6 +363,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     out.extend(carriers::judge(&scene, &holders));
     out.extend(carriers::stack(&scene));
+    seen::within_a_cell(&scene, &holders, out);
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?

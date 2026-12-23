@@ -73,7 +73,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
         };
         low.unwrap_or(s.all.min.z) - v.at.pos.z - on_top.first().map_or(0.0, |t| t.height)
     };
-    let up = if up.abs() > TOL { up } else { 0.0 };
+    let up = if up.abs() > s.held.tol { up } else { 0.0 };
     let mut what = Vec::new();
     if up != 0.0 {
         let on = if nests.is_empty() { "where it lies in the vise" } else { "the nest of its soft jaws" };
@@ -113,7 +113,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
                 continue;
             }
         };
-        if gap.abs() <= TOL {
+        if gap.abs() <= s.held.tol {
             continue;
         }
         touch = false;
@@ -137,7 +137,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
             f.steps.push(Step::Move(t.name.clone(), to));
         }
     }
-    if up > TOL && touch && f.refusal.is_none() {
+    if up > s.held.tol && touch && f.refusal.is_none() {
         let key = [jaws.0, jaws.1, p.opening, p.jaw_height].into_iter();
         f.hang = Some(s.hang(key.chain(soft.iter().flat_map(|j| [j.width, j.height, j.thickness])).collect(), &steel));
     }
@@ -162,7 +162,7 @@ fn in_the_nest(s: &Scene, j: &Soft, n: &Nest, top: f64) -> Result<f64, String> {
     });
     let gap = near.fold(f64::INFINITY, f64::min);
     // The part can lie against the wall of the other jaw: twice the clearance.
-    Ok(if gap <= 2.0 * n.clearance + TOL { 0.0 } else { gap })
+    Ok(if gap <= 2.0 * n.clearance + s.held.tol { 0.0 } else { gap })
 }
 
 /// The wall of a nest at `x` along its jaw, furthest into the jaw.

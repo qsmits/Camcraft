@@ -342,7 +342,7 @@ fn a_stock_that_knows_its_sides_to_a_grid_cell_is_refused_by_name() {
     let (refused, held) = fitted(Backend::Field { band: FIELD_BAND });
     let why = refused.expect_err("no exact faces");
     assert!(why.contains("not known") && why.contains("side faces are read to"), "{why}");
-    assert!(held.len() == 1 && held[0].what.contains("cannot be judged") && !held[0].seats(), "{held:?}");
+    assert!(held.len() == 1 && held[0].by_eye() && !held[0].seats(), "{held:?}");
 }
 
 #[test]

@@ -40,7 +40,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     }
     let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
     let mut what = Vec::new();
-    if up.abs() > TOL {
+    if up.abs() > s.held.tol {
         what.push(gap_words(&s.held.stock(), up, "its seat"));
         f.up = up;
     }
@@ -52,11 +52,11 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
         Ok((fit, at)) => {
             let (now, then) = (grip_of(a), grip_of(&fit));
             let off = (at.x - c.at.pos.x).hypot(at.y - c.at.pos.y);
-            closed = (then - now).abs() <= TOL && off <= TOL;
-            if (then - now).abs() > TOL {
+            closed = (then - now).abs() <= s.held.tol && off <= s.held.tol;
+            if (then - now).abs() > s.held.tol {
                 what.push(format!("it grips {now:.3} mm and the stock in it is {then:.3} mm"));
                 f.opening = Some((now, then));
-            } else if off > TOL {
+            } else if off > s.held.tol {
                 what.push(format!("the stock stands {off:.3} mm off its axis"));
             }
             to.pos = Point3::new(at.x, at.y, to.pos.z);
@@ -69,7 +69,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     }
     f.what = what.join(", ");
     f.steps.push(Step::Move(c.name.clone(), to));
-    if closed && up > TOL {
+    if closed && up > s.held.tol {
         f.hang = Some(s.hang(vec![grip_of(a), chuck::seat_over_frame(a)], &[c]));
     }
     out.extend(s.unless_said(f, c));
@@ -156,7 +156,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     }
     let top = transform_point(Point3::new(0.0, 0.0, def.top_z), t.at.pos, t.at.rot).z;
     let up = s.all.min.z - top;
-    let up = if up.abs() <= TOL { 0.0 } else { up };
+    let up = if up.abs() <= s.held.tol { 0.0 } else { up };
     let mut what = Vec::new();
     if up != 0.0 {
         what.push(gap_words(&s.held.stock(), up, "its top"));
@@ -185,7 +185,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
             beside.push(o.name.as_str());
             continue;
         };
-        if gap.abs() <= TOL {
+        if gap.abs() <= s.held.tol {
             continue;
         }
         touch = false;
@@ -205,7 +205,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         return None;
     }
     f.what = what.join(", ");
-    if touch && up > TOL {
+    if touch && up > s.held.tol {
         let steel: Vec<&Steel> = std::iter::once(t).chain(jaws.iter().map(|(o, _)| *o)).collect();
         let key: Vec<f64> = std::iter::once(def.top_z).chain(jaws.iter().flat_map(|(_, j)| [j.jaw_height, j.face_y()])).collect();
         f.hang = Some(s.hang(key, &steel));

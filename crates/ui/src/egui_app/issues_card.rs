@@ -277,7 +277,7 @@ fn hover(fix: &Fix) -> String {
         Fix::NumberIsRight(..) => "The tool stands at the new number in the control: this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
         Fix::SeatFixture(n, _) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
-        Fix::ConfirmSeat(n) => format!("You looked at the machine: the part lies right on {n}. A change of the stock, a part or a fixture asks again"),
+        Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
         Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }

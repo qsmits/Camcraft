@@ -63,6 +63,9 @@ pub struct Held {
     pub raw_low: f64,
     /// In how many pieces it is; the one with the part is held.
     pub pieces: usize,
+    /// Less than this is contact, mm: [`TOL`], and one grid cell more for a
+    /// stock whose side faces are not exact ([`rough`]).
+    pub tol: f64,
     /// The setup starts from this stock itself: `from` is that setup.
     pub own: bool,
 }
@@ -90,11 +93,11 @@ impl Held {
 /// it takes over, or its own as it is. `None` without a stock.
 ///
 /// # Errors
-/// As [`held`]; and a stock of its own that is oblique or has no exact faces.
+/// As [`rough`]; and a stock of its own that is oblique.
 pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String> {
     let declared = (!name.is_empty()).then_some(name);
     if taken(world, declared).is_some() {
-        return held(world, declared);
+        return rough(world, declared);
     }
     let Some(raw) = setup::stock_entity(world, declared).and_then(|_| crate::model::stock_world_aabb_for(world, declared)) else {
         return Ok(None);
@@ -102,11 +105,8 @@ pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String>
     let unknown = |why: String| if name.is_empty() { format!("the stock is not known: {why}") } else { format!("the stock of '{name}' is not known: {why}") };
     let key = memo::key(world, name, name, &crate::active_program::OpList::default());
     let body = memo::or_read(key, || uncut(world, name, &crate::schema::Location::default()).map(Arc::new)).map_err(unknown)?;
-    if !body.has_continuous_history() {
-        return Err(unknown(format!("{COARSE} {:.3} mm only", body.dex.cell)));
-    }
     let (columns, pieces) = piece::of_the_part(world, name, name, &body)?;
-    Ok(Some(Held { body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
+    Ok(Some(Held { tol: tol_of(&body), body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
 }
 
 /// The stock that `declared` takes over; `None` when it starts from a stock
@@ -117,6 +117,26 @@ pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String>
 /// current toolpath, or it is in pieces and the one with the part cannot be
 /// told: by name, with what to do.
 pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, String> {
+    // A body with no exact history (the field engine, an open stock mesh)
+    // knows its side faces to a grid cell: too coarse to seat steel on.
+    rough(world, declared)?.map_or(Ok(None), |h| {
+        if h.exact() {
+            return Ok(Some(h));
+        }
+        let name = setup::effective(world, declared).unwrap_or_default();
+        Err(format!(
+            "'{name}' takes over the stock that '{}' leaves, and that stock is not known: its side faces are read to {:.3} mm only - give '{name}' its own stock",
+            h.from, h.body.dex.cell
+        ))
+    })
+}
+
+/// [`held`], and also a stock whose side faces are known to one grid cell only:
+/// good enough to find steel that is further off than that.
+///
+/// # Errors
+/// As [`held`], but for the side faces.
+pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, String> {
     let Some((name, from)) = taken(world, declared) else { return Ok(None) };
     let unknown = |why: String| {
         format!("'{name}' takes over the stock that '{from}' leaves, and that stock is not known: {why}")
@@ -140,23 +160,27 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
         Ok(Arc::new(w.held.into_carried(world, w.origin.as_deref())?.into_body()?))
     };
     let body = memo::or_read(memo::key(world, &origin, &name, &ops), read).map_err(unknown)?;
-    // A body with no exact history (the field engine, an open stock mesh)
-    // knows its side faces to a grid cell: too coarse to seat steel on.
-    if !body.has_continuous_history() {
-        return Err(unknown(format!("{COARSE} {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
-    }
     let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
-    Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces, own: false }))
+    Ok(Some(Held { tol: tol_of(&body), body, columns, from, raw_low: raw.min.z, pieces, own: false }))
 }
 
-/// Is this why ([`held`]) that the side faces are not exact? Then the user can
-/// look at the machine and say that the part lies right.
-#[must_use]
-pub fn is_coarse(why: &str) -> bool {
-    why.contains(COARSE)
+impl Held {
+    /// Are its side faces exact?
+    #[must_use]
+    pub fn exact(&self) -> bool {
+        self.body.has_continuous_history()
+    }
+
+    /// How far its side faces are known, mm.
+    #[must_use]
+    pub fn cell(&self) -> f64 {
+        self.body.dex.cell
+    }
 }
 
-const COARSE: &str = "its side faces are read to";
+fn tol_of(body: &Body) -> f64 {
+    if body.has_continuous_history() { TOL } else { TOL + body.dex.cell }
+}
 
 /// Two numbers that change with the stock of setup `name` and with all that
 /// cuts it before; `None` when that cannot be told.
