@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use egui::{Align, Layout, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
+use solidcraft_ui_kit::{Column, Segments, Table, Text, named_control, search_field, segmented, table_custom, text};
 
 pub(crate) mod card;
 pub(crate) mod frame;
@@ -28,6 +28,8 @@ const LIST_SHARE: f32 = 0.573;
 const SEARCH_W: f32 = 236.0;
 /// The accessible name of the source filter when it folds to a drop-down.
 const SOURCE: &str = "Show from";
+/// What stands in the place of the source filter while the user searches.
+pub(crate) const SEARCH_ALL: &str = "Search in all items";
 
 /// What the user browses by: view state, never saved, never a command.
 #[derive(Clone, Debug, Default)]
@@ -48,9 +50,21 @@ pub struct Browse {
 }
 
 impl Browse {
+    /// Whether the search box holds words.
+    pub fn searches(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    /// The source that the rows come from: a search looks in all of them
+    /// (the first segment of each library); the picked one is back when the
+    /// box is empty.
+    pub fn place(&self) -> usize {
+        if self.searches() { 0 } else { self.source }
+    }
+
     /// Whether the search or the source filter hides rows.
     pub fn filters(&self) -> bool {
-        self.source != 0 || !self.query.trim().is_empty()
+        self.source != 0 || self.searches()
     }
 
     /// Whether `group` shows its rows: each group with a hit under a
@@ -86,6 +100,15 @@ impl Browse {
 /// Whether every word of `query` is in `text` (both lowered).
 pub(crate) fn matches(text: &str, query: &str) -> bool {
     query.split_whitespace().all(|word| text.contains(word))
+}
+
+/// In the result of a search the favourites stand first, each part in its
+/// order; a column that the user sorted by stays the order. For the rows, then
+/// for the groups that hold them.
+pub(crate) fn favourites_first<T>(browse: &Browse, items: &mut [T], starred: impl Fn(&T) -> bool) {
+    if browse.searches() && browse.order.sort == solidcraft_ui_kit::Sort::Listed {
+        items.sort_by_key(|i| !starred(i));
+    }
 }
 
 /// The header: the search box and the source filter at the left, `trailing`
@@ -146,6 +169,11 @@ impl Browse {
 fn filter(ui: &mut Ui, sources: &[&str], browse: &mut Browse) {
     // A page with one kind of row has no source to pick.
     if sources.is_empty() {
+        return;
+    }
+    if browse.searches() {
+        let size = vec2(ui.available_width().min(SEARCH_W), Tokens::get().control_height);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| text(ui, SEARCH_ALL, Text::Inline));
         return;
     }
     let config = Segments { intrinsic: true, ..Default::default() };
@@ -213,12 +241,33 @@ pub(crate) struct Head<'a> {
 /// `empty` under the heads.
 pub(crate) fn table(
     ui: &mut Ui,
-    (id, rect): (&str, Rect),
+    place: (&str, Rect),
     heads: Vec<Head<'_>>,
     order: &mut sort::Order,
     (has_rows, empty): (bool, &str),
     rows: impl FnOnce(&mut Ui, &mut Table<'_>),
 ) {
+    table_or_more(ui, place, heads, order, (has_rows, empty, 0), rows);
+}
+
+/// The link of an empty list whose filters hide `n` rows.
+pub(crate) fn more_words(n: usize) -> String {
+    format!("{n} more without the filters")
+}
+
+/// [`table`] for a page with filters of its own: they hide `more` rows that
+/// match, and an empty list says so in a link. Returns whether it was clicked:
+/// the caller lifts its filters.
+pub(crate) fn table_or_more(
+    ui: &mut Ui,
+    (id, rect): (&str, Rect),
+    heads: Vec<Head<'_>>,
+    order: &mut sort::Order,
+    (has_rows, empty, more): (bool, &str, usize),
+    rows: impl FnOnce(&mut Ui, &mut Table<'_>),
+) -> bool {
+    let mut lift = false;
+    let own = !has_rows && more > 0;
     let t = Tokens::get();
     let (marks, columns): (Vec<(usize, &str)>, Vec<Column<'_>>) = heads.into_iter().map(|h| ((h.number, h.label), h.column)).unzip();
     // The kit's table card keeps a margin of its own: give it that room
@@ -227,7 +276,7 @@ pub(crate) fn table(
         // A dock tab's style has solid scroll bars. A solid bar takes width
         // from the rows, and the table then scrolls sideways.
         ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
-        table_custom(ui, id, &columns, empty, |ui, table| {
+        table_custom(ui, id, &columns, if own { "" } else { empty }, |ui, table| {
             table.compact();
             table.headers(ui, |ui, i| {
                 if let Some((number, label)) = marks.get(i) {
@@ -235,6 +284,14 @@ pub(crate) fn table(
                 }
                 true
             });
+            if own {
+                ui.add_space(t.space_8);
+                ui.horizontal(|ui| {
+                    ui.add_space(t.space_12);
+                    text(ui, empty, Text::Inline);
+                    lift = ui.link(more_words(more)).on_hover_text("Turn the filters of this list off").clicked();
+                });
+            }
             if !has_rows {
                 return;
             }
@@ -246,6 +303,7 @@ pub(crate) fn table(
             });
         });
     });
+    lift
 }
 
 #[cfg(test)]
@@ -269,6 +327,20 @@ mod tests {
         assert!(b.filters() && b.is_open(1, 2), "a source is a filter too");
         b.show_all();
         assert!(!b.filters() && !b.is_open(1, 2));
+    }
+
+    #[test]
+    fn a_search_looks_in_all_sources_and_the_picked_one_comes_back() {
+        let mut b = Browse { source: 4, ..Default::default() };
+        let mut rows = [("a", false), ("b", true), ("c", false), ("d", true)];
+        favourites_first(&b, &mut rows, |r| r.1);
+        assert_eq!((b.place(), rows[0].0), (4, "a"), "no search: the list keeps its order");
+        b.query = "x".to_owned();
+        assert_eq!(b.place(), 0);
+        favourites_first(&b, &mut rows, |r| r.1);
+        assert_eq!(rows.map(|r| r.0), ["b", "d", "a", "c"]);
+        b.query = "  ".to_owned();
+        assert_eq!(b.place(), 4, "blanks are no search");
     }
 
     #[test]

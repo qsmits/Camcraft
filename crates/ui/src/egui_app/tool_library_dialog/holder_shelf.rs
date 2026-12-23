@@ -159,7 +159,7 @@ fn view(state: &mut State, browse: &Browse) -> Rc<View> {
         Rc::ptr_eq(&k.hits, &hits)
             && Rc::ptr_eq(&k.rows, &derived.rows)
             && k.users == users
-            && k.source == browse.source
+            && k.source == browse.place()
             && k.order == browse.order
             && k.machine == machine
             && k.unit == unit
@@ -167,7 +167,7 @@ fn view(state: &mut State, browse: &Browse) -> Rc<View> {
     if !same {
         c.view = Rc::new(build(&hits, &derived.rows, &users, browse, machine.as_deref(), unit));
         c.builds = c.builds.saturating_add(1);
-        c.key = Some(Key { hits, rows: Rc::clone(&derived.rows), users, source: browse.source, order: browse.order, machine, unit });
+        c.key = Some(Key { hits, rows: Rc::clone(&derived.rows), users, source: browse.place(), order: browse.order, machine, unit });
     }
     Rc::clone(&c.view)
 }
@@ -181,7 +181,7 @@ fn build(hits: &HolderHits, user: &[ComponentRow], users: &HashMap<String, Vec<S
     let library = library();
     let tapers = holders::tapers(&library, machine);
     let mut mine: Vec<Row> = Vec::new();
-    if browse.source != SHIPPED {
+    if browse.place() != SHIPPED {
         for (n, (r, _, used)) in hits.user.iter().filter_map(|n| user.get(*n).map(|r| (*n, r))) {
             let (_, tool) = super::components::sides(&r.component);
             let name = r.component.name().to_owned();
@@ -193,7 +193,7 @@ fn build(hits: &HolderHits, user: &[ComponentRow], users: &HashMap<String, Vec<S
     groups.extend(tapers.iter().enumerate().map(|(i, t)| Group { slot: i + 1, label: holders::taper_label(t, machine), rows: Vec::new() }));
     for (n, r) in hits.library.iter().filter_map(|n| library.get(*n).map(|r| (*n, r))) {
         let used = users.get(&tool_body::holder_key(&r.name)).map_or(0, Vec::len);
-        if browse.source == IN_PROJECT && used == 0 {
+        if browse.place() == IN_PROJECT && used == 0 {
             continue;
         }
         let slot = tapers.iter().position(|t| *t == r.taper).map_or(1, |i| i + 1);

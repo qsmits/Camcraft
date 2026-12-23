@@ -22,7 +22,7 @@ use camcraft_app::{machine, posting, setup, setup_mount};
 use solidcraft_ui_kit::natural_cmp;
 
 use crate::egui_app::library_view::list::ListRow;
-use crate::egui_app::library_view::{Browse, matches, sort};
+use crate::egui_app::library_view::{Browse, favourites_first, matches, sort};
 use crate::egui_app::post_pick::{self, MachineFilter, Mismatch};
 use crate::state::State;
 
@@ -118,6 +118,8 @@ pub struct View {
     pub count: String,
     /// The group that is open at the start.
     pub first: usize,
+    /// The rows that the machine filter hides ("Show all posts" is off).
+    pub more: usize,
 }
 
 impl View {
@@ -276,18 +278,16 @@ fn build(
         .collect();
     let query = browse.query.to_lowercase();
     let hidden = list.iter().filter(|e| !fit.contains_key(&e.id)).count();
+    let mut more = 0;
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, (e, missing)) in list.iter().map(|e| (e, false)).chain(gone.iter().map(|e| (e, true))).enumerate() {
-        if !missing && !fit.contains_key(&e.id) {
-            continue;
-        }
+        let fits = missing || fit.contains_key(&e.id);
         let favorite = marks.post_is_favorite(&e.id);
-        // The setup's own post keeps its row under every source, as a
-        // machine in use does.
+        // The setup's own post keeps its row under every source.
         let in_use = current == Some(e.id.as_str());
         let in_project = used.iter().any(|(id, _)| *id == e.id);
         let shown = in_use
-            || match browse.source {
+            || match browse.place() {
                 FAVOURITES => favorite,
                 SHIPPED => e.source == PostSource::Builtin,
                 MY_POSTS => e.source != PostSource::Builtin,
@@ -301,7 +301,11 @@ fn build(
         let row = row((index, e), (missing, favorite, in_use), used, marks, why);
         let declared = e.serves.as_deref().unwrap_or_default().join(", ");
         let text = [row.cells[NAME].as_str(), &row.serves, &declared, &row.cells[WRITES], &row.cells[STATE], &e.description].join("\n");
-        if matches(&text.to_lowercase(), &query) {
+        if !matches(&text.to_lowercase(), &query) {
+            continue;
+        }
+        more += usize::from(!fits);
+        if fits {
             rows.push((if why.is_some() { OTHERS } else { slot_of(e, kind) }, row));
         }
     }
@@ -309,6 +313,7 @@ fn build(
     let place = |r: &Row| fit.get(&r.id).map_or(usize::MAX, |(place, _)| *place);
     rows.sort_by(|(_, a), (_, b)| place(a).cmp(&place(b)).then_with(|| natural_cmp(&a.cells[NAME], &b.cells[NAME])).then_with(|| a.id.cmp(&b.id)));
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    favourites_first(browse, &mut rows, |(_, r)| r.favorite);
     let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
     let (shown, refused) = (rows.len(), rows.iter().filter(|(_, r)| r.refused).count());
     for (slot, row) in rows {
@@ -317,9 +322,9 @@ fn build(
         }
     }
     groups.retain(|g| !g.rows.is_empty());
+    favourites_first(browse, &mut groups, |g| g.slot != OTHERS && g.rows.first().is_some_and(|r| r.favorite));
     let total = list.len() + gone.len();
     let all = if browse.filters() || hidden > 0 { format!("{shown} of {total} posts") } else { format!("{shown} posts") };
-    // What the machine filter hides is always said (flow v2 2.2).
     let unfit = (hidden > 0).then(|| format!("{hidden} do not match {}", machine.unwrap_or("the machine")));
     let default_gone = marks.default_post.as_ref().is_some_and(|d| !list.iter().any(|e| e.id == *d));
     let own = current.and_then(|id| groups.iter().find(|g| g.rows.iter().any(|r| r.id == id))).map(|g| g.slot);
@@ -329,6 +334,7 @@ fn build(
             .flatten()
             .collect::<Vec<_>>()
             .join(" · "),
+        more,
         first: own.or_else(|| groups.first().map(|g| g.slot)).unwrap_or(0),
         groups,
     }
