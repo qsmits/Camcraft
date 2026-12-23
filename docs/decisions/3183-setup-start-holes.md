@@ -131,3 +131,9 @@ hole, and the lost-tie case above now has the row.
 - A fixed-seed property test (through, blind, spot and hand-set holes,
   setups turned 0, 90, 180, 270 and flipped, a start on and beside each)
   checks the start law against its own small calculation of the passage.
+- *The Start row's lines agree.* The line "no start hole of Setup2
+  stands inside the profile" is said only when it is true: not when the
+  row names a drilled hole on that side to type (a turned setup), nor
+  when a hole of the setup cannot be placed (on its side, or saved
+  before the mark). A drilled hole named for typing is one on the
+  threading side of this cut.

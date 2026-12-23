@@ -106,12 +106,12 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
     for n in wire_defaults::holes_saved_before(world, setup) {
         grammar::fact(ui, &format!("start hole {n} was saved by an earlier test version: set its place again"));
     }
-    // B4: a drilled hole in a setup that turns or flips the part is no
-    // start to take yet; the row says what to do.
-    for words in wire_defaults::turned_drilled(world, setup) {
+    let Some(profile) = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p) else { return };
+    // B4: a drilled hole on the threading side in a setup that turns or
+    // flips the part is no start to take yet; the row says what to do.
+    for words in wire_defaults::turned_drilled_on_side(world, setup, p.side, &profile) {
         grammar::fact(ui, &words);
     }
-    let Some(profile) = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p) else { return };
     let holes = wire_defaults::holes_on_side(world, setup, p.side, &profile);
     let inside = if p.side == camcraft_app::operation::WireSide::Die { "inside" } else { "outside" };
     if holes.is_empty() && p.side == camcraft_app::operation::WireSide::Punch {
@@ -122,7 +122,10 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
         return;
     }
     if holes.is_empty() {
-        grammar::fact(ui, &format!("no start hole of {who} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));
+        // Second read: said only when it is true (no hole that the row names).
+        if let Some(line) = wire_defaults::none_on_side_said(world, setup, p.side, &profile) {
+            grammar::fact(ui, &line);
+        }
         return;
     }
     if let [one] = holes.as_slice() {

@@ -257,3 +257,23 @@ fn a_typed_start_is_accepted_only_on_a_passage() {
         }
     }
 }
+
+/// 7: the line under the Start row never contradicts the row. A setup
+/// turned 180 with one tied hole in the die: the row names it with the
+/// point to type (X-10 Y-5), and no line says that none stands inside. A
+/// setup whose only hole stands outside the die: the line stays.
+#[test]
+fn the_start_rows_lines_agree() {
+    use camcraft_app::operation::{wire_defaults, WireSide};
+    let src = SrcRef::Entity("shape".into());
+    let OpParams::WireContour(wc) = die() else { panic!("a wire contour") };
+    let (w, _) = doc(&[[10.0, 5.0]], Some([0.0, 0.0, 180.0]));
+    let profile = wire_defaults::profile(&w, Some("Setup2"), "EDM-W025", &src, &wc).expect("the profile");
+    let named = wire_defaults::turned_drilled_on_side(&w, Some("Setup2"), WireSide::Die, &profile).join("\n");
+    assert!(named.contains("start hole 1, Drill1 of Setup1") && named.contains("X-10.000 Y-5.000"), "{named}");
+    assert_eq!(wire_defaults::none_on_side_said(&w, Some("Setup2"), WireSide::Die, &profile), None);
+    let (w, _) = doc(&[[25.0, 15.0]], None);
+    let profile = wire_defaults::profile(&w, Some("Setup2"), "EDM-W025", &src, &wc).expect("the profile");
+    let line = wire_defaults::none_on_side_said(&w, Some("Setup2"), WireSide::Die, &profile).unwrap_or_default();
+    assert!(line.starts_with("no start hole of Setup2 stands inside the profile"), "{line}");
+}
