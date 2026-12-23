@@ -43,15 +43,26 @@ impl Mine {
         dir.as_deref().map(store::library_path)
     }
 
+    pub(super) fn warning(&self, ui: &mut egui::Ui, why: &str) {
+        use crate::egui_app::unread_file;
+        use solidcraft_ui_kit::{StatusTone, status_line};
+        if self.read.as_ref().is_some_and(|tools| !tools.is_empty()) {
+            let words = "My tools has errors. The file is read-only. Add the tools shown to a document to keep a copy.";
+            status_line(ui, words, StatusTone::Error).on_hover_text(unread_file::hover(self.file.as_deref(), why));
+        } else {
+            unread_file::line(ui, "My tools", self.file.as_deref(), why);
+        }
+    }
+
     /// The tools, read once.
     pub(super) fn tools(&mut self) -> Rc<Vec<LibraryTool>> {
         if let Some(t) = &self.read {
             return Rc::clone(t);
         }
         self.file = self.path();
-        let done = self.file.as_deref().map_or_else(|| Ok(Vec::new()), store::load);
+        let done = self.file.as_deref().map_or_else(|| Ok((Vec::new(), None)), store::browse);
         let (tools, error) = match done {
-            Ok(t) => (t, None),
+            Ok(t) => t,
             Err(why) => (Vec::new(), Some(why)),
         };
         self.error = error;

@@ -131,8 +131,9 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
-        } else if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
-            crate::egui_app::unread_file::line(ui, "My tools", state.tool_list.mine.file.as_deref(), why);
+        }
+        if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
+            state.tool_list.mine.warning(ui, why);
         }
     });
     let top = ui.cursor().top() + Tokens::get().space_4;
