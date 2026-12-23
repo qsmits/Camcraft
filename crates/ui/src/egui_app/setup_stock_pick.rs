@@ -13,7 +13,8 @@ use egui::{RichText, Ui};
 use camcraft_app::setup_stock::{self, Incoming, StockSource};
 use camcraft_app::units;
 
-use super::layout::{grid_row, kit_dropdown, name_by_row, prop_grid};
+use super::layout::grammar::plain_row;
+use super::layout::{kit_dropdown, name_by_row, prop_row};
 use crate::carried_stock::{self, Carry};
 use crate::state::{CommandKind, State};
 
@@ -41,18 +42,16 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let size = (now == StockSource::FromPrevious && !refused).then(|| incoming(ui, state, name));
     let carry = carried_stock::carry(state, name).filter(|_| !refused);
     let mut regenerate = None;
-    prop_grid(ui, "setup_stock_source", |ui| {
-        grid_row(ui, "Stock", |ui| {
-            let r = kit_dropdown(ui, "setup_stock_source_pick", &mut at, &names, CHOICE_W);
-            name_by_row(ui, r);
-        });
-        if let Some(size) = size {
-            size_row(ui, state, &prev, size);
-        }
-        if let Some(carry) = &carry {
-            regenerate = grid_row(ui, "State", |ui| state_words(ui, state, carry)).1;
-        }
+    prop_row(ui, "Stock", |ui| {
+        let r = kit_dropdown(ui, "setup_stock_source_pick", &mut at, &names, CHOICE_W);
+        name_by_row(ui, r);
     });
+    if let Some(size) = size {
+        size_row(ui, state, &prev, size);
+    }
+    if let Some(carry) = &carry {
+        regenerate = plain_row(ui, "State", |ui| state_words(ui, state, carry));
+    }
     if let Some((source, _)) = choices.get(at).filter(|_| at != was) {
         state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source: *source });
     }
@@ -102,7 +101,7 @@ fn state_words(ui: &mut Ui, state: &State, carry: &Carry) -> Option<String> {
 fn size_row(ui: &mut Ui, state: &State, prev: &str, got: Result<Incoming, String>) {
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
-    grid_row(ui, "Size", |ui| match got {
+    prop_row(ui, "Size", |ui| match got {
         Ok(i) => {
             // Two decimals, as the Browser: the measure is a grid cell coarse.
             let [x, y, z] = [0, 1, 2].map(|a| super::browser_stock_dims::dim(i.max[a] - i.min[a], u));

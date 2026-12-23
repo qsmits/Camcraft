@@ -26,7 +26,7 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
     }
     harness.run();
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
-    let (size, material, more) = (top(&harness, "Size"), top(&harness, "Workpiece material"), top(&harness, "Position and rotation"));
+    let (size, material, more) = (top(&harness, "Size"), top(&harness, "Material"), top(&harness, "Position and rotation"));
     assert!(size < material && material < more, "the material sits under the size: {size} {material} {more}");
     let st = &mut harness.state_mut().state;
     let active = camcraft_app::setup::active(&st.world);

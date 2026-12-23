@@ -178,7 +178,7 @@ fn layout_page_stock() {
     assert_page_layout(
         &h,
         "Stock",
-        &["Size", "Add sides", "Add top", "Add bottom", "Workpiece material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
+        &["Size", "Add sides", "Add top", "Add bottom", "Material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
     );
     assert_page_reachable(&mut h, "Stock", &["Position and rotation", "Delete stock", "Add text…", "Add quick op"]);
 }
