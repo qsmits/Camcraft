@@ -40,6 +40,7 @@ pub fn low_link() -> Case {
         retract_z: 5.0,
         pass_depths: vec![-2.0],
         cycles: Vec::new(),
+        deep: Vec::new(),
         envelope: Envelope { min: [0.0, 0.0, -2.0], max: [10.0, 5.0, 5.0] },
         start: [0.0, 0.0, 5.0],
         moves: vec![
@@ -89,6 +90,7 @@ fn pecks() -> Case {
         retract_z: 5.0,
         pass_depths: vec![-6.0],
         cycles: vec![PlanCycle { kind: CycleKind::Deep, xy: [10.0, 10.0], r_z: 1.0, bottom_z: -6.0 }],
+        deep: Vec::new(),
         envelope: Envelope { min: [10.0, 10.0, -6.0], max: [10.0, 10.0, 5.0] },
         start: [10.0, 10.0, 5.0],
         moves: vec![

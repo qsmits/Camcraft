@@ -80,6 +80,7 @@ fn chain() -> Case {
         retract_z: 5.0,
         pass_depths: vec![-1.0],
         cycles: Vec::new(),
+        deep: Vec::new(),
         envelope: Envelope { min: [0.0, 0.0, -1.0], max: [40.0, 5.0, 5.0] },
         start: [0.0, 0.0, 5.0],
         moves: vec![
@@ -210,6 +211,7 @@ fn over_cut() -> Case {
         retract_z: 5.0,
         pass_depths: vec![-1.0],
         cycles: Vec::new(),
+        deep: Vec::new(),
         envelope: Envelope { min: [0.0, 0.0, -1.0], max: [30.0, 0.0, 5.0] },
         start: [0.0, 0.0, 5.0],
         moves: vec![

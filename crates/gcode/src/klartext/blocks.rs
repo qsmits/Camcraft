@@ -154,6 +154,13 @@ impl Machine<'_> {
                 "only a literal value is read in a Q parameter assignment",
             ));
         };
+        // The control takes the new value at the next call of the cycle (533 190-22 pp. 322, 562-563).
+        if let Some(d) = self.cycle.as_ref().filter(|d| d.has_param(idx)) {
+            return Err(b.unsupported(
+                &format!("Q{idx} = {rhs}"),
+                &format!("an assignment to a parameter of the defined cycle (CYCL DEF {}) is not read", d.cycle),
+            ));
+        }
         self.q.insert(idx, v);
         Ok(())
     }

@@ -4,6 +4,7 @@
 mod check;
 mod compared;
 mod coverage;
+mod deep_peck;
 mod flatten;
 mod known;
 mod matcher;
@@ -20,6 +21,7 @@ mod trace_klartext;
 
 pub use check::{check, Cancelled, CheckInput, Limits, OpContext, StockBox, READBACK_TRAVERSE_END_Z};
 pub use compared::{Compared, PlanValue, Quantity};
+pub use deep_peck::{DeepHole, HoleStep};
 pub use flatten::{match_tol, unit_word, Unit, CHORD_TOL_MM, MATCH_TOL_MM_INCH, MATCH_TOL_MM_METRIC, WINDOW, Z_EPS};
 pub use plan::{
     plan_op, Envelope, ExpectedPlan, OpFacts, OpPlan, PlanCycle, PlanError, PlanFrame, PlanKind, PlanMove,

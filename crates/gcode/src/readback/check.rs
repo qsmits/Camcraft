@@ -3,6 +3,7 @@
 
 use super::compared::{Compared, Quantity};
 use super::coverage::{coverage, CoverOut};
+use super::deep_peck::deep_match;
 use super::flatten::{match_tol, unit_word, Unit};
 use super::matcher::{plan_match, MatchOut};
 use super::plan::ExpectedPlan;
@@ -125,6 +126,9 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     let space = Space::new(input.plan, input.ops);
     let mut ctx = Ctx { prog: &prog, trace: &tr, lines: &src, tol, work: 0, max_work: input.limits.max_work, cancel };
     plan_match(&mut ctx, &space, &mut mo)?;
+    if mo.stopped.is_none() {
+        deep_match(&mut ctx, &space, &mut mo);
+    }
     let mut co = CoverOut::default();
     match mo.stopped {
         Some(line) => co.stopped = Some(line),

@@ -5,6 +5,7 @@ use camcraft_cl::cl::{ArcMove, ArcPlane, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_cl::geo2d::Point2;
 use camcraft_cl::geometry::Point3;
 
+use super::deep_peck::{DeepHole, HoleStep};
 use super::flatten::{arc_extremes, to_arr, CHORD_TOL_MM};
 
 /// Tolerance of the level tests, the pass-depth merge and the retract/clearance compare, mm.
@@ -76,6 +77,8 @@ pub struct OpPlan {
     /// Used to name the planned depth in a message.
     pub pass_depths: Vec<f64>,
     pub cycles: Vec<PlanCycle>,
+    /// The moves of each hole of `cycles` that a deep-hole pecking group made (#4095).
+    pub deep: Vec<DeepHole>,
     pub envelope: Envelope,
     pub start: [f64; 3],
     pub moves: Vec<PlanMove>,
@@ -230,6 +233,21 @@ fn map_move(m: &Move, f: &PlanFrame) -> Move {
     out
 }
 
+/// The chain of each cycle that carries the deep-hole pecking group: its moves from the first one to the bottom.
+fn deep_holes(path: &Toolpath, frame: &PlanFrame) -> Vec<DeepHole> {
+    let chain = |c: &camcraft_cl::cl::Cycle| {
+        let mut steps = Vec::new();
+        for m in path.moves.iter().skip(c.first_move) {
+            steps.push(HoleStep::of(&map_move(m, frame)));
+            if m.kind != MoveKind::Rapid && m.to.z <= c.bottom_z + EPS {
+                break;
+            }
+        }
+        steps
+    };
+    path.cycles.iter().enumerate().filter(|(_, c)| c.deep.is_some()).map(|(cycle, c)| DeepHole { cycle, steps: chain(c) }).collect()
+}
+
 fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
     let cycles: Vec<PlanCycle> = path
         .cycles
@@ -285,6 +303,7 @@ fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
         clearance_z: (facts.clearance_z - frame.origin[2]) * frame.sign[2],
         retract_z: (facts.retract_z - frame.origin[2]) * frame.sign[2],
         pass_depths: depths,
+        deep: deep_holes(path, frame),
         cycles,
         envelope: env,
         start,

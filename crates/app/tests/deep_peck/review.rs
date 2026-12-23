@@ -69,3 +69,26 @@ fn an_advance_stop_of_one_inch_step_is_refused_in_each_unit() {
 fn the_project_step_takes_the_number_108() {
     assert_eq!(project::DEEP_PECK_PROJECT_VERSION, 108);
 }
+
+/// The read-back holds each move of a deep-hole pecking hole to the plan, not only its bottom: a feed into solid
+/// stock at five times the plunge feed, and a hole with no pecks, both reach the planned depth.
+#[test]
+fn the_read_back_finds_a_changed_feed_or_peck_in_the_posted_cycle() {
+    let start = DeepPeck { start_depth: 3.0, preposition_feed: Some(40.0), ..group() };
+    let cases = [(start, "Q253=+40", "Q253=+500"), (group(), "Q202=+3", "Q202=+12"), (group(), "Q258=+1 ~\n  Q259=+1", "Q258=+0.5 ~\n  Q259=+0.5")];
+    for (deep, find, with) in cases {
+        let (world, mut h) = picomax(&[0.0]);
+        let mut p = drill(CycleChoice::Deep, 3.0, Some(deep));
+        if let OpParams::Drill { holes, .. } = &mut p {
+            *holes = vec![Hole { xy: Point2::new(0.0, 0.0), radius: 4.0, entry_z: 10.0, floor_z: 2.0, through: false, stepped: false }];
+        }
+        made(&world, &mut h, "D", p);
+        let posted = camcraft_app::posting::post_setup_unwritten(&world).expect("posts");
+        let good = readback::readback(&world, &posted.program).expect("reads");
+        assert!(readback::problems(&good).is_empty(), "{:#?}", readback::problems(&good));
+        let wrong = posted.program.replacen(find, with, 1);
+        assert_ne!(wrong, posted.program, "{find}:\n{}", posted.program);
+        let problems = readback::problems(&readback::readback(&world, &wrong).expect("reads"));
+        assert!(problems.iter().any(|p| p.contains("plan-match")), "{find} -> {with}: {problems:#?}");
+    }
+}

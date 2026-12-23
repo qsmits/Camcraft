@@ -45,6 +45,7 @@ pub fn slot() -> OpPlan {
         retract_z: 5.0,
         pass_depths: vec![-1.0],
         cycles: Vec::new(),
+        deep: Vec::new(),
         envelope: Envelope { min: [0.0, 0.0, -1.0], max: [20.0, 10.0, 5.0] },
         start: [0.0, 0.0, 5.0],
         moves: vec![
@@ -66,6 +67,7 @@ pub fn hole() -> OpPlan {
         retract_z: 5.0,
         pass_depths: vec![-6.0],
         cycles: vec![PlanCycle { kind: CycleKind::Drill, xy: [30.0, 5.0], r_z: 1.0, bottom_z: -6.0 }],
+        deep: Vec::new(),
         envelope: Envelope { min: [30.0, 5.0, -6.0], max: [30.0, 5.0, 5.0] },
         start: [30.0, 5.0, 5.0],
         moves: vec![

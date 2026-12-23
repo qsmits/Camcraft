@@ -48,6 +48,16 @@ pub struct DrillDef {
     pub dwell: f64,
 }
 
+impl DrillDef {
+    /// Whether `q` is a parameter of this cycle.
+    pub fn has_param(&self, q: u32) -> bool {
+        match self.cycle {
+            206 | 207 => super::taps::q_set(self.cycle).1.contains(&q),
+            c => q_set(c).1.contains(&q),
+        }
+    }
+}
+
 /// Q numbers each drilling cycle reads, and the ones that must be written.
 fn q_set(cycle: u32) -> (&'static [u32], &'static [u32]) {
     const REQUIRED: &[u32] = &[200, 201, 206, 202, 203, 204];
@@ -323,6 +333,15 @@ fn drill_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, G
         feed: check_feed(b.line, feed)?,
         dwell: check_dwell(b.line, v(211))?,
     };
+    if cycle == 205 && get(208).is_some_and(|f| f < 99_999.0) {
+        return Err(b.unsupported("CYCL DEF 205 Q208", "a retraction feed is not read (read: 99999.999, a rapid)"));
+    }
+    if cycle == 205 && exact.is_none() && def.peck < -v(201) {
+        return Err(b.unsupported(
+            "CYCL DEF 205 Q202",
+            "several plunging depths are read only with Q200 = 0 and Q258 = Q259 above 0",
+        ));
+    }
     if let HoleShape::Peck(p) = &def.shape {
         // Validate early: a definition that gives no motion is refused here, not at its call.
         super::peck205::steps(def.surface_z, def.bottom_z, def.peck, def.feed, p).map_err(|r| r.at(b))?;

@@ -13,6 +13,8 @@ mod source;
 mod taps;
 mod words;
 
+pub(crate) use peck205::CHIP_RETRACT_FEED;
+
 use camcraft_geometry::geometry::Point3;
 
 use crate::domain::MAX_ABS_MM;

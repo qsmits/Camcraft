@@ -37,7 +37,12 @@ pub enum Step {
     Feed(f64, f64),
     /// A rapid to the level.
     Rapid(f64),
+    /// The retract of a chip break: straight up to the level at [`CHIP_RETRACT_FEED`].
+    Hop(f64),
 }
+
+/// The feed of the retract of a chip break, mm/min (iTNC 530 NC 60642x-04: 670388-24 p. 92).
+pub const CHIP_RETRACT_FEED: f64 = 3000.0;
 
 /// Why a definition gives no motion.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -130,7 +135,7 @@ pub fn steps(top: f64, bottom: f64, peck0: f64, feed: f64, p: &Peck205) -> Resul
                     return Err(Refusal::Invalid("the chip breaks need too many moves"));
                 }
                 out.push(Step::Feed(cut, feed));
-                out.push(Step::Rapid(cut + p.chip_retract));
+                out.push(Step::Hop(cut + p.chip_retract));
             }
         }
         out.push(Step::Feed(target, feed));
@@ -159,6 +164,7 @@ impl Machine<'_> {
         for step in moves {
             match step {
                 Step::Feed(z, f) => self.push_line(b, MoveKind::Plunge, at(z), Some(f)),
+                Step::Hop(z) => self.push_line(b, MoveKind::Feed, at(z), Some(CHIP_RETRACT_FEED)),
                 Step::Rapid(z) => self.push_line(b, MoveKind::Rapid, at(z), None),
             }
         }

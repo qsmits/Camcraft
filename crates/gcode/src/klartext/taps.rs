@@ -11,6 +11,15 @@ use super::source::Block;
 use crate::domain::{check_dwell, check_feed, check_len};
 use crate::types::GcodeError;
 
+/// Q numbers that must be written, and all Q numbers, of cycle 206 or 207.
+pub fn q_set(cycle: u32) -> (&'static [u32], &'static [u32]) {
+    if cycle == 206 {
+        (&[200, 201, 206, 203, 204], &[200, 201, 206, 211, 203, 204])
+    } else {
+        (&[200, 201, 239, 203, 204], &[200, 201, 239, 203, 204])
+    }
+}
+
 /// Read the Q parameters of `CYCL DEF 206` or `CYCL DEF 207`.
 ///
 /// 206: Q200 set-up clearance, Q201 thread depth (negative), Q206 feed
@@ -18,11 +27,7 @@ use crate::types::GcodeError;
 /// clearance. 207: Q200, Q201, Q239 thread pitch (its sign is the hand of
 /// the thread), Q203, Q204; the feed is S x pitch at the call.
 pub fn tap_def(b: &Block, cycle: u32, params: &[(u32, f64)]) -> Result<DrillDef, GcodeError> {
-    let (required, allowed): (&[u32], &[u32]) = if cycle == 206 {
-        (&[200, 201, 206, 203, 204], &[200, 201, 206, 211, 203, 204])
-    } else {
-        (&[200, 201, 239, 203, 204], &[200, 201, 239, 203, 204])
-    };
+    let (required, allowed) = q_set(cycle);
     check_q_list(b, cycle, params, required, allowed)?;
     let v = |q: u32| q_get(params, q).unwrap_or(0.0);
     let (r_z, bottom_z, surface_z, clear_z) = hole_levels(b, v(200), v(201), v(203), v(204))?;
