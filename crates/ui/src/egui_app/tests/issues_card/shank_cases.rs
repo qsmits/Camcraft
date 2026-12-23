@@ -78,7 +78,7 @@ fn a_wide_shank_sends_to_the_tool() {
     let (word, row, posts) = case(10.0, 12.0);
     let row = row.expect("a row");
     assert!(!posts && word == Word::PostRefused);
-    assert!(row.subtitle().contains("give the tool a neck, or clear the stock wider first"), "{}", row.subtitle());
+    assert!(row.subtitle().contains("use a tool with at least 34 mm of flutes, or clear the stock wider first"), "{}", row.subtitle());
     assert!(!row.subtitle().contains("steps"), "smaller steps do not help here: {}", row.subtitle());
     assert_eq!(row.fix.label(), "Choose tool");
 }
