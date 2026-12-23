@@ -11,7 +11,7 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupStockSource, SetSetupWorkOffset,
+    PostSettingsEdit, SetPostOptions, SetPostSettings, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupStockSource, SetSetupWorkOffset,
     SetStock,
 };
 use camcraft_app::geometry::{cube, Point3};
@@ -184,4 +184,46 @@ fn one_file_per_setup_on_the_active_back_setup_posts_both_presets() {
     assert!(back.contains(&format!("; {NOTE}")), "{back}");
     assert!(!top.contains(NOTE), "{top}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// "Between setups" is one choice of the whole job: chosen on either setup,
+/// it posts from both, the same two files as when the whole document splits.
+/// One undo step takes it back. Without the job word, the other setup keeps
+/// its pause and the post from there is still refused by name.
+#[test]
+fn one_file_per_setup_chosen_on_one_setup_posts_from_each_setup() {
+    use camcraft_app::setup_post_options::{of, own, program_problems};
+    let split = programs(&two_setups(true), "whole-split");
+    for (n, active) in ["Setup1", "Setup2"].into_iter().enumerate() {
+        for for_job in [true, false] {
+            let world = two_setups(true);
+            let mut h = History::default();
+            h.execute(&world, SetPostOptions::new(&world, PostOptions::default()).expect("pause again"));
+            h.execute(&world, ActivateSetup::new(&world, Some(active)).expect("active"));
+            let now = of(&world, Some(active));
+            let edit = PostSettingsEdit {
+                setup: Some(active.into()),
+                post_options: Some(PostOptions { between_setups: BetweenSetups::FilePerSetup, skip_stops: true, ..now }),
+                between_for_job: for_job,
+                ..Default::default()
+            };
+            h.execute(&world, SetPostSettings::new(&world, edit).expect("the choice"));
+            let other = ["Setup2", "Setup1"][n];
+            assert!(!of(&world, Some(other)).skip_stops, "only that one choice goes to {other}");
+            h.execute(&world, ActivateSetup::new(&world, Some(other)).expect("the other"));
+            let problems = program_problems(&world);
+            if !for_job {
+                assert!(problems.iter().any(|p| p.contains("(between setups)") && p.contains(active)), "{problems:?}");
+                continue;
+            }
+            assert!(problems.is_empty(), "{active} chose, {other} posts: {problems:?}");
+            assert_eq!(programs(&world, &format!("from-{other}")), split, "from {other}");
+            h.execute(&world, ActivateSetup::new(&world, Some(active)).expect("back"));
+            assert_eq!(programs(&world, &format!("from-{active}")), split, "from {active}");
+            for _ in 0..3 {
+                h.undo(&world);
+            }
+            assert!(own(&world, Some("Setup1")).is_none() && own(&world, Some("Setup2")).is_none(), "one undo step");
+        }
+    }
 }

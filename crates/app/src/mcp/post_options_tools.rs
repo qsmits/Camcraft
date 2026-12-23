@@ -125,6 +125,7 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         } else {
             Some(next)
         },
+        between_for_job: false, // this tool writes the setup that it names
         follow_document: follow_doc,
         script_post: script_overrides.as_ref().map(|_| post),
         script_overrides,

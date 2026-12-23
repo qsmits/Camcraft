@@ -55,6 +55,11 @@ impl State {
     pub(super) fn route_post_options(&mut self, next: PostOptions, done: &str, refused: &str, scope: ErrorScope) {
         let owner = self.post_options_target();
         let executed: Result<(), CommandError> = match &owner {
+            // "Between setups" is one choice of the whole job.
+            Some(s) if setup_post_options::of(&self.world, Some(s)).between_setups != next.between_setups => {
+                let edit = PostSettingsEdit { setup: Some(s.clone()), post_options: Some(next), between_for_job: true, ..Default::default() };
+                SetPostSettings::new(&self.world, edit).map(|c| self.history.execute(&self.world, c))
+            }
             Some(s) => SetSetupPostOptions::new(&self.world, s, Some(next)).map(|c| self.history.execute(&self.world, c)),
             None => SetPostOptions::new(&self.world, next).map(|c| self.history.execute(&self.world, c)),
         };

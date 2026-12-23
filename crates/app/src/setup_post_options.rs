@@ -18,10 +18,10 @@
 //!   holding a setup that disagrees on any of them is refused by name
 //!   ([`program_problems`]), never posted half one way (#1540).
 //!   One file per setup is the export selection for the batch (#7053):
-//!   the active setup's choice covers every file and is not copied onto
-//!   the other setups (#1526), so their stored between-setups word is
-//!   not one of those disagreements. Output, threading and end units
-//!   still are.
+//!   the active setup's choice covers every file, so another setup's
+//!   stored between-setups word is not one of those disagreements (an
+//!   older job can hold one; the window writes it on every setup).
+//!   Output, threading and end units still are.
 //! - The program's own unit is not a post option at all: it is the
 //!   document's one mm / inch setting (#902, `crate::posting_units`).
 //!

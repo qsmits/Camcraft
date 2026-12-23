@@ -155,18 +155,22 @@ fn a_program_of_two_setups_offers_one_file_per_setup() {
     use crate::egui_app::issues_card::rows::{IssueRow, Level};
     use crate::egui_app::post_dialog::PostDialogState;
     use camcraft_app::schema::BetweenSetups;
-    let cause = "The post refuses this program: one program requires one setup - choose One file per setup.".to_owned();
-    let row = IssueRow { level: Level::Failed, cause, fix: Fix::ChoosePost("Setup1".into()), op: None, say: Default::default() };
-    let held = Line { rows: vec![row], ..line(MACHINE, CheckStatus::Error) };
-    let dlg = PostDialogState::open(&State::new());
-    assert_ne!(dlg.options.between_setups, BetweenSetups::FilePerSetup);
-    let mut h = Harness::builder().with_size(Vec2::new(600.0, 200.0)).build_ui_state(
-        move |ui, d: &mut PostDialogState| readiness::split_offer(ui, d, &held),
-        dlg,
-    );
-    h.run();
-    h.get_by_role_and_label(Role::Button, readiness::SPLIT).click();
-    h.run_steps(3);
-    assert_eq!(h.state().options.between_setups, BetweenSetups::FilePerSetup);
-    assert!(h.query_by_role_and_label(Role::Button, readiness::SPLIT).is_none(), "the choice is made");
+    for cause in [
+        "The post refuses this program: one program requires one setup - choose One file per setup.",
+        "post blocked - setup 'Setup2' posts with other post options (between setups) than the active setup 'Setup1' - post the setups one at a time",
+    ] {
+        let row = IssueRow { level: Level::Failed, cause: cause.to_owned(), fix: Fix::ChoosePost("Setup1".into()), op: None, say: Default::default() };
+        let held = Line { rows: vec![row], ..line(MACHINE, CheckStatus::Error) };
+        let dlg = PostDialogState::open(&State::new());
+        assert_ne!(dlg.options.between_setups, BetweenSetups::FilePerSetup);
+        let mut h = Harness::builder().with_size(Vec2::new(600.0, 200.0)).build_ui_state(
+            move |ui, d: &mut PostDialogState| readiness::split_offer(ui, d, &held),
+            dlg,
+        );
+        h.run();
+        h.get_by_role_and_label(Role::Button, readiness::SPLIT).click();
+        h.run_steps(3);
+        assert_eq!(h.state().options.between_setups, BetweenSetups::FilePerSetup);
+        assert!(h.query_by_role_and_label(Role::Button, readiness::SPLIT).is_none(), "the choice is made");
+    }
 }

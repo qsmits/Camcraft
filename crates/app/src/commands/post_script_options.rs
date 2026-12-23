@@ -216,6 +216,9 @@ pub struct PostSettingsEdit {
     pub setup: Option<String>,
     pub program_info: Option<ProgramInfo>,
     pub post_options: Option<PostOptions>,
+    /// A changed "Between setups" goes to every setup: it is one choice of
+    /// the whole job. The other options stay with `setup`.
+    pub between_for_job: bool,
     pub follow_document: bool,
     pub script_post: Option<PostRef>,
     pub script_overrides: Option<BTreeMap<String, OptionValue>>,
@@ -228,8 +231,23 @@ pub struct SetPostSettings {
     program_info: Option<SetProgramInfo>,
     doc_options: Option<SetPostOptions>,
     setup_options: Option<SetSetupPostOptions>,
+    /// "Between setups" of the other setups (`between_for_job`).
+    other_setups: Vec<SetSetupPostOptions>,
     doc_script: Option<SetPostScriptOptions>,
     setup_script: Option<SetSetupPostScriptOptions>,
+}
+
+/// The other setups that must follow a changed "Between setups" of `name`.
+fn between_of_others(world: &World, name: &str, opts: &PostOptions) -> Result<Vec<SetSetupPostOptions>, CommandError> {
+    if opts.between_setups == setup_post_options::of(world, Some(name)).between_setups {
+        return Ok(Vec::new());
+    }
+    let others = crate::setup::names(world).into_iter().filter(|n| n != name);
+    others
+        .map(|n| (setup_post_options::of(world, Some(&n)), n))
+        .filter(|(now, _)| now.between_setups != opts.between_setups)
+        .map(|(now, n)| SetSetupPostOptions::new(world, &n, Some(PostOptions { between_setups: opts.between_setups, ..now })))
+        .collect()
 }
 
 impl SetPostSettings {
@@ -246,6 +264,7 @@ impl SetPostSettings {
 
         let mut doc_options = None;
         let mut setup_options = None;
+        let mut other_setups = Vec::new();
         let mut doc_script = None;
         let mut setup_script = None;
 
@@ -280,6 +299,9 @@ impl SetPostSettings {
                     if let Some(opts) = edit.post_options
                         && setup_post_options::own(world, Some(name)) != Some(opts)
                     {
+                        if edit.between_for_job {
+                            other_setups = between_of_others(world, name, &opts)?;
+                        }
                         setup_options = Some(SetSetupPostOptions::new(world, name, Some(opts))?);
                     }
                     if let Some(map) = edit.script_replace {
@@ -312,6 +334,7 @@ impl SetPostSettings {
             program_info,
             doc_options,
             setup_options,
+            other_setups,
             doc_script,
             setup_script,
         })
@@ -322,6 +345,7 @@ impl SetPostSettings {
         self.program_info.is_none()
             && self.doc_options.is_none()
             && self.setup_options.is_none()
+            && self.other_setups.is_empty()
             && self.doc_script.is_none()
             && self.setup_script.is_none()
     }
@@ -335,7 +359,7 @@ impl Command for SetPostSettings {
         if let Some(c) = &self.doc_options {
             c.apply(world);
         }
-        if let Some(c) = &self.setup_options {
+        for c in self.setup_options.iter().chain(&self.other_setups) {
             c.apply(world);
         }
         if let Some(c) = &self.doc_script {
@@ -353,7 +377,7 @@ impl Command for SetPostSettings {
         if let Some(c) = &self.doc_script {
             c.invert(world);
         }
-        if let Some(c) = &self.setup_options {
+        for c in self.setup_options.iter().chain(&self.other_setups) {
             c.invert(world);
         }
         if let Some(c) = &self.doc_options {

@@ -145,7 +145,7 @@ impl PostDialogState {
             setup: self.setup_target.clone(),
             program_info: Some(info),
             post_options: Some(self.options),
-            follow_document: false,
+            between_for_job: true, follow_document: false,
             script_post: Some(self.post.clone()),
             script_overrides: Some(script_overrides),
             script_replace: None,

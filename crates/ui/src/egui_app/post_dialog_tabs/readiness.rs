@@ -269,10 +269,12 @@ pub(crate) const SPLIT: &str = "Write one file per setup";
 
 /// A control that holds one setup in a program refuses a job of two setups
 /// and names the choice that posts it: that choice is one click here. It
-/// changes the window's draft, as the row "Between setups" does.
+/// changes the window's draft, as the row "Between setups" does; Post and
+/// Apply write it on every setup of the job.
 pub(crate) fn split_offer(ui: &mut Ui, dlg: &mut PostDialogState, line: &Line) {
     let split = BetweenSetups::FilePerSetup;
-    let named = line.rows.iter().any(|r| r.cause.contains(split.label()));
+    // The control asks for it, or the setups of an older job disagree on it.
+    let named = line.rows.iter().any(|r| r.cause.contains(split.label()) || r.cause.contains("between setups)"));
     if !named || dlg.options.between_setups == split {
         return;
     }
