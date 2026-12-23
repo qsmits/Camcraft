@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup,
+    ClearToolpath,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetUnits, SetWcsOrigin,
@@ -297,6 +297,8 @@ pub enum CommandKind {
     Undo,
     Redo,
     DeleteSelected,
+    AnswerDelete { revision: u64, delete: bool },
+    UndoDelete(u64),
     DeleteByName(String),
     DuplicateModel(String),
     Select(Option<String>),
@@ -1714,6 +1716,7 @@ pub struct State {
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
     pub(crate) follow: follow::Follow,
+    pub(crate) deletion: crate::state_delete::Deletion,
     pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
@@ -2018,21 +2021,15 @@ impl State {
             CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
-            CommandKind::DeleteSelected => {
-                let names = self.selected_names();
-                let mut done: Vec<String> = Vec::new();
-                for name in names {
-                    match DeleteEntity::new(&self.world, &name) {
-                        Ok(command) => {
-                            self.execute_delete(command);
-                            done.push(name); self.clear_reason("Delete");
-                        }
-                        Err(err) => self.fail("Delete", "delete failed", err.to_string()),
-                    }
-                }
-                if !done.is_empty() {
-                    self.doc_version += 1; self.drop_gone_picks();
-                    *self.status = format!("deleted {}", done.join(", "));
+            CommandKind::DeleteSelected => self.request_delete(self.selected_names()),
+            CommandKind::DeleteByName(name) => self.request_delete(vec![name]),
+            CommandKind::DeleteOperation(name) => self.request_typed_delete(name, crate::state_delete::Target::Operation),
+            CommandKind::DeleteFixture(name) => self.request_typed_delete(name, crate::state_delete::Target::Fixture),
+            CommandKind::DeleteSetup(name) => self.request_typed_delete(name, crate::state_delete::Target::Setup),
+            CommandKind::AnswerDelete { revision, delete } => self.answer_delete(revision, delete),
+            CommandKind::UndoDelete(revision) => {
+                if self.delete_undo() == Some(revision) {
+                    self.undo_history_entry();
                 }
             }
             CommandKind::Select(name) => self.select(name.as_deref()),
@@ -2044,14 +2041,6 @@ impl State {
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
-            CommandKind::DeleteByName(name) => match DeleteEntity::new(&self.world, &name) {
-                Ok(command) => {
-                    self.execute_delete(command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted {name}");
-                }
-                Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
-            },
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
             CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),
@@ -2400,19 +2389,6 @@ impl State {
             }
             CommandKind::SetOperationGeometry { name, items } => self.set_geometry(&name, items, false),
             CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
-            CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
-                Ok(command) => {
-                    self.execute_delete(command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted operation {name}");
-                }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not deleted: {err}"),
-                    );
-                }
-            },
             CommandKind::RenameOperation { name, label } => match RenameOperation::new(&self.world, &name, &label) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
@@ -2467,20 +2443,6 @@ impl State {
             }
             CommandKind::AddSetup(new) => self.add_setup(&new),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
-            CommandKind::DeleteSetup(name) if self.only_setup_refusal(&name).is_some() => {
-                let why = self.only_setup_refusal(&name).unwrap_or_default();
-                self.refuse(ErrorScope::Setup, format!("setup not deleted: {why}"));
-            }
-            CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted setup {name}");
-                }
-                Err(err) => {
-                    self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}"));
-                }
-            },
             // Slice 43: view state, as a selection (state_active_setup).
             CommandKind::ActivateSetup(name) => self.follow_setup(name),
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
@@ -2614,16 +2576,6 @@ impl State {
             }
             CommandKind::TurnFixture { name, axis, degrees } => self.dispatch_turn_fixture(&name, axis, degrees),
             CommandKind::Locate { spec, mover } => self.dispatch_locate(&spec, mover),
-            CommandKind::DeleteFixture(name) => match DeleteFixture::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted fixture {name}");
-                }
-                Err(err) => {
-                    self.refuse(ErrorScope::Setup, format!("fixture not deleted: {err}"));
-                }
-            },
             CommandKind::MoveModel {
                 name,
                 pos,

@@ -33,7 +33,10 @@ fn the_room_fields_follow_the_selected_shape() {
     h.get_by_label("Delete stock").scroll_to_me();
     h.run();
     h.get_by_label("Delete stock").click();
-    h.run_steps(2);
+    h.run_steps(5);
+    assert!(def(&h).is_some(), "one operation uses the stock");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Delete").click();
+    h.run_steps(3);
     assert!(def(&h).is_none(), "Delete still deletes stock");
     h.pick_choice("Stock shape", "Box");
     h.run_steps(2);

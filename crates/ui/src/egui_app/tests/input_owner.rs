@@ -80,15 +80,7 @@ fn check(h: &mut H, expected: Owner) {
     }
 }
 
-#[test]
-fn every_shortcut_in_each_library_and_editor() {
-    let windows: [WindowCase; 5] = [
-        ("tool-library", State::open_tool_library),
-        ("tool-library", |s| s.open_tool_in_library("EM-0600-4FL")),
-        ("workholding-window", |s| s.open_workholding_library(String::new())),
-        ("machines-window", |s| s.open_machines_library("")),
-        ("post-window", |s| s.open_post_library("")),
-    ];
+fn check_windows<const N: usize>(windows: [WindowCase; N]) {
     for (id, show) in windows {
         let mut h = shell();
         show(&mut h.state_mut().state);
@@ -97,8 +89,26 @@ fn every_shortcut_in_each_library_and_editor() {
 }
 
 #[test]
+fn every_shortcut_in_tool_library_and_editor() {
+    check_windows([
+        ("tool-library", State::open_tool_library),
+        ("tool-library", |s| s.open_tool_in_library("EM-0600-4FL")),
+    ]);
+}
+
+#[test]
+fn every_shortcut_in_workholding_machine_and_post_libraries() {
+    check_windows([
+        ("workholding-window", |s| s.open_workholding_library(String::new())),
+        ("machines-window", |s| s.open_machines_library("")),
+        ("post-window", |s| s.open_post_library("")),
+    ]);
+}
+
+#[test]
 fn every_shortcut_in_dialogs_settings_and_post() {
-    let windows: [WindowCase; 8] = [
+    check_windows([
+        ("fixture-library", |s| s.open_fixture_library_save(String::new())),
         ("settings-window", crate::egui_app::settings_window::open),
         ("post-dialog", |s| s.open_post_window("")),
         ("help-tips", |s| s.tips_open = true),
@@ -110,16 +120,20 @@ fn every_shortcut_in_dialogs_settings_and_post() {
             path: "job.nc".into(), program: "M30".into(), line_pos: vec![None],
             open: true, line: 0, blocks: Vec::new(), trace: false, not_judged: None, record: None,
         })),
-    ];
-    for (id, show) in windows {
-        let mut h = shell();
-        show(&mut h.state_mut().state);
-        check(&mut h, Owner::Window(egui::Id::unique(id)));
-    }
+    ]);
 }
 
 #[test]
 fn every_shortcut_in_questions_and_menus() {
+    let mut h = shell();
+    h.state_mut().state.run(CommandKind::DeleteByName("Block".into()));
+    check(&mut h, Owner::Question);
+    let mut h = shell();
+    crate::egui_app::guided_setup::open(&mut h.state_mut().state);
+    check(&mut h, Owner::Question);
+    let mut h = shell();
+    crate::egui_app::browser_pane::cut_recipe_dialog::open_save(&h.ctx, "Contour1");
+    check(&mut h, Owner::Window(egui::Id::unique("cut-recipe-dialog")));
     let mut h = shell();
     h.state_mut().state.unsaved_prompt = Some(CommandKind::NewDocument);
     check(&mut h, Owner::Question);
@@ -132,10 +146,71 @@ fn every_shortcut_in_questions_and_menus() {
 }
 
 #[test]
+fn escape_closes_only_the_window_over_a_measure_pick() {
+    let mut h = shell_harness();
+    crate::measure_pick::arm(&mut h.state_mut().state);
+    h.state_mut().state.tips_open = true;
+    h.run_steps(4);
+    let page = h.state().state.pane_target();
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    let st = &h.state().state;
+    assert!(!st.tips_open && crate::measure_pick::collecting(st));
+    assert_eq!(st.pane_target(), page);
+    h.key_press(Key::Escape);
+    h.run_steps(4);
+    assert!(!crate::measure_pick::collecting(&h.state().state));
+}
+
+#[test]
+fn arrows_and_page_keys_stay_with_the_window_even_over_uncovered_view() {
+    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(60);
+    let (lo, hi) = h.state().state.viewport_rect;
+    let spot = egui::pos2(lo[0] + 60.0, (lo[1] + hi[1]) * 0.5);
+    set_pos(&mut h, spot);
+    let view = |h: &H| {
+        let st = &h.state().state;
+        (st.cam.yaw, st.cam.pitch, st.cam.dist, st.ui_scale)
+    };
+    let before = view(&h);
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(2);
+    assert_ne!(before, view(&h), "control press turns the model");
+    h.state_mut().state.tips_open = true;
+    h.run_steps(4);
+    let before = view(&h);
+    for k in [Key::ArrowUp, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight, Key::PageUp, Key::PageDown, Key::S] {
+        for m in [Modifiers::NONE, Modifiers::SHIFT] {
+            h.key_press_modifiers(m, k);
+            h.run_steps(2);
+            assert_eq!(view(&h), before, "{m:?} {k:?}");
+            assert!(!h.state().state.ribbon_view.search_open);
+        }
+    }
+    for k in [Key::Plus, Key::Equals, Key::Minus, Key::Num0] {
+        h.key_press_modifiers(Modifiers::COMMAND, k);
+        h.run_steps(2);
+        assert_eq!(view(&h), before, "{k:?}");
+    }
+}
+
+/// An egui window under a held press requests a repaint every frame.
+fn primary(h: &mut H, pos: egui::Pos2, pressed: bool) {
+    h.input_mut().events.push(Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(3);
+}
+
+#[test]
 fn the_view_never_picks_or_zooms_through_the_library() {
     let mut h = shell_harness();
     h.state_mut().state.open_tool_library();
-    h.run_steps(4);
+    h.run_steps(60); // The camera eases into its start view.
     let at = vp_center(h.state());
     let card = super::super::tool_library_editor::library_window(&h).rect();
     assert!(card.contains(at), "the library covers the ray to Block");
@@ -146,11 +221,32 @@ fn the_view_never_picks_or_zooms_through_the_library() {
     let before = camera(&h);
     let selected = h.state().state.selected_names();
     wheel(&mut h, at, 60.0);
-    click_viewport(&mut h, at);
+    primary(&mut h, at, true);
+    primary(&mut h, at, false);
     assert_eq!(camera(&h), before);
     assert_eq!(h.state().state.selected_names(), selected);
     assert!(h.state().state.tool_library.is_some());
 }
+
+#[test]
+fn release_over_library_cancels_the_press_on_the_model() {
+    let mut h = shell_harness();
+    h.run_steps(60);
+    let at = vp_center(h.state());
+    let selected = h.state().state.selected_names();
+    set_pos(&mut h, at);
+    primary(&mut h, at, true);
+    assert!(h.state().left_press.is_some(), "the viewport armed a pick");
+    h.state_mut().state.open_tool_library();
+    h.run_steps(4);
+    assert!(super::super::tool_library_editor::library_window(&h).rect().contains(at));
+    primary(&mut h, at, false);
+    h.run_steps(2);
+    assert_eq!(h.state().state.selected_names(), selected);
+    assert!(h.state().left_press.is_none());
+}
+
+type Readers = std::collections::BTreeSet<String>;
 
 /// These are the window constructors and the wrappers that hand a new
 /// surface to the shell. Scan their call sites too: an extra window with no
@@ -159,7 +255,7 @@ fn the_view_never_picks_or_zooms_through_the_library() {
 fn each_new_window_requires_an_input_decision() {
     let sites = [
         "ai_chat/settings_panel", "cut_recipe_dialog", "cut_recipe_dialog",
-        "cut_recipe_prompts", "cut_recipe_prompts", "dxf_units_dialog",
+        "cut_recipe_prompts", "cut_recipe_prompts", "delete_prompt", "dxf_units_dialog",
         "fixture_library_dialog", "fixture_library_dialog", "fixture_library_dialog",
         "gcode_view", "guided_setup", "import_failure", "kit_prompt",
         "kit_window", "kit_window", "kit_window", "library_view/frame",
@@ -176,14 +272,61 @@ fn each_new_window_requires_an_input_decision() {
     ];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/egui_app");
     let mut found = Vec::new();
-    visit(&root, &root, &mut found);
+    let mut readers = Readers::new();
+    visit(&root, &root, &mut found, &mut readers);
     found.sort();
     let mut expected = sites;
     expected.sort();
     assert_eq!(found, expected, "classify the new window and cover its keyboard owner");
+    assert_eq!(readers, other_readers(), "classify the new key reader");
 }
 
-fn visit(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>) {
+/// Keys read outside TABLE and KEYS. Repeating an existing key in its
+/// own module is fine. Adding a reader or another key needs a decision.
+fn other_readers() -> Readers {
+    [
+        ("ai_chat/panel", "Enter"),
+        ("browser_kit", "F10"),
+        ("browser_pane", "Enter"),
+        ("fields_numeric", "ArrowDown ArrowUp Escape"),
+        ("kit_prompt", "Enter"),
+        ("kit_window", "Escape"),
+        ("layout/field_ring", "Enter Tab"),
+        ("layout/searchable_combo", "ArrowDown ArrowUp Enter"),
+        ("layout/segments", "Enter"),
+        ("library_view/frame", "Enter Escape"),
+        ("library_view/list", "Enter"),
+        ("library_view/mod", "Escape"),
+        ("machines_window", "Escape"),
+        ("measure_panel", "Escape"),
+        ("model_group_menu", "Enter Escape"),
+        ("nav_input/keys", "ArrowDown ArrowLeft ArrowRight ArrowUp PageDown PageUp"),
+        ("op_page/keys", "Escape"),
+        ("op_page/menu", "Enter"),
+        ("panes/input_owner", "Backspace Delete"),
+        ("panes/mode_button", "ArrowDown ArrowUp Escape"),
+        ("panes/ribbon_search_ui", "ArrowDown ArrowUp Enter Escape S"),
+        ("panes/section_drop", "Escape"),
+        ("playback_card/timeline", "ArrowLeft ArrowRight"),
+        ("program_page", "Enter"),
+        ("setup_home/wire_rows", "Escape"),
+        ("setup_sheet_job_row", "Escape"),
+        ("shell", "Escape"),
+        ("shell_window/post_timer", "Enter Q Space Tab"),
+        ("sim_card/esc", "Escape"),
+        ("sim_steps", "PageDown PageUp"),
+        ("spindle_row", "Escape"),
+        ("step_budget_row", "Enter"),
+        ("tool_library_dialog/window", "Escape"),
+        ("ui_scale", "Equals Minus Num0 Plus"),
+        ("unsaved_prompt", "Enter"),
+        ("viewport_bar_controls", "Enter"),
+    ].into_iter().flat_map(|(module, keys)| {
+        keys.split_whitespace().map(move |key| format!("{module} {key}"))
+    }).collect()
+}
+
+fn visit(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>, readers: &mut Readers) {
     let calls = [
         "Window::new(", "Modal::new(", "Confirm::new(", "kit_window::closable(",
         "kit_window::dialog(", "kit_window::resizable_editor(", "kit_window::library(",
@@ -194,17 +337,31 @@ fn visit(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>)
         let path = entry.expect("shell source entry").path();
         if path.is_dir() {
             if !path.ends_with("tests") {
-                visit(root, &path, found);
+                visit(root, &path, found, readers);
             }
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             let source = std::fs::read_to_string(&path).expect("shell source");
+            let name = path.strip_prefix(root).expect("shell file").with_extension("");
+            let module = name.to_string_lossy().replace('\\', "/");
             for line in source.lines() {
                 if !line.contains("::") { continue; }
                 let code = line.split("//").next().unwrap_or_default();
+                if !matches!(module.as_str(), "panes/table" | "panes/tree_keys")
+                    && !module.contains("test") && !code.contains(".key_press(")
+                {
+                    for (at, _) in code.match_indices("Key::") {
+                        if code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                            continue;
+                        }
+                        let key = code[at+5..].split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
+                        if key.starts_with(|c: char| c.is_ascii_uppercase()) {
+                            readers.insert(format!("{module} {key}"));
+                        }
+                    }
+                }
                 for call in calls {
                     if code.contains(call) {
-                        let name = path.strip_prefix(root).expect("shell file").with_extension("");
-                        found.push(name.to_string_lossy().replace('\\', "/"));
+                        found.push(module.clone());
                     }
                 }
             }

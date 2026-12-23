@@ -44,7 +44,7 @@ fn scene(centre: bool) -> ShellUi {
     sh
 }
 
-fn viewport(h: &mut Harness<'static, ShellUi>) {
+pub(super) fn viewport(h: &mut Harness<'static, ShellUi>) {
     let gpu = crate::headless_gpu::device().expect("review evidence requires an adapter");
     let sh = h.state_mut();
     let [w, height] = sh.viewport_points.map(|n| n.max(1.0).round() as u32);

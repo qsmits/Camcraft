@@ -199,7 +199,9 @@ fn a_model_origin_asks_once_and_changes_no_program() {
     let program = |st: &State| camcraft_app::posting::post_setup_unwritten(&st.world).map(|p| p.program);
     assert!(asks(&h.state().state).is_empty(), "a placed zero is confirmed");
     let zero = camcraft_app::setup::wcs_entity_name(&h.state().state.world, None);
-    h.state_mut().state.run(CommandKind::DeleteByName(zero));
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::DeleteByName(zero));
+    st.run(CommandKind::AnswerDelete { revision: st.history.revision().get(), delete: true });
     h.state_mut().state.run(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(3);
     let rows = asks(&h.state().state);

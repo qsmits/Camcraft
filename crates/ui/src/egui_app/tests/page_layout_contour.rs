@@ -97,8 +97,8 @@ fn a_long_failure_reason_and_an_unresolved_height_keep_generate_on_screen_at_102
         use camcraft_app::operation::{Height, HeightReference, OpParams};
         let state = &mut h.state_mut().state;
         let stock = camcraft_app::setup::stock_entity_name(&state.world, None);
-        state.pending.push_back(crate::state::CommandKind::DeleteByName(stock));
-        state.drain_actions();
+        state.run(crate::state::CommandKind::DeleteByName(stock));
+        state.run(crate::state::CommandKind::AnswerDelete { revision: state.history.revision().get(), delete: true });
         if let OpParams::Contour { top_z, .. } = &mut state.op_ui.params {
             *top_z = Height::of(HeightReference::TopOfStock, 0.0);
         }

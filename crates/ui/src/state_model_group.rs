@@ -323,6 +323,7 @@ impl State {
                 self.doc_version = self.doc_version.wrapping_add(1);
                 self.forget_model_group_view_key(key);
                 *self.status = format!("deleted model group {label} - kept its models");
+                self.note_deletion();
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not deleted: {err}")),
         }

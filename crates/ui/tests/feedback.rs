@@ -68,6 +68,9 @@ fn two_faces() -> State {
 fn failed_generate(state: &mut State) {
     state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
     state.drain_actions();
+    let revision = state.history.revision().get();
+    state.pending.push_back(CommandKind::AnswerDelete { revision, delete: true });
+    state.drain_actions();
     state.sync_ops_ui();
     state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();

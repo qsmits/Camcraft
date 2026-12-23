@@ -1,18 +1,11 @@
 //! Pending operation edits travel with the history step that deletes them.
 //! Provenance: our own operation page and history model.
 
-use camcraft_app::{commands::Command, model};
+use camcraft_app::model;
 
 use crate::state::{OpUi, State, UiTarget};
 
 impl State {
-    /// A delete can come from the page, the browser or a selected entity.
-    pub(crate) fn execute_delete(&mut self, command: impl Command + 'static) {
-        let pending = self.pending_delete_draft();
-        self.history.execute(&self.world, command);
-        self.keep_deleted_draft(pending);
-    }
-
     pub(crate) fn pending_delete_draft(&self) -> Option<OpUi> {
         self.has_page_edits().then(|| self.op_ui.clone())
     }

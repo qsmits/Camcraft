@@ -49,6 +49,10 @@ fn box_stock(dz: f64) -> CommandKind {
     }
 }
 
+#[path = "operations/delete.rs"]
+mod delete;
+use delete::delete_used;
+
 /// 60x60x20 box stock at the origin and a catalog end mill, ready for a
 /// face operation.
 fn stock_and_tool(state: &mut State) {
@@ -241,8 +245,7 @@ fn generate_failure_reports_and_writes_nothing() {
 
     // Remove the source under the operation: the op reads Stale, and a
     // generation attempt fails with a diagnostic, leaving the cache alone.
-    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
-    state.drain_actions();
+    delete_used(&mut state, STOCK_NAME);
     assert_eq!(state.status, "deleted Stock");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
 
@@ -453,34 +456,6 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
 }
 
 #[test]
-fn pane_target_routes_then_falls_back_to_selection() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-
-    // Selection alone routes the pane (the fallback).
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // An explicit target wins over the selection...
-    state.ui_target = UiTarget::Tool("EM-0400-2FL".into());
-    assert_eq!(state.pane_target(), UiTarget::Tool("EM-0400-2FL".into()));
-
-    // A broken document can still be opened even though UI removal is refused.
-    let gone = camcraft_app::commands::DeleteTool::new(&state.world, "EM-0400-2FL").expect("tool");
-    state.history.execute(&state.world, gone);
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // The stock page is a target even with no stock yet: creating it is
-    // what that page is for.
-    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
-    state.drain_actions();
-    state.ui_target = UiTarget::Stock;
-    assert_eq!(state.pane_target(), UiTarget::Stock);
-}
-
-#[test]
 fn the_empty_tool_target_is_a_destination_not_a_ghost() {
     // CAM > Tool Library (and the Tools group) point at the tool page
     // without naming a tool - like Stock, the page doubles as the catalog
@@ -541,26 +516,6 @@ fn the_page_falls_from_target_and_selection_to_the_empty_state() {
     state.sync_ops_ui();
     assert_eq!(state.pane_target(), UiTarget::None);
     assert_eq!(state.op_ui.name, "Face1", "the draft keeps its last mirror");
-}
-
-#[test]
-fn delete_operation_round_trips_through_the_queue() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
-    state.drain_actions();
-    let first = cache(&state, "Face1").expect("cache");
-
-    state.pending.push_back(CommandKind::DeleteOperation("Face1".into()));
-    state.drain_actions();
-    assert_eq!(state.status, "deleted operation Face1");
-    assert!(model::find_by_name(&state.world, "Face1").is_none());
-
-    state.pending.push_back(CommandKind::Undo);
-    state.drain_actions();
-    assert_eq!(cache(&state, "Face1"), Some(first), "the cached path rides the undo snapshot");
-    assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 }
 
 // ---------------------------------------------------------------------------
@@ -759,8 +714,7 @@ fn a_missing_model_turns_the_chip_amber_and_undo_restores_it() {
     let was = state.geo_chips()[0].label.clone();
 
     // The model goes away under the pick list: stale, not silently gone.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    delete_used(&mut state, "part");
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 1, "the pick survives its model, visibly broken");
@@ -813,8 +767,7 @@ fn selection_rows_read_as_human_descriptors() {
 
     // Gone model: the digest resurfaces and the row admits it cannot read
     // the geometry - never a blank, never a crash, never an edited id.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    delete_used(&mut state, "part");
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "both picks survive their model, visibly broken");
@@ -1086,8 +1039,7 @@ fn geometry_notes_report_through_the_panel_seam() {
 
     // Gone model: the note walk falls to empty rather than contradicting
     // the refusal generation will make.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    delete_used(&mut state, "part");
     state.sync_ops_ui();
     let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");

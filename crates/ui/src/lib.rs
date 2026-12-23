@@ -99,6 +99,7 @@ mod headless_open;
 pub mod interact;
 mod interact_heights;
 mod state_history;
+mod state_delete;
 mod selection_undo;
 mod state_selection;
 mod state_active_setup;

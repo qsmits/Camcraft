@@ -201,6 +201,9 @@ fn the_menu_of_a_setup_reaches_what_its_rows_did() {
     assert!(matches!(leaves.iter().rfind(|l| matches!(l, Leaf::Op(_) | Leaf::Entry(_))), Some(Leaf::Entry(_))), "at the end of the program");
     pick(st, "Delete work zero");
     st.drain_actions();
+    assert!(camcraft_app::setup::wcs_entity(&st.world, ctx).is_some());
+    let revision = st.deletion.ask.as_ref().expect("the contour uses the work zero").revision;
+    st.run(CommandKind::AnswerDelete { revision, delete: true });
     assert!(camcraft_app::setup::wcs_entity(&st.world, ctx).is_none());
     st.run(CommandKind::Undo);
     assert!(camcraft_app::setup::wcs_entity(&st.world, ctx).is_some(), "one undo step");

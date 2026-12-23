@@ -163,7 +163,9 @@ fn the_engrave_page_refuses_by_name_and_keeps_the_text() {
     let op = new_engrave(&mut h);
     // An operation needs a stock to exist; take the stock away after.
     let stock = camcraft_app::schema::STOCK_NAME.to_owned();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName(stock));
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::DeleteByName(stock));
+    st.run(CommandKind::AnswerDelete { revision: st.history.revision().get(), delete: true });
     h.run_steps(3);
     choose_source(&mut h, "Stock", NEW_TEXT);
     assert!(h.query_by_label("Make a stock first to place text on its top face.").is_some(), "{}", h.state().state.status);
