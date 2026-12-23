@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use camcraft_app::commands::vise_turn_place::{FitTurn, fit_turn};
-use camcraft_app::fixture_library::{ItemKind, Library, LibraryItem};
+use camcraft_app::fixture_library::{Fits, ItemKind, Library, LibraryItem};
 use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::ViseStyle;
@@ -29,11 +29,13 @@ pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows, in their order (set-ups first: a whole stack is the
 /// shortest way to a held part).
-pub(crate) const GROUPS: [&str; 5] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes"];
+pub(crate) const GROUPS: [&str; 6] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes", "Zero-point systems"];
 pub(crate) const VISES: usize = 1;
 pub(crate) const PLATES: usize = 2;
 pub(crate) const ACCESSORIES: usize = 3;
 pub(crate) const OWN: usize = 4;
+/// Slice 42j: the systems an item can fit, last: they are not placed.
+pub(crate) const SYSTEMS: usize = 5;
 
 /// The columns: the place of a cell's text in [`Row::cells`].
 pub(crate) const NAME: usize = 0;
@@ -61,11 +63,13 @@ pub struct Entry {
     /// A shipped entry is read-only and is not in the file.
     pub shipped: bool,
     pub what: What,
+    /// The zero-point system it states that it fits (slice 42j).
+    pub fits: Option<Fits>,
 }
 
 impl Entry {
     fn item(e: LibraryItem, shipped: bool) -> Self {
-        Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind) }
+        Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind), fits: e.fits }
     }
 
     /// Its id in the favourites: the source and the name.
@@ -92,6 +96,7 @@ impl Entry {
             What::Item(ItemKind::Plate(_)) => PLATES,
             What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
             What::Item(ItemKind::Setup(_)) => 0,
+            What::Item(ItemKind::System(_)) => SYSTEMS,
             What::Mesh { .. } => OWN,
         }
     }
@@ -105,6 +110,7 @@ impl Entry {
             What::Item(ItemKind::Plate(_)) => "Fixture plate",
             What::Item(ItemKind::Accessory(a)) => a.label(),
             What::Item(ItemKind::Setup(_)) => "Saved set-up",
+            What::Item(ItemKind::System(_)) => "Zero-point system",
             What::Mesh { .. } => "Own shape",
         }
     }
@@ -118,6 +124,7 @@ impl Entry {
             What::Item(ItemKind::Plate(p)) => format!("plate:{}", p.size),
             What::Item(ItemKind::Accessory(a)) => format!("accessory:{}", a.kind()),
             What::Item(ItemKind::Setup(st)) => format!("vise:{}", st.vise.size),
+            What::Item(ItemKind::System(_)) => format!("system:{}", self.name),
             What::Mesh { .. } => format!("mesh:{}", self.name),
         }
     }
@@ -146,7 +153,7 @@ pub fn catalogue(lib: Library) -> Vec<Entry> {
             ([lo[0].min(p.x), lo[1].min(p.y), lo[2].min(p.z)], [hi[0].max(p.x), hi[1].max(p.y), hi[2].max(p.z)])
         });
         let size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(0.0));
-        Entry { name: e.name, note: e.note, shipped: false, what: What::Mesh { facets: e.facets.len(), size } }
+        Entry { name: e.name, note: e.note, shipped: false, what: What::Mesh { facets: e.facets.len(), size }, fits: e.fits }
     });
     shipped.chain(items).chain(meshes).collect()
 }

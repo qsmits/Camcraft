@@ -59,7 +59,7 @@ fn a_saved_set_up_follows_a_new_stock_and_keeps_its_seat_in_one_undo_step() {
 #[test]
 fn a_set_up_round_trips_the_library_file_and_a_bad_one_is_refused() {
     let stack = saved();
-    let lib = Library { fixtures: vec![], items: vec![LibraryItem { name: stack.name(), note: None, kind: ItemKind::Setup(Box::new(stack.clone())) }] };
+    let lib = Library { fixtures: vec![], items: vec![LibraryItem { name: stack.name(), note: None, kind: ItemKind::Setup(Box::new(stack.clone())), fits: None }] };
     let text = fixture_library::library_text(&lib).expect("written");
     assert!(text.contains("\"kind\":\"setup\""), "{text}");
     let back = fixture_library::parse_library(&text).expect("reads");
