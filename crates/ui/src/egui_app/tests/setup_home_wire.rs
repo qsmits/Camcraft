@@ -125,7 +125,7 @@ fn wire_setup_home_has_plate_round_solid_and_thickness() {
         assert!(!has(&h, label), "a wire setup has no {label:?}");
     }
     assert!(has(&h, "Position and rotation"), "the plate's Advanced keeps its place and turn");
-    assert!(h.query_all_by_label(&wire::holes_words(0)).next().is_some(), "no operation asks for a start hole yet");
+    assert!(h.query_all_by_label(&wire::holes_words(0, &[], h.state().state.units())).next().is_some(), "no operation asks for a start hole yet");
 }
 
 /// The Tools group lists the machine file's conditions with the offset a
@@ -162,7 +162,7 @@ fn wire_start_holes_count_follows_the_operations_start_picks() {
     assert_eq!(count(&h), 1, "two operations that thread in one hole share it");
     start_at(&mut h, &second, 60.0, 40.0);
     assert_eq!(count(&h), 2);
-    assert!(has(&h, &wire::holes_words(2)), "the row reads the count");
+    assert!(has(&h, &wire::holes_words(2, &[], h.state().state.units())), "the row reads the count");
     let st = &h.state().state;
     assert_eq!(wire::stock_fact(st, ctx(&h).as_deref()), (Check::Set, "plate 120 \u{d7} 80 \u{d7} 20 \u{b7} 2 start holes".to_owned()));
     assert!(has(&h, "= 120 \u{d7} 80 \u{d7} 20 mm"), "the result line of the plate");

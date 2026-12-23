@@ -33,7 +33,7 @@ use super::theme::Tokens;
 
 mod bodies;
 mod part_turn; // owner test 10
-pub(super) mod wire; // flow slice 51a
+pub(super) mod wire; pub(super) mod wire_rows; // flow slices 51a, 51c
 pub(super) mod checklist;
 pub(super) mod menu;
 #[cfg(test)]

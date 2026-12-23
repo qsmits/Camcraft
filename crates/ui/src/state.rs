@@ -619,8 +619,8 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
-    /// #6098: one picked hole in or out of the list; #5319: one picked tab.
-    PickedHole(crate::hole_pick::Picked),
+    /// #6098 / #5319: one picked hole or tab; flow slice 51c: a wire setup's start holes or wire.
+    PickedHole(crate::hole_pick::Picked), SetupWire(crate::setup_wire_edit::SetupWireEdit),
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
         name: String,
@@ -2323,7 +2323,7 @@ impl State {
                     }
                 }
             }
-            CommandKind::PickedHole(picked) => crate::hole_pick::apply(self, picked),
+            CommandKind::PickedHole(picked) => crate::hole_pick::apply(self, picked), CommandKind::SetupWire(e) => crate::setup_wire_edit::apply(self, e),
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {

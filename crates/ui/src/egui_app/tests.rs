@@ -135,7 +135,7 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer; mod program_page;
-mod first_setup; mod setup_checklist; mod setup_home_wire; mod setup_home_wire_acts;
+mod first_setup; mod setup_checklist; mod setup_home_wire; mod setup_home_wire_acts; mod setup_home_wire_pick;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
