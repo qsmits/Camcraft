@@ -59,6 +59,7 @@ fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
     let got = stored(&h);
     assert_eq!(got.len(), 2, "a flat face gives a point: {}", *h.state().state.status);
     assert!((got[1][0] - flat[0]).abs() < 0.5 && (got[1][1] - flat[1]).abs() < 0.5, "the clicked point: {got:?}");
+    let after_picks = h.state().state.history.done_len();
     // A Wire Contour threading in the first hole is not a third hole.
     let op = add_wire_contour(&mut h);
     let st = &mut h.state_mut().state;
@@ -76,7 +77,12 @@ fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
     assert!(has(&h, words), "the row reads {words}");
     // Undo takes the last pick back.
     let st = &mut h.state_mut().state;
-    assert!(st.history.undo(&st.world) && st.history.undo(&st.world));
+    // Undo back to the second pick (the contour's own steps first), then
+    // that pick: one step.
+    while st.history.done_len() > after_picks {
+        assert!(st.history.undo(&st.world));
+    }
+    assert!(st.history.undo(&st.world));
     h.run_steps(3);
     assert_eq!(stored(&h).len(), 1, "one undo step for each pick");
     // Esc ends picking.
