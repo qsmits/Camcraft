@@ -36,6 +36,18 @@ fn layout_page_setup_settings() {
     assert_page_reachable(&mut h, "Setup home", &["Add sides", "Advanced: Stock", "Work zero group", "Workholding group"]);
 }
 
+/// Flow slice 51a: the Setup home on a wire machine at 1366x768, every
+/// group open: the plate rows, the start holes, the wire and its conditions
+/// in the order of the work.
+#[test]
+fn layout_setup_home_wire() {
+    let _g = snapshot_guard();
+    let mut h = super::setup_home_wire::wire_home(Vec2::new(1366.0, 768.0));
+    let anchors = ["Machine group", "Stock group", "Plate", "Thickness", "Start holes", "Work zero group", "Tools group", "C001", "C903", "Workholding group"];
+    assert_page_layout(&h, "Setup home wire", &anchors);
+    assert_page_reachable(&mut h, "Setup home wire", &["Thickness", "C903", "Add workholding"]);
+}
+
 // #6570: the setup's machine page is in the Machines window; its layout
 // test is `machines_window::layout_window_machines_setup`.
 

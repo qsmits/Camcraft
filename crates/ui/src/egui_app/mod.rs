@@ -108,7 +108,7 @@ mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
-mod machine_edm;
+mod machine_edm; mod edm_conditions_table; // flow slice 51a: the conditions table of a wire setup.
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;

@@ -62,6 +62,9 @@ fn a_wire_machine_has_no_false_marks() {
     let ctx = ctx.as_deref();
     assert_eq!(camcraft_app::setup_mount::kind_of_setup(&st.world, ctx), camcraft_app::machine::Kind::WireEdm, "{}", *st.status);
     assert_eq!(checklist::tools(st, ctx), (Check::None, "None".to_owned()));
+    // Flow slice 51a: the wire set's own lines; no condition stated is no tick.
+    assert_eq!(crate::egui_app::setup_home::wire::tools_fact(st, ctx), (Check::None, "None".to_owned()));
+    assert_ne!(crate::egui_app::setup_home::wire::stock_fact(st, ctx).0, Check::Set, "the stock is not done");
     for (group, check) in [("stock", checklist::stock(st, ctx).0), ("work zero", checklist::work_zero(st, ctx).0), ("workholding", checklist::workholding(st, ctx).0)] {
         assert_ne!(check, Check::Set, "{group} is not done");
     }
