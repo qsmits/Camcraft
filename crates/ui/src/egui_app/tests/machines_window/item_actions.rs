@@ -271,3 +271,32 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     assert_eq!(model(&h).as_deref(), Some("taken"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A post of the user has a long path: the row shows its file name, cut when
+/// it does not fit, and "Change..." stays in the pane.
+#[test]
+fn a_long_post_file_does_not_push_change_out_of_the_pane() {
+    let dir = std::env::temp_dir().join(format!("camcraft-long-post-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let file = dir.join(format!("Haas {}.cps", "copy of the shop ".repeat(5).trim_end()));
+    std::fs::write(&file, camcraft_app::posting::builtin_post_text("Haas").expect("shipped")).expect("write");
+    let mut h = with_setup();
+    h.state_mut().state.pending.push_back(CommandKind::SelectPostFile(file.clone()));
+    h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
+    h.run_steps(5);
+    let post = camcraft_app::setup_mount::post_of(&h.state().state.world, Some("Setup1"));
+    assert_eq!(post, camcraft_app::schema::PostRef::File(file.display().to_string()), "{}", h.state().state.status);
+    if h.query_by_label("Change Post").is_none() {
+        h.get_by_label("Machine group").click();
+        h.run_steps(4);
+    }
+    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    for label in ["Change Machine", "Change Post"] {
+        let r = h.get_by_label(label).rect();
+        assert!(props.contains_rect(r), "{label} at {r:?} in {props:?}");
+    }
+    h.get_by_label("Change Post").click();
+    h.run_steps(3);
+    assert!(h.state().state.post_window.is_some(), "it opens the Post window");
+    let _ = std::fs::remove_dir_all(&dir);
+}

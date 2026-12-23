@@ -21,8 +21,15 @@ pub(super) const ORIENT_HELP: &str = "How the part sits in this setup; each way 
 /// opens the window of that choice. A summary, not a picker: no command.
 /// A machine or post name as a row shows it: no bracketed control, and not
 /// the `maker` that a name starts with ("Fehlmann Picomax 55" reads "Picomax
-/// 55"; "TURNING CENTER 2-AXIS" and "no post yet" keep each word).
+/// 55"; "TURNING CENTER 2-AXIS" and "no post yet" keep each word). A file of
+/// the user reads as its file name.
 fn short_name(words: &str, maker: &str) -> String {
+    let path = std::path::Path::new(words);
+    if path.is_absolute()
+        && let Some(file) = path.file_name()
+    {
+        return file.to_string_lossy().into_owned();
+    }
     let base = words.split(" (").next().unwrap_or(words).trim();
     match base.split_once(' ') {
         Some((first, rest)) if !maker.is_empty() && first.eq_ignore_ascii_case(maker) => rest.trim().to_owned(),
@@ -36,6 +43,8 @@ fn a_short_name_drops_the_maker_only() {
     assert_eq!(short_name("Fehlmann Picomax 55 (iTNC 530)", "Fehlmann"), "Picomax 55");
     assert_eq!(short_name("TURNING CENTER 2-AXIS", ""), "TURNING CENTER 2-AXIS");
     assert_eq!(short_name("no post yet", ""), "no post yet");
+    let file = std::env::temp_dir().join("Haas copy (2).cps");
+    assert_eq!(short_name(&file.display().to_string(), ""), "Haas copy (2).cps");
 }
 
 pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
@@ -50,10 +59,15 @@ pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
         // at the row's end; the short name (the group header has the long
         // one), the whole name in the hover.
         let clicked = super::layout::prop_row(ui, which, |ui| {
-            ui.label(short_name(&words, maker)).on_hover_text(&words);
+            // The link takes its place first: a long name is cut, never the
+            // way to change it.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let change = ui.link("Change\u{2026}").on_hover_text(format!("Open the {which} window for {name}"));
-                super::fields::named(change, &format!("Change {which}")).clicked()
+                let clicked = super::fields::named(change, &format!("Change {which}")).clicked();
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(short_name(&words, maker)).truncate()).on_hover_text(&words);
+                });
+                clicked
             })
             .inner
         });
