@@ -59,7 +59,7 @@ pub(super) fn drafted(state: &State, edit: StockEdit) -> Result<Pose, String> {
     let s = &state.stock_ui;
     let rot = s.draft_rot().ok_or("stock not set: a turn angle is not a number")?;
     let (shape, pos) = if edit == StockEdit::Fit && s.shape != 2 {
-        let kind = if s.shape == 1 { FitKind::Cylinder(s.fit_margin) } else { FitKind::Sides(s.fit_sides) };
+        let kind = if s.shape == 1 { FitKind::Bar { margin: s.fit_margin, clamp: s.fit_clamp } } else { FitKind::Sides(s.fit_sides) };
         let active = setup::active(&state.world);
         let (shape, at) = stock_fit::fitted_turned(&state.world, active.as_deref(), kind, rot)?;
         (shape, [at.x, at.y, at.z])

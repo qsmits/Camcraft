@@ -41,6 +41,8 @@ pub(super) struct Words {
 }
 pub(super) const MILL: Words = Words { shapes: ["Box", "Cylinder", "From model"], block: ["Length (X)", "Width (Y)", "Height (Z)"], round: ["Diameter", "Height"], plate: false };
 pub(super) const WIRE: Words = Words { shapes: ["Plate", "Round", "Solid"], block: ["Length X", "Width Y", "Thickness"], round: ["Diameter", "Thickness"], plate: true };
+/// The extra length of a lathe's bar at the chuck side.
+pub(super) const CLAMP: &str = "Add to clamp";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
 
@@ -172,6 +174,7 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
     // Q3: around the model a plate's Thickness is the stock's height, the room on top only.
     let part_h = stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).map_or(0.0, |b| b.max.z - b.min.z);
     let mut thin = None;
+    let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
     let mut rows = |ui: &mut Ui| {
         if around {
             size_row(ui, "Size", |ui| {
@@ -192,6 +195,7 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
             (1, 1) => vec![(words.round[0], &mut s.diameter), (words.round[1], &mut s.height)],
             (1, _) => vec![(lx, &mut s.dx), (wy, &mut s.dy), (hz, &mut s.dz)],
+            (_, 1) if lathe => vec![("Add all round", &mut s.fit_margin), (CLAMP, &mut s.fit_clamp)],
             (_, 1) => vec![("Add all round", &mut s.fit_margin)],
             _ if plate => vec![(hz, &mut thick)],
             _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
@@ -232,6 +236,9 @@ pub(super) fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) 
         }
     };
     if grammar::label_column().is_some() { rows(ui) } else { prop_grid(ui, "stock_size_grid", rows) }
+    if lathe && mode == 0 && state.stock_ui.shape == 1 && state.stock_ui.fit_clamp > 0.0 {
+        grammar::fact(ui, &format!("= {} {} to clamp, at the chuck side", super::stock_info::shown_len(state.stock_ui.fit_clamp, u), u.suffix()));
+    }
     if let Some(min) = thin {
         *state.status = format!("The plate must be at least {} {} thick: the part stands that high", super::stock_info::shown_len(min, u), u.suffix());
     }

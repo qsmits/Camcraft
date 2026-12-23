@@ -104,7 +104,12 @@ fn a_lathe_is_proposed_a_round_bar() {
     h.execute(&world, LoadMachine::new(&world, "l.mch".into(), Some(lathe)).expect("lathe"));
     h.execute(&world, propose(&world, 2.0).expect("a bar"));
     let e = setup::stock_entity(&world, None).expect("the stock");
+    // 2 mm round it and in front, and 25 mm more at the chuck side (owner, 23 Dec).
     assert!(matches!(camcraft_app::model::stock_def_of(&world, &e), Some(camcraft_app::stock::StockShape::Cylinder { .. })));
+    let (bar, part) = (camcraft_app::model::stock_world_aabb_for(&world, None).expect("bar"), camcraft_app::stock_fit::part_bounds(&world, None).expect("part"));
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert!(near(bar.max.z - part.max.z, 2.0) && near(part.min.z - bar.min.z, 27.0), "{bar:?} about {part:?}");
+    assert_eq!(camcraft_app::stock_fit::bar(&world, None), Some((2.0, 25.0)), "the Stock group reads both back");
     assert!(of_setup(&world, None), "nobody confirmed it");
 }
 

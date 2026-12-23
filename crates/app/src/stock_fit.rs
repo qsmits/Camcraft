@@ -38,6 +38,27 @@ pub fn sides(world: &World, declared: Option<&str>) -> Option<[f64; 6]> {
     room.iter().all(|v| v.is_finite() && *v >= 0.0).then_some(room)
 }
 
+/// The room that a setup's round stock leaves about its parts, as
+/// [`FitKind::Bar`] takes it: the margin round them and in front, and what the
+/// lower end has more, for the chuck (a nanometre grid, as [`sides`]). `None`
+/// when the stock is no upright bar with one such margin about the parts.
+#[must_use]
+pub fn bar(world: &World, declared: Option<&str>) -> Option<(f64, f64)> {
+    let e = crate::setup::stock_entity(world, declared)?;
+    let StockShape::Cylinder { diameter, .. } = model::stock_def_of(world, &e)? else { return None };
+    if !is_upright(model::transform_of(world, &e)?.rot) {
+        return None;
+    }
+    let (b, p) = (model::stock_world_aabb_for(world, declared)?, part_bounds(world, declared)?);
+    let mid = |a: &Aabb| [(a.min.x + a.max.x) * 0.5, (a.min.y + a.max.y) * 0.5];
+    let (at, of) = (mid(&b), mid(&p));
+    let round = 0.5 * diameter - part_radius_about_in(world, declared, of)?;
+    let grid = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+    let (margin, clamp) = (grid(b.max.z - p.max.z), grid(p.min.z - b.min.z - (b.max.z - p.max.z)));
+    let same = |a: f64, b: f64| (a - b).abs() <= 1e-5;
+    (same(at[0], of[0]) && same(at[1], of[1]) && same(round, margin) && margin >= 0.0 && clamp >= 0.0).then_some((margin, clamp))
+}
+
 /// Do the parts of the setup stand inside its own stock? `None` where there is
 /// nothing to say: no part, no block or bar as the stock (a solid from a model
 /// has its own shape), or a setup that takes what the one before leaves.
@@ -63,6 +84,9 @@ pub enum FitKind {
     Box(f64),
     /// A cylinder on Z, snug about the parts' largest radius plus `margin`.
     Cylinder(f64),
+    /// A bar on Z for a lathe: the cylinder with `margin`, and `clamp` more
+    /// length at the lower end, which the chuck holds.
+    Bar { margin: f64, clamp: f64 },
     /// A box with its own allowance per side: -X, +X, -Y, +Y, -Z, +Z.
     Sides([f64; 6]),
 }
@@ -138,6 +162,11 @@ fn fit_shape(bounds: &Aabb, kind: FitKind, radius: impl Fn([f64; 2]) -> Option<f
             let c = [(bounds.min.x + bounds.max.x) * 0.5, (bounds.min.y + bounds.max.y) * 0.5];
             radius(c).and_then(|r| stock::fit_cylinder_about(bounds, r, margin))
         }
+        FitKind::Bar { margin, clamp } => {
+            let (shape, at) = fit_shape(bounds, FitKind::Cylinder(margin), radius)?;
+            let StockShape::Cylinder { diameter, height } = shape else { return Err("stock fit refused: a bar is round".into()) };
+            return Ok((StockShape::Cylinder { diameter, height: height + clamp }, Point3::new(at.x, at.y, at.z - clamp)));
+        }
         FitKind::Sides(sides) => stock::fit_box_sides(bounds, sides),
     };
     fit.ok_or_else(|| "stock fit refused: models have no usable extent".into())
@@ -150,7 +179,12 @@ fn check_kind(kind: FitKind) -> Result<(), String> {
     {
         return Err("stock fit refused: every side's allowance must be zero or more".into());
     }
-    if let FitKind::Box(margin) | FitKind::Cylinder(margin) = kind
+    if let FitKind::Bar { clamp, .. } = kind
+        && !(clamp.is_finite() && clamp >= 0.0)
+    {
+        return Err(format!("stock fit refused: the length to clamp must be zero or more (got {clamp} mm)"));
+    }
+    if let FitKind::Box(margin) | FitKind::Cylinder(margin) | FitKind::Bar { margin, .. } = kind
         && !(margin.is_finite() && margin >= 0.0)
     {
         return Err(format!("stock fit refused: the margin must be zero or more (got {margin} mm)"));

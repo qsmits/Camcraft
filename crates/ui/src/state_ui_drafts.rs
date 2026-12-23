@@ -36,6 +36,8 @@ pub struct StockUi {
     /// #2576: `[yaw, pitch, roll]` in degrees, read for Custom only.
     pub angles_deg: [f64; 3],
     pub fit_margin: f64,
+    /// How much longer a lathe's bar is at the chuck side, mm.
+    pub fit_clamp: f64,
     /// #198: fit a box by a separate allowance per side instead of the
     /// one margin.
     pub fit_per_side: bool,
@@ -74,6 +76,7 @@ impl Default for StockUi {
             axis: StockAxis::Z,
             angles_deg: [0.0; 3],
             fit_margin: 2.0,
+            fit_clamp: 0.0,
             fit_per_side: false,
             fit_sides: [2.0; 6],
             fixed: false,

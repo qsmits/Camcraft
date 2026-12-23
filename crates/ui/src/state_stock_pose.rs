@@ -66,13 +66,21 @@ impl State {
                 self.stock_ui.fit_per_side = true;
             }
         }
+        // A lathe's bar about the parts reads its own room, so an edit of one
+        // field never changes another one.
+        let lathe = camcraft_app::part_in_spindle::work_kind(&self.world, setup) == camcraft_app::machine::Kind::Lathe;
+        let bar = if lathe { camcraft_app::stock_fit::bar(&self.world, setup) } else { None };
+        self.stock_ui.fit_clamp = bar.map_or(0.0, |(_, clamp)| clamp);
+        if let Some((margin, _)) = bar {
+            self.stock_ui.fit_margin = margin;
+        }
         if camcraft_app::setup::stock_entity(&self.world, setup).is_none() {
             self.stock_ui.fit_read = None;
             return;
         }
         let read = (self.history.identity(), stock_name.to_owned());
         if self.stock_ui.fit_read.as_ref() != Some(&read) {
-            self.stock_ui.fixed = sides.is_none();
+            self.stock_ui.fixed = sides.is_none() && bar.is_none();
             self.stock_ui.fit_read = Some(read);
         }
     }

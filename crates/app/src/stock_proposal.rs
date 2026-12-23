@@ -78,12 +78,17 @@ pub fn propose(world: &World, margin: f64) -> Option<SetStock> {
     stock_fit::fit_command(world, Raw::of(world, active.as_deref()).fit(margin)).ok().map(|(command, _)| command.into_proposal())
 }
 
+/// How much longer the proposed bar of a lathe is at the chuck side, mm: the
+/// length to clamp (owner, 23 Dec). The Stock group has it as a field.
+pub const CLAMP: f64 = 25.0;
+
 /// What a machine works from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Raw {
     /// A block with the margin on each side.
     Block,
-    /// A lathe: a round bar about the parts along Z.
+    /// A lathe: a round bar about the parts along Z, [`CLAMP`] longer at the
+    /// chuck side.
     Bar,
     /// A wire EDM: a plate as thick as the part, which lies on the frame. A
     /// margin under it stood below the lower guide, and the post refused.
@@ -102,17 +107,18 @@ impl Raw {
     fn fit(self, margin: f64) -> FitKind {
         match self {
             Raw::Block => FitKind::Box(margin),
-            Raw::Bar => FitKind::Cylinder(margin),
+            Raw::Bar => FitKind::Bar { margin, clamp: CLAMP },
             Raw::Plate => FitKind::Sides([margin, margin, margin, margin, 0.0, 0.0]),
         }
     }
 }
 
-/// The room of a proposal: a block's six sides, or the one allowance of a bar.
+/// The room of a proposal: a block's six sides, or a bar's allowance and its
+/// length to clamp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Room {
     Sides([f64; 6]),
-    Bar(f64),
+    Bar { margin: f64, clamp: f64 },
 }
 
 impl Room {
@@ -121,7 +127,7 @@ impl Room {
     fn margin(self) -> f64 {
         match self {
             Room::Sides(room) => room[0],
-            Room::Bar(margin) => margin,
+            Room::Bar { margin, .. } => margin,
         }
     }
 }
@@ -136,14 +142,11 @@ pub struct Fitted {
     raw: Raw,
 }
 
-/// The room of the setup's proposal around `parts`. A bar's allowance is read
-/// at its lower end, as [`FitKind::Cylinder`] laid it.
-fn room(world: &World, declared: Option<&str>, parts: &Aabb) -> Option<Room> {
+/// The room of the setup's proposal around its parts.
+fn room(world: &World, declared: Option<&str>) -> Option<Room> {
     let e = setup::stock_entity(world, declared)?;
     if matches!(model::stock_def_of(world, &e)?, StockShape::Cylinder { .. }) {
-        let end = parts.min.z - model::stock_world_aabb_for(world, declared)?.min.z;
-        let end = (end * 1e6).round() / 1e6 + 0.0;
-        return (end.is_finite() && end >= 0.0).then_some(Room::Bar(end));
+        return stock_fit::bar(world, declared).map(|(margin, clamp)| Room::Bar { margin, clamp });
     }
     stock_fit::sides(world, declared).map(Room::Sides)
 }
@@ -157,7 +160,7 @@ pub fn fitted(world: &World, declared: Option<&str>) -> Option<Fitted> {
         return None;
     }
     let parts = stock_fit::part_bounds(world, declared)?;
-    Some(Fitted { parts, room: room(world, declared, &parts)?, raw: Raw::of(world, declared) })
+    Some(Fitted { parts, room: room(world, declared)?, raw: Raw::of(world, declared) })
 }
 
 /// A proposal follows the parts until somebody states the stock: when they are
@@ -177,6 +180,7 @@ pub fn follow(world: &World, declared: Option<&str>, last: &Fitted) -> bool {
     }
     let kind = match last.room {
         Room::Sides(room) if now == last.raw => FitKind::Sides(room),
+        Room::Bar { margin, clamp } if now == last.raw => FitKind::Bar { margin, clamp },
         room => now.fit(room.margin()),
     };
     let Ok((shape, at)) = stock_fit::fitted(world, declared, kind) else { return false };
