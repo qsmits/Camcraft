@@ -122,6 +122,43 @@ pub fn turned_drilled(world: &World, setup: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+/// The drilled start holes of a turned setup that stand on the threading
+/// side of `profile`, in [`turned_words`] (second read: a hole off that
+/// side is no start to type for this cut).
+#[must_use]
+pub fn turned_drilled_on_side(world: &World, setup: Option<&str>, side: WireSide, profile: &Loop) -> Vec<String> {
+    let Ok(region) = Region::new(vec![profile.clone()]) else { return turned_drilled(world, setup) };
+    if !crate::start_hole_tie::turns(world, setup) {
+        return Vec::new();
+    }
+    let inside_wanted = side == WireSide::Die;
+    let wire = setup_name(world, setup);
+    crate::start_hole_tie::placed(world, setup)
+        .iter()
+        .filter(|p| p.hole.made_by.is_some() && p.xy.is_some_and(|xy| region.contains(Point2::new(xy[0], xy[1])) == inside_wanted))
+        .map(|p| turned_words(world, &wire, p))
+        .collect()
+}
+
+/// The line under the Start row when no hole on the threading side can be
+/// taken: "no start hole of Setup2 stands inside the profile - ..."; `None`
+/// when that would claim more than is known (second read): a hole stands
+/// on that side but may not be taken (the row names it), or a hole of the
+/// setup cannot be placed (on its side, or saved before the mark).
+#[must_use]
+pub fn none_on_side_said(world: &World, setup: Option<&str>, side: WireSide, profile: &Loop) -> Option<String> {
+    if !holes_on_side(world, setup, side, profile).is_empty() || !turned_drilled_on_side(world, setup, side, profile).is_empty() {
+        return None;
+    }
+    if crate::start_hole_tie::placed(world, setup).iter().any(|p| p.xy.is_none()) {
+        return None;
+    }
+    let name = setup_name(world, setup);
+    let who = if name.is_empty() { "the setup".to_owned() } else { name };
+    let inside = if side == WireSide::Die { "inside" } else { "outside" };
+    Some(format!("no start hole of {who} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"))
+}
+
 /// The words of a drilled start hole in a setup that turns or flips the
 /// part (B4), with where it stands there.
 #[must_use]
