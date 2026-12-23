@@ -64,6 +64,7 @@ pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
 pub(crate) mod indexable_mill;
+pub(crate) mod library_diff;
 pub(crate) mod list;
 pub(crate) mod item_actions;
 pub(crate) mod leave;

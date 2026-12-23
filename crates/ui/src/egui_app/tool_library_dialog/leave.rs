@@ -107,8 +107,9 @@ fn holder_proposed(state: &State) -> bool {
 /// (#8275): the numbers (`ChangeTool`, or `ReshapeTool` when a drawn cutter
 /// rides them) and the tool number, then the holder, the body or the component
 /// stack, then a typed name. Each is the command of its own; the holder is
-/// judged against the new numbers.
+/// judged against the new numbers. With "A copy for one" they edit the copy.
 pub(super) fn apply(state: &mut State) {
+    let copy = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
     let rename = state.library_rename();
     let (holder, pick, body) = (state.holder_draft_changed(), state.holder_pick_changed(), state.body_draft_changed());
     let stack = state.stack_draft_changed().then(|| state.tool_library.as_ref().and_then(|v| v.stack.clone())).flatten();
@@ -142,7 +143,10 @@ pub(super) fn apply(state: &mut State) {
         state.pending.push_back(CommandKind::RenameTool { from, to });
     }
     let steps: Vec<CommandKind> = state.pending.drain(from..).collect();
-    state.pending.push_back(CommandKind::ApplyLibraryTool { name, steps });
+    state.pending.push_back(match copy {
+        Some(op) => CommandKind::CopyToolFor { tool: name, op, steps },
+        None => CommandKind::ApplyLibraryTool { name, steps },
+    });
 }
 
 /// Why the draft of a new tool cannot be added.

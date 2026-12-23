@@ -81,10 +81,20 @@ impl State {
     /// "Add to document" for a tool of the user: the import that a library
     /// file takes, with its holder, on a free number. One undo step.
     pub(crate) fn add_my_tool(&mut self, name: &str) {
+        self.import_my_tool(name, ImportMode::Add, "added");
+    }
+
+    /// Flow v2 slice 39: the document's tool `name` takes the values and the
+    /// holder of the user's tool of that name; its number stays. One undo step.
+    pub(crate) fn update_from_my_tools(&mut self, name: &str) {
+        self.import_my_tool(name, ImportMode::Update, "updated");
+    }
+
+    fn import_my_tool(&mut self, name: &str, mode: ImportMode, done: &str) {
         let tool = self.tool_list.mine.tools().iter().find(|t| t.name == name).cloned();
         let planned = tool
             .ok_or_else(|| format!("My tools holds no tool '{name}'"))
-            .and_then(|t| ImportTools::with_number_options(&self.world, vec![t], ImportMode::Add, true, false, true).map_err(|e| e.to_string()));
+            .and_then(|t| ImportTools::with_number_options(&self.world, vec![t], mode, true, false, true).map_err(|e| e.to_string()));
         match planned {
             Ok(command) => {
                 let summary = command.report().summary();
@@ -92,7 +102,7 @@ impl State {
                 self.doc_version += 1;
                 *self.status = summary;
             }
-            Err(err) => self.refuse(ErrorScope::Tool, format!("tool not added: {err}")),
+            Err(err) => self.refuse(ErrorScope::Tool, format!("tool not {done}: {err}")),
         }
     }
 }
