@@ -120,6 +120,8 @@ pub struct ToolLibraryView {
     /// Flow v2 slice 36: where the user goes when the draft has landed, and
     /// the `doc_version` at which it was asked (`tool_library_dialog::leave`).
     pub leave: Option<(ToolLeave, u64)>,
+    /// Flow v2 slice 38: the operation that the window was opened for.
+    pub target: Option<super::ToolUse>,
     /// #7697: the tool a Delete in the editor asks about, by name. The
     /// question names it, and only its confirm queues `DeleteTool`.
     pub tool_delete_ask: Option<String>,

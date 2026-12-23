@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use camcraft_app::machine::Kind;
+use camcraft_app::operation::KindInfo;
 use camcraft_app::units::{self, Unit};
 use camcraft_app::{machine, setup};
 
@@ -125,7 +126,7 @@ struct Key {
     source: ToolSource,
     segment: usize,
     order: sort::Order,
-    fits: Option<(Kind, String)>,
+    fits: Option<Fit>,
     used: Vec<(String, usize)>,
     carriers: Option<Vec<Carrier>>,
     stars: Vec<String>,
@@ -149,10 +150,30 @@ impl Cache {
     }
 }
 
-/// The machine kind that "Fits" compares with, and the words of its check:
-/// the active setup, or the machine of a document without setups.
-pub(crate) fn target(state: &State) -> (Kind, String) {
-    (machine::kind_of(&state.world), setup::active(&state.world).unwrap_or_else(|| "the machine".to_owned()))
+/// What the check "Fits" compares with: the machine kind, and the kind of the
+/// operation when the window was opened for one (D33: nothing else).
+#[derive(Clone)]
+pub(crate) struct Fit {
+    pub machine: Kind,
+    /// The words of the check: the operation, the setup or the machine.
+    pub words: String,
+    pub operation: Option<&'static KindInfo>,
+}
+
+impl PartialEq for Fit {
+    fn eq(&self, o: &Self) -> bool {
+        self.machine == o.machine && self.words == o.words && self.operation.map(|k| k.ty) == o.operation.map(|k| k.ty)
+    }
+}
+
+/// The [`Fit`] of the open window: its operation, else the active setup, or the
+/// machine of a document without setups.
+pub(crate) fn target(state: &State) -> Fit {
+    let machine = machine::kind_of(&state.world);
+    match state.tool_use() {
+        Some((info, words)) => Fit { machine, words, operation: Some(info) },
+        None => Fit { machine, words: setup::active(&state.world).unwrap_or_else(|| "the machine".to_owned()), operation: None },
+    }
 }
 
 /// The source that the Library page starts on (flow v2 2.2): "Favourites" when
@@ -165,10 +186,13 @@ pub(crate) fn start_source(state: &mut State) -> usize {
     if starred { FAVOURITES } else { ALL }
 }
 
-/// Whether a tool of `row`'s kind can be used on a machine of `kind`: some
-/// operation of that machine kind takes it.
-pub(crate) fn fits(row: &ToolRow, kind: Kind) -> bool {
-    tool_kind_offered_for(row.tool.kind, &[], &[kind])
+/// Whether a tool of `row`'s kind can be used: the operation takes the kind,
+/// or, without one, some operation of that machine kind does.
+pub(crate) fn fits(row: &ToolRow, to: &Fit) -> bool {
+    match to.operation {
+        Some(info) => info.accepts(row.tool.kind),
+        None => tool_kind_offered_for(row.tool.kind, &[], &[to.machine]),
+    }
 }
 
 /// The rows of `source` for what the user browses by now, and the view.
@@ -273,7 +297,7 @@ fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used
 }
 
 /// The page "Library": the tools that can be added, grouped by category.
-fn build(hits: &ToolHits, browse: &Browse, fits_kind: Option<&(Kind, String)>, (used, stars): (&[(String, usize)], &[String]), u: Unit) -> View {
+fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(String, usize)], &[String]), u: Unit) -> View {
     let mut rows: Vec<(usize, Row)> = Vec::new();
     let mut unfit = 0_usize;
     for (index, r) in hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| (*i, r))) {
@@ -289,8 +313,9 @@ fn build(hits: &ToolHits, browse: &Browse, fits_kind: Option<&(Kind, String)>, (
         if !shown {
             continue;
         }
-        // A tool of the document keeps its row: the filter never loses it.
-        if fits_kind.is_some_and(|(kind, _)| !r.in_document && !fits(r, *kind)) {
+        // A tool of the document keeps its row, unless the window looks for a
+        // tool of one operation.
+        if to.is_some_and(|to| (to.operation.is_some() || !r.in_document) && !fits(r, to)) {
             unfit += 1;
             continue;
         }
@@ -309,7 +334,7 @@ fn build(hits: &ToolHits, browse: &Browse, fits_kind: Option<&(Kind, String)>, (
     }
     groups.retain(|g| !g.rows.is_empty());
     // What the check hides is always said (flow v2 2.2).
-    let hidden = fits_kind.filter(|_| unfit > 0).map(|(_, setup)| format!("{unfit} do not fit {setup}"));
+    let hidden = to.filter(|_| unfit > 0).map(|to| format!("{unfit} do not fit {}", to.words));
     View {
         first: groups.first().map_or(0, |g| g.slot),
         groups,

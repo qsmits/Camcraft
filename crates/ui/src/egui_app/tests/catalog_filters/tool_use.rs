@@ -1,0 +1,152 @@
+//! Flow v2 slice 38 (#7636): the tool library opened for an operation, through
+//! the real shell: "Choose from library…" on the Tool field shows only the
+//! kinds that the operation takes and says how many it hides; "Use for" puts
+//! the tool into the page's draft and closes; in a document without a tool an
+//! operation button leads to the same window, and the tool and the operation
+//! are one undo step.
+//! Gate map: covers ui::state_tool_use, ui::egui_app::tool_library_dialog and
+//! ui::egui_app::op_page.
+//! Provenance: our own tests over our own window; no HSMWorks material
+//! involved.
+
+use camcraft_app::operation::{KindInfo, OpType};
+use camcraft_app::{model, stock::StockShape};
+use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
+
+use super::*;
+use crate::egui_app::op_page::CHOOSE;
+use crate::egui_app::panes::{Cmd, follow_gate};
+use crate::state::{CommandKind, ToolSource, ToolUse, UiTarget};
+
+type H = Harness<'static, ShellUi>;
+
+fn kind(ty: OpType) -> usize {
+    KindInfo::ALL.iter().position(|k| k.ty == ty).expect("a kind of the table")
+}
+
+fn select(h: &mut H, name: &str) {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.library.browse.source = 0;
+        v.shelf.library.browse.open = Some((0..12).collect());
+        v.shelf.library.selected = Some(name.to_owned());
+    }
+    h.run_steps(3);
+}
+
+fn press(h: &mut H, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run_steps(4);
+}
+
+/// The seeded operation's page, with the library opened from its Tool field.
+fn from_the_page() -> H {
+    let mut h = shell_harness();
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    h.run_steps(3);
+    // #5502: the Tool group is folded on the first show.
+    if h.query_by_role_and_label(Role::Button, CHOOSE).is_none() {
+        h.get_by_label("Tool group").click();
+        h.run_steps(4);
+    }
+    let door = h.get_by_role_and_label(Role::Button, CHOOSE);
+    door.scroll_to_me();
+    h.run_steps(6);
+    press(&mut h, CHOOSE);
+    h
+}
+
+#[test]
+fn the_tool_field_opens_the_library_for_its_operation() {
+    let h = from_the_page();
+    let st = &h.state().state;
+    let v = st.tool_library.as_ref().expect("the window is open");
+    assert_eq!(v.target, Some(ToolUse::Operation("Contour1".into())));
+    assert!(v.source == ToolSource::Catalog && v.shelf.fits);
+    let info = st.tool_use().expect("the operation").0;
+    let view = st.tool_list.shelf.view();
+    let shown: Vec<_> = view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.name.clone())).collect();
+    for (name, tool) in camcraft_app::tools::catalog() {
+        if shown.iter().any(|n| n == name) {
+            assert!(info.accepts(tool.kind), "{name} is no tool for {}", info.label);
+        }
+    }
+    assert!(!shown.is_empty() && view.count.contains("do not fit"), "what it hides is said: {}", view.count);
+    assert!(h.query_all_by_label("Tool library - Contour1").next().is_some(), "the window names the operation");
+}
+
+#[test]
+fn use_for_adds_the_tool_and_puts_it_into_the_draft() {
+    let mut h = from_the_page();
+    let done = h.state().state.history.done_len();
+    let stored = |h: &H| model::find_by_name(&h.state().state.world, "Contour1").and_then(|e| model::operation_of(&h.state().state.world, &e)).map(|o| o.tool);
+    let before = stored(&h);
+    select(&mut h, "EM-1000-4FL");
+    press(&mut h, "Use for Contour1");
+    let st = &h.state().state;
+    assert!(st.tool_library.is_none(), "it closes");
+    assert_eq!(st.op_ui.tool, "EM-1000-4FL", "the page's draft has the tool");
+    assert_eq!(stored(&h), before, "the operation waits for Apply");
+    assert_eq!(st.history.done_len(), done + 1, "the tool is one undo step");
+}
+
+#[test]
+fn a_tool_of_another_kind_cannot_be_used() {
+    let mut h = from_the_page();
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.fits = false;
+    }
+    select(&mut h, "DR-0600");
+    assert!(h.get_by_role_and_label(Role::Button, "Use for Contour1").accesskit_node().is_disabled());
+    assert!(h.query_all_by_label_contains("does not cut with this kind of tool").next().is_some(), "the reason stands beside it");
+}
+
+/// A document with stock and no tool.
+fn blank() -> H {
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::blank());
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.pending.push_back(CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0, 0.0, 0.0], yaw_deg: 0.0 });
+    h.run_steps(4);
+    h
+}
+
+#[test]
+fn an_operation_button_without_a_tool_gives_the_tool_and_the_operation_in_one_undo_step() {
+    let mut h = blank();
+    assert!(h.state().state.tool_names().is_empty());
+    let face = kind(OpType::Face);
+    follow_gate(Cmd::Create(face), &mut h.state_mut().state);
+    h.run_steps(3);
+    let words = format!("Use for a new {}", KindInfo::ALL[face].label);
+    let done = h.state().state.history.done_len();
+    select(&mut h, "EM-1000-4FL");
+    press(&mut h, &words);
+    let st = &h.state().state;
+    let ops = |st: &crate::state::State| camcraft_app::setup::operation_order(&st.world).len();
+    assert_eq!((st.tool_names(), ops(st)), (vec!["EM-1000-4FL".to_owned()], 1), "{}", st.status);
+    assert_eq!(st.history.done_len(), done + 1, "one undo step");
+    assert!(matches!(&st.ui_target, UiTarget::Operation(_)) && st.tool_library.is_none(), "its page is open");
+    crate::actions::undo(&mut h.state_mut().state);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.tool_names().is_empty() && ops(st) == 0, "undo takes both away");
+}
+
+/// The operation is refused: the tool does not stay behind.
+#[test]
+fn a_refused_operation_leaves_no_tool() {
+    let mut h = blank();
+    let st = &mut h.state_mut().state;
+    let drill = kind(OpType::Drill);
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("catalog");
+    st.choose_tool_for(ToolUse::New(drill));
+    let done = st.history.done_len();
+    let add = Some(Box::new(CommandKind::AddCatalogTool { name: name.to_owned(), tool }));
+    st.pending.push_back(CommandKind::UseTool { to: ToolUse::New(drill), tool: name.to_owned(), add });
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.tool_names().is_empty(), "an end mill does not drill, and it is not left in the document");
+    assert_eq!(st.history.done_len(), done);
+    assert!(st.tool_library.is_some() && st.feedback.is_some(), "the window stays and the refusal is said: {}", st.status);
+}

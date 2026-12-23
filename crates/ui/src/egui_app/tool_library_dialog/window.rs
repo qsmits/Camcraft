@@ -79,11 +79,14 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         (frame::ADD_TOOL.to_owned(), super::leave::new_refusal(state))
     } else if editing {
         (frame::APPLY.to_owned(), super::leave::tool_refusal(state))
-    } else if shelf && !holders && source == ToolSource::Catalog { list::gate(state) } else { (String::new(), None) };
+    } else if shelf && !holders && (source == ToolSource::Catalog || state.tool_use().is_some()) { list::gate(state) } else { (String::new(), None) };
+    // The window names the operation that it was opened for; its accessible
+    // name stays the title row's words.
+    let title = state.tool_use().map_or_else(|| TITLE.to_owned(), |(_, words)| format!("{TITLE} - {words}"));
     let window = Frame {
         id: Id::unique("tool-library"),
         icon: "settings",
-        title: TITLE,
+        title: &title,
         primary: &primary,
         ready: why.is_none(),
         close: if fresh { frame::CANCEL } else if editing { frame::CLOSE_EDITOR } else if ends { "Close" } else { "" },
