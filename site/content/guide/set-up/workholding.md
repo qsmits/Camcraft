@@ -66,6 +66,17 @@ ticked when the stock is round. A jaw chuck has two more choices:
   step, so a fitted chuck's face stands the step height under the stock.
   Leave both at 0 for plain jaws.
 
+## Zero-point systems
+
+The library can also hold the zero-point system of your shop: **New…**,
+**Zero-point system…** opens its editor with the pattern (one stud with a
+key, or studs on a grid), the stud diameter, the clamping height, the datum,
+the turns that the key permits and an optional body. The three shipped
+systems are generic patterns with round figures; **Duplicate** one and enter
+yours. **Edit…** on an item of your own has **Fits**: the system it fits. The
+card of a system lists the items that fit it. CamCraft does not place a
+fixture by a system and does not take the work zero from it.
+
 ## Fixture plates and mod vises
 
 **Add fixture plate…** adds a grid (tooling) plate: size, hole pitch, first

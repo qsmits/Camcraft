@@ -17,7 +17,7 @@ use crate::plate::{PlateParams, table as plates};
 use crate::project::ViseDto;
 use crate::vise::{self, ViseParams};
 
-use super::FixtureEntry;
+use super::{Fits, FixtureEntry, ZeroPointSystem, system};
 
 /// The entry kinds of version 2, as the file names them.
 pub const MESH: &str = "mesh";
@@ -26,6 +26,8 @@ pub const PLATE: &str = "plate";
 pub const ACCESSORY: &str = "accessory";
 /// Slice 42e: a saved set-up (a stack).
 pub const SETUP: &str = "setup";
+/// Slice 42j: a zero-point system.
+pub const SYSTEM: &str = "system";
 
 /// What a parameter entry builds.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +40,8 @@ pub enum ItemKind {
     Accessory(Accessory),
     /// Slice 42e: a saved set-up: a vise, parallels in it, the stock seat.
     Setup(Box<super::SetupStack>),
+    /// Slice 42j: a zero-point system (not workholding by itself).
+    System(ZeroPointSystem),
 }
 
 impl ItemKind {
@@ -49,6 +53,7 @@ impl ItemKind {
             ItemKind::Plate(_) => PLATE,
             ItemKind::Accessory(_) => ACCESSORY,
             ItemKind::Setup(_) => SETUP,
+            ItemKind::System(_) => SYSTEM,
         }
     }
 
@@ -59,6 +64,7 @@ impl ItemKind {
             ItemKind::Plate(p) => p.check(),
             ItemKind::Accessory(a) => a.check(),
             ItemKind::Setup(st) => st.check(),
+            ItemKind::System(s) => s.check(),
         }
     }
 }
@@ -69,6 +75,8 @@ pub struct LibraryItem {
     pub name: String,
     pub note: Option<String>,
     pub kind: ItemKind,
+    /// The zero-point system it fits (slice 42j; none for a system itself).
+    pub fits: Option<Fits>,
 }
 
 /// Everything a library file holds: the mesh entries (version 1 and 2) and
@@ -80,6 +88,13 @@ pub struct Library {
 }
 
 impl Library {
+    /// Whether the file needs version 2: a parameter entry, or a mesh that
+    /// states the zero-point system it fits.
+    #[must_use]
+    pub fn is_v2(&self) -> bool {
+        !self.items.is_empty() || self.fixtures.iter().any(|e| e.fits.is_some())
+    }
+
     /// Whether `name` is an entry of either list.
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
@@ -100,6 +115,12 @@ pub fn check_item(e: &LibraryItem) -> Result<(), String> {
     if name == crate::fixture::MACHINE_TABLE {
         return Err(format!("fixture '{name}': that name is the derived machine table"));
     }
+    if let Some(fits) = &e.fits {
+        if matches!(e.kind, ItemKind::System(_)) {
+            return Err(format!("fixture '{name}': a zero-point system does not fit another system"));
+        }
+        fits.check().map_err(|why| format!("fixture '{name}': {why}"))?;
+    }
     e.kind.check().map_err(|why| format!("fixture '{name}': {why}"))
 }
 
@@ -111,16 +132,28 @@ pub(super) fn item_text(e: &LibraryItem) -> Result<String, String> {
         ItemKind::Plate(p) => serde_json::to_value(p),
         ItemKind::Accessory(a) => serde_json::to_value(a),
         ItemKind::Setup(st) => serde_json::to_value(st.to_disk()),
+        ItemKind::System(s) => serde_json::to_value(s),
     }
     .map_err(|err| format!("fixture library not written: {err}"))?;
     let mut v = json!({ "name": e.name, "kind": e.kind.key() });
     if let (Some(note), Some(o)) = (&e.note, v.as_object_mut()) {
         o.insert("note".into(), json!(note));
     }
+    if let (Some(fits), Some(o)) = (&e.fits, v.as_object_mut()) {
+        o.insert("fits".into(), serde_json::to_value(fits).map_err(|err| format!("fixture library not written: {err}"))?);
+    }
     if let Some(o) = v.as_object_mut() {
         o.insert(e.kind.key().into(), params);
     }
     serde_json::to_string(&v).map_err(|err| format!("fixture library not written: {err}"))
+}
+
+/// The `fits` key of entry `name`, if it has one.
+pub(super) fn read_fits(row: &Value, name: &str) -> Result<Option<Fits>, String> {
+    match row.get("fits") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("fixture '{name}': invalid fits: {e}")),
+    }
 }
 
 /// Read a version 2 entry whose kind is not `"mesh"`. Refused by name.
@@ -129,7 +162,7 @@ pub(super) fn read_item(row: &Value, name: String, kind: &str) -> Result<Library
         None | Some(Value::Null) => None,
         Some(v) => Some(v.as_str().ok_or_else(|| format!("fixture '{name}': the note is not text"))?.to_owned()),
     };
-    if ![VISE, PLATE, ACCESSORY, SETUP].contains(&kind) {
+    if ![VISE, PLATE, ACCESSORY, SETUP, SYSTEM].contains(&kind) {
         return Err(format!("fixture '{name}': the kind '{kind}' is not known"));
     }
     let params = row.get(kind).ok_or_else(|| format!("fixture '{name}': a {kind} entry has no \"{kind}\" key"))?;
@@ -139,25 +172,28 @@ pub(super) fn read_item(row: &Value, name: String, kind: &str) -> Result<Library
         PLATE => ItemKind::Plate(serde_json::from_value(params.clone()).map_err(bad)?),
         ACCESSORY => ItemKind::Accessory(serde_json::from_value(params.clone()).map_err(bad)?),
         SETUP => ItemKind::Setup(Box::new(super::SetupStack::from_disk(serde_json::from_value(params.clone()).map_err(bad)?))),
+        SYSTEM => ItemKind::System(serde_json::from_value(params.clone()).map_err(bad)?),
         other => return Err(format!("fixture '{name}': the kind '{other}' is not known")),
     };
-    let item = LibraryItem { name, note, kind };
+    let fits = read_fits(row, &name)?;
+    let item = LibraryItem { name, note, kind, fits };
     check_item(&item)?;
     Ok(item)
 }
 
 /// The shipped entries, made from the built-in tables each time: the vise
-/// sizes (standard, then self-centering), the plate presets and each
-/// accessory kind with a default. Read-only; never in the file.
+/// sizes (standard, then self-centering), the plate presets, each
+/// accessory kind with a default and the generic zero-point patterns. Read-only; never in the file.
 #[must_use]
 pub fn shipped() -> Vec<LibraryItem> {
-    let vises = vise::presets().map(|s| LibraryItem { name: format!("Vise {}", s.label), note: None, kind: ItemKind::Vise(s.half_open()) });
-    let plates = plates::PRESETS.iter().map(|p| LibraryItem { name: format!("Grid plate {}", p.label), note: None, kind: ItemKind::Plate(p.params()) });
+    let vises = vise::presets().map(|s| LibraryItem { name: format!("Vise {}", s.label), note: None, kind: ItemKind::Vise(s.half_open()), fits: None });
+    let plates = plates::PRESETS.iter().map(|p| LibraryItem { name: format!("Grid plate {}", p.label), note: None, kind: ItemKind::Plate(p.params()), fits: None });
     let accessories = accessory::KINDS.iter().filter_map(|k| {
         let a = Accessory::default_of(k)?;
-        Some(LibraryItem { name: accessory::label_of(k).to_owned(), note: None, kind: ItemKind::Accessory(a) })
+        Some(LibraryItem { name: accessory::label_of(k).to_owned(), note: None, kind: ItemKind::Accessory(a), fits: None })
     });
-    vises.chain(plates).chain(accessories).collect()
+    let systems = system::shipped().into_iter().map(|(name, s)| LibraryItem { name: name.to_owned(), note: Some(system::GENERIC.to_owned()), kind: ItemKind::System(s), fits: None });
+    vises.chain(plates).chain(accessories).chain(systems).collect()
 }
 
 #[cfg(test)]

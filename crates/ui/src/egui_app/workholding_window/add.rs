@@ -56,7 +56,11 @@ fn turned_only(state: &State) -> bool {
 
 /// The primary now.
 pub(crate) fn gate(state: &State, setup: &str) -> Gate {
-    let why = selected(state).is_none().then(|| PICK_FIRST.to_owned());
+    let why = match selected(state) {
+        None => Some(PICK_FIRST.to_owned()),
+        Some(e) if super::system::of(e).is_some() => Some(super::system::NOT_PLACED.to_owned()),
+        Some(_) => None,
+    };
     let label = if turned_only(state) { TURN_AND_ADD.to_owned() } else { label(setup) };
     Gate { label, why }
 }
@@ -77,6 +81,8 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
         }
         // Slice 42e: a set-up is planned as one batch (`add`).
         What::Item(ItemKind::Setup(_)) => None,
+        // Slice 42j: a system is not placed (`gate` says why).
+        What::Item(ItemKind::System(_)) => None,
         What::Item(ItemKind::Accessory(params)) => {
             // The accessory dialog's own first draft: where it places the
             // kind (parallels in the setup's vise, a chuck on round stock).
@@ -101,6 +107,11 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
 /// it was queued (the window then closes).
 pub(crate) fn add(state: &mut State, setup: &str) -> bool {
     let Some(e) = selected(state).cloned() else { return false };
+    if super::system::of(&e).is_some() {
+        // A double click takes this way too.
+        state.workholding.note = Some(super::system::NOT_PLACED.to_owned());
+        return false;
+    }
     if let What::Item(ItemKind::Setup(stack)) = &e.what {
         return add_stack(state, setup, &e.name, stack);
     }

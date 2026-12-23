@@ -25,9 +25,11 @@ use crate::schema::Location;
 pub mod items;
 mod stack;
 mod store;
+pub mod system;
 
 pub use items::{ItemKind, Library, LibraryItem, check_item, shipped};
 pub use stack::{SetupStack, capture};
+pub use system::{Fits, ZeroPointSystem};
 pub use store::{
     BACKUP_FILE, ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, add_item, backup_path, delete_entry, library_path,
     load, load_library, save, save_library, user_dir, user_dir_for,
@@ -61,6 +63,8 @@ pub struct FixtureEntry {
     pub step_source: Option<String>,
     /// Editable spun/extruded profile when saved from a profile fixture (#744).
     pub profile: Option<crate::fixture_profile::FixtureProfile>,
+    /// The zero-point system it fits (slice 42j; version 2 only).
+    pub fits: Option<Fits>,
 }
 
 /// Which frame of the fixture a saved entry is placed by.
@@ -118,6 +122,7 @@ pub fn entry_from_model(
         facets,
         step_source,
         profile,
+        fits: None,
     };
     check_entry(&entry)?;
     Ok(entry)
@@ -153,6 +158,9 @@ pub fn check_entry(e: &FixtureEntry) -> Result<(), String> {
     if let Some(prof) = &e.profile {
         prof.check().map_err(|why| format!("fixture '{name}': invalid profile ({why})"))?;
     }
+    if let Some(fits) = &e.fits {
+        fits.check().map_err(|why| format!("fixture '{name}': {why}"))?;
+    }
     Ok(())
 }
 
@@ -171,9 +179,10 @@ pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
 
 /// Library text for `lib`: version 1 while it holds meshes only (an older
 /// CamCraft still reads it, byte for byte as before), version 2 with a
-/// parameter entry (each entry then names its kind). Sorted by name.
+/// parameter entry or a mesh that states the zero-point system it fits
+/// (each entry then names its kind). Sorted by name.
 pub fn library_text(lib: &Library) -> Result<String, String> {
-    let v2 = !lib.items.is_empty();
+    let v2 = lib.is_v2();
     let mut names: Vec<&str> = lib.fixtures.iter().map(|e| e.name.as_str()).chain(lib.items.iter().map(|e| e.name.as_str())).collect();
     names.sort_unstable();
     for w in names.windows(2) {
@@ -210,6 +219,10 @@ pub fn library_text(lib: &Library) -> Result<String, String> {
         if let Some(prof) = &e.profile {
             let v = serde_json::to_value(prof).map_err(|err| format!("fixture library not written: {err}"))?;
             out.push_str(&format!("      \"profile\": {},\n", s(&v)?));
+        }
+        if let Some(fits) = &e.fits {
+            let v = serde_json::to_value(fits).map_err(|err| format!("fixture library not written: {err}"))?;
+            out.push_str(&format!("      \"fits\": {},\n", s(&v)?));
         }
         let datum = json!({ "origin": num3(e.datum.pos), "rot": e.datum.rot });
         out.push_str(&format!("      \"datum\": {},\n      \"facets\": [\n", s(&datum)?));
@@ -285,7 +298,8 @@ fn read_entry(row: &Value, n: usize) -> Result<FixtureEntry, String> {
                 .map_err(|e| format!("fixture '{name}': invalid profile: {e}"))?,
         ),
     };
-    let entry = FixtureEntry { name, note, datum: Location { pos, rot }, facets, step_source, profile };
+    let fits = items::read_fits(row, &name)?;
+    let entry = FixtureEntry { name, note, datum: Location { pos, rot }, facets, step_source, profile, fits };
     check_entry(&entry)?;
     Ok(entry)
 }

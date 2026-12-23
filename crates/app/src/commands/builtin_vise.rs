@@ -72,6 +72,7 @@ impl InsertVise {
             facets,
             step_source: None,
             profile: None,
+            fits: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
         Ok(Self { inner })

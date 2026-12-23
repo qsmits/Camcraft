@@ -1,7 +1,8 @@
 //! Workholding library slice 42b: the top view of the detail card, to
 //! scale: a vise's body (also a saved set-up's vise, 42e) and its two jaws at half the opening (the jaws lie
 //! along X, the screw along Y, the fixed jaw at the back), a plate with its
-//! hole grid, a saved shape's box. Drawn from the entry's figures with the
+//! hole grid, a saved shape's box, a zero-point system's studs, key and
+//! datum (slice 42j). Drawn from the entry's figures with the
 //! painter (rectangles and dots); nothing is derived from a mesh on a frame.
 //! Provenance: our own drawing over the SolidCraft kit's tokens (CamCraft's
 //! own view, flow v2 6.1); no HSMWorks material involved.
@@ -10,14 +11,14 @@ use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Text, text};
 
-use camcraft_app::fixture_library::ItemKind;
+use camcraft_app::fixture_library::system::Pattern;
+use camcraft_app::fixture_library::{ItemKind, ZeroPointSystem};
 
 use super::rows::{Entry, What};
 
 /// The most grid dots drawn (a large plate shows a sample of its grid).
 const MAX_DOTS: usize = 400;
 
-/// Draw the top view of `e` in a column `width` wide.
 /// The stock as the fit holds it (slice 42d): its side along the jaws, its
 /// side between them, whether the part is turned, and its size in words.
 pub(super) struct Held {
@@ -30,16 +31,12 @@ pub(super) struct Held {
 /// Draw the top view of `e` in a column `width` wide; a vise shows `held`
 /// between its jaws when the stock fits.
 pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
-    let t = Tokens::get();
-    ui.vertical(|ui| {
-        ui.set_width(width);
-        let (rect, _) = ui.allocate_exact_size(vec2(width, width * 1.2), Sense::hover());
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, f32::from(t.radius_md), t.panel);
+    framed(ui, width, |p, rect| {
+        let t = Tokens::get();
         let ink = t.text_dim;
         let steel = Stroke::new(1.0, ink);
         let fill = t.panel_header;
-        let caption = match (e.vise(), &e.what) {
+        match (e.vise(), &e.what) {
             (Some(v), _) => {
                 // X: across the jaws (the body width); Y: along the screw.
                 // The jaws close on the held stock, else stand half open.
@@ -49,13 +46,13 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                 let wide = held.map_or(v.width, |h| h.along.max(v.width));
                 let at = scale(rect, wide, v.length);
                 let dx = 0.5 * (wide - v.width);
-                at.rect(dx, 0.0, v.width, v.length, &p, fill, steel);
+                at.rect(dx, 0.0, v.width, v.length, p, fill, steel);
                 let x0 = dx + 0.5 * (v.width - v.jaw_width);
                 let back = 0.5 * v.length - 0.5 * open - v.jaw_thickness;
-                at.rect(x0, back, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
-                at.rect(x0, back + v.jaw_thickness + open, v.jaw_width, v.jaw_thickness, &p, t.border, steel);
+                at.rect(x0, back, v.jaw_width, v.jaw_thickness, p, t.border, steel);
+                at.rect(x0, back + v.jaw_thickness + open, v.jaw_width, v.jaw_thickness, p, t.border, steel);
                 if let Some(h) = held {
-                    at.rect(0.5 * (wide - h.along), back + v.jaw_thickness, h.along, open, &p, t.accent_soft, Stroke::new(1.0, t.accent));
+                    at.rect(0.5 * (wide - h.along), back + v.jaw_thickness, h.along, open, p, t.accent_soft, Stroke::new(1.0, t.accent));
                 }
                 match held {
                     Some(h) if h.turned => format!("Top view · part turned 90° · stock {} between the jaws", h.words),
@@ -65,7 +62,7 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
             }
             (None, What::Item(ItemKind::Plate(pl))) => {
                 let at = scale(rect, pl.length, pl.width);
-                at.rect(0.0, 0.0, pl.length, pl.width, &p, fill, steel);
+                at.rect(0.0, 0.0, pl.length, pl.width, p, fill, steel);
                 let nx = holes(pl.length, pl.offset_x, pl.pitch_x);
                 let ny = holes(pl.width, pl.offset_y, pl.pitch_y);
                 for k in 0..(nx * ny).min(MAX_DOTS) {
@@ -77,14 +74,70 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
             }
             (None, What::Mesh { size, .. }) => {
                 let at = scale(rect, size[0], size[1]);
-                at.rect(0.0, 0.0, size[0], size[1], &p, fill, steel);
+                at.rect(0.0, 0.0, size[0], size[1], p, fill, steel);
                 "Top view · its box".to_owned()
             }
+            (None, What::Item(ItemKind::System(s))) => paint_system(p, rect, s),
             (None, What::Item(_)) => "No top view for an accessory".to_owned(),
-        };
+        }
+    });
+}
+
+/// The top view of zero-point system `s` alone (the editor's draft).
+pub(super) fn system(ui: &mut Ui, s: &ZeroPointSystem, width: f32) {
+    framed(ui, width, |p, rect| paint_system(p, rect, s));
+}
+
+/// The panel of a top view, `width` wide: `paint` draws in it and gives the
+/// caption under it.
+fn framed(ui: &mut Ui, width: f32, paint: impl FnOnce(&egui::Painter, Rect) -> String) {
+    let t = Tokens::get();
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        let (rect, _) = ui.allocate_exact_size(vec2(width, width * 1.2), Sense::hover());
+        let p = ui.painter_at(rect);
+        p.rect_filled(rect, f32::from(t.radius_md), t.panel);
+        let caption = paint(&p, rect);
         crate::egui_app::kit_window::wrap_text(ui);
         text(ui, &caption, Text::Note("workholding-top-view"));
     });
+}
+
+/// Studs as circles, the key at the stud's +X side, the body under them and
+/// the datum as a cross in the accent colour. A draft with a figure that is
+/// no length draws nothing.
+fn paint_system(p: &egui::Painter, rect: Rect, s: &ZeroPointSystem) -> String {
+    let t = Tokens::get();
+    let steel = Stroke::new(1.0, t.text_dim);
+    let studs = s.stud_points();
+    let r = 0.5 * s.stud_diameter;
+    let key = if s.pattern == Pattern::StudKey { 0.5 * r } else { 0.0 };
+    let reach = studs.iter().map(|[x, y]| x.abs().max(y.abs())).fold(0.0_f64, f64::max) + r + key;
+    let half = s.body.map_or(reach, |b| reach.max(0.5 * b.size));
+    if !half.is_finite() || r <= 0.0 {
+        return "Top view · a figure is not a length".to_owned();
+    }
+    let at = scale(rect, 2.0 * half, 2.0 * half);
+    let points = |v: f64| v as f32 * at.k;
+    match s.body {
+        Some(b) if b.round => {
+            p.circle(at.point(half, half), points(0.5 * b.size), t.panel_header, steel);
+        }
+        Some(b) => at.rect(half - 0.5 * b.size, half - 0.5 * b.size, b.size, b.size, p, t.panel_header, steel),
+        None => {}
+    }
+    for [x, y] in &studs {
+        p.circle(at.point(half + x, half + y), points(r), t.border, steel);
+    }
+    if key > 0.0 {
+        at.rect(half + r, half - 0.5 * key, key, key, p, t.text_dim, steel);
+    }
+    let [dx, dy] = s.datum_point();
+    let c = at.point(half + dx, half + dy);
+    let accent = Stroke::new(1.5, t.accent);
+    p.line_segment([c - vec2(8.0, 0.0), c + vec2(8.0, 0.0)], accent);
+    p.line_segment([c - vec2(0.0, 8.0), c + vec2(0.0, 8.0)], accent);
+    if key > 0.0 { "Top view · datum at the cross, key at 0°" } else { "Top view · datum at the cross" }.to_owned()
 }
 
 /// How many holes fit `span` from `offset` at `pitch`, at least one.
