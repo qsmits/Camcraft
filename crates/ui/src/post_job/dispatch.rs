@@ -92,7 +92,7 @@ impl State {
 
     fn show_post_error(&mut self, request: PostRequest, why: String) -> bool {
         match request {
-            PostRequest::Program(path) => self.show_program_post(path, Err(why)),
+            PostRequest::Program(path) | PostRequest::One { path, .. } => self.show_program_post(path, Err(why)),
             PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why)),
         }
     }
@@ -124,6 +124,11 @@ impl State {
             PostRequest::Program(path) => {
                 let result = posting::post_mounts(&self.world, &path);
                 self.show_program_post(path, result)
+            }
+            PostRequest::One { ref path, .. } => {
+                let path = path.clone();
+                let result = job::check_here(&self.world, request).and_then(job::publish);
+                self.show_one_program(path, result)
             }
             PostRequest::PerOp { dir, program } => {
                 let result = posting::post_per_op(&self.world, &dir, &program).map(|files| {

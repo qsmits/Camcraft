@@ -95,4 +95,24 @@ impl State {
         }
         true
     }
+
+    /// The post of one program (flow slice 47a): the other programs keep their
+    /// files and their rows.
+    pub(super) fn show_one_program(&mut self, path: PathBuf, result: Result<posting::job::Published, String>) -> bool {
+        let file = match result {
+            Ok(posting::job::Published::Mounts(files)) => files.into_iter().next(),
+            Ok(posting::job::Published::PerOp(..)) => None,
+            Err(why) => return self.show_program_post(path, Err(why)),
+        };
+        let Some(posting::PostedMount { path: file, mount, posted }) = file else { return false };
+        self.post_refusal = None;
+        self.clear_reason("Post warning");
+        *self.status = format!("posted only {}: {} op(s), {} lines to {}", mount.setups.join(" + "), posted.ops, posted.lines, file.display());
+        if let Some(line) = &posted.not_judged {
+            self.warn_post(line);
+        }
+        self.append_post_warnings(posted.warnings.iter().map(String::as_str));
+        self.take_programs(vec![crate::programs::Written::new(file, posted, mount.setups)], false);
+        true
+    }
 }

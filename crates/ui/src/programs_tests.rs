@@ -95,7 +95,7 @@ fn a_file_that_changes_on_disk_makes_the_program_out_of_date() {
     let machine = draft.save_as(Some(&dir), "mine", true).expect("a copy");
     run(&mut state, CommandKind::UseCatalogueMachine(MachineSource::File(machine.clone())));
     let script = dir.join("mine.cps");
-    std::fs::write(&script, camcraft_app::posting::builtin_post_text("grbl.cps").expect("a shipped post")).expect("written");
+    std::fs::write(&script, camcraft_app::posting::builtin_post_text("Fanuc").expect("a shipped post")).expect("written");
     run(&mut state, CommandKind::SelectPostFile(script.clone()));
     let mounted = camcraft_app::setup::active(&state.world).expect("a setup");
     let other = if mounted == "Setup1" { "Setup2" } else { "Setup1" };
@@ -126,4 +126,46 @@ fn a_file_that_changes_on_disk_makes_the_program_out_of_date() {
         assert_eq!((of(&state, &mounted), state.doc_version), (super::Word::Posted, docs));
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Post window lists the programs with their states (flow slice 47a). The
+/// button asks for one file; a held document has no such button to press.
+#[test]
+fn the_post_window_posts_one_program() {
+    use crate::egui_app::post_dialog::PostDialogState;
+    use crate::egui_app::post_dialog_tabs::{post_verdict::Verdict, programs_list};
+    use camcraft_app::schema::BetweenSetups;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let mut state = job();
+    let first = camcraft_app::model::find_by_name(&state.world, "Contour1").and_then(|e| camcraft_app::model::operation_of(&state.world, &e)).expect("the seed");
+    let second = camcraft_app::commands::CreateOperation::new(&state.world, "Second", &first.tool, first.src.clone(), first.params).expect("an operation");
+    state.history.execute(&state.world, second);
+    if let Ok(go) = camcraft_app::commands::SetOperationSetup::new(&state.world, "Second", Some("Setup2")) {
+        state.history.execute(&state.world, go);
+    }
+    state.doc_version += 1;
+    for name in ["Setup1", "Setup2"] {
+        run(&mut state, CommandKind::ActivateSetup(Some(name.into())));
+        let options = camcraft_app::schema::PostOptions { between_setups: BetweenSetups::FilePerSetup, ..camcraft_app::posting::post_options(&state.world) };
+        run(&mut state, CommandKind::SetPostOptions(options));
+    }
+    assert_eq!(camcraft_app::posting::job::planned(&state.world), [["Setup1"], ["Setup2"]]);
+    state.take_programs(vec![file("one.nc", "Setup1")], true);
+    for (verdict, on) in [(Verdict::Failed { problems: 1 }, false), (Verdict::Unapplied, false), (Verdict::Passed, true)] {
+        let mut dlg = PostDialogState::open(&state);
+        (dlg.target_dir, dlg.file_name) = ("somewhere".into(), "job.nc".into());
+        let mut h = crate::egui_app::test_harness::Harness::builder()
+            .with_size(egui::vec2(620.0, 200.0))
+            .build_ui_state(move |ui, st: &mut State| programs_list::show(ui, st, &mut dlg, &verdict), std::mem::take(&mut state));
+        h.run();
+        assert!(h.query_by_label("Setup1 \u{b7} Posted").is_some() && h.query_by_label("Setup2 \u{b7} Not posted").is_some());
+        let buttons: Vec<_> = h.query_all_by_label(programs_list::POST_ONE).collect();
+        assert_eq!(buttons.len(), 2);
+        assert!(buttons.iter().all(|b| b.accesskit_node().is_disabled() != on), "held: {}", !on);
+        buttons[1].click();
+        h.run_steps(3);
+        let asked: Vec<_> = h.state().pending.iter().filter(|c| matches!(c, CommandKind::PostOneProgram(p, s) if p.ends_with("somewhere/job.nc") && s == &["Setup2".to_owned()])).collect();
+        assert_eq!(asked.len(), usize::from(on));
+        state = std::mem::take(h.state_mut());
+    }
 }

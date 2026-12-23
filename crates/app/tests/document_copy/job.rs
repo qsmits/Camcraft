@@ -18,6 +18,8 @@ use super::catalog::case_file;
 use super::fixtures::{casting_job, face, op, two_setups, TOOL};
 use super::support::{difference, mounts, open, per_op, written, Folder, Outcome};
 
+#[path = "job_one.rs"]
+mod one_tests;
 #[cfg(unix)]
 #[path = "job_publish.rs"]
 mod publish_tests;

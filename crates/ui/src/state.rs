@@ -290,6 +290,7 @@ pub enum CommandKind {
     },
     /// The same post at a known path - what the headless tests run.
     PostProgramFile(PathBuf),
+    PostOneProgram(PathBuf, Vec<String>), // flow slice 47a: only the file of these setups
     /// One file per operation into a known folder (#111) - the
     /// headless twin of the folder dialog.
     PostProgramFolder(PathBuf),
@@ -2009,6 +2010,7 @@ impl State {
             CommandKind::ExportAgieInspection(name) => self.export_agie_inspection(&name),
             CommandKind::PostProgramDialog => self.post_program_dialog(),
             CommandKind::PostProgramFile(path) => self.post(PostRequest::Program(path)),
+            CommandKind::PostOneProgram(path, setups) => self.post(PostRequest::One { path, setups }),
             CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
@@ -2137,9 +2139,7 @@ impl State {
             CommandKind::SetPostScriptOptions { setup, post, overrides } => {
                 self.route_post_script_options(setup.as_deref(), &post, overrides);
             }
-            CommandKind::ApplyPostDialog { edit, post_path, per_op_dir, program_prefix } => {
-                self.apply_post_dialog(edit, post_path, per_op_dir, program_prefix);
-            }
+            CommandKind::ApplyPostDialog { edit, post_path, per_op_dir, program_prefix } => self.apply_post_dialog(edit, post_path, per_op_dir, program_prefix),
             CommandKind::SelectTheme(next) => self.select_theme(next),
             CommandKind::SelectColorVision(next) => self.select_color_vision(next),
             CommandKind::SelectThemeDialog => {
