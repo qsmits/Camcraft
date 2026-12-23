@@ -252,6 +252,8 @@ fn one_apply_is_one_undo_step_and_a_refusal_changes_nothing() {
 /// the same undo step, so its mount changes none.
 #[test]
 fn a_number_that_a_machine_change_changes_is_an_issues_row() {
+    use egui_kittest::kittest::Queryable;
+
     use crate::egui_app::issues_card::{apply, rows::{Fix, collect}};
     use camcraft_app::machine::library::MachineSource;
     use camcraft_app::tool_numbers_on::in_setup;
@@ -270,7 +272,7 @@ fn a_number_that_a_machine_change_changes_is_an_issues_row() {
     assert_eq!(card[0].as_ref().and_then(|t| t.number), Some(12));
     let mut h = crate::egui_app::test_harness::Harness::builder().with_size(egui::vec2(600.0, 300.0)).build_ui_state(|ui, st: &mut State| super::tool_list_page::tool_table(ui, st, Some("Setup2")), state);
     h.run();
-    assert!(egui_kittest::kittest::Queryable::query_by_label(&h, "12").is_some(), "the T number of the row");
+    assert!(h.query_by_label("12").is_some(), "the T number of the row");
     let mut state = std::mem::replace(h.state_mut(), State::new());
 
     // The copy of the machine: T12 goes with it.

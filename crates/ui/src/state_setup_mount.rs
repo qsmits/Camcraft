@@ -118,7 +118,7 @@ impl State {
 
     /// D17: a copy of a machine takes over the tool numbers of its original.
     /// Runs before the mount, in its undo group: the mount then changes none.
-    pub(super) fn carry_tool_numbers(&mut self, path: &str) {
+    pub(crate) fn carry_tool_numbers(&mut self, path: &str) {
         for original in self.machines_pane.originals(path) {
             if let Some(carry) = CarryToolNumbers::new(&self.world, &original, path) {
                 self.execute_edit(carry);
