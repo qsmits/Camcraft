@@ -95,9 +95,10 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
         let asked = rows.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
         return (if asked { Check::Issue } else { Check::Open }, offset);
     }
-    let shared = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) if n == ctx.unwrap_or_default()));
+    // A shared offset, or a zero that a later cut left beside the stock: no tick over an Issues row.
+    let asked = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) | Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
     let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2)), str::to_owned);
-    (if shared { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
+    (if asked { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
 }
 
 /// How many tools the operations use. No tool is no hole in the setup: an

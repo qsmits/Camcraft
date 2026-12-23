@@ -3,6 +3,7 @@
 use super::*;
 use super::super::issues_card::{draw_row, rows::{Fix, Level}, setup_refusals};
 use camcraft_app::{commands::EditOperationParams, project};
+use super::super::op_page::groups::Check;
 use crate::interact::{self, Mods};
 
 fn review(s: &State) -> Option<String> {
@@ -13,7 +14,13 @@ fn review(s: &State) -> Option<String> {
     assert_eq!(row.level, Level::Review);
     assert!(!row.say.stops);
     assert!(zeros.next().is_none());
+    assert_eq!(tick(s), Check::Issue, "no tick over the row");
     Some(format!("{} {}", row.cause, row.subtitle()))
+}
+
+/// The mark of Setup2's group "Work zero".
+fn tick(s: &State) -> Check {
+    super::super::setup_home::checklist::work_zero(s, Some("Setup2")).0
 }
 
 fn reopened(text: &str) -> State {
@@ -67,6 +74,7 @@ fn a_new_top_calls_for_review_without_moving_a_saved_stock_zero() {
     let mut s = block(false, true);
     assert_eq!(mcp_zero(&mut s, corner())["isError"], false);
     assert!(review(&s).is_none());
+    assert_eq!(tick(&s), Check::Set);
     let mut s = reopened(&project::save_text(&s.world).unwrap());
     assert!(review(&s).is_none());
     change_top(&mut s, true);
