@@ -76,18 +76,29 @@ pub(super) fn place(world: &World, e: &Entity, op: &crate::schema::Operation, w:
     if off > 0.0 {
         return Some(Place::Edge);
     }
-    Some(if passage(world, e, op, pick, need) { Place::Known } else { Place::Unknown })
+    Some(if passage(world, e, op, w, pick, need) { Place::Known } else { Place::Unknown })
 }
 
 /// Whether a clear passage of radius `need` stands at `pick` in the plate.
-fn passage(world: &World, e: &Entity, op: &crate::schema::Operation, pick: [f64; 2], need: f64) -> bool {
+fn passage(world: &World, e: &Entity, op: &crate::schema::Operation, w: &crate::operation::WireContourOp, pick: [f64; 2], need: f64) -> bool {
     let setup = op.setup.as_deref();
     // A start hole of the setup, where it stands there (the user says a
     // hole is there; a tied one is also read as its drilling below).
     if crate::start_hole_tie::placed(world, setup).iter().any(|h| h.hole.made_by.is_none() && h.xy.is_some_and(|xy| near(xy, pick))) {
         return true;
     }
-    // An earlier drilling whose full diameter goes through, wide enough.
+    drilled(world, e, pick, need) || in_the_air(world, e, pick, need) || other_opening(world, op, w, pick, need)
+}
+
+/// Third read F6: the drilled part of the passage law alone - an earlier
+/// drilling whose full diameter goes through the stock this cut's setup
+/// cuts, clear for the wire and the margin at `pick`.
+pub(super) fn drilled_at(world: &World, e: &Entity, op: &crate::schema::Operation, w: &crate::operation::WireContourOp, pick: [f64; 2]) -> bool {
+    let wire = super::super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w).map_or(0.0, |c| c.wire_diameter);
+    drilled(world, e, pick, wire * 0.5 + MARGIN)
+}
+
+fn drilled(world: &World, e: &Entity, pick: [f64; 2], need: f64) -> bool {
     let mine = crate::program_entry::effective_setup(world, e);
     for (key, other) in crate::setup::operation_order(world) {
         if other == *e {
@@ -97,22 +108,48 @@ fn passage(world: &World, e: &Entity, op: &crate::schema::Operation, pick: [f64;
         if !drills {
             continue;
         }
-        for h in crate::start_hole_tie::drilled_by(world, &key, &other).into_iter().filter(|h| h.through) {
+        // Third read R6: through the stock the wire setup cuts.
+        for h in crate::start_hole_tie::drilled_by(world, &key, &other).into_iter().filter(|h| crate::start_hole_tie::goes_through(world, mine.as_deref(), h)) {
             let at = crate::start_hole_tie::in_setup(world, mine.as_deref(), h.at);
             if at.is_some_and(|a| (a[0] - pick[0]).hypot(a[1] - pick[1]) + need <= h.diameter * 0.5) {
                 return true;
             }
         }
     }
-    // An opening of the part model, clear at every judged height.
+    false
+}
+
+/// Third read: an earlier wire cut of this plate already took the piece
+/// out around `pick` (a finish after the rough): the start is in the air.
+fn in_the_air(world: &World, e: &Entity, pick: [f64; 2], need: f64) -> bool {
+    let at = crate::geo2d::Point2::new(pick[0], pick[1]);
+    super::others::earlier_cuts(world, e).ok().and_then(|x| x.wire_taken).is_some_and(|t| t.offset(-need).is_ok_and(|r| r.contains(at)))
+}
+
+/// Third read: an opening of the part model, clear at every judged height,
+/// that is ANOTHER opening than the profile this operation cuts (compared
+/// by geometry, whatever way the profile was picked). The opening this cut
+/// makes is solid stock until it is cut: never a passage.
+fn other_opening(world: &World, op: &crate::schema::Operation, w: &crate::operation::WireContourOp, pick: [f64; 2], need: f64) -> bool {
+    use crate::geo2d::{Point2, Region};
+    let setup = op.setup.as_deref();
+    // Not readable: the opening cannot be told from this cut's - none counts.
+    let Some(profile) = super::super::wire_defaults::profile(world, setup, &op.tool, &op.src, w).and_then(|l| Region::new(vec![l]).ok()) else {
+        return false;
+    };
     let Ok(hs) = super::super::resolve_params(world, setup, Some(&op.src), &op.params) else { return false };
     let Ok(sections) = super::model_sections(world, op, &hs, None) else { return false };
-    let at = crate::geo2d::Point2::new(pick[0], pick[1]);
+    let at = Point2::new(pick[0], pick[1]);
+    let this_cut = |o: &Region| {
+        let both = o.intersect(&profile).map_or(0.0, |r| r.area());
+        both >= 0.9 * o.area() && both >= 0.9 * profile.area()
+    };
     !sections.is_empty()
         && sections.iter().all(|s| {
             let clear = s.part.offset(need).is_ok_and(|grown| !grown.contains(at));
-            let enclosed = s.part.loops().iter().filter(|l| l.area() > 0.0).any(|l| crate::geo2d::Region::new(vec![l.clone()]).is_ok_and(|r| r.contains(at)));
-            clear && enclosed
+            // The opening around the start: a hole loop of the section.
+            let opening = s.part.loops().iter().filter(|l| l.area() < 0.0).filter_map(|l| Region::new(vec![l.clone()]).ok()).find(|r| r.contains(at));
+            clear && opening.is_some_and(|o| !this_cut(&o))
         })
 }
 

@@ -139,7 +139,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             return Err(why);
         }
         // B4: a start taken before the part was turned, by name.
-        if let Some(why) = others::start_problem(world, setup, w) {
+        if let Some(why) = others::start_problem(world, e, &op, w) {
             return Err(why);
         }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
