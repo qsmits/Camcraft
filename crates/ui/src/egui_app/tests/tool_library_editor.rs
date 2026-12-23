@@ -65,11 +65,11 @@ pub(super) fn open_in_window(h: &mut H, name: &str) {
 /// Click the button, the page tab or the menu entry `label` of the window. An
 /// entry of New... or More opens its menu first, as a user does.
 pub(super) fn click_window_button(h: &mut H, label: &str) {
-    use crate::egui_app::tool_library_dialog::item_actions::{COMPONENTS, EXPORT, GUIDED, MORE, NEW, NEW_TOOL, REMOVE};
+    use crate::egui_app::tool_library_dialog::item_actions::{COMPONENTS, EXPORT, GUIDED, MORE, NEW, NEW_TOOL, REMOVE, SAVE_MINE};
     use crate::egui_app::tool_library_dialog::{PAGES, convert, holder_shelf, indexable_mill};
     let menu = match label {
         NEW_TOOL | GUIDED | indexable_mill::OPEN => Some(NEW),
-        EXPORT | COMPONENTS | REMOVE | convert::OPEN => Some(MORE),
+        EXPORT | COMPONENTS | REMOVE | SAVE_MINE | convert::OPEN => Some(MORE),
         holder_shelf::NEW_HOLDER => Some(NEW),
         _ => None,
     };
