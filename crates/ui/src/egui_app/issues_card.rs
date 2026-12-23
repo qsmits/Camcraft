@@ -336,7 +336,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
         Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::SeatFixture(name, _) => state.seat_fixture(&name),
-        Fix::ConfirmHang(name) | Fix::ConfirmSeat(name) => state.confirm_hang(&name),
+        Fix::ConfirmHang(name) => state.confirm_hang(&name, false), Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
