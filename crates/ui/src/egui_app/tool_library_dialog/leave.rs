@@ -127,6 +127,11 @@ pub(crate) fn apply_with(state: &mut State, extra: Vec<CommandKind>) {
     let name = state.with_library_draft(|state, _| {
         let name = state.tool_ui.name.clone();
         if fields {
+            // Validate new numbers against the replacement, not the outgoing
+            // jaws. The group rolls back the clear too if the new pick fails.
+            if pick && camcraft_app::tool_body::drill_chuck::on_tool(&state.world, &name) {
+                state.pending.push_back(CommandKind::SetToolBody { name: name.clone(), body: None });
+            }
             let numbers = state.apply_tool_numbers(&name);
             state.pending.push_back(numbers);
             let number = super::super::tool_settings::number_if_changed(state, &name);

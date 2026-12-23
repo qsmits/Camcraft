@@ -26,7 +26,7 @@ use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::component::{ADAPTIVE_PORT, ToolComponent};
 use camcraft_app::component_geometry::ComponentGeometry;
-use camcraft_app::holder_library::{ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
+use camcraft_app::holder_library::{DRILL_CHUCK, DRILL_CHUCK_SIZES, ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
 
 use super::component_edit::{changed, close, current, open};
 use crate::egui_app::layout::{CTRL_W, field_width, kit_choice, name_by_row, prop_row, text_row};
@@ -97,6 +97,7 @@ fn check(shape: &HolderShape) -> Checked {
 /// The clamp as words.
 fn clamp_text(c: ShapeClamp) -> String {
     match c {
+        ShapeClamp::DrillChuck { .. } => DRILL_CHUCK.to_owned(),
         ShapeClamp::Er(er) => format!("{} collet", er.name),
         ShapeClamp::Weldon => WELDON.to_owned(),
         ShapeClamp::Shrink => SHRINK.to_owned(),
@@ -313,28 +314,50 @@ fn fields(ui: &mut Ui, name: &mut String, s: &mut HolderShape, largest_d: Option
     section(ui, "TOOL SIDE");
     let mut clamp = s.clamp;
     prop_row(ui, CLAMP, |ui| {
-        let rows: Vec<_> = ER_SIZES.iter().map(|e| ShapeClamp::Er(*e)).chain([ShapeClamp::Weldon, ShapeClamp::Shrink]).map(|c| (c, clamp_text(c), None)).collect();
+        let jaws = match s.clamp {
+            ShapeClamp::DrillChuck { .. } => s.clamp,
+            _ => DRILL_CHUCK_SIZES[1].shape(s.taper).clamp,
+        };
+        let rows: Vec<_> = ER_SIZES.iter().map(|e| ShapeClamp::Er(*e))
+            .chain([jaws, ShapeClamp::Weldon, ShapeClamp::Shrink]).map(|c| (c, clamp_text(c), None)).collect();
         let r = kit_choice(ui, "holder_clamp", &mut clamp, &rows, CTRL_W);
         name_by_row(ui, r);
     });
     if clamp != s.clamp {
         set_clamp(s, clamp);
     }
+    if matches!(s.clamp, ShapeClamp::DrillChuck { .. }) {
+        prop_row(ui, "Chuck size", |ui| {
+            let rows = DRILL_CHUCK_SIZES.map(|size| {
+                (Some(size), format!("{}–{} mm", size.min_shank, size.max_shank), None)
+            });
+            let mut size = DRILL_CHUCK_SIZES.into_iter().find(|sz| sz.shape(s.taper) == *s);
+            let mut items = rows.to_vec();
+            if size.is_none() {
+                items.push((None, "Custom".to_owned(), None));
+            }
+            let r = kit_choice(ui, "holder_chuck_size", &mut size, &items, CTRL_W);
+            name_by_row(ui, r);
+            if let Some(size) = size {
+                *s = size.shape(s.taper);
+            }
+        });
+    }
     let bore = !matches!(s.clamp, ShapeClamp::Er(_));
     let (mut from, mut to) = s.clamps();
     let why = "an ER chuck clamps the collet range of its size";
     // A bore clamps one size: either field sets it.
     if number(ui, FROM, &mut from, bore, why) {
-        s.bore = from;
+        if let ShapeClamp::DrillChuck { min_shank, .. } = &mut s.clamp { *min_shank = from; } else { s.bore = from; }
     }
     if number(ui, TO, &mut to, bore, why) {
-        s.bore = to;
+        if let ShapeClamp::DrillChuck { max_shank, .. } = &mut s.clamp { *max_shank = to; } else { s.bore = to; }
     }
     section(ui, "SHAPE");
     number(ui, GAUGE, &mut s.gauge_len, true, "");
-    let shrink = s.clamp == ShapeClamp::Shrink;
-    number(ui, BODY, &mut s.largest_d, shrink, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
-    if number(ui, NOSE, &mut s.nose_d, true, "") && !shrink {
+    let two = matches!(s.clamp, ShapeClamp::Shrink | ShapeClamp::DrillChuck { .. });
+    number(ui, BODY, &mut s.largest_d, two, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
+    if number(ui, NOSE, &mut s.nose_d, true, "") && !two {
         s.largest_d = s.nose_d;
     }
     // The outline's widest section, as the drawing states it.
@@ -352,13 +375,10 @@ pub(crate) fn largest_text(d: f64) -> String {
 /// A new clamp keeps what still applies: a bore keeps its size (a new one
 /// takes the largest collet), a one-body clamp its nose.
 fn set_clamp(s: &mut HolderShape, clamp: ShapeClamp) {
-    if let ShapeClamp::Er(er) = s.clamp
-        && !matches!(clamp, ShapeClamp::Er(_))
-    {
-        s.bore = er.max_bore;
-    }
+    s.bore = if matches!(clamp, ShapeClamp::Er(_) | ShapeClamp::DrillChuck { .. }) { 0.0 } else { s.clamps().1 };
     s.clamp = clamp;
     match clamp {
+        ShapeClamp::DrillChuck { .. } => *s = DRILL_CHUCK_SIZES[1].shape(s.taper),
         ShapeClamp::Shrink => s.largest_d = s.largest_d.max(s.nose_d),
         ShapeClamp::Er(_) | ShapeClamp::Weldon => s.largest_d = s.nose_d,
     }

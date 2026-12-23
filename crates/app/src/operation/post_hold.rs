@@ -47,7 +47,7 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     // #8143: a pair over the chip table is a warning of the operation (Review), and above twice the limit it stops the post.
     let chip = crate::chip_pair::of_entity(world, entity).map(|f| f.factor);
     PostHold {
-        warnings: warns.len() + usize::from(chip.is_some()),
+        warnings: warns.len() + usize::from(chip.is_some()) + usize::from(crate::tool_body::drill_chuck::side_load(world, entity)),
         blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
         flute_notes: warns.iter().filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. })).count(),
         // #7774: a V2 path holds the post like a review note.

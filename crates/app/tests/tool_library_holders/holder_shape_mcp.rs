@@ -172,3 +172,34 @@ fn mcp_edit_user_holder_refuses_a_body_the_flange_envelope_covers() {
     }
     assert_eq!(covered_row(&mut m), held, "the covered holder stays as it is");
 }
+
+#[test]
+fn drill_chuck_shape_edits_keep_the_shop_name_and_unstated_dimensions() {
+    let mut m = Mcp { s: Server::new(), id: 0 };
+    m.s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
+    m.ok("upsert_tool_component", json!({ "component": shaped(&shrink20()) }));
+    let old = row(&mut m);
+    let r = m.ok("edit_user_holder", json!({
+        "id": ID, "name": "Shop 7", "clamp": "drill_chuck", "min_shank": 0.7, "max_shank": 11.5,
+        "gauge_len": 140.0, "nose_d": 46.0, "largest_d": 51.0
+    }));
+    assert_eq!(r["name"], "Shop 7");
+    let shape = &r["shape"];
+    assert_eq!(shape["clamp"], "drill_chuck");
+    assert_eq!(shape["min_shank"], 0.7);
+    assert_eq!(shape["max_shank"], 11.5);
+    let edited = row(&mut m);
+    assert_ne!(edited, old);
+    m.refused("edit_user_holder", json!({ "id": ID, "max_shank": 0.5 }));
+    assert_eq!(row(&mut m), edited, "reversed limits do not land");
+    let r = m.ok("edit_user_holder", json!({ "id": ID, "min_shank": 1.25 }));
+    assert_eq!(r["name"], "Shop 7");
+    assert_eq!(r["shape"]["min_shank"], 1.25);
+    for field in ["clamp", "max_shank", "nose_d", "largest_d", "gauge_len"] {
+        assert_eq!(r["shape"][field], shape[field], "{field}");
+    }
+    m.ok("undo", json!({}));
+    assert_eq!(row(&mut m), edited);
+    m.ok("undo", json!({}));
+    assert_eq!(row(&mut m), old);
+}

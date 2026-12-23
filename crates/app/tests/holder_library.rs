@@ -348,3 +348,51 @@ fn a_weldon_pick_takes_the_bore_of_the_tools_shank() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn drill_chuck_warns_in_review_and_on_post_but_a_collision_still_holds() {
+    use camcraft_app::{posting, project};
+
+    let (w, mut h) = face_world();
+    let review = |world: &World| {
+        posting::verification_report(world).warnings.into_iter()
+            .filter(|r| r.kind == "drill_chuck").map(|r| r.message).collect::<Vec<_>>()
+    };
+    assert!(review(&w).is_empty());
+    let chuck = "BT40 Keyless drill chuck 1-13 mm";
+    let projection = 40.0;
+    h.execute(&w, SetToolBody::library(&w, TOOL, chuck, None, Some(projection)).expect("pick"));
+    regenerate(&w, &mut h);
+    let sheet = camcraft_app::setup_sheet::render(&w, None).expect("setup sheet");
+    assert!(sheet.contains(chuck) && sheet.contains("GAUGE 132 mm") && sheet.contains("STICK-OUT 40 mm"), "{sheet}");
+    assert!(sheet.contains("a drill chuck does not hold side load"), "{sheet}");
+    let warnings = review(&w);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("a drill chuck does not hold side load"), "{warnings:?}");
+    let posted = posting::post_setup_unwritten(&w).expect("review advice permits posting");
+    assert!(posted.warning_findings().iter().any(|r| r["kind"] == "drill_chuck" && r["blocks_post"] == false));
+
+    let loaded = new_world();
+    project::open(&loaded, &project::save_text(&w).expect("save")).expect("open");
+    assert_eq!(drawn(&loaded), drawn(&w));
+    let mut history = History::default();
+    regenerate(&loaded, &mut history);
+    assert_eq!(review(&loaded), warnings);
+    let convert = camcraft_app::commands::ConvertToComponents::new(&loaded, &[TOOL.to_owned()]).expect("direct round shank");
+    history.execute(&loaded, convert);
+    regenerate(&loaded, &mut history);
+    assert!(review(&loaded).iter().any(|w| w.contains("a drill chuck does not hold side load")));
+    let posted = posting::post_setup_unwritten(&loaded).expect("component stack posts");
+    assert!(posted.warning_findings().iter().any(|r| r["kind"] == "drill_chuck"));
+
+    plant_wall(&w, &mut h, 24.0, CUT_Z + projection + 5.0, 10.0);
+    // The overlap below 52 mm widens the judged shank to cover the jaws.
+    let op = model::find_by_name(&w, "Face1").expect("Face1");
+    let hits = model::toolpath_of(&w, &op).expect("generated").warnings.clone();
+    assert!(hits.iter().any(|hit| matches!(hit, Warning::FixtureHit { fixture_part: FixturePart::Shank, .. })), "{hits:?}");
+    assert!(posting::post_setup_unwritten(&w).is_err(), "a strike at the jaws blocks posting");
+
+    plant_wall(&loaded, &mut history, 25.5, CUT_Z + projection + 22.0, 10.0);
+    assert!(holder_hits(&loaded) > 0);
+    assert!(posting::post_setup_unwritten(&loaded).is_err(), "a strike on the sleeve blocks posting");
+}

@@ -176,3 +176,29 @@ fn mcp_export_and_import_holders_use_the_one_command() {
     assert!(!list.to_string().contains("user:holder:"), "nothing is applied: {list}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn drill_chuck_under_an_own_name_survives_holder_files_and_projects() {
+    use camcraft_app::{holder_library::HolderShape, project};
+    use camcraft_tools::component::ADAPTIVE_PORT;
+
+    let id = "user:holder:Shop 4";
+    let name = "Shop 4";
+    let builtin = component_library::builtins()
+        .into_iter()
+        .find(|b| b.component.name() == "BT30 Keyless drill chuck 1-13 mm")
+        .expect("drill chuck");
+    let own = ToolComponent::new(id, name, builtin.component.kind().clone()).expect("shop holder");
+    let shape = HolderShape::of(own.kind(), &builtin.geometry, ADAPTIVE_PORT).expect("a shape");
+    let src = new_world();
+    add(&src, &mut History::default(), (own, builtin.geometry));
+    let file = export_holders(&src).expect("export");
+    let dst = new_world();
+    import(&dst, &mut History::default(), &file, &[]).expect("import");
+    let back = new_world();
+    project::open(&back, &project::save_text(&dst).expect("save")).expect("open");
+    let restored = component(&back, id).expect("restored holder");
+    assert_eq!(restored.component.name(), name);
+    assert_eq!(HolderShape::of(restored.component.kind(), &restored.geometry, ADAPTIVE_PORT), Some(shape));
+    assert_eq!(export_holders(&back).expect("re-export"), file);
+}

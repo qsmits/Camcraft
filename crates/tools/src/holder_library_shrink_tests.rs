@@ -126,7 +126,8 @@ fn the_shrink_entries_are_listed() {
     // Slice 4: the SK50 short series, 6-32 mm (3919-standard-holders-4.md).
     assert_eq!(names("SK50").len(), 10);
     let first = lib.iter().position(|e| matches!(e.clamp, Clamp::Shrink { .. })).expect("shrink entries");
-    assert!(lib[first..].iter().all(|e| matches!(e.clamp, Clamp::Shrink { .. })));
+    let end = lib.iter().position(|e| matches!(e.clamp, Clamp::DrillChuck { .. })).expect("drill chucks");
+    assert!(lib[first..end].iter().all(|e| matches!(e.clamp, Clamp::Shrink { .. })));
 }
 
 /// SK40 Shrink 12 mm, point by point: the nose face at the table's Ø24

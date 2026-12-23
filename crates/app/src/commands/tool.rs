@@ -323,8 +323,7 @@ impl ChangeTool {
         if follow {
             crate::cutting_rows::follow_running(&prev, &mut next, crate::cutting::material_of(world));
         }
-        // #2015: the canonical form - a stored Unknown row that only
-        // repeats the running numbers is derived again.
+        // #2015: derive a redundant Unknown row again.
         camcraft_tools::cutting_rows::canonical(&mut next);
         // The tool law (M10.1 B): a retype that would leave an operation
         // holding a tool its family cannot cut with is refused by name.
@@ -350,8 +349,9 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
-        // #368: an edit that would stand the tool's body over its flutes
-        // (or retype it to a lathe insert) is refused by name.
+        if body.is_none() && next.shank_d != prev.shank_d {
+            crate::tool_body::drill_chuck::retained_fit(world, &entity, name, next.shank_d).map_err(CommandError::Invalid)?;
+        }
         if let Some(body) = body.map_or_else(|| crate::tool_body::body_of(world, &entity), |b| b.cloned()) {
             crate::tool_body::fits(&next, &body)
                 .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;

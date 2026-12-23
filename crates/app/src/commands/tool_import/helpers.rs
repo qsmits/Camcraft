@@ -27,6 +27,9 @@ pub(super) fn change_refusal(
         return Some(msg);
     }
     let entity = model::find_by_name(world, name)?;
+    if landing.is_none() && let Err(why) = tool_body::drill_chuck::retained_fit(world, &entity, name, next.shank_d) {
+        return Some(why);
+    }
     if let Some(body) = landing.cloned().or_else(|| tool_body::body_of(world, &entity))
         && let Err(e) = tool_body::fits(next, &body)
     {

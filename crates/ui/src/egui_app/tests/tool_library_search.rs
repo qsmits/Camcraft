@@ -19,6 +19,7 @@ use crate::state::ToolSource;
 // #7024: the Holder and Gauge rows of the detail card.
 #[path = "tool_library_search/holder_cells.rs"]
 mod holder_cells;
+mod chuck;
 
 /// The window open on `source`, with no tool open in the editor.
 fn open_on(source: ToolSource) -> H {

@@ -154,3 +154,22 @@ fn bad_input_is_refused_by_name_and_changes_nothing() {
     c.ok("undo", json!({}));
     assert_eq!(c.ok("get_job", json!({}))["can_undo"], json!(false), "no refusal reached the history");
 }
+
+#[test]
+fn drill_chuck_library_reports_the_range_and_rejects_an_oversize_shank() {
+    let mut c = client();
+    let library = c.ok("list_holder_library", json!({}));
+    let entries = library["entries"].as_array().expect("entries");
+    let name = "BT40 Keyless drill chuck 1-13 mm";
+    let entry = entries.iter().find(|e| e["name"] == name).expect("drill chuck");
+    assert_eq!(entry["clamp"]["kind"], "Keyless drill chuck");
+    assert_eq!(entry["clamp"]["min_shank"], 1.0);
+    assert_eq!(entry["clamp"]["max_shank"], 13.0);
+    let got = c.ok("set_tool_holder", json!({ "tool": TOOL, "library": name }));
+    assert_eq!(got["holder"], c.holder(TOOL));
+    let err = c.refused(json!({ "tool": TOOL, "library": "BT40 Keyless drill chuck 0.3-8 mm" }));
+    assert!(err.contains("does not fit"), "{err}");
+    assert_eq!(got["holder"], c.holder(TOOL));
+    c.ok("undo", json!({}));
+    assert_eq!(c.holder(TOOL), Value::Null);
+}

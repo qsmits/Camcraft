@@ -37,6 +37,8 @@ pub enum ConnectionCode {
     Km { size: u16 },
     /// An ER collet seat (ISO 15488).
     Er { size: u16 },
+    /// A jaw seat, with its inclusive range in mm.
+    DrillChuck { min_shank: f64, max_shank: f64 },
     /// A shank with a Weldon flat (DIN 1835 form B), diameter in mm.
     Weldon { d: f64 },
     /// A plain cylindrical shank or bore, diameter in mm.
@@ -128,6 +130,14 @@ impl ConnectionCode {
             Self::Psc { size: series(r, PSC_KM, "PSC")? }
         } else if let Some(r) = u.strip_prefix("KM") {
             Self::Km { size: series(r, PSC_KM, "KM")? }
+        } else if let Some(r) = u.strip_prefix("DRILLCHUCK") {
+            let (lo, hi) = r.split_once("..").ok_or_else(|| err("a drill chuck takes DRILL CHUCK min..max"))?;
+            let min_shank = diameter(lo, "a drill chuck minimum")?;
+            let max_shank = diameter(hi, "a drill chuck maximum")?;
+            if min_shank >= max_shank {
+                return Err(err("the minimum shank must be smaller than the maximum shank"));
+            }
+            Self::DrillChuck { min_shank, max_shank }
         } else if let Some(r) = u.strip_prefix("ER") {
             Self::Er { size: series(r, ER, "ER")? }
         } else if let Some(r) = u.strip_prefix("VDI") {
@@ -167,6 +177,11 @@ impl ConnectionCode {
         self.canonical().map(|_| ())
     }
 
+    /// Jaws have continuous travel. Fixed-bore tolerance never extends it.
+    pub(crate) fn jaw_fit(lo: f64, hi: f64, shank: f64) -> bool {
+        lo > 0.0 && lo < hi && hi <= MAX_D && (lo..=hi).contains(&shank)
+    }
+
     /// Does a child whose machine side is `child` mate with this
     /// workpiece side? Both sides compare in their canonical form, and
     /// an invalid code mates nothing. The same code mates (diameters
@@ -187,6 +202,8 @@ impl ConnectionCode {
             (Self::Weldon { d: a }, Self::Weldon { d: b })
             | (Self::Cylindrical { d: a }, Self::Cylindrical { d: b } | Self::Weldon { d: b })
             | (Self::ShellMillArbor { d: a }, Self::ShellMillArbor { d: b }) => same_d(*a, *b),
+            (Self::DrillChuck { min_shank, max_shank }, Self::Cylindrical { d }) => Self::jaw_fit(*min_shank, *max_shank, *d),
+            (Self::DrillChuck { .. }, _) => false,
             (Self::Custom(a), Self::Custom(b)) => a == b,
             _ => self == child,
         }
@@ -208,6 +225,7 @@ impl core::fmt::Display for ConnectionCode {
             Self::Hsk { form, size } => write!(f, "HSK-{form}{size}"),
             Self::Psc { size } => write!(f, "PSC{size}"),
             Self::Km { size } => write!(f, "KM{size}"),
+            Self::DrillChuck { min_shank, max_shank } => write!(f, "DRILL CHUCK {min_shank}..{max_shank}"),
             Self::Er { size } => write!(f, "ER{size}"),
             Self::Weldon { d } => write!(f, "WELDON {d}"),
             Self::Cylindrical { d } => write!(f, "CYL {d}"),
