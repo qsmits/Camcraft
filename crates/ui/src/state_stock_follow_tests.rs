@@ -111,3 +111,40 @@ fn a_stated_stock_stays_and_the_misfit_is_a_review_row() {
     assert!(!misfit(&state), "undo takes the row away");
     assert_eq!(setup::names(&state.world), ["Setup1"]);
 }
+
+fn shape(state: &State) -> camcraft_app::stock::StockShape {
+    let e = setup::stock_entity(&state.world, Some("Setup1")).expect("a stock");
+    model::stock_def_of(&state.world, &e).expect("a shape")
+}
+
+/// Provisional, 23 Dec: a lathe works from bar. The proposal of a setup that
+/// gets a lathe is a round bar about the parts along Z, with the same
+/// allowance; undo of the machine makes it the block again.
+#[test]
+fn a_lathe_makes_the_proposal_a_round_bar_and_undo_a_block_again() {
+    use camcraft_app::stock::StockShape;
+    let mut state = first_model();
+    let room = -span(&state).0;
+    let block = shape(&state);
+    assert!(matches!(block, StockShape::Box { .. }));
+    run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
+    state.follow_with_proposed_stock();
+    let StockShape::Cylinder { diameter, height } = shape(&state) else { panic!("a bar: {:?}", shape(&state)) };
+    assert!((diameter - 2.0 * (20.0_f64.hypot(20.0) + room)).abs() < 1e-3, "about the block's corners: {diameter}");
+    assert!((height - (20.0 + 2.0 * room)).abs() < 1e-6, "the allowance at both ends: {height}");
+    assert!(proposed(&state), "nobody confirmed it yet");
+    run(&mut state, CommandKind::Undo);
+    state.follow_with_proposed_stock();
+    assert_eq!(shape(&state), block, "a mill's block again");
+}
+
+/// A stated stock is the user's: a lathe changes nothing of it.
+#[test]
+fn a_lathe_leaves_a_stated_stock_as_it_is() {
+    let mut state = first_model();
+    use_this_stock(&mut state);
+    let block = shape(&state);
+    run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
+    state.follow_with_proposed_stock();
+    assert_eq!(shape(&state), block);
+}

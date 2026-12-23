@@ -21,6 +21,7 @@ use crate::commands::{Command, SetStock};
 use crate::geometry::Aabb;
 use crate::machine::Kind;
 use crate::schema::{Location, ProposedStock};
+use crate::stock::StockShape;
 use crate::stock_fit::{self, FitKind};
 use crate::{model, setup};
 
@@ -59,29 +60,57 @@ pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
 }
 
 /// The stock that a setup of a new job starts with: a block around the
-/// parts, `margin` on each side, marked as a proposal. `None` where nothing
-/// may be proposed: the active setup has a stock, the document has an
-/// operation (its input would change), the setup's machine is no mill, or
-/// there is no part to measure.
+/// parts, `margin` on each side, or on a lathe a round bar about the parts
+/// along the spindle (Z), marked as a proposal. `None` where nothing may be
+/// proposed: the active setup has a stock, the document has an operation (its
+/// input would change), the setup's machine is no mill and no lathe, or there
+/// is no part to measure.
 #[must_use]
 pub fn propose(world: &World, margin: f64) -> Option<SetStock> {
     let active = setup::active(world);
     let named = model::named_entities(world);
     if setup::stock_entity(world, active.as_deref()).is_some()
         || named.iter().any(|(_, e)| model::is_operation(world, e))
-        || crate::part_in_spindle::work_kind(world, active.as_deref()) != Kind::Mill
+        || !matches!(crate::part_in_spindle::work_kind(world, active.as_deref()), Kind::Mill | Kind::Lathe)
     {
         return None;
     }
-    stock_fit::fit_command(world, FitKind::Box(margin)).ok().map(|(command, _)| command.into_proposal())
+    let kind = if bar(world, active.as_deref()) { FitKind::Cylinder(margin) } else { FitKind::Box(margin) };
+    stock_fit::fit_command(world, kind).ok().map(|(command, _)| command.into_proposal())
 }
 
-/// The room that a proposal leaves around the parts of its setup, and those
-/// parts: what [`follow`] keeps, and what it compares.
+/// Does the setup work from bar: is its machine a lathe?
+fn bar(world: &World, declared: Option<&str>) -> bool {
+    crate::part_in_spindle::work_kind(world, declared) == Kind::Lathe
+}
+
+/// The room of a proposal: a block's six sides, or the one allowance of a bar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Room {
+    Sides([f64; 6]),
+    Bar(f64),
+}
+
+/// The room that a proposal leaves around the parts of its setup, those
+/// parts, and if the setup works from bar: what [`follow`] keeps, and what it
+/// compares.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fitted {
     parts: Aabb,
-    room: [f64; 6],
+    room: Room,
+    bar: bool,
+}
+
+/// The room of the setup's proposal around `parts`. A bar's allowance is read
+/// at its lower end, as [`FitKind::Cylinder`] laid it.
+fn room(world: &World, declared: Option<&str>, parts: &Aabb) -> Option<Room> {
+    let e = setup::stock_entity(world, declared)?;
+    if matches!(model::stock_def_of(world, &e)?, StockShape::Cylinder { .. }) {
+        let end = parts.min.z - model::stock_world_aabb_for(world, declared)?.min.z;
+        let end = (end * 1e6).round() / 1e6 + 0.0;
+        return (end.is_finite() && end >= 0.0).then_some(Room::Bar(end));
+    }
+    stock_fit::sides(world, declared).map(Room::Sides)
 }
 
 /// How the proposal of the declared setup stands around its parts now. `None`
@@ -92,20 +121,32 @@ pub fn fitted(world: &World, declared: Option<&str>) -> Option<Fitted> {
     if !of_setup(world, declared) {
         return None;
     }
-    Some(Fitted { parts: stock_fit::part_bounds(world, declared)?, room: stock_fit::sides(world, declared)? })
+    let parts = stock_fit::part_bounds(world, declared)?;
+    Some(Fitted { parts, room: room(world, declared, &parts)?, bar: bar(world, declared) })
 }
 
 /// A proposal follows the parts until somebody states the stock: when they are
 /// not where `last` saw them, put the block around them again with the same
-/// room. True when it moved.
+/// room. A lathe that is chosen meanwhile makes it a bar, another machine a
+/// block again. True when it moved.
 ///
 /// It is no undo step of its own: a proposal is a function of the parts, so an
 /// undo that puts a part back puts its proposal back too.
 pub fn follow(world: &World, declared: Option<&str>, last: &Fitted) -> bool {
-    if !of_setup(world, declared) || stock_fit::part_bounds(world, declared).is_none_or(|now| now == last.parts) {
+    if !of_setup(world, declared) {
         return false;
     }
-    let Ok((shape, at)) = stock_fit::fitted(world, declared, FitKind::Sides(last.room)) else { return false };
+    let now = bar(world, declared);
+    if stock_fit::part_bounds(world, declared).is_none_or(|parts| parts == last.parts && now == last.bar) {
+        return false;
+    }
+    let kind = match last.room {
+        Room::Sides(room) if now && !last.bar => FitKind::Cylinder(room[0]),
+        Room::Sides(room) => FitKind::Sides(room),
+        Room::Bar(margin) if last.bar && !now => FitKind::Box(margin),
+        Room::Bar(margin) => FitKind::Cylinder(margin),
+    };
+    let Ok((shape, at)) = stock_fit::fitted(world, declared, kind) else { return false };
     let location = Location { pos: at, ..Location::default() };
     match SetStock::for_declared(world, declared, shape, location) {
         Ok(command) => {
