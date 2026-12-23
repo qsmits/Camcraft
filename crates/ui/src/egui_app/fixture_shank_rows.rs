@@ -135,6 +135,7 @@ fn seat(ui: &mut Ui, state: &mut State, name: &str, setup: Option<&str>, (live, 
 
 /// Turn the shank, one undo step; a refusal names itself.
 fn turn_shank(state: &mut State, name: &str, turn: u32) {
+    if !state.flush_open_page("part not turned") { return; }
     match shank_turn::plan(&state.world, name, turn) {
         Ok(batch) => {
             state.execute_edit(batch);

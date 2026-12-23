@@ -286,8 +286,8 @@ pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) 
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(warn, format!("Needs review: {}", notes.join("; ")));
-            if button(ui, "Mark reviewed")
-                .on_hover_text("Clear the migration review warning so this operation can post")
+            if !notes.iter().any(|n| n == camcraft_app::commands::turn_places::REPICK) && button(ui, "Mark reviewed")
+                .on_hover_text("Confirm that you checked these places and review notes")
                 .clicked()
             {
                 state.pending.push_back(CommandKind::MarkOperationReviewed(target.to_owned()));

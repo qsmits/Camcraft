@@ -1047,9 +1047,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             entity.entity_view(world).set(super::fixture_keys::fixture_def(f, &dto.name, &mut notes));
         }
     }
-    // #1056: a model copy saved before it carried its own flag takes its
-    // source's, so deleting that source later cannot clear it.
+    // #1056: a legacy model copy takes its source flag before reviewing the holes.
     crate::model_fidelity::adopt_copies(world);
+    crate::commands::turn_places::check_loaded(world);
     // #819: a place on a plate the file does not hold is dropped, never
     // left for the next plate of that name to pick up.
     for name in crate::plate::mount::drop_dangling(world) {

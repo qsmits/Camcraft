@@ -132,6 +132,7 @@ fn ask_for(state: &mut State, cargo: Cargo) {
 /// operation.
 pub(crate) fn put_in(state: &mut State, name: String, cargo: &Cargo) {
     if let Cargo::Move(op, _) = cargo {
+        if !state.flush_open_page("operation not moved") { return; }
         match SetOperationSetup::new(&state.world, op, Some(&name)) {
             Ok(command) => {
                 state.execute_edit(command);

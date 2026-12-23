@@ -184,6 +184,7 @@ impl OperationState {
     pub fn generated_text(&self, name: &str, est: Option<&str>) -> String {
         let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
         match (self.refusing, self.warnings) {
+            (0, _) if self.review > 0 => format!("{name} needs review before posting (see Issues)"),
             (0, 0) if self.notes == 1 => format!("{name} is ready: {time}1 note to review (see Issues)"),
             (0, 0) if self.notes > 1 => format!("{name} is ready: {time}{} notes to review (see Issues)", self.notes),
             (0, 0) => format!("{name} is ready: {time}no warnings"),

@@ -68,7 +68,7 @@ pub mod stock_source_only;
 pub mod stock_material;
 pub mod setup;
 pub mod setup_delete;
-// #196: a setup's picked program offset.
+pub mod turn_places;
 pub mod setup_align;
 mod align_stock;
 pub mod setup_wcs;

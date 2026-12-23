@@ -158,6 +158,12 @@ fn a_broken_tie_is_said_by_name_and_never_moves_to_another_hole() {
 fn the_tie_is_in_the_frame_of_the_part() {
     let (world, mut h) = job();
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [180.0, 0.0, 0.0]).expect("turned over"));
+    // The plate has no modelled holes. State the two places afresh on the turned plate.
+    let why = GenerateOperation::new(&world, "Drill1").err().expect("old places").to_string();
+    assert!(why.contains("Drill1") && why.contains("pick them again"), "{why}");
+    h.execute(&world, EditOperationParams::new(&world, "Drill1", holes(&[], -2.0)).expect("clear the list"));
+    let fresh = holes(&[[10.0, 5.0], [-10.0, 5.0]], -2.0);
+    h.execute(&world, EditOperationParams::new(&world, "Drill1", fresh).expect("places on the turned plate"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
     let at: Vec<[f64; 2]> = sources(&world, "Setup2").into_iter().map(|s| s.at).collect();
     assert_eq!(at.len(), 2);

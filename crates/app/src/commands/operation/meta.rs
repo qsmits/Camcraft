@@ -203,6 +203,9 @@ impl MarkOperationReviewed {
             return Err(CommandError::Invalid(format!("'{key}' is not an operation")));
         }
         let before = model::operation_meta_of(world, &entity);
+        if crate::commands::turn_places::held(&before.needs_review) {
+            return Err(CommandError::Invalid(format!("{key}: {}", crate::commands::turn_places::REPICK)));
+        }
         if before.needs_review.is_empty() {
             return Err(CommandError::Invalid(format!(
                 "operation '{key}' is not marked as needing review"

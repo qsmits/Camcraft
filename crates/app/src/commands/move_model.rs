@@ -96,6 +96,7 @@ pub struct MoveModel {
     prev: Location,
     next: Location,
     stock: Vec<StockMove>,
+    places: super::turn_places::Changes,
     warning: Option<String>,
 }
 
@@ -217,7 +218,8 @@ impl MoveModel {
             let after = check_location(after, &format!("stock '{stock_name}'"))?;
             stock.push(StockMove { name: stock_name, before, after, reshape: None });
         }
-        let mut command = MoveModel { name: name.to_string(), prev, next, stock, warning: None };
+        let places = super::turn_places::Changes::model(world, name, prev, next, |n| stock.iter().any(|m| m.name == n))?;
+        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None };
         if check {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
         }
@@ -285,6 +287,7 @@ fn write_stock(world: &World, name: &str, at: Location, block: Option<&(StockSha
 
 impl Command for MoveModel {
     fn apply(&self, world: &World) {
+        self.places.write(world, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.next);
         }
@@ -294,6 +297,7 @@ impl Command for MoveModel {
     }
 
     fn invert(&self, world: &World) {
+        self.places.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.prev);
         }
