@@ -102,7 +102,7 @@ fn a_start_hole_is_tied_to_a_through_hole_of_an_earlier_setup() {
     h.execute(&world, SetOperationSetup::new(&world, "Blind", Some("Setup1")).expect("to Setup1"));
     assert_eq!(sources(&world, "Setup2").len(), 2, "a blind hole is no start hole");
     let refused = |holes: Vec<StartHole>| SetStartHoles::new(&world, "Setup2", holes).expect_err("refused").to_string();
-    assert!(refused(vec![tied("Blind", [0.0, 20.0])]).contains("does not go through the part"));
+    assert!(refused(vec![tied("Blind", [0.0, 20.0])]).contains("'Blind' does not go through the stock: it ends 4.000 mm above the bottom"));
     assert!(refused(vec![tied("Drill1", [11.0, 5.0])]).contains("'Drill1' has no hole at X11.000 Y5.000"));
     let beside = StartHole { at: [12.0, 5.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [10.0, 5.0] }), legacy: false };
     assert!(refused(vec![beside]).contains("does not stand on the hole"));

@@ -171,3 +171,18 @@ hole, and the lost-tie case above now has the row.
   and a blank 4 mm under the part in each turn; the taller second part
   is pinned unturned (the reach is read in the drilling setup, the same
   for each wire turn).
+- *A way through (walk road s-b4).* A drilled hole is a way through for
+  the wire when, at every height of the stock the wire setup cuts (and of
+  the part), its real section - the cone of the drill's point included -
+  leaves the wire's radius and 0.02 mm; a wire off the hole's axis needs
+  that much more. The full diameter is no longer asked at the far face: a
+  drill whose point passes the stock's bottom by 1.4 mm (an 8 mm hole about
+  4.6 mm wide there) is offered. The wire judged on the Setup page before
+  a wire cut is the largest wire of the machine, else 0.3 mm, and the
+  words say which. A hole drilled through the part that is no way through
+  is said on the Start holes row with what helps ("ends 1.400 mm above the
+  bottom - drill at least ... deeper", "leaves only 0.100 mm for the wire
+  at the bottom"); a blind hole of the part says nothing. The tab and the
+  clear-plate checks keep the safe side: the full diameter is taken out.
+  Dropped: the full diameter through the stock (refused the normal job
+  with no word).

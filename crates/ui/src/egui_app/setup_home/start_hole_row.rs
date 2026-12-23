@@ -32,6 +32,11 @@ pub(in crate::egui_app) struct Facts {
     pub broken: Vec<(String, Vec<usize>)>,
     /// The drilled holes that no start hole is tied to yet.
     free: Vec<DrilledHole>,
+    /// The holes drilled through the part that are no way through for the
+    /// wire, and why ("Drill1 does not go through the stock: ...").
+    short: Vec<String>,
+    /// The wire the holes are judged for, and where it comes from.
+    wire: String,
 }
 
 /// The document, its revision, and the facts read from it.
@@ -91,6 +96,9 @@ fn of(state: &State, setup: &str) -> Facts {
         holes.iter().filter_map(|h| h.made_by.as_ref()).any(|t| t.op == s.op && (t.at[0] - s.at[0]).hypot(t.at[1] - s.at[1]) <= start_hole_tie::SAME_HOLE)
     };
     out.free = start_hole_tie::sources(&state.world, setup).into_iter().filter(|s| !tied(s)).collect();
+    // A tied hole that is no way through is said once, by its tie's line.
+    out.short = start_hole_tie::not_through(&state.world, setup).into_iter().filter(|l| !out.broken.iter().any(|(w, _)| w == l)).collect();
+    out.wire = start_hole_tie::wire_for(&state.world, setup).1;
     out
 }
 
@@ -109,15 +117,19 @@ pub(in crate::egui_app) fn broken(state: &State) -> Vec<(String, usize, Vec<Stri
 /// The row of `setup`. `asked`: how many start points the operations ask for,
 /// said while the setup states no start hole.
 pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str, asked: &str) {
-    let Facts { words, broken, free, .. } = facts(state).iter().find(|f| f.setup == setup).cloned().unwrap_or_default();
+    let Facts { words, broken, free, short, wire, .. } = facts(state).iter().find(|f| f.setup == setup).cloned().unwrap_or_default();
     let mut take = false;
     grammar::value(ui, START_HOLES, words.as_deref().unwrap_or(asked));
     if !free.is_empty() {
         // On its own line: a row of the page is one line high.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             let label = format!("Take {}", count(free.len(), "drilled hole"));
-            take = kit_button(ui, true, false, &label).on_hover_text("Tie a start hole to each hole that an earlier setup drills through the part").clicked();
+            let tip = format!("Tie a start hole to each hole that an earlier setup drills through the stock, with room for {wire}");
+            take = kit_button(ui, true, false, &label).on_hover_text(tip).clicked();
         });
+    }
+    for (i, why) in short.iter().enumerate() {
+        solidcraft_ui_kit::check_status_line(ui, &format!("start-hole-short-{i}"), why, solidcraft_ui_kit::CheckStatus::Warning);
     }
     for (i, why) in broken.iter().map(line).enumerate() {
         solidcraft_ui_kit::check_status_line(ui, &format!("start-hole-broken-{i}"), &why, solidcraft_ui_kit::CheckStatus::Warning);

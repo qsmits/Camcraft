@@ -90,3 +90,21 @@ fn the_drilled_holes_are_taken_over_and_a_hole_that_is_not_made_is_said() {
     assert!(h.query_by_label("2 \u{b7} Drill1 of Setup1").is_some(), "whole again");
     assert!(asked(h.state()).is_empty());
 }
+
+/// Holes drilled through the part that are no way through the stock the
+/// wire cuts (its bottom on the drill's tip) are not offered, and the row
+/// says why, with what helps - never an empty row.
+#[test]
+fn a_hole_that_is_no_way_through_is_said_on_the_row() {
+    let mut state = job();
+    let (w, h) = (&state.world, &mut state.history);
+    if let Ok(c) = camcraft_app::commands::SetSetupStockSource::new(w, "Setup2", camcraft_app::setup_stock::StockSource::Own) {
+        h.execute(w, c);
+    }
+    h.execute(w, SetStock::new(w, StockShape::Box { dx: 64.0, dy: 64.0, dz: 14.0 }, Location { pos: Point3::new(0.0, 0.0, -2.0), ..Location::default() }).expect("stock"));
+    state.doc_version += 1;
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 200.0)).build_ui_state(|ui, st: &mut State| row(ui, st, "Setup2", "none \u{b7} from the operations"), state);
+    h.run();
+    assert!(h.query_by_label_contains("Take ").is_none(), "nothing to take");
+    assert!(h.query_by_label_contains("'Drill1' does not go through the stock: it leaves only 0.000 mm for the wire at the bottom - drill at least").is_some(), "the row says why");
+}

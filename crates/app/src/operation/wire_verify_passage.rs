@@ -30,7 +30,7 @@ use super::super::types::OpParams;
 use super::others::near;
 
 /// Room (mm) beyond the wire's radius that a passage must leave.
-pub const MARGIN: f64 = 0.02;
+pub const MARGIN: f64 = crate::start_hole_tie::THREAD_MARGIN;
 
 /// How much (mm) a drilling's footprint is rounded up (the safe side).
 const SAFE: f64 = 1e-3;
@@ -108,10 +108,13 @@ fn drilled(world: &World, e: &Entity, pick: [f64; 2], need: f64) -> bool {
         if !drills {
             continue;
         }
-        // Third read R6: through the stock the wire setup cuts.
-        for h in crate::start_hole_tie::drilled_by(world, &key, &other).into_iter().filter(|h| crate::start_hole_tie::goes_through(world, mine.as_deref(), h)) {
-            let at = crate::start_hole_tie::in_setup(world, mine.as_deref(), h.at);
-            if at.is_some_and(|a| (a[0] - pick[0]).hypot(a[1] - pick[1]) + need <= h.diameter * 0.5) {
+        // Third read R6: a way through the stock the wire setup cuts, its
+        // real section (the point's cone included) clear for the wire.
+        // The wire off the hole's axis needs that much more of the section.
+        for h in crate::start_hole_tie::drilled_by(world, &key, &other) {
+            let Some(a) = crate::start_hole_tie::in_setup(world, mine.as_deref(), h.at) else { continue };
+            let off = (a[0] - pick[0]).hypot(a[1] - pick[1]);
+            if off + need <= h.diameter * 0.5 && crate::start_hole_tie::goes_through(world, mine.as_deref(), &h, off + need) {
                 return true;
             }
         }
