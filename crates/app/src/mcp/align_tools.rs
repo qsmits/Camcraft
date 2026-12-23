@@ -126,8 +126,7 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         }
         other => return Err(format!("\"source\" must be model_box, stock_box or vertex, got \"{other}\"")),
     };
-    let location = crate::commands::place_setup_origin(&env.world, &setup, &at).map_err(cmd_err)?;
-    let cmd = SetWcsOrigin::moved_for_setup(&env.world, &setup, location).map_err(cmd_err)?;
+    let (cmd, location) = SetWcsOrigin::placed(&env.world, &setup, &at).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let mut out = loc_view(&location);
     out["setup"] = json!(setup);

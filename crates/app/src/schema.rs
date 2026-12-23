@@ -293,20 +293,20 @@ pub struct Sketch {
     pub recipe: Option<crate::sketch_recipe::SketchRecipe>,
 }
 
-/// Unit tag marking an entity as a work coordinate system origin: a
-/// setup's one WCS (#342), named by `SetupDef::wcs` (`G54` for a document
-/// without setups), its `Location` the transform; there is no payload to
-/// drift. The NAME is not the G-word - that is the setup's label
-/// (`SetupDef::work_offset`). Never has facets.
+/// How the origin was placed. Missing in older files. Only a review aid,
+/// never a source of posted coordinates.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ZeroSource {
+    pub stock: bool,
+    pub signature: Option<[f64; 2]>,
+}
+
+/// A setup's WCS entity. Its Location gives the pose, the setup its G-word.
 #[derive(Component, Debug)]
 pub struct Wcs;
 
-/// #1720: the axes of a WCS that run reversed (X+ becomes X-), in X, Y,
-/// Z order. Rides the `Wcs` entity beside its `Location`: a unit
-/// quaternion cannot hold a mirror. Absent is no flip (every older
-/// file); written only through `SetWcsFlip`, the project loader and the
-/// undo of a delete (`setup_wcs_flip::set`). The post mirrors a flipped
-/// X or Y into the program (#1649) and refuses a flipped Z by name.
+/// #1720: reversed WCS axes. Absent is no flip. A quaternion cannot
+/// hold a mirror. The post mirrors X or Y and refuses a flipped Z.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WcsFlip(pub [bool; 3]);
 
@@ -1135,7 +1135,7 @@ pub fn register_schema(world: &World) {
     world.component::<GeomPrintMemo>();
     world.component::<Wcs>();
     world.component::<Sketch>();
-    world.component::<WcsFlip>();
+    world.component::<WcsFlip>(); world.component::<ZeroSource>();
     world.component::<ToolDef>(); world.component::<crate::tool_numbers_on::NumbersOn>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();

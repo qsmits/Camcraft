@@ -234,10 +234,25 @@ fn anchor_section(ui: &mut Ui, state: &mut State) {
 }
 
 fn box_anchor(ui: &mut Ui, state: &mut State) {
+    let active = camcraft_app::setup::active(&state.world);
+    let stock = || camcraft_app::held_stock::reference(&state.world, active.as_deref());
     let Some((_, what)) = interact::anchor_reference(state) else {
-        ui.label("Import a model or set stock to anchor the origin on a point.");
+        state.wcs_ui.pick_anchor = false;
+        match stock() {
+            Err(why) => super::layout::note(ui, format!("{why} Pick a point on the part or type the coordinates.")),
+            Ok(_) => super::layout::note(ui, "Import a model or set stock to anchor the origin on a point."),
+        };
         return;
     };
+    if what == "stock box" && let Ok(Some(s)) = stock() && s.machined.is_some() {
+        let level = state.wcs_ui.anchor_z.min(2);
+        let note = [[0, 0], [0, 2], [2, 0], [2, 2]].into_iter().find_map(|[x, y]| {
+            s.corner_note(model::anchor_point(&s.bounds, [x, y, level]))
+        });
+        if let Some(note) = note {
+            super::layout::note(ui, note);
+        }
+    }
     let chosen = SOURCES[state.wcs_ui.anchor_source.min(1)];
     if !chosen.eq_ignore_ascii_case(what) {
         ui.label(format!("No {chosen} defined - anchoring on {what}."));

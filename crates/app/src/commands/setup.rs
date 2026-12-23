@@ -89,7 +89,7 @@ pub struct CreateSetup {
     stock: Option<StockSnap>,
     /// The cloned WCS: name, placement and (#1720) flipped axes - the
     /// datum transfer keeps the frame as it is, a flip included.
-    wcs: Option<(String, Location, [bool; 3])>,
+    wcs: Option<crate::setup_origin::Snapshot>,
     /// The active setup before this command, restored by its inverse.
     prev_active: Option<String>,
     /// #6132: document-level work offset adopted when materializing the first setup.
@@ -253,10 +253,10 @@ impl CreateSetup {
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
                 });
             }
-            if let Some((loc, flip)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
-                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity)))
+            if let Some((loc, flip, source)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
+                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity), crate::setup_origin::source(world, &entity)))
             }) {
-                wcs = Some((def.wcs.clone(), loc, flip));
+                wcs = Some((def.wcs.clone(), loc, flip, source));
             }
         }
         Ok(CreateSetup {
@@ -325,13 +325,14 @@ impl Command for CreateSetup {
             crate::stock_material::land_entity(world, &e, s.material);
             crate::stock_proposal::land_entity(world, &e, s.proposed);
         }
-        if let Some((wname, loc, flip)) = &self.wcs {
+        if let Some((wname, loc, flip, source)) = &self.wcs {
             let e = match model::find_by_name(world, wname) {
                 Some(e) => e,
                 None => model::spawn(world, wname),
             };
             e.entity_view(world).add(Wcs);
             model::set_transform(world, &e, *loc);
+            crate::setup_origin::set_source(world, &e, *source);
             crate::setup_wcs_flip::set(world, &e, *flip);
         }
         // The new setup is the one you work in (module header: creation
@@ -358,7 +359,7 @@ impl Command for CreateSetup {
         {
             model::remove(world, &e);
         }
-        if let Some((wname, _, _)) = &self.wcs
+        if let Some((wname, ..)) = &self.wcs
             && let Some(e) = model::find_by_name(world, wname)
         {
             model::remove(world, &e);

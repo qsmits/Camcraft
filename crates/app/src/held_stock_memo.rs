@@ -76,6 +76,12 @@ impl Key {
 
 /// The sum of the stock that `ops` leave for `name`, from setup `origin` on.
 pub(super) fn sum(world: &World, origin: &str, name: &str, ops: &OpList) -> Option<u64> {
+    digest(world, origin, name, ops, false)
+}
+
+/// A datum follows stock and orientation, not a change to the work offset
+/// number, post, machine or pivot of the receiving setup.
+pub(super) fn digest(world: &World, origin: &str, name: &str, ops: &OpList, datum: bool) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
     h.write(format!("{:?}", crate::stock_sim::carry_engine()).as_bytes());
     if name.is_empty() {
@@ -86,7 +92,11 @@ pub(super) fn sum(world: &World, origin: &str, name: &str, ops: &OpList) -> Opti
     let order = setup::names(world);
     let span = setup::rank(&order, Some(origin))..=setup::rank(&order, Some(name));
     for s in order.get(span)? {
-        h.write(format!("{s:?} {:?}", setup::def_of(world, s)).as_bytes());
+        if datum {
+            h.write(format!("{s:?} {:?}", crate::setup_stock::carry_inputs(world, s)).as_bytes());
+        } else {
+            h.write(format!("{s:?} {:?}", setup::def_of(world, s)).as_bytes());
+        }
         crate::operation::write_setup_stock(world, Some(s), &mut h)?;
     }
     for (n, e) in ops {

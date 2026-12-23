@@ -36,16 +36,17 @@ pub(crate) struct CellPlace {
 /// Places the WCS at cell `k`, point `pos`, with the drafted angles, as
 /// one `SetWcs`, and remembers the cell.
 pub(crate) fn place_cell(state: &mut State, k: usize, pos: [f64; 3]) {
+    let stock = matches!(interact::anchor_reference(state), Some((_, "stock box")));
     let w = &mut state.wcs_ui;
     w.anchor_xy = k;
     [w.x, w.y, w.z] = pos;
     w.cell_place = Some(CellPlace { cell: k, source: w.anchor_source.min(1), setup: setup::active(&state.world), pos });
-    state.pending.push_back(CommandKind::SetWcs {
-        pos,
-        roll_deg: state.wcs_ui.roll_deg,
-        pitch_deg: state.wcs_ui.pitch_deg,
-        yaw_deg: state.wcs_ui.yaw_deg,
-    });
+    let cmd = if stock && k < 9 {
+        CommandKind::SetStockCell { index: [k % 3, 2 - k / 3, w.anchor_z.min(2)], angles: [w.roll_deg, w.pitch_deg, w.yaw_deg] }
+    } else {
+        CommandKind::SetWcs { pos, roll_deg: w.roll_deg, pitch_deg: w.pitch_deg, yaw_deg: w.yaw_deg }
+    };
+    state.pending.push_back(cmd);
 }
 
 /// The remembered cell, if its placement is still the active setup's WCS

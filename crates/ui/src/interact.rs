@@ -333,19 +333,19 @@ const COMPASS: [&str; 9] = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"];
 /// setup whose offsets the pane places (`SetWcs` lands in the active
 /// setup) and the frame the viewport draws the part in. An aligned
 /// (flipped or turned) part's corners are its corners on the table, so
-/// G54 lands on the corner the operator touches off. The stock is that
-/// setup's own (setup furniture, already placed in its frame).
+/// G54 lands on the corner the operator touches off. An unknown carry
+/// has no stock markers. Only an explicit model choice can still use the part.
 pub(crate) fn anchor_reference(state: &State) -> Option<(Aabb, &'static str)> {
     let active = camcraft_app::setup::active(&state.world);
-    let stock = || model::stock_world_aabb_for(&state.world, active.as_deref()).map(|b| (b, "stock box"));
+    let stock = || camcraft_app::held_stock::reference(&state.world, active.as_deref()).map(|s| s.map(|r| (r.bounds, "stock box")));
     let solid = || {
         // #1538: the parts only - a vise's corner is never G54's.
         camcraft_app::stock_fit::part_bounds(&state.world, active.as_deref()).map(|b| (b, "model bounds"))
     };
     if state.wcs_ui.anchor_source == 1 {
-        solid().or_else(stock)
+        solid().or_else(|| stock().ok().flatten())
     } else {
-        stock().or_else(solid)
+        stock().ok()?.or_else(solid)
     }
 }
 

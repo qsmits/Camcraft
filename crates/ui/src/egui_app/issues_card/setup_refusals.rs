@@ -69,6 +69,15 @@ fn build(state: &State) -> Vec<IssueRow> {
     for ctx in ctxs {
         let which = ctx.unwrap_or_default();
         out.extend(model_origin_row(w, ctx));
+        if let Some(why) = camcraft_app::setup_origin::review(w, ctx) {
+            out.push(IssueRow {
+                level: Level::Review,
+                cause: format!("{which}: {why}"),
+                fix: Fix::SetWorkZero(which.to_owned()),
+                op: None,
+                say: super::rows::Say { facts: "The program still counts from the saved zero.".into(), ..Default::default() },
+            });
+        }
         if let Err(why) = setup_trunnion::effective(w, ctx) {
             out.push(failed(format!("The post refuses the trunnion mount: {why}."), which));
         }

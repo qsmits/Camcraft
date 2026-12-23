@@ -154,6 +154,7 @@ pub fn rows() -> Vec<Row> {
         row!(Wcs, tag),
         row!(Sketch, entity),
         row!(WcsFlip, entity),
+        row!(ZeroSource, entity),
         row!(ToolDef, entity),
         row!(NumbersOn, entity),
         row!(NumbersMoved, entity),

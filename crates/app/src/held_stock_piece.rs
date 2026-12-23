@@ -31,7 +31,7 @@ pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, uncut: Opt
     Ok(of_the_part(world, name, from, &body).map(|(columns, pieces)| {
         let cut = uncut.is_none();
         let whole = uncut.flatten().filter(|_| pieces == 1); // of more pieces, only one is held
-        Arc::new(Kept { body, columns, pieces, cut, whole })
+        Arc::new(Kept { body, columns, pieces, cut, whole, bounds: Default::default(), anchors: Default::default() })
     }))
 }
 

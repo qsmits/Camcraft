@@ -711,9 +711,8 @@ pub struct EntityDto {
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sketch: Option<super::sketch_dto::SketchDto>,
-    /// #1720 (v67): a WCS row's flipped axes; present only on a WCS
-    /// with at least one axis flipped. Absent is no flip - every older
-    /// file. The post mirrors a flipped X or Y (#1649).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zero_source: Option<crate::schema::ZeroSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip: Option<WcsFlipDto>,
 }
