@@ -180,7 +180,7 @@ impl PlateEdge {
 /// How near (mm) a piece's corner must stand to a side of the stock
 /// outline to stand on it: the opening gives the straight sides back to
 /// the lattice; its round joins stay within the arc tolerance.
-const ON: f64 = 2e-3;
+pub(super) const ON: f64 = 2e-3;
 
 /// The stock outline's sides that `piece` stands on; `None` when it
 /// stands on none (the plate edge is not why it is loose).

@@ -40,6 +40,7 @@ fn job(tp: &Toolpath, cutoff_from: Option<usize>, capture: bool) -> WireVerdict 
         verify_tol: 0.0,
         taper_chord: false,
         wire_diameter: Some(0.25),
+        earlier: None,
     })
 }
 

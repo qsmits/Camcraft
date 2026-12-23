@@ -187,7 +187,7 @@ fn two_with(gap: f64, taper: f64, setup_between: bool) -> World {
 fn an_earlier_contour_is_taken_out_of_the_plate() {
     let world = two(0.3, 0.0);
     let err = post(&world, "two-near").expect_err("B1 hangs on nothing");
-    assert!(err.contains("B1: wire slug: the main cut already frees the piece"), "{err}");
+    assert!(err.contains("B1: wire slug: the cut of A1 leaves no steel to the plate behind the tab"), "{err}");
     let world = two(5.0, 0.0);
     let c = posting::wire_clause(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
@@ -219,7 +219,11 @@ fn an_earlier_contour_made_before_its_setup_is_taken_out_too() {
     assert_eq!(declared("A1"), Some(None), "A1 states no setup");
     assert_eq!(declared("B1"), Some(Some("Setup1".to_owned())), "B1 states Setup1");
     let err = post(&world, "two-setup").expect_err("B1 hangs on too little steel");
-    assert!(err.contains("B1: wire slug:") && err.contains("the tab"), "{err}");
+    // The strip under B1's tab (X-1..1, Y10.330..10.500) is held by B1
+    // alone: A1's cut reaches Y10.330 and B1's kerf burns Y10.170..10.500
+    // beside the tab. The words name A1's cut, not a plate edge.
+    assert!(err.contains("B1: wire slug: the cut of A1 leaves no steel to the plate behind the tab") && err.contains("Move the tab or put the parts farther apart"), "{err}");
+    assert!(!err.contains("runs off the plate"), "{err}");
 }
 
 /// #8347 A: a die opening cut twice on the plate model (rough, then a

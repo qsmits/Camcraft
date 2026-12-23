@@ -64,7 +64,8 @@ pub enum WireFinding {
     /// not hold it (#539).
     /// `edge`: the plate edge parts the piece (#8347), not the cut;
     /// `link`: steel thinner than the cutting wire joins it (#8347).
-    TabsDoNotHold { z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link> },
+    /// `by`: an earlier cut of the plate parts it (#8347), by name.
+    TabsDoNotHold { z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>, by: Option<String> },
     /// A burnout (#540) frees a piece: a core is left to drop.
     Core { z: f64, at: Point2, area: f64 },
 }
@@ -132,7 +133,7 @@ impl WireFinding {
                 at.x,
                 at.y
             ),
-            WireFinding::TabsDoNotHold { z, at, edge, link } => tabs_said(*z, *at, *edge, *link),
+            WireFinding::TabsDoNotHold { z, at, edge, link, by } => tabs_said(*z, *at, *edge, *link, by.as_deref()),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
                 "slug: an open run frees a piece near X{:.3} Y{:.3} at Z{z:.3} - an open run closes no slug",
                 at.x, at.y
@@ -180,12 +181,19 @@ impl WireFinding {
 /// cut (#1170), or the model's chord tolerance (#3210).
 /// A tab that does not hold, in words: the plate edge that parts the
 /// strip when it is that (#8347), else the cut that frees the piece.
-fn tabs_said(z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>) -> String {
+fn tabs_said(z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>, by: Option<&str>) -> String {
     let side = edge.map_or_else(String::new, PlateEdge::said);
     // #8347: too thin a link, said with its width and the wire's.
     if let Some(Link { left, need }) = link {
         return format!(
             "slug: the piece near X{:.3} Y{:.3} at Z{z:.3} hangs on too little steel: {left:.3} mm of steel is left, at least {need:.3} mm is needed (the cutting wire's diameter) - the tabs do not hold it; widen the tab or leave more steel behind it",
+            at.x, at.y
+        );
+    }
+    // #8347: an earlier cut of the plate, not its edge, parts the strip.
+    if let Some(names) = by {
+        return format!(
+            "slug: the cut of {names} leaves no steel to the plate behind the tab near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it. Move the tab or put the parts farther apart",
             at.x, at.y
         );
     }

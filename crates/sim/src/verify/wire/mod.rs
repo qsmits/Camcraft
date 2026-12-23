@@ -99,9 +99,7 @@ mod tol_tests;
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
-pub use arcs::ARC_SAG;
-pub use finding::{scrap_said, slugs_said, WireFinding, WireUnder};
-pub use {passes_tabbed::TabbedCut, plate::{link_min, taken, Link, PlateEdge}, slug::Slug};
+pub use {arcs::ARC_SAG, finding::{scrap_said, slugs_said, WireFinding, WireUnder}, passes_tabbed::TabbedCut, plate::{link_min, taken, Link, PlateEdge}, slug::Slug};
 
 use kerf::{polyline, Wire};
 use passes::Pass;
@@ -199,6 +197,8 @@ pub struct WireJob<'a> {
     pub taper_chord: bool,
     /// The cutting wire's diameter (mm): the least steel that holds (#8347).
     pub wire_diameter: Option<f64>,
+    /// The earlier cuts of the plate, already out of the stock, and their names (#8347).
+    pub earlier: Option<(Region, String)>,
 }
 
 /// The verdict: every refusal, and the pieces the cut frees at the
