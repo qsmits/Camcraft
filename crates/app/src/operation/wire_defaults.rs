@@ -20,7 +20,7 @@ use crate::world::World;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::path_picks::PathPick;
 use crate::schema::Operation;
-use crate::setup_start_holes::{self, StartHole};
+use crate::setup_start_holes::StartHole;
 
 use super::{OpParams, SrcRef, WireContourOp, WireSide, WireTabs, resolve_height};
 
@@ -66,21 +66,22 @@ pub fn profile(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, w: 
     }
 }
 
-/// One start hole of the setup, with its number (1-based) on the setup.
+/// One start hole of the setup, with its number (1-based) on the setup,
+/// as stored (part frame) and where it stands in the setup (`xy`, final
+/// review B4: the point a pick, a filter and a label take).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hole {
     pub number: usize,
     pub hole: StartHole,
+    pub xy: [f64; 2],
 }
 
 impl Hole {
-    /// "start hole 1, Drill1 of Setup1", or "start hole 1" without a tie.
+    /// "start hole 1, Drill1 of Setup1" (the drilling's own setup), or
+    /// "start hole 1" without a tie: `start_hole_tie::label`.
     #[must_use]
-    pub fn words(&self, setup: &str) -> String {
-        match &self.hole.made_by {
-            Some(tie) => format!("start hole {}, {} of {setup}", self.number, tie.op),
-            None => format!("start hole {}", self.number),
-        }
+    pub fn words(&self, world: &World) -> String {
+        crate::start_hole_tie::label(world, self.number, &self.hole)
     }
 }
 
@@ -93,14 +94,50 @@ pub fn holes_on_side(world: &World, setup: Option<&str>, side: WireSide, profile
         WireSide::Punch => false,
         WireSide::Left | WireSide::Right | WireSide::Centre => return Vec::new(),
     };
-    let Some(name) = crate::setup::effective(world, setup) else { return Vec::new() };
     let Ok(region) = Region::new(vec![profile.clone()]) else { return Vec::new() };
-    setup_start_holes::of(world, &name)
+    // B4: a drilled hole in a setup that turns or flips the part is not
+    // taken (`turned_drilled` says why).
+    let turns = crate::start_hole_tie::turns(world, setup);
+    crate::start_hole_tie::placed(world, setup)
         .into_iter()
-        .enumerate()
-        .filter(|(_, h)| region.contains(Point2::new(h.at[0], h.at[1])) == inside_wanted)
-        .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
+        .filter(|p| !(turns && p.hole.made_by.is_some()))
+        .filter_map(|p| p.xy.map(|xy| Hole { number: p.number, hole: p.hole, xy }))
+        .filter(|h| region.contains(Point2::new(h.xy[0], h.xy[1])) == inside_wanted)
         .collect()
+}
+
+/// B4: the drilled (tied) start holes of a setup that turns or flips the
+/// part, each in the words the Start row and the verifier say: CamCraft
+/// cannot yet keep such a start on its hole, so it is no start to take.
+#[must_use]
+pub fn turned_drilled(world: &World, setup: Option<&str>) -> Vec<String> {
+    if !crate::start_hole_tie::turns(world, setup) {
+        return Vec::new();
+    }
+    let wire = setup_name(world, setup);
+    crate::start_hole_tie::placed(world, setup)
+        .iter()
+        .filter(|p| p.hole.made_by.is_some() && p.xy.is_some())
+        .map(|p| turned_words(world, &wire, p))
+        .collect()
+}
+
+/// The words of a drilled start hole in a setup that turns or flips the
+/// part (B4), with where it stands there.
+#[must_use]
+pub fn turned_words(world: &World, wire: &str, p: &crate::start_hole_tie::Placed) -> String {
+    let here = p.xy.map_or_else(|| "it stands on its side here".to_owned(), |xy| format!("it stands at X{:.3} Y{:.3} here", xy[0], xy[1]));
+    format!(
+        "{}: CamCraft cannot yet place a drilled start hole in a setup that turns or flips the part - type the start ({here}) as your own start, or use a setup that does not turn the part",
+        crate::start_hole_tie::hole_words(world, wire, p)
+    )
+}
+
+/// The numbers of the setup's start holes that stand on their side there
+/// (the part is turned onto a side): no start, said by name (B4).
+#[must_use]
+pub fn holes_on_their_side(world: &World, setup: Option<&str>) -> Vec<usize> {
+    crate::start_hole_tie::placed(world, setup).into_iter().filter(|p| p.xy.is_none()).map(|p| p.number).collect()
 }
 
 /// The setup's name as a hole's words say it.
@@ -129,8 +166,13 @@ pub fn the_start_hole(world: &World, setup: Option<&str>, tool: &str, src: &SrcR
 pub fn take_start_hole(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, params: &mut OpParams) -> bool {
     let OpParams::WireContour(w) = params else { return false };
     let Some(hole) = the_start_hole(world, setup, tool, src, w) else { return false };
-    w.picks.start = vec![PathPick::xy(Point2::new(hole.hole.at[0], hole.hole.at[1]))];
+    take_hole(w, &hole);
     true
+}
+
+/// The start pick of `w` at the hole `h`, where it stands in the setup (B4).
+pub fn take_hole(w: &mut WireContourOp, h: &Hole) {
+    w.picks.start = vec![PathPick::xy(Point2::new(h.xy[0], h.xy[1]))];
 }
 
 /// How far past the stock's edge, beyond the kerf, a punch's start from the

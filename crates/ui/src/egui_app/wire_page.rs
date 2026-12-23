@@ -77,6 +77,12 @@ fn geometry(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     if let Some(says) = SIDE_OF.iter().position(|s| *s == p.side).and_then(|i| SIDE_SAYS.get(i)) {
         super::layout::grammar::line(ui, says);
     }
+    // S2 of the final review: a start goes in only at the event of a
+    // choice - the profile picked or the side changed on the page, away
+    // from what is stored - never from drawing, Revert or a reopened group.
+    if chosen(ui, p, cx) {
+        start::fill(world, p, cx);
+    }
     // Flow slice 52d: a start that is a setup's start hole says which; one
     // beside the stock is no hole and says so (52h).
     let from = start::take(world, p, cx);
@@ -138,4 +144,32 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         t if t == SEC_PASSES || t == adv(SEC_PASSES) => passes::fields(ui, world, p, cx),
         _ => {}
     }
+}
+
+/// S2: the stored operation's name, profile and side, while the draft is
+/// a Wire Contour (the page's choice events compare with them).
+pub(super) fn base_of(state: &crate::state::State) -> Option<(String, SrcRef, Option<WireSide>)> {
+    if !matches!(state.op_ui.params, OpParams::WireContour(_)) {
+        return None;
+    }
+    let base = state.op_ui.base.as_deref()?;
+    let side = match &base.params {
+        OpParams::WireContour(w) => Some(w.side),
+        _ => None,
+    };
+    Some((state.op_ui.name.clone(), base.src.clone(), side))
+}
+
+/// S2: whether the profile or the side changed on the page since the last
+/// frame, to something else than what is stored: a choice. The first frame
+/// of a page (a reopened group) and a Revert (back to what is stored) are
+/// none.
+fn chosen(ui: &Ui, p: &WireContourOp, cx: &Cx<'_>) -> bool {
+    let Some((name, base_src, base_side)) = cx.wire_base.as_ref() else { return false };
+    let now = (cx.op_src.clone(), p.side);
+    let key = egui::Id::unique(("wire.start.choice", name.as_str()));
+    let seen: Option<(SrcRef, WireSide)> = ui.ctx().data_mut(|d| d.get_temp(key));
+    ui.ctx().data_mut(|d| d.insert_temp(key, now.clone()));
+    let stored = *base_src == now.0 && *base_side == Some(now.1);
+    seen.is_some_and(|s| s != now) && !stored
 }

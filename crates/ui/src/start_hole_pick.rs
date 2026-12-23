@@ -139,12 +139,17 @@ pub fn take(state: &mut State, found: &FeaturePick, sel: Option<FeatureSel>) {
             return;
         }
     };
+    // B4: the click is in the setup's frame; a start hole is stored in the part's.
+    let Some(part) = camcraft_app::start_hole_tie::in_part(&state.world, Some(&name), at) else {
+        *state.status = format!("no start hole: the part stands on its side in {name} - its top face's holes are no start there");
+        return;
+    };
     let mut holes = store::of(&state.world, &name);
-    if let Some(i) = holes.iter().position(|h| (h.at[0] - at[0]).hypot(h.at[1] - at[1]) <= SAME_MM) {
+    if let Some(i) = holes.iter().position(|h| (h.at[0] - part[0]).hypot(h.at[1] - part[1]) <= SAME_MM) {
         *state.status = format!("start hole {} is already there", i + 1);
         return;
     }
-    holes.push(StartHole { at, made_by: None });
+    holes.push(StartHole { at: part, made_by: None });
     let u = state.units();
     let size = d.map(|d| format!(" \u{d8} {}", units::len(d, u, 3))).unwrap_or_default();
     let said = format!(

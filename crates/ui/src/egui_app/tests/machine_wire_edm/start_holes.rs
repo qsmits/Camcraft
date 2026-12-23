@@ -182,3 +182,34 @@ fn the_tab_count_follows_the_places() {
     h.run_steps(2);
     assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step: {}", *h.state().state.status);
 }
+
+/// S2 of the final review: drawing the page never writes a start. A die
+/// saved with no start keeps none when a hole is added to the setup later
+/// and Geometry is drawn again.
+#[test]
+fn a_later_hole_is_not_written_by_drawing() {
+    let (mut h, _) = wire_on(WireSide::Die, &[]);
+    assert_eq!(start(&h), None);
+    h.get_by_label("Apply").click();
+    h.run_steps(2);
+    h.state_mut().state.drain_actions();
+    h.run_steps(2);
+    let st = &mut h.state_mut().state;
+    let setup = camcraft_app::setup::active(&st.world).expect("the wire setup");
+    let b = camcraft_app::setup_align::part_aabb_in(&st.world, Some(&setup)).expect("the part");
+    let mid = [(b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5];
+    let cmd = SetStartHoles::new(&st.world, &setup, vec![StartHole { at: mid, made_by: None }]).expect("the hole");
+    st.execute_edit(cmd);
+    h.run_steps(4);
+    assert_eq!(start(&h), None, "a hole added later is chosen, never taken by a redraw");
+}
+
+/// S2: a cleared start stays clear while the page is drawn.
+#[test]
+fn a_cleared_start_stays_clear() {
+    let (mut h, _) = wire_on(WireSide::Die, &[(0.5, 0.5)]);
+    assert!(start(&h).is_some(), "the profile pick takes the one hole");
+    h.query_all_by_role_and_label(Role::Button, "Automatic").next().expect("the button").click();
+    h.run_steps(4);
+    assert_eq!(start(&h), None, "the user's clear stands");
+}

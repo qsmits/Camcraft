@@ -71,6 +71,8 @@ fn view(env: &Env, setup: &str) -> Value {
         .map(|h| {
             json!({
                 "at": [fnum(h.at[0]), fnum(h.at[1])],
+                // B4: where it stands in the setup (a turned part); null on its side.
+                "in_setup": start_hole_tie::in_setup(&env.world, Some(setup), h.at).map(|p| json!([fnum(p[0]), fnum(p[1])])),
                 "problem": start_hole_tie::made(&env.world, setup, h).and_then(Result::err),
                 "made_by": h.made_by.as_ref().map(|t| json!({ "op": t.op, "at": [fnum(t.at[0]), fnum(t.at[1])] })),
             })
