@@ -350,6 +350,11 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
             continue;
         }
         let mut row = Row { id: star, favorite, ..row(index, r, used, u) };
+        if r.differs {
+            row.cells[STATE] = "Name taken".into();
+            row.cells[T].clear();
+            row.cells[USED].clear();
+        }
         // The star's cell is a mark, so a sort puts the favourites first.
         row.cells[STAR] = if favorite { "*".to_owned() } else { String::new() };
         rows.push((categories::slot_of(r.tool.kind), row));

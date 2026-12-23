@@ -21,7 +21,7 @@ use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label
 use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
 use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
 use crate::egui_app::library_view::{self, Head};
-use crate::state::{CommandKind, State, ToolHits, ToolLeave, ToolRow, ToolSource};
+use crate::state::{State, ToolHits, ToolLeave, ToolRow, ToolSource};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search tools";
@@ -97,7 +97,7 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     }
     let why = match picked {
         None => Some(PICK_FIRST.to_owned()),
-        Some(r) if r.in_document => Some(match r.number {
+        Some(r) if r.in_document && !r.differs => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
             None => "The document has this tool".to_owned(),
         }),
@@ -113,12 +113,7 @@ pub(super) fn add(state: &mut State) {
         return;
     }
     let Some(r) = selected(state) else { return };
-    let tool = r.name.clone();
-    let add = (!r.in_document).then_some(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
-    match state.tool_library.as_ref().and_then(|v| v.target.clone()) {
-        Some(to) => state.pending.push_back(CommandKind::UseTool { to, tool, add: add.map(Box::new) }),
-        None => state.pending.extend(add),
-    }
+    super::pick::choose(state, r);
 }
 
 /// Draw the page in the room that `ui` has left.

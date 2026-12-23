@@ -76,11 +76,13 @@ impl State {
                 let own = mine.iter().map(|t| {
                     let holder = super::list::holder::read(t.body.clone());
                     let (in_doc, number) = held(&t.name);
-                    ToolRow { mine: true, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
+                    let differs = in_doc && super::pick::differs(self, &t.name, &t.tool, Some(t));
+                    ToolRow { mine: true, differs, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });
                 let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
                     let (in_doc, number) = held(n);
-                    row(n.to_owned(), t, number, None, in_doc)
+                    let differs = in_doc && super::pick::differs(self, n, &t, None);
+                    ToolRow { differs, ..row(n.to_owned(), t, number, None, in_doc) }
                 });
                 own.chain(shipped).collect()
             }

@@ -66,7 +66,11 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
                 text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
             }
             cutting(ui, r, u);
-            in_document(ui, state, r);
+            if source == ToolSource::Catalog && r.differs {
+                text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
+            } else {
+                in_document(ui, state, r);
+            }
         })
         .response
         .rect

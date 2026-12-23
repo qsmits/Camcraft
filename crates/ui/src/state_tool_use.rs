@@ -69,8 +69,30 @@ impl State {
         (depth.is_finite() && depth > 0.0).then_some(depth)
     }
 
+    /// A separate copy carries the exact personal library entry, including
+    /// any fitted holder, drawn cutter and component stack.
+    pub(super) fn add_library_copy(&mut self, copy: camcraft_app::tool_library::LibraryTool) {
+        use camcraft_app::commands::{ImportMode, ImportTools};
+        if !model::name_is_free(&self.world, &copy.name) {
+            self.refuse(ErrorScope::Tool, format!("{} is already in the document. Choose the tool again.", copy.name));
+            return;
+        }
+        match ImportTools::with_number_options(&self.world, vec![copy], ImportMode::Add, true, false, true) {
+            Ok(command) => {
+                let summary = command.report().summary();
+                self.execute_edit(command);
+                *self.status = summary;
+            }
+            Err(err) => self.refuse(ErrorScope::Tool, format!("Tool not added: {err}")),
+        }
+    }
+
     /// The command handler of [`CommandKind::UseTool`].
-    pub(crate) fn run_use_tool(&mut self, to: &ToolUse, tool: &str, add: Option<CommandKind>) {
+    pub(crate) fn run_use_tool(&mut self, at: u64, to: &ToolUse, tool: &str, add: Option<CommandKind>) {
+        if at != self.doc_version {
+            self.refuse(ErrorScope::Tool, "The document changed. Choose the tool again.".to_owned());
+            return;
+        }
         let done = match to {
             ToolUse::Operation(name) => self.use_tool_on_page(name, tool, add),
             ToolUse::New(kind) => self.use_tool_for_new(*kind, tool, add),

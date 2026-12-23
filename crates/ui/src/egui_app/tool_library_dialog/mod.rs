@@ -73,6 +73,7 @@ pub(crate) mod shelf_rows;
 pub(crate) mod tool_card;
 pub(crate) mod model;
 pub(crate) mod my_tools;
+pub(crate) mod pick;
 pub(crate) mod preview;
 pub(crate) mod recipes_actions;
 pub(crate) mod recipes_derived;
