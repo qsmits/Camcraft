@@ -68,9 +68,9 @@ fn holding(r: &IssueRow) -> bool {
 }
 
 /// The counts of the program's operations, in state words.
-fn op_facts(state: &State) -> String {
+fn op_facts(state: &State) -> (String, CheckStatus) {
     let w = &state.world;
-    let (mut ready, mut refused, mut stale, mut suppressed) = (0, 0, 0, 0);
+    let (mut ready, mut refused, mut stale, mut suppressed, mut recheck) = (0, 0, 0, 0, 0);
     for (_, e) in program_entry::sequence(w) {
         if !model::is_operation(w, &e) || program_entry::is_entry(w, &e) {
             continue;
@@ -78,30 +78,32 @@ fn op_facts(state: &State) -> String {
         match OperationState::read(state, &e).word {
             Word::UpToDate | Word::Review | Word::Incomplete => ready += 1,
             Word::Suppressed => suppressed += 1,
+            Word::CheckAgain => recheck += 1,
             Word::Never | Word::Stale => stale += 1,
             Word::Blocked | Word::Failed | Word::Waiting | Word::PostRefused => refused += 1,
         }
     }
     let mut parts = vec![format!("{ready} ready")];
-    for (n, word) in [(refused, "refused"), (stale, "not generated"), (suppressed, "suppressed")] {
+    for (n, word) in [(refused, "refused"), (stale, "not generated"), (suppressed, "suppressed"), (recheck, "to check again")] {
         if n > 0 {
             parts.push(format!("{n} {word}"));
         }
     }
-    parts.join(" \u{b7} ")
+    let status = if recheck > 0 { CheckStatus::Warning } else { CheckStatus::Ok };
+    (parts.join(" \u{b7} "), status)
 }
 
 /// The checks in one line: "Collision passed · Machine travel passed · ...". A
 /// fixture check that had nothing to meet says that, never "passed".
-fn check_facts(checks: &[CheckRow]) -> (CheckStatus, String) {
+fn check_facts(checks: &[CheckRow], confirmed: bool) -> (CheckStatus, String) {
     let words = |c: &CheckRow| {
         let bare = c.cause.starts_with("No chuck") || c.cause.starts_with("No workholding");
-        if bare { c.cause.split('.').next().unwrap_or_default().to_owned() } else { format!("{} {}", c.check.title(), c.verdict.word()) }
+        if bare { c.cause.split('.').next().unwrap_or_default().to_owned() } else { format!("{} {}", c.check.title(), if !confirmed && c.verdict == CheckVerdict::Passed { "not confirmed" } else { c.verdict.word() }) }
     };
     let facts = checks.iter().map(words).collect::<Vec<_>>().join(" \u{b7} ");
     let status = if checks.iter().any(|c| c.verdict == CheckVerdict::Failed) {
         CheckStatus::Error
-    } else if checks.iter().any(|c| matches!(c.verdict, CheckVerdict::DidNotRun | CheckVerdict::Partial)) {
+    } else if !confirmed || checks.iter().any(|c| matches!(c.verdict, CheckVerdict::DidNotRun | CheckVerdict::Partial)) {
         CheckStatus::Warning
     } else {
         CheckStatus::Ok
@@ -144,7 +146,7 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
     let (check_status, checks_line) = match v {
         Verdict::Checking => (CheckStatus::Warning, "checking\u{2026}".to_owned()),
         Verdict::Unapplied => (CheckStatus::Warning, "apply the changes to check them".to_owned()),
-        _ => check_facts(checks),
+        _ => check_facts(checks, matches!(v, Verdict::Passed)),
     };
     // D17: a T number that a change of the machine changed is an open point of
     // the program, also when it is in another setup than the one that shows.
@@ -161,8 +163,9 @@ pub(crate) fn lines(state: &State, ctx: Option<&str>, v: &Verdict, checks: &[Che
     };
     let zero_button = matches!(zero_check, Check::Open | Check::Issue).then(|| ("Set work zero", Fix::SetWorkZero(setup.clone())))
         .or_else(|| numbers.first().map(|r| (r.fix.label(), r.fix.clone())));
+    let (facts, status) = op_facts(state);
     let mut out = vec![
-        Line { subject: OPERATIONS, status: CheckStatus::Ok, facts: op_facts(state), button: None, rows: Vec::new() },
+        Line { subject: OPERATIONS, status, facts, button: None, rows: Vec::new() },
         Line {
             subject: CHECKS,
             status: check_status,

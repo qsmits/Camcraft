@@ -110,6 +110,21 @@ pub fn tagged(world: &World, declared: Option<&str>) -> Vec<(String, Entity)> {
         .collect()
 }
 
+/// A display-only fingerprint of the workholding as it was judged at generation.
+/// A changed fingerprint asks for another check, without staling the cut.
+#[must_use]
+pub fn placement_stamp(world: &World, declared: Option<&str>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    for (name, entity) in tagged(world, declared) {
+        name.hash(&mut hash);
+        crate::model::geometry_signature(world, &entity).hash(&mut hash);
+        format!("{:?}", crate::model::transform_of(world, &entity)).hash(&mut hash);
+        format!("{:?}", def_of(world, &entity)).hash(&mut hash);
+    }
+    hash.finish()
+}
+
 /// The machine table's box: the stated X/Y travel spans, topped at the
 /// stated Z-travel minimum. Any of the three unstated - or no machine
 /// loaded - means no table (the unstated-limit law; a machine whose Z

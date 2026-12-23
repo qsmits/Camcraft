@@ -177,6 +177,19 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             let title = format!("{name} is suppressed, and its last generation failed: {why}");
             op_row(Level::Note, name, title.clone(), fix, Say::state(st.word, title, String::new()))
         }
+        Word::CheckAgain => {
+            let cause = format!("{name}: workholding changed since this path was made. Check again before posting.");
+            let detail = st.incomplete_detail().map_or_else(String::new, |line| format!("\n{line}"));
+            if st.warnings > 0 {
+                let mut row = found_row(state, Level::Review, st.word, name, e, cause.clone());
+                row.cause.push_str(&format!("\n{cause}{detail}"));
+                row.say.title = Some(cause);
+                row
+            } else {
+                let say = Say::state(st.word, cause.clone(), String::new());
+                op_row(Level::Review, name, format!("{cause}{detail}"), Fix::ShowChecks, say)
+            }
+        }
         Word::Never | Word::UpToDate | Word::Suppressed => return None,
     })
 }

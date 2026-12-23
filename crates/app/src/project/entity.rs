@@ -67,20 +67,16 @@ pub enum MoveKindDto {
     Plunge,
 }
 
-/// The cached generation output: path plus the warnings that came with it,
-/// plus - from v10 - the canned-cycle list that rides alongside the moves
-/// of a drilling path (see `crate::cl::Cycle`). Absent from any pre-v10
-/// cache, which is exactly right: no pre-v10 build ever generated a cycle.
+/// The generated path, its findings and optional additive cache metadata.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PathDto {
     pub moves: Vec<MoveDto>,
     pub warnings: Vec<Warning>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_stamp: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycles: Vec<CycleDto>,
-    /// The generator's status notes (M8.1): substitutions the entry
-    /// laws made at generation time. Absent is none - a pre-Phase-8
-    /// cache generated no notes, and the key never appears on a path
-    /// generated quiet (the cycles-v10/rev-v20 additive law).
+    /// The generator's status notes (M8.1): absent is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
     /// The control-compensated spans (M13.11, `crate::cl::CompSpan`):
@@ -527,6 +523,7 @@ impl PathDto {
         PathDto {
             moves: t.path.moves.iter().map(MoveDto::from_move).collect(),
             warnings: t.warnings.clone(),
+            fixture_stamp: t.fixture_stamp,
             cycles: t.path.cycles.iter().map(CycleDto::from_cycle).collect(),
             notes: t.path.notes.clone(),
             comps: t.path.comps.iter().map(CompSpanDto::from_span).collect(),
@@ -558,7 +555,9 @@ impl PathDto {
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         path.skipped = self.skipped;
         path.lost = self.lost.clone();
-        ToolpathCache::new(path, self.warnings.clone())
+        let mut cache = ToolpathCache::new(path, self.warnings.clone());
+        cache.fixture_stamp = self.fixture_stamp;
+        cache
     }
 }
 

@@ -40,6 +40,8 @@ pub enum Word {
     Incomplete,
     /// Current, with advisory warnings only.
     Review,
+    /// Current path, but the workholding changed since generation.
+    CheckAgain,
     /// Current, no warnings.
     UpToDate,
     /// Left out of the program (#110): it is not judged and not posted,
@@ -58,6 +60,7 @@ impl Word {
         match self {
             Word::Never => "Never generated",
             Word::UpToDate => "Up to date",
+            Word::CheckAgain => "Check again",
             Word::Stale => "Needs regenerate",
             Word::Review => "Review",
             Word::PostRefused | Word::Blocked => "Refused",
@@ -162,7 +165,12 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
+        let workholding_changed = matches!(path, Word::UpToDate | Word::Review | Word::Incomplete)
+            && model::with_toolpath(w, e, |tp| tp.fixture_stamp).flatten().is_some_and(|stamp| {
+                let setup = model::operation_of(w, e).and_then(|op| op.setup);
+                stamp != camcraft_app::fixture::placement_stamp(w, setup.as_deref())
+            });
+        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else if workholding_changed { Word::CheckAgain } else { path };
         Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
@@ -231,7 +239,7 @@ impl OperationState {
     }
 
     fn incomplete_parts(&self, lost: Vec<String>) -> Option<String> {
-        (self.word == Word::Incomplete).then(|| {
+        (self.word == Word::Incomplete || (self.word == Word::CheckAgain && self.path == Word::Incomplete)).then(|| {
             let skipped = match self.skipped {
                 0 => None,
                 1 => Some("1 edge stretch skipped".to_owned()),

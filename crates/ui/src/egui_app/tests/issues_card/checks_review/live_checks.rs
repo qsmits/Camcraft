@@ -141,3 +141,29 @@ fn review_n7_suppressed_cut_is_an_issue_before_post() {
     assert!(rows.iter().any(|r| r.say.stops && r.cause.contains("suppressed Face1") && r.operation() == Some("Face2")), "{rows:?}");
 }
 
+#[test]
+fn review_s1_moved_fixture_is_not_passed() {
+    use camcraft_app::commands::MoveFixture;
+    use camcraft_app::geometry::IDENTITY_Q;
+    let mut state = first_traverse_job(30.0, Some(10.0));
+    let w = &state.world;
+    let moved = Location { pos: Point3::new(-90.0, -110.0, 0.0), rot: IDENTITY_Q };
+    state.history.execute(w, MoveFixture::new(w, "Clamp1", moved).expect("move clamp"));
+    state.doc_version += 1;
+    let hits = camcraft_app::posting::fixture_findings(w).expect("current toolpath");
+    assert!(!hits.hits.is_empty(), "the live fixture walk finds the hit: {hits:?}");
+    let (_, fixture, word) = verdicts(&state);
+    assert_eq!(fixture, Verdict::Failed, "the Checks line must agree with the live fixture walk");
+    assert_eq!(word, Word::CheckAgain, "the cut remains current but workholding changed");
+    let hold = camcraft_app::posting::post_hold(&state.world, false);
+    assert!(hold.is_err(), "the post still refuses");
+    let verdict = crate::egui_app::post_dialog_tabs::post_verdict::of_hold(&state, &hold);
+    let checks = state.check_rows();
+    let lines = crate::egui_app::post_dialog_tabs::readiness::lines(&state, None, &verdict, &checks);
+    let check = lines.iter().find(|line| line.subject == "Checks").expect("checks line");
+    assert!(check.facts.contains("Fixture failed") && !check.facts.contains("passed"), "{check:?}");
+    state.history.undo(&state.world);
+    state.doc_version += 1;
+    assert_ne!(verdicts(&state).2, Word::CheckAgain, "undo restores the judged workholding");
+}
+
