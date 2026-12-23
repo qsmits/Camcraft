@@ -130,3 +130,28 @@ fn a_duplicate_keeps_the_speeds_whatever_the_stock_is() {
     let posts = |t: &Tool| camcraft_app::cutting_rows::rpm_in(&st.world, active.as_deref(), t);
     assert_eq!((posts(&source), posts(&copy)), (STEEL.rpm, STEEL.rpm));
 }
+
+/// The page shows the picked tool before Apply, and each row of it speaks of
+/// that tool: the data row, the flutes and the feed per tooth. The suggestion
+/// reads the stored operation, so it waits.
+#[test]
+fn the_cutting_data_of_the_page_is_that_of_the_tool_it_shows() {
+    let mut h = steel_stock_in_a_brass_document(true);
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    h.run_steps(3);
+    if h.query_all_by_label("Data row").next().is_none() {
+        h.get_by_label("Tool group").click();
+        h.run_steps(4);
+    }
+    let sees = |h: &H, words: &str| h.query_all_by_label_contains(words).next().is_some();
+    assert!(sees(&h, "no row for Mild steel"), "the seeded tool has none");
+    let tool = Tool { flutes: Some(3), ..mill() };
+    use_tool(&mut h, ToolUse::Operation("Contour1".into()), CommandKind::AddCatalogTool { name: TOOL.to_owned(), tool });
+    assert!(!sees(&h, "no row for Mild steel") && sees(&h, crate::egui_app::cutting_record::SAME), "the steel row of the new tool");
+    let flutes = h.query_all_by_label("Flutes").find_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).value());
+    assert_eq!(flutes.as_deref(), Some("3"), "its flutes");
+    assert!(sees(&h, crate::egui_app::feeds_page::TOOL_WAITS) && !sees(&h, "Suggested S"), "no suggestion of the tool of before");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Apply").click();
+    h.run_steps(5);
+    assert!(!sees(&h, crate::egui_app::feeds_page::TOOL_WAITS) && sees(&h, crate::egui_app::cutting_record::SAME), "{}", h.state().state.status);
+}

@@ -33,6 +33,15 @@ pub(super) fn changes(ui: &mut Ui, state: &State, tool: &str) {
     }
 }
 
+/// Whether the page shows another tool than the operation has: a suggestion
+/// reads the operation, so it speaks of the tool of before until Apply.
+pub(super) fn tool_waits(state: &State, name: &str, op: &camcraft_app::schema::Operation) -> bool {
+    state.op_ui.name == name && state.op_ui.tool != op.tool
+}
+
+/// What stands in the place of the suggestion then.
+pub(super) const TOOL_WAITS: &str = "The suggestion for this tool comes after Apply";
+
 /// Draw the group for the operation `name` (the live one; a page whose
 /// op is gone draws nothing).
 pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
@@ -47,6 +56,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     // The rows show the tool and the speed of the page; what is not applied
     // yet holds the suggestion back.
     let dirty = state.has_page_edits();
+    let waits = tool_waits(state, name, op);
     let shown = state.drafted_operation(name, op.clone());
     let op = &shown;
     let u = state.units();
@@ -113,6 +123,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         }
     }
 
+    if waits {
+        list_row(ui, egui::RichText::new(TOOL_WAITS).weak());
+        return;
+    }
     // The suggestion readout, then the one explicit Apply.
     match cutting::suggest(&state.world, name) {
         Err(why) => {

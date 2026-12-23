@@ -300,15 +300,14 @@ fn coolant(ui: &mut Ui, state: &mut State, exists: bool) {
     }
 }
 
-/// The Cutting data group of a Drill (`feeds_page::cutting_group` for the
-/// other kinds).
-/// The group's header is the page's group header (G1), open by default;
-/// its summary says whether a suggestion stands.
+/// The Cutting data group (`feeds_page::cutting_group` on the other pages): the
+/// page's group header (G1), open by default, says if a suggestion stands.
 fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, pal: &super::super::theme::Tokens) {
     let Some(op) = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e)) else { return };
     let id = egui::Id::unique("drill-cutting-data-open");
     let open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     let summary = match cutting::suggest(&state.world, name) {
+        _ if super::super::feeds_page::tool_waits(state, name, &op) => "after Apply".to_owned(),
         Ok(s) => format!("suggests S{:.0} · F{:.0}", s.rpm, s.feed),
         Err(_) => "no suggestion".to_owned(),
     };
@@ -334,10 +333,10 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
         }
         crate::actions::target(state, crate::state::UiTarget::Stock);
     }
-    let tool_name = op.tool.clone();
-    let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) else { return };
-    // Flow v2 slice 40: the row of the tool's table, against the page's values.
+    // Flow v2 slice 40: the page's own tool and values, also before Apply.
     let shown = state.drafted_operation(name, op.clone());
+    let tool_name = shown.tool.clone();
+    let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) else { return };
     super::super::cutting_record::row(ui, state, &shown, &tool, in_force);
     let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
     let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
@@ -359,6 +358,9 @@ fn cutting_body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
         let op_tool = Tool { rpm: state.op_ui.spindle_rpm.unwrap_or_else(|| auto_rpm(state, &tool)), ..tool.clone() };
         super::super::feeds_page::op_chip_load_rows(ui, state, &op_tool, state.units(), false);
     }
+    if super::super::feeds_page::tool_waits(state, name, op) {
+        return grammar::fact(ui, super::super::feeds_page::TOOL_WAITS);
+    }
     suggestion(ui, state, name, op, &tool);
 }
 
@@ -368,10 +370,7 @@ fn suggestion(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sch
     let u = state.units();
     match cutting::suggest(&state.world, name) {
         Err(why) => {
-            // Walk 4 (#8143): under a stated stock material, "pick one first"
-            // points at a choice this page does not have: say what is true.
-            // Shop words (coordinator, 23 Dec): what is missing, not how the
-            // code reads it; the engine's reason is the hover.
+            // Shop words (#8143; coordinator, 23 Dec): what is missing.
             let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
             let words = match in_force {
                 Some(m) if why.to_string().starts_with("no workpiece material is stated") => format!("No suggestion for {}", m.label().to_lowercase()),
