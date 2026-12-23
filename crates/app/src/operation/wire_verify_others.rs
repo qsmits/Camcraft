@@ -38,6 +38,8 @@ pub(super) struct Earlier {
     pub(super) taken: Option<crate::geo2d::Region>,
     pub(super) read: Vec<String>,
     pub(super) unread: Vec<String>,
+    /// B5: the drillings whose holes cannot be placed in this setup.
+    pub(super) unplaced: Vec<String>,
 }
 
 pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
@@ -51,6 +53,12 @@ pub(super) fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String>
             break;
         }
         let Some(o) = model::operation_of(world, &other) else { continue };
+        // B5: each drilling before this cut (this setup or an earlier one)
+        // is out of the plate, at its real diameter, where it stands here.
+        if matches!(o.params, OpParams::Drill { .. }) && !o.suppressed {
+            holes(world, setup.as_deref(), &name, &other, &mut out)?;
+            continue;
+        }
         let OpParams::WireContour(w) = &o.params else { continue };
         if o.suppressed || crate::program_entry::effective_setup(world, &other) != setup {
             continue;
@@ -130,4 +138,48 @@ pub fn others_said(world: &World, e: &Entity) -> Option<String> {
         said.push(format!("not judged against the other contours in this plate: {}", earlier.unread.join("; ")));
     }
     (!said.is_empty()).then(|| said.join("; "))
+}
+
+/// B5: the holes that the drilling `name` makes, out of the plate of the
+/// wire setup `setup`. A drilling whose holes cannot be placed here (no
+/// path, a tilted cut, the part on its side in either setup) is named in
+/// `unplaced`. A blind hole is taken out at every height, on the safe side.
+fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut Earlier) -> Result<(), String> {
+    let made = crate::start_hole_tie::drilled_by(world, name, e);
+    let stated = matches!(model::operation_of(world, e).map(|o| o.params), Some(OpParams::Drill { ref holes, .. }) if !holes.is_empty());
+    if made.is_empty() {
+        if stated {
+            out.unplaced.push(model::operation_label(world, name, e));
+        }
+        return Ok(());
+    }
+    let mut discs = Vec::with_capacity(made.len());
+    for h in &made {
+        let Some(at) = crate::start_hole_tie::in_setup(world, setup, h.at) else {
+            out.unplaced.push(h.label.clone());
+            return Ok(());
+        };
+        discs.push(disc(at, h.diameter * 0.5)?);
+    }
+    let region = crate::geo2d::Region::union_all(discs).map_err(|e| format!("the holes of {name} cannot be read: {e}"))?;
+    out.taken = Some(match out.taken.take() {
+        None => region,
+        Some(acc) => acc.union(&region).map_err(|e| format!("the holes of {name} cannot be joined to the earlier cuts: {e}"))?,
+    });
+    out.read.push(model::operation_label(world, name, e));
+    Ok(())
+}
+
+/// A hole's footprint: a polygon round the circle (never inside it), so
+/// no steel the drill took is read as there.
+fn disc(at: [f64; 2], r: f64) -> Result<crate::geo2d::Loop, String> {
+    const N: usize = 72;
+    let out = r / (std::f64::consts::PI / N as f64).cos();
+    let pts = (0..N)
+        .map(|i| {
+            let a = std::f64::consts::TAU * i as f64 / N as f64;
+            crate::geo2d::Point2::new(at[0] + out * a.cos(), at[1] + out * a.sin())
+        })
+        .collect();
+    crate::geo2d::Loop::new(pts).map_err(|e| format!("a hole at X{:.3} Y{:.3} cannot be read: {e}", at[0], at[1]))
 }

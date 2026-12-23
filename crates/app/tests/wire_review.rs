@@ -14,7 +14,10 @@
 //! probes, kept).
 
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use flecs_ecs::prelude::World;
+
+use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupMachine, SetStock};
+use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
@@ -22,6 +25,7 @@ use camcraft_app::operation::{Height, OpParams, SrcRef, WireContourOp, WireSide,
 use camcraft_app::path_picks::{PathPick, PathPicks};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
+use camcraft_app::setup_start_holes::{HoleTie, StartHole};
 use camcraft_app::stock::StockShape;
 use camcraft_app::world::new_world;
 
@@ -73,6 +77,63 @@ fn op() -> WireContourOp {
         skims: Vec::new(),
         sharp_corners: true,
     }
+}
+
+/// Setup1 drills through at `at` (part XY) with DR-0800; Setup2 is the
+/// wire setup, its part turned by `angles` (degrees about X, Y, Z) on its
+/// own 60 x 40 x 12 stock, its start holes tied to those holes.
+fn doc(at: &[[f64; 2]], angles: Option<[f64; 3]>) -> (World, History) {
+    use camcraft_app::commands::setup_start_holes::SetStartHoles;
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("shape", block()));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, Location::default()).expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0800").expect("a drill").1;
+    h.execute(&world, AddTool::new(&world, "DR-0800", t).expect("drill"));
+    let holes = at.iter().map(|p| Hole { xy: Point2::new(p[0], p[1]), radius: 4.0, entry_z: 12.0, floor_z: -3.0, through: true, stepped: false }).collect();
+    let drill = OpParams::Drill {
+        break_through: None,
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(22.0),
+        retract_z: None,
+        top_z: Height::fixed(12.0),
+        bottom_z: Some(Height::fixed(-3.0)),
+        cycle: CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 120.0,
+        plunge_feed: 80.0,
+        holes,
+        cross: vec![],
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0800", SrcRef::Stock, drill).expect("Drill1"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("drills"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(("wire-iso.mch".into(), Some(parse_mch(&machine()).expect("mch"))))).expect("wire machine"));
+    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
+    if let Some(a) = angles {
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", a).expect("turn"));
+        h.execute(&world, camcraft_app::commands::SetSetupStockSource::new(&world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
+    }
+    let starts = at.iter().map(|p| StartHole { at: *p, made_by: Some(HoleTie { op: "Drill1".into(), at: *p }) }).collect();
+    h.execute(&world, SetStartHoles::new(&world, "Setup2", starts).expect("start holes"));
+    (world, h)
+}
+
+/// B5: a through hole drilled beside the tab (Ø8 at X0 Y-14.05 reaches
+/// Y-10.05 and, at Y-10.30, X±1.392 - past both kerf ends at X±1.165)
+/// parts the tab from the frame: the tab holds nothing.
+#[test]
+fn a_through_hole_beside_the_tab_is_out_of_the_plate() {
+    let (w, mut h) = doc(&[[-25.0, 0.0], [0.0, -14.05]], None);
+    let mut wc = op();
+    wc.picks.start[0].xy = Point2::new(-25.0, 0.0);
+    h.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(wc)).expect("Punch1"));
+    h.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
+    let c = posting::wire_clause(&w);
+    assert!(c.problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains("the tabs do not hold it")), "{c:?}");
 }
 
 /// S11: a punch started from outside the stock (no start hole) is
