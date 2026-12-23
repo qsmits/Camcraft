@@ -88,6 +88,9 @@ pub struct ToolEditorView {
     /// Flow v2 slice 36b: the draft of a tool that the document does not have
     /// yet, with the draft that it started from (in Debug form).
     pub fresh: Option<String>,
+    /// Flow v2 slice 39: the edit goes to a copy for this operation, not to
+    /// the tool that several operations share.
+    pub copy_for: Option<String>,
     /// #7414: the Tool tab row to focus at the next draw (a door's ask).
     pub focus: Option<&'static str>,
 }
@@ -219,6 +222,7 @@ impl State {
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
             fresh: None,
+            copy_for: None,
             focus: None,
         });
     }

@@ -32,7 +32,7 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<(String, f6
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, gauge, in_document, mine: false, text }
+    ToolRow { name, tool, number, holder, gauge, in_document, mine: false, differs: false, text }
 }
 
 impl State {
@@ -41,6 +41,7 @@ impl State {
         let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
         match source {
             ToolSource::Document => {
+                let mine = self.tool_list.mine.tools();
                 let mut rows: Vec<ToolRow> = self
                     .tool_names()
                     .into_iter()
@@ -49,7 +50,8 @@ impl State {
                         let tool = model::tool_of(&self.world, &e)?;
                         let number = numbers.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
                         let holder = tool_body::body_of(&self.world, &e).and_then(|b| b.library).map(|r| (r.entry, r.gauge_len + r.projection));
-                        Some(row(name, tool, number, holder, true))
+                        let differs = super::library_diff::differs(self, &mine, &name, &tool);
+                        Some(ToolRow { differs, ..row(name, tool, number, holder, true) })
                     })
                     .collect();
                 // The walk of 22 Dec: the job's tools are listed T1 first,

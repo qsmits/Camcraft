@@ -55,6 +55,16 @@ impl AddTool {
         Some(said)
     }
 
+    /// The catalog's `tool` as an add to this document gives it: its speed at
+    /// the spindle limit of the active machine when it is above.
+    #[must_use]
+    pub fn catalog_tool_here(world: &World, name: &str, tool: &Tool) -> Tool {
+        crate::machine::of(world)
+            .1
+            .and_then(|m| clamped(tool, name, &m.model, m.spindle_max?))
+            .map_or_else(|| tool.clone(), |(held, _)| held)
+    }
+
     /// The clamp line of this add, for the status line, if it clamped.
     #[must_use]
     pub fn clamp_note(&self) -> Option<String> {
