@@ -362,7 +362,7 @@ fn s_add() -> Value {
                 "description": "Unit quaternion [x, y, z, w] (default none)." },
             "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation)." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore). A shank holder: the end of its shank under the middle of the stock (ignores position/rotation)." },
-            "height": { "type": "number", "exclusiveMinimum": 0, "description": "Parallels only. Fixed height in mm, also accepted as dimensions.height. With under_stock_in_vise the stock height above the jaws follows from this pair." },
+            "height": { "type": "number", "description": "Parallels only. Fixed height in mm, more than 0, also accepted as dimensions.height. With under_stock_in_vise the stock height above the jaws follows from this pair." },
             "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm. Must agree with any stated height. Defaults to 6.35 only when neither is given." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },
             "key_positions": key_schema(),
