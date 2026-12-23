@@ -163,7 +163,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.workholding.page == Page::Library;
     let gate = add::gate(state, &setup);
-    let frame = Frame { id: window_id(), icon: "folder", title: &title, primary: &gate.label, ready: on_library && gate.why.is_none() };
+    let frame = Frame { id: window_id(), icon: "folder", title: &title, primary: &gate.label, ready: on_library && gate.why.is_none(), close: "Close" };
     let (closed, action) = frame::window(
         ctx,
         &frame,
