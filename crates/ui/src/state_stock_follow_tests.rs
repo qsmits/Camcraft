@@ -148,3 +148,21 @@ fn a_lathe_leaves_a_stated_stock_as_it_is() {
     state.follow_with_proposed_stock();
     assert_eq!(shape(&state), block);
 }
+
+/// Provisional, 23 Dec: a wire EDM setup proposes a plate as thick as the part
+/// with the margin at its sides only, so it stands on the lower guide.
+#[test]
+fn a_wire_machine_makes_the_proposal_a_plate_as_thick_as_the_part() {
+    let mut state = first_model();
+    let room = -span(&state).0;
+    run(&mut state, CommandKind::LoadBuiltinMachine("Sodick AQ600L".into()));
+    state.follow_with_proposed_stock();
+    let b = model::stock_world_aabb_for(&state.world, Some("Setup1")).expect("a stock");
+    assert_eq!((b.min.z, b.max.z), (0.0, 20.0), "as thick as the part: {}", *state.status);
+    assert_eq!((b.min.x, b.max.x), (-room, 40.0 + room), "the margin at the sides");
+    assert!(proposed(&state));
+    run(&mut state, CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    state.follow_with_proposed_stock();
+    let b = model::stock_world_aabb_for(&state.world, Some("Setup1")).expect("a stock");
+    assert_eq!((b.min.z, b.max.z), (-room, 20.0 + room), "a mill's block again");
+}
