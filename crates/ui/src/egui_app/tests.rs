@@ -2000,10 +2000,8 @@ fn wheel_dollies_toward_the_cursor() {
 
 /// The Geometry section's radio row drives `state.geo_pick` - the same
 /// immediate-mode law as the imgui radio, no command - and a Face-mode
-/// click on a vertical block face queues SetOperationGeometry for the open
-/// operation. The seed's Contour1 already carries the TOP face; the click
-/// must REPLACE it with the side face (a plain click is a set, not an
-/// add), naming both the face and the operation in the status.
+/// click on a vertical block face replaces Contour1's existing top face
+/// with the bottom rim. Only the walls are highlighted as faces.
 #[test]
 fn face_mode_click_replaces_geometry_of_the_open_op() {
     let mut harness = shell_harness();
@@ -2043,10 +2041,7 @@ fn face_mode_click_replaces_geometry_of_the_open_op() {
     let p = best.expect("the block shows a vertical face to the default camera").1;
     click_viewport(&mut harness, p);
     let st = &harness.state().state;
-    // The pick's "added to" line rides one frame, then the drain's
-    // execution status replaces it - seeing the executed status is the
-    // proof the command went through the machinery, not a field poke.
-    assert_eq!(st.status, "geometry selection updated for Contour1");
+    assert_eq!(st.status, "Selected the outline of this wall");
     assert!(
         !st.pending
             .iter()
@@ -2058,18 +2053,19 @@ fn face_mode_click_replaces_geometry_of_the_open_op() {
         Some(SrcRef::Selection(items)) => items,
         other => panic!("Contour1's source became {other:?}"),
     };
-    assert_eq!(items.len(), 1, "a plain click sets the list, not grows it");
-    assert_eq!(items[0].entity, "Block");
-    let FeatureSel::Face(fid) = items[0].feature else {
-        panic!("a face click must queue a face, got {:?}", items[0].feature);
-    };
-    // And it must be the SIDE face the pixel was chosen for - the seed's
-    // top face has normal z = 1; a vertical face's is ~0. This is what
-    // distinguishes "replaced with the click" from "no-op on the old pick".
+    assert_eq!(items.len(), 4, "a plain click replaces the old pick with one rim");
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
     let faces = model::features_of(&st.world, &block).expect("Block has features");
-    let face = faces.faces.iter().find(|f| f.id == fid).expect("picked face exists");
-    assert!(face.normal[2].abs() < 0.3, "the click landed on a horizontal face");
+    for item in items {
+        assert_eq!(item.entity, "Block");
+        let FeatureSel::Chain(id) = item.feature else { panic!("expected an edge") };
+        let run = model::resolve_chain(&faces, id).expect("picked edge");
+        assert!(camcraft_app::geometry::feature::chain_points(&faces, &run).iter().all(|p| p[2].abs() < 1e-6));
+    }
+    let lit = interact::shown_picks(st);
+    for wall in faces.faces.iter().filter(|f| f.normal[2].abs() < 0.3) {
+        assert!(lit.iter().any(|g| g.entity == "Block" && g.feature == FeatureSel::Face(wall.id)));
+    }
 }
 
 /// Anchor pick mode through the viewport: a click ON a marker queues the

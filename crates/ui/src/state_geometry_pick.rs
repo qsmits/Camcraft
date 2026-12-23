@@ -16,6 +16,25 @@ impl State {
         self.hover_mesh = None;
     }
 
+    /// A wall click owns the same single history step as any other pick.
+    pub(crate) fn set_wall(&mut self, wall: camcraft_app::pick::outline::Wall) {
+        let name = self.op_ui.name.clone();
+        match SetOperationGeometry::on_wall(&self.world, &name, &wall) {
+            Ok(command) => {
+                self.history.execute(&self.world, command);
+                self.last_pick_entry = self.history.top_id().map(|id| (name.clone(), id));
+                self.doc_version += 1;
+                self.follow_wall(&name);
+                self.pick_note = Some(crate::geo_pick_toggle::PickNote {
+                    name, items: wall.picks().to_vec(), walls: wall.highlights().to_vec(),
+                    text: "Selected the outline of this wall".into(),
+                });
+                *self.status = "Selected the outline of this wall".into();
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("geometry selection not updated: {err}")),
+        }
+    }
+
     /// Run `SetOperationGeometry`. With `replace`, first undo the step the
     /// previous pick made - only if it is still the newest - so a
     /// double-click is one undo step, never two.

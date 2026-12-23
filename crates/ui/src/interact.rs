@@ -1463,14 +1463,14 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
     if let Some(d) = state.axis_pick.as_ref().filter(|d| d.picking.is_some()) {
         return [&d.axes.y, &d.axes.x].into_iter().flatten().flat_map(|p| p.picks.clone()).collect();
     }
-    if crate::stock_as_left::page_left(state) || state.op_ui.name.is_empty() || state.hidden_paths.contains(&state.op_ui.name) {
-        return Vec::new(); // nothing open: nothing picked to pin down
-    }
-    let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
-    match op.map(|o| o.src) {
-        Some(operation::SrcRef::Selection(items)) => items,
-        _ => Vec::new(),
-    }
+    let name = &state.op_ui.name;
+    if crate::stock_as_left::page_left(state) || name.is_empty() { return Vec::new(); }
+    let op = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
+    let Some(operation::SrcRef::Selection(mut items)) = op.map(|o| o.src) else { return Vec::new() };
+    if let Some(note) = &state.pick_note && note.name == *name && note.items == items && !note.walls.is_empty() {
+        items.extend_from_slice(&note.walls);
+    } else if state.hidden_paths.contains(name) { return Vec::new(); }
+    items
 }
 
 // The pick violet of the 3D outlines and the picked points' screen marks

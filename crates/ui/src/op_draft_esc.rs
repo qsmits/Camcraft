@@ -31,6 +31,18 @@ pub(crate) enum NextEsc {
 }
 
 impl State {
+    /// A wall click supersedes pending source and level edits together.
+    /// Keep the rest of the draft, including a change of side or tool.
+    pub(crate) fn follow_wall(&mut self, name: &str) {
+        let Some(op) = op_of(self, name) else { return };
+        let now = super::Fields::of(&op);
+        let draft = super::Fields::of_draft(&self.op_ui);
+        let fields = [super::merge::SOURCE.into(), "top_z".into(), "bottom_z".into()];
+        if let Some(kept) = super::merge::without(&now, &draft, &fields) {
+            self.op_ui.take_fields(kept);
+        }
+    }
+
     /// Drop the edits of the open page and stay on it. Undo brings them back.
     pub(crate) fn discard_page_edits(&mut self) {
         let name = self.op_ui.name.clone();

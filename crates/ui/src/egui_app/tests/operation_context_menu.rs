@@ -246,6 +246,9 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
     click_viewport(&mut h, center);
     assert_eq!(h.state().state.status, "selected Block");
     h.get_by_label("Faces").click();
+    // The seed already holds the top. Pick the flat underside for the
+    // recipe. A side wall now gives the contour a ring of edge picks.
+    h.state_mut().state.cam = crate::viewport::Camera::frame([30.0, 30.0, 15.0], 95.0).toward([0.3, -0.4, -1.0]);
     h.run();
 
     let state = &h.state().state;
@@ -253,14 +256,8 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
     let before = model::operation_of(&state.world, &original).unwrap().src;
     let ([x, y], [right, bottom]) = state.viewport_rect;
     let (width, height) = (right - x, bottom - y);
-    let [eye_x, eye_y, _] = state.cam.eye_f32();
-    let side = if (eye_x - 30.0).abs() > (eye_y - 30.0).abs() {
-        [if eye_x > 30.0 { 60.0 } else { 0.0 }, 30.0, 15.0]
-    } else {
-        [30.0, if eye_y > 30.0 { 60.0 } else { 0.0 }, 15.0]
-    };
     let mvp = state.cam.mvp(f64::from(width / height));
-    let [u, v] = crate::interact::project_uv(&mvp, side).expect("the visible side face");
+    let [u, v] = crate::interact::project_uv(&mvp, [18.0, 26.0, 0.0]).expect("the flat bottom face");
     click_viewport(&mut h, egui::pos2(x + u * width, y + v * height));
 
     let state = &h.state().state;
