@@ -191,10 +191,7 @@ fn in_document(ui: &mut Ui, state: &State, r: &ToolRow) {
 }
 
 /// The operations of the document that use the tool `name`, in program order.
-pub(crate) fn users(state: &State, name: &str) -> Vec<String> {
-    camcraft_app::setup::operation_order(&state.world)
-        .into_iter()
-        .filter(|(_, e)| camcraft_app::model::operation_of(&state.world, e).is_some_and(|op| op.tool == name))
-        .map(|(op, _)| op)
-        .collect()
+pub(crate) fn users(state: &State, name: &str) -> std::sync::Arc<[String]> {
+    let _span = crate::frame_cost::span("ui/tool_library.usage");
+    camcraft_app::operation_tool_usage::users(&state.world, name)
 }

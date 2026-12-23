@@ -89,7 +89,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
     }
     let (changed, fresh) = (state.library_draft_changed(), state.library_draft_is_new());
-    let users = if fresh { Vec::new() } else { state.tool_library.as_ref().and_then(|v| v.open_tool()).map(|n| super::tool_card::users(state, n)).unwrap_or_default() };
+    let users = if fresh { Default::default() } else { state.tool_library.as_ref().and_then(|v| v.open_tool()).map(|n| super::tool_card::users(state, n)).unwrap_or_default() };
     let mut copy_for = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
     // The editor is out of the state while it is drawn, so the choice is stated
     // beside it: the shape window and the stack read it there.

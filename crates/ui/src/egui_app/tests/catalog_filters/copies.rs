@@ -135,7 +135,7 @@ fn shared() -> (H, String) {
     h.run_steps(4);
     let users = crate::egui_app::tool_library_dialog::tool_card::users(&h.state().state, TOOL);
     assert_eq!(users.len(), 2, "{users:?} {}", h.state().state.status);
-    let other = users.into_iter().find(|n| n != "Contour1").expect("the second one");
+    let other = users.iter().find(|n| n.as_str() != "Contour1").cloned().expect("the second one");
     h.state_mut().state.open_tool_in_library(TOOL);
     h.run_steps(4);
     (h, other)
@@ -209,4 +209,20 @@ fn a_number_on_a_machine_goes_to_the_copy() {
     assert_ne!(copy, TOOL, "{}", h.state().state.status);
     assert_eq!(stated(&h, &copy), [(String::new(), 777)]);
     assert_eq!(stated(&h, TOOL), was, "the shared tool keeps its numbers");
+}
+
+#[test]
+fn review_s10_tool_users_are_shared_between_unchanged_reads() {
+    use crate::egui_app::tool_library_dialog::tool_card::users;
+    let (mut h, other) = shared();
+    let first = users(&h.state().state, TOOL);
+    let second = users(&h.state().state, TOOL);
+    assert_eq!(first.as_ptr(), second.as_ptr(), "unchanged reads share the usage list");
+    h.state_mut().state.run(crate::state::CommandKind::DeleteOperation(other.clone()));
+    let deleted = users(&h.state().state, TOOL);
+    assert_eq!(deleted.len(), 1);
+    h.state_mut().state.run(crate::state::CommandKind::Undo);
+    let undone = users(&h.state().state, TOOL);
+    assert_eq!(undone.len(), 2);
+    assert!(undone.contains(&other));
 }
