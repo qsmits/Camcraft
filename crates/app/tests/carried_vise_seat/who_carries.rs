@@ -7,6 +7,8 @@ use super::*;
 
 #[path = "raw_stock.rs"]
 mod raw_stock;
+#[path = "seen.rs"]
+mod seen;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]

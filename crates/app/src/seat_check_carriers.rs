@@ -28,6 +28,8 @@ use crate::held_stock::{Foot, Plan, Range, TOL};
 use crate::schema::FixtureDef;
 use crate::vise_grip::around;
 
+/// The kind of a warning that names lower fixtures under the part.
+pub(super) const LOWER: &str = "fixture_carrier_lower";
 /// The most that a carrier is lifted when less was cut off under the part, mm.
 const LIFT: f64 = 10.0;
 
@@ -241,12 +243,15 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
                 "it can carry the part, but the document does not know its top, and other fixtures under the part are lower: {}. Check those heights",
                 low.join(", ")
             );
-            return vec![lower(s, first, what)];
+            return super::unless_seen(lower(s, first, what), s.word.as_ref(), first).into_iter().collect();
         }
         // An imported fixture has its own line already.
         let said = c.perhaps.iter().filter(|t| !super::is_plain(&t.def));
         return said
-            .map(|t| s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into()))
+            .filter_map(|t| {
+                let f = s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into());
+                super::unless_seen(f, s.word.as_ref(), t)
+            })
             .collect();
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
@@ -316,7 +321,7 @@ fn on_a_line(s: &Scene, c: &Carriers, holders: &[&Steel]) -> Option<Finding> {
 
 fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
     let mut f = s.unchecked(&t.name, what);
-    f.kind = "fixture_carrier_lower";
+    f.kind = LOWER;
     f
 }
 

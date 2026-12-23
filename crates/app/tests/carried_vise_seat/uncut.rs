@@ -50,7 +50,7 @@ fn plate(world: &World, h: &mut History, z: f64) -> String {
 }
 
 /// A bar of diameter 60 that lies along X, 120 long.
-fn lying(diameter: f64, length: f64) -> (World, History, Aabb) {
+pub(super) fn lying(diameter: f64, length: f64) -> (World, History, Aabb) {
     let rot = quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2);
     uncut(StockShape::Cylinder { diameter, height: length }, Location { pos: Point3::new(-0.5 * length, 0.0, 13.5), rot })
 }

@@ -11,7 +11,8 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, Level, NOT_KNOWN, Steel, carriers, declared, of_setup, shank_of};
+use super::{Finding, Level, NOT_KNOWN, Scene, Steel, carriers, of_setup};
+use crate::accessory::{Accessory, ShankHolder};
 use crate::machine::Kind;
 use crate::{fixture, model, part_in_spindle, setup};
 
@@ -45,4 +46,30 @@ pub(super) fn steel_in(world: &World, name: &str) -> Vec<Steel> {
         Some(Steel { name, def, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e), mesh })
     };
     fixture::tagged(world, declared(name)).into_iter().filter_map(read).collect()
+}
+
+/// The chuck that `t` is.
+pub(super) fn chuck_of(t: &Steel) -> Option<Accessory> {
+    t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck)
+}
+
+/// Is `t` a plate under the piece, with mod vise blocks on it?
+pub(super) fn mod_vise(scene: &Scene, t: &Steel) -> bool {
+    let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
+    t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(scene, t)
+}
+
+/// Does a fixture that can carry stand under the piece?
+pub(super) fn laid(scene: &Scene) -> bool {
+    scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(scene, t))
+}
+
+/// The setup of this name; the empty one stands for a document with none.
+pub(super) fn declared(name: &str) -> Option<&str> {
+    (!name.is_empty()).then_some(name)
+}
+
+/// The shank holder that `t` is: its shank's end carries the part, not its box.
+pub(super) fn shank_of(t: &Steel) -> Option<&ShankHolder> {
+    t.def.accessory.as_ref().and_then(crate::accessory::shank::of)
 }

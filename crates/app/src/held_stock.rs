@@ -103,7 +103,7 @@ pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String>
     let key = memo::key(world, name, name, &crate::active_program::OpList::default());
     let body = memo::or_read(key, || uncut(world, name, &crate::schema::Location::default()).map(Arc::new)).map_err(unknown)?;
     if !body.has_continuous_history() {
-        return Err(unknown(format!("its side faces are read to {:.3} mm only", body.dex.cell)));
+        return Err(unknown(format!("{COARSE} {:.3} mm only", body.dex.cell)));
     }
     let (columns, pieces) = piece::of_the_part(world, name, name, &body)?;
     Ok(Some(Held { body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
@@ -143,10 +143,33 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
     // A body with no exact history (the field engine, an open stock mesh)
     // knows its side faces to a grid cell: too coarse to seat steel on.
     if !body.has_continuous_history() {
-        return Err(unknown(format!("its side faces are read to {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
+        return Err(unknown(format!("{COARSE} {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
     }
     let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
     Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces, own: false }))
+}
+
+/// Is this why ([`held`]) that the side faces are not exact? Then the user can
+/// look at the machine and say that the part lies right.
+#[must_use]
+pub fn is_coarse(why: &str) -> bool {
+    why.contains(COARSE)
+}
+
+const COARSE: &str = "its side faces are read to";
+
+/// Two numbers that change with the stock of setup `name` and with all that
+/// cuts it before; `None` when that cannot be told.
+#[must_use]
+pub fn signature(world: &World, name: &str) -> Option<[f64; 2]> {
+    let declared = (!name.is_empty()).then_some(name);
+    let key = if taken(world, declared).is_some() {
+        let (origin, _, _) = setup_stock::carried_origin_stock(world, Some(name))?;
+        memo::key(world, &origin, name, &ahead(world, Some(&origin), name))?
+    } else {
+        memo::key(world, name, name, &crate::active_program::OpList::default())?
+    };
+    Some([f64::from((key >> 32) as u32), f64::from(key as u32)])
 }
 
 /// The stock of setup `origin` that no operation cut yet, in the frame that

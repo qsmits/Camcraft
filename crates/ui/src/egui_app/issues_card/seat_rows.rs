@@ -120,6 +120,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             let name = f.fixture.clone();
             let fix = match (f.seats(), f.hang.is_some()) {
                 (true, hang) => Fix::SeatFixture(name, hang),
+                (false, true) if f.by_eye() => Fix::ConfirmSeat(name),
                 (false, true) => Fix::ConfirmHang(name),
                 (false, false) => Fix::ShowFixture(name),
             };

@@ -61,4 +61,8 @@
    nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
    warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
    the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
-   cut has no exact round sides in the simulation. It is refused by name: the way out is a stock of the setup's own.
+   cut has no exact round sides in the simulation (#8363). It is refused by name.
+14. **What cannot be judged can be checked by eye.** An imported fixture, and a stock with no exact round sides, have
+   the button "I checked the seat" (MCP: `seat_fixture` with `hangs`). It uses the same key as the word that a part
+   hangs. The word stands for this stock with all that cut it, for the parts and for each fixture where it stands. A
+   change of one of them asks again. *Dropped:* a word with no end, because the same vise is used for the next job.
