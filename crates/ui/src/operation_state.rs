@@ -331,7 +331,7 @@ impl PostHoldCache {
         }
         // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
         // only: the edit revision above is its key (every edit of its inputs is a command).
-        let hold = operation::post_hold(w, e);
+        let hold = PostHold::for_display(w, e);
         let phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
         self.computed.set(self.computed.get() + 1);
         self.holds.borrow_mut().insert(*e, (inputs, hold, phrase, camcraft_app::chip_pair::unchecked(w, e)));
