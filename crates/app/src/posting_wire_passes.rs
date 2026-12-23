@@ -134,3 +134,29 @@ pub(super) fn announce_skims(records: &mut Vec<cnc::Record>, path: &crate::cl::T
     }
     Ok(())
 }
+
+/// One untabbed section, with its skims announced (#538).
+pub(super) fn single(mut records: Vec<cnc::Record>, path: &crate::cl::Toolpath, skims: &[WireSkim], open: bool, name: &str) -> Result<Vec<cnc::Record>, String> {
+    if !skims.is_empty() {
+        announce_skims(&mut records, path, skims, open, name)?;
+    }
+    Ok(records)
+}
+
+/// S11 of the final review: a closed cut threaded outside the stock (a
+/// punch's start from the stock's edge) says so before each section it
+/// opens (`WireThreadOutside`), so the M00 names the real place.
+pub(super) fn outside(world: &flecs_ecs::prelude::World, setup: Option<&str>, p: &WireContourOp, path: &crate::cl::Toolpath, records: Vec<cnc::Record>) -> Vec<cnc::Record> {
+    let out = !p.side.is_open_side() && path.moves.first().is_some_and(|m| crate::operation::wire_defaults::outside_stock(world, setup, [m.from.x, m.from.y]));
+    if !out {
+        return records;
+    }
+    let mut all = Vec::with_capacity(records.len() + 2);
+    for r in records {
+        if matches!(r, cnc::Record::Section { begin: true }) {
+            all.push(cnc::Record::Param { name: "WireThreadOutside".into(), value: serde_json::json!(true) });
+        }
+        all.push(r);
+    }
+    all
+}

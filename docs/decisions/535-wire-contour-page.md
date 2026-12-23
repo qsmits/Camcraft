@@ -34,3 +34,13 @@ it in a word; "Angle" starts at 1°, a small relief).
 **Cost to change later.** Low: the groups are one static table
 (`op_page/table_kinds_wire.rs`); moving a row is a move between the
 `wire_page*.rs` files.
+
+**Delta (final review S11): the threading note names the real place.** A
+closed cut whose start stands outside the stock (a punch started from
+the stock's edge) is streamed with `WireThreadOutside`; the generic ISO,
+Sodick (Mark 21 and LN2W) and Brother posts then write "THREAD THE WIRE
+OUTSIDE THE STOCK AT X.. Y.." at the manual stop instead of "AT THE
+START HOLE". A start inside the stock keeps the start-hole words; an
+open run keeps its run-in words. G-EDM already names the point; the Agie
+job carries the threading point as its start position (no operator
+words). Goldens change only where a start outside the stock was posted.

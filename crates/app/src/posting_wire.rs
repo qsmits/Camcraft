@@ -186,15 +186,12 @@ pub(super) fn stream(
     // #539: a tabbed cut posts as sections in cut order, with the stops
     // between them; a die's skims follow its tab cut-off (`passes`).
     let split = crate::operation::wire_verify::cutoff_from(p, &cache.path).map_err(|e| format!("{name}: {e}"))?;
-    let (Some(plan), Some(t)) = (split, p.tabs.as_ref()) else {
-        let mut records = section(&cache.path, &d, name, &p.condition, p.side.word(), taper, four)?;
-        if !p.skims.is_empty() {
-            passes::announce_skims(&mut records, &cache.path, &p.skims, p.side.is_open_side(), name)?;
-        }
-        return Ok(records);
+    let records = match (split, p.tabs.as_ref()) {
+        (Some(plan), Some(t)) => passes::tabbed(&cache.path, &plan, p, t, (name, &d), &|path: &crate::cl::Toolpath, d: &Dump<'_>, cond: &str| section(path, d, name, cond, p.side.word(), taper, four))?,
+        _ => passes::single(section(&cache.path, &d, name, &p.condition, p.side.word(), taper, four)?, &cache.path, &p.skims, p.side.is_open_side(), name)?,
     };
-    let one = |path: &crate::cl::Toolpath, d: &Dump<'_>, cond: &str| section(path, d, name, cond, p.side.word(), taper, four);
-    passes::tabbed(&cache.path, &plan, p, t, (name, &d), &one)
+    // S11: a closed cut threaded outside the stock says so (`passes::outside`).
+    Ok(passes::outside(world, setup, p, &cache.path, records))
 }
 
 /// How a leaning section's moves reach the control: as U/V offsets over

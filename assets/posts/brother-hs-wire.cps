@@ -223,6 +223,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = String(value).toLowerCase();
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   // Flow 53b: a die's skims after its tab cut-off open their own
   // section; this post does not number and select a skim that opens a
   // section yet - refused by name, never posted as a rough pass.
@@ -280,6 +281,9 @@ function onSection() {
   if (!g92 && wcsWord) block([wcsWord]);
 }
 
+// S11: a closed cut threaded outside the stock (a punch's start from
+// the stock's edge), stated by WireThreadOutside for its section.
+var threadOutside = false;
 function openRun() { return side === "left" || side === "right" || side === "centre"; }
 function conditionBlock() {
   if (g210) block(["G210", "U" + Number(condition)], true);
@@ -307,7 +311,7 @@ function startCut(p) {
     block(["G0", wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY)]);
   }
   started = true;
-  note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT" : "THREAD THE WIRE AT THE START HOLE");
+  note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
   conditionNote();
   block(["M00"]);
   conditionBlock();
@@ -448,6 +452,7 @@ function onSectionEnd() {
   skimPending = false;
   condition = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   fourAxis = "";
