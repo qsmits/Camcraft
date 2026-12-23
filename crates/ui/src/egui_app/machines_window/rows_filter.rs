@@ -10,7 +10,7 @@ use camcraft_app::prefs::LibraryPrefs;
 use solidcraft_ui_kit::natural_cmp;
 
 use super::rows::{AXES, FAVOURITES, GROUPS, Group, IN_PROJECT, MY_MACHINES, NAME, POST, Row, SHIPPED, View, slot_of};
-use crate::egui_app::library_view::{Browse, matches, sort};
+use crate::egui_app::library_view::{Browse, favourites_first, matches, sort};
 use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 
 /// `used`: the mounted machine and the project's machine paths.
@@ -23,7 +23,7 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
         // the setup never loses its machine to a filter.
         let in_use = !mounted.is_empty() && e.source.mount_path() == mounted;
         let shown = in_use
-            || match browse.source {
+            || match browse.place() {
                 FAVOURITES => marks.machine_is_favorite(&e.source.mount_path()),
                 SHIPPED => matches!(e.source, MachineSource::Builtin(_)),
                 MY_MACHINES => matches!(e.source, MachineSource::File(_)),
@@ -43,6 +43,7 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
     // The listed order: the name, in natural order.
     rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    favourites_first(browse, &mut rows, |(_, r)| r.favorite);
     let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
     let (shown, refused) = (rows.len(), rows.iter().filter(|(_, r)| r.refused).count());
     for (slot, row) in rows {
@@ -51,6 +52,7 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
         }
     }
     groups.retain(|g| !g.rows.is_empty());
+    favourites_first(browse, &mut groups, |g| g.rows.first().is_some_and(|r| r.favorite));
     let all = if browse.filters() { format!("{shown} of {} machines", list.len()) } else { format!("{shown} machines") };
     let in_use = list.iter().find(|e| e.source.mount_path() == mounted);
     // A default that names no machine of the catalogue: say so.

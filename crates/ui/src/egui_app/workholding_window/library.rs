@@ -134,13 +134,16 @@ fn list(ui: &mut Ui, state: &mut State, setup: &str, view: &View, parts: &librar
     let mut order = p.browse.order;
     let browse = &mut p.browse;
     let mut hit = list::Hit::default();
-    let empty = (!view.groups.is_empty(), "No item matches.");
+    let empty = (!view.groups.is_empty(), "No item matches.", view.more);
     let marks = Marks { star: STAR, name: NAME, state: STATE };
-    library_view::table(ui, (HOST, parts.list), heads, &mut order, empty, |ui, table| {
+    let lift = library_view::table_or_more(ui, (HOST, parts.list), heads, &mut order, empty, |ui, table| {
         let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: GROUPS.get(g.slot).copied().unwrap_or(""), rows: g.rows.as_slice() });
         hit = list::rows(ui, table, groups, (browse, rows::VISES), (shown, marks), (selected, reveal));
     });
     state.workholding.browse.order = order;
+    if lift {
+        state.workholding.fits = false;
+    }
     if let Some(id) = hit.star.take() {
         toggle(state, &id);
     }

@@ -230,11 +230,14 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
     let mut hit = Hit::default();
     let marks = Marks { star: STAR, name: NAME, state: STATE };
     let host = if source == ToolSource::Document { "tools-document" } else { "tools-library" };
-    library_view::table(ui, (host, parts.list), heads, &mut order, (!view.groups.is_empty(), empty), |ui, table| {
+    let lift = library_view::table_or_more(ui, (host, parts.list), heads, &mut order, (!view.groups.is_empty(), empty, view.more), |ui, table| {
         let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: &g.label, rows: g.rows.as_slice() });
         hit = list::rows(ui, table, groups, (browse, view.first), (&shown, marks), (selected, reveal));
     });
     page.browse.order = order;
+    if lift && let Some(v) = state.tool_library.as_mut() {
+        v.shelf.fits = false;
+    }
     if let Some(id) = hit.star.take() {
         super::my_tools::toggle(state, &id);
         return;
