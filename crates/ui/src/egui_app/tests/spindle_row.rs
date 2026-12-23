@@ -249,6 +249,39 @@ fn the_page_says_what_another_material_did_under_a_typed_speed() {
     assert_eq!(h.query_all_by_label(words).count(), 0, "undone");
 }
 
+/// Coordinator, 23 Dec: a typed speed moves the feed that nobody typed, and
+/// the page says so before Apply; a feed that the user typed stays, silently.
+#[test]
+fn the_page_says_that_the_feed_went_with_a_typed_speed() {
+    for typed_feed in [false, true] {
+        let mut h = shell_harness();
+        h.run();
+        open_tool(&mut h);
+        let name = h.state().state.op_ui.name.clone();
+        {
+            let st = &mut h.state_mut().state;
+            let used = st.op_ui.tool.clone();
+            let t = model::find_by_name(&st.world, &used).and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+            let t = camcraft_app::tools::Tool { flutes: Some(4), rpm: 12000.0, feed: 2400.0, cutting: Vec::new(), ..t };
+            st.pending.push_back(CommandKind::ChangeTool { name: used, tool: t });
+            st.drain_actions();
+            if typed_feed {
+                let c = camcraft_app::commands::EditOperationParams::with_params_patch(&st.world, &name, &serde_json::json!({ "feed": 900.0 })).expect("typed");
+                st.execute_edit(c);
+            }
+        }
+        h.run_steps(3);
+        type_speed(&mut h, "1500");
+        let words = "the feed goes with the speed: F300 at S1500, 0.050 mm/tooth";
+        let want = if typed_feed { (900.0, 0) } else { (300.0, 1) };
+        assert_eq!(camcraft_app::cutting::feed_of(&h.state().state.op_ui.params), Some(want.0));
+        assert_eq!(h.query_all_by_label(words).count(), want.1, "typed feed {typed_feed}: {:?}", h.state().state.kept_words());
+        apply(&mut h);
+        let op = live_op(&h, &name);
+        assert_eq!((op.spindle_rpm, camcraft_app::cutting::feed_of(&op.params)), (Some(1500.0), Some(want.0)), "the document has what the page showed");
+    }
+}
+
 /// #5172 (kept): the surface speed and the feed per tooth read the speed the
 /// operation runs at; fz is disabled when the tool states no flutes.
 #[test]

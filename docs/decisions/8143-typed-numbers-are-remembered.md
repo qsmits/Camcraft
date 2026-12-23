@@ -76,7 +76,8 @@ material, tool, setup, machine limit or speed, or a paste.
 
 **A typed speed moves the automatic feed at once:** S1500 typed on a row of
 S12000 F2400 is F300. The pair would be split otherwise. The path is out of
-date then, as after each change of a feed.
+date then, as after each change of a feed. The page says it under Tool before
+Apply: "the feed goes with the speed: F300 at S1500, 0.050 mm/tooth".
 
 **Files:** the project file has the names under the word (`origins`). No posted
 number depends on it, so there is no version bump: an older build ignores it.

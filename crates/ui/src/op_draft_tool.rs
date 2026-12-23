@@ -7,7 +7,7 @@
 use camcraft_app::cutting::feed_of;
 use camcraft_app::cutting_law::{self, At};
 use camcraft_app::cutting_hole::hole_feed;
-use camcraft_app::model;
+use camcraft_app::{model, units};
 use camcraft_app::operation::OpParams;
 use camcraft_app::operation::origins::NumberOrigins;
 use camcraft_app::schema::Operation;
@@ -60,6 +60,15 @@ pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
     out
 }
 
+/// "the feed goes with the speed: F300 at S1500, 0.050 mm/tooth".
+fn feed_with_speed(tool: &Tool, params: &OpParams, rpm: f64, feed: f64, u: units::Unit) -> String {
+    let (z, per) = match tool.flutes {
+        Some(z) if z > 0 && !matches!(params, OpParams::Drill { .. }) => (f64::from(z), "tooth"),
+        _ => (1.0, "rev"),
+    };
+    format!("the feed goes with the speed: F{} at S{rpm:.0}, {} {}/{per}", units::feed(feed, u), units::len(feed / (rpm * z), u, 3), u.suffix())
+}
+
 impl State {
     fn tool_named(&self, name: &str) -> Option<Tool> {
         model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e))
@@ -99,8 +108,15 @@ impl State {
         let Some(at) = At::of(&self.world, &draft) else { return };
         let settled = cutting_law::settle(&draft.params, draft.origins, was.as_ref(), &at);
         (self.op_ui.spindle_rpm, self.op_ui.feeds_at) = (settled.spindle_rpm, settled.spindle_rpm);
+        let (was, feed) = (main_feed(&draft.params), main_feed(&settled.params));
         self.op_ui.followed = Some(Box::new((settled.params.clone(), settled.origins)));
         self.op_ui.params = settled.params;
+        // The feed moved with the speed: say so under Tool.
+        let rpm = settled.spindle_rpm.or_else(|| at.auto_rpm());
+        if let (Some(feed), Some(rpm)) = (feed.filter(|_| feed != was), rpm) {
+            let words = feed_with_speed(&at.tool, &draft.params, rpm, feed, self.units());
+            self.op_ui.kept = Some(Kept { words, tool: draft.tool, spindle_rpm: settled.spindle_rpm, feed: Some(feed) });
+        }
     }
 
     /// The speed of the draft that is the suggestion's, not the user's.
