@@ -114,10 +114,13 @@ fn a_tab_on_the_wall_of_a_slot_under_two_kerf_widths_is_refused_by_the_tab_law()
 }
 
 /// Review S4: the split carries each pass's way - its profile moves and
-/// its turn - and the moves agree: the main cut's way starts after its
-/// run to the near edge and back, each skim's after its connector, the
-/// last skim's ends before the climb; each way turns one way only. The
-/// skims' notes say the same turns.
+/// its turn - and the moves agree: each skim's way starts after its
+/// connector, the last skim's ends before the climb; each way turns one
+/// way only. The skims' notes say the same turns. Delta read D1: a main
+/// cut from a start hole not beside the tab states its run out to the
+/// near edge (the other way round, from move 1), then its way from
+/// there (back along the run out's kerf and on round); every move after
+/// the lead stands in one of them.
 #[test]
 fn the_split_carries_each_passs_way_and_the_moves_agree() {
     for (start, retrace) in [(START, false), ((-26.0, 3.0), true)] {
@@ -125,8 +128,20 @@ fn the_split_carries_each_passs_way_and_the_moves_agree() {
         let s = split(&path, start).unwrap();
         let ccw: Vec<bool> = s.ways.iter().map(|w| w.ccw).collect();
         assert_eq!(ccw, [false, true, false], "clockwise, back, forth");
-        assert_eq!(s.ways[0].profile.start > 1, retrace, "the main cut's way after its retrace");
+        assert_eq!(s.ways[0].profile.start > 1, retrace, "the main cut's way after its run out");
         assert_eq!(s.ways[0].profile.end, s.skims[0].start);
+        match &s.run_out {
+            Some(r) => {
+                assert!(retrace);
+                assert_eq!((r.profile.start, r.profile.end), (1, s.ways[0].profile.start), "the run out from the lead's foot to the way");
+                assert!(r.ccw, "the run out goes the other way round: {r:?}");
+                assert!(path.moves[r.profile.clone()].iter().all(|v| turn(v) > 0.0), "{r:?}");
+                // It reaches the near edge of the tab (X-2, at the rough offset).
+                let end = path.moves[r.profile.end - 1].to;
+                assert!((end.x + 2.165).abs() < 1e-6 && (end.y + 10.165).abs() < 1e-6, "{end:?}");
+            }
+            None => assert!(!retrace && s.ways[0].profile.start == 1, "no run out from a start hole beside the tab"),
+        }
         assert_eq!(s.ways[1].profile, s.skims[0].start + 1..s.skims[0].end);
         assert_eq!(s.ways[2].profile, s.skims[1].start + 1..s.skims[1].end - 1, "the climb is not profile");
         for w in &s.ways {
@@ -144,6 +159,17 @@ fn the_split_carries_each_passs_way_and_the_moves_agree() {
             }
         }
         assert_eq!(split(&old, start), None);
+        // D1: a main cut that leaves its run out unstated reads None.
+        if retrace {
+            let mut silent = path.clone();
+            for n in &mut silent.notes {
+                if let (Some(a), Some(b)) = (n.find("the main cut's run out"), n.find(", the main cut ")) {
+                    n.replace_range(a..b + 2, "");
+                }
+            }
+            assert_ne!(silent.notes, path.notes, "the run out was in the note");
+            assert_eq!(split(&silent, start), None);
+        }
     }
 }
 

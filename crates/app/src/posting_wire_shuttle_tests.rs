@@ -22,7 +22,7 @@ fn path() -> Toolpath {
 }
 
 fn plan(skims: Vec<Range<usize>>) -> PlanSplit {
-    PlanSplit { cutoff: 4..5, skims, ways: ways() }
+    PlanSplit { cutoff: 4..5, skims, ways: ways(), run_out: None }
 }
 
 /// The ways the motion plan reads for this path: the main cut, then each
@@ -108,6 +108,6 @@ fn a_program_whose_moves_do_not_match_the_path_is_refused() {
     // more than one move, reads regenerate too.
     let e = shuttle(&path(), &plan(std::iter::once(2..4).collect()), &op(), &tabs(), ("Punch1", &d), &dumped).expect_err("one skim range");
     assert!(e.contains("regenerate"), "{e}");
-    let wide = PlanSplit { cutoff: 3..5, skims: vec![1..2, 2..3], ways: ways() };
+    let wide = PlanSplit { cutoff: 3..5, skims: vec![1..2, 2..3], ways: ways(), run_out: None };
     assert!(shuttle(&path(), &wide, &op(), &tabs(), ("Punch1", &d), &dumped).is_err());
 }

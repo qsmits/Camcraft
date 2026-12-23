@@ -324,9 +324,45 @@ citation per script; another post takes the tab cut by declaring
   outline is narrower than the waste the law assumes: the piece beyond the
   tab may in fact be a loose sliver between the kerf and the plate's edge.
   Until the law reads the stock outline, place the tab where the plate
-  reaches well past the profile.
+  reaches well past the profile. The same gap is in the simulation's hold
+  scan (filed as #8347; its fix is a commit of its own).
 - A tabbed punch WITHOUT skims on `main` has the same gap the independent
   read named B1 (a tab in a pocket whose mouth the main cut burns away
   holds the punch to a piece that is itself cut loose): the hold law of
   53c-1 runs on the back-and-forth plan only. It is filed as its own issue,
   not fixed in this slice.
+
+## #538 - Wire EDM: the punch cut back and forth, after the delta read (flow slice 53c-1 delta, D1)
+
+**What was decided.**
+
+- **D1, the main cut's run out is a way of its own.** When the start hole
+  is not beside the tab, the main cut runs from the lead's foot out to the
+  tab's nearer edge and back along its kerf before it goes round. The run
+  out cuts that stretch of profile, the other way round. It is now stated:
+  `PlanSplit::run_out` and, in the pass note, "the main cut's run out
+  <turn> over moves 1 to n" before the main cut's way. The main cut's way
+  starts where the run out ends (back along its kerf, then on round to the
+  far edge). `plan_split` reads `None` (regenerate) unless the main cut
+  states every move from the lead's foot on: its run out from move 1, the
+  other way round, then its way; or its way from move 1. A note of the
+  earlier form whose main cut skips its run out reads `None`.
+- **D2 (the plate's edge in the hold scan)** is not in this entry: it hits
+  `main` as well and is fixed as #8347, in the hold scan that `main` and
+  this slice share.
+
+**Why.** The delta read of 53c-1: a post that switched the offset on over
+the ways alone would have cut the run out without it.
+
+**Considered and dropped.** For D1, the run out as one more entry of
+`ways` (the ways would no longer be one per pass); a post refusal of the
+control's offset whenever there is a run out (the control's and the wear
+offset are refused with tabs anyway; the plan should still say what it
+cuts).
+
+**Safety.** No refusal loosened. Added: a main cut whose stated moves do
+not start at the lead's foot reads regenerate. Both posts
+keep refusing the punch on one tab with skims. The thinnest link the hold
+law accepts (0.04 mm in the read's random set) stays an owner question.
+
+**Cost to change later.** Small: one field and one note clause.

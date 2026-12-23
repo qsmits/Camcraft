@@ -106,12 +106,20 @@ pub struct PlanSplit {
     /// (flow slice 53c-1 review). Empty for a die and a punch without
     /// skims: each of their passes is a full lap from the threading point.
     pub ways: Vec<PassWay>,
+    /// A punch cut back and forth from a start hole not beside the tab:
+    /// the main cut's run out from the lead's foot to the tab's nearer
+    /// edge, which cuts that stretch of profile the other way round
+    /// before the main cut's way (flow slice 53c-1 delta read, D1).
+    /// `None` when the foot is the edge, for a die, and without skims.
+    pub run_out: Option<PassWay>,
 }
 
 /// One pass of a punch cut back and forth, as a post needs it: the moves
-/// that cut the profile one way - not the lead, not the main cut's run
-/// to the near edge and back, not a connector, not the climb into the
-/// tab cut - and the way they turn round the profile.
+/// that cut along the profile one way - the main cut's from the end of
+/// its run out (back along that kerf and on round to the far edge), a
+/// skim's after its connector and before the climb into the tab cut;
+/// never the lead or a connector - and the way they turn round the
+/// profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PassWay {
     /// The profile moves, a sub-range of the pass's own moves.
@@ -154,7 +162,7 @@ pub fn plan_split(path: &Toolpath, start: Point2, tabs: usize, skims: usize, sid
     }
     let first = 2 * tabs;
     let skims = (0..skims).map(|i| span(first + i, first + i + 1)).collect::<Option<Vec<_>>>()?;
-    Some(PlanSplit { cutoff: span(tabs, 2 * tabs)?, skims, ways: Vec::new() })
+    Some(PlanSplit { cutoff: span(tabs, 2 * tabs)?, skims, ways: Vec::new(), run_out: None })
 }
 
 /// The passes of a tabbed cut with skims, in cut order (module head).

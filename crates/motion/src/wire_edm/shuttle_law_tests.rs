@@ -26,7 +26,7 @@ fn bridge() -> [Point2; 4] {
 }
 
 fn pass(pts: &[(f64, f64)], k: f64, who: Who) -> Pass {
-    Pass { pts: pts.iter().map(|&(x, y)| Point2::new(x, y)).collect(), k, who, way: 1..pts.len().max(1), ccw: true }
+    Pass { pts: pts.iter().map(|&(x, y)| Point2::new(x, y)).collect(), k, who, way: 1..pts.len().max(1), ccw: true, run_out: 0..0 }
 }
 
 const START: (f64, f64) = (-26.0, 0.0);
@@ -146,6 +146,7 @@ fn the_plan_gives_each_pass_its_own_offset_and_way() {
     assert_eq!(pl.passes[1].way, 1..pl.passes[1].pts.len());
     assert_eq!(pl.passes[2].way, 1..pl.passes[2].pts.len() - 1, "the climb is not profile");
     assert!(pl.passes[3].way.is_empty());
+    assert!(pl.passes.iter().all(|p| p.run_out.is_empty()), "a start hole beside the tab: no run out");
 }
 
 /// S4: the note carries the marks and the ways; a note of slice 53c-1
@@ -153,14 +154,24 @@ fn the_plan_gives_each_pass_its_own_offset_and_way() {
 #[test]
 fn the_pass_note_carries_the_marks_and_the_ways_and_reads_both_forms() {
     let ways = [PassWay { profile: 1..58, ccw: false }, PassWay { profile: 59..64, ccw: true }, PassWay { profile: 65..70, ccw: false }];
-    let note = marks::note(&[58, 64, 71], &ways);
+    let note = marks::note(&[58, 64, 71], None, &ways);
     assert_eq!(
         note,
         format!("{PASS_NOTE}58 (skim 1), 64 (skim 2), 71 (the tab cut){WAY_SEP}the main cut clockwise over moves 1 to 57, skim 1 counter-clockwise over moves 59 to 63, skim 2 clockwise over moves 65 to 69")
     );
     let with = |n: &str| Toolpath { notes: vec![n.to_owned()], ..Toolpath::default() };
     assert_eq!(marks::marks(&with(&note)), Some(vec![58, 64, 71]));
-    assert_eq!(marks::ways(&with(&note)), Some(ways.to_vec()));
+    assert_eq!(marks::ways(&with(&note)), Some((None, ways.to_vec())));
+    // D1: the main cut's run out from the lead's foot to the near edge,
+    // the other way round, stands first.
+    let run_out = PassWay { profile: 1..9, ccw: true };
+    let main = [PassWay { profile: 9..58, ccw: false }, ways[1].clone(), ways[2].clone()];
+    let note = marks::note(&[58, 64, 71], Some(&run_out), &main);
+    assert!(
+        note.ends_with(&format!("{WAY_SEP}the main cut's run out counter-clockwise over moves 1 to 8, the main cut clockwise over moves 9 to 57, skim 1 counter-clockwise over moves 59 to 63, skim 2 clockwise over moves 65 to 69")),
+        "{note}"
+    );
+    assert_eq!(marks::ways(&with(&note)), Some((Some(run_out), main.to_vec())));
     let old = format!("{PASS_NOTE}58 (skim 1), 64 (skim 2), 71 (the tab cut)");
     assert_eq!(marks::marks(&with(&old)), Some(vec![58, 64, 71]), "the old form's marks");
     assert_eq!(marks::ways(&with(&old)), None, "the old form has no ways");
@@ -170,6 +181,8 @@ fn the_pass_note_carries_the_marks_and_the_ways_and_reads_both_forms() {
         "skim 1 clockwise over moves 1 to 57",
         "the main cut clockwise over moves +1 to 57",
         "the main cut clockwise over moves 1 to",
+        "the main cut's run out over moves 1 to 8, the main cut clockwise over moves 9 to 57",
+        "the main cut clockwise over moves 9 to 57, the main cut's run out counter-clockwise over moves 1 to 8",
     ] {
         assert_eq!(marks::ways(&with(&format!("{old}{WAY_SEP}{bad}"))), None, "{bad}");
     }
