@@ -26,6 +26,11 @@ fn setup_page() -> H {
 
 /// The same with a stock `dy` deep between the jaws.
 fn setup_page_of(dy: f64) -> H {
+    held_page(dy, true)
+}
+
+/// The same, on parallels or on the floor of the vise.
+fn held_page(dy: f64, raised: bool) -> H {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     st.history.execute(&st.world, CreateSetup::new(&st.world, None, None).expect("Setup1"));
@@ -38,10 +43,12 @@ fn setup_page_of(dy: f64) -> H {
     let place = super::super::fixture_vise_dialog::place_command(d);
     st.pending.push_back(place);
     st.drain_actions();
-    let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().next().map(|(n, _)| n).expect("the vise");
-    let params = Accessory::default_of("parallels").expect("parallels");
-    let placement = AccessoryPlacement::UnderStockInVise { vise, above: 5.0 };
-    st.pending.push_back(CommandKind::InsertAccessory { setup: Some("Setup1".into()), params, placement });
+    if raised {
+        let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().next().map(|(n, _)| n).expect("the vise");
+        let params = Accessory::default_of("parallels").expect("parallels");
+        let placement = AccessoryPlacement::UnderStockInVise { vise, above: 5.0 };
+        st.pending.push_back(CommandKind::InsertAccessory { setup: Some("Setup1".into()), params, placement });
+    }
     st.drain_actions();
     st.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     st.properties_shown = true;
@@ -78,6 +85,17 @@ fn a_shown_opening_that_is_rounded_is_no_typed_value() {
     let vise = camcraft_app::fixture::tagged(&st.world, Some("Setup1")).into_iter().find_map(|(_, e)| camcraft_app::fixture::def_of(&st.world, &e)?.vise).expect("the vise");
     assert!((vise.opening - 53.7253).abs() < 1e-6, "the jaws stay on the stock: {}", vise.opening);
     assert!(!st.status.contains("jaws open"), "{}", *st.status);
+}
+
+/// Walk of the join: a stock that lies between the jaws was told as "Grips
+/// 29 mm" with a green mark, and the first Face hit the vise.
+#[test]
+fn a_stock_below_the_jaw_tops_is_named_in_the_grip_line() {
+    let told = |h: &H, words: &str| h.query_by_label_contains(words).is_some();
+    let low = held_page(53.72, false);
+    assert!(told(&low, "below the top of the jaws") && !told(&low, "Grips"), "the line says it");
+    let raised = setup_page();
+    assert!(told(&raised, "Grips") && !told(&raised, "below the top of the jaws"), "on parallels it grips");
 }
 
 /// The same law on an operation page: a Drill at 1366x768 with its Tool

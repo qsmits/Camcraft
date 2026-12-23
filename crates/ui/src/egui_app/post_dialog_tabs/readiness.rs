@@ -190,7 +190,9 @@ pub(crate) fn footer_line(lines: &[Line], v: &Verdict) -> (CheckStatus, String) 
         _ if holds(v) => (CheckStatus::Error, format!("Post is off: {} {} it.", red.max(1), if red > 1 { "lines hold" } else { "line holds" })),
         Verdict::Checking => (CheckStatus::Warning, "Checking the program\u{2026}".to_owned()),
         Verdict::Unapplied => (CheckStatus::Warning, "Post applies your changes, then checks the program.".to_owned()),
-        // The footer counts what the list shows: each line with a "!" is named.
+        // The footer counts what the list shows: each line with a "!" is named
+        // while the names fit its two lines.
+        _ if look.len() > 2 => (CheckStatus::Warning, format!("Ready to post. {} lines above to look at.", look.len())),
         _ if !look.is_empty() => (CheckStatus::Warning, format!("Ready to post. To look at: {}.", look.join(", "))),
         Verdict::Partial { checks } => {
             (CheckStatus::Warning, format!("Ready to post: {checks} {} not run.", if *checks == 1 { "check did" } else { "checks did" }))
