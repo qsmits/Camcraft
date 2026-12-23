@@ -22,6 +22,7 @@ mod extra;
 #[path = "post_pick_match.rs"]
 mod matching;
 
+pub(super) use extra::header_kind;
 pub(super) use matching::{MachineFilter, Mismatch};
 #[cfg(test)]
 use matching::{fits_spec, spec, PostSpec};

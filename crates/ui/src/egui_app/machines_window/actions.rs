@@ -8,7 +8,7 @@
 //! Provenance: our own page over the SolidCraft kit's public controls; no
 //! HSMWorks material involved.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use egui::{Id, Ui};
 use solidcraft_ui_kit::{Action, Tone};
@@ -172,7 +172,7 @@ pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
 
 /// Delete the user's machine file `path`, take its star off and read the
 /// catalogue again.
-fn remove(state: &mut State, name: &str, path: &PathBuf) {
+fn remove(state: &mut State, name: &str, path: &Path) {
     let dir = state.machines_pane.user_dir.clone().flatten().unwrap_or_default();
     let note = match store::remove(&dir, path) {
         Ok(()) => {

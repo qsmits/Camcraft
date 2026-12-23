@@ -1,10 +1,10 @@
-//! #6571: the Library page of the Post process window: search and source
-//! filter, the posts in a kit table grouped by where they come from, and the
-//! selected post's detail card. Every document change is a command that the
-//! old picker queued: "Use for <setup>" and a double click queue
-//! `SelectPostNamed` (a shipped post) or `SelectPostFile` (a file),
-//! "Load post (.cps)" `SelectPostDialog`, "Built-in" `SelectPostBuiltin`. The
-//! star and "Set as default" are marks in the user's preferences: no command.
+//! #6571, flow v2 slice 33: the Library page of the Post process window on
+//! the shared library scaffold: search and sources, the posts in a kit table
+//! grouped by the machine kind that they serve, and the selected post's
+//! detail card. Every document change is a command that the old picker
+//! queued: "Use for <setup>", a double click and Enter queue
+//! `SelectPostNamed` (a shipped post) or `SelectPostFile` (a file) and close
+//! the window. The star is a mark in the user's preferences: no command.
 //! The list shows the posts that match the mounted machine; "Show all posts"
 //! under it shows the others, which stay usable (#6077, `post_pick`).
 //! Provenance: our own page over the SolidCraft kit's public controls; no
@@ -12,19 +12,18 @@
 
 use std::path::PathBuf;
 
-use egui::{Align, Rect, ScrollArea, Ui};
+use egui::{Align, Rect, Ui};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{CardSurface, Column, Segments, Table, Text, catalog_footer, icon_label_button, named_control, scope, segmented, text};
+use solidcraft_ui_kit::{Column, StatusTone, Text, catalog_footer, icon_label_button, scope, status_line, text};
 
 use camcraft_app::post_library::{PostEntry, PostSource};
-use camcraft_app::schema::PostRef;
 use camcraft_app::{machine, posting, setup};
 
-use super::pane::TABS;
-use super::rows::{self, EXT, GROUPS, NAME, Row, SERVES, SOURCES, STAR, STATE, UNITS, USED, View};
 use super::detail;
-use crate::egui_app::layout::{button, button_enabled, checkbox, kit_menu};
-use crate::egui_app::library_view::{self, Head, star};
+use super::rows::{self, GROUPS, NAME, Row, SOURCES, STAR, STATE, UNITS, USED, View, WRITES};
+use crate::egui_app::layout::{checkbox, kit_menu};
+use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
+use crate::egui_app::library_view::{self, Head};
 use crate::egui_app::post_pick::{Mismatch, SHOW_ALL_LABEL};
 use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
@@ -37,24 +36,18 @@ pub(crate) const USE_FOR: &str = "Use for";
 pub(crate) const PICK_FIRST: &str = "Select a post first";
 /// The primary action's label with no setup.
 const USE_FOR_SETUP: &str = "Use for this setup";
-/// A refused post's row stands back.
-const REFUSED_OPACITY: f32 = 0.55;
 
 /// What the primary action says, and why it cannot run, if it cannot.
 #[derive(Default)]
 pub(crate) struct Gate {
     pub label: String,
-    why: Option<&'static str>,
+    pub why: Option<String>,
 }
 
 impl Gate {
-    pub(crate) fn ready(&self) -> bool {
-        self.why.is_none()
-    }
-
     pub(crate) fn hint(&self) -> String {
         match &self.why {
-            Some(why) => why.to_string(),
+            Some(why) => why.clone(),
             None => format!("Make this the setup's post ({} undoes it)", chord("Z")),
         }
     }
@@ -66,14 +59,15 @@ fn current_id(state: &State) -> Option<String> {
 }
 
 /// Why `e` cannot be made the setup's post, in words that name the cause.
-fn blocked(e: &PostEntry, row: &Row, state: &State) -> Option<&'static str> {
+fn blocked(e: &PostEntry, row: &Row, state: &State) -> Option<String> {
     if row.missing {
-        return Some("The file of this post is not in the post folder");
+        return Some("The file of this post is not in the post folder".to_owned());
     }
     if e.problem.is_some() {
-        return Some("This post refused to load");
+        return Some("This post refused to load".to_owned());
     }
-    (current_id(state).as_deref() == Some(e.id.as_str())).then_some("It is this setup's post already")
+    let uses = current_id(state).as_deref() == Some(e.id.as_str());
+    uses.then(|| format!("{} uses this post", setup::active(&state.world).as_deref().unwrap_or("The setup")))
 }
 
 /// Why `e` does not match the mounted machine, in words. It does not shut the
@@ -98,7 +92,7 @@ pub(crate) fn gate(state: &mut State) -> Gate {
     let view = rows::view(state);
     let why = match picked(state, &view) {
         Some((e, row)) => blocked(e, row, state),
-        None => Some(PICK_FIRST),
+        None => Some(PICK_FIRST.to_owned()),
     };
     Gate { label, why }
 }
@@ -112,28 +106,37 @@ fn command(e: &PostEntry) -> CommandKind {
     }
 }
 
-/// The primary action: the post that is selected now, judged now.
-pub(crate) fn assign(state: &mut State) {
+/// The primary action: the post that is selected now, judged now. Returns
+/// whether its command was queued; the window closes then.
+pub(crate) fn assign(state: &mut State) -> bool {
     let view = rows::view(state);
     let pick = picked(state, &view).filter(|(e, row)| blocked(e, row, state).is_none()).map(|(e, _)| command(e));
-    if let Some(cmd) = pick {
-        state.pending.push_back(cmd);
-    }
+    let Some(cmd) = pick else { return false };
+    state.pending.push_back(cmd);
+    true
 }
 
-/// The page comes to the front: the list is read, and the setup's post is
-/// the selection when there is none.
+/// The page comes to the front: the list is read, its source starts on the
+/// starred posts, and the setup's post is the selection when there is none.
 pub(crate) fn show(state: &mut State) {
-    state.post_pane.refresh();
+    state.post_pane.browse.source = rows::start_source(state);
+    state.post_pane.note = None;
     if state.post_pane.selected.is_none() {
         state.post_pane.selected = current_id(state);
     }
     state.post_pane.reveal = state.post_pane.selected.clone();
+    if let Some(id) = state.post_pane.selected.clone() {
+        open_group_of(state, &id);
+    }
+}
+
+/// Open the group that holds post `id`, so its row shows.
+pub(super) fn open_group_of(state: &mut State, id: &str) {
     let view = rows::view(state);
-    if let Some((slot, _)) = state.post_pane.selected.as_deref().and_then(|id| view.row(id)) {
+    if let Some((slot, _)) = view.row(id) {
         state.post_pane.browse.set_open(slot, true);
         if slot == rows::OTHERS {
-            // The setup's post does not match the machine: show the ones that do, too.
+            // The post does not match the machine: show the ones that do, too.
             view.groups.iter().for_each(|g| state.post_pane.browse.set_open(g.slot, true));
         }
     }
@@ -150,6 +153,9 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str) {
         if let Some(name) = other_setup(state) {
             crate::egui_app::setup_pages::not_active_warning(ui, &name);
         }
+        if let Some(note) = &state.post_pane.note {
+            status_line(ui, note, StatusTone::Dim);
+        }
     });
     state.post_pane.browse = browse;
     let top = ui.cursor().top() + Tokens::get().space_4;
@@ -162,8 +168,8 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str) {
     library_view::place(ui, "posts-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, &view)));
     if refresh {
         // #2380: read the shipped folders again, then the list.
-        posting::rescan();
-        state.post_pane.entries = None;
+        state.post_pane.reread();
+        state.post_pane.note = None;
     }
 }
 
@@ -187,7 +193,7 @@ fn drop_hidden(state: &mut State, view: &View) {
 /// Refresh, and the setup that "Use for" writes: the active one. Drawn right
 /// to left. Returns whether Refresh was clicked.
 fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
-    let clicked = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the post folder again").clicked();
+    let clicked = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the post folders again").clicked();
     if let Some(active) = setup::active(&state.world) {
         let mut pick = None;
         let r = kit_menu(ui, (host, "use-for"), &active, 150.0, |ui| {
@@ -209,7 +215,8 @@ fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
     clicked
 }
 
-/// The line under the list: how many posts it shows, and "Show all posts".
+/// The line under the list: how many posts it shows and what the machine
+/// filter hides, and "Show all posts", which lifts it.
 fn count(ui: &mut Ui, state: &mut State, words: &str) {
     let room = catalog_footer(ui, words).rect;
     library_view::place(ui, "posts-show-all", room, |ui| {
@@ -223,169 +230,70 @@ fn count(ui: &mut Ui, state: &mut State, words: &str) {
     });
 }
 
-/// What the user did to a row this frame.
-#[derive(Default)]
-struct Hit {
-    chose: Option<String>,
-    assign: Option<String>,
-    star: Option<String>,
-}
-
 fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library_view::Split) {
     let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
-    let star_head = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
-    let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(150.0));
-    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(120.0));
+    let star = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
+    let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(170.0));
+    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
     let heads = if parts.wide {
         vec![
-            star_head,
+            star,
             name,
-            head(SERVES, "Serves", Column::new("Serves", 1.0).flex().min_content_width(80.0)),
-            head(EXT, "Ext", Column::new("Ext", 0.0).min_content_width(44.0)),
-            head(UNITS, "Units", Column::new("Units", 0.0).min_content_width(56.0)),
-            head(USED, "Used", Column::new("Used", 0.0).min_content_width(50.0)),
+            head(WRITES, "Writes", Column::new("Writes", 0.0).min_content_width(76.0)),
+            head(UNITS, "Units", Column::new("Units", 0.0).min_content_width(62.0)),
+            head(USED, "Used by", Column::new("Used by", 0.0).min_content_width(76.0)),
             status,
         ]
     } else {
-        vec![star_head, name, status]
+        vec![star, name, status]
     };
-    let shown: &[usize] = if parts.wide { &[STAR, NAME, SERVES, EXT, UNITS, USED, STATE] } else { &[STAR, NAME, STATE] };
+    let shown: &[usize] = if parts.wide { &[STAR, NAME, WRITES, UNITS, USED, STATE] } else { &[STAR, NAME, STATE] };
+    let index = |id: Option<&str>| id.and_then(|id| view.row(id)).map(|(_, r)| r.index);
     let p = &mut state.post_pane;
-    let (selected, reveal) = (p.selected.clone(), p.reveal.take());
+    let (selected, reveal) = (index(p.selected.as_deref()), index(p.reveal.take().as_deref()));
     let mut order = p.browse.order;
     let browse = &mut p.browse;
     let mut hit = Hit::default();
     let empty = (!view.groups.is_empty(), "No post matches.");
+    let marks = Marks { star: STAR, name: NAME, state: STATE };
     library_view::table(ui, (host, parts.list), heads, &mut order, empty, |ui, table| {
-        for g in &view.groups {
-            let mut open = browse.is_open(g.slot, view.first);
-            let label = GROUPS.get(g.slot).copied().unwrap_or("");
-            if table.group(ui, label, label, g.rows.len(), &mut open).changed() {
-                browse.set_open(g.slot, open);
-            }
-            if !open {
-                continue;
-            }
-            for r in &g.rows {
-                let response = ui.push_id(&r.id, |ui| row(ui, table, r, shown, selected.as_deref() == Some(r.id.as_str()), &mut hit)).inner;
-                if reveal.as_deref() == Some(r.id.as_str()) {
-                    ui.scroll_to_rect(response.rect, Some(Align::Center));
-                }
-            }
-        }
+        let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: GROUPS.get(g.slot).copied().unwrap_or(""), rows: g.rows.as_slice() });
+        hit = list::rows(ui, table, groups, (browse, view.first), (shown, marks), (selected, reveal));
     });
     p.browse.order = order;
     if let Some(id) = hit.star.take() {
-        state.session_prefs.library.toggle_post(&id);
-        state.persist_prefs();
-        hit.chose = None;
-        hit.assign = None;
+        toggle(state, &id);
     }
-    if let Some(id) = hit.chose {
+    if let Some(id) = hit.chose.or(hit.assign).and_then(|i| view.id_at(i)) {
         let p = &mut state.post_pane;
-        if let Some((slot, _)) = view.row(&id) {
+        p.selected = Some(id.to_owned());
+        p.note = None;
+        if let Some((slot, _)) = view.row(id) {
             p.browse.set_open(slot, true);
         }
-        p.selected = Some(id);
     }
-    if let Some(id) = hit.assign {
-        let cmd = state.post_pane.entries.as_ref().and_then(|l| l.iter().find(|e| e.id == id)).zip(view.row(&id)).filter(|(e, (_, r))| blocked(e, r, state).is_none()).map(|(e, _)| command(e));
-        if let Some(cmd) = cmd {
-            state.pending.push_back(cmd);
-        }
+    if hit.assign.is_some() && assign(state) {
+        state.post_window = None;
     }
 }
 
-/// One post. The row is one Tab stop; a cell is the kit's inline text.
-fn row(ui: &mut Ui, table: &mut Table<'_>, r: &Row, shown: &[usize], selected: bool, hit: &mut Hit) -> egui::Response {
-    let response = table.row(ui, &r.id, selected, |row| {
-        for &column in shown {
-            if column == STAR {
-                if row.cell(|ui| star::cell(ui, &r.id, r.favorite)) {
-                    hit.star = Some(r.id.clone());
-                }
-                continue;
-            }
-            let words = r.cells.get(column).map_or("", String::as_str);
-            row.cell(|ui| {
-                ui.style_mut().interaction.selectable_labels = false;
-                if r.refused && column != STATE {
-                    ui.multiply_opacity(REFUSED_OPACITY);
-                }
-                let cell = text(ui, words, Text::Inline);
-                if column == NAME {
-                    cell.on_hover_text(&r.id);
-                }
-            });
-        }
-    });
-    if response.clicked() {
-        hit.chose = Some(r.id.clone());
-    }
-    if response.double_clicked() {
-        hit.assign = Some(r.id.clone());
-    }
-    response
+/// Star or unstar post `id` and write the preferences.
+fn toggle(state: &mut State, id: &str) {
+    state.session_prefs.library.toggle_post(id);
+    state.persist_prefs();
 }
 
 /// The detail card: the selected post, read after the list took its click.
 fn card(ui: &mut Ui, state: &mut State, view: &View) {
-    let t = Tokens::get();
-    let room = ui.available_size();
-    let pad = t.space_16;
     let id = picked(state, view).map(|(e, _)| e.id.clone());
-    let mut starred = None;
-    let mut tab = state.post_pane.tab.min(TABS.len() - 1);
-    CardSurface(t).frame().inner_margin(pad).show(ui, |ui| {
-        let inner = (room - egui::Vec2::splat(2.0 * pad + 2.0)).max(egui::Vec2::ZERO);
-        ui.set_min_size(inner);
-        ui.set_max_size(inner);
-        let Some((e, row)) = picked(state, view) else {
+    let star = id.as_ref().map(|id| state.session_prefs.library.post_is_favorite(id));
+    let clicked = library_view::card::detail(ui, "posts-detail", star, |ui| match picked(state, view) {
+        Some((e, row)) => detail::draw(ui, e, row, mismatch(e, row, state).as_deref()),
+        None => {
             text(ui, detail::NOTHING, Text::Note("posts-nothing"));
-            return;
-        };
-        let favorite = state.session_prefs.library.post_is_favorite(&e.id);
-        if button(ui, if favorite { star::REMOVE } else { star::ADD }).clicked() {
-            starred = id.clone();
         }
-        ui.add_space(t.space_4);
-        let why = blocked(e, row, state);
-        detail::head(ui, e, row, why, mismatch(e, row, state).as_deref());
-        let config = Segments { intrinsic: true, ..Default::default() };
-        named_control(ui, "Post details", |ui| segmented(ui, &mut tab, &TABS, config));
-        ui.add_space(t.space_4);
-        ScrollArea::vertical().id_salt("posts-detail").auto_shrink([false, false]).show(ui, |ui| detail::tab(ui, e, row, tab));
     });
-    state.post_pane.tab = tab;
-    if let Some(id) = starred {
-        state.session_prefs.library.toggle_post(&id);
-        state.persist_prefs();
-    }
-}
-
-/// The library's file actions, at the left of the footer: Load post (.cps),
-/// Built-in and "Set as default".
-pub(crate) fn actions(ui: &mut Ui, state: &mut State) {
-    if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SelectPostDialog), "Load post (.cps)", "") {
-        state.pending.push_back(CommandKind::SelectPostDialog);
-    }
-    let is_file = matches!(posting::post_of(&state.world), PostRef::File(_));
-    if button_enabled(ui, is_file, "Built-in")
-        .on_hover_text("Go back to the shipped default post")
-        .on_disabled_hover_text("The setup uses a shipped post already")
-        .clicked()
-    {
-        state.pending.push_back(CommandKind::SelectPostBuiltin);
-    }
-    let id = state.post_pane.selected_entry().map(|e| e.id.clone());
-    let already = id.is_some() && state.session_prefs.library.default_post == id;
-    let why = if already { "It is the default already" } else { "Select a post first" };
-    if button_enabled(ui, id.is_some() && !already, "Set as default")
-        .on_hover_text("Mark the selected post as the default of the library")
-        .on_disabled_hover_text(why)
-        .clicked()
-    {
-        state.session_prefs.library.default_post = id;
-        state.persist_prefs();
+    if clicked && let Some(id) = id {
+        toggle(state, &id);
     }
 }

@@ -21,7 +21,7 @@ pub(in crate::egui_app) const CHANGE: &str = "Change...";
 pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
     // #2380: the folder as last scanned - a removed file has no entry.
-    let scan = super::super::post_pick::scan();
+    let scan = state.post_pane.with_mine(super::super::post_pick::scan());
     // #6077: a post that does not match the mounted machine stays, and says so.
     let (_, machine) = camcraft_app::machine::of(&state.world);
     let choice = super::super::post_pick::choose(&current, &scan, machine.as_ref(), false);
@@ -35,8 +35,7 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
         change = super::super::fields::named(r, CHANGE).clicked();
     });
     if change {
-        state.post_pane.page = super::super::machines_window::Page::Library;
-        super::super::post_process_window::library::show(state);
+        state.post_pane.ask = true; // the page that hosts this names the setup
     }
     if let Some(why) = &scan.problem {
         status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);

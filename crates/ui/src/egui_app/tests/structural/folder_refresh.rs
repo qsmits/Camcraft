@@ -39,6 +39,8 @@ fn assert_refresh(h: &mut Harness<'static, ShellUi>, name: &str) {
 fn the_machine_library_refresh_button_rereads_the_folder() {
     let _guard = snapshot_guard();
     let mut h = setup_page(SetupPage::Machine);
+    h.state_mut().state.machines_pane.page = crate::egui_app::machines_window::Page::Setup;
+    h.run_steps(3);
     h.get_by_label("Change...").click();
     h.run_steps(3);
     assert_refresh(&mut h, "Refresh");
