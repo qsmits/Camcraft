@@ -34,6 +34,12 @@ pub(super) fn write(
                     w(h, v);
                 }
                 write_sketch_digest(&sketch, h);
+                // Old cached carves were checked against the uncut bottom.
+                if matches!(params, OpParams::VCarve { .. })
+                    && setup.is_some_and(|s| !crate::held_stock::untouched(world, s))
+                {
+                    h.write(b"carve-held-bottom-v1");
+                }
                 if sketch_chamfer {
                     h.write_u64(sketch.data.primitive_signature());
                 }

@@ -79,6 +79,17 @@ fn refuse_heights(
     let OpParams::VCarve { top_z, bottom_z, .. } = params else {
         return Ok(());
     };
+    let stock = crate::held_stock::reference(world, setup).map_err(GenError::Invalid)?
+        .ok_or_else(|| GenError::Invalid(format!("DXF profile '{name}' needs a known stock bottom")))?;
+    // Keep the drawing's placement relative to its face. A machined
+    // blank has a new top, but its XY placement and tilt checks stand.
+    let profile_z = if stock.machined.is_some() {
+        let face = crate::sketch::face_frame(world, setup)
+            .ok_or_else(|| GenError::Invalid(format!("DXF profile '{name}' has no stock face")))?;
+        stock.bounds.max.z + (profile_z - face.pos.z)
+    } else {
+        profile_z
+    };
     let resolve = |h| resolve_height(world, setup, Some(src), h);
     let (Some(top), Some(bottom)) = (resolve(*top_z), resolve(*bottom_z)) else {
         return Err(GenError::Invalid("the V-Carve's Top or Bottom does not resolve".into()));
@@ -88,12 +99,10 @@ fn refuse_heights(
             "the V-Carve's Top Z{top:.3} is under DXF profile '{name}' at Z{profile_z:.3}: the cone would cut past the outlines. Set Top to the profile."
         )));
     }
-    if let Some(stock) = crate::model::stock_world_aabb_for(world, setup)
-        && bottom < stock.min.z - Z_TOL
-    {
+    if bottom < stock.bounds.min.z - Z_TOL {
         return Err(GenError::Invalid(format!(
             "the V-Carve's Bottom Z{bottom:.3} is under the stock bottom Z{:.3}: the carve could cut through the stock",
-            stock.min.z
+            stock.bounds.min.z
         )));
     }
     Ok(())

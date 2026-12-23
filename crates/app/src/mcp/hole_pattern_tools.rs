@@ -129,7 +129,7 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     };
     let top = match num(a, "top", "the hole")? {
         Some(t) => t,
-        None => hole_pattern_op::default_top(&env.world)
+        None => hole_pattern_op::start_height(&env.world).map_err(|why| format!("{why} Or give \"top\" where the holes start."))?
             .ok_or("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)")?,
     };
     let patch = match a.get("params") {
@@ -166,11 +166,12 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     let made = hole_pattern_op::add(&env.world, &mut env.history, spec, &|base, full| patched(base, &Value::Object(full)))?;
 
     let mut out = json!({ "operations": made.operations, "holes": made.holes, "top": made.top, "status": "never" });
+    super::edit::clearance_warning(env, &name, &mut out);
     if !made.off_stock.is_empty() {
         let off: Vec<String> = made.off_stock.iter().map(|p| format!("({:.3}, {:.3})", p.x, p.y)).collect();
-        out["warning"] = json!(format!("{} hole(s) off the stock: {}", off.len(), off.join(", ")));
+        let prior = out["warning"].as_str().map(|w| format!("{w} ")).unwrap_or_default();
+        out["warning"] = json!(format!("{prior}{} hole(s) off the stock: {}", off.len(), off.join(", ")));
     }
-    super::edit::clearance_warning(env, &name, &mut out);
     Ok(out)
 }
 
