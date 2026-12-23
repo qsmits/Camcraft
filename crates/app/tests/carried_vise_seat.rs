@@ -30,7 +30,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
-use camcraft_app::{fixture, held_stock, model, modvise, plate, posting, project};
+use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
 
 #[path = "carried_vise_seat/carriers.rs"]
 mod carriers;

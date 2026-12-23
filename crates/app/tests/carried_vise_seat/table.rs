@@ -18,6 +18,9 @@ use Says::{Holds, Nothing, Warns};
 
 type Job = (World, History);
 
+const SQUARE: StockShape = StockShape::Box { dx: 80.0, dy: 80.0, dz: 29.0 };
+const BAR: StockShape = StockShape::Cylinder { diameter: 80.0, height: 29.0 };
+
 fn faced() -> Job {
     job(false, Some(AlignPreset::FlipX))
 }
@@ -106,6 +109,22 @@ fn uncut_on_a_shank(hair: f64) -> Job {
     let (world, h, low) = law::turned_over(RAW);
     let mut j = (world, h);
     add(&mut j, &Accessory::ShankHolder(camcraft_app::accessory::ShankHolder::generic()), at(0.0, 0.0, low + hair));
+    j
+}
+
+/// `shape`, uncut, in the chuck of `kind` that grips 80, its face `under` the stock.
+fn uncut_in_a_chuck(shape: StockShape, kind: &str, under: f64) -> Job {
+    let (world, h, low) = law::turned_over(shape);
+    let mut j = (world, h);
+    add(&mut j, &real_bodies::on_80(kind), at(0.0, 0.0, low - under));
+    j
+}
+
+/// A vise with nothing between its jaws, the body of one jaw in the stock.
+fn a_jaw_of_a_spare_vise() -> Job {
+    let (world, h, low) = law::turned_over(RAW);
+    let mut j = (world, h);
+    vise_in(&mut j, &low_vise(12.0).with_opening(53.72), at(0.0, -27.0, low));
     j
 }
 
@@ -237,6 +256,15 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("soft jaws that end under the part", soft_vise_low(25.0), Holds("25.000 mm over")),
         ("an uncut stock in an imported vise", uncut_in_imported_jaws(0.0), Warns("not checked")),
         ("the same, its jaws a hair in the stock", uncut_in_imported_jaws(0.001), Warns("not checked")),
+        ("the same in one mesh with a known error", real_bodies::in_one_mesh(0.0, Some(0.01)), Warns("not checked")),
+        ("the same, its jaws in the stock by less than that error", real_bodies::in_one_mesh(0.05, Some(0.1)), Warns("not checked")),
+        ("the same, its jaws 3 in the stock", real_bodies::in_one_mesh(3.0, Some(0.01)), Holds("a part of it stands inside")),
+        ("the same, and nobody knows its error", real_bodies::in_one_mesh(0.0, Some(model_fidelity::UNKNOWN_MM)), Warns("nobody knows how exact")),
+        ("a jaw of a spare vise in an uncut stock", a_jaw_of_a_spare_vise(), Holds("a part of it stands inside")),
+        ("a square block in a three-jaw chuck", uncut_in_a_chuck(SQUARE, "three_jaw_chuck", 0.0), Holds("not round where the jaws are")),
+        ("the same, the block over its seat", uncut_in_a_chuck(SQUARE, "three_jaw_chuck", 10.0), Holds("not round where the jaws are")),
+        ("a square block in a four-jaw chuck", uncut_in_a_chuck(SQUARE, "four_jaw_chuck", 0.0), Nothing),
+        ("a bar in a three-jaw chuck", uncut_in_a_chuck(BAR, "three_jaw_chuck", 0.0), Nothing),
         ("an uncut stock in soft jaws", uncut_in_soft_jaws(0.0), Nothing),
         ("the same, the soft jaws a hair in the stock", uncut_in_soft_jaws(0.001), Nothing),
         ("an uncut stock on parallels of the exact height", uncut_on_parallels(0.0), Nothing),

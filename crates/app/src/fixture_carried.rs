@@ -214,7 +214,7 @@ pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget:
 }
 
 /// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no verdict.
-fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
+pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
     let worst = on_columns(body, b, mesh, budget);
     let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {
@@ -308,7 +308,7 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
 /// refuses keeps the box verdict, logged.
-pub(crate) fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
+fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration_within(body, &b, work)?;

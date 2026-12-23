@@ -11,6 +11,8 @@ mod law;
 mod once;
 #[path = "raw_stock.rs"]
 mod raw_stock;
+#[path = "real_bodies.rs"]
+mod real_bodies;
 #[path = "seen.rs"]
 mod seen;
 #[path = "table.rs"]
