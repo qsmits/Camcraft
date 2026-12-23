@@ -269,13 +269,18 @@ impl Body {
     /// The bounds of the material standing, `None` if there is none.
     #[must_use]
     pub fn bounds(&self) -> Option<(Point3, Point3)> {
+        self.bounds_of(|k| !self.empty_at(k))
+    }
+
+    /// The bounds of the columns that `counts`.
+    pub(super) fn bounds_of(&self, counts: impl Fn(usize) -> bool) -> Option<(Point3, Point3)> {
         let xy = self.history_xy_bounds();
         let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
         let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for iy in 0..self.dex.ny {
             for ix in 0..self.dex.nx {
                 let k = ix + iy * self.dex.nx;
-                if self.empty_at(k) {
+                if !counts(k) {
                     continue;
                 }
                 let Some((x0, x1, y0, y1)) = self.clipped_cell_xy(ix, iy, xy) else {
