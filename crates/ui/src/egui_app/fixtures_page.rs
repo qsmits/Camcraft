@@ -53,6 +53,9 @@ pub(crate) const ADD: &str = "Add workholding";
 /// The adds, in the menu's order (walk 4: the built-in vise first).
 pub(crate) const ADDS: [&str; 5] = ["Add built-in vise\u{2026}", "Import fixture\u{2026}", "Add accessory\u{2026}", "Add fixture plate\u{2026}", "Add DXF / profile\u{2026}"];
 
+/// The first row of the menu: the Workholding library (workholding DESIGN 6).
+pub(crate) const FROM_LIBRARY: &str = "From the library\u{2026}";
+
 /// The group's status line (G5): how deep the jaws grip the stock, or that
 /// the checks see stock and part only.
 fn grip_status(ui: &mut Ui, state: &State, ctx: Option<&str>, empty: bool) {
@@ -81,18 +84,31 @@ fn add_menu(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         .into_iter()
         .filter(|n| model::find_by_name(&state.world, n).is_some_and(|e| model::is_model(&state.world, &e)))
         .collect();
-    let mut items: Vec<solidcraft_ui_kit::Item> = ADDS.iter().enumerate().map(|(i, l)| solidcraft_ui_kit::Item::action(&i.to_string(), l, "")).collect();
-    if let Some(item) = items.get_mut(1) {
+    let mut adds: Vec<solidcraft_ui_kit::Item> = ADDS.iter().enumerate().map(|(i, l)| solidcraft_ui_kit::Item::action(&i.to_string(), l, "")).collect();
+    if let Some(item) = adds.get_mut(1) {
         *item = item.clone().on_if(import_off.is_none()).off_because(import_off.clone());
     }
+    let mut items = vec![solidcraft_ui_kit::Item::action("library", FROM_LIBRARY, ""), solidcraft_ui_kit::Item::sep()];
+    items.append(&mut adds);
     if let [name] = sel.as_slice() {
         items.push(solidcraft_ui_kit::Item::sep());
         items.push(solidcraft_ui_kit::Item::action("mark", &format!("Mark {name} as fixture"), ""));
     }
-    let resp = super::layout::kit_primary(ui, true, &format!("{ADD}\u{2026}"));
+    // The button row (G6): the menu first, then the save of the whole stack.
+    let holds = !fixture::tagged(&state.world, ctx).is_empty();
+    let resp = ui
+        .horizontal(|ui| {
+            let resp = super::layout::kit_primary(ui, true, &format!("{ADD}\u{2026}"));
+            if holds {
+                super::workholding_window::setup_page::save_button(ui, state, ctx);
+            }
+            resp
+        })
+        .inner;
     resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(ADD));
     let Some(picked) = solidcraft_ui_kit::Menu::button_items(&resp, &items) else { return };
     let cmd = match picked.id.as_str() {
+        "library" => return state.open_workholding_library(setup),
         // #788: a generic parametric vise, placed in one undoable step.
         "0" => CommandKind::BuiltinViseDialog(setup),
         "1" => CommandKind::ImportFixtureDialog,

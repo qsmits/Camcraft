@@ -94,6 +94,13 @@ impl State {
         }
         self.workholding.window = Some(name);
     }
+
+    /// The same window on its Library page: "From the library…" of the Setup
+    /// page, also on a setup that holds workholding.
+    pub(crate) fn open_workholding_library(&mut self, name: String) {
+        self.open_workholding_window(name);
+        self.workholding.page = Page::Library;
+    }
 }
 
 /// Read the catalogue when it is not read yet: the shipped entries, then
