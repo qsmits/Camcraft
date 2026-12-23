@@ -314,3 +314,7 @@ fn the_setup_page_opens_the_library_and_saves_the_set_up() {
     assert_eq!(shown_names(&h), ["Set-up Vise 125 mm"], "Favourites first: the saved set-up");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// Slices 42j and 42k.
+#[path = "workholding_zero.rs"]
+mod zero;

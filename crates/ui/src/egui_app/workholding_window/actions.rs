@@ -22,6 +22,9 @@ use crate::state::{CommandKind, State};
 
 /// The New… menu: the dialogs of today, each for one kind.
 const NEW: [&str; 4] = ["Built-in vise…", "Fixture plate…", "Accessory…", "Profile fixture…"];
+/// New… > the editor of a new zero-point system (slice 42j): a library
+/// item, not a fixture of the setup.
+pub(crate) const NEW_SYSTEM: &str = "Zero-point system…";
 /// The words of a shipped entry's Edit….
 pub(crate) const READ_ONLY: &str = "A shipped item is read-only: Duplicate it, then edit the copy";
 
@@ -29,6 +32,8 @@ pub(crate) const READ_ONLY: &str = "A shipped item is read-only: Duplicate it, t
 pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
     let host = "workholding-actions";
     let mut queue: Option<CommandKind> = None;
+    let free = state.workholding.editor.is_none();
+    let mut system = false;
     kit_menu(ui, (host, "new"), "New...", 0.0, |ui| {
         for (k, label) in NEW.iter().enumerate() {
             if ui.selectable_label(false, *label).clicked() {
@@ -41,10 +46,13 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
                 });
             }
         }
+        system = ui.add_enabled(free, egui::Button::selectable(false, NEW_SYSTEM)).clicked();
     })
-    .on_hover_text("Add a new vise, plate, accessory or profile to the setup with its own figures");
+    .on_hover_text("Add a new vise, plate, accessory or profile to the setup with its own figures, or a zero-point system to the library");
+    if system {
+        state.workholding.editor = Some(editor::Draft::new_system());
+    }
     let picked = add::selected(state).cloned();
-    let free = state.workholding.editor.is_none();
     if button_enabled(ui, free && picked.is_some(), "Duplicate")
         .on_hover_text("A copy in My fixtures that you can edit")
         .on_disabled_hover_text(add::PICK_FIRST)
@@ -105,7 +113,7 @@ fn duplicate(state: &mut State, e: &Entry) {
     let name = free_name(state, &e.name);
     let done = state.fixture_library_path().and_then(|path| {
         let r = match &e.what {
-            What::Item(kind) => fixture_library::add_item(&path, LibraryItem { name: name.clone(), note: e.note.clone(), kind: kind.clone() }, false),
+            What::Item(kind) => fixture_library::add_item(&path, LibraryItem { name: name.clone(), note: e.note.clone(), kind: kind.clone(), fits: e.fits.clone() }, false),
             What::Mesh { .. } => fixture_library::load_library(&path).and_then(|lib| {
                 let mut copy = lib.fixtures.into_iter().find(|f| f.name == e.name).ok_or_else(|| LibraryError::NotFound(e.name.clone()))?;
                 copy.name.clone_from(&name);

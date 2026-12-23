@@ -58,13 +58,21 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
             FitTurn::Neither => None,
         };
     }
+    let list = state.workholding.list.clone().unwrap_or_default();
     ui.add_space(t.space_4);
     let wide = ui.available_width() > 2.0 * VIEW_W + t.space_16;
     ui.horizontal_top(|ui| {
-        let w = if wide { ui.available_width() - VIEW_W - t.space_16 } else { ui.available_width() };
+        let w = if wide { ui.available_width() - VIEW_W - t.space_16 - 2.0 * ui.spacing().item_spacing.x } else { ui.available_width() };
         ui.vertical(|ui| {
             ui.set_width(w);
+            if let Some(s) = super::system::of(&e) {
+                super::system::figures(ui, s, &list, u);
+                return;
+            }
             sections(ui, &e, u);
+            if let Some(fits) = &e.fits {
+                super::system::fits_section(ui, fits, &list, u);
+            }
             in_setup(ui, state, setup, &e);
         });
         if wide {
@@ -113,6 +121,8 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
                 value_row(ui, "Jaw opening", "follows the stock");
             });
         }
+        // Slice 42j: `system::figures` draws it.
+        What::Item(ItemKind::System(_)) => {}
         What::Item(ItemKind::Accessory(a)) => {
             section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
                 for (_, label, v) in a.dims() {
