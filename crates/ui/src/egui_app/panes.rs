@@ -150,7 +150,6 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
 // #343: the browser tree moved to its own modules (the 400-line law) -
 // rows in `browser_tree`, the pane and its click law in `browser_pane`,
 // the operation menu in `tree_menu`. Re-exported so callers keep the path.
-pub(crate) use super::browser_tree::kind_name;
 #[cfg(test)]
 pub(crate) use super::browser_tree::{Leaf, browser_rows, model_row_marks};
 pub use super::browser_pane::browser;
