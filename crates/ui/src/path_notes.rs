@@ -41,7 +41,7 @@ mod tests {
     #[test]
     fn each_note_is_a_quiet_line_or_a_line_that_asks_for_a_look() {
         let slow = "adaptive: the op feed 407 mm/min holds chip thinning for an optimal load of 15% of D; the Offset rings cut up to the full tool width, so they run at 288 mm/min".to_owned();
-        let unknown = "a words that no filter knows".to_owned();
+        let unknown = "words that no filter knows".to_owned();
         let lost = "a pocket was left uncut".to_owned();
         let notes = [slow.clone(), unknown.clone(), unknown.clone(), lost.clone()];
         assert_eq!(quiet(&notes, std::slice::from_ref(&lost)), vec![format!("Note: {unknown}")], "once, and not what another line has");
