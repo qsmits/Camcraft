@@ -42,7 +42,7 @@ fn others_on(state: &State, name: &str, tool: &str) -> usize {
 }
 
 /// Tapping speed and feed are set on the tool as a synchronised pair.
-pub(super) fn for_page(world: &flecs_ecs::prelude::World, op: &Operation) -> Result<Suggestion, String> {
+pub(super) fn for_page(world: &camcraft_app::world::World, op: &Operation) -> Result<Suggestion, String> {
     let kind = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)).map(|t| t.kind);
     if camcraft_app::posting::feed_depends_on_spindle(&op.params, kind) {
         return Err("tapping feed follows the tool's pitch and speed".to_owned());

@@ -23,7 +23,7 @@ pub(crate) struct TurningDiameterCache {
 }
 
 impl TurningDiameterCache {
-    pub(crate) fn read(&self, world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Option<f64> {
+    pub(crate) fn read(&self, world: &camcraft_app::world::World, setup: Option<&str>) -> Option<f64> {
         let entity = model::find_by_name(world, &setup::stock_entity_name(world, setup))
             .filter(|e| model::is_stock(world, e))?;
         let facets = model::facets_of(world, &entity)?;
