@@ -18,9 +18,21 @@ pub fn cycle_names() -> &'static [&'static str] {
     ]
 }
 
+/// A preview of Auto that never assumes the original model-hole depth
+/// is the depth in material at generation.
+pub(crate) fn auto_cycle_words(kind: Option<camcraft_app::tools::ToolKind>) -> &'static str {
+    use camcraft_app::tools::ToolKind;
+    match kind {
+        Some(kind @ (ToolKind::Tap | ToolKind::Bore | ToolKind::Reamer | ToolKind::Counterbore | ToolKind::Taper)) => {
+            cycle_kind_name(camcraft_app::drilling::auto_kind(kind, 0.0, 1.0))
+        }
+        _ => "from the tool and each hole's depth at generation",
+    }
+}
+
 /// The name of the cycle that Auto picks (`drilling::auto_kind`), as the
 /// combo names it.
-pub(crate) fn cycle_kind_name(kind: camcraft_app::cl::CycleKind) -> &'static str {
+fn cycle_kind_name(kind: camcraft_app::cl::CycleKind) -> &'static str {
     use camcraft_app::cl::CycleKind as K;
     match kind {
         K::Spot => "Spot",

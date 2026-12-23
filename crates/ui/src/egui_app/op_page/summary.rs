@@ -223,8 +223,11 @@ pub(super) fn pocket_leads(state: &State) -> String {
 
 /// The Drill's tool, feed and coolant.
 pub(super) fn drill_tool(state: &State) -> String {
-    let OpParams::Drill { feed, .. } = &state.op_ui.params else { return String::new() };
-    tool_line(state, *feed)
+    let tool = model::find_by_name(&state.world, &state.op_ui.tool).and_then(|e| model::tool_of(&state.world, &e));
+    match super::drill_card::cycle_feed(state, tool.as_ref()) {
+        Some(feed) => tool_line(state, feed),
+        None => format!("{}{DOT}feed not stated{DOT}{}", state.op_ui.tool, state.op_ui.coolant.label()),
+    }
 }
 
 /// How many holes the Drill cuts, and its order.
@@ -250,22 +253,16 @@ pub(super) fn drill_heights(state: &State) -> String {
     }
 }
 
-/// The Drill's cycle by name; Auto says what it picks for the tool and the
-/// first hole, as generation does (`drilling::auto_kind`).
+/// The Drill's cycle by name. When depths depend on the resolved heights
+/// and prior stock, Auto's choice is per hole and known at generation.
 pub(super) fn drill_passes(state: &State) -> String {
-    let OpParams::Drill { cycle, holes, cross, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Drill { cycle, .. } = &state.op_ui.params else { return String::new() };
     let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
     if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
         return format!("Cycle {name}");
     }
-    let tool = model::find_by_name(&state.world, &state.op_ui.tool).as_ref().and_then(|t| model::tool_of(&state.world, t));
-    match (tool, holes.first().filter(|_| cross.is_empty())) {
-        (Some(t), Some(h)) => {
-            let pick = camcraft_app::drilling::auto_kind(t.kind, h.entry_z - h.floor_z, t.diameter);
-            format!("Cycle Auto: {}", crate::operations::cycle_kind_name(pick))
-        }
-        _ => "Cycle Auto: from the tool and each hole's depth".to_owned(),
-    }
+    let tool = model::find_by_name(&state.world, &state.op_ui.tool).and_then(|e| model::tool_of(&state.world, &e));
+    format!("Cycle Auto: {}", crate::operations::auto_cycle_words(tool.map(|t| t.kind)))
 }
 
 /// The 2D Adaptive's tool, feed and coolant.
