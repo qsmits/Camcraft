@@ -91,6 +91,10 @@ pub(crate) enum Fix {
     ShowStockSource(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
+    /// D17: the number of the tool changed with the machine of the setup: open
+    /// the tool. `NumberIsRight`: the new number is the one in the table.
+    CheckNumber(String, String),
+    NumberIsRight(String, String),
 }
 
 impl Fix {
@@ -118,6 +122,16 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
+            Fix::CheckNumber(..) => "Open tool",
+            Fix::NumberIsRight(..) => "Number is right",
+        }
+    }
+
+    /// The second answer of a row that asks a question, beside its fix.
+    pub(crate) fn or_else(&self) -> Option<Fix> {
+        match self {
+            Fix::CheckNumber(tool, setup) => Some(Fix::NumberIsRight(tool.clone(), setup.clone())),
+            _ => None,
         }
     }
 }
@@ -223,7 +237,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::CheckNumber(..) | Fix::NumberIsRight(..)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -233,7 +247,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
@@ -355,6 +369,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
     super::stock_corner_row::collect(state, &mut out);
+    out.extend(super::number_reasons::rows(state)); // D17
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);

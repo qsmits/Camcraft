@@ -30,6 +30,7 @@ mod op_rows;
 mod suppressed_rows;
 pub(crate) mod page_reasons;
 pub(crate) mod refusal_field;
+pub(crate) mod number_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
@@ -178,6 +179,14 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let name = (!subject.is_empty()).then_some("Copy the operation name");
     let mut clicked = false;
     let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
+        // Right to left: the second answer, then the fix, so the fix reads first.
+        if let Some(other) = row.fix.or_else()
+            && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
+                ui.label(hover(&other));
+            }).clicked()
+        {
+            *show = Some(other);
+        }
         // The tooltip is built only while hovered: no text on a still frame.
         clicked = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
             ui.label(hover(&row.fix));
@@ -239,6 +248,8 @@ fn hover(fix: &Fix) -> String {
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
+        Fix::CheckNumber(tool, _) => format!("Open {tool}, where its number on each machine is"),
+        Fix::NumberIsRight(..) => "The tool stands at the new number in the control: this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
@@ -279,6 +290,8 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::SeatFixture(name) => state.seat_fixture(&name),
         Fix::ConfirmHang(name) | Fix::ConfirmHeld(name) => state.confirm_hang(&name, false),
         Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
+        Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
+        Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

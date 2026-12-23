@@ -282,10 +282,12 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
             crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
         })
         .inner;
+    let origin = ed.draft.origin.clone();
     if out.close {
         p.editor = None;
     }
     if let Some(saved) = out.saved {
+        p.note_copy(&saved, origin.as_deref());
         // A file that the catalogue did not hold is an added one (new,
         // duplicate, save as): it gets its star. A save of a listed file does not.
         let added = !state.machines_pane.list.as_ref().is_some_and(|l| l.iter().any(|e| matches!(&e.source, MachineSource::File(f) if *f == saved)));

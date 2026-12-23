@@ -116,7 +116,10 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         threaded
     };
     // A stock that is only proposed steps above every other step.
-    super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed))
+    let proposed = super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed));
+    // D17: a tool number on one machine steps above every other step.
+    let holds_number = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| !tool.numbers_on.is_empty() || !tool.numbers_moved.is_empty());
+    super::tool_numbers_on_version::written(proposed, holds_number)
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

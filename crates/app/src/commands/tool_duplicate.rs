@@ -35,11 +35,7 @@ impl DuplicateTool {
             .ok_or_else(|| CommandError::Invalid(format!("'{source}' is not a tool")))?
             .kind;
         let name = free_name(world, source)?;
-        let taken: Vec<u32> = crate::tool_numbers::numbers(world)
-            .map_err(CommandError::Invalid)?
-            .into_iter()
-            .map(|(_, n)| n)
-            .collect();
+        let taken = crate::tool_numbers_on::taken(world).map_err(CommandError::Invalid)?;
         let number = crate::tool_reservations::allocate(world, &name, kind, &taken)
             .map_err(|why| CommandError::Invalid(format!("cannot duplicate tool '{source}': {why}")))?;
         Ok(DuplicateTool { source: source.to_string(), name, number, records: records.renumbered(number) })

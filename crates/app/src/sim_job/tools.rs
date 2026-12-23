@@ -30,10 +30,14 @@ impl JobTools {
     }
 }
 
-pub(super) fn collect(world: &World, ops: &[JobOp]) -> Result<JobTools, String> {
-    let numbers = tool_numbers::numbers(world)?;
+/// The tools of the job of `setup`: each with the number the post writes on
+/// that setup's machine (D17), and the clash law of that machine.
+pub(super) fn collect(world: &World, setup: Option<&str>, ops: &[JobOp]) -> Result<JobTools, String> {
+    // The exported setup's machine, not the active one.
+    let path = crate::setup_mount::machine_of(world, setup).0;
+    let numbers = crate::tool_numbers_on::numbers(world, &path)?;
     let names: Vec<String> = ops.iter().map(|o| o.tool.clone()).collect();
-    if let Some(why) = tool_numbers::clash(world, &names) {
+    if let Some(why) = tool_numbers::clash(world, &path, &names) {
         return Err(why);
     }
     let mut out = JobTools { used: Vec::new(), entries: Vec::new() };

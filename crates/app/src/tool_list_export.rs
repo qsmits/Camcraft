@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 use crate::model;
 use crate::setup_sheet::mm;
 use crate::tool_holder_read;
-use crate::tool_numbers;
+use crate::tool_numbers_on;
 
 /// One exported tool row, the formatted cells.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,7 +53,7 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
                 })
                 .collect();
             ExportRow {
-                number: tool_numbers::number_of(world, &row.tool).map_or_else(|| "?".to_owned(), |n| n.to_string()),
+                number: tool_numbers_on::in_setup(world, ctx, &row.tool).ok().flatten().map_or_else(|| "?".to_owned(), |n| n.to_string()),
                 size: tool.as_ref().map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
                 kind: tool.as_ref().map_or_else(String::new, |t| t.kind.to_string()),
                 holder: match (&entity, &tool) {

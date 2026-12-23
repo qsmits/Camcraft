@@ -283,11 +283,13 @@ pub enum PostWarningKind {
     StatedStock,
     /// #9357: a path goes under or into the block of an earlier setup with no operation.
     EmptySetupBlock,
+    /// D17: a tool number that changed with the machine, not confirmed yet.
+    ToolNumberChanged,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL:  = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -298,6 +300,7 @@ impl PostWarningKind {
         Self::DrillChuck,
         Self::StatedStock,
         Self::EmptySetupBlock,
+        Self::ToolNumberChanged,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -314,6 +317,7 @@ impl PostWarningKind {
             Self::DrillChuck => "drill_chuck",
             Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
             Self::EmptySetupBlock => crate::operation::empty_block::EMPTY_SETUP_BLOCK,
+            Self::ToolNumberChanged => "tool_number_changed",
         }
     }
 }
@@ -324,8 +328,9 @@ impl PostWarningKind {
 /// chip load pairs (#8143), the seats that were not checked (#8305), any
 /// fixture clearance below threshold (#7223), the fixtures the real
 /// faces judged, named with their recorded mesh error (#8467), the
-/// drill chucks, the probes on a stated stock (#8830), and the paths at the
-/// block of a setup with no operation (#9357).
+/// drill chucks, the probes on a stated stock (#8830), the paths at the
+/// block of a setup with no operation (#9357), and the tool numbers that
+/// changed with the machine of a setup (D17).
 #[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
@@ -335,7 +340,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     mesh: Vec<String>,
-    [chucks, stated, empty]: [Vec<String>; 3],
+    [chucks, stated, empty, moved]: [Vec<String>; 4],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -349,6 +354,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::DrillChuck, chucks),
         (PostWarningKind::StatedStock, stated),
         (PostWarningKind::EmptySetupBlock, empty),
+        (PostWarningKind::ToolNumberChanged, moved),
     ];
     for (kind, texts) in parts {
         for text in texts {

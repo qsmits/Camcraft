@@ -45,7 +45,7 @@ pub fn next_free_from(taken: &[u32]) -> Option<u32> {
 /// number is free for a new one either.
 #[must_use]
 pub fn next_free(world: &World) -> Option<u32> {
-    let taken: Vec<u32> = numbers(world).ok()?.into_iter().map(|(_, n)| n).collect();
+    let taken = crate::tool_numbers_on::taken(world).ok()?;
     next_free_from(&taken)
 }
 
@@ -54,7 +54,7 @@ pub fn next_free(world: &World) -> Option<u32> {
 /// reserved probe pocket for a probe. `None` when `AddTool` refuses the tool.
 #[must_use]
 pub fn next_free_for(world: &World, name: &str, kind: crate::tools::ToolKind) -> Option<u32> {
-    let taken: Vec<u32> = numbers(world).ok()?.into_iter().map(|(_, n)| n).collect();
+    let taken = crate::tool_numbers_on::taken(world).ok()?;
     crate::tool_reservations::allocate(world, name, kind, &taken).ok()
 }
 
@@ -105,13 +105,14 @@ pub fn number_of(world: &World, tool: &str) -> Option<u32> {
     numbers(world).ok()?.into_iter().find(|(n, _)| n == tool).map(|(_, t)| t)
 }
 
-/// The clash law for one program: among the tools it uses (`used`, names,
-/// repeats allowed), two different tools posting the same number is a
-/// refusal naming both. `None` when every tool posts a number of its own.
-/// A tool that cannot get a number at all is that refusal too ([`assign`]).
+/// The clash law for one program on the machine `path` (its mount path):
+/// among the tools it uses (`used`, names, repeats allowed), two different
+/// tools posting the same number there is a refusal naming both. `None` when
+/// every tool posts a number of its own. A tool that cannot get a number at
+/// all is that refusal too ([`assign`]).
 #[must_use]
-pub fn clash(world: &World, used: &[String]) -> Option<String> {
-    let all = match numbers(world) {
+pub fn clash(world: &World, path: &str, used: &[String]) -> Option<String> {
+    let all = match crate::tool_numbers_on::numbers(world, path) {
         Ok(all) => all,
         Err(why) => return Some(why),
     };
@@ -153,7 +154,9 @@ pub fn clash_per_machine(world: &World, ops: &[(String, flecs_ecs::prelude::Enti
     };
     if mounts.len() <= 1 {
         let used: Vec<String> = ops.iter().filter_map(|(_, e)| setup_of(e).map(|(_, t)| t)).collect();
-        return clash(world, &used);
+        // No mount: nothing of the program is unsuppressed, so nothing is used.
+        let path = mounts.first().map_or("", |m| m.machine.0.as_str());
+        return clash(world, path, &used);
     }
     for m in &mounts {
         let used: Vec<String> = ops
@@ -162,7 +165,7 @@ pub fn clash_per_machine(world: &World, ops: &[(String, flecs_ecs::prelude::Enti
             .filter(|(s, _)| m.setups.contains(s))
             .map(|(_, t)| t)
             .collect();
-        if let Some(msg) = clash(world, &used) {
+        if let Some(msg) = clash(world, &m.machine.0, &used) {
             return Some(format!("{}: {msg}", m.label()));
         }
     }

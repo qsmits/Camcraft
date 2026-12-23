@@ -305,7 +305,7 @@ impl State {
         let entity = model::find_by_name(&self.world, name)?;
         let tool = model::tool_of(&self.world, &entity)?;
         let mut applied = ToolUi::from_tool(name, &tool, true);
-        applied.number = model::tool_number_of(&self.world, &entity).unwrap_or(0);
+        applied.read_numbers(&self.world, name);
         // As with a fresh draft, Debug includes every field and exact floats.
         Some(format!("{applied:?}"))
     }

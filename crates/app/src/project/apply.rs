@@ -16,10 +16,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     }
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
     // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109,
-    // #6645's v110 and the proposed stock's step read natively.
-    file.version = super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    // #6645's v110 the proposed stock's step and D17's tool numbers on a machine read natively.
+    file.version = super::tool_numbers_on_version::read_natively(super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::thread_callouts_dto::read_natively(super::tip_form_read_version(file.version)))),
-    )))));
+    ))))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -862,7 +862,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 entity.entity_view(world).set(ToolDef {
                     tool: tdto.to_tool(),
                     number: tdto.number,
-                });
+                }); super::tool_numbers_on_version::land(world, &entity, &tdto);
                 // #3645: the stack, read and checked before any write.
                 let stack = assemblies.remove(&dto.name);
                 // #368: validate_kind already refused a body that is no body.

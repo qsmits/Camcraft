@@ -129,15 +129,14 @@ impl ToolsCache {
 /// tool.
 #[must_use]
 pub(crate) fn tools_of(world: &World, ops: &[String]) -> Vec<Option<OpTool>> {
-    let numbers = camcraft_app::tool_numbers::numbers(world).unwrap_or_default();
     ops.iter()
         .map(|op| {
             let e = model::find_by_name(world, op)?;
-            let name = model::operation_of(world, &e)?.tool;
+            let (name, setup) = model::operation_of(world, &e).map(|op| (op.tool, op.setup))?;
             if name.is_empty() {
                 return None;
             }
-            let number = numbers.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
+            let number = camcraft_app::tool_numbers_on::in_setup(world, setup.as_deref(), &name).ok().flatten();
             Some(OpTool { number, name })
         })
         .collect()

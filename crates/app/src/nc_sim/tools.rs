@@ -188,7 +188,7 @@ fn geometry_problem(t: &NcTool) -> Option<String> {
 /// # Errors
 /// Returns the document's tool-number refusal (`tool_numbers::numbers`).
 pub fn map_tools(world: &World, numbers: &[u32], opts: &NcSimOptions) -> Result<NcToolMap, String> {
-    let numbered = crate::tool_numbers::numbers(world)?;
+    let numbered = crate::tool_numbers_on::across(world)?;
     let mut explicit = HashMap::new();
     for (number, name) in &opts.tool_map {
         // The first caller entry for a number takes precedence.
@@ -198,6 +198,12 @@ pub fn map_tools(world: &World, numbers: &[u32], opts: &NcSimOptions) -> Result<
     let mut out = NcToolMap::default();
     for &n in numbers {
         if !seen.insert(n) {
+            continue;
+        }
+        // D17: one number can be two tools on two machines; never guess which.
+        if let Some(why) = crate::tool_numbers_on::two_tools(world, n).filter(|_| !explicit.contains_key(&n)) {
+            out.unmapped.push(n);
+            out.reasons.push(why);
             continue;
         }
         match resolve(world, n, &explicit, &numbered, &opts.library) {

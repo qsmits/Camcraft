@@ -21,7 +21,7 @@ use camcraft_app::commands::{
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
-    SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits,
+    SetFixtureFixed, SetOperationSetup, SetUnits,
     SetWorkMaterial, TagFixture, UntagFixture, from_euler_degrees, theme_of,
 };
 use camcraft_app::cut_recipe::CutRecipe;
@@ -499,6 +499,8 @@ pub enum CommandKind {
     ChangeTool { name: String, tool: Tool },
     /// #221: set (`Some`) or clear (`None`) a tool's controller number.
     SetToolNumber { name: String, number: Option<u32> },
+    /// D17: a tool's own number (`None`: it stays) and its numbers by mount path, in one step.
+    SetToolNumbers { name: String, own: Option<u32>, on: Vec<(String, Option<u32>)> },
     DeleteTool(String),
     /// #4340: copy a stored tool with its holder and component stack
     /// (`DuplicateTool`) and open the copy in the tool library's editor.
@@ -1079,6 +1081,9 @@ pub use geo_chips::GeoChip;
 #[path = "state_tool_ui.rs"]
 mod tool_ui;
 pub use tool_ui::ToolUi;
+#[path = "state_tool_numbers.rs"]
+mod tool_numbers;
+pub use tool_numbers::NumberOn;
 
 #[path = "state_new.rs"]
 mod new_state;
@@ -1853,10 +1858,8 @@ impl State {
         {
             Some(tool) => {
                 self.tool_ui = ToolUi::from_tool(&ident, &tool, true);
-                // #221: the number lives beside the geometry, on ToolDef.
-                self.tool_ui.number = model::find_by_name(&self.world, &ident)
-                    .and_then(|e| model::tool_number_of(&self.world, &e))
-                    .unwrap_or(0);
+                // #221: the numbers live beside the geometry.
+                self.tool_ui.read_numbers(&self.world, &ident);
             }
             None => self.tool_ui.exists = false,
         }
@@ -2191,16 +2194,9 @@ impl State {
             CommandKind::AddLibraryCopy(copy) => self.add_library_copy(*copy),
             CommandKind::UseTool { at, to, tool, add } => self.run_use_tool(at, &to, &tool, add.map(|a| *a)),
             CommandKind::SetToolNumber { name, number } => {
-                match SetToolNumber::new(&self.world, &name, number) {
-                    Ok(command) => {
-                        let n = command.number();
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("tool {name} is now T{n}");
-                    }
-                    Err(err) => self.refuse(ErrorScope::Tool, format!("tool number not set: {err}")),
-                }
+                self.set_tool_number(&name, number);
             }
+            CommandKind::SetToolNumbers { name, own, on } => self.set_tool_numbers(&name, own, &on),
             CommandKind::SetToolBody { name, body } => self.run_set_tool_body(&name, body),
             CommandKind::SetLatheToolBody { name, body } => self.run_set_lathe_tool_body(&name, body),
             CommandKind::AttachToolBodyPiece { name, path, place } => {

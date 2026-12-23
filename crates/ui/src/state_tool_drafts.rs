@@ -166,6 +166,8 @@ impl State {
 pub struct StoredTool {
     tool: camcraft_app::tools::Tool,
     number: Option<u32>,
+    /// D17: its numbers on machines, by mount path.
+    on: Vec<(String, u32)>,
     body: Option<ToolBody>,
     stack: Option<Vec<AssemblyLink>>,
 }
@@ -186,6 +188,7 @@ impl State {
             Some(StoredTool {
                 tool: model::tool_of(&self.world, &x)?,
                 number: model::tool_number_of(&self.world, &x),
+                on: camcraft_app::tool_numbers_on::stated(&self.world, &x),
                 body: tool_body::body_of(&self.world, &x),
                 stack: ta::assembly_of(&self.world, &x).map(|a| a.0),
             })
@@ -205,7 +208,7 @@ impl State {
         if let (Some(was), Some(now)) = (e.stored.as_ref(), now.as_ref())
             && e.synced.0 == name
         {
-            let same = was.tool == now.tool && was.number == now.number;
+            let same = was.tool == now.tool && was.number == now.number && was.on == now.on;
             let form = !same && typed_over(&e.draft, was, now);
             if same {
                 e.synced.1 = self.doc_version;
@@ -297,7 +300,11 @@ fn holder_as_read(d: &super::ToolProfileUi, was: &StoredTool) -> bool {
 /// The form holds numbers that are neither the ones it read nor the ones the
 /// tool has now, each as the form writes them.
 fn typed_over(d: &ToolUi, was: &StoredTool, now: &StoredTool) -> bool {
-    let as_form = |s: &StoredTool| (ToolUi::from_tool(&d.name, &s.tool, true).to_tool(), s.number.unwrap_or(0));
-    let typed = (d.to_tool(), d.number);
+    let sorted = |mut on: Vec<(String, u32)>| {
+        on.sort();
+        on
+    };
+    let as_form = |s: &StoredTool| (ToolUi::from_tool(&d.name, &s.tool, true).to_tool(), s.number.unwrap_or(0), sorted(s.on.clone()));
+    let typed = (d.to_tool(), d.number, sorted(d.numbers_on.iter().filter(|on| on.number > 0).map(|on| (on.path.clone(), on.number)).collect()));
     typed != as_form(was) && typed != as_form(now)
 }

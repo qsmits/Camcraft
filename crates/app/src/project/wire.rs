@@ -68,8 +68,10 @@ pub fn collect(world: &World) -> ProjectFile {
             // #2016: a library holder is written as its reference.
             let (holder, body) = crate::tool_body::body_of(world, &entity)
                 .map_or((None, None), |b| super::tool_body_wire::body_to_dto(&b));
+            let numbers = super::tool_numbers_on_version::read(world, &entity);
             let tool = model::tool_of(world, &entity).map(|t| ToolDto {
                 number: model::tool_number_of(world, &entity),
+                numbers_on: numbers.0, numbers_moved: numbers.1,
                 body,
                 holder,
                 cutter: crate::tool_cutter::cutter_of(world, &entity)

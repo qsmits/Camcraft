@@ -187,7 +187,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
         let tool = model::tool_of(world, &tool_entity)
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
-        if let Some(number) = crate::tool_numbers::number_of(world, &op.tool)
+        if let Some(number) = crate::tool_numbers_on::in_setup(world, op.setup.as_deref(), &op.tool).ok().flatten()
             && let Err(why) = crate::tool_reservations::on_machine(machine, &op.tool, tool.kind, number)
         {
             say(&mut out, format!("{name}: {why}"));

@@ -51,7 +51,7 @@ pub fn export_sim_job(world: &World, setup: Option<&str>, directory: &Path) -> R
     let frame = scope::frame(world, target.as_deref())?;
     scope::own_stock(world, target.as_deref())?;
     let ops = scope::operations(world, target.as_deref(), &frame)?;
-    let tools = tools::collect(world, &ops)?;
+    let tools = tools::collect(world, target.as_deref(), &ops)?;
     let part = geometry::part(world, target.as_deref())?;
     let stock = geometry::stock(world, target.as_deref())?;
     let fixtures = geometry::workholding(world, target.as_deref())?;

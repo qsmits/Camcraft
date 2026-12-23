@@ -83,3 +83,18 @@ fn nc_a_stated_reading_and_caller_radii_together_are_refused() {
         other => panic!("expected the two-source refusal, got {other:?}"),
     }
 }
+
+/// D17: the D word of a program is a tool number on its machine, so the radius
+/// of the tool is found by the number that is stated there.
+#[test]
+fn nc_g41_finds_the_radius_by_the_number_on_the_machine() {
+    let world = world();
+    let own = run(&world, &compensated(), &with(Some(DReading::Radius))).expect("T1");
+    let all = camcraft_app::tool_numbers::numbers(&world).expect("numbers");
+    let (tool, _) = all.iter().find(|(_, n)| *n == 1).expect("T1");
+    let stated = camcraft_app::commands::SetToolNumberOn::new(&world, tool, "", Some(77)).expect("T77");
+    camcraft_app::commands::History::default().execute(&world, stated);
+    let program = compensated().replace("T1 ", "T77 ").replace("D1 ", "D77 ");
+    let there = run(&world, &program, &with(Some(DReading::Radius))).expect("T77 has a radius");
+    same_stock(there.deviation.as_ref().expect("target"), own.deviation.as_ref().expect("target"));
+}

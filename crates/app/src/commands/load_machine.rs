@@ -14,6 +14,7 @@ use crate::commands::{Command, CommandError};
 use crate::machine::{self, Machine};
 use crate::post_source::{self, PostSource};
 use crate::schema::PostRef;
+use crate::tool_numbers_moved::{Moves, followers};
 
 #[derive(Debug)]
 pub struct LoadMachine {
@@ -22,6 +23,8 @@ pub struct LoadMachine {
     /// #6542: the document's post and its source before and after the mount.
     post_prev: (PostRef, PostSource),
     post_next: (PostRef, PostSource),
+    /// D17: the tool numbers that the mount changes.
+    moves: Moves,
 }
 
 impl LoadMachine {
@@ -62,11 +65,13 @@ impl LoadMachine {
         let named = post_source::named_by(machine.as_ref())?;
         let post_prev = (crate::setup_mount::document_post(world), post_source::document(world));
         let post_next = post_source::after_mount(&post_prev.0, post_prev.1, named.as_deref());
+        let moves = Moves::of_mount(world, &followers(world), &path);
         Ok(Self {
             prev,
             next: (path, machine),
             post_prev,
             post_next,
+            moves,
         })
     }
 
@@ -107,12 +112,14 @@ impl LoadMachine {
 
 impl Command for LoadMachine {
     fn apply(&self, world: &World) {
+        self.moves.apply(world);
         machine::set(world, &self.next.0, self.next.1.as_ref());
         crate::posting::post_set(world, &self.post_next.0);
         post_source::document_set(world, self.post_next.1);
     }
 
     fn invert(&self, world: &World) {
+        self.moves.invert(world);
         machine::set(world, &self.prev.0, self.prev.1.as_ref());
         crate::posting::post_set(world, &self.post_prev.0);
         post_source::document_set(world, self.post_prev.1);

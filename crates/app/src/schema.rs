@@ -1140,6 +1140,7 @@ pub fn register_schema(world: &World) {
     world.component::<WcsFlip>();
     world.component::<WcsStockAnchor>();
     world.component::<ToolDef>();
+    world.component::<crate::tool_numbers_on::NumbersOn>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();
     world.component::<ToolBody>();
