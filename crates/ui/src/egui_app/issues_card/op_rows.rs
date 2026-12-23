@@ -57,10 +57,20 @@ fn found_row(state: &State, level: Level, word: Word, name: String, e: &Entity, 
     op_row(level, name, cause, fix, say)
 }
 
+/// The row of one operation with each note of its path in the opened row; an
+/// operation that needs nothing gets a row for its notes alone.
+pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
+    let notes = crate::path_notes::quiet_of(&state.world, e);
+    match state_row(state, name, e) {
+        Some(row) => Some(IssueRow { cause: notes.iter().fold(row.cause.clone(), |s, l| format!("{s}\n{l}")), ..row }),
+        None => super::entry_lines::notes_row(state, e, name, &notes),
+    }
+}
+
 /// The row of one operation, `None` when it needs nothing. A never
 /// generated operation is no issue: generating it is the next step of the
 /// work, and the Browser row says "never".
-pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
+fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
     let w = &state.world;
     let st = OperationState::read(state, e);
     let name = name.to_owned();

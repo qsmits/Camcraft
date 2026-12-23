@@ -142,7 +142,7 @@ mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
-mod ring_feed;
+mod ring_feed; pub use ring_feed::RING_FEED_WORDS;
 mod ring_links;
 mod ring_side;
 mod pocket;

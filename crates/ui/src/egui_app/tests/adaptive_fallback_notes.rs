@@ -109,6 +109,31 @@ fn a_3d_level_note_and_only_counted_notes_are_shown() {
     assert!(entry_status_lines(&[troch, open]).is_empty());
 }
 
+/// The rings of the fallback run slower than the page's feed. The page, the
+/// Issues row and the status line after "Generate" say so.
+#[test]
+fn a_slower_ring_feed_is_a_note_to_look_at_in_the_issues_title() {
+    use crate::egui_app::issues_card::rows;
+    let mut state = channel_state();
+    let e = model::find_by_name(&state.world, OP).expect("the op");
+    let mut params = model::operation_of(&state.world, &e).expect("op").params;
+    let OpParams::Adaptive2D { optimal_load, .. } = &mut params else { panic!("2D Adaptive") };
+    *optimal_load = 0.1;
+    state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::new(&state.world, OP, params).expect("edit"));
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, OP).expect("generate"));
+    state.doc_version += 1;
+    let words = camcraft_app::machining2d::RING_FEED_WORDS;
+    let slow = notes(&state).into_iter().find(|n| n.contains(words)).expect("the generator says the slower feed");
+    let row = rows::collect(&state).into_iter().find(|r| r.operation() == Some(OP)).expect("the row");
+    assert!(row.cause.contains(&slow), "{}", row.cause);
+    let (_, _, details) = status_text(&state, OP);
+    assert!(details.iter().any(|d| d.contains(words)), "{details:?}");
+    for n in notes(&state) {
+        assert!(row.cause.contains(&n), "no note of the path is filtered away: {n}");
+        assert!(details.iter().any(|d| d.contains(&n)), "{n} / {details:?}");
+    }
+}
+
 /// Before/after evidence of the op page with the fallback, dark and
 /// light. Opt-in: writes PNGs only when `CAMCRAFT_7155_SHOTS_OUT` names
 /// a folder; asserts nothing.
