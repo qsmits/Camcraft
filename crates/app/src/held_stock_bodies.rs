@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 
-use super::{Foot, Held, Plan, Range, Uncut, uncut_faces};
+use super::{Foot, Held, Plan, Range, TOL, Uncut, uncut_faces};
 use crate::geometry::{Aabb, Point3, Triangle};
 
 /// An upright block: its outline in a frame, and its heights.
@@ -18,6 +18,11 @@ struct Block {
 }
 
 impl Held {
+    /// Is it a plain box that nothing cut?
+    pub(crate) fn is_a_box(&self) -> bool {
+        matches!(self.kept.whole, Some(Uncut::Box(_)))
+    }
+
     /// Does steel with these `facets` stand in the uncut stock, deeper than
     /// `allow`? `None`: this cannot tell, and a scan must.
     pub(crate) fn entered_by(&self, facets: &[Triangle], allow: f64) -> Option<bool> {
@@ -49,6 +54,30 @@ impl Held {
                 told.then_some(false)
             }
         }
+    }
+}
+
+/// Does `steel` stand clear of each part, by more than `clear`, where the parts are
+/// two or more separate pieces? Read by the boxes round the bodies: parts that
+/// reach into the box of another one count as one piece.
+pub(crate) fn beside_separate_parts(parts: &[Triangle], steel: &[Triangle], clear: f64) -> bool {
+    let mut pieces: Vec<Aabb> = Vec::new();
+    for mut b in shells(parts).iter().filter_map(|s| bounds(s)) {
+        // A larger box can meet one that was apart before.
+        while let Some(i) = pieces.iter().position(|p| !apart(p, &b, -TOL)) {
+            b = around_both(&pieces.swap_remove(i), &b);
+        }
+        pieces.push(b);
+    }
+    let bodies = shells(steel);
+    let free = |body: &Vec<Triangle>| bounds(body).is_some_and(|b| pieces.iter().all(|p| apart(p, &b, -clear)));
+    pieces.len() > 1 && bodies.iter().all(free)
+}
+
+fn around_both(a: &Aabb, b: &Aabb) -> Aabb {
+    Aabb {
+        min: Point3::new(a.min.x.min(b.min.x), a.min.y.min(b.min.y), a.min.z.min(b.min.z)),
+        max: Point3::new(a.max.x.max(b.max.x), a.max.y.max(b.max.y), a.max.z.max(b.max.z)),
     }
 }
 
