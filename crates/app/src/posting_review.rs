@@ -15,6 +15,10 @@ pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Op
         {
             return Some(format!("{key}: {why}"));
         }
+        // #4095: a path made before the group's smallest length was raised never posts, whatever its stamp says.
+        if let Some(why) = op.params.deep_peck_refusal(crate::units::of(world)) {
+            return Some(format!("{key}: {why}"));
+        }
     }
     let meta = model::operation_meta_of(world, entity);
     if meta.needs_review.is_empty() {

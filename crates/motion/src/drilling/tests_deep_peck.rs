@@ -238,3 +238,27 @@ fn many_holes_of_modest_chains_pass_the_operation_cap_only_while_the_total_is_un
     let e = refused(&params(&tool, &hs, 1.0, Some(deep)));
     assert!(e.contains("operation has more than 100000 moves") && e.contains("so far"), "{e}");
 }
+
+/// The refusal of a too small length offers zero only where zero turns that one value off.
+#[test]
+fn the_remedy_of_a_too_small_length_is_one_that_works() {
+    let all = DeepPeck { decrement: 1.0, min_peck: 2.0, chip_break_depth: 1.5, chip_break_retract: 0.5, start_depth: 3.0, ..dp() };
+    assert_eq!(all.refusal(5.0), None);
+    let cases: [(&str, DeepPeck, f64, Option<DeepPeck>); 7] = [
+        ("decrement", DeepPeck { decrement: 0.002, ..all }, 5.0, Some(DeepPeck { decrement: 0.0, ..all })),
+        ("chip-break depth", DeepPeck { chip_break_depth: 0.002, ..all }, 5.0, Some(DeepPeck { chip_break_depth: 0.0, ..all })),
+        ("deepened start", DeepPeck { start_depth: 0.002, ..all }, 5.0, Some(DeepPeck { start_depth: 0.0, ..all })),
+        ("minimum peck", DeepPeck { min_peck: 0.002, ..all }, 5.0, None),
+        ("chip-break retract", DeepPeck { chip_break_retract: 0.002, ..all }, 5.0, None),
+        ("advance stop", DeepPeck { advance_stop: 0.002, ..all }, 5.0, None),
+        ("peck depth", all, 0.002, None),
+    ];
+    for (name, bad, peck, off) in cases {
+        let why = bad.refusal(peck).expect(name);
+        assert!(why.contains(name) && why.contains("at least 0.005 mm"), "{why}");
+        assert_eq!(why.contains("zero (off)"), off.is_some(), "{why}");
+        if let Some(d) = off {
+            assert_eq!(d.refusal(5.0), None, "{name}: the remedy is refused too");
+        }
+    }
+}
