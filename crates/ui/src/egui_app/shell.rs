@@ -280,13 +280,9 @@ impl PaneBody for ShellTabs<'_> {
         match tab {
             Tab::Viewport => {
                 let _s = crate::frame_cost::span("ui/viewport");
-                viewport_panel(
-                    ui,
-                    self.state,
-                    self.tex,
-                    self.viewport_points,
-                    self.left_press,
-                );
+                let (tex, points, press) = (self.tex, &mut *self.viewport_points, &mut *self.left_press);
+                // The view shows the setup that plays (`play_setup`).
+                crate::play_setup::seen_mut(self.state, |state| viewport_panel(ui, state, tex, points, press));
             }
             Tab::Browser => {
                 // Same seam, same table: every reader of the live theme

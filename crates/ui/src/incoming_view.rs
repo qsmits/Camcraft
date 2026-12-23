@@ -57,6 +57,10 @@ impl IncomingView {
 /// its page or its Stock group open and its source "What <previous> leaves behind".
 #[must_use]
 pub fn wanted(state: &State) -> Option<String> {
+    // A playback shows what the playing setup starts from.
+    if crate::play_setup::playing(state).is_some() {
+        return crate::stock_as_left::carried_setup(state);
+    }
     let name = match state.pane_target() {
         UiTarget::SetupNode(name, SetupPage::Settings) => name,
         // The Stock group of the active setup shows the source too.
@@ -74,6 +78,10 @@ fn key_of(state: &State, name: String) -> Key {
 
 /// Measure when the wanted key moved; clear when nothing is wanted.
 pub fn refresh(state: &mut State) {
+    crate::play_setup::seen_mut(state, measure);
+}
+
+fn measure(state: &mut State) {
     let Some(name) = wanted(state) else {
         state.incoming_view.clear();
         return;
