@@ -304,7 +304,8 @@ pub fn sub_group<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, 
 pub fn check(ui: &mut Ui, label: &str, value: &mut bool) -> egui::Response {
     // The words stand in the label column where they fit (coordinator, 22
     // Dec: an empty label column reads as a hole): the plain check row.
-    let words = ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Body.resolve(ui.style()), egui::Color32::WHITE).size().x;
+    let ink = solidcraft_theme::Tokens::get().form_ink;
+    let words = ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Body.resolve(ui.style()), ink).size().x;
     if words <= LABEL_W {
         return super::form::check_row_with(ui, label, value, |ui, v| solidcraft_ui_kit::checkbox(ui, "", v));
     }
