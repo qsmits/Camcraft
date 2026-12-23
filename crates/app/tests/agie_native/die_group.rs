@@ -101,8 +101,11 @@ fn a_missing_shared_or_unsafe_die_work_writes_nothing() {
         assert!(!temp.path().join("DUODI20").exists(), "{case}");
         if case == "three die works" {
             let message = String::from_utf8_lossy(&result.stderr);
+            // #8347: DieR2 cuts DieR's opening again; with the earlier cuts
+            // taken out of the plate, the slug law refuses it first.
             assert!(
-                message.contains("die groups of two openings only"),
+                message.contains("die groups of two openings only")
+                    || message.contains("DieR2: wire the cut frees no material"),
                 "{message}"
             );
         }

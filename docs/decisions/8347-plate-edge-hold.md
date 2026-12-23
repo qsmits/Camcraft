@@ -79,3 +79,20 @@ held line (it holds nothing to name there) and a separate finding kind
   leaves nothing outside the cut, so nothing holds the punch: refused.
 - `LINK_MIN` stays 0.04 mm until the owner speaks (the review advises
   not below the wire diameter).
+  With the earlier cuts taken out, a third die work that cuts a die
+  opening again (the agie die-group test's "three die works") is now
+  refused first by the slug law ("frees no material") instead of the
+  die-group law; both refuse, and the test takes either.
+
+**Delta (fourth commit): the Issues row of a tab that does not hold.**
+The post-hold row of a wire tab refusal (both wordings) offers "Open
+Tabs": it opens the operation at the wire page's Tab positions row (the
+existing field-find Fix), not the post. Every other post refusal keeps
+its button. The refusal still shows only once the Post dialog is open:
+running the hold law with the background checks after Generate was not
+taken in this slice. The per-operation hold is recomputed for every
+operation at every document edit on the UI thread (the frame-cost law),
+and the wire laws slice the model and the stock at up to nine heights
+and run polygon booleans at each, now also over the earlier contours of
+the plate - for a real contour that is far from free. It wants its own
+background job, keyed like the Post dialog's hold job.
