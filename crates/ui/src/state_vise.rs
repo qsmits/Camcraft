@@ -194,8 +194,7 @@ impl State {
         match InsertVise::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {
                 let name = command.name().to_owned();
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.execute_edit(command);
                 *self.status = format!("placed built-in vise {name}");
                 self.fixture_lib = None;
             }
@@ -214,8 +213,7 @@ impl State {
     pub(super) fn turn_part_place_vise(&mut self, setup: &str, params: &ViseParams, yaw_deg: f64) {
         match camcraft_app::commands::vise_turn_place::plan(&self.world, setup, params, yaw_deg) {
             Ok(batch) => {
-                self.history.execute(&self.world, batch);
-                self.doc_version += 1;
+                self.execute_edit(batch);
                 *self.status = format!("{setup}: part turned 90° and the {} vise placed", params.base_name());
                 self.fixture_lib = None;
             }
