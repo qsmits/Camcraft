@@ -288,6 +288,10 @@ fn a_drill_that_fits_no_hole_says_which_drill_would() {
     let mut params = seed_params(OpType::Drill.ordinal());
     seed_for_tool(&world, &mut params, &drill);
     let src = propose_source(&world, None, Some(&drill), &mut params);
+    // The part may propose this ring even with no matching drill. The
+    // empty-list diagnostic must still help after the user clears it.
+    let OpParams::Drill { holes, .. } = &mut params else { panic!("drill") };
+    holes.clear();
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0680", src, params).expect("the Drill"));
     let e = model::find_by_name(&world, "Drill1").expect("Drill1");
     let op = model::operation_of(&world, &e).expect("op");

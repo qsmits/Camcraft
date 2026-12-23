@@ -6,11 +6,7 @@
 //! nobody typed follows the tool, the material and the machine; a speed and
 //! its feed come from one row of the tool.
 //!
-//! A project of before has no such memory. There a number that is exactly
-//! what the earlier tool and material gave follows; each other one stays. One
-//! that could be the start value of an operation without a tool stays too,
-//! and the command says so.
-//!
+//! Legacy holes always stay. Legacy numbers follow an unambiguous tool default.
 //! Provenance: our own law over our own seeds.
 
 use std::collections::BTreeMap;
@@ -37,10 +33,10 @@ pub enum Number {
     /// engagement no raise is allowed (`suggestion_feeds`).
     Ramp,
     LeadPct,
+    Holes,
 }
 
-/// Each number with its name in the project file (its parameter's name).
-const NUMBERS: [(Number, &str); 9] = [
+const NUMBERS: [(Number, &str); 10] = [
     (Number::Feed, "feed"),
     (Number::Plunge, "plunge_feed"),
     (Number::Stepover, "stepover"),
@@ -50,8 +46,8 @@ const NUMBERS: [(Number, &str); 9] = [
     (Number::Peck, "peck"),
     (Number::Ramp, "ramp_feed"),
     (Number::LeadPct, "lead_feed_pct"),
+    (Number::Holes, "holes"),
 ];
-/// The operation's own speed, where it is not the user's.
 const SPEED: &str = "spindle_rpm";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,7 +60,6 @@ pub enum Origin {
     Given,
 }
 
-/// The origin of each number of one operation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "BTreeMap<String, Vec<String>>", into = "BTreeMap<String, Vec<String>>")]
 pub struct NumberOrigins {
@@ -163,7 +158,11 @@ impl NumberOrigins {
     /// After an edit from `before` to `after`: what changed was typed.
     #[must_use]
     pub fn edited(self, before: &OpParams, after: &OpParams) -> Self {
-        self.moved(before, after, Origin::Typed)
+        let mut out = self.moved(before, after, Origin::Typed);
+        if super::hole_proposal::changed(before, after) {
+            out.set(Number::Holes, Origin::Typed);
+        }
+        out
     }
 
     /// The numbers that differ between `before` and `after` are from `origin`.
@@ -218,6 +217,7 @@ impl NumberOrigins {
     /// The numbers that a params patch names were stated, also with the value
     /// that they had.
     pub(crate) fn name(&mut self, patch: &serde_json::Value) {
+        if patch.get("cross").is_some() { self.set(Number::Holes, Origin::Typed); }
         let entry = patch.get("links").and_then(|l| l.get("approach"));
         for (n, name) in NUMBERS {
             let at = if matches!(n, Number::Ramp | Number::LeadPct) { entry.or_else(|| patch.get("approach")) } else { Some(patch) };

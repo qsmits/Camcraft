@@ -45,12 +45,16 @@ impl EditOperationLinks {
             // the tool the op already holds is no reassignment, so a
             // source-only edit never trips over a legacy mismatch.
             if tool != prev.tool {
+                let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
+                if let Some(t) = &cutter {
+                    crate::operation::hole_proposal::follow(world, name, &mut next, t);
+                }
                 tool_gate(world, &next.params, tool)?;
                 slot_gate(world, prev.setup.as_deref(), &prev.src, &next.params, tool)?;
                 // #890: the new tool's row for the document material
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
-                if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
+                if let Some(t) = cutter {
                     // The stated Vc and feed per tooth stay (owner, 23 Dec),
                     // and #5172: a tool that spins no spindle drops the
                     // operation's speed override; a spinning tool must
@@ -95,6 +99,12 @@ impl EditOperationLinks {
                 )
             {
                 return Err(CommandError::Invalid(why));
+            }
+            if next.src != src && crate::operation::hole_proposal::automatic(&next)
+                && let Some(t) = model::find_by_name(world, &next.tool).and_then(|e| model::tool_of(world, &e))
+            {
+                crate::operation::hole_proposal::propose(world, next.setup.as_deref(), &src, Some(name), Some(&t), &mut next.params);
+                tool_gate(world, &next.params, &next.tool)?;
             }
             next.src = src;
         }
