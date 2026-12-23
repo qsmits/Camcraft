@@ -166,7 +166,12 @@ impl Moves {
         // have the same changed one.
         let started = first(&left, before).unwrap_or(before);
         let mut next = prev.clone();
-        next.retain(|m| m.setup != here);
+        // No question stays behind in a setup where only this operation used it.
+        let others = setup::operation_order(world).iter().filter(|(_, e)| {
+            model::operation_of(world, e).is_some_and(|op| op.tool == tool && setup::effective(world, op.setup.as_deref()).unwrap_or_default() == left)
+        });
+        let alone = others.count() <= 1;
+        next.retain(|m| m.setup != here && !(alone && m.setup == left));
         if started != after {
             next.push(Moved { setup: here, from: started, to: after });
         }

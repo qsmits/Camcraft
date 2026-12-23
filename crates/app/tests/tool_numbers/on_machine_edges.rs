@@ -171,10 +171,11 @@ fn a_tool_table_never_has_two_rows_with_one_number() {
 /// E2: a third tool that runs elsewhere does not hide a pair of this machine.
 #[test]
 fn a_tool_from_elsewhere_does_not_hide_a_pair_of_this_machine() {
-    // B runs in Setup2 only; A and C stand on the machine of Setup1.
+    // A runs in Setup1 only, and it is the first tool of the document; B and C
+    // stand on the machine of Setup2.
     let (world, mut h) = two_machines();
     h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool("EM-1000-4FL")).expect("C, not used yet"));
-    let at = path(&world, "Setup1");
+    let at = path(&world, "Setup2");
     let everyone = |world: &World, h: &mut History| {
         // The commands refuse such a pair; a file or an older build can hold it.
         let text = project::save_text(world).expect("save");
@@ -190,11 +191,11 @@ fn a_tool_from_elsewhere_does_not_hide_a_pair_of_this_machine() {
         back
     };
     let world = everyone(&world, &mut h);
-    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
-    assert_eq!(path(&world, "Setup1"), at);
+    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
+    assert_eq!(path(&world, "Setup2"), at);
     for (format, file) in [(ToolTableFormat::PathPilot, "t.csv"), (ToolTableFormat::Hurco, "t.TCM")] {
-        let why = export_for_path(&world, std::path::Path::new(file), Some(format), None).map(|e| e.text).expect_err("A and C are both T1 here");
-        assert!(why.contains("T1") && why.contains(A) && why.contains("EM-1000-4FL") && !why.contains(B), "{format:?}: {why}");
+        let why = export_for_path(&world, std::path::Path::new(file), Some(format), None).map(|e| e.text).expect_err("B and C are both T1 here");
+        assert!(why.contains("T1") && why.contains(B) && why.contains("EM-1000-4FL") && !why.contains(A), "{format:?}: {why}");
     }
 }
 
@@ -217,11 +218,21 @@ fn an_operation_that_goes_to_another_machine_asks_about_its_number() {
     h.redo(&world);
     h.execute(&world, go(&world, "Setup2"));
     assert_eq!(asks(&world), [], "back where it has T12");
-    // E1: a question that stands goes with the operation, also to a setup where
-    // the tool has the changed number already.
+    let b = model::find_by_name(&world, B).expect("B");
+    assert!(camcraft_app::tool_numbers_moved::records(&world, &b).is_empty(), "no question of a setup that it left stays behind");
+}
+
+/// E1: a question that stands goes with the operation, also to a setup where the
+/// tool has the changed number already.
+#[test]
+fn a_question_goes_with_the_operation() {
+    use camcraft_app::tool_numbers_moved::pending;
+    let asks = |world: &World| pending(world).into_iter().map(|p| (p.tool, p.setup, p.from, p.to)).collect::<Vec<_>>();
+    let (world, mut h) = two_machines();
+    h.execute(&world, state_on(&world, B, "Setup2", Some(12)).expect("T12"));
     h.execute(&world, mount(&world, "Setup2", "third.mch", reserved()));
     assert_eq!(asks(&world), [(B.to_owned(), "Setup2".to_owned(), 12, 2)]);
-    h.execute(&world, go(&world, "Setup1"));
+    h.execute(&world, SetOperationSetup::new(&world, "Face2", Some("Setup1")).expect("a move"));
     assert_eq!(asks(&world), [(B.to_owned(), "Setup1".to_owned(), 12, 2)], "it was T12 and it is T2");
 }
 
