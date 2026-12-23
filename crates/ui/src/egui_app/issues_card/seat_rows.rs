@@ -76,7 +76,8 @@ pub(crate) fn box_of(state: &State, setup: Option<&str>) -> Option<Aabb> {
 /// One measurement per vise at this revision, shared by both placement doors.
 pub(crate) fn parallels(state: &State, setup: Option<&str>, vise: &str) -> Result<camcraft_app::commands::accessory::Preview, String> {
     let seats = &state.checks_cache.seats;
-    once(state, &seats.parallels, vise, || {
+    let asked = format!("{}\0{vise}", setup.unwrap_or_default());
+    once(state, &seats.parallels, &asked, || {
         let _span = crate::frame_cost::span("parallel_preview");
         #[cfg(test)]
         seats.preview_reads.set(seats.preview_reads.get() + 1);
