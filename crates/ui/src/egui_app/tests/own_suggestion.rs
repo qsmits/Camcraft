@@ -120,6 +120,11 @@ fn save_in_the_tool_works_after_use_suggestion_and_leaves_the_operation() {
     assert!(st.status.starts_with("saved in tool"), "{}", *st.status);
     assert_eq!(numbers(st, "B").0, s.rpm, "B, without a speed of its own, follows the tool's new row");
     assert_eq!((own(st).spindle_rpm, own(st).params), (a.spindle_rpm, a.params), "A keeps its own numbers");
+    let (now, steel) = (tool(st), Some(WorkMaterial::MildSteel));
+    let general = camcraft_app::cutting_rows::row_in(&now, None).map(|r| (r.rpm, r.feed));
+    assert_eq!(general, Some((before.rpm, before.feed)), "the general values, for every other material, stay");
+    assert_eq!(camcraft_app::cutting_rows::row_in(&now, steel).map(|r| (r.material, r.rpm, r.feed)), Some((steel, s.rpm, s.feed)), "a row for mild steel");
+    assert_eq!(camcraft_app::cutting_rows::row_in(&now, Some(WorkMaterial::ALL[0])).and_then(|r| r.material), None, "no row for another material");
     let again = camcraft_app::commands::ApplyCuttingData::in_tool(&st.world, "A").err().map(|e| e.to_string()).unwrap_or_default();
     assert!(again.contains("has these values for Mild steel already"), "{again}");
     st.history.undo(&st.world);

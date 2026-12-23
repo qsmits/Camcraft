@@ -25,6 +25,7 @@ use crate::cutting::{self, Suggestion};
 use crate::cutting_rows;
 use crate::model;
 use crate::tools::{TurningData, WorkMaterial};
+use camcraft_tools::cutting_rows::CuttingRow;
 
 /// State the document's workpiece material - and (#890) seed it: every
 /// tool runs its row in force for the new material (the row naming it,
@@ -184,28 +185,32 @@ impl ApplyCuttingData {
     }
 
     /// "Save in the tool": the suggestion of operation `name` in its tool's
-    /// row for the material in force. An operation that runs the suggestion as
-    /// its own speed keeps that speed and its feeds; one without takes them
-    /// with the tool, as [`Self::new`].
+    /// row FOR the material in force, made when the tool has none, so the
+    /// tool's general values (every other material) stay. An operation that
+    /// runs the suggestion as its own speed keeps its numbers; one without
+    /// takes the feeds with the tool, as [`Self::new`].
     pub fn in_tool(world: &World, name: &str) -> Result<Self, CommandError> {
+        let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
         let op = model::find_by_name(world, name)
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        if op.spindle_rpm.is_none() {
-            return Self::new(world, name);
-        }
-        let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
-        let mut next = cutting_rows::with_row_speed(&tool, crate::stock_material::in_force(world, op.setup.as_deref()), s.rpm, Some(s.feed));
+        let mut from = tool.clone();
+        if s.turning.is_none() && !from.cutting.iter().any(|r| r.material == Some(s.material) && !r.is_recipe()) {
+            from.cutting.push(CuttingRow::plain(Some(s.material), s.rpm, s.feed));
+        }
+        let mut next = cutting_rows::with_row_speed(&from, Some(s.material), s.rpm, Some(s.feed));
         if let Some(plan) = s.turning {
             next.turning = Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
         }
-        if next == tool {
+        let edit = if op.spindle_rpm.is_some() { None } else { Self::new(world, name).ok().and_then(|c| c.edit) };
+        let tool = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
+        if edit.is_none() && tool.is_none() {
             return Err(CommandError::Invalid(format!("tool '{}' has these values for {} already", op.tool, s.material.label())));
         }
-        Ok(Self { edit: None, tool: Some(ChangeTool::judged(world, &op.tool, next, true)?), suggestion: s })
+        Ok(Self { edit, tool, suggestion: s })
     }
 
     /// What was applied, for the status line.
