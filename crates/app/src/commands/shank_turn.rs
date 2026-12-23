@@ -44,7 +44,7 @@ pub fn seat(world: &World, setup: Option<&str>, h: &ShankHolder) -> Result<Point
 pub(crate) fn seat_in(held: &Held, h: &ShankHolder) -> Result<Point3, String> {
     let mid = seat_under(&held.whole()?)?;
     let z = face_over(held, h, mid).ok_or_else(|| {
-        format!("nothing of what '{}' leaves stands over a shank in its middle: place the holder by position", held.from)
+        format!("nothing of {} stands over a shank in its middle: place the holder by position", held.what())
     })?;
     Ok(Point3::new(mid.x, mid.y, z))
 }

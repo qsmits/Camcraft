@@ -32,8 +32,11 @@
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
-//! - **Live, never in a stamp**, as every workholding law, and only where a
-//!   setup takes over stock: a setup's own stock is the user's word.
+//! - **Every setup of a mill, by the same law.** A setup with a stock of its own
+//!   is judged against that stock as it is: a vise that fitted once does not
+//!   fit when the stock changes. There, what cannot be judged (a chuck on a
+//!   rotary axis, a stock with no exact faces) is a warning, never a hold.
+//! - **Live, never in a stamp**, as every workholding law.
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
@@ -45,7 +48,8 @@ use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
-use crate::{fixture, model, setup};
+use crate::machine::Kind;
+use crate::{fixture, model, part_in_spindle, setup};
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
@@ -231,6 +235,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// The kind of a seat that cannot be judged.
+const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
@@ -257,6 +263,12 @@ pub fn findings(world: &World) -> Vec<Finding> {
     for name in setup::names(world) {
         if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
             of_setup(world, name, from, &mut out);
+        } else if part_in_spindle::work_kind(world, Some(&name)) == Kind::Mill && setup::stock_entity(world, Some(&name)).is_some() {
+            let first = out.len();
+            of_setup(world, name.clone(), name, &mut out);
+            for f in out.iter_mut().skip(first).filter(|f| f.kind == NOT_KNOWN) {
+                f.level = Level::Unchecked;
+            }
         }
     }
     out
@@ -274,22 +286,24 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), mesh })
         })
         .collect();
+    let own = name == from;
+    let stock = if own { "the stock of the setup".to_owned() } else { format!("the stock that '{from}' leaves") };
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
-        let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
+        let what = format!("an imported or drawn fixture: its seat is not checked against {stock}");
         out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
     if tagged.iter().all(|s| is_plain(&s.def)) {
         return;
     }
-    if let Some(op) = held_stock::waits(world, &name) {
+    if let Some(op) = held_stock::waits(world, &name).filter(|_| !own) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
         }
         return;
     }
-    let read = held_stock::held(world, Some(&name)).and_then(|h| match h {
+    let read = held_stock::before_the_cut(world, &name).and_then(|h| match h {
         Some(h) => h.whole().map(|all| (h, all)),
         None => Err(format!("'{name}' has no stock")),
     });
@@ -298,7 +312,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         Err(why) => {
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
-                out.push(finding(&s.name, &name, &from, Level::Hold, "fixture_seat_not_known", what));
+                out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
             return;
         }
@@ -310,8 +324,8 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         out.push(scene.unchecked(
             &s.name,
             format!(
-                "the stock that '{}' leaves is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
-                scene.held.from, scene.held.pieces, scene.setup
+                "{} is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
+                scene.held.stock(), scene.held.pieces, scene.setup
             ),
         ));
     }
