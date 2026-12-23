@@ -49,7 +49,7 @@ pub(crate) struct Choice {
     note: String,
 }
 
-pub(super) fn choose(state: &mut State, row: ToolRow) {
+pub(in crate::egui_app) fn choose(state: &mut State, row: ToolRow) {
     let Some(v) = state.tool_library.as_ref() else { return };
     let to = v.target.clone();
     if v.source == ToolSource::Catalog && row.differs {

@@ -945,7 +945,7 @@ pub(crate) fn overlay_parts(
     *marks = paths.marks;
     out.own(time("scene/overlay.regions", || region_lines(state)));
     out.own(time("scene/overlay.height_planes", || height_plane_lines(state)));
-    // #1863: the active setup's DXF profiles on its stock top.
+    crate::frame_cache::hole_marks::draw(state, &mut out);
     out.append(time("scene/overlay.sketches", || crate::sketch_overlay::sketch_parts(state)));
     out.share(&time("scene/overlay.height_cylinders", || crate::radial_view::drawn(state)).lines, usize::MAX);
     out.own(time("scene/overlay.envelope", || crate::work_envelope::overlay_lines(state)));

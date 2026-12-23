@@ -30,6 +30,7 @@ pub(super) fn geometry_rows(
     features: &mut Vec<Hole>,
     external: &mut bool,
     remove_hole: &mut Option<usize>,
+    empty_holes: &str,
 ) -> bool {
     let was = *external;
     check_row(ui, "External thread (on a boss)", external);
@@ -46,14 +47,14 @@ pub(super) fn geometry_rows(
     } else {
         (
             "Holes",
-            "none yet - Detect holes reads them from the model",
+            empty_holes,
             "Detect holes",
             "each hole's diameter is the thread's MINOR diameter (the tap-drill size CAD draws)",
         )
     };
     field(ui, title);
     if features.is_empty() {
-        hint(ui, none);
+        if *external { hint(ui, none); } else { super::layout::grammar::line(ui, none); }
     }
     // One row per feature, each with its own remove button: detection
     // lists every round wall (a round base is a boss too), and the

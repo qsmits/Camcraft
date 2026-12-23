@@ -44,6 +44,7 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     grammar::form(ui, |ui| {
         tool_row(ui, state);
         if rows.live.is_some() {
+            super::header::missing_drill(ui, state);
             grammar::plain_row(ui, "", |ui| super::header::library_door(ui, state));
         }
         if let Some(t) = draft_tool(state) {

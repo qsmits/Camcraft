@@ -46,7 +46,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
                 summary::rows(ui, cx.drill_tip.as_deref());
                 if holes.is_empty() && cross.is_empty() {
-                    hint(ui, "none yet - Detect holes reads them from the model");
+                    super::layout::grammar::line(ui, cx.empty_holes);
                 }
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 // The radial half of the list (M5.2 F2): a cross hole
@@ -161,7 +161,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_GEO {
                 field(ui, "Holes");
                 if holes.is_empty() {
-                    hint(ui, "none yet - Detect holes reads them from the model");
+                    super::layout::grammar::line(ui, cx.empty_holes);
                 }
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 if button(ui, "Detect holes").clicked() {
@@ -232,7 +232,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole, cx.empty_holes);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(

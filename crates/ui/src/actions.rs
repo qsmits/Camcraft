@@ -389,12 +389,13 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
 /// surface shares this one effect. With tools but none that fit, the
 /// newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
-    let fitting = camcraft_app::operation::KindInfo::ALL
+    let mut fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))
         .unwrap_or_default();
-    // #532: a kind that mounts no library tool (the wire EDM's) is
-    // created naming none - its door then asks for what it does need.
+    if kind == camcraft_app::operation::OpType::Drill.ordinal() && fitting.contains(&state.op_ui.tool) {
+        fitting.sort_by_key(|name| *name == state.op_ui.tool);
+    }
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
     let picked = if toolless { Some(String::new()) } else { camcraft_app::operation::proposed_tool(&state.world, camcraft_app::setup::active(&state.world).as_deref(), kind, &fitting).or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
@@ -431,8 +432,7 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     let setup = camcraft_app::setup::active(&state.world);
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
-    // Flow slice 12e (O1): the part's own geometry, not the stock outline.
-    let src = camcraft_app::operation::propose_source(&state.world, setup.as_deref(), found.as_ref(), &mut params);
+    let src = camcraft_app::operation::source_for_new(&state.world, setup.as_deref(), found.as_ref(), &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,
