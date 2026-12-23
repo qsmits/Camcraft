@@ -24,7 +24,7 @@ fn the_stock_page_shows_the_room_around_the_model_and_the_block() {
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
     let rect = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect();
-    let order = ["Size", "Add sides", "Add top", "Add bottom", "= 64.000 x 64.000 x 34.000 mm", "Workpiece material", "Position and rotation"];
+    let order = ["Size", "Add sides", "Add top", "Add bottom", "= 64.000 x 64.000 x 34.000 mm", "Material", "Position and rotation"];
     let tops: Vec<f32> = order.iter().map(|g| rect(&harness, g).top()).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "the page reads top to bottom: {tops:?}");
     assert!(harness.query_by_label("Apply").is_none() && harness.query_by_label("Length (X)").is_none());

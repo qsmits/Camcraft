@@ -273,7 +273,7 @@ fn a_carried_setup_shows_no_field_that_does_nothing() {
     };
     let mut h = Harness::builder().with_size(Vec2::new(400.0, 1200.0)).build_ui_state(page, state);
     h.run();
-    assert!(h.query_by_label("State").is_some() && h.query_all_by_label_contains("material").next().is_some());
+    assert!(h.query_by_label("State").is_some() && h.query_all_by_label_contains("Material").next().is_some());
     for own in ["Length (X)", "Add sides", "From model"] {
         assert!(h.query_by_label(own).is_none(), "{own}");
     }
