@@ -16,7 +16,7 @@ use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::ViseStyle;
 use solidcraft_ui_kit::natural_cmp;
 
-use crate::egui_app::library_view::{Browse, list::ListRow, matches, sort};
+use crate::egui_app::library_view::{Browse, favourites_first, list::ListRow, matches, sort};
 
 /// The source segments, in the order of `Browse::source`.
 pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My fixtures", "In project", "Favourites"];
@@ -199,6 +199,8 @@ pub struct View {
     pub groups: Vec<Group>,
     /// The line under the list.
     pub count: String,
+    /// The rows that "Fits the stock" hides.
+    pub more: usize,
 }
 
 impl View {
@@ -258,7 +260,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     for (index, e) in list.iter().enumerate() {
         let in_use = inputs.used.contains(&e.key());
         let favorite = inputs.stars.contains(&e.id());
-        let shown = match browse.source {
+        let shown = match browse.place() {
             SHIPPED => e.shipped,
             MINE => !e.shipped,
             IN_PROJECT => in_use,
@@ -288,6 +290,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     }
     rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    favourites_first(browse, &mut rows, |(_, r)| r.favorite);
     let shown = rows.len();
     let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
     for (slot, row) in rows {
@@ -296,6 +299,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
         }
     }
     groups.retain(|g| !g.rows.is_empty());
+    favourites_first(browse, &mut groups, |g| g.rows.first().is_some_and(|r| r.favorite));
     let all = if browse.filters() || hidden > 0 { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
     let count = if hidden > 0 {
         let what = if hidden == 1 { "vise does" } else { "vises do" };
@@ -303,7 +307,7 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     } else {
         all
     };
-    View { groups, count }
+    View { groups, count, more: hidden }
 }
 
 fn row(index: usize, e: &Entry, (in_use, favorite): (bool, bool), unit: Unit) -> Row {
