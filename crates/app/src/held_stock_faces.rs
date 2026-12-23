@@ -132,8 +132,10 @@ impl Held {
         let round = |v: usize, n: usize| v.saturating_sub(1)..(v + 2).min(n);
         let mine: Vec<(f64, f64)> =
             round(j, d.ny).flat_map(|j| round(i, d.nx).map(move |i| j * d.nx + i)).filter_map(|k| self.columns.get(k)).flatten().copied().collect();
-        let exact = self.body.continuous_spans_at(x, y).ok()?;
-        exact.iter().filter(|s| s.1 - s.0 > TOL && stands(&mine, **s)).map(|s| s.0).min_by(f64::total_cmp)
+        let lowest = |spans: &[(f64, f64)]| spans.iter().filter(|s| s.1 - s.0 > TOL).map(|s| s.0).min_by(f64::total_cmp);
+        let Ok(mut exact) = self.body.continuous_spans_at(x, y) else { return lowest(self.columns.get(k)?) };
+        exact.retain(|e| stands(&mine, *e));
+        lowest(&exact)
     }
 
     /// Is the piece only a line at the heights `seats`, as a bar that lies on a

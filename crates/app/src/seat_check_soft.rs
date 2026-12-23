@@ -78,9 +78,9 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
     if up != 0.0 {
         let on = if nests.is_empty() { "where it lies in the vise" } else { "the nest of its soft jaws" };
         what.push(if up > 0.0 {
-            format!("the stock that '{}' leaves starts {up:.3} mm over {on}", s.held.from)
+            format!("{} starts {up:.3} mm over {on}", s.held.stock())
         } else {
-            format!("the stock that '{}' leaves reaches {:.3} mm under {on}", s.held.from, -up)
+            format!("{} reaches {:.3} mm under {on}", s.held.stock(), -up)
         });
     }
     for t in shims.iter().filter(|t| t.over.abs() > TOL) {

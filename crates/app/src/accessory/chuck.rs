@@ -127,7 +127,7 @@ pub fn box_in(a: &Accessory, h: &crate::held_stock::Held) -> Result<Aabb, String
     };
     let all = h.whole()?;
     let z = (all.min.z, all.min.z + deep);
-    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of what '{}' leaves stands in the chuck", h.from))?;
+    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of {} stands in the chuck", h.what()))?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }
 

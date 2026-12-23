@@ -20,8 +20,8 @@ use crate::active_program::OpList;
 use crate::stock_sim::Body;
 use crate::{model, setup};
 
-/// How many stocks are kept: one for each later setup of a usual job.
-const CAP: usize = 4;
+/// How many stocks are kept: one for each setup of a usual job.
+const CAP: usize = 8;
 
 thread_local! {
     static LAST: RefCell<Vec<(u64, Arc<Body>)>> = const { RefCell::new(Vec::new()) };
@@ -36,6 +36,11 @@ pub fn clear() {
 pub(super) fn key(world: &World, origin: &str, name: &str, ops: &OpList) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
     h.write(format!("{:?}", crate::stock_sim::carry_engine()).as_bytes());
+    if name.is_empty() {
+        // A document with no declared setup has one stock and nothing ahead.
+        crate::operation::write_setup_stock(world, None, &mut h)?;
+        return Some(h.finish());
+    }
     let order = setup::names(world);
     let span = setup::rank(&order, Some(origin))..=setup::rank(&order, Some(name));
     for s in order.get(span)? {

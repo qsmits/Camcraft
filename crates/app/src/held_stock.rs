@@ -63,6 +63,50 @@ pub struct Held {
     pub raw_low: f64,
     /// In how many pieces it is; the one with the part is held.
     pub pieces: usize,
+    /// The setup starts from this stock itself: `from` is that setup.
+    pub own: bool,
+}
+
+impl Held {
+    /// "the stock that 'Setup1' leaves"
+    #[must_use]
+    pub fn stock(&self) -> String {
+        if self.from.is_empty() {
+            "the stock".into()
+        } else if self.own {
+            format!("the stock of '{}'", self.from)
+        } else { format!("the stock that '{}' leaves", self.from) }
+    }
+
+    /// "what 'Setup1' leaves"
+    #[must_use]
+    pub fn what(&self) -> String {
+        if self.own { self.stock() } else { format!("what '{}' leaves", self.from) }
+    }
+}
+
+/// The stock that stands in setup `name` (empty: a document with none declared)
+/// before its first cut: the one that
+/// it takes over, or its own as it is. `None` without a stock.
+///
+/// # Errors
+/// As [`held`]; and a stock of its own that is oblique or has no exact faces.
+pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String> {
+    let declared = (!name.is_empty()).then_some(name);
+    if taken(world, declared).is_some() {
+        return held(world, declared);
+    }
+    let Some(raw) = setup::stock_entity(world, declared).and_then(|_| crate::model::stock_world_aabb_for(world, declared)) else {
+        return Ok(None);
+    };
+    let unknown = |why: String| if name.is_empty() { format!("the stock is not known: {why}") } else { format!("the stock of '{name}' is not known: {why}") };
+    let key = memo::key(world, name, name, &crate::active_program::OpList::default());
+    let body = memo::or_read(key, || uncut(world, name, &crate::schema::Location::default()).map(Arc::new)).map_err(unknown)?;
+    if !body.has_continuous_history() {
+        return Err(unknown(format!("its side faces are read to {:.3} mm only", body.dex.cell)));
+    }
+    let (columns, pieces) = piece::of_the_part(world, name, name, &body)?;
+    Ok(Some(Held { body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
 }
 
 /// The stock that `declared` takes over; `None` when it starts from a stock
@@ -102,17 +146,18 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
         return Err(unknown(format!("its side faces are read to {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
     }
     let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
-    Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces }))
+    Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces, own: false }))
 }
 
 /// The stock of setup `origin` that no operation cut yet, in the frame that
 /// `turn` leads to: a box, a bar or a model as it is, never the box round it.
 fn uncut(world: &World, origin: &str, turn: &crate::schema::Location) -> Result<Body, String> {
     let turn = stock_sim::CarryTurn::from_matrix(stock_sim::carry::matrix_of(turn.rot), [turn.pos.x, turn.pos.y, turn.pos.z])?;
+    let declared = (!origin.is_empty()).then_some(origin);
     // No tool cut: the grid is sized by the stock alone.
-    let first = match bar::lying(world, origin)?.filter(|_| stock_sim::carry_engine() == stock_sim::Backend::Column) {
+    let first = match bar::lying(world, declared)?.filter(|_| stock_sim::carry_engine() == stock_sim::Backend::Column) {
         Some(body) => stock_sim::CarriedStock::Column(body),
-        None => stock_sim::held::first_carried(world, Some(origin), f64::INFINITY)?,
+        None => stock_sim::held::first_carried(world, declared, f64::INFINITY)?,
     };
     first.carry_through(&turn)?.into_body()
 }

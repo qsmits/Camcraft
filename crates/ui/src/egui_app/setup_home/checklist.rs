@@ -12,7 +12,7 @@ use crate::carried_stock;
 use crate::state::State;
 
 use super::super::browser_tree::count;
-use super::super::issues_card::{number_reasons, rows::Fix, setup_refusals, stock_reasons};
+use super::super::issues_card::{number_reasons, rows::Fix, seat_rows, setup_refusals, stock_reasons};
 use super::super::op_page::groups::Check;
 use super::super::tool_list_page;
 
@@ -127,6 +127,7 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
 pub(in crate::egui_app) fn workholding(state: &State, ctx: Option<&str>) -> (Check, String) {
     match fixture::tagged(&state.world, ctx).len() {
         0 => (Check::None, "None".to_owned()),
+        n if seat_rows::off_the_stock(state, ctx) => (Check::Issue, format!("{} \u{b7} not on the stock", count(n, "fixture"))),
         n => (Check::Set, count(n, "fixture")),
     }
 }
