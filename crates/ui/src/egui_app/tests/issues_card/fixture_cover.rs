@@ -210,10 +210,11 @@ fn a_setup_without_workholding_is_never_said_to_have_passed() {
     let gone = camcraft_app::commands::DeleteEntity::new(&state.world, "clamp").expect("the clamp");
     state.history.execute(&state.world, gone);
     state.doc_version += 1;
-    let row = state.check_rows().iter().find(|r| r.check == Check::Fixture).cloned().expect("a Fixture row");
+    let rows = state.check_rows();
+    let row = rows.iter().find(|r| r.check == Check::Fixture).cloned().expect("a Fixture row");
     assert_eq!(row.verdict, Verdict::Partial, "the machine table alone was judged: {}", row.cause);
     assert!(row.cause.starts_with("No workholding in Setup1: no fixture to check."), "{}", row.cause);
-    let lines = crate::egui_app::post_dialog_tabs::readiness::lines(&state, Some("Setup1"), &crate::egui_app::post_dialog_tabs::post_verdict::Verdict::Passed, &state.check_rows());
+    let lines = crate::egui_app::post_dialog_tabs::readiness::lines(&state, Some("Setup1"), &crate::egui_app::post_dialog_tabs::post_verdict::Verdict::Passed, &rows);
     let checks = lines.iter().find(|l| l.subject == crate::egui_app::post_dialog_tabs::readiness::CHECKS).expect("the Checks line");
     assert!(checks.facts.contains("No workholding in Setup1: no fixture to check") && !checks.facts.contains("Fixture passed"), "{}", checks.facts);
     assert_eq!(checks.status, solidcraft_ui_kit::CheckStatus::Warning, "a point to look at");
