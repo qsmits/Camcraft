@@ -236,3 +236,15 @@ pub fn slugs_said(s: &[Slug]) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+/// Scrap that drops and holds none of the part (#8347), in the report
+/// line's words; `None` when there is none.
+#[must_use]
+pub fn scrap_said(s: &[Slug]) -> Option<String> {
+    let first = s.first()?;
+    let more = if s.len() > 1 { format!(" (and {} more)", s.len() - 1) } else { String::new() };
+    Some(format!(
+        "a scrap of {:.2} mm² near X{:.3} Y{:.3} drops where the kerf meets the plate edge{more} - it holds none of the part",
+        first.area, first.at.x, first.at.y
+    ))
+}

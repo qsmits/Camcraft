@@ -100,9 +100,9 @@ use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
-pub use finding::{slugs_said, WireFinding, WireUnder};
+pub use finding::{scrap_said, slugs_said, WireFinding, WireUnder};
 pub use passes_tabbed::TabbedCut;
-pub use plate::{PlateEdge, LINK_MIN};
+pub use plate::{taken, PlateEdge, LINK_MIN};
 pub use slug::Slug;
 
 use kerf::{polyline, Wire};
@@ -224,6 +224,8 @@ pub struct WireVerdict {
     pub chord: bool,
     /// The slug law read the stock's outline, the clamped plate (#8347).
     pub plate: bool,
+    /// Scrap the plate edge parts that holds none of the part (#8347).
+    pub scrap: Vec<Slug>,
 }
 
 /// The product's section at one height (module head): the model, or
