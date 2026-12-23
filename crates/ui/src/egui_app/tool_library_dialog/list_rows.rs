@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use camcraft_app::component::{ComponentKind, CuttingItem};
 use camcraft_app::tools::{self, Tool};
-use camcraft_app::{model, tool_body, tool_numbers};
+use camcraft_app::{model, tool_body, tool_machines, tool_numbers, tool_numbers_on};
 
 use super::super::browser_tree::kind_name;
 use super::categories;
@@ -28,7 +28,13 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>,
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, in_document, mine: false, differs: false, text }
+    ToolRow { name, tool, number, on: Vec::new(), holder, in_document, mine: false, differs: false, text }
+}
+
+impl ToolRow {
+    pub(super) fn matches(&self, query: &Query, unit: camcraft_app::units::Unit, number: Option<u32>) -> bool {
+        query.is_empty() || query.matches(&Facts { text: &self.text, diameters_mm: &[self.tool.diameter, self.tool.shank_d], number }, unit)
+    }
 }
 
 impl State {
@@ -38,6 +44,9 @@ impl State {
         match source {
             ToolSource::Document => {
                 let mine = self.tool_list.mine.tools();
+                // The same lookup as the post, once per control when the document changes.
+                self.tool_list.carriers = tool_machines::of(&self.world);
+                let tables: Vec<_> = self.tool_list.carriers.iter().map(|c| (c, tool_numbers_on::numbers(&self.world, &c.path).unwrap_or_default())).collect();
                 let mut rows: Vec<ToolRow> = self
                     .tool_names()
                     .into_iter()
@@ -47,7 +56,11 @@ impl State {
                         let number = numbers.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
                         let holder = super::list::holder::read(tool_body::body_of(&self.world, &e));
                         let differs = super::library_diff::differs(self, &mine, &name, &tool);
-                        Some(ToolRow { differs, ..row(name, tool, number, holder, true) })
+                        let on = tables.iter().filter(|(c, _)| c.tools.contains(&name)).map(|(c, table)| {
+                            let posted = table.iter().find(|(n, _)| n == &name).map(|(_, t)| *t);
+                            (c.path.clone(), c.label(), posted)
+                        }).collect();
+                        Some(ToolRow { differs, on, ..row(name, tool, number, holder, true) })
                     })
                     .collect();
                 // The walk of 22 Dec: the job's tools are listed T1 first,
@@ -102,13 +115,7 @@ impl State {
             .rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
-                if q.is_empty() {
-                    return true;
-                }
-                let d = [r.tool.diameter, r.tool.shank_d];
-                q.matches(&Facts { text: &r.text, diameters_mm: &d, number: r.number }, unit)
-            })
+            .filter(|(_, r)| r.matches(&q, unit, r.number))
             .map(|(i, _)| i)
             .collect();
         let h = Rc::new(ToolHits { rows: Rc::clone(&c.rows), hits });
