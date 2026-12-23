@@ -113,28 +113,12 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
 /// as it was. Before the first write of version 2 over a version 1 file,
 /// that file is copied to the backup beside it (an existing backup stays).
 pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
-    use std::io::Write;
     let text = library_text(lib).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
     if !lib.items.is_empty() {
         keep_v1(path).map_err(io)?;
     }
-    let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    crate::machine::store::replace_atomic(path, &text).map_err(io)
 }
 
 /// Copy the file at `path` to its backup when it is a version 1 library and
@@ -150,10 +134,14 @@ fn keep_v1(path: &Path) -> std::io::Result<()> {
         Err(e) => return Err(e),
     };
     let v1 = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("version")?.as_u64()).is_some_and(|v| v < VERSION_2);
-    if v1 {
-        std::fs::write(backup, text)?;
+    if !v1 {
+        return Ok(());
     }
-    Ok(())
+    match crate::machine::store::write_atomic_new(&backup, &text) {
+        // One that came a moment ago is a backup, too.
+        Err(_) if backup.is_file() => Ok(()),
+        done => done.map_err(|e| std::io::Error::new(e.kind(), format!("the backup {} is not written: {e}", backup.display()))),
+    }
 }
 
 /// Add `new` to the library at `path`. A name already there is refused
