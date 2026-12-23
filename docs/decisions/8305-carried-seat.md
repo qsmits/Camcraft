@@ -28,9 +28,14 @@
    be told (two parts in two pieces, a part over two pieces, no part), the fit is refused and the post is held. A
    frame on tabs is one piece with the part. The #321 check still reads the whole stock, so a jaw that stands
    where the loose frame was is refused; the way out is a stock of the setup's own.
-8. **A spare vise is a note.** It has no stock over its jaw opening at any height. It goes up with the vise that
+8. **Without a vise, a carrier must touch the part.** A plate, a block or parallels under the part carry it when
+   the top of one of them touches it over its own footprint. When none does, the post is held. A vise that has
+   the part keeps its own rule. **Limit:** what a carrier or a vise stands on, and whether the part tips on the
+   carriers that touch, is not judged. A gap in such a stack gives a warning in the Issues and in the post. A
+   later issue makes a rule of it. *Why split:* the size of this change.
+9. **A spare vise is a note.** It has no stock over its jaw opening at any height. It goes up with the vise that
    holds the part. **An imported fixture is a warning:** nothing says where its seat is.
-9. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
+10. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
    MCP: `seat_fixture`) moves the vise, its parallels, a chuck, or a plate with its mod vise, in one undo step.
    The parallels keep their height: they are real bars.
-10. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.
+11. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.

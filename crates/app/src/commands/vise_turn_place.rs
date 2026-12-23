@@ -91,7 +91,7 @@ pub fn plan(world: &World, setup: &str, params: &ViseParams, turn_deg: f64) -> R
     turn.apply(world);
     let insert = InsertVise::new(world, params, Some(setup), VisePlacement::FitStockTurned(turn_deg));
     turn.invert(world);
-    let insert = insert.map_err(|e| CommandError::Invalid(format!("turned 90 degrees the stock still does not fit: {e}")))?;
+    let insert = insert.map_err(|e| CommandError::Invalid(format!("the vise cannot be placed on the turned part: {e}")))?;
     let mut steps: Vec<Box<dyn Command>> = vec![Box::new(turn)];
     steps.extend(refits);
     steps.push(Box::new(insert));

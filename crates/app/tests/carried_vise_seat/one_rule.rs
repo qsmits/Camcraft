@@ -75,7 +75,7 @@ fn a_part_hangs_in_the_jaws_by_the_users_word_for_these_numbers_only() {
     let name = insert_vise(&world, &mut h, &low_vise(20.0).with_opening(53.72), at(0.0, 26.86, -6.0));
     op(&world, &mut h, "Outline", part(), contour(27.0, 16.0));
     let lines = held_lines(&world);
-    assert!(lines.len() == 1 && lines[0].contains("6.000 mm over its floor") && lines[0].contains("confirm that the part hangs"), "{lines:?}");
+    assert!(lines.len() == 1 && lines[0].contains("6.000 mm over its floor") && lines[0].contains("confirm that the part is held at this height"), "{lines:?}");
     let cmd = ConfirmHang::new(&world, &name).expect("the jaws touch");
     h.execute(&world, cmd);
     let gate = posting::verification_report(&world);
@@ -94,6 +94,11 @@ fn a_part_hangs_in_the_jaws_by_the_users_word_for_these_numbers_only() {
     assert!(held_lines(&world).is_empty());
     h.execute(&world, SetVise::new(&world, &name, low_vise(21.0).with_opening(53.72)).expect("jaw"));
     assert_eq!(held_lines(&world).len(), 1, "the jaw height");
+    assert!(h.undo(&world));
+    let mut slim = low_vise(20.0).with_opening(53.72);
+    slim.jaw_width *= 0.5;
+    h.execute(&world, SetVise::new(&world, &name, slim).expect("jaw"));
+    assert_eq!(held_lines(&world).len(), 1, "the jaw width");
     assert!(h.undo(&world));
     h.execute(&world, TagFixture::new(&world, &name, Some("Setup1")).expect("bind"));
     h.execute(&world, TagFixture::new(&world, &name, Some("Setup2")).expect("bind back"));
@@ -331,4 +336,19 @@ fn the_field_stock_engine_seats_the_vise_as_the_column_engine_does() {
         h.execute(&world, cmd);
         assert!(holds(&world).is_empty(), "the check reads what the fit read: {:?}", holds(&world));
     });
+}
+
+#[test]
+fn the_low_one_of_two_vises_is_seated_though_the_part_tips_on_it_alone() {
+    // Two narrow vises near the ends of the part; one stands 2 mm low.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let mut narrow = low_vise(12.0).with_opening(53.72);
+    (narrow.jaw_width, narrow.width) = (10.0, 10.0);
+    insert_vise(&world, &mut h, &narrow, at(-22.0, 26.86, 0.0));
+    let low = insert_vise(&world, &mut h, &narrow, at(22.0, 26.86, -2.0));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == low && found[0].seats(), "{found:?}");
+    let cmd = SeatFixture::new(&world, &low).expect("on both the part lies flat");
+    h.execute(&world, cmd);
+    assert!(near(pose(&world, &low).z, 0.0) && holds(&world).is_empty(), "{:?}", holds(&world));
 }

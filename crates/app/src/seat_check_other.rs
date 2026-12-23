@@ -74,25 +74,16 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     out
 }
 
-/// The finding on plate `t`: its top under the stock, and the faces of the
-/// mod vise blocks that stand on it.
-pub(super) fn plate(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
+/// The finding on plate `t` with mod vise blocks: its top under the stock,
+/// and the faces of the blocks.
+pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
     let jaws: Vec<(&Steel, &JawParams)> = s
         .tagged
         .iter()
         .filter(|o| o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name))
         .filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j)))
         .collect();
-    // A plate with no blocks carries what stands on it: only when nothing
-    // else can hold the part does the part lie on the plate itself.
-    if jaws.is_empty() && s.tagged.iter().any(|o| o.name != t.name) {
-        return None;
-    }
     let mut f = s.hold(&t.name);
-    // Beside the part, seen from above, it holds nothing.
-    if let Some(b) = t.solid && s.held.heights(&Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y))).is_none() {
-        return Some(super::note(s, t, "it holds nothing: no stock stands over it"));
-    }
     if Plan::of(&t.at).is_none() {
         f.what = TILTED.into();
         return Some(f);
@@ -108,36 +99,41 @@ pub(super) fn plate(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
         to.pos.z += up;
         f.steps.push(Step::Move(t.name.clone(), to));
     }
-    let mut touch = !jaws.is_empty();
-    if !jaws.is_empty() {
-        let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
-        // The blocks go up with the plate, and are judged where they then stand.
-        let grip = match s.held.section((top + up, top + up + tall)) {
-            Ok(Some((x, y))) => boxed(x, y, (s.all.min.z, s.all.max.z)),
-            Ok(None) | Err(_) => {
-                f.what = "no stock that can be read stands between its mod vise blocks".into();
-                f.steps.clear();
-                return Some(f);
-            }
-        };
-        for (o, j) in &jaws {
-            let mut lifted = o.at;
-            lifted.pos.z += up;
-            let Some(gap) = reach::face_gap(j, lifted, &grip) else {
-                touch = false;
-                continue;
-            };
-            if gap.abs() <= TOL {
-                continue;
-            }
-            touch = false;
-            what.push(format!("the block '{}' stands {:.3} mm {} the stock", o.name, gap.abs(), if gap > 0.0 { "off" } else { "in" }));
-            if j.side == JawSide::Adjustable {
-                f.steps.push(Step::Refit(o.name.clone()));
-            } else {
-                f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
-            }
+    let mut touch = true;
+    let mut beside: Vec<&str> = Vec::new();
+    let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
+    // The blocks go up with the plate, and are judged where they then stand.
+    let grip = match s.held.section((top + up, top + up + tall)) {
+        Ok(Some((x, y))) => boxed(x, y, (s.all.min.z, s.all.max.z)),
+        Ok(None) | Err(_) => {
+            f.what = "no stock that can be read stands between its mod vise blocks".into();
+            f.steps.clear();
+            return Some(f);
         }
+    };
+    for (o, j) in &jaws {
+        let mut lifted = o.at;
+        lifted.pos.z += up;
+        let Some(gap) = reach::face_gap(j, lifted, &grip) else {
+            touch = false;
+            beside.push(o.name.as_str());
+            continue;
+        };
+        if gap.abs() <= TOL {
+            continue;
+        }
+        touch = false;
+        what.push(format!("the block '{}' stands {:.3} mm {} the stock", o.name, gap.abs(), if gap > 0.0 { "off" } else { "in" }));
+        if j.side == JawSide::Adjustable {
+            f.steps.push(Step::Refit(o.name.clone()));
+        } else {
+            f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
+        }
+    }
+    // Of one pair, both hold the part; a second pair on the plate can be a spare.
+    if let ([name], 2) = (beside.as_slice(), jaws.len()) {
+        what.push(format!("the block '{name}' does not stand in front of the stock"));
+        f.refusal = Some("place the pair again".into());
     }
     if what.is_empty() {
         return None;

@@ -34,8 +34,12 @@ use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, held_stock, model, modvise, plate, posting, project};
 
+#[path = "carried_vise_seat/carriers.rs"]
+mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]
 mod one_rule;
+#[path = "carried_vise_seat/pins.rs"]
+mod pins;
 #[path = "carried_vise_seat/placed.rs"]
 mod placed;
 

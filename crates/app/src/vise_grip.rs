@@ -8,7 +8,7 @@
 //! tops, as machine-tool handbooks show it.
 
 use crate::geometry::{Aabb, IDENTITY_Q, Point3};
-use crate::held_stock::{ALL, Held, Plan, Range, TOL, boxed};
+use crate::held_stock::{ALL, Foot, Held, Plan, Range, TOL, boxed};
 use crate::schema::Location;
 use crate::vise::{ViseParams, ViseStyle};
 
@@ -81,7 +81,7 @@ impl Rails {
     ///
     /// # Errors
     /// It does not reach over both, stands at two heights, or tips.
-    pub fn seat(self, h: &Held, plan: &Plan, jaws: Range) -> Result<f64, String> {
+    pub fn seat(self, h: &Held, plan: &Plan, jaws: Range, also: &[(Plan, Foot)]) -> Result<f64, String> {
         let feet = self.feet(jaws);
         let [Some(a), Some(b)] = feet.map(|f| h.heights(plan, f).map(|r| r.0)) else {
             return Err(format!("what '{}' leaves does not reach over both parallels", h.from));
@@ -92,13 +92,13 @@ impl Rails {
                 h.from
             ));
         }
-        flat(h, plan, a.min(b), &feet)
+        flat(h, a.min(b), feet.map(|f| (*plan, f)).into_iter().chain(also.iter().copied()).collect())
     }
 }
 
 /// `seat`, when the part lies flat there on `feet`.
-fn flat(h: &Held, plan: &Plan, seat: f64, feet: &[(Range, Range)]) -> Result<f64, String> {
-    if h.steady(plan, seat, feet) {
+fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, String> {
+    if h.steady(seat, &feet) {
         return Ok(seat);
     }
     Err(format!(
@@ -108,14 +108,15 @@ fn flat(h: &Held, plan: &Plan, seat: f64, feet: &[(Range, Range)]) -> Result<f64
 }
 
 /// The Z at which the part lies flat on the floor of vise `p`, between its
-/// jaws at `on`, or why not.
+/// jaws at `on`, or why not. `also`: the floors of other vises that it lies
+/// on at the same time.
 ///
 /// # Errors
 /// Nothing of it is over the floor, or it tips.
-pub fn floor_seat(h: &Held, p: &ViseParams, plan: &Plan, along: f64, on: Range) -> Result<f64, String> {
+pub fn floor_seat(h: &Held, p: &ViseParams, plan: &Plan, along: f64, on: Range, also: &[(Plan, Foot)]) -> Result<f64, String> {
     let foot = (around(along, p.width), on);
     let seat = h.heights(plan, foot).map(|r| r.0).ok_or_else(|| nothing(h))?;
-    flat(h, plan, seat, &[foot])
+    flat(h, seat, std::iter::once((*plan, foot)).chain(also.iter().copied()).collect())
 }
 
 fn nothing(h: &Held) -> String {
@@ -132,7 +133,7 @@ pub fn on_floor(h: &Held, p: &ViseParams, q: u8) -> Result<Aabb, String> {
     let along = plan.local(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y)).0;
     let low = h.heights(&plan, (around(along, p.width), ALL)).ok_or_else(|| nothing(h))?.0;
     let on = h.faces(&plan, (low, low + jaw_reach(p)), around(along, p.jaw_width))?.ok_or_else(|| nothing(h))?;
-    let seat = floor_seat(h, p, &plan, along, on)?;
+    let seat = floor_seat(h, p, &plan, along, on, &[])?;
     Ok(turned_box(&all, q, on, seat))
 }
 
@@ -172,7 +173,7 @@ pub fn on_parallels(h: &Held, p: &ViseParams, pose: &Location, rails: Rails, abo
     let on = h
         .faces(&plan, (all.min.z, all.max.z - above), around(0.0, p.jaw_width))?
         .ok_or_else(|| format!("with its top {above:.3} mm over the jaws, what '{}' leaves is not between them", h.from))?;
-    let seat = rails.seat(h, &plan, on)?;
+    let seat = rails.seat(h, &plan, on, &[])?;
     let (closed, at) = closed_on(p, &plan, pose, on);
     closed.check()?;
     Ok((boxed((all.min.x, all.max.x), (all.min.y, all.max.y), (seat, all.max.z)), closed, at))

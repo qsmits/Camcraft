@@ -4,7 +4,7 @@
 
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
-use crate::held_stock::{ALL, Plan, Range, TOL};
+use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::vise::ViseParams;
 use crate::vise_grip::{self, Rails, around};
 
@@ -54,11 +54,14 @@ struct Seen<'a> {
     spare: bool,
 }
 
-pub(super) fn judge_all(s: &Scene) -> Vec<Finding> {
+/// The findings on the vises, and whether one of them has the piece. `other`:
+/// other steel can hold it, so a vise with nothing in it is a spare one.
+pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, bool) {
     let mut seen: Vec<Seen> = s.tagged.iter().filter_map(|v| v.def.vise.as_ref().map(|p| judge(s, v, p))).collect();
     // A spare vise stands on the same table: it goes up with the one that
     // holds the part. Its own height says nothing when another one holds it.
-    if seen.iter().any(|v| !v.spare) {
+    let in_vise = seen.iter().any(|v| !v.spare);
+    if in_vise || other {
         let mut spare: Vec<&Steel> = Vec::new();
         seen.retain_mut(|v| {
             if v.spare {
@@ -76,9 +79,22 @@ pub(super) fn judge_all(s: &Scene) -> Vec<Finding> {
             }
         }
         notes.extend(seen.into_iter().filter_map(|v| v.finding));
-        return notes;
+        return (notes, in_vise);
     }
-    seen.into_iter().filter_map(|v| v.finding).collect()
+    (seen.into_iter().filter_map(|v| v.finding).collect(), false)
+}
+
+/// The floors of the other vises that have the piece between their jaws: the
+/// part lies on all of them.
+fn floors(s: &Scene, but: &Steel) -> Vec<(Plan, Foot)> {
+    let others = s.tagged.iter().filter(|o| o.name != but.name);
+    others
+        .filter_map(|o| {
+            let (p, plan) = (o.def.vise.as_ref()?, Plan::of(&o.at)?);
+            let foot = (around(0.0, p.width), vise_grip::jaws(p));
+            s.held.heights(&plan, foot).map(|_| (plan, foot))
+        })
+        .collect()
 }
 
 /// How far the faces `on` stand inside the jaws at `jaws`, on each side:
@@ -183,16 +199,16 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     // where they stand now.
     let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
     if up > TOL && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n))) {
-        let mut key = vec![now.0, now.1, reach, p.opening, under];
+        let mut key = vec![now.0, now.1, reach, p.opening, p.jaw_width, under];
         key.extend(pairs.iter().flat_map(|t| [t.height, t.spacing, t.rails.thickness, t.rails.length]));
         let steel: Vec<&Steel> = std::iter::once(v).chain(pairs.iter().map(|t| t.steel)).collect();
         f.hang = Some(s.hang(key, &steel));
     }
     steps(&mut f, v, p, &plan, &pairs, on, (to, touches(side)));
     let seat = match tall {
-        Some(t) if t.along => t.rails.seat(&s.held, &plan, on),
+        Some(t) if t.along => t.rails.seat(&s.held, &plan, on, &floors(s, v)),
         Some(_) => Err("the parallels do not run along the jaws: place them again".into()),
-        None => vise_grip::floor_seat(&s.held, p, &plan, 0.0, on),
+        None => vise_grip::floor_seat(&s.held, p, &plan, 0.0, on, &floors(s, v)),
     };
     if let Err(why) = seat {
         f.refusal = Some(why);

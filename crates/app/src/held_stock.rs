@@ -40,7 +40,7 @@ mod faces;
 mod memo;
 #[path = "held_stock_piece.rs"]
 mod piece;
-pub use faces::{ALL, Plan, Range};
+pub use faces::{ALL, Foot, Plan, Range};
 pub use memo::clear;
 
 /// Less than this is contact, mm: over the chord error of a contoured wall.

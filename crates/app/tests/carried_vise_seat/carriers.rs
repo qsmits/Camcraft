@@ -1,0 +1,169 @@
+//! #8305: a part that lies on a plate, blocks or parallels with no vise. One
+//! that touches it carries it; when none does, the post is held.
+//! Provenance: our own fixtures over plain clamping practice.
+
+use super::*;
+
+use camcraft_app::commands::{ConfirmHang, MoveFixture};
+use camcraft_app::geometry::quat_from_axis_angle;
+
+fn holds(world: &World) -> Vec<seat_check::Finding> {
+    seat_check::findings(world).into_iter().filter(|f| f.level == Level::Hold).collect()
+}
+
+fn plate_at(world: &World, h: &mut History, z: f64) -> String {
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let cmd = InsertPlate::new(world, &params, Some("Setup2"), PlatePlacement::At(at(-150.0, -150.0, z))).expect("plate");
+    let name = cmd.name().to_owned();
+    h.execute(world, cmd);
+    name
+}
+
+fn accessory(world: &World, h: &mut History, a: &Accessory, to: Location) -> String {
+    let cmd = InsertAccessory::new(world, a, Some("Setup2"), AccessoryPlacement::At(to)).expect("accessory");
+    let name = cmd.name().to_owned();
+    h.execute(world, cmd);
+    name
+}
+
+fn block(height: f64) -> Accessory {
+    Accessory::Block { length: 30.0, width: 30.0, height }
+}
+
+#[test]
+fn a_plate_at_the_raw_floor_holds_also_with_a_block_beside_the_part() {
+    // Reader's D1.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let name = plate_at(&world, &mut h, -2.0);
+    let beside = accessory(&world, &mut h, &block(20.0), at(90.0, 0.0, -2.0));
+    op(&world, &mut h, "Outline", part(), contour(27.0, -1.0));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == name && near(found[0].up, 2.0), "{found:?}");
+    assert!(posting::post_setup_unwritten(&world).is_err_and(|e| e.contains("nothing else carries it")));
+    let cmd = SeatFixture::new(&world, &name).expect("seats");
+    h.execute(&world, cmd);
+    assert!(near(pose(&world, &name).z, 0.0) && near(pose(&world, &beside).z, -2.0), "the block beside plays no part");
+    assert!(posting::verification_gate(&world).iter().any(|p| p.contains("strikes a fixture")), "the cut goes into the plate");
+}
+
+#[test]
+fn parallels_or_a_block_without_a_vise_hold_at_the_raw_floor() {
+    // Reader's D2.
+    let bars = Accessory::Parallels { height: 25.0, thickness: 3.0, length: 100.0, spacing: 30.0 };
+    for a in [bars, block(25.0)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        let name = accessory(&world, &mut h, &a, at(0.0, 0.0, -27.0));
+        op(&world, &mut h, "Outline", part(), contour(27.0, 1.0));
+        let found = holds(&world);
+        assert!(found.len() == 1 && found[0].fixture == name && near(found[0].up, 2.0), "{a:?}: {found:?}");
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{a:?}");
+        let cmd = SeatFixture::new(&world, &name).expect("seats");
+        h.execute(&world, cmd);
+        assert!(near(pose(&world, &name).z, -25.0) && seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+        let gate = posting::verification_gate(&world);
+        assert!(gate.is_empty(), "{a:?}: {gate:?}");
+        assert!(h.undo(&world));
+        assert_eq!(holds(&world).len(), 1, "one undo step");
+    }
+}
+
+#[test]
+fn a_carrier_that_touches_excuses_a_plate_far_below() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let low = plate_at(&world, &mut h, -30.0);
+    assert!(near(holds(&world)[0].up, 30.0));
+    let bar = accessory(&world, &mut h, &block(30.0), at(0.0, 0.0, -30.0));
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    // Neither touches: the nearer one is named, and the stack goes up as one.
+    h.execute(&world, MoveFixture::new(&world, &bar, at(0.0, 0.0, -31.0)).expect("down"));
+    h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -31.0)).expect("down"));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == bar && near(found[0].up, 1.0), "{found:?}");
+    let cmd = SeatFixture::new(&world, &bar).expect("seats");
+    h.execute(&world, cmd);
+    assert!(near(pose(&world, &bar).z, -30.0) && near(pose(&world, &low).z, -30.0));
+}
+
+#[test]
+fn each_carrier_is_measured_over_its_own_footprint() {
+    // Sides milled 15 mm deep: turned over, the rim hangs at Z 15.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    activate(&world, &mut h, "Setup1");
+    op(&world, &mut h, "Sides", part(), contour(27.0, 12.0));
+    activate(&world, &mut h, "Setup2");
+    let rim = Accessory::Block { length: 60.0, width: 2.0, height: 20.0 };
+    accessory(&world, &mut h, &rim, at(0.0, 25.8, -5.0));
+    assert!(seat_check::findings(&world).is_empty(), "its top touches the rim: {:?}", seat_check::findings(&world));
+}
+
+#[test]
+fn a_vise_that_has_the_part_is_excused_by_nothing() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let vise = vise_on_raw(&world, &mut h, 12.0);
+    accessory(&world, &mut h, &Accessory::Block { length: 10.0, width: 10.0, height: 1.0 }, at(0.0, 0.0, -1.0));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == vise && near(found[0].up, 2.0), "{found:?}");
+}
+
+#[test]
+fn a_carrier_with_an_unknown_top_is_said_and_a_tilted_one_holds() {
+    // An imported vise on a plate: the plate below it does not hold.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    plate_at(&world, &mut h, -60.0);
+    h.execute(&world, ImportModel::from_mesh("My vise", cube(Point3::new(-20.0, -20.0, -60.0), Point3::new(20.0, 20.0, 0.0))));
+    h.execute(&world, TagFixture::new(&world, "My vise", Some("Setup2")).expect("tag"));
+    let found = seat_check::findings(&world);
+    assert!(found.len() == 1 && found[0].level == Level::Unchecked && found[0].fixture == "My vise", "{found:?}");
+    // A step block has several tops.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let step = Accessory::default_of("step_block").expect("kind");
+    let name = accessory(&world, &mut h, &step, at(0.0, -20.0, -80.0));
+    let found = seat_check::findings(&world);
+    assert!(found.len() == 1 && found[0].level == Level::Unchecked && found[0].fixture == name, "{found:?}");
+    // A tilted block carries nothing that can be read.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let tilt = Location { pos: Point3::new(0.0, 0.0, -25.0), rot: quat_from_axis_angle(0, 0.2) };
+    let name = accessory(&world, &mut h, &block(20.0), tilt);
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("tilted"), "{found:?}");
+}
+
+#[test]
+fn the_word_for_a_height_covers_a_plate_too_and_ends_with_a_move() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let name = plate_at(&world, &mut h, -10.0);
+    let cmd = ConfirmHang::new(&world, &name).expect("a gap only");
+    h.execute(&world, cmd);
+    assert!(holds(&world).is_empty());
+    h.execute(&world, MoveFixture::new(&world, &name, at(-150.0, -150.0, -9.0)).expect("move"));
+    assert_eq!(holds(&world).len(), 1);
+}
+
+#[test]
+fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
+    // "Seat again" takes the vise 2 mm up; the plate under it stays behind.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let vise = vise_on_raw(&world, &mut h, 12.0);
+    let base = low_vise(12.0).base_height;
+    let low = plate_at(&world, &mut h, -2.0 - base);
+    op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
+    let cmd = SeatFixture::new(&world, &vise).expect("seats");
+    h.execute(&world, cmd);
+    let says = |w: &str| w.contains("CamCraft does not check them yet") && w.contains("2.000 mm over") && w.contains(&low);
+    let gate = posting::verification_report(&world);
+    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
+    assert!(gate.warnings.iter().any(|w| says(&w.message)), "{:?}", gate.warnings);
+    let posted = posting::post_setup_unwritten(&world).expect("posts");
+    assert!(posted.warnings.iter().any(|w| says(w)), "{:?}", posted.warnings);
+    h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -base)).expect("up"));
+    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+}
+
+#[test]
+fn bars_that_stand_past_the_part_carry_nothing() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let wide = Accessory::Parallels { height: 10.0, thickness: 3.0, length: 100.0, spacing: 60.0 };
+    let name = accessory(&world, &mut h, &wide, at(0.0, 0.0, -10.0));
+    let found = holds(&world);
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("does not lie on it") && !found[0].seats(), "{found:?}");
+}

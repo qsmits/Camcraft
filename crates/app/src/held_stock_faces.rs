@@ -143,18 +143,21 @@ impl Held {
     /// Does the part lie flat at the height `seat` on the footprints
     /// `feet`: is its centre of mass over what touches there?
     #[must_use]
-    pub fn steady(&self, plan: &Plan, seat: f64, feet: &[Foot]) -> bool {
+    pub fn steady(&self, seat: f64, feet: &[(Plan, Foot)]) -> bool {
         let What::Cut(cut) = &self.what else { return true };
         let grow = cut.body.dex.cell;
         let (mut mass, mut mx, mut my) = (0.0_f64, 0.0_f64, 0.0_f64);
         let mut touch: Vec<(f64, f64)> = Vec::new();
-        self.over(plan, (ALL, ALL), |x, y, spans| {
+        self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
             let m: f64 = spans.iter().map(|(lo, hi)| hi - lo).sum();
             mass += m;
             mx += m * x;
             my += m * y;
-            let (a, c) = plan.local(x, y);
-            if spans.iter().any(|s| (s.0 - seat).abs() <= TOL) && feet.iter().any(|f| holds(f.0, a, grow) && holds(f.1, c, grow)) {
+            let on = |(plan, f): &(Plan, Foot)| {
+                let (a, c) = plan.local(x, y);
+                holds(f.0, a, grow) && holds(f.1, c, grow)
+            };
+            if spans.iter().any(|s| (s.0 - seat).abs() <= TOL) && feet.iter().any(on) {
                 touch.push((x, y));
             }
         });

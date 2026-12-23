@@ -170,6 +170,11 @@ Fixture check does not pass, and the post is held. There are two answers:
   height only. When the stock, the jaws, the parallels or the vise change,
   CamCraft asks again.
 
+A part that lies on a plate, a block or parallels without a vise must touch
+one of them. CamCraft does not check yet what the fixtures stand on: when a
+vise or a block stands over a plate with a gap, the post tells you to check
+those heights.
+
 When the earlier setup cut the part free from its frame, only the piece with
 the part is held. The frame is still in the stock of the setup: give the setup
 its own stock to clamp where the frame stood. The seat of an imported vise is

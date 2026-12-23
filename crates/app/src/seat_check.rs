@@ -18,6 +18,8 @@
 //! - **Not known holds too.** A stock that cannot be read, or a vise that is
 //!   tilted, is named; it is never passed over. A stock that only waits for
 //!   an operation is held by that operation.
+//! - **Without a vise, a carrier must touch** (`carriers`): a plate, a block or
+//!   parallels under the part. A vise that has the part keeps its own rule.
 //! - **A part can hang in the jaws** with nothing under it. The user says so
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
 //!   It never covers a jaw that does not touch.
@@ -40,6 +42,8 @@ use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::{fixture, model, setup};
 
+#[path = "seat_check_carriers.rs"]
+mod carriers;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_vise.rs"]
@@ -143,7 +147,7 @@ impl Finding {
             ));
         }
         if self.hang.is_some() {
-            out.push_str(", or confirm that the part hangs in the jaws at this height");
+            out.push_str(", or confirm that the part is held at this height with nothing under it");
         }
         out
     }
@@ -219,12 +223,13 @@ const NOT_CHECKED: &str = "fixture_seat_not_checked";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
-    d.vise.is_some() || d.plate.plate.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+    d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
-/// A mesh that no parameters describe: an imported vise, a clamp.
+/// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
+/// drawn from a profile.
 fn is_plain(d: &FixtureDef) -> bool {
-    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none() && d.profile.is_none()
+    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
 }
 
 /// Every fixture that does not stand at the machined stock of its setup, or
@@ -249,10 +254,11 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         })
         .collect();
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
-        let what = format!("an imported fixture: its seat is not checked against the stock that '{from}' leaves");
+        let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
         out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
     }
-    if !tagged.iter().any(|s| has_seat(&s.def)) {
+    // A step block or a clamp alone is read too: it can be what carries the part.
+    if tagged.iter().all(|s| is_plain(&s.def)) {
         return;
     }
     if let Some(op) = held_stock::waits(world, &name) {
@@ -288,14 +294,27 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    out.extend(vise_seat::judge_all(&scene));
-    for s in &scene.tagged {
-        if let Some(a) = s.def.accessory.as_ref().filter(|a| crate::accessory::chuck::is_chuck(a)) {
-            out.extend(other::chuck(&scene, s, a));
-        } else if let Some(plate) = &s.def.plate.plate {
-            out.extend(other::plate(&scene, s, plate));
+    // What can hold the piece besides a vise: a chuck, or a mod vise under it.
+    let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
+    let mod_vise = |t: &Steel| {
+        let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
+        t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(&scene, t)
+    };
+    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t));
+    let laid = scene.tagged.iter().any(|t| t.def.vise.is_none() && carriers::under_the_piece(&scene, t));
+    let (vises, in_vise) = vise_seat::judge_all(&scene, gripped || laid);
+    out.extend(vises);
+    for t in &scene.tagged {
+        if let Some(a) = chuck_of(t) {
+            out.extend(other::chuck(&scene, t, &a));
+        } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
+            out.extend(other::mod_vise(&scene, t, plate));
         }
     }
+    if !gripped && !in_vise {
+        out.extend(carriers::judge(&scene));
+    }
+    out.extend(carriers::stack(&scene));
 }
 
 /// Does `f` hold the post: a hold, in a setup that posts?
