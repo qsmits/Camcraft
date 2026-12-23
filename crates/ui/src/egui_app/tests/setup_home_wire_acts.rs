@@ -51,6 +51,10 @@ fn a_thin_plate_is_refused_at_the_field_and_in_issues() {
     let setup = ctx(&h).unwrap_or_default();
     let row = rows.iter().find(|r| r.fix == Fix::SetupField(setup.clone(), crate::egui_app::stock_page::THICKNESS)).expect("an Issues row");
     assert!(row.cause.contains("at least"), "{}", row.cause);
+    // The Stock header says it too: the issue mark, no claim of the size.
+    let (check, line) = crate::egui_app::setup_home::wire::stock_fact(&h.state().state, ctx(&h).as_deref());
+    assert_eq!(check, crate::egui_app::op_page::groups::Check::Issue, "{line}");
+    assert!(line.starts_with("not taken") && !line.contains('\u{d7}'), "the summary claims no plate: {line}");
     // The fix lands on the field: the Stock group opens and the row is marked.
     h.state_mut().state.setup_groups.set_open(crate::setup_groups::HomeGroup::Stock, false);
     h.run_steps(2);
