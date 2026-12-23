@@ -122,9 +122,8 @@ pub fn turned_drilled(world: &World, setup: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// The drilled start holes of a turned setup that stand on the threading
-/// side of `profile`, in [`turned_words`] (second read: a hole off that
-/// side is no start to type for this cut).
+/// The drilled start holes of a turned setup on the threading side of
+/// `profile`, in [`turned_words`]: one off that side is no start for this cut.
 #[must_use]
 pub fn turned_drilled_on_side(world: &World, setup: Option<&str>, side: WireSide, profile: &Loop) -> Vec<String> {
     let Ok(region) = Region::new(vec![profile.clone()]) else { return turned_drilled(world, setup) };
