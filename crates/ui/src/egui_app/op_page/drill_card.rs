@@ -323,7 +323,9 @@ fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, pal: &super::super::
     // The page's own tool and values, also before Apply.
     let op = state.drafted_operation(name, op);
     let id = egui::Id::unique("drill-cutting-data-open");
-    let open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
+    // An Issues button that asks for a row in here opens the group.
+    let wanted = super::super::layout::field_find::pending(ui.ctx()).is_some_and(|l| [camcraft_app::chip_pair::TOOL_MATERIAL_FIELD, camcraft_app::chip_pair::FLUTES_FIELD].contains(&l));
+    let open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     let summary = match cutting::suggest_for(&state.world, &op) {
         Ok(s) => format!("suggests S{:.0} · F{:.0}", s.rpm, s.feed),
         Err(_) => "no suggestion".to_owned(),

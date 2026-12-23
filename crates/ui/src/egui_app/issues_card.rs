@@ -40,7 +40,7 @@ mod of_setup;
 pub(crate) mod separation_reason;
 mod shank_out; mod places;
 pub(crate) mod setup_refusals;
-pub(crate) mod sim_rows;
+pub(crate) mod sim_rows; mod speed_rows;
 pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;

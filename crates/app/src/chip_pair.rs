@@ -63,6 +63,43 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     })
 }
 
+/// An operation whose speed nothing checked for its material, because its tool
+/// does not state what the table asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unchecked {
+    /// "the speed of DR-1000 was not checked for Mild steel: the tool states no material".
+    pub message: String,
+    /// The row of the operation page that states it.
+    pub field: &'static str,
+}
+
+/// The rows of the operation page that state a tool's edge.
+pub const TOOL_MATERIAL_FIELD: &str = "Tool material";
+pub const FLUTES_FIELD: &str = "Flutes";
+
+/// `entity`, when its material is stated, a table speaks for its tool, and the
+/// tool lacks what the table is read by. Not for a tool with a row of its own
+/// for the material: that speed was chosen for it. No tool material is assumed.
+#[must_use]
+pub fn unchecked(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<Unchecked> {
+    let op = crate::model::operation_of(world, entity).filter(|op| !op.suppressed)?;
+    let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
+    let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
+    let drills = crate::cutting_hole::tabulated(tool.kind) && matches!(op.params, crate::operation::OpParams::Drill { .. });
+    let mills = crate::cutting::tabulated(tool.kind);
+    if !(drills || mills) || feeds::posted(&op.params).is_empty() || crate::cutting_rows::row_in(&tool, Some(material)).is_some_and(|r| r.material.is_some()) {
+        return None;
+    }
+    let (lacks, field) = if tool.tool_material.is_none() {
+        ("material", TOOL_MATERIAL_FIELD)
+    } else if mills && tool.flutes.is_none_or(|z| z == 0) {
+        ("flutes", FLUTES_FIELD)
+    } else {
+        return None;
+    };
+    Some(Unchecked { message: format!("the speed of {} was not checked for {}: the tool states no {lacks}", op.tool, material.label()), field })
+}
+
 /// The findings of every active operation of the program: (op name, finding).
 fn findings(world: &World) -> Vec<(String, Finding)> {
     crate::active_program::membership(world)

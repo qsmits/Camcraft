@@ -10,6 +10,7 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
+use camcraft_app::chip_pair::{FLUTES_FIELD, TOOL_MATERIAL_FIELD};
 use camcraft_app::machining2d::GenError;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
@@ -48,7 +49,12 @@ pub(crate) const TABS_FIELD: &str = "Tab positions";
 
 /// The fix button's words for a field without a word of its own.
 pub(crate) fn label_of(key: &str) -> &'static str {
-    if key == TABS_FIELD { "Open Tabs" } else { "Open field" }
+    match key {
+        TABS_FIELD => "Open Tabs",
+        TOOL_MATERIAL_FIELD => "Open Tool material",
+        FLUTES_FIELD => "Open Flutes",
+        _ => "Open field",
+    }
 }
 
 /// The hole row of the kinds that take a hole pick (flow slice 43w): a
@@ -67,6 +73,8 @@ pub(crate) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         // Each kind that mounts a tool has its Tool row in Feeds, and each
         // kind has a Heights section.
         TOOL_FIELD => kind.info().mounts_tool().then(|| on(TOOL_FIELD, SEC_FEEDS)).flatten(),
+        TOOL_MATERIAL_FIELD => on(TOOL_MATERIAL_FIELD, SEC_FEEDS),
+        FLUTES_FIELD => on(FLUTES_FIELD, SEC_FEEDS),
         // A wire cut has guides, no clearance plane.
         GenError::CLEARANCE_FIELD => (kind != OpType::WireContour).then_some((GenError::CLEARANCE_FIELD, SEC_HEIGHTS)),
         GenError::RETRACT_FIELD => RETRACT_KINDS.contains(&kind).then_some((GenError::RETRACT_FIELD, SEC_HEIGHTS)),

@@ -15,7 +15,7 @@ the number: 1200 mm/min is both a typed feed and the start value of a kind.
 - A new operation compares one time, when it is made: a number that its tool
   or its kind starts with is the tool's, each other one was stated.
 
-**Files:** the project file has the word for each number (`origins`). No posted
+**Files:** the project file has the names under the word (`origins`). No posted
 number depends on it, so there is no version bump: an older build ignores it.
 A project of before has no memory. There a number that is exactly what the
 earlier tool and material gave follows; each other one stays. A number that
@@ -42,3 +42,12 @@ page and of the parameters' file format).
 
 **Limit:** a user who types on the page the same number that already stands
 there makes no edit, so it is not remembered as typed.
+
+**A speed that nothing checked** (last review, S3): an operation with a path,
+in a stated material, on a tool that the table speaks for but that does not
+state its material (or a mill its flutes) has a Review row in Issues, with a
+button to the field: "the speed of DR-1000 was not checked for Mild steel: the
+tool states no material". The post goes on. No material is assumed for a
+shipped tool. A tool with its own values for that material gets no row. Kinds
+that no table speaks for (reamer, tap, thread mill, turning) get none either:
+there is no field that would make the check run.
