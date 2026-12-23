@@ -117,7 +117,7 @@ fn met(s: &Scene, facets: &[Triangle], allow: f64) -> Met {
         max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
     });
     let (mut budget, mut work) = (MESH_VISIT_BUDGET, ScanWork::new(SCAN_WORK_BUDGET));
-    let depth = mesh_penetration_within(s.held.body(), &b, &mesh, &mut budget, &mut work);
+    let depth = mesh_penetration_within(s.held.body(), &b, &mesh, allow, &mut budget, &mut work);
     // What a spent scan says is the box round the fixture, and no answer.
     if work.spent() || budget == 0 {
         return Met::Spent;
