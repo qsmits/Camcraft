@@ -40,7 +40,7 @@ fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
         let width = t.width.get_or_insert(wire_defaults::TAB_WIDTH_MIN);
         prop_row(ui, "Tab width", |ui| num(ui, u, width));
         if let Some(th) = thick.filter(|th| (wire_defaults::tab_width(*th) - *width).abs() < 1e-9) {
-            grammar::result(ui, &format!("{} \u{d7} thickness {} \u{2192} {} {}", wire_defaults::TAB_WIDTH_SHARE, units::len(th, u, 3), units::len(*width, u, 3), u.suffix()));
+            grammar::result(ui, &format!("{} \u{d7} thickness {} {}", wire_defaults::TAB_WIDTH_SHARE, units::len(th, u, 3), u.suffix()));
         }
     } else {
         t.width = None;

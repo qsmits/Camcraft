@@ -36,11 +36,12 @@ fn numbers(h: &[Hole]) -> Vec<usize> {
 
 #[test]
 fn a_die_takes_the_holes_inside_the_profile_and_a_punch_those_outside() {
-    let tied = StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [0.0, 0.0] }) };
-    let world = doc(vec![tied, hole(50.0, 30.0), hole(-45.0, 0.0)]);
+    let world = doc(vec![hole(0.0, 0.0), hole(50.0, 30.0), hole(-45.0, 0.0)]);
     let die = holes_on_side(&world, None, WireSide::Die, &square());
     assert_eq!(numbers(&die), [1], "one hole stands in the slug");
-    assert_eq!(die[0].words("Setup1"), "start hole 1, Drill1 of Setup1");
+    assert_eq!(die[0].words("Setup1"), "start hole 1");
+    let tied = Hole { number: 1, hole: StartHole { at: [0.0, 0.0], made_by: Some(HoleTie { op: "Drill1".into(), at: [0.0, 0.0] }) } };
+    assert_eq!(tied.words("Setup1"), "start hole 1, Drill1 of Setup1");
     assert_eq!(numbers(&holes_on_side(&world, None, WireSide::Punch, &square())), [2, 3], "a punch is threaded outside");
     assert!(holes_on_side(&world, None, WireSide::Left, &square()).is_empty(), "an open run takes no start hole");
     let untied = Hole { number: 2, hole: hole(1.0, 1.0) };
