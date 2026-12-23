@@ -62,6 +62,19 @@ fn pts(h: &Value) -> usize {
 }
 
 #[test]
+fn sf32_is_listed_and_selectable_by_name() {
+    let mut c = client();
+    let lib = c.ok("list_holder_library", json!({}));
+    let entries = lib["entries"].as_array().unwrap();
+    let er = entries.iter().find(|e| e["name"] == "SF32 ER20").expect("SF32 ER20");
+    assert_eq!(er["taper"]["name"], "SF32");
+    assert_eq!(er["clamp"]["kind"], "ER");
+    let got = c.ok("set_tool_holder", json!({ "tool": TOOL, "library": "sf32  er20" }));
+    assert!(pts(&got["holder"]) >= 4);
+    assert_eq!(got["holder"], c.holder(TOOL));
+}
+
+#[test]
 fn library_entry_lands_on_the_tool_and_get_job_shows_it() {
     let mut c = client();
     assert_eq!(c.holder(TOOL), Value::Null, "no holder body to start");

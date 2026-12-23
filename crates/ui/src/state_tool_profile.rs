@@ -199,16 +199,16 @@ impl State {
     /// #793: pick library holder `entry` for Apply holder; the gauge
     /// length starts at the entry's own and (#792) the projection at
     /// the stored tool's stickout (flute plus shank length), the
-    /// command's own default. An unknown name clears the pick. #2018: a
-    /// taper's Weldon row stays the pick as it is named (its bore resolves
-    /// on Apply), at the taper's Weldon gauge length.
+    /// command's own default. Keep grouped picks by name even on an
+    /// unsupported shank so the editor can explain the refusal.
     pub(crate) fn pick_library_holder(&mut self, entry: &str) {
+        use holder_library::PickerRow::{Hydraulic, Shrink, Weldon};
         let stickout = self.editor_stored_tool().map(|t| t.flute_len + t.shank_len);
         let key = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
         let group = holder_library::picker_rows().into_iter().find_map(|r| match &r {
-            holder_library::PickerRow::Weldon { taper, bores } if key(&r.name()) == key(entry) => {
-                let e = bores.first().and_then(|b| holder_library::weldon_for(taper.name, *b).ok())?;
-                Some((r.name(), e))
+            Weldon { bores, .. } | Shrink { bores, .. } | Hydraulic { bores, .. } if key(&r.name()) == key(entry) => {
+                let fit = holder_library::resolve(entry, self.tool_ui.shank_d).ok();
+                Some((r.name(), fit.or_else(|| holder_library::resolve(entry, *bores.first()?).ok())?))
             }
             _ => None,
         });

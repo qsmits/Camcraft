@@ -2,7 +2,7 @@
 
 use super::{
     BT30, BT40, CAT40, Clamp, ER_SIZES, ErSize, HolderEntry, INCH_BORES, METRIC_BORES, Taper, Bore,
-    cat30, chuck, din, fifty, hsk, hydraulic, shrink, tts,
+    SF32, SK30, cat30, chuck, din, fifty, hsk, hydraulic, shrink, tts,
 };
 
 /// The standalone chucks' default gauge lengths (mm, nose face to the
@@ -62,5 +62,17 @@ pub fn library() -> Vec<HolderEntry> {
     // Weldon entry.
     v.extend(shrink::entries());
     v.extend(chuck::entries());
+    // The owner's SF32 drawing ends at the spindle face. Reuse the
+    // small SK30 body envelopes and gauge lengths for the stated clamps.
+    let sf32: Vec<_> = v.iter()
+        .filter(|e| e.taper == Some(SK30))
+        .filter(|e| match e.clamp {
+            Clamp::Er(er) => matches!(er.name, "ER16" | "ER20" | "ER25"),
+            Clamp::Weldon { .. } | Clamp::Shrink { .. } | Clamp::DrillChuck { .. } => true,
+            Clamp::Hydraulic { .. } => false,
+        })
+        .map(|e| HolderEntry { taper: Some(SF32), ..*e })
+        .collect();
+    v.extend(sf32);
     v
 }

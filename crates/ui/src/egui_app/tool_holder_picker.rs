@@ -107,7 +107,7 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
 fn quick_holders(ui: &mut Ui, state: &mut State, rows: &[PickerRow]) {
     let picked = state.tool_profile_ui.library.as_deref();
     let d = state.tool_ui.shank_d;
-    let mount = camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount);
+    let mount = super::tool_library_dialog::holders::machine_taper(state);
     let current = picked.and_then(|n| holder_library::resolve(n, d).ok()).and_then(|e| e.taper);
     let taper = mount.as_deref().or(current.map(|t| t.name)).unwrap_or("BT40");
     let mut fits = rows.iter().filter_map(|row| match row {

@@ -104,7 +104,7 @@ pub(crate) fn group_name(taper: &str) -> &str {
 
 /// The taper the mounted machine's spindle takes, if the machine states one.
 pub(crate) fn machine_taper(state: &State) -> Option<String> {
-    camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount)
+    camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_mount)
 }
 
 /// The tapers in the list's order: the machine's first, then the library's.

@@ -143,8 +143,58 @@ fn the_picomax_states_travel_and_rigid_tapping_and_no_parameter_file_name() {
     let head = &file["kinematics"]["default"]["parts"][1]["parts"][0]["spindle"];
     assert_eq!(head["rigid_tapping"], json!(true));
     assert_eq!(head["max_speed"], json!(9000));
-    // A stated mount must be one the holder library knows; SF32 is not, so none is stated.
-    assert!(file["tooling"].get("spindle_mount").is_none());
+    assert_eq!(file["tooling"]["spindle_mount"], "SF32");
+    assert_eq!(file["tooling"]["default_holder"], "SF32 ER20");
+}
+
+#[test]
+fn picomax_proposes_sf32_and_preserves_the_tool_reference() {
+    use camcraft_app::{
+        commands::{AddTool, HolderPick},
+        model, tool_body, tools::catalog,
+    };
+    const TOOL: &str = "EM-0400-2FL";
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, LoadMachine::builtin(&world, NAME).unwrap());
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).unwrap().1;
+    let add = AddTool::with_holder(&world, TOOL, tool, HolderPick::MachineDefault).unwrap();
+    assert_eq!(add.holder(), Some("SF32 ER20"));
+    history.execute(&world, add);
+    let saved = project::save_text(&world).unwrap();
+    assert!(history.undo(&world));
+    assert!(model::find_by_name(&world, TOOL).is_none());
+    assert!(history.redo(&world));
+    let reopened = new_world();
+    project::open(&reopened, &saved).unwrap();
+    for doc in [&world, &reopened] {
+        let e = model::find_by_name(doc, TOOL).unwrap();
+        let body = tool_body::body_of(doc, &e).unwrap();
+        assert!(body.machine_default, "retain the conservative default-holder law");
+        assert_eq!(body.library.unwrap().entry, "SF32 ER20");
+        let machine = machine::of(doc).1.unwrap();
+        assert_eq!(machine.spindle_mount.as_deref(), Some("SF32"));
+    }
+    // A reader needs the referenced entry in its library. Exercise the
+    // missing-entry path without also changing the machine's default.
+    let mut missing: Value = serde_json::from_str(&saved).unwrap();
+    let record = missing["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == TOOL).unwrap();
+    record["tool"]["holder"]["entry"] = json!("SF32 unknown");
+    let fresh = new_world();
+    let err = project::open(&fresh, &missing.to_string()).expect_err("unknown holder");
+    assert!(err.to_string().contains("SF32 unknown"), "{err}");
+    assert!(model::find_by_name(&fresh, TOOL).is_none());
+}
+
+#[test]
+fn sf32_and_sk30_are_incompatible_in_both_directions() {
+    for (mount, holder) in [("SF32", "SK30 ER20"), ("SK30", "SF32 ER20")] {
+        let mut file: Value = serde_json::from_str(PICOMAX).unwrap();
+        file["tooling"]["spindle_mount"] = json!(mount);
+        file["tooling"]["default_holder"] = json!(holder);
+        let err = machine::parse_mch(&file.to_string()).expect_err("wrong spindle").to_string();
+        assert!(err.contains("SK30") && err.contains("SF32") && err.contains("does not fit"), "{err}");
+    }
 }
 
 #[test]

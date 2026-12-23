@@ -19,12 +19,114 @@ fn dark_shell() -> H {
 }
 
 fn drill_editor() -> H {
-    let mut h = dark_shell();
+    with_new_drill(dark_shell())
+}
+
+fn with_new_drill(mut h: H) -> H {
     rack(&mut h.state_mut().state, &[DRILL]);
     h.run_steps(2);
     open_in_window(&mut h, DRILL);
     show_section(&mut h, crate::state::ToolSection::Holder);
     h
+}
+
+fn picomax() -> H {
+    let mut h = dark_shell();
+    let mch = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/fehlmann-picomax55.mch");
+    h.state_mut().state.pending.push_back(CommandKind::LoadMachineFile(mch));
+    h.run_steps(3);
+    h
+}
+
+fn picomax_editor() -> H {
+    with_new_drill(picomax())
+}
+
+#[test]
+fn sf32_before_add_the_proposal_tracks_the_new_tool_shank() {
+    use super::super::tool_library_editor::draft;
+    use crate::egui_app::tool_library_dialog::item_actions::NEW_TOOL;
+
+    let mut h = picomax();
+    h.get_by_role_and_label(Role::Button, "Tools").click();
+    h.run_steps(3);
+    click_window_button(&mut h, NEW_TOOL);
+    show_section(&mut h, crate::state::ToolSection::Holder);
+    for (d, expected) in [(8.0, Some("SF32 ER20")), (24.0, None)] {
+        draft(&mut h).shank_d = d;
+        h.run_steps(3);
+        assert_eq!(preview::last().expect("new tool").holder_name.as_deref(), expected, "shank {d}");
+        assert_eq!(super::super::tool_library_assembly::shows(&h, "Machine default · SF32 ER20"), expected.is_some());
+        let builds = preview::builds();
+        h.run_steps(3);
+        assert_eq!(preview::builds(), builds, "a still draft reuses its preview");
+    }
+    assert!(h.state().state.tool_names().is_empty());
+}
+
+#[test]
+fn sf32_new_tool_on_the_picomax_shows_its_er_and_offers_matching_jaws() {
+    let mut h = picomax_editor();
+    let default = reference(&h, DRILL).expect("machine default");
+    assert_eq!(default.entry, "SF32 ER20");
+    let m = preview::last().expect("drill preview");
+    assert_eq!(m.holder_name.as_ref(), Some(&default.entry));
+    assert!(m.mesh.len() > m.bare.len(), "3D shows the holder");
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, DRILL).expect("document drill");
+    let body = camcraft_app::tool_body::body_of(&st.world, &e).expect("default body");
+    assert!(body.machine_default);
+    assert_eq!(Some(&m.bands), camcraft_app::tool_body::checked_bands(&m.tool, &body).as_ref());
+    click_window_button(&mut h, "Drill chuck");
+    assert_eq!(holder(&mut h).library.as_deref(), Some("SF32 Keyless drill chuck 1-13 mm"));
+    click_window_button(&mut h, "ER");
+    assert_eq!(holder(&mut h).library.as_deref(), Some("SF32 ER16"));
+    assert_eq!(reference(&h, DRILL), Some(default));
+}
+
+#[test]
+fn sf32_setup_override_drives_the_holder_list_warning_and_shortcuts() {
+    use super::super::tool_library_assembly::reasons::posted_has;
+    use camcraft_app::commands::SetSetupMachine;
+
+    let mut h = dark_shell();
+    let st = &mut h.state_mut().state;
+    let mount = SetSetupMachine::builtin(&st.world, "Setup1", "Fehlmann Picomax 55 (iTNC 530)").expect("setup machine");
+    st.execute_edit(mount);
+    let mut h = with_new_drill(h);
+    assert_eq!(reference(&h, DRILL).expect("setup holder").entry, "SF32 ER20");
+    pick(&mut h, "BT30 ER20");
+    assert!(posted_has(&h, "spindle takes SF32"));
+    click_window_button(&mut h, "Drill chuck");
+    assert_eq!(holder(&mut h).library.as_deref(), Some("SF32 Keyless drill chuck 1-13 mm"));
+    assert!(!posted_has(&h, "spindle takes"));
+    let mount = crate::egui_app::tool_library_dialog::holders::machine_taper(&h.state().state);
+    assert_eq!(mount.as_deref(), Some("SF32"));
+}
+
+#[test]
+fn sf32_search_finds_er_and_chuck_entries() {
+    let mut h = dark_shell();
+    open_holders(&mut h);
+    set_filter(&mut h, "sf32");
+    let view = h.state().state.tool_list.holders.view();
+    let names: Vec<_> = view.groups.iter().flat_map(|g| &g.rows).map(|r| r.name.as_str()).collect();
+    for name in ["SF32 ER16", "SF32 ER20", "SF32 ER25", "SF32 Keyless drill chuck 1-13 mm"] {
+        assert!(names.contains(&name), "missing {name} among {names:?}");
+    }
+    assert!(!names.contains(&"SK30 ER20"));
+}
+
+#[test]
+fn sf32_fixed_bore_rows_resolve_the_draft_shank() {
+    let mut h = drill_editor();
+    for name in ["SF32 Weldon", "SF32 Shrink"] {
+        pick(&mut h, name);
+        assert_eq!(holder(&mut h).library.as_deref(), Some(name));
+        let m = preview::last().expect("drill preview");
+        let entry = camcraft_app::holder_library::resolve(name, m.tool.shank_d).expect("6 mm bore");
+        assert_eq!(m.holder_name.as_deref(), Some(entry.name().as_str()));
+    }
 }
 
 #[test]

@@ -94,6 +94,27 @@ fn gauge(m: &mut Mcp) -> f64 {
 }
 
 #[test]
+fn mcp_advertises_sf32_and_reads_it_back_after_a_shape_edit() {
+    let mut m = shop();
+    let list = m.s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "tools/list" })).unwrap();
+    let tools = list["result"]["tools"].as_array().unwrap();
+    let edit = tools.iter().find(|t| t["name"] == "edit_user_holder").unwrap();
+    let tapers = edit["inputSchema"]["properties"]["taper"]["enum"].as_array().unwrap();
+    assert!(tapers.contains(&json!("SF32")));
+
+    let old = row(&mut m);
+    let got = m.ok("edit_user_holder", json!({ "id": ID, "taper": "SF32" }));
+    assert_eq!(got["shape"]["taper"], "SF32");
+    let shape = HolderShape { taper: camcraft_app::holder_library::SF32, ..shrink20() };
+    assert_eq!(row(&mut m), shaped(&shape));
+    let renamed = m.ok("edit_user_holder", json!({ "id": ID, "name": "Shop SF32" }));
+    assert_eq!(renamed["shape"], got["shape"]);
+    m.ok("undo", json!({}));
+    m.ok("undo", json!({}));
+    assert_eq!(row(&mut m), old);
+}
+
+#[test]
 fn mcp_edits_a_user_holder_by_its_shape_in_one_undo_step() {
     let mut m = shop();
     let before_row = row(&mut m);

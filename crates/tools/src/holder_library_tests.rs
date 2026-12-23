@@ -11,6 +11,36 @@ fn entry(name: &str) -> HolderEntry {
     find(name).expect("a library entry")
 }
 
+/// SF32 dimensions from the owner's section. The spindle face is the
+/// gauge line of the projected holder, including on a drill chuck.
+#[test]
+fn sf32_clamps_resolve_and_stop_at_the_spindle_face() {
+    let taper = entry("sf32   er20").taper.expect("SF32 mount");
+    assert_eq!((taper.name, taper.gauge_d), ("SF32", 30.8));
+    let radius = 15.4 + taper.standoff * 7.5725_f64.to_radians().tan();
+    assert!((taper.standoff_r() - radius).abs() < 1e-10);
+    assert_eq!((taper.flange_d, taper.flange_t, taper.standoff), (SK30.flange_d, SK30.flange_t, SK30.standoff));
+    for clamp in ["ER16", "ER20", "ER25", "Weldon", "Shrink"] {
+        let e = resolve(&format!("SF32 {clamp}"), 8.0).expect("8 mm shank");
+        assert_eq!(e.taper, Some(taper));
+        e.fits_shank(8.0).unwrap();
+    }
+    let lib = library();
+    let rows = |t| {
+        lib.iter()
+            .filter(|e| e.taper == Some(t) && e.name() != "SK30 ER32")
+            .map(|e| (e.clamp, e.gauge_len))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(taper), rows(SK30), "the same bores and exterior envelopes");
+    for e in lib.iter().filter(|e| e.taper == Some(taper)) {
+        let pts = e.points(40.0, e.gauge_len).unwrap();
+        let gauge = 40.0 + e.gauge_len;
+        assert_eq!(pts.last().unwrap().z, gauge, "{}", e.name());
+        assert!(pts.iter().any(|p| p.z == gauge && (p.r - radius).abs() < 1e-10), "{}", e.name());
+    }
+}
+
 /// The dimension table, as recorded in the decision file (mm).
 #[test]
 fn the_tapers_and_nuts_match_the_recorded_table() {
@@ -206,7 +236,7 @@ fn a_weldon_body_carries_its_clamp_screw_allowance() {
 #[test]
 fn drill_chuck_accepts_the_continuous_range_on_every_steep_taper() {
     let lib = library();
-    for taper in [SK30, SK40, SK50, BT30, BT40, BT50, CAT30, CAT40, CAT50, ISO30] {
+    for taper in [SK30, SK40, SK50, BT30, BT40, BT50, CAT30, CAT40, CAT50, ISO30, SF32] {
         for max in [13.0, 16.0] {
             let e = lib
                 .iter()
@@ -233,7 +263,7 @@ fn drill_chuck_accepts_the_continuous_range_on_every_steep_taper() {
 #[test]
 fn drill_chuck_steel_covers_closed_jaws_sleeve_and_back_on_all_tapers() {
     let rows = picker_rows();
-    for taper in [SK30, SK40, SK50, BT30, BT40, BT50, CAT30, CAT40, CAT50, ISO30] {
+    for taper in [SK30, SK40, SK50, BT30, BT40, BT50, CAT30, CAT40, CAT50, ISO30, SF32] {
         for (min, max, diameter, gauge, shoulder) in [
             (0.3, 8.0, 38.0, 111.0, 54.0),
             (1.0, 13.0, 50.0, 132.0, 70.0),

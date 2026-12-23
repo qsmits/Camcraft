@@ -1,36 +1,11 @@
-//! #3894 (U3 of #3663): what the tool library window's preview shows of
-//! the tool open in its editor - the steel outline (the landed drawn
-//! cutter carried onto the draft numbers, else `Tool::profile` up to the
-//! shank top), the holder bands the collision check sweeps, the 3D mesh
-//! (the steel revolved, then the landed body's own facets or the
-//! revolved holder cylinder) and the numbers its dimension lines read.
-//! Display only: no law, check or post reads any of it, and nothing here
-//! queues a command.
-//! #3895 (U4): a holder pick of the window's draft (entry, gauge length,
-//! projection) is drawn in place of the landed body, built by the same
-//! path as Apply holder (`tool_body::build_library`, then `fits`); a pick
-//! that path refuses keeps the landed body and carries the refusal. The
-//! refusal is judged on the draft numbers: the editor's one Apply lands
-//! them first (#8275).
-//! #3897 (U6): the model also keeps the tool without its holder (`bare`)
-//! for the preview's Holder toggle, built with the rest.
-//! #3908: the model also keeps the steel with its helical flutes
-//! (`fluted`, `fluted_bare`) for the preview's Flutes toggle, built with
-//! the rest from the same steel meridian (`flutes`). Display only: the
-//! steel, the bands and the plain meshes do not change with the flutes.
-//! Frame cost (`crates/ui/AGENTS.md`): the model is built when its input
-//! changes - the draft tool value, the document's tool, the landed cutter
-//! and the landed body (its mesh by identity) - never on `doc_version`.
-//! A still frame reads the inputs and builds nothing (`builds`).
-//! #4336: the side view's flute lines and the holder's name are built
-//! with the rest.
-//! #4451: a thread mill's steel carries its teeth (`thread_form`).
-//! #4452: the revolve takes [`RING`] facets around (display only; the
-//! collision meshes keep their own), and each facet carries its part
-//! (flute, shank, holder) for the 3D view's inks, built with the rest.
-//! Provenance: our own display model over `app::tool_body` and
-//! `app::spun`; the revolve follows `app::tool_body_view::revolve`
-//! (general surface-of-revolution practice). No vendor material consulted.
+//! Tool library preview (#3894). Display only, built on changes to
+//! the draft, tool, cutter, body or proposed holder. A still frame
+//! reads these inputs without rebuilding steel or meshes (#2238).
+//! The side view uses the collision bands. The 3D view keeps plain
+//! and fluted meshes with and without holder for the view toggles.
+//! The finer RING facets and flute cuts affect only display (#4452).
+//! Our display model uses app::tool_body and the surface-of-revolution
+//! approach of app::tool_body_view::revolve.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -110,6 +85,12 @@ pub(crate) struct ToolModel {
     pub flute_lines: Vec<Vec<(f64, f64)>>,
 }
 
+#[derive(PartialEq)]
+enum Pick {
+    Proposed(String),
+    Selected(String, f64, f64),
+}
+
 /// What the model is built from. The body compares by its mesh identity
 /// and its placement, never facet by facet.
 struct Key {
@@ -118,7 +99,7 @@ struct Key {
     cutter: Option<SpunProfile>,
     body: Option<ToolBody>,
     /// #3895: the draft's holder pick (entry, gauge length, projection).
-    holder: Option<(String, f64, f64)>,
+    holder: Option<Pick>,
 }
 
 impl Key {
@@ -161,11 +142,16 @@ pub(crate) fn last() -> Option<Rc<ToolModel>> {
 /// draft's name, and never syncs Properties' shape drafts.
 pub(crate) fn of(state: &State) -> Rc<ToolModel> {
     let tool = state.tool_ui.to_tool();
-    let e = model::find_by_name(&state.world, &state.tool_ui.name);
+    let exists = state.tool_ui.exists;
+    let e = exists.then(|| model::find_by_name(&state.world, &state.tool_ui.name)).flatten();
     let d = &state.tool_profile_ui;
-    let holder = (d.tool == state.tool_ui.name && is_spun_kind(tool.kind))
-        .then(|| d.library.clone().map(|n| (n, d.gauge, d.projection)))
-        .flatten();
+    let holder = if !exists {
+        camcraft_app::machine::of(&state.world).1.and_then(|m| m.default_holder).map(Pick::Proposed)
+    } else if d.tool == state.tool_ui.name && is_spun_kind(tool.kind) {
+        d.library.clone().map(|n| Pick::Selected(n, d.gauge, d.projection))
+    } else {
+        None
+    };
     let key = Key {
         holder,
         doc: e.as_ref().and_then(|e| model::tool_of(&state.world, e)),
@@ -258,11 +244,20 @@ impl ToolModel {
 
 fn build(k: &Key) -> ToolModel {
     let t = &k.tool;
-    let judge = |tool: &Tool| k.holder.as_ref().map(|(n, g, p)| draft_body(tool, n, *g, *p));
-    let refusal = |r: &Option<Result<ToolBody, String>>| r.as_ref().and_then(|r| r.as_ref().err().cloned());
-    let drafted = judge(t);
-    let holder_err = refusal(&drafted);
-    let body = drafted.and_then(Result::ok).or_else(|| k.body.clone());
+    let (body, holder_err) = match &k.holder {
+        Some(Pick::Selected(n, g, p)) => match draft_body(t, n, *g, *p) {
+            // A mirrored machine default still carries the collision floor.
+            Ok(b) if k.body.as_ref().is_some_and(|kept| kept.machine_default && kept.library == b.library) => (k.body.clone(), None),
+            Ok(b) => (Some(b), None),
+            Err(err) => (k.body.clone(), Some(err)),
+        },
+        Some(Pick::Proposed(n)) => {
+            // Add skips a default that does not fit, leaving the tool bare.
+            let body = camcraft_app::commands::tool_body::default_holder_body(t, "New tool", n);
+            (body.ok(), None)
+        }
+        None => (k.body.clone(), None),
+    };
     let zs = t.flute_len.max(0.0) + t.shank_len.max(0.0);
     let rs = t.shank_d.max(0.0) * 0.5;
     // The landed drawn cutter, carried onto the draft numbers the way the
