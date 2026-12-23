@@ -290,6 +290,7 @@ pub fn follow_tool(params: &mut OpParams, old: &Tool, tool: &Tool, material: Opt
         *lead = Lead::Arc { radius: after };
         moved = true;
     }
+    moved |= super::face_step::follow(params, (old, material), (tool, material));
     let (was, now) = (finish_stepdown(old), finish_stepdown(tool));
     if let Some(step) = waterline_step(params)
         && *step != now

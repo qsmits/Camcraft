@@ -104,3 +104,22 @@ fn an_unstaged_face_has_no_row_and_unstaging_clears_the_flag() {
     assert!(!picks.equal_steps, "unstaging clears the ladder mode");
     assert_eq!(rows(&harness), 0);
 }
+
+/// The owner's decision of 23 Dec: the page says where a Face's Stepdown
+/// comes from, and claims nothing for a number the user typed.
+#[test]
+fn the_face_stepdown_says_where_it_comes_from() {
+    let mut h = heights_of(OpType::Face, true);
+    let st = &h.state().state;
+    let tool = model::find_by_name(&st.world, &st.op_ui.tool).and_then(|e| model::tool_of(&st.world, &e)).expect("the draft's tool");
+    let rule = camcraft_app::operation::face_step(&tool).expect("a step");
+    let words = camcraft_app::operation::face_step_source(&tool, None, rule, Unit::Millimeters).expect("its source");
+    assert_eq!(words, "= 0.5 x D", "an end mill: {} mm", tool.diameter);
+    for (step, shown) in [(rule, true), (rule + 0.3, false)] {
+        if let OpParams::Face { stepdown, .. } = &mut h.state_mut().state.op_ui.params {
+            *stepdown = Some(step);
+        }
+        h.run_steps(2);
+        assert_eq!(h.query_all_by_label_contains(&words).next().is_some(), shown, "stepdown {step}");
+    }
+}

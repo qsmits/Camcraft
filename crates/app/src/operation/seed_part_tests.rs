@@ -61,12 +61,12 @@ fn a_new_face_cuts_down_to_the_model_in_equal_steps() {
 }
 
 /// #7910 (F3, F5): a Face seeded from its tool steps over 75 % of it and
-/// takes the skin in one pass when the flutes reach, else in equal steps
-/// no deeper than the flutes; never a level at or above the stock top.
+/// takes the skin in equal steps no deeper than half its diameter or its
+/// flutes (owner, 23 Dec); never a level at or above the stock top.
 #[test]
-fn a_face_seeded_from_its_tool_takes_the_skin_in_as_few_equal_passes_as_its_flutes_allow() {
+fn a_face_seeded_from_its_tool_takes_the_skin_in_as_few_equal_passes_as_its_step_allows() {
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
-    for (top, flutes) in [(11.0, None), (22.0, None), (22.0, Some(5.0)), (22.0, Some(12.0))] {
+    for (top, flutes) in [(11.0, None), (22.0, None), (22.0, Some(4.0)), (22.0, Some(12.0))] {
         let (world, mut history) = world_with(true, Some(top));
         let mut t = tool.clone();
         if let Some(f) = flutes {
@@ -77,10 +77,11 @@ fn a_face_seeded_from_its_tool_takes_the_skin_in_as_few_equal_passes_as_its_flut
         seed_for_part(&world, None, &mut params);
         let OpParams::Face { stepover, stepdown, .. } = &params else { panic!("a Face") };
         assert!((stepover - 0.75 * t.diameter).abs() < 1e-12, "stepover {stepover}");
-        assert_eq!(*stepdown, Some(t.flute_len), "the most per pass is the cutting length");
+        let most = (0.5 * t.diameter).min(t.flute_len);
+        assert_eq!(*stepdown, Some(most), "half the diameter, never deeper than the cutting length");
         let zs = levels(&world, &mut history, params);
         let skin = top - 10.0;
-        let passes = (skin / t.flute_len - 1e-9).ceil().max(1.0);
+        let passes = (skin / most - 1e-9).ceil().max(1.0);
         assert_eq!(zs.len(), passes as usize, "top {top}, flutes {}: {zs:?}", t.flute_len);
         assert_eq!(zs.last(), Some(&10.0), "the last level is the model top: {zs:?}");
         let mut prev = top;
