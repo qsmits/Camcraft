@@ -141,3 +141,77 @@ fn the_pane_draft_is_the_app_seed() {
         "the draft is the seed's own facing base, not a copy of it",
     );
 }
+
+/// A bar r 10, Z 0 to 40, as one closed shell of 32 sides.
+fn bar() -> camcraft_app::geometry::Mesh {
+    use camcraft_app::geometry::Triangle;
+    let n = 32;
+    let p = |j: usize, z: f64| {
+        let a = std::f64::consts::TAU * j as f64 / n as f64;
+        Point3::new(10.0 * a.cos(), 10.0 * a.sin(), z)
+    };
+    let (low, top) = (Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 40.0));
+    let mut f = Vec::new();
+    for j in 0..n {
+        f.push(Triangle::new(low, p(j + 1, 0.0), p(j, 0.0)));
+        f.push(Triangle::new(p(j, 0.0), p(j + 1, 0.0), p(j + 1, 40.0)));
+        f.push(Triangle::new(p(j, 0.0), p(j + 1, 40.0), p(j, 40.0)));
+        f.push(Triangle::new(top, p(j, 40.0), p(j + 1, 40.0)));
+    }
+    camcraft_app::geometry::Mesh::from_facets(f)
+}
+
+/// A lathe with a bar in a stock 2 mm longer, and `parts` more bars; then the
+/// ribbon's click on `kind`.
+fn quick_added(kind: camcraft_app::operation::OpType, tool: &str, parts: usize) -> crate::state::State {
+    use crate::state::{CommandKind, State};
+    let mut st = State::new();
+    let pos = [0.0; 3];
+    st.pending.push_back(CommandKind::SetStock { shape: StockShape::Cylinder { diameter: 24.0, height: 42.0 }, pos, yaw_deg: 0.0 });
+    st.pending.push_back(CommandKind::LoadBuiltinMachine("Lathe".into()));
+    let def = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog tool");
+    st.pending.push_back(CommandKind::AddTool { name: tool.into(), tool: def });
+    st.drain_actions();
+    for i in 0..parts {
+        st.history.execute(&st.world, ImportModel::from_mesh(&format!("bar{i}"), bar()));
+    }
+    crate::actions::add_operation(&mut st, kind.ordinal());
+    st.drain_actions();
+    st
+}
+
+fn source_of(st: &crate::state::State) -> SrcRef {
+    let (_, e) = camcraft_app::model::named_entities(&st.world)
+        .into_iter()
+        .find(|(_, e)| camcraft_app::model::operation_of(&st.world, e).is_some())
+        .expect("the quick-add made an operation");
+    camcraft_app::model::operation_of(&st.world, &e).expect("operation").src
+}
+
+/// A new Facing cuts the part, not the raw bar: against the bar, the pass on
+/// the part's own face reads as a cut into the model by the whole allowance,
+/// and no default Facing could be posted.
+#[test]
+fn a_quick_add_facing_cuts_the_part_and_has_no_finding() {
+    use camcraft_app::operation::OpType;
+    let st = quick_added(OpType::Facing, "TN-1600-0R8", 1);
+    assert_eq!(source_of(&st), SrcRef::Entity("bar0".into()));
+    let gen_cmd = camcraft_app::commands::GenerateOperation::new(&st.world, "Facing1").expect("generates");
+    let mut history = History::default();
+    history.execute(&st.world, gen_cmd);
+    let e = camcraft_app::model::find_by_name(&st.world, "Facing1").expect("op");
+    let tp = camcraft_app::model::toolpath_of(&st.world, &e).expect("path");
+    assert_eq!(tp.warnings, [], "the last pass stands on the part's face");
+    let low = tp.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!((low - 40.8).abs() < 1e-9, "the nose centre one radius over the face at Z40: {low}");
+}
+
+/// Two parts, or none: the quick-add does not guess. A milling kind keeps the
+/// stock.
+#[test]
+fn a_quick_add_takes_the_stock_where_no_one_part_is_meant() {
+    use camcraft_app::operation::OpType;
+    for parts in [0, 2] {
+        assert_eq!(source_of(&quick_added(OpType::Facing, "TN-1600-0R8", parts)), SrcRef::Stock, "{parts} parts");
+    }
+}
