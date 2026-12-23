@@ -59,12 +59,18 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     inspection(ui, state, target, live, edited);
     let generate = "Compute the toolpath (applies the edits first)";
     let apply = format!("Apply the edits of this page ({} undoes)", chord("Z"));
-    // Flow slice 52d: words that do not fit beside the buttons stand on a
-    // line of their own above them (read from the frame before), never cut.
-    let above = egui::Id::unique("op-footer-line-above");
-    let over = ui.data(|d| d.get_temp::<bool>(above)).unwrap_or(false);
-    if over && let Some(line) = state.esc_footer() {
-        ui.add(egui::Label::new(egui::RichText::new(line).small().weak()).wrap());
+    // Flow slice 52d: words that do not fit beside the buttons stand whole on
+    // a line of their own above them, never cut. Judged in this frame from
+    // the buttons' measured words, so the row never moves a frame later.
+    let line = state.esc_footer();
+    let over = line.as_deref().is_some_and(|l| {
+        let text_w = egui::WidgetText::from(egui::RichText::new(l).small()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x;
+        let gap = ui.spacing().item_spacing.x;
+        let buttons: f32 = [super::GENERATE, "Apply", "Close"].iter().map(|b| super::super::kit_table::button_width(ui, b) + gap).sum();
+        text_w + buttons + 16.0 > ui.available_width()
+    });
+    if over && let Some(l) = &line {
+        ui.add(egui::Label::new(egui::RichText::new(l).small().weak()).wrap());
     }
     let picked = super::super::layout::pane_row(ui, |ui| {
         let row = egui::vec2(ui.available_width(), solidcraft_ui_kit::row_height().max(ui.spacing().interact_size.y));
@@ -86,17 +92,8 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
                 picked = Some(Verb::Close);
             }
             // D34: the quiet line beside the buttons, only when it says something.
-            if let Some(line) = state.esc_footer() {
-                let text = egui::RichText::new(line).small().weak();
-                let w = egui::WidgetText::from(text.clone()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x;
-                let fits = w <= ui.available_width();
-                if fits != !over {
-                    ui.data_mut(|d| d.insert_temp(above, !fits));
-                    ui.ctx().request_repaint();
-                }
-                if fits && !over {
-                    ui.add(egui::Label::new(text).truncate());
-                }
+            if !over && let Some(l) = &line {
+                ui.add(egui::Label::new(egui::RichText::new(l).small().weak()).truncate());
             }
             picked
         })
