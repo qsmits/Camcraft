@@ -59,8 +59,8 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
         if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
     };
     let size = match &shape {
-        StockShape::Box { dx, dy, dz } => format!("{} x {} x {}", len(*dx), len(*dy), len(*dz)),
-        StockShape::Cylinder { diameter, height } => format!("\u{d8} {} x {}", len(*diameter), len(*height)),
+        StockShape::Box { dx, dy, dz } => format!("{} \u{d7} {} \u{d7} {}", len(*dx), len(*dy), len(*dz)),
+        StockShape::Cylinder { diameter, height } => format!("\u{d8} {} \u{d7} {}", len(*diameter), len(*height)),
         StockShape::FromModel { source } => return (Check::Set, format!("The shape of {source}")),
     };
     if stock_proposal::of_setup(w, ctx) {

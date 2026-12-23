@@ -236,14 +236,14 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
     super::raw_stock_row::raw_stock_row(ui, state);
 }
 
-/// The result line: "= 89.000 x 200.000 x 24.000 mm", read off the document.
+/// The result line: "= 89.000 × 200.000 × 24.000 mm", read off the document.
 fn size_line(state: &State, u: Unit) -> Option<String> {
     let active = setup::active(&state.world);
     let e = setup::stock_entity(&state.world, active.as_deref())?;
     let len = |v: f64| super::stock_info::shown_len(v, u);
     Some(match model::stock_def_of(&state.world, &e)? {
-        StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
-        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
+        StockShape::Box { dx, dy, dz } => format!("= {} \u{d7} {} \u{d7} {} {}", len(dx), len(dy), len(dz), u.suffix()),
+        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} \u{d7} {} {}", len(diameter), len(height), u.suffix()),
         StockShape::FromModel { source } => format!("= the shape of {source}"),
     })
 }
