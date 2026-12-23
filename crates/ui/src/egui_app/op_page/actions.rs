@@ -61,7 +61,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     let apply = format!("Apply the edits of this page ({} undoes)", chord("Z"));
     // Flow slice 52d: words that do not fit beside the buttons stand on a
     // line of their own above them (read from the frame before), never cut.
-    let above = egui::Id::new("op-footer-line-above");
+    let above = egui::Id::unique("op-footer-line-above");
     let over = ui.data(|d| d.get_temp::<bool>(above)).unwrap_or(false);
     if over && let Some(line) = state.esc_footer() {
         ui.add(egui::Label::new(egui::RichText::new(line).small().weak()).wrap());
