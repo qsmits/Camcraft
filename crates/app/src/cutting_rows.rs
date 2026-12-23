@@ -302,6 +302,9 @@ pub fn reseeded_params(
             moved = true;
         }
     }
+    // The plunge feed the tool proposed under the earlier material follows
+    // to its proposal under the new one (a quarter of the new F).
+    moved |= crate::operation::tool_seed::plunge_follows_material(&mut next, tool, prev, material);
     let (want, before) = (rows::steps_in_tool(tool, material), rows::steps_in_tool(tool, prev));
     let (own, own_base) = (steps_mut(&mut next), base.as_mut().map(steps_mut));
     let start = own_base.map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));

@@ -30,7 +30,6 @@ use super::table::Rows;
 /// The rows' labels.
 pub(crate) const SPINDLE: &str = "Spindle speed";
 pub(crate) const FEED: &str = "Feed";
-pub(crate) const USE: &str = "Use suggestion";
 /// The flute counts a combo offers.
 const FLUTES: [u32; 6] = [1, 2, 3, 4, 5, 6];
 

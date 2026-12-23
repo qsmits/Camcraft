@@ -234,6 +234,24 @@ pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkM
     }
 }
 
+/// A material stated after the operation exists (the reader of the joined
+/// trial, 23 Dec): a plunge feed that still is the tool's proposal for the
+/// earlier material becomes its proposal for the new one, as an operation
+/// made under the new material starts; a typed one stays. `true` when it
+/// moved.
+pub(crate) fn plunge_follows_material(params: &mut OpParams, tool: &Tool, prev: Option<WorkMaterial>, material: Option<WorkMaterial>) -> bool {
+    let (was, now) = (proposal(params, tool, prev).plunge, proposal(params, tool, material).plunge);
+    let f = fields(params);
+    if let (Some(field), Some(now)) = (f.plunge, now)
+        && is(*field, was)
+        && *field != now
+    {
+        *field = now;
+        return true;
+    }
+    false
+}
+
 /// Is `v` the proposed number `want` (to the grid)?
 fn is(v: f64, want: Option<f64>) -> bool {
     want.is_some_and(|w| (v - w).abs() <= 1e-6)

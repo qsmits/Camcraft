@@ -170,3 +170,25 @@ fn a_file_with_a_number_that_cannot_be_meant_is_refused_by_name() {
         assert!(why.contains(B) && why.contains("1-99999"), "{why}");
     }
 }
+
+/// The reader of the joined trial (23 Dec): the sim job of a setup writes
+/// the numbers that setup's machine posts, and judges the clash on that
+/// machine - whichever setup is active when it is exported.
+#[test]
+fn the_sim_job_of_a_setup_writes_the_numbers_of_its_machine_with_either_setup_active() {
+    let (world, mut h) = two_machines();
+    // Setup1 is the first hold (a sim job carries no cut stock): tool A
+    // posts T5 on its machine.
+    h.execute(&world, state_on(&world, A, "Setup1", Some(5)).expect("T5 on the first mill"));
+    is(&world, 5, 2);
+    for active in ["Setup1", "Setup2"] {
+        h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some(active)).expect("activate"));
+        let dir = std::env::temp_dir().join(format!("cc-simjob-numbers-{}-{active}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let job = camcraft_app::sim_job::export_sim_job(&world, Some("Setup1"), &dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        let job = job.unwrap_or_else(|e| panic!("{active} active: the job of Setup1 exports: {e}"));
+        eprintln!("{active} active: the job of Setup1 lists {:?}", job.tools);
+        assert_eq!(job.tools, [5], "{active} active: the job says the T the program posts");
+    }
+}

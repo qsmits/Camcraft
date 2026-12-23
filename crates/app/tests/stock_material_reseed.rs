@@ -117,3 +117,66 @@ fn a_typed_step_stays_when_the_material_moves_the_feed() {
     assert_eq!(a.1, Some(2.2), "the typed 2.2 mm stays: {a:?}");
     assert_eq!(a.0, Some(120.0), "the seeded feed still moves: {a:?}");
 }
+
+/// The reader of the joined trial (23 Dec): an operation made before the
+/// material is stated ends with the numbers of one made after it - the
+/// plunge feed too (it stayed at a quarter of the tool's general F, 3.75
+/// times the steel row's cutting feed). Every kind that takes a seed from
+/// its tool (`tool_seed::proposal`, or the Face's own); a kind that cannot
+/// be made on its own with an end mill is named.
+#[test]
+fn material_last_gives_the_numbers_of_material_first_in_every_kind_with_a_tool_seed() {
+    // An end mill, else the tool the kind asks for (a ball-nose, a chamfer
+    // mill), each with the steel row.
+    let tools = ["EM-0600-4FL", "BN-0600", "CM-0600-90"].map(tool);
+    let (mut checked, mut alone) = (Vec::new(), Vec::new());
+    for (k, info) in KindInfo::ALL.iter().enumerate() {
+        let seed = seed_params(k);
+        let Some(t) = tools.iter().find(|t| matches!(seed, OpParams::Face { .. }) || camcraft_app::operation::tool_seed::proposal(&seed, t, None) != Default::default()) else {
+            continue;
+        };
+        let t = tools
+            .iter()
+            .find(|c| {
+                let w = new_world();
+                let mut h = History::default();
+                h.execute(&w, AddTool::new(&w, "T", (*c).clone()).expect("tool"));
+                h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+                let mut p = seed_params(k);
+                seed_for_tool(&w, &mut p, c);
+                CreateOperation::new(&w, "Op1", "T", SrcRef::Stock, p).is_ok()
+            })
+            .unwrap_or(t);
+        let make = |w: &World, h: &mut History| -> Result<OpParams, String> {
+            let mut p = seed_params(k);
+            seed_for_tool(w, &mut p, t);
+            h.execute(w, CreateOperation::new(w, "Op1", "T", SrcRef::Stock, p).map_err(|e| e.to_string())?);
+            Ok(params(w, "Op1"))
+        };
+        let doc = |steel_first: bool| -> Result<OpParams, String> {
+            let w = new_world();
+            let mut h = History::default();
+            h.execute(&w, AddTool::new(&w, "T", t.clone()).expect("tool"));
+            h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+            if steel_first {
+                h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+            }
+            make(&w, &mut h)?;
+            if !steel_first {
+                h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+            }
+            Ok(params(&w, "Op1"))
+        };
+        match (doc(false), doc(true)) {
+            (Ok(last), Ok(first)) => {
+                eprintln!("{}: material last {:?}, material first {:?}", info.label, numbers(&last), numbers(&first));
+                assert_eq!(last, first, "{}: material last ends with the numbers of material first", info.label);
+                checked.push(info.label);
+            }
+            (Err(e), _) | (_, Err(e)) => alone.push(format!("{}: {e}", info.label)),
+        }
+    }
+    eprintln!("checked {} kinds: {checked:?}", checked.len());
+    eprintln!("not made on their own with an end mill, a ball-nose or a chamfer mill: {alone:#?}");
+    assert!(checked.len() >= 17, "the milling kinds were reached: {checked:?}");
+}
