@@ -19,6 +19,8 @@ mod seen;
 mod skin;
 #[path = "table.rs"]
 mod table;
+#[path = "setup_delete_undo.rs"]
+mod setup_delete_undo;
 #[path = "taken_over.rs"]
 mod taken_over;
 #[path = "uncut.rs"]
