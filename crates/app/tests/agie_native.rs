@@ -25,7 +25,7 @@ mod die;
 mod dxf;
 #[path = "agie_native/group.rs"]
 mod group;
-#[path = "agie_native/hold.rs"] mod hold;
+#[path = "agie_native/hold.rs"] mod hold; #[path = "agie_native/stops.rs"] mod stops;
 #[path = "agie_native/legacy_name.rs"]
 mod legacy_name;
 #[path = "agie_native/opening.rs"]

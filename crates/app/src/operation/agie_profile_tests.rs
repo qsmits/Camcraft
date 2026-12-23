@@ -50,3 +50,33 @@ fn the_agie_job_still_refuses_tabs_with_skims_by_name() {
         assert!(err.contains("Disable taper, four-axis, tabs, burnout and requested skims; the controller selects trim passes"), "{tabs} {skims}: {err}");
     }
 }
+
+/// Flow slice 53c-2: a punch held by ONE tab with skims - the cut the
+/// generic posts take back and forth - stays refused on the Agie job by
+/// name. On this control one tab is the job's own separation cut and the
+/// stop before it is the job's event, not a word in the path; 53c does
+/// not build that route.
+#[test]
+fn the_agie_job_refuses_a_punch_on_one_tab_with_skims() {
+    let world = crate::world::new_world();
+    let mut o = op(true, true);
+    if let OpParams::WireContour(w) = &mut o.params {
+        w.side = WireSide::Punch;
+        w.tabs = Some(WireTabs { count: Some(1), width: Some(1.0), at: vec![[0.0, -6.0]], cutoff_condition: "AGIE_QN2".into() });
+    }
+    let err = checked(&world, &o, "W", Some("plate")).err().expect("refused");
+    assert!(err.contains("Disable taper, four-axis, tabs, burnout and requested skims"), "{err}");
+}
+
+/// One tab without skims is refused on the Agie job by name too: the
+/// control's own separation cut holds the punch there.
+#[test]
+fn the_agie_job_refuses_a_single_tab_without_skims() {
+    let world = crate::world::new_world();
+    let mut o = op(true, false);
+    if let OpParams::WireContour(w) = &mut o.params {
+        w.tabs = Some(WireTabs { count: Some(1), width: Some(1.0), at: vec![[0.0, -6.0]], cutoff_condition: "AGIE_QN2".into() });
+    }
+    let err = checked(&world, &o, "W", Some("plate")).err().expect("refused");
+    assert!(err.contains("Disable taper, four-axis, tabs, burnout and requested skims"), "{err}");
+}

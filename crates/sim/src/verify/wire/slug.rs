@@ -156,18 +156,22 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
 }
 
 /// Run the slug law (#534) with the hold law (#539): a tabbed cut's
-/// main cut must free nothing and its whole path frees the stated
+/// main cut must free nothing - a punch cut back and forth from one
+/// tab (flow 53c-2): no pass before the tab cut, each checked at its end
+/// and the first that frees named - and its whole path frees the stated
 /// piece; an untabbed cut's freed piece must be captured.
 pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool, v: &mut WireVerdict) {
-    if let Some(m) = job.tabbed.as_ref().map(|t| t.cutoff.start) {
-        let Some(main) = wire.prefix(m + 1) else {
-            return v.findings.push(WireFinding::Unreadable(format!("the tab cut-off's start (move {m}) is past the path")));
-        };
-        match scan(job, &main, passes, opening) {
-            Err(f) => return v.findings.push(f),
-            Ok(s) => {
-                if let Some((z, at)) = s.any {
-                    return v.findings.push(WireFinding::TabsDoNotHold { z, at });
+    if let Some(t) = job.tabbed.as_ref() {
+        for (m, pass) in t.holds(job.side) {
+            let Some(cut) = wire.prefix(m + 1) else {
+                return v.findings.push(WireFinding::Unreadable(format!("the tabs' hold is read at move {m}, past the path")));
+            };
+            match scan(job, &cut, passes, opening) {
+                Err(f) => return v.findings.push(f),
+                Ok(s) => {
+                    if let Some((z, at)) = s.any {
+                        return v.findings.push(WireFinding::TabsDoNotHold { z, at, pass });
+                    }
                 }
             }
         }

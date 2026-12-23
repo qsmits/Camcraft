@@ -28,6 +28,13 @@
 // the taper_angle template ({angle}) before the first leaning move, and
 // taper_off before the upright one - the control ramps the lean over
 // the move after each.
+// A punch cut back and forth from one tab (flow slice 53c-2, PARAM
+// WirePass "tab cut"): one section, the wire threaded once; each skim's
+// condition mid-section as above; before the tab cut the program must
+// stop with the wire kept in (power off, the wire neither cut nor
+// threaded again) so the operator secures the punch. TAB_STOP_KEEPS_WIRE
+// below states whether that stop is proven on the machine; until the
+// owner has tested it, the tab cut is refused by name.
 description = "Generic ISO wire EDM (RS-274 motion; every EDM code from the machine's edm.codes)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public standards only";
@@ -37,6 +44,7 @@ extension = "nc";
 setCodePage = "utf-8";
 capabilities = 1;          // reference contract: integer feature mask
 wireEdm = true;            // voices PARAM EdmCondition (the engine's door)
+wireTabCut = true;         // reads PARAM WirePass "tab cut" (flow 53c-2): the stop before it, or its refusal
 afterModes = true;         // reads PARAM AfterOperation (M01 / M00; home refused)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 explains = "paren"; // #1389: explain ISO words only; machine EDM codes keep their own meanings
@@ -73,6 +81,14 @@ var cutZ = null;           // the section's one programmed plane (2-axis)
 var skim = 0;             // skim passes begun in this section (#538)
 var skimPending = false;   // a skim's condition arrived; select it at its first move
 var skimOpen = null;       // flow 53b: PARAM WireSkimSection - the section opens on a skim, after this many
+var tabCutPending = false; // flow 53c-2: PARAM WirePass "tab cut" - the next pass is the tab cut
+// Flow 53c-2: whether a program stop (M00) of this post is known to keep
+// the wire threaded with the machining power off. Its sources (the
+// RS-274 / ISO 6983 stop word, decision #533) say M00 stops the program;
+// none says what it does to the wire or the generator, and controls
+// differ, so the tab cut is refused until the owner has tested the stop
+// on his machine. That test, cited here, turns this true.
+var TAB_STOP_KEEPS_WIRE = false;
 var awt = false;
 var taper = 0;             // the section's stated taper, degrees (0: vertical)
 var fourAxis = "";         // the section's 4-axis pairing rule ("": one profile)
@@ -244,6 +260,10 @@ function onParameter(name, value) {
   }
   else if (name === "WireSide") side = clean(value);
   else if (name === "WireSkimSection" && has(value)) skimOpen = Number(value);
+  else if (name === "WirePass") {
+    if (String(value) === "tab cut" && threaded) tabCutPending = true;
+    else refuse("pass" + opName, who() + "PARAM WirePass " + JSON.stringify(clean(value)) + " is not a pass this post knows here - refused");
+  }
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -333,7 +353,7 @@ function onSection() {
 // moves only, so no return to the threading point is ever written.
 function openRun() { return side === "left" || side === "right" || side === "centre"; }
 function startCut(p) {
-  if (threaded) return skimPending ? startSkim() : true;
+  if (threaded) return tabCutPending ? startTabCut() : skimPending ? startSkim() : true;
   if (!codesOk || condition === "") return false;
   if (!has(p.StartX) || !has(p.StartY)) {
     refuse("start" + opName, who() + "the path states no threading point - regenerate it");
@@ -371,6 +391,30 @@ function startSkim() {
   }
   skim++;
   note("SKIM " + skim);
+  block([code("condition").split("{id}").join(condition)], true);
+  block([code("comp_off")], true);
+  return true;
+}
+
+// The tab cut of a punch cut back and forth from one tab (flow 53c-2):
+// the stop with the wire kept in, for the operator to secure the punch,
+// then the tab cut's condition. Without a source for that stop
+// (TAB_STOP_KEEPS_WIRE) it is refused by name; it is never left out.
+function startTabCut() {
+  tabCutPending = false;
+  skimPending = false;
+  if (!TAB_STOP_KEEPS_WIRE) {
+    refuse("tabstop" + opName, who() + "is a punch cut back and forth from one tab - the stop before the tab cut must keep the wire in with the power off; this is not yet proven for this control - test it on the machine first. The generic wire ISO post cannot stop with the wire kept in before the tab cut, so nobody could secure the punch before it falls free; post it without skims, or cut it untabbed with a stated capture");
+    return false;
+  }
+  if (condition === "" || !/^[A-Za-z0-9._-]+$/.test(condition)) {
+    refuse("tabcond" + opName, who() + "tab cut condition id " + JSON.stringify(condition) + " is not one word the control can read");
+    return false;
+  }
+  note("SECURE THE PUNCH");
+  note("CHECK THAT THE POWER IS OFF");
+  block(["M00"]);
+  note("TAB CUT - THE PUNCH FALLS FREE");
   block([code("condition").split("{id}").join(condition)], true);
   block([code("comp_off")], true);
   return true;
@@ -534,6 +578,7 @@ function onSectionEnd() {
   skim = 0;
   skimPending = false;
   skimOpen = null;
+  tabCutPending = false;
   condition = "";
   side = "";
   afterOp = "";

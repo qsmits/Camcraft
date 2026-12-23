@@ -4,8 +4,8 @@
 //! answer Q5), then each skim cuts a full lap with its own condition
 //! before its first move. Generic ISO and Sodick goldens pin the order;
 //! a skim added after generation reads "regenerate"; every neighbouring
-//! refusal stands by name (a tabbed punch with skims, tabs with skims on
-//! an open run, a taper, a 4-axis cut, a burnout, an overlap, the
+//! refusal stands by name (a punch held by two tabs with skims, R1 of
+//! flow 53c; tabs with skims on an open run, a taper, a 4-axis cut, a burnout, an overlap, the
 //! control's compensation); a hand-edited project loads and generates,
 //! and a project without skims saves byte-identical.
 //! The fixture's conditions are SYNTHETIC (invented numbers, #290 D10);
@@ -242,7 +242,8 @@ fn a_skim_added_after_generation_reads_regenerate() {
     assert!(err.contains("regenerate"), "{err}");
 }
 
-/// Every arm of the skims door, pinned by name: only a die's tabs pass.
+/// Every arm of the skims door, pinned by name: a die's tabs pass (a
+/// punch's one tab too: `wire_punch_shuttle`).
 #[test]
 fn the_skims_door_refuses_every_other_pairing_by_name() {
     let op = die(false, &["S21"]);
@@ -262,10 +263,8 @@ fn the_skims_door_refuses_every_other_pairing_by_name() {
         assert!(why.contains(&format!("stated with tabs on a {} cut", side.word())), "{why}");
     }
     let punch = say(WireContourOp { side: WireSide::Punch, ..op.clone() });
-    assert!(
-        punch.contains("a tabbed punch cannot be skimmed yet: each skim stretch would return over its finished surface with the wire cutting; back-and-forth passes from tab edge to tab edge are not built"),
-        "{punch}"
-    );
+    // Flow 53c-2: a punch is skimmed back and forth from ONE tab; two are R1.
+    assert!(punch.contains("wire contour: a punch held by 2 tabs is stated with 1 skim pass(es) - the passes of a tabbed punch go back and forth"), "{punch}");
     assert_eq!(skims_refusal(&WireContourOp { side: WireSide::Punch, tabs: None, ..op }), None, "an untabbed punch takes skims");
 }
 
@@ -275,7 +274,7 @@ fn the_skims_door_refuses_every_other_pairing_by_name() {
 fn tabs_with_skims_beside_anything_else_stay_refused_at_the_door() {
     let op = || die(false, &["S21"]);
     for (o, want) in [
-        (WireContourOp { side: WireSide::Punch, picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() }, ..op() }, "a tabbed punch cannot be skimmed yet"),
+        (WireContourOp { side: WireSide::Punch, picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() }, ..op() }, "a punch held by 2 tabs is stated with 1 skim pass(es)"),
         (WireContourOp { taper_deg: 2.0, ..op() }, "degree taper"),
         (WireContourOp { burnout: Some(1.0), ..op() }, "burnout"),
         (WireContourOp { four_axis: Some(WireFourAxis::default()), ..op() }, "4-axis"),

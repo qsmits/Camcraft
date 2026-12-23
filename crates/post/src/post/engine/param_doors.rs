@@ -1,12 +1,13 @@
 //! The engine's PARAM doors: a stream parameter that asks for something a
 //! script must declare it can write, refused by name - a counted warning,
 //! never silent - when the script does not declare it (#110, #150, #33,
-//! #533, #542, #629, #7127, #988, #5137). Moved out of `engine.rs`
-//! unchanged; each door's own issue is named at it.
+//! #533, #542, #629, #7127, #988, #5137; the wire tab cut, flow slice
+//! 53c-2). Moved out of `engine.rs` unchanged (flow slice 53c-2 prep);
+//! each door's own issue is named at it.
 //!
 //! Provenance: this engine's manifest-flag refusal pattern; our own code.
 
-use super::super::js::Script;
+use super::super::js::{is_true, Script};
 use super::super::{manual_load, tap_hand, AfterOperation, PostError};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -17,6 +18,9 @@ pub(super) struct Doors {
     pub serves_sinker: bool,
     /// #7127: the script declares `manualLoadTools`.
     pub manual_load_voiced: bool,
+    /// Flow slice 53c-2: the script declares `wireTabCut` - it reads
+    /// `PARAM WirePass "tab cut"` and never prints the tab cut as a skim.
+    pub tab_cut_voiced: bool,
 }
 
 impl Doors {
@@ -24,6 +28,7 @@ impl Doors {
         Ok(Self {
             serves_sinker,
             manual_load_voiced: manual_load::voiced(s)?,
+            tab_cut_voiced: is_true(&s.eval_src("typeof wireTabCut !== 'undefined' && wireTabCut === true")?),
         })
     }
 }
@@ -78,6 +83,15 @@ pub(super) fn check(s: &Script, d: &Doors, (name, value): (&str, &Value), base: 
     // would post the wire path as a cutting move.
     if name == "EdmCondition" && !s.voices_wire_edm() {
         warnings.push(format!("{}is wire EDM work, but this post script does not declare wireEdm - use a wire EDM post", who()));
+    }
+    // Flow slice 53c-2: a punch cut back and forth from one tab marks
+    // its tab cut; a script that does not read the mark would print the
+    // tab cut's condition as one more skim.
+    if name == "WirePass" && !d.tab_cut_voiced {
+        warnings.push(format!(
+            "{}is a punch cut back and forth from one tab, but this post script does not declare wireTabCut - its tab cut would read as a skim; use the generic wire ISO or the Sodick wire post",
+            who()
+        ));
     }
     // A sinker burn (#542) through a script that does not serve a sinker
     // would post the burn as a cutting plunge.

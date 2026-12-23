@@ -27,6 +27,9 @@ mod empty_skims;
 // Flow slice 53b: a die's tabs with skims over MCP.
 #[path = "mcp_wire_contour/tabs_skims.rs"]
 mod tabs_skims;
+// Flow slice 53c-2: a punch held by one tab with skims over MCP.
+#[path = "mcp_wire_contour/punch_shuttle.rs"]
+mod punch_shuttle;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;

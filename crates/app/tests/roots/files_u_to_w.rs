@@ -98,6 +98,8 @@ mod f0_wire_iso_decimal;
 mod f0_wire_post;
 #[path = "../wire_post_alias.rs"]
 mod f0_wire_post_alias;
+#[path = "../wire_punch_shuttle.rs"]
+mod f0_wire_punch_shuttle;
 #[path = "../wire_readers.rs"]
 mod f0_wire_readers;
 #[path = "../wire_sharp_corners.rs"]
