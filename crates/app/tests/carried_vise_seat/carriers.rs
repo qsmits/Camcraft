@@ -101,8 +101,10 @@ fn a_vise_that_has_the_part_is_excused_by_nothing() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let vise = vise_on_raw(&world, &mut h, 12.0);
     accessory(&world, &mut h, &Accessory::Block { length: 10.0, width: 10.0, height: 1.0 }, at(0.0, 0.0, -1.0));
+    // The block belongs on the vise floor, and the part on the block.
     let found = holds(&world);
-    assert!(found.len() == 1 && found[0].fixture == vise && near(found[0].up, 2.0), "{found:?}");
+    assert!(found.len() == 1 && found[0].fixture == vise && near(found[0].up, 1.0), "{found:?}");
+    assert!(found[0].what.contains("off its floor"), "{found:?}");
 }
 
 #[test]

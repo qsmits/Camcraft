@@ -1,48 +1,13 @@
-//! The placed built-in vises of a setup, with the parallels in them, against
+//! The placed built-in vises of a setup, with the parallels or blocks in them, against
 //! the machined stock (#8305, `seat_check`).
 //! Provenance: our own geometry over `vise_grip` and the vise frame.
 
+use super::shims::{self, Kind, Shim};
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
 use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::vise::ViseParams;
 use crate::vise_grip::{self, Rails, around};
-
-/// Parallels between the jaws of a vise.
-pub(super) struct Pair<'a> {
-    pub(super) steel: &'a Steel,
-    pub(super) height: f64,
-    spacing: f64,
-    pub(super) rails: Rails,
-    /// How far they stand over the vise floor.
-    pub(super) over: f64,
-    /// Do they run along the jaws?
-    along: bool,
-}
-
-/// The parallels between the jaws of the vise `v` that stands on `plan`.
-fn pairs<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan) -> Vec<Pair<'a>> {
-    let jaws = vise_grip::jaws(p);
-    s.tagged
-        .iter()
-        .filter_map(|o| {
-            let Some(Accessory::Parallels { height, thickness, length, spacing }) = o.def.accessory else { return None };
-            let (along, across) = plan.local(o.at.pos.x, o.at.pos.y);
-            let inside = across > jaws.0 && across < jaws.1 && along.abs() < 0.5 * (p.width + length);
-            let bottom = o.at.pos.z - v.at.pos.z;
-            // Under the vise, or over the part, they are not in it.
-            let level = bottom > -p.base_height && bottom < p.jaw_height + (s.all.max.z - s.all.min.z);
-            (inside && level).then(|| Pair {
-                steel: o,
-                height,
-                spacing,
-                rails: Rails { thickness, length, along },
-                over: bottom,
-                along: Plan::of(&o.at).is_some_and(|q| q.parallel_to(plan)),
-            })
-        })
-        .collect()
-}
 
 const SPARE: &str = "it holds nothing: no stock stands between its jaws";
 
@@ -139,13 +104,13 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Err(why) => return seen(Some(unread(f, why)), false),
     }
 
-    let pairs = pairs(s, v, p, &plan);
+    let shims = shims::between(s, v, p, &plan);
+    let on_top = shims::highest(&shims);
     let soft = super::soft::in_the_jaws(s, v, p, &plan);
     if !soft.is_empty() {
-        return seen(super::soft::judge(s, v, p, &plan, &pairs, &soft), false);
+        return seen(super::soft::judge(s, v, p, &plan, &shims, &soft), false);
     }
-    let tall = pairs.iter().max_by(|a, b| a.height.total_cmp(&b.height));
-    let under = tall.map_or(0.0, |t| t.height);
+    let under = on_top.first().map_or(0.0, |t| t.height);
     // Where the vise floor goes: the part comes down on the floor or on the
     // parallels, and what then stands between the jaws can be another section.
     let mut to = s.held.heights(&plan, (around(0.0, p.width), ALL)).map_or(s.all.min.z, |r| r.0) - under;
@@ -155,27 +120,28 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
             Ok(Some(on)) => on,
             Ok(None) => {
                 f.what = format!("its jaws do not reach the stock that '{}' leaves", s.held.from);
-                f.refusal = Some("the part stands higher than the jaws on these parallels".into());
+                f.refusal = Some("the part stands higher than the jaws on what lies between them".into());
                 return seen(Some(f), false);
             }
             Err(why) => return seen(Some(unread(f, why)), false),
         };
-        let low = match tall {
-            Some(t) => t.rails.lowest(&s.held, &plan, on),
-            None => s.held.heights(&plan, (around(0.0, p.width), on)).map(|r| r.0),
+        let low = if on_top.is_empty() {
+            s.held.heights(&plan, (around(0.0, p.width), on)).map(|r| r.0)
+        } else {
+            shims::lowest(&s.held, &on_top, &plan, on)
         };
         to = low.unwrap_or(s.all.min.z) - under;
     }
     let up = to - floor;
     let side = gaps(jaws, on);
-    let loose: Vec<&Pair> = pairs.iter().filter(|t| t.over.abs() > TOL || !t.along).collect();
+    let loose: Vec<&Shim> = shims.iter().filter(|t| t.over.abs() > TOL || t.across()).collect();
     if up.abs() <= TOL && touches(side) && loose.is_empty() {
         return seen(None, false);
     }
 
     let mut what = Vec::new();
     if up.abs() > TOL {
-        let on_what = if tall.is_some() { "the parallels on its floor" } else { "its floor" };
+        let on_what = on_top.first().map_or("its floor".to_owned(), |t| format!("the {} on its floor", t.word()));
         what.push(if up > 0.0 {
             format!("the stock that '{}' leaves starts {up:.3} mm over {on_what}", s.held.from)
         } else {
@@ -183,10 +149,10 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         });
     }
     for t in &loose {
-        what.push(if t.along {
-            format!("the parallels '{}' stand {:.3} mm off its floor", t.steel.name, t.over.abs())
-        } else {
+        what.push(if t.across() {
             format!("the parallels '{}' do not run along its jaws", t.steel.name)
+        } else {
+            t.off_the_floor()
         });
     }
     let (off, into) = (side.0.max(side.1), -side.0.min(side.1));
@@ -204,15 +170,15 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
     if up > TOL && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n))) {
         let mut key = vec![now.0, now.1, reach, p.opening, p.jaw_width, under];
-        key.extend(pairs.iter().flat_map(|t| [t.height, t.spacing, t.rails.thickness, t.rails.length]));
-        let steel: Vec<&Steel> = std::iter::once(v).chain(pairs.iter().map(|t| t.steel)).collect();
+        key.extend(shims.iter().flat_map(Shim::sizes));
+        let steel: Vec<&Steel> = std::iter::once(v).chain(shims.iter().map(|t| t.steel)).collect();
         f.hang = Some(s.hang(key, &steel));
     }
-    steps(&mut f, v, p, &plan, &pairs, on, (to, touches(side)));
-    let seat = match tall {
-        Some(t) if t.along => t.rails.seat(&s.held, &plan, on, &floors(s, v)),
-        Some(_) => Err("the parallels do not run along the jaws: place them again".into()),
-        None => vise_grip::floor_seat(&s.held, p, &plan, 0.0, on, &floors(s, v)),
+    steps(&mut f, v, p, &plan, &shims, on, (to, touches(side)));
+    let seat = if on_top.is_empty() {
+        vise_grip::floor_seat(&s.held, p, &plan, 0.0, on, &floors(s, v))
+    } else {
+        shims::seat(&s.held, &on_top, &plan, on, &floors(s, v))
     };
     if let Err(why) = seat {
         f.refusal = Some(why);
@@ -222,7 +188,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
 
 /// The steps that stand vise `v` and its parallels at the floor height
 /// `to.0`, closed on the faces `on` (unless they touch already, `to.1`).
-fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, pairs: &[Pair], on: Range, to: (f64, bool)) {
+fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim], on: Range, to: (f64, bool)) {
     let (closed, mut at) = if to.1 { (p.clone(), v.at) } else { vise_grip::closed_on(p, plan, &v.at, on) };
     at.pos.z = to.0;
     if !to.1 {
@@ -235,14 +201,15 @@ fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, pairs: &[Pair]
         f.steps.push(Step::Vise(v.name.clone(), Box::new(closed.clone())));
     }
     f.steps.push(Step::Move(v.name.clone(), at));
-    for t in pairs {
+    for t in shims {
         let mut pose = t.steel.at;
         pose.pos.z = to.0;
-        let Rails { thickness, length, along } = t.rails;
-        if !to.1 {
+        if let Kind::Bars { rails: Rails { thickness, length, along }, spacing, .. } = t.kind
+            && !to.1
+        {
             (pose.pos.x, pose.pos.y) = plan.world(along, 0.5 * (on.0 + on.1));
             // A pair that stood against both jaws does so again.
-            if (t.spacing + 2.0 * thickness - p.opening).abs() <= TOL {
+            if (spacing + 2.0 * thickness - p.opening).abs() <= TOL {
                 let pair = Accessory::Parallels { height: t.height, thickness, length, spacing: closed.opening - 2.0 * thickness };
                 if let Err(why) = pair.check() {
                     f.refusal = Some(why);
