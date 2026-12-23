@@ -90,7 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 
 /// Where the operation's speed and feed come from, in the words of its page
 /// (`cutting_law::Sources`); `None` while no material is stated.
-pub(in crate::mcp) fn values_from(w: &flecs_ecs::prelude::World, op: &crate::schema::Operation) -> Option<Value> {
+pub(in crate::mcp) fn values_from(w: &crate::world::World, op: &crate::schema::Operation) -> Option<Value> {
     use crate::cutting_law::{At, Sources};
     // Turning and wire have no milling or drill source.
     crate::cutting::feed_of(&op.params).or_else(|| crate::cutting_hole::hole_feed(&op.params))?;
