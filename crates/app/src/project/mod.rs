@@ -141,6 +141,9 @@ pub use pass_start_dto::PassStartDto;
 mod path_picks_dto;
 pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
 mod entity;
+// Flow slice 51b: a setup's start holes, flattened into its DTO (no version step).
+mod setup_wire_dto;
+pub use setup_wire_dto::{HoleTieDto, SetupWireDto, StartHoleDto};
 // #2463: a linked model's source file and its digest.
 mod source_dto;
 pub use source_dto::SourceDto;
