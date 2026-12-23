@@ -23,7 +23,7 @@ use super::my_tools;
 use crate::egui_app::browser_tree::kind_name;
 use crate::egui_app::icons::Icon;
 use crate::egui_app::library_view::list::ListRow;
-use crate::egui_app::library_view::{Browse, sort};
+use crate::egui_app::library_view::{Browse, favourites_first, sort};
 use crate::egui_app::tool_icons;
 use crate::machine_modes::tool_kind_offered_for;
 use crate::state::{State, ToolHits, ToolRow, ToolSource};
@@ -111,6 +111,8 @@ pub struct View {
     pub count: String,
     /// The group that is open at the start.
     pub first: usize,
+    /// The rows that the check "Fits" hides.
+    pub more: usize,
 }
 
 impl View {
@@ -207,7 +209,7 @@ pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_
     let stars = &state.session_prefs.library.favorite_tools;
     let c = &mut state.tool_list.shelf;
     let same = c.key.as_ref().is_some_and(|k| {
-        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.source && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.stars == *stars && k.unit == unit
+        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.place() && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.stars == *stars && k.unit == unit
     });
     if !same {
         c.view = Rc::new(match source {
@@ -215,7 +217,7 @@ pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_
             _ => build(&hits, browse, fits.as_ref(), (&used, stars), unit),
         });
         c.builds = c.builds.saturating_add(1);
-        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.source, order: browse.order, fits, used, carriers, stars: stars.clone(), unit });
+        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.place(), order: browse.order, fits, used, carriers, stars: stars.clone(), unit });
     }
     (hits, Rc::clone(&state.tool_list.shelf.view))
 }
@@ -297,7 +299,7 @@ fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used
     };
     words.extend((differ > 0).then(|| format!("{differ} differ{} from the library", if differ == 1 { "s" } else { "" })));
     groups.retain(|g| !g.rows.is_empty());
-    View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · ") }
+    View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · "), more: 0 }
 }
 
 /// The page "Library": the tools that can be added, grouped by category.
@@ -307,7 +309,7 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
     for (index, r) in hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| (*i, r))) {
         let star = my_tools::star_id(&r.name, r.mine);
         let favorite = stars.contains(&star);
-        let shown = match browse.source {
+        let shown = match browse.place() {
             SHIPPED => !r.mine,
             MY_TOOLS => r.mine,
             IN_PROJECT => r.in_document,
@@ -329,6 +331,7 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
         rows.push((categories::slot_of(r.tool.kind), row));
     }
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    favourites_first(browse, &mut rows, |(_, r)| r.favorite);
     let shown = rows.len();
     let mut groups: Vec<Group> = categories::all().enumerate().map(|(slot, c)| Group { slot, label: categories::label(c).to_owned(), rows: Vec::new() }).collect();
     for (slot, row) in rows {
@@ -337,6 +340,7 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
         }
     }
     groups.retain(|g| !g.rows.is_empty());
+    favourites_first(browse, &mut groups, |g| g.rows.first().is_some_and(|r| r.favorite));
     // What the check hides is always said (flow v2 2.2).
     // A new Drill starts at the drills, not at the first group that a Drill
     // can also use (chamfer mills): only that group stands open.
@@ -344,6 +348,7 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
     let own = own.filter(|slot| groups.iter().any(|g| g.slot == *slot));
     let hidden = to.filter(|_| unfit > 0).map(|to| format!("{unfit} do not fit {}", to.words));
     View {
+        more: unfit,
         first: own.or(groups.first().map(|g| g.slot)).unwrap_or(0),
         groups,
         count: std::iter::once(count(shown, hits.rows.len())).chain(hidden).collect::<Vec<_>>().join(" · "),
