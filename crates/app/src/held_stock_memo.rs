@@ -20,8 +20,8 @@ use crate::active_program::OpList;
 use crate::stock_sim::Body;
 use crate::{model, setup};
 
-/// How many stocks are kept: one for each later setup of a usual job.
-const CAP: usize = 4;
+/// How many stocks are kept: one for each setup of a usual job.
+const CAP: usize = 8;
 
 thread_local! {
     static LAST: RefCell<Vec<(u64, Arc<Body>)>> = const { RefCell::new(Vec::new()) };

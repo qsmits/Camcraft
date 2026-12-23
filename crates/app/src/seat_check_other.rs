@@ -21,11 +21,11 @@ fn grip_of(a: &Accessory) -> f64 {
     }
 }
 
-fn gap_words(from: &str, up: f64, on: &str) -> String {
+fn gap_words(stock: &str, up: f64, on: &str) -> String {
     if up > 0.0 {
-        format!("the stock that '{from}' leaves starts {up:.3} mm over {on}")
+        format!("{stock} starts {up:.3} mm over {on}")
     } else {
-        format!("the stock that '{from}' leaves reaches {:.3} mm under {on}", -up)
+        format!("{stock} reaches {:.3} mm under {on}", -up)
     }
 }
 
@@ -34,13 +34,13 @@ fn gap_words(from: &str, up: f64, on: &str) -> String {
 pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     let mut f = s.hold(&c.name);
     if Plan::of(&c.at).is_none() {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         return vec![f];
     }
     let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
     let mut what = Vec::new();
     if up.abs() > TOL {
-        what.push(gap_words(&s.held.from, up, "its seat"));
+        what.push(gap_words(&s.held.stock(), up, "its seat"));
         f.up = up;
     }
     let mut to = c.at;
@@ -92,7 +92,7 @@ pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder, held: bool) -> Option
     }
     let mut f = s.hold(&t.name);
     if !shank_turn::upright(&t.at) {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         f.refusal = Some("stand it upright, or give the setup its own stock".into());
         return Some(f);
     }
@@ -102,7 +102,7 @@ pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder, held: bool) -> Option
         if f.up.abs() <= TOL {
             return None;
         }
-        f.what = gap_words(&s.held.from, f.up, "the end of its shank");
+        f.what = gap_words(&s.held.stock(), f.up, "the end of its shank");
         to.pos.z = face;
     } else {
         f.what = NOTHING.into();
@@ -129,7 +129,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         .collect();
     let mut f = s.hold(&t.name);
     if Plan::of(&t.at).is_none() {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         return Some(f);
     }
     let top = transform_point(Point3::new(0.0, 0.0, def.top_z), t.at.pos, t.at.rot).z;
@@ -137,7 +137,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     let up = if up.abs() <= TOL { 0.0 } else { up };
     let mut what = Vec::new();
     if up != 0.0 {
-        what.push(gap_words(&s.held.from, up, "its top"));
+        what.push(gap_words(&s.held.stock(), up, "its top"));
         f.up = up;
         let mut to = t.at;
         to.pos.z += up;

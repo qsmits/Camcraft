@@ -63,6 +63,44 @@ pub struct Held {
     pub raw_low: f64,
     /// In how many pieces it is; the one with the part is held.
     pub pieces: usize,
+    /// The setup starts from this stock itself: `from` is that setup.
+    pub own: bool,
+}
+
+impl Held {
+    /// "the stock that 'Setup1' leaves"
+    #[must_use]
+    pub fn stock(&self) -> String {
+        if self.own { format!("the stock of '{}'", self.from) } else { format!("the stock that '{}' leaves", self.from) }
+    }
+
+    /// "what 'Setup1' leaves"
+    #[must_use]
+    pub fn what(&self) -> String {
+        if self.own { self.stock() } else { format!("what '{}' leaves", self.from) }
+    }
+}
+
+/// The stock that stands in setup `name` before its first cut: the one that
+/// it takes over, or its own as it is. `None` without a stock.
+///
+/// # Errors
+/// As [`held`]; and a stock of its own that is oblique or has no exact faces.
+pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String> {
+    if taken(world, Some(name)).is_some() {
+        return held(world, Some(name));
+    }
+    let Some(raw) = setup::stock_entity(world, Some(name)).and_then(|_| crate::model::stock_world_aabb_for(world, Some(name))) else {
+        return Ok(None);
+    };
+    let unknown = |why: String| format!("the stock of '{name}' is not known: {why}");
+    let key = memo::key(world, name, name, &crate::active_program::OpList::default());
+    let body = memo::or_read(key, || uncut(world, name, &crate::schema::Location::default()).map(Arc::new)).map_err(unknown)?;
+    if !body.has_continuous_history() {
+        return Err(unknown(format!("its side faces are read to {:.3} mm only", body.dex.cell)));
+    }
+    let (columns, pieces) = piece::of_the_part(world, name, name, &body)?;
+    Ok(Some(Held { body, columns, from: name.to_owned(), raw_low: raw.min.z, pieces, own: true }))
 }
 
 /// The stock that `declared` takes over; `None` when it starts from a stock
@@ -102,7 +140,7 @@ pub fn held(world: &World, declared: Option<&str>) -> Result<Option<Held>, Strin
         return Err(unknown(format!("its side faces are read to {:.3} mm only - give '{name}' its own stock", body.dex.cell)));
     }
     let (columns, pieces) = piece::of_the_part(world, &name, &from, &body)?;
-    Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces }))
+    Ok(Some(Held { body, columns, from, raw_low: raw.min.z, pieces, own: false }))
 }
 
 /// The stock of setup `origin` that no operation cut yet, in the frame that
