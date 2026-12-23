@@ -236,6 +236,8 @@ pub struct OpUi {
     /// The operation as the draft last read it: what differs from it is an
     /// edit of the user (`op_draft`).
     pub base: Option<Box<crate::op_draft::Fields>>,
+    /// Pose shared by the page and its baseline, including while parked.
+    pub places: Option<std::sync::Arc<camcraft_app::commands::turn_places::Places>>,
     /// The entity that the draft was read from.
     pub entity: Option<camcraft_app::world::Entity>,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
@@ -258,6 +260,7 @@ impl Default for OpUi {
             kept: None,
             followed: None,
             base: None,
+            places: None,
             entity: None,
             start_exit_pick: None,
             picks: Default::default(),
@@ -300,6 +303,7 @@ impl OpUi {
             kept: None,
             followed: None,
             base: Some(Box::new(crate::op_draft::Fields::of(op))),
+            places: None,
             entity: None,
             start_exit_pick: None,
             picks: Default::default(),

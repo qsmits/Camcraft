@@ -21,6 +21,8 @@ use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 
 #[path = "op_draft_merge.rs"]
 mod merge;
+#[path = "op_draft_pose.rs"]
+mod pose;
 #[path = "op_draft_esc.rs"]
 mod esc;
 #[path = "op_draft_delete.rs"]
@@ -108,6 +110,7 @@ pub(crate) struct PageState {
     pub then: Option<(String, Mode)>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
+    pub dropped_places: Option<String>,
     /// The operation and the field that the document refused, until its page
     /// marks it.
     pub mark: Option<(String, Mark)>,
@@ -153,7 +156,7 @@ impl State {
     /// The open page's draft as an operation, for the rows that read one;
     /// `op` itself on another page.
     pub(crate) fn drafted_operation(&self, name: &str, op: Operation) -> Operation {
-        if self.op_ui.name != name {
+        if self.op_ui.name != name || (self.op_synced.1 != self.doc_version && self.op_ui.moved(self, &op)) {
             return op;
         }
         let origins = tool::origins_of(&self.op_ui, &op);
@@ -167,6 +170,9 @@ impl State {
     pub(crate) fn mirror_operation(&mut self, name: &str, op: &Operation) {
         let now = Fields::of(op);
         let same = self.op_ui.name == name;
+        if same {
+            self.follow_open_page(op);
+        }
         let armed = if same { self.op_ui.picks } else { Default::default() };
         let role = self.op_ui.start_exit_pick.filter(|_| same);
         let kept = self.op_ui.base.as_deref().filter(|_| same).and_then(|base| merge::onto(base, &Fields::of_draft(&self.op_ui), &now));
@@ -176,6 +182,7 @@ impl State {
         }
         let followed = self.op_ui.followed.take();
         self.op_ui = OpUi::from_op(name, op);
+        self.op_ui.record_pose(&self.world, op);
         self.op_ui.picks = armed;
         if let Some(kept) = kept {
             self.op_ui.take_fields(kept);
@@ -215,8 +222,9 @@ impl State {
 
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
-    fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
+    fn edit_of_draft(&mut self, draft: &mut OpUi) -> Option<(PageEdit, usize)> {
         let op = op_of(self, &draft.name)?;
+        self.follow_page(draft, &op);
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
@@ -229,11 +237,11 @@ impl State {
     /// page or a menu. False when the document refuses them: the run does not
     /// start, and the page says why.
     pub(crate) fn apply_open_page(&mut self, what: &str) -> bool {
-        let draft = self.op_ui.clone();
-        let Some((edit, n)) = self.edit_of_draft(&draft) else { return true };
+        let mut draft = self.op_ui.clone();
+        let Some((edit, n)) = self.edit_of_draft(&mut draft) else { return true };
         match EditOperationPage::new(&self.world, &draft.name, &edit) {
             Ok(_) => {
-                self.pending.push_back(CommandKind::EditOperationPage { name: draft.name, edit: Box::new(edit), count: n });
+                self.pending.push_back(CommandKind::EditOperationPage { name: draft.name.clone(), edit: Box::new(edit), count: n, draft: Box::new(draft) });
                 true
             }
             Err(why) => {
@@ -249,8 +257,8 @@ impl State {
         self.settle_left_pages() && self.land_draft(what, self.op_ui.clone())
     }
 
-    fn land_draft(&mut self, what: &str, draft: OpUi) -> bool {
-        let Some((edit, n)) = self.edit_of_draft(&draft) else { return true };
+    fn land_draft(&mut self, what: &str, mut draft: OpUi) -> bool {
+        let Some((edit, n)) = self.edit_of_draft(&mut draft) else { return true };
         match EditOperationPage::new(&self.world, &draft.name, &edit) {
             Ok(command) => {
                 self.land_page_edit(&draft.name, command, &edit, n);
@@ -265,7 +273,12 @@ impl State {
 
     /// Land a checked page edit as one undo step.
     fn land_page_edit(&mut self, name: &str, command: EditOperationPage, edit: &PageEdit, n: usize) {
-        let before = op_of(self, name).map(|op| Fields::of(&op));
+        let before = op_of(self, name).map(|op| {
+            if self.op_ui.name == name {
+                self.follow_open_page(&op);
+            }
+            Fields::of(&op)
+        });
         self.history.execute(&self.world, command);
         self.operation_edit_recorded();
         // Take the committed values, including corrections (#2599, #3843),
@@ -279,18 +292,11 @@ impl State {
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
             (self.op_ui.base, self.op_ui.followed) = (Some(Box::new(now)), None);
+            self.op_ui.record_pose(&self.world, &op);
         }
         let line = format!("{}: {} applied", self.op_label(name), count(n));
         self.op_page.note = Some(line.clone());
         *self.status = line;
-    }
-
-    /// The `EditOperationPage` command.
-    pub(crate) fn run_page_edit(&mut self, name: &str, edit: &PageEdit, n: usize) {
-        match EditOperationPage::new(&self.world, name, edit) {
-            Ok(command) => self.land_page_edit(name, command, edit, n),
-            Err(why) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {why}")),
-        }
     }
 
     /// The document refuses the edits: the user is on their page, the field is

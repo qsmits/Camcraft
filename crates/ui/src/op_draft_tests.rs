@@ -341,7 +341,8 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 
 #[path = "op_draft_door_tests.rs"]
 mod doors;
-
+#[path = "op_draft_chains.rs"]
+mod chains;
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {
     let mut state = two_pockets();
