@@ -180,7 +180,7 @@ struct Steel {
     /// Its box in the setup.
     solid: Option<Aabb>,
     /// Its steel, where only that says if it can carry.
-    mesh: Option<FixtureMesh>,
+    mesh: Option<camcraft_sim::fixture_mesh::FixtureMesh>,
 }
 
 /// One setup under judgement.
