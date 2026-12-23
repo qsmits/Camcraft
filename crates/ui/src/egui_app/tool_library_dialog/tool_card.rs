@@ -33,12 +33,17 @@ const WITH_DRAWING: f32 = 400.0;
 
 /// Draw the card for `row`.
 pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, row: Option<&ToolRow>) {
-    library_view::card::detail(ui, "tools-detail", None, |ui| match row {
+    let id = row.filter(|_| source == ToolSource::Catalog).map(|r| super::my_tools::star_id(&r.name, r.mine));
+    let star = id.as_ref().map(|id| state.session_prefs.library.tool_is_favorite(id));
+    let clicked = library_view::card::detail(ui, "tools-detail", star, |ui| match row {
         None => {
             text(ui, NOTHING, Text::Note("tools-nothing"));
         }
         Some(r) => content(ui, state, source, r),
     });
+    if clicked && let Some(id) = id {
+        super::my_tools::toggle(state, &id);
+    }
 }
 
 fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
@@ -76,7 +81,11 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
 
 /// "source · kind · unit · vendor".
 fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
-    let from = if source == ToolSource::Document { "In project" } else { "Shipped" };
+    let from = match (source, r.mine) {
+        (ToolSource::Document, _) => "In project",
+        (_, true) => "My tools",
+        (_, false) => "Shipped",
+    };
     let vendor = r.tool.catalog.vendor.clone().filter(|v| !v.trim().is_empty());
     [Some(from.to_owned()), Some(kind_name(r.tool.kind).to_owned()), Some(u.suffix().to_owned()), vendor].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }

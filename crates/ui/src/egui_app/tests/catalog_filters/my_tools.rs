@@ -1,0 +1,167 @@
+//! Flow v2 slice 35: stars and "My tools" in the tool library, through the
+//! real shell: a star is a line of the preferences and no command; the
+//! Library page starts on the starred tools; a tool of the document goes
+//! into the user's library with its holder and comes back with it in one undo
+//! step; Remove asks and leaves the document alone; a file that does not read
+//! hides no shipped tool.
+//! Gate map: covers ui::egui_app::tool_library_dialog and app::my_tools.
+//! Provenance: our own tests over our own store; no HSMWorks material
+//! involved.
+
+use std::path::PathBuf;
+
+use camcraft_app::{model, my_tools as store, tool_body};
+use egui::accesskit::Role;
+
+use super::super::tool_library_editor::{H, click_window_button, library_window};
+use super::super::tool_library_mockup::{HOLDER, seeded_in_holder};
+use super::*;
+use crate::egui_app::library_view::list::{ADD as STAR, REMOVE as UNSTAR};
+use crate::egui_app::tool_library_dialog::shelf_rows::{ALL, FAVOURITES, MY_TOOLS};
+use crate::egui_app::tool_library_dialog::{item_actions, list};
+use crate::state::{CommandKind, ToolSource};
+
+fn folder(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-my-tools-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// The window on `source`, with the user's library in `dir`.
+fn open(h: &mut H, dir: &std::path::Path, source: ToolSource) {
+    let st = &mut h.state_mut().state;
+    st.close_tool_library();
+    st.tool_list.mine.dir = Some(Some(dir.to_path_buf()));
+    st.open_tool_library();
+    st.close_tool_in_library();
+    if let Some(v) = st.tool_library.as_mut() {
+        v.source = source;
+    }
+    h.run_steps(4);
+}
+
+fn select(h: &mut H, id: &str) {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        let page = if v.source == ToolSource::Document { &mut v.shelf.document } else { &mut v.shelf.library };
+        page.selected = Some(id.to_owned());
+        page.browse.open = Some((0..12).collect());
+    }
+    h.run_steps(3);
+}
+
+fn ids(h: &H) -> Vec<String> {
+    h.state().state.tool_list.shelf.view().groups.iter().flat_map(|g| g.rows.iter().map(|r| r.pick.clone())).collect()
+}
+
+fn segment(h: &mut H, at: usize) {
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.shelf.library.browse.source = at;
+    }
+    h.run_steps(3);
+}
+
+#[test]
+fn a_star_is_a_preference_and_the_library_starts_on_the_starred_tools() {
+    let dir = folder("star");
+    let mut h = shell_harness();
+    let file = dir.join(camcraft_app::prefs::FILE_NAME);
+    std::fs::create_dir_all(&dir).expect("folder");
+    h.state_mut().state.load_prefs_from(file.clone());
+    h.run_steps(2);
+    open(&mut h, &dir, ToolSource::Catalog);
+    let at = |h: &H| h.state().state.tool_library.as_ref().map(|v| v.shelf.library.browse.source);
+    assert_eq!(at(&h), Some(ALL), "no star: All");
+    select(&mut h, "EM-0800-4FL");
+    let done = h.state().state.history.done_len();
+    click_window_button(&mut h, STAR);
+    assert_eq!(camcraft_app::prefs::load(&file).0.library.favorite_tools, ["shipped:EM-0800-4FL"], "in the preferences file");
+    assert_eq!(h.state().state.history.done_len(), done, "a star is no command");
+    open(&mut h, &dir, ToolSource::Catalog);
+    assert_eq!((at(&h), ids(&h)), (Some(FAVOURITES), vec!["EM-0800-4FL".to_owned()]));
+    select(&mut h, "EM-0800-4FL");
+    click_window_button(&mut h, UNSTAR);
+    assert!(ids(&h).is_empty() && h.state().state.session_prefs.library.favorite_tools.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_document_tool_goes_into_my_tools_with_its_holder_and_comes_back_in_one_undo_step() {
+    let dir = folder("round");
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let name = seeded_in_holder(&mut h);
+    open(&mut h, &dir, ToolSource::Document);
+    select(&mut h, &name);
+    let done = h.state().state.history.done_len();
+    click_window_button(&mut h, item_actions::SAVE_MINE);
+    let saved = store::load(&store::library_path(&dir)).expect("reads");
+    assert_eq!(saved.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [name.as_str()]);
+    assert_eq!(h.state().state.history.done_len(), done, "a file edit is no command");
+    assert!(h.state().state.session_prefs.library.tool_is_favorite(&format!("mine:{name}")), "an added tool is starred");
+    // The document loses the tool: it comes back from the library.
+    h.state_mut().state.pending.push_back(CommandKind::DeleteTool(name.clone()));
+    h.run_steps(4);
+    assert!(!h.state().state.tool_names().contains(&name), "the document has no such tool now: {}", h.state().state.status);
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, MY_TOOLS);
+    let id = format!("mine:{name}");
+    assert_eq!(ids(&h), std::slice::from_ref(&id), "My tools lists the user's tools only");
+    select(&mut h, &id);
+    let done = h.state().state.history.done_len();
+    click_window_button(&mut h, list::ADD);
+    let holder = |h: &H| {
+        let w = &h.state().state.world;
+        model::find_by_name(w, &name).and_then(|e| tool_body::body_of(w, &e)).and_then(|b| b.library).map(|r| r.entry)
+    };
+    assert_eq!(holder(&h).as_deref(), Some(HOLDER), "with its holder; status: {}", h.state().state.status);
+    assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(4);
+    assert!(!h.state().state.tool_names().contains(&name), "one undo takes it away");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone() {
+    let dir = folder("copy");
+    let mut h = shell_harness();
+    h.run_steps(2);
+    open(&mut h, &dir, ToolSource::Catalog);
+    let before = h.state().state.tool_names();
+    select(&mut h, "EM-0800-4FL");
+    click_window_button(&mut h, item_actions::DUPLICATE);
+    click_window_button(&mut h, item_actions::DUPLICATE);
+    let names = || store::load(&store::library_path(&dir)).expect("reads").into_iter().map(|t| t.name).collect::<Vec<_>>();
+    assert_eq!(names(), ["EM-0800-4FL", "EM-0800-4FL (2)"], "a copy never replaces a tool");
+    let selected = h.state().state.tool_library.as_ref().and_then(|v| v.shelf.library.selected.clone());
+    assert_eq!(selected.as_deref(), Some("mine:EM-0800-4FL (2)"), "the copy is selected");
+    click_window_button(&mut h, item_actions::REMOVE);
+    assert_eq!(names().len(), 2, "it asks first");
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run_steps(3);
+    assert_eq!(names().len(), 2);
+    click_window_button(&mut h, item_actions::REMOVE);
+    h.get_by_role_and_label(Role::Button, &crate::egui_app::kit_prompt::named("Remove", &["EM-0800-4FL (2)".to_owned()])).click();
+    h.run_steps(4);
+    assert_eq!(names(), ["EM-0800-4FL"]);
+    assert_eq!(h.state().state.session_prefs.library.favorite_tools, ["mine:EM-0800-4FL"], "its star went with it");
+    assert_eq!(h.state().state.tool_names(), before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_library_file_that_does_not_read_is_said_and_hides_no_shipped_tool() {
+    let dir = folder("broken");
+    std::fs::create_dir_all(&dir).expect("folder");
+    let path = store::library_path(&dir);
+    std::fs::write(&path, "{ not a library").expect("write");
+    let mut h = shell_harness();
+    h.run_steps(2);
+    open(&mut h, &dir, ToolSource::Catalog);
+    assert!(library_window(&h).query_all_by_label_contains("My tools did not read").next().is_some());
+    assert!(ids(&h).contains(&"EM-0800-4FL".to_owned()));
+    select(&mut h, "EM-0800-4FL");
+    click_window_button(&mut h, item_actions::DUPLICATE);
+    assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("{ not a library"), "it is never written over");
+    let _ = std::fs::remove_dir_all(&dir);
+}

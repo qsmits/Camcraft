@@ -32,12 +32,12 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<(String, f6
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, gauge, in_document, text }
+    ToolRow { name, tool, number, holder, gauge, in_document, mine: false, text }
 }
 
 impl State {
     /// The rows of `source` as the document is now.
-    fn read_tool_rows(&self, source: ToolSource) -> Vec<ToolRow> {
+    fn read_tool_rows(&mut self, source: ToolSource) -> Vec<ToolRow> {
         let numbers = tool_numbers::numbers(&self.world).unwrap_or_default();
         match source {
             ToolSource::Document => {
@@ -57,16 +57,22 @@ impl State {
                 rows.sort_by_key(|r| r.number.unwrap_or(u32::MAX));
                 rows
             }
-            ToolSource::Catalog => tools::catalog()
-                .into_iter()
-                .filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind))
-                .map(|(n, t)| {
-                    // The document's tool of that name, and its number.
-                    let in_doc = model::find_by_name(&self.world, n);
-                    let number = in_doc.as_ref().and_then(|_| numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
-                    row(n.to_owned(), t, number, None, in_doc.is_some())
-                })
-                .collect(),
+            ToolSource::Catalog => {
+                let mine = self.tool_list.mine.tools();
+                // The document's tool of that name, and its number.
+                let held = |n: &str| (model::find_by_name(&self.world, n).is_some(), numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
+                // Flow v2 slice 35: the user's own tools stand before the shipped ones.
+                let own = mine.iter().map(|t| {
+                    let holder = t.body.as_ref().and_then(|b| b.library.as_ref()).map(|r| (r.entry.clone(), r.gauge_len + r.projection));
+                    let (in_doc, number) = held(&t.name);
+                    ToolRow { mine: true, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
+                });
+                let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
+                    let (in_doc, number) = held(n);
+                    row(n.to_owned(), t, number, None, in_doc)
+                });
+                own.chain(shipped).collect()
+            }
             ToolSource::Library => Vec::new(),
         }
     }

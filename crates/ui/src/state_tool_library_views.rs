@@ -37,6 +37,8 @@ pub struct ShelfView {
     pub by_machine: bool,
     /// The outcome of the last file action, in words.
     pub note: Option<String>,
+    /// Flow v2 slice 35: the user's tool that the Remove question asks about.
+    pub remove: Option<String>,
 }
 
 impl ShelfView {
