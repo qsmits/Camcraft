@@ -24,9 +24,10 @@ use super::chain_view::{ChainView, Memo};
 use super::fields::{self, FieldGroup, FieldKind};
 use super::library::{text_of, MachineSource};
 use super::order::{self, KeyOrder};
-use super::store::{self, SaveError};
 use super::validate::{validate_text, Refusal};
 use super::Kind;
+
+mod save;
 
 /// One machine file open in the editor.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,12 +49,16 @@ pub struct MachineDraft {
     /// The axis chain as the editor shows it, built on the first read
     /// after a write.
     view: Memo,
+    /// Original text, including keys the editor does not recognise.
+    original: Option<Arc<str>>,
+    /// The file seen when Save As asked before replacing another machine.
+    replacement: Option<(PathBuf, save::Revision)>,
 }
 
-fn read(source: &MachineSource) -> Result<(Value, KeyOrder), Refusal> {
+fn read(source: &MachineSource) -> Result<(Value, KeyOrder, String), Refusal> {
     let text = text_of(source).map_err(|e| Refusal { key: "file".to_owned(), rule: e })?;
     match serde_json::from_str::<Value>(&text) {
-        Ok(v) if v.is_object() => Ok((v, KeyOrder::of_text(&text))),
+        Ok(v) if v.is_object() => Ok((v, KeyOrder::of_text(&text), text)),
         Ok(_) => Err(Refusal { key: "file".to_owned(), rule: "must be one machine object { ... }".to_owned() }),
         Err(e) => Err(Refusal { key: "file".to_owned(), rule: format!("not readable JSON ({e})") }),
     }
@@ -70,22 +75,22 @@ impl MachineDraft {
     /// shipped folder) opens read-only. Refused by name when the file
     /// does not read as one JSON object.
     pub fn open(source: &MachineSource) -> Result<Self, Refusal> {
-        let (value, order) = read(source)?;
+        let (value, order, text) = read(source)?;
         let (path, read_only) = match source {
             MachineSource::Builtin(_) => (None, true),
             MachineSource::File(p) => (Some(p.clone()), is_shipped_path(p)),
         };
-        Ok(Self { value, path, read_only, origin: Some(source.mount_path()), dirty: false, order, view: Memo::default() })
+        Ok(Self { value, path, read_only, original: Some(text.into()), replacement: None, origin: Some(source.mount_path()), dirty: false, order, view: Memo::default() })
     }
 
     /// A new machine copied from a catalogue entry: every key of the
     /// template, its model marked as a copy, never saved yet.
     pub fn from_template(source: &MachineSource) -> Result<Self, Refusal> {
-        let (mut value, order) = read(source)?;
+        let (mut value, order, _) = read(source)?;
         let model = value.pointer("/general/model").and_then(Value::as_str).unwrap_or("Machine").to_owned();
         // The template read as an object, so this cannot refuse.
         let _ = fields::set(&mut value, "/general/model", FieldKind::Text, &format!("{model} copy"));
-        Ok(Self { value, path: None, read_only: false, origin: Some(source.mount_path()), dirty: true, order, view: Memo::default() })
+        Ok(Self { value, original: None, replacement: None, path: None, read_only: false, origin: Some(source.mount_path()), dirty: true, order, view: Memo::default() })
     }
 
     /// A new machine with the keys its kind requires: the model, the
@@ -129,7 +134,7 @@ impl MachineDraft {
                 "parts": [ { "id": "base", "name": "base", "type": "table", "parts": parts } ]
             } }
         });
-        Self { value, path: None, read_only: false, origin: None, dirty: true, order: KeyOrder::default(), view: Memo::default() }
+        Self { value, original: None, replacement: None, path: None, read_only: false, origin: None, dirty: true, order: KeyOrder::default(), view: Memo::default() }
     }
 
     /// The file's whole JSON as it stands.
@@ -316,42 +321,6 @@ impl MachineDraft {
         let mut out = validate_text(&self.text());
         out.extend(codeless_coolants(&self.value));
         out
-    }
-
-    /// Save over the file it came from. Refused for a shipped or
-    /// never-saved machine (Save As), and when it does not validate.
-    pub fn save(&mut self) -> Result<PathBuf, SaveError> {
-        let path = match (&self.path, self.read_only) {
-            (Some(p), false) => p.clone(),
-            _ => return Err(SaveError::NeedsSaveAs),
-        };
-        let refusals = self.refusals();
-        if !refusals.is_empty() {
-            return Err(SaveError::Refused(refusals));
-        }
-        store::save_text(&path, &self.text())?;
-        self.dirty = false;
-        Ok(path)
-    }
-
-    /// Save as `name` in the user machines folder `dir`. An existing
-    /// file is replaced only when `replace` says the user confirmed.
-    pub fn save_as(&mut self, dir: Option<&Path>, name: &str, replace: bool) -> Result<PathBuf, SaveError> {
-        let dir = dir.ok_or(SaveError::NoFolder)?;
-        let path = store::file_in(dir, name)?;
-        let refusals = self.refusals();
-        if !refusals.is_empty() {
-            return Err(SaveError::Refused(refusals));
-        }
-        if replace || self.path.as_deref() == Some(path.as_path()) {
-            store::save_text(&path, &self.text())?;
-        } else {
-            store::save_text_new(&path, &self.text())?;
-        }
-        self.path = Some(path.clone());
-        self.read_only = false;
-        self.dirty = false;
-        Ok(path)
     }
 }
 

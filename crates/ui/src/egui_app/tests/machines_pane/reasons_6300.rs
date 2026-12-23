@@ -150,3 +150,45 @@ fn the_refused_word_opens_the_issues_card_at_its_row() {
     assert_eq!(h.state().state.issues_view.selected.as_deref(), Some(cause.as_str()), "the card opens at the row");
     assert!(collect(&h.state().state).iter().any(|r| r.cause == cause), "that row is in the card");
 }
+
+#[test]
+fn libs_red_s8_stale_machine_cannot_restore_the_spindle_limit() {
+    use camcraft_app::machine::{Kind, draft::MachineDraft, library::MachineSource};
+    let dir = std::env::temp_dir().join(format!("camcraft-stale-machine-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut b = MachineDraft::blank(Kind::Mill);
+    let limit = |d: &mut MachineDraft, rpm: u32| {
+        d.value_mut()["kinematics"]["default"]["parts"][0]["parts"][3]["spindle"]["max_speed"] = rpm.into();
+    };
+    limit(&mut b, 9000);
+    let path = b.save_as(Some(&dir), "shop", false).expect("initial mill");
+    let mut a = MachineDraft::open(&MachineSource::File(path.clone())).expect("open second draft");
+    limit(&mut b, 4500);
+    b.save().expect("lower speed");
+    let before = std::fs::read(&path).unwrap();
+    a.value_mut()["general"]["model"] = "Workshop".into();
+    let mut ordinary = a.clone();
+    let save_as = a.save_as(Some(&dir), "shop", false);
+    let save = ordinary.save();
+    assert!(save_as.is_err() && save.is_err(), "stale writes: {save_as:?}, {save:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn replace_machine_checks_the_file_seen_by_save_as() {
+    use camcraft_app::machine::{Kind, draft::MachineDraft, store::SaveError};
+    let dir = std::env::temp_dir().join(format!("camcraft-stale-replace-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("shop.mch");
+    std::fs::write(&path, "{}").unwrap();
+    let mut draft = MachineDraft::blank(Kind::Mill);
+    assert!(matches!(draft.save_as(Some(&dir), "shop", false), Err(SaveError::Exists(_))));
+    std::fs::write(&path, "other window").unwrap();
+    assert!(matches!(draft.save_as(Some(&dir), "shop", true), Err(SaveError::Changed(_))));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "other window");
+    assert!(draft.dirty);
+    draft.save_as(Some(&dir), "fresh", false).unwrap();
+    draft.save().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
