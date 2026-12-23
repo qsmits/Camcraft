@@ -100,3 +100,9 @@
    round it, so a right imported vise is refused. The refusal says that, with the error, and what helps: a larger STEP
    facet budget where that makes the mesh finer, else a finer export or an STL. The Issues row opens the import detail
    of the fixture. No verdict is changed here.
+24. **A film gives the stock no size.** A contour that ends exactly on the bottom of the stock leaves columns of no height
+   round the part. The seat rules did not count them, but the box of the incoming stock (page, setup sheet, MCP) did. Both
+   use one number now: 0.02 mm. It is over the rounding of a carried height and under each floor that a program leaves on
+   purpose. *Dropped:* 0.05 mm, because the seat rules would then pass a gap that they hold now. A tool, a holder and a
+   rapid are judged against each column as before. A real thin floor counts. When the jaws touch only such an edge, less
+   than 1 mm high, and the part stands more than 0.5 mm behind it, the seat check warns with that distance.
