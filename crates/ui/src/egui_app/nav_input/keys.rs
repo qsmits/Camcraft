@@ -24,7 +24,7 @@ const PAGE_ZOOM_OUT_STEPS: f32 = -2.5;
 /// Once a frame, from the viewport. `over_view` is the pointer over the 3D view.
 pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
     // A popup (egui's) or a menu of the view (the Display menu) keeps the keys.
-    if !over_view || ui.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ui.ctx()) || state.display_menu_open {
+    if !over_view || !super::super::panes::input_owner::document(ui.ctx()) || ui.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ui.ctx()) || state.display_menu_open {
         return;
     }
     // egui-winit sends every key event with repeat: false, and egui sets repeat

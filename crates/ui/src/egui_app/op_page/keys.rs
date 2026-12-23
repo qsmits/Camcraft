@@ -27,7 +27,7 @@ pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<Ne
         state.op_page.typing = false;
         ctx.request_repaint();
     }
-    if !ctx.input(|i| i.key_pressed(Key::Escape)) {
+    if !super::super::panes::input_owner::document(ctx) || !ctx.input(|i| i.key_pressed(Key::Escape)) {
         return None;
     }
     let taken = state.display_menu_open

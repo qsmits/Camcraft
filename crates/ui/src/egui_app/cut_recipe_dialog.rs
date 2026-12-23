@@ -43,6 +43,10 @@ struct ApplyDraft {
 #[path = "cut_recipe_prompts.rs"]
 pub(in crate::egui_app) mod prompts;
 
+pub(in crate::egui_app) fn is_open(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<Option<Dialog>>(draft_id()).flatten().is_some())
+}
+
 fn draft_id() -> Id {
     Id::unique("cut-recipe-draft")
 }
@@ -148,10 +152,7 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     };
     let _span = crate::frame_cost::span("browser/cut_recipe_dialog");
     let id = Id::unique("cut-recipe-dialog");
-    // #6301: both windows keep their buttons in the kit footer (the kit
-    // order: confirm, Cancel, left action); the title-row close or Escape
-    // drops the draft. A typed name or a pending question is dropped by
-    // the same close, and nothing is written.
+    // The title-row close or Escape drops the entire draft (#6301).
     let (closed, answer) = match &mut draft {
         Dialog::Save(save) => {
             let valid = !save.name.trim().is_empty() || save.replace.is_some();

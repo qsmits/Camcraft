@@ -19,6 +19,9 @@ type H = Harness<'static, ShellUi>;
 #[path = "keyboard_set.rs"]
 mod keyboard_set;
 
+#[path = "input_owner.rs"]
+mod input_owner;
+
 fn kinds() -> Vec<camcraft_app::machine::Kind> {
     crate::machine_modes::MACHINE_MODES.iter().map(|(k, _, _)| *k).collect()
 }

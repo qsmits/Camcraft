@@ -85,7 +85,7 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
     assert_eq!(camcraft_app::machine::of(&h.state().state.world).0, entry.source.mount_path());
     open_machines(&mut h);
     assert!(button_disabled(&h));
-    ctrl_z(&mut h);
+    undo_after_closing_library(&mut h);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before);
 }
 

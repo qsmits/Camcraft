@@ -204,15 +204,17 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
 }
 
 fn ctrl_z(h: &mut Harness<'static, ShellUi>) {
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
-    h.input_mut().events.push(Event::Key {
-        key: Key::Z,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::COMMAND,
-    });
-    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+}
+
+/// The reopened library cannot undo the setup behind it.
+fn undo_after_closing_library(h: &mut Harness<'static, ShellUi>) {
+    let assigned = camcraft_app::machine::of(&h.state().state.world);
+    ctrl_z(h);
+    assert_eq!(camcraft_app::machine::of(&h.state().state.world), assigned);
+    super::machines_window::close_window(h);
+    ctrl_z(h);
 }
 
 fn button_disabled(h: &Harness<'static, ShellUi>) -> bool {
@@ -251,8 +253,7 @@ fn use_for_this_setup_assigns_the_selected_machine_and_undo_restores_it() {
     open_machines(&mut h);
     assert!(button_disabled(&h), "the mounted machine cannot be assigned again");
     h.get_by_label("The setup uses this machine");
-    // Ctrl+Z puts the previous machine back exactly.
-    ctrl_z(&mut h);
+    undo_after_closing_library(&mut h);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "undo restores the machine");
 }
 

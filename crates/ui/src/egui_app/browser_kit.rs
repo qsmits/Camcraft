@@ -221,7 +221,7 @@ pub(crate) fn show_with_menus(
     let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
     let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden || r.state.as_ref().is_some_and(|s| s.tone == Tone::Out))).collect();
-    let keys_free = ui.memory(|m| m.focused().is_none());
+    let keys_free = super::panes::input_owner::document(ui.ctx()) && ui.memory(|m| m.focused().is_none());
     let mut opened: Vec<Act> = Vec::new();
     let room = browser_state::room(ui);
     let mut next_room = f32::INFINITY;
@@ -294,7 +294,7 @@ pub(crate) fn show_with_menus(
             }
             if has_menu(leaf)
                 && out.response.as_ref().is_some_and(|r| {
-                    r.secondary_clicked() || (r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
+                    r.secondary_clicked() || (super::panes::input_owner::document(&r.ctx) && r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
                 })
             {
                 opened.push(Act::Menu(ix));

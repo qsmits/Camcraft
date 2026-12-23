@@ -180,7 +180,7 @@ pub(super) fn start_holes_row(ui: &mut Ui, state: &mut State, _ctx: Option<&str>
     if clicked {
         start_hole_pick::toggle(state);
     }
-    if state.stock_ui.hole_pick && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if state.stock_ui.hole_pick && super::super::panes::input_owner::document(ui.ctx()) && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         start_hole_pick::disarm(state);
         *state.status = "Stopped picking start holes".into();
     }
