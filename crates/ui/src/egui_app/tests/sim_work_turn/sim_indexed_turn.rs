@@ -278,6 +278,7 @@ fn the_indexed_playback_shots_capture_each_index() {
         let mut view = View3D::new(&gpu.device, fmt, 1200, 760);
         let scene = crate::egui_app::world::collect(&state);
         view.set_document(&gpu.device, &gpu.queue, &scene.parts);
+        view.set_tool(&gpu.device, &gpu.queue, scene.tool.as_ref());
         view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
         let mut eye = Some(crate::trace::eye::StockEye::new(&gpu.device, fmt).expect("the stock eye builds"));
         for _ in 0..600 {

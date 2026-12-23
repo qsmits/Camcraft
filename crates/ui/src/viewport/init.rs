@@ -96,6 +96,7 @@ impl View3D {
             edge_buf,
             edge_count: 0,
             model_edge_count: 0,
+            tool: None,
             overlay_buf,
             overlay_count: 0,
             arrow_buf,

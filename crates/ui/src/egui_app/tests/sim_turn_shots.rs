@@ -165,6 +165,7 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
     // playhead); the eye's traced frame is prepared inside `encode`.
     let scene = world::collect(&state);
     view.set_document(&gpu.device, &gpu.queue, &scene.parts);
+    view.set_tool(&gpu.device, &gpu.queue, scene.tool.as_ref());
     view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
     let mut eye = Some(
         crate::trace::eye::StockEye::new(&gpu.device, super::super::shell::VIEW3D_FORMAT)

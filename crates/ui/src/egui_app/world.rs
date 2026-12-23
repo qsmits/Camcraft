@@ -45,6 +45,7 @@ mod scene_fills;
 /// `set_overlay` take.
 pub struct Scene {
     pub parts: Vec<GpuPart>,
+    pub tool: Option<GpuPart>, // of a playback, for `View3D::set_tool`: it moves on each frame
     /// The cached shade data of the parts (#2834), for `View3D::set_shade`.
     pub shade: crate::shade_pass::Shade,
     pub overlay: crate::overlay_parts::Overlay,
@@ -165,9 +166,9 @@ pub fn collect(state: &State) -> Scene {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || crate::fixture_fade::faded(state, collect_parts(state)));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
-        let overlay =
-            crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
-        Scene { parts, shade, overlay, arrows, marks, sources }
+        let overlay = crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
+        let tool = sim_body_part(state);
+        Scene { parts, tool, shade, overlay, arrows, marks, sources }
     }))
 }
 
@@ -224,7 +225,6 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         })
         .collect();
     drop(models);
-    parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() && crate::incoming_view::calculating(state).is_none() {
         match (state.program_sim.as_ref().filter(|_| crate::play_setup::verdict_fits(state)), crate::machined::mesh(state)) {
@@ -269,17 +269,17 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                 if let Some(entity) = model::find_by_name(&state.world, &stock_name)
                     && model::is_stock(&state.world, &entity)
                 {
-                    // The stock IS the operation's source material: it
-                    // turns with the work. Its cached world vertices are
-                    // the turn cache's source, so a still frame copies
-                    // them and computes nothing again.
+                    // The stock IS the operation's source material: it turns with
+                    // the work. Its cached world vertices are the turn cache's
+                    // source, so a still frame copies them and computes nothing.
                     let src = model_src(state, &entity, [0.0; 3]);
                     let verts = match &src {
                         Some(s) => {
-                            let turned = turned_cached(state, &crate::stock_as_left::verts(state, &s.verts), work_view.as_ref()); // owner test 22 Dec (7)
-                            let verts = turned.as_ref().clone();
-                            sources.push((parts.len(), turned));
-                            verts
+                            let left = crate::stock_as_left::verts(state, &s.verts); // owner test 22 Dec (7)
+                            let turned = turned_cached(state, &left, work_view.as_ref());
+                            // A list made this frame is small: the gate reads its floats.
+                            if Arc::ptr_eq(&left, &s.verts) { sources.push((parts.len(), Arc::clone(&turned))); }
+                            turned.as_ref().clone()
                         }
                         None => Vec::new(),
                     };
@@ -299,10 +299,10 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     // #406: the stock a carried setup starts from, while its settings
     // page is open - a stock-slot part painted teal (`INCOMING_CLASS`),
     // apart from the setup's own Stock node.
-    if let Some(mesh) = crate::incoming_view::mesh(state) {
-        let id = (mesh.as_ptr() as u64, mesh.len());
-        let verts = turned_tris(state, mesh, Some(id), work_view.as_ref());
-        let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
+    if let Some(sheet) = crate::incoming_view::verts(state) {
+        let turned = turned_cached(state, sheet, work_view.as_ref());
+        let (verts, classes) = (turned.as_ref().clone(), vec![crate::incoming_view::INCOMING_CLASS; turned.len()]);
+        sources.push((parts.len(), turned)); // held: the upload gate walks no vertex of it
         parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
     scene_fills::push(state, work_view.as_ref(), &mut parts, &mut sources);
