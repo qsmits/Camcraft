@@ -1,6 +1,6 @@
 //! Flow slice 53b (#538 x #539): a die's tabs together with skims over
-//! MCP - accepted, generated and undone in steps; a tabbed punch with
-//! skims is refused by name and changes nothing.
+//! MCP - accepted, generated and undone in steps; a punch held by two
+//! tabs with skims is refused by name (R1) and changes nothing.
 
 use super::*;
 
@@ -41,10 +41,11 @@ fn a_die_takes_tabs_with_skims_over_mcp_and_undoes_them() {
     let g = c.ok("generate", json!({ "name": "W" }));
     assert!(g["generated"].is_array(), "{g}");
 
-    // A tabbed punch with skims is refused by name, and nothing changes.
+    // A punch held by two tabs with skims is refused by name (R1, flow
+    // 53c), and nothing changes.
     let patch = json!({ "name": "W", "params": { "side": "punch", "picks": { "start": [[-30.0, 0.0]] } } });
     let why = c.refused("edit_operation", patch);
-    assert!(why.contains("a tabbed punch cannot be skimmed yet"), "{why}");
+    assert!(why.contains("a punch held by 2 tabs is stated with 1 skim pass(es)"), "{why}");
     assert_eq!(wire(&mut c)["side"], json!("die"));
 
     // Undo walks back to the tabbed die without skims; the tabs stay.

@@ -180,3 +180,90 @@ refusal of 53a. Tabbed cuts without skims and every die plan are unchanged.
 
 **Cost to change later.** Small: the plan is one module (`shuttle.rs`); a
 schema key for the marks would replace only `marks` and `split`.
+
+## #538 - Wire EDM: a punch held by one tab posts its passes back and forth (flow slice 53c-2)
+
+**What was decided.** The app, the simulation and the post take the
+53c-1 plan of a punch held by one tab with skims:
+
+- Door (`wire_op::skims_refusal`): the punch arm of 53b is replaced by
+  R1 - a punch held by two or more tabs with skims is refused by name;
+  one tab passes. The 4-axis, burnout, taper and open-run arms stand.
+- Simulation (`passes_tabbed`, `slug`): the passes tile in the punch's
+  order (main cut, each skim with its connector from the pass before,
+  the tab cut last), each judged at its own kerf; a mark count the cut
+  does not state reads "regenerate" (R8). The hold law runs at the end
+  of every pass before the tab cut, not only before it: material once
+  freed stays freed, so the result is the same, but the first pass that
+  frees the punch is named (`TabsDoNotHold { pass }`).
+- Post (`posting_wire_shuttle.rs`): one section, the wire threaded
+  once; the k-th cutting move of the section must be the k-th move of
+  the path, or the post refuses (R7); each skim's `EdmCondition` right
+  before its first move; before the tab cut `PARAM WirePass "tab cut"`
+  and the tab cut's condition. The engine refuses `WirePass` to a
+  script that does not declare `wireTabCut` (R6: the Sodick LN2W,
+  G-EDM and Brother posts). The Agie native job keeps refusing tabs and
+  skims. The PARAM doors moved out of `engine.rs` first (prep commit).
+
+**The stop before the tab cut (Q-a as the coordinator reversed it).**
+The stop must keep the wire in with the power off. What the sources
+give (repo, and the coordinator's research note of 23 Dec on the LN
+manual and the Agie emulator):
+
+- Generic wire ISO: M00 is taken from RS-274 / ISO 6983 as a
+  program-control word (decision #533 in RECOMMENDED.md), a stop of
+  program, spindle, coolant and feed; nothing says what it does to the
+  wire or the generator, and controls differ. The post cuts the wire
+  only with `edm.codes.cut` or the operator after a "CUT THE WIRE" line.
+- Sodick: the LN1W / LN2W training manual (part 6300015, 2012) lists
+  M00 as the program stop and T90 / T91 as cut and thread, and its
+  examples stop with M00 alone just before the contour closes and cut
+  on with no T90 or T91 - the wire stays in. It does not say in words
+  that the power is off.
+- Agie (native job): one tab is the job's own separation cut; the stop
+  before it is the job's event "drop-out part to be held" (AESF) with
+  the action Stop, type 1 "execute separation cut" - never M00 / M01. On
+  the emulator an ISO with M00 or M01 before the tab imports, but the
+  control draws no path. Slice 53c does not build that route: the Agie
+  job keeps refusing tabs and skims by name (agie_profile.rs).
+
+So until the owner has tested the stop on his machine, all three
+refuse a punch held by one tab with skims, by name and in shop words:
+"the stop before the tab cut must keep the wire in with the power off;
+this is not yet proven for this control - test it on the machine
+first". The generic ISO and the Sodick posts declare `wireTabCut` (they
+read the mark and never print the tab cut as a skim) and write the stop
+behind one switch each (`TAB_STOP_KEEPS_WIRE = false`): with it true -
+in a test copy only - they write "(SECURE THE PUNCH)", "(CHECK THAT THE
+POWER IS OFF)", M00 alone on its line (no T90 / T91, no wire cut), then
+"TAB CUT ...", the tab cut's condition (Sodick: the rough's flushing
+word first, Q-d) and the one tab cut move; the program ends in the
+kerf, where the section's end cuts the wire. The owner's answer is the
+one line that sets the switch, with his test cited at it.
+
+**Why.** Prime Directive: a punch that falls while the generator is on
+can short the wire or be cut by it; a stop whose effect on the power is
+guessed is a silent wrong answer, so it is refused, never posted.
+
+**Considered and dropped.** Writing M00 on the posts' own use of it or
+on the Sodick examples alone (the power state is not stated); M01 (it
+can be switched off at the control); M00 / M01 on the Agie (the control
+draws no path); a machine-file code for a stop that keeps
+the wire (a new `edm.codes` key the order did not ask for - a good
+follow-up: the generic post takes every EDM word from the machine);
+leaving the stop out (the order forbids it); goldens of the refused
+programs (a golden is a program the gate passes) - the tests pin the
+refusal and, behind the test switch, the order of the stop.
+
+**Safety.** Dropped refusals: a punch held by one tab with skims at the
+door, in the simulation verify and in the app's post stream. Standing:
+two or more tabs (R1), a reversed skim (R2), the tab law (R3), a lead
+that crosses the punch (R4), the other wire posts (R6), a program whose
+moves do not match the path (R7), marks the cut does not state (R8),
+the stop before the tab cut on both posts that read it, the control's
+and wear compensation with tabs, tabs with skims on an open run, a
+taper, a 4-axis cut, a burnout, and the Agie native job.
+
+**Cost to change later.** Small: a proven stop is one switch and its
+citation per script; another post takes the tab cut by declaring
+`wireTabCut` and reading the mark, with its own golden.
