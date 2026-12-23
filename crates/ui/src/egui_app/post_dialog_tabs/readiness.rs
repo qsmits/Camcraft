@@ -55,7 +55,7 @@ pub(crate) fn holds(v: &Verdict) -> bool {
 /// The line of the list that an Issues row belongs to.
 fn subject_of(fix: &Fix) -> &'static str {
     match fix {
-        Fix::ShowChecks | Fix::ShowFixture(_) => CHECKS,
+        Fix::ShowChecks | Fix::ShowFixture(_) | Fix::ImportFiner(_) => CHECKS,
         Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::SetSeparation(_) => MACHINE,
         Fix::ChooseOffset(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_) | Fix::ToolLibrary(_) | Fix::CheckStock(_) | Fix::SetupField(..) | Fix::ShowStockSource(_) => WORK_ZERO,
         _ => OPERATIONS,

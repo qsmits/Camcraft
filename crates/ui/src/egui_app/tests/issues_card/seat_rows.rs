@@ -153,3 +153,45 @@ fn the_user_says_that_the_part_hangs_and_the_row_goes() {
     assert_eq!(about(&st), 0, "{:?}", rows::collect(&st));
     assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
 }
+
+/// A right imported vise with a known mesh error is held by the box round it: the
+/// row says why, and its button opens the page where a finer import is set.
+#[test]
+fn a_fixture_that_is_held_by_its_box_says_what_helps() {
+    let (mut st, name) = job();
+    let p = Point3::new;
+    let w = &st.world;
+    st.history.execute(w, camcraft_app::commands::DeleteEntity::new(w, &name).expect("the built vise goes"));
+    let mut t = cube(p(-60.0, 26.86, -40.0), p(60.0, 90.0, 12.0)).facets.to_vec();
+    t.extend(cube(p(-60.0, -90.0, -40.0), p(60.0, -26.86, 12.0)).facets.iter().copied());
+    st.history.execute(w, ImportModel::from_mesh("My vise", camcraft_app::geometry::Mesh::from_facets(t)));
+    st.history.execute(w, camcraft_app::commands::TagFixture::new(w, "My vise", Some("Setup2")).expect("tag"));
+    let boxed = |st: &State| rows::collect(st).into_iter().find(|r| r.title().contains("too coarsely"));
+    st.doc_version += 1;
+    assert!(boxed(&st).is_none(), "an exact mesh: {:?}", boxed(&st));
+    let vise = model::find_by_name(&st.world, "My vise").expect("vise");
+    for (by_file, fix, words) in [
+        (false, Fix::ImportFiner("My vise".into()), "raise the STEP facet budget under Import detail"),
+        (true, Fix::ShowFixture("My vise".into()), "export it from CAD with a finer tolerance"),
+    ] {
+        camcraft_app::model_fidelity::set_with_cause(&st.world, &vise, Some(0.01), by_file);
+        st.doc_version += 1;
+        let row = boxed(&st).expect("the row");
+        assert!(row.fix == fix && row.say.stops && row.cause.contains("known to 0.010 mm only") && row.cause.contains(words), "{row:?}");
+        let gate = camcraft_app::posting::verification_gate(&st.world);
+        assert!(gate.iter().any(|g| g.contains(words)), "the refusal says the same: {gate:?}");
+    }
+}
+
+/// The button unfolds the import detail on the page of the fixture.
+#[test]
+fn the_button_opens_the_import_detail() {
+    let ctx = egui::Context::default();
+    let (mut st, _) = job();
+    crate::egui_app::issues_card::run_fix(&ctx, &mut st, Fix::ImportFiner("part".into()));
+    let shown = std::cell::Cell::new(false);
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::egui_app::layout::grammar::fold_as(ui, ("model-import", "part"), "Import detail", &[], |_| shown.set(true));
+    });
+    assert!(shown.get(), "the fold is open");
+}

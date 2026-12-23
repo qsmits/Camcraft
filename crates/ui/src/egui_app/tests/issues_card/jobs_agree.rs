@@ -39,7 +39,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ChooseOffset(_)
         | Fix::ShowRefusal
         | Fix::ShowFixture(_)
-        | Fix::SeatFixture(..) | Fix::ConfirmHang(_) | Fix::ConfirmSeat(_)
+        | Fix::SeatFixture(..) | Fix::ConfirmHang(_) | Fix::ConfirmSeat(_) | Fix::ImportFiner(_)
         | Fix::ShowModel(_)
         | Fix::ShowImportFailure
         | Fix::ShowChecks
