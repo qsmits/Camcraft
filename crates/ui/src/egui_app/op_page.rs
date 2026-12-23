@@ -31,6 +31,8 @@ mod band;
 mod bodies;
 pub(super) mod groups;
 mod header;
+#[cfg(test)]
+pub(crate) use header::CHOOSE;
 pub(super) mod keys;
 mod menu;
 mod page_fit; mod plan_b;
