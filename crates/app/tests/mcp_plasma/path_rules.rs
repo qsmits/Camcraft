@@ -117,3 +117,29 @@ fn plasma_mcp_sets_the_corner_dwell_caches_it_and_posts_g4_at_each_dwell() {
     assert!(dwells >= 4 && dwells == nc.matches("G4 ").count(), "a G4 P0.5 at each ruled corner: {nc}");
     std::fs::remove_dir_all(dir).expect("clean temporary files");
 }
+
+#[test]
+fn part_turn_3_plasma_action_follows_its_edge() {
+    let dir = tmp_dir("rules-turn");
+    let mut c = plasma_job(&dir);
+    std::fs::remove_dir_all(dir).expect("plate imported");
+    c.ok("add_setup", json!({"name":"Setup1"}));
+    c.ok("set_operation_setup", json!({"operation":"Plasma1","setup":"Setup1"}));
+    let mut patch = rules();
+    patch["action_points"][0]["feed"] = json!(0.5);
+    c.ok("edit_operation", json!({"name":"Plasma1", "params":patch}));
+    let original = c.params();
+    c.ok("turn_part", json!({"setup":"Setup1", "deg":[0,0,180], "pivot":"part_centre"}));
+    let turned = c.params();
+    let action = &turned["action_points"][0];
+    assert!((action["y"].as_f64().unwrap() - 20.0).abs() < 1e-6, "wrong edge: {action}");
+    assert!(action["x"].as_f64().unwrap().abs() < 1e-6);
+    assert_eq!(action["feed"], json!(0.5));
+    assert_eq!(action["thc_lock"], json!(true));
+    c.ok("undo", json!({}));
+    assert_eq!(c.params(), original);
+    c.ok("redo", json!({}));
+    assert_eq!(c.params(), turned);
+    let generated = c.ok("generate", json!({"name":"Plasma1"}));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+}
