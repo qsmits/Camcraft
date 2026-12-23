@@ -1001,7 +1001,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
     gate.warnings = plasma.warnings;
-    gate.warnings.extend(belt_range::warnings(world));
+    gate.warnings.extend(belt_range::warnings(world)); crate::seat_check::judge(world, &mut gate); // #8305
     gate.not_judged = not_judged;
     gate
 }
