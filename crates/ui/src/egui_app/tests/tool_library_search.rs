@@ -93,6 +93,8 @@ fn catalog_search_by_one_term_two_terms_a_diameter_no_match_and_esc() {
     assert!(has(&h, "BN-0600") && has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "one term: the type");
     search(&mut h, "6 ball");
     assert!(has(&h, "BN-0600") && !has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "two terms combine");
+    search(&mut h, "6 mm ball");
+    assert!(has(&h, "BN-0600") && !has(&h, "BN-1000"), "a size with its unit, as it is said");
     search(&mut h, "Ø10");
     assert!(has(&h, "BN-1000") && !has(&h, "BN-0600"), "a diameter");
     search(&mut h, "no such tool");
