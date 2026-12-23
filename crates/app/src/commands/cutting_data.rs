@@ -39,7 +39,7 @@ pub struct SetWorkMaterial {
     next: Option<WorkMaterial>,
     tools: Vec<ChangeTool>,
     ops: Vec<EditOperationParams>,
-    kept: Vec<String>,
+    kept: Vec<(String, String)>,
 }
 
 impl SetWorkMaterial {
@@ -88,9 +88,9 @@ impl SetWorkMaterial {
         said(&(if tools + ops == 0 { String::new() } else { format!("{tools} tool(s), {ops} operation(s)") }), &self.kept)
     }
 
-    /// One line for each operation that kept a number of unknown origin.
+    /// Each operation that kept a number, and the words on it.
     #[must_use]
-    pub fn kept(&self) -> &[String] {
+    pub fn kept(&self) -> &[(String, String)] {
         &self.kept
     }
 }

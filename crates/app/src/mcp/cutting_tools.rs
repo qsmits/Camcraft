@@ -49,9 +49,13 @@ fn view(s: &Suggestion) -> Value {
 fn set_work_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_work_material", args)?;
     let cmd = SetWorkMaterial::new(env.session.world(), next).map_err(cmd_err)?;
-    let kept = cmd.kept().to_vec();
+    let kept = kept_lines(cmd.kept());
     env.session.execute(cmd);
     Ok(json!({ "work_material": material_view(env), "kept": kept }))
+}
+
+fn kept_lines(kept: &[(String, String)]) -> Vec<String> {
+    kept.iter().map(|(name, words)| format!("{name}: {words}")).collect()
 }
 
 fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMaterial>, String> {
@@ -69,7 +73,7 @@ fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMate
 fn set_stock_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_stock_material", args)?;
     let cmd = SetStockMaterial::new(env.session.world(), next).map_err(cmd_err)?;
-    let (stock, seeded, kept) = (cmd.stock_name().to_owned(), cmd.seeded(), cmd.kept().to_vec());
+    let (stock, seeded, kept) = (cmd.stock_name().to_owned(), cmd.seeded(), kept_lines(cmd.kept()));
     env.session.execute(cmd);
     Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded, "kept": kept }))
 }

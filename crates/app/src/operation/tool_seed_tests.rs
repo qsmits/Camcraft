@@ -16,7 +16,7 @@ fn mill(d: f64, flute: f64, feed: f64) -> Tool {
 /// The numbers of `p` after `tool` took the place of `old`, in a document
 /// that remembers no origin. `true` when anything moved.
 fn follow_tool(p: &mut OpParams, old: &Tool, tool: &Tool, material: Option<WorkMaterial>) -> bool {
-    let next = crate::operation::origins::follow(p, Default::default(), Some((old, material)), (tool, material), material).params;
+    let next = crate::operation::origins::follow(p, Default::default(), Some((old, material)), (tool, material), material, None).params;
     let moved = next != *p;
     *p = next;
     moved

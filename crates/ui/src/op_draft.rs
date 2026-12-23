@@ -124,6 +124,8 @@ pub(crate) struct PageState {
     /// What takes the next Esc in place of the page, as the last frame saw it:
     /// "closes the open window first".
     pub esc_above: Option<&'static str>,
+    /// What each operation kept at the last change of a material.
+    pub material_words: Vec<tool::MaterialWords>,
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {

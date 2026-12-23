@@ -280,28 +280,55 @@ pub(crate) struct Followed {
     pub unclear: Vec<(Number, f64, f64)>,
 }
 
+/// A typed speed under the feeds of a tool's row: the row's feed per tooth at
+/// that speed. Each factor is the typed speed over the row's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TypedSpeed {
+    pub before: f64,
+    pub now: f64,
+}
+
+fn scale_feeds(p: &mut OpParams, k: f64) {
+    for n in [Number::Feed, Number::Plunge] {
+        if let Some(v) = number(p, n) {
+            write(p, n, Some(Value::Plain(Some((v * k).round().max(1.0)))));
+        }
+    }
+}
+
 /// The numbers that nobody typed become those of `tool` for `material`; the
 /// typed ones stay. `old` is the tool and the material that they were made for.
+/// With a typed `speed` the feeds are the row's per tooth, not per minute.
 pub(crate) fn follow(
     params: &OpParams,
     mut origins: NumberOrigins,
     old: Option<(&Tool, Option<WorkMaterial>)>,
     (tool, material): (&Tool, Option<WorkMaterial>),
     document: Option<WorkMaterial>,
+    speed: Option<TypedSpeed>,
 ) -> Followed {
-    let to = given(params, tool, material, document);
+    let mut to = given(params, tool, material, document);
     let mut before = Vec::new();
     if let Some((t, m)) = old {
         before.extend([given(params, t, m, document), given(params, t, m, m)]);
         before.extend(super::tool_seeded(params, t, m));
+    }
+    // What the tool gave: where it gives the same now, nothing follows.
+    let mut gave = before.first().cloned();
+    if let Some(s) = speed {
+        scale_feeds(&mut to, s.now);
+        if let Some(p) = &mut gave {
+            scale_feeds(p, s.before);
+        }
+        // The feeds of an earlier change under this speed are the tool's too.
+        before.extend(gave.clone());
     }
     let start = super::seed_params(params.kind().ordinal());
     let mut next = params.clone();
     let mut unclear = Vec::new();
     for n in read(params).numbers() {
         let now = read(params).of(n);
-        // The tool gives what it gave: nothing to follow.
-        if before.first().is_some_and(|p| same(read(p).of(n), read(&to).of(n))) {
+        if gave.as_ref().is_some_and(|p| same(read(p).of(n), read(&to).of(n))) {
             continue;
         }
         if origins.of(n) == Origin::Unknown && before.iter().any(|p| same(read(p).of(n), now)) {
@@ -322,14 +349,14 @@ pub(crate) fn follow(
     Followed { params: next, origins, unclear }
 }
 
-/// "Op1: F1200 kept, the file does not say if it was typed (the tool: F2400)".
+/// "F1200 kept, the file does not say if it was typed (the tool: F2400)".
 #[must_use]
-pub(crate) fn unclear_line(name: &str, unclear: &[(Number, f64, f64)], u: crate::units::Unit) -> Option<String> {
+pub(crate) fn unclear_line(unclear: &[(Number, f64, f64)], u: crate::units::Unit) -> Option<String> {
     let word = |n: Number, v: f64| match n {
         Number::Feed => format!("F{}", crate::units::feed(v, u)),
         Number::Plunge => format!("plunge F{}", crate::units::feed(v, u)),
         _ => format!("{} {} {}", NUMBERS.iter().find(|(m, _)| *m == n).map_or("", |(_, name)| name).replace('_', " "), crate::units::len(v, u, 3), u.suffix()),
     };
     let list = |pick: fn(&(Number, f64, f64)) -> f64| unclear.iter().map(|x| word(x.0, pick(x))).collect::<Vec<_>>().join(", ");
-    (!unclear.is_empty()).then(|| format!("{name}: {} kept, the file does not say if it was typed (the tool: {})", list(|x| x.1), list(|x| x.2)))
+    (!unclear.is_empty()).then(|| format!("{} kept, the file does not say if it was typed (the tool: {})", list(|x| x.1), list(|x| x.2)))
 }

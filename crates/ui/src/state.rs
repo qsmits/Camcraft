@@ -2059,8 +2059,9 @@ impl State {
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
                     Ok(command) => {
-                        let said = command.said();
+                        let (said, kept) = (command.said(), command.kept().to_vec());
                         self.history.execute(&self.world, command);
+                        self.keep_words(kept);
                         self.doc_version += 1;
                         *self.status = format!("stock material: {}{said}", m.map_or("as the document", |m| m.label()));
                     }
@@ -2237,8 +2238,9 @@ impl State {
             }
             CommandKind::SetWorkMaterial(m) => match SetWorkMaterial::new(&self.world, m) {
                 Ok(command) => {
-                    let said = command.said();
+                    let (said, kept) = (command.said(), command.kept().to_vec());
                     self.history.execute(&self.world, command);
+                    self.keep_words(kept);
                     self.doc_version += 1;
                     // #890: say what the tools' material rows moved.
                     *self.status = format!("workpiece material: {}{said}", m.map_or("not stated", |m| m.label()));

@@ -10,7 +10,7 @@ use camcraft_app::model;
 use camcraft_app::operation::OpParams;
 use camcraft_app::operation::origins::NumberOrigins;
 use camcraft_app::schema::Operation;
-use camcraft_app::tools::Tool;
+use camcraft_app::tools::{Tool, WorkMaterial};
 
 use super::{Fields, op_of};
 use crate::state::{OpUi, State};
@@ -23,6 +23,15 @@ pub struct Kept {
     tool: String,
     spindle_rpm: Option<f64>,
     feed: Option<f64>,
+}
+
+/// The words of a change of material on one operation: they stand while the
+/// document has that material and those numbers.
+pub(crate) struct MaterialWords {
+    document: u64,
+    material: Option<WorkMaterial>,
+    name: String,
+    kept: Kept,
 }
 
 fn main_feed(p: &OpParams) -> Option<f64> {
@@ -66,9 +75,32 @@ impl State {
         self.op_ui.kept = changed.kept.map(|words| Kept { words, tool: tool.to_owned(), spindle_rpm: changed.spindle_rpm, feed: main_feed(&self.op_ui.params) });
     }
 
-    /// What the last tool change of the open draft kept, while it holds.
+    /// The words of a change of material, for the pages of its operations.
+    pub(crate) fn keep_words(&mut self, kept: Vec<(String, String)>) {
+        self.op_page.material_words = kept
+            .into_iter()
+            .filter_map(|(name, words)| {
+                let op = op_of(self, &name)?;
+                let kept = Kept { words, tool: op.tool.clone(), spindle_rpm: op.spindle_rpm, feed: main_feed(&op.params) };
+                Some(MaterialWords { document: self.history.identity(), material: self.material_of(&op), name, kept })
+            })
+            .collect();
+    }
+
+    fn material_of(&self, op: &Operation) -> Option<WorkMaterial> {
+        camcraft_app::stock_material::in_force(&self.world, op.setup.as_deref())
+    }
+
+    /// What the last change of tool on the open draft, or of its material,
+    /// kept, while it holds.
     pub(crate) fn kept_words(&self) -> Option<&str> {
         let ui = &self.op_ui;
-        ui.kept.as_ref().filter(|k| k.tool == ui.tool && k.spindle_rpm == ui.spindle_rpm && k.feed == main_feed(&ui.params)).map(|k| k.words.as_str())
+        let holds = |k: &Kept| k.tool == ui.tool && k.spindle_rpm == ui.spindle_rpm && k.feed == main_feed(&ui.params);
+        let of_tool = ui.kept.as_ref().filter(|k| holds(k));
+        let of_material = || {
+            let m = self.op_page.material_words.iter().find(|m| m.name == ui.name && m.document == self.history.identity() && holds(&m.kept))?;
+            (op_of(self, &ui.name).and_then(|op| self.material_of(&op)) == m.material).then_some(&m.kept)
+        };
+        of_tool.or_else(of_material).map(|k| k.words.as_str())
     }
 }
