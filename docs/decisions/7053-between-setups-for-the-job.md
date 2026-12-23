@@ -1,7 +1,8 @@
 ## #7053 - "Between setups" is one choice of the whole job
 
 The Post window and the setup's Post page write a changed "Between setups"
-on every setup, in one undo step. Before, the choice stayed on the active
+on every setup and on the document, in one undo step. So a setup that is made
+later, or that follows the document again, posts with it too. Before, the choice stayed on the active
 setup: the job posted from there and was refused from the other setup.
 
 - Only this option goes to the other setups. The skip switch, the output, the

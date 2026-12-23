@@ -216,8 +216,9 @@ pub struct PostSettingsEdit {
     pub setup: Option<String>,
     pub program_info: Option<ProgramInfo>,
     pub post_options: Option<PostOptions>,
-    /// A changed "Between setups" goes to every setup: it is one choice of
-    /// the whole job. The other options stay with `setup`.
+    /// A changed "Between setups" goes to every setup and to the document (a
+    /// later setup reads it there): one choice of the whole job. The other
+    /// options stay with `setup`.
     pub between_for_job: bool,
     pub follow_document: bool,
     pub script_post: Option<PostRef>,
@@ -237,17 +238,22 @@ pub struct SetPostSettings {
     setup_script: Option<SetSetupPostScriptOptions>,
 }
 
-/// The other setups that must follow a changed "Between setups" of `name`.
-fn between_of_others(world: &World, name: &str, opts: &PostOptions) -> Result<Vec<SetSetupPostOptions>, CommandError> {
-    if opts.between_setups == setup_post_options::of(world, Some(name)).between_setups {
-        return Ok(Vec::new());
+/// A changed "Between setups" of `name` for the document, which the setups
+/// without options of their own follow, and for each other setup that has some.
+fn between_for_job(world: &World, name: &str, opts: &PostOptions) -> Result<(Option<SetPostOptions>, Vec<SetSetupPostOptions>), CommandError> {
+    let between_setups = opts.between_setups;
+    if between_setups == setup_post_options::of(world, Some(name)).between_setups {
+        return Ok((None, Vec::new()));
     }
+    let doc = setup_post_options::document(world);
+    let doc = (doc.between_setups != between_setups).then(|| SetPostOptions::new(world, PostOptions { between_setups, ..doc })).transpose()?;
     let others = crate::setup::names(world).into_iter().filter(|n| n != name);
-    others
-        .map(|n| (setup_post_options::of(world, Some(&n)), n))
-        .filter(|(now, _)| now.between_setups != opts.between_setups)
-        .map(|(now, n)| SetSetupPostOptions::new(world, &n, Some(PostOptions { between_setups: opts.between_setups, ..now })))
-        .collect()
+    let owned = others.filter_map(|n| setup_post_options::own(world, Some(&n)).map(|o| (n, o)));
+    let setups = owned
+        .filter(|(_, o)| o.between_setups != between_setups)
+        .map(|(n, o)| SetSetupPostOptions::new(world, &n, Some(PostOptions { between_setups, ..o })))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((doc, setups))
 }
 
 impl SetPostSettings {
@@ -300,7 +306,7 @@ impl SetPostSettings {
                         && setup_post_options::own(world, Some(name)) != Some(opts)
                     {
                         if edit.between_for_job {
-                            other_setups = between_of_others(world, name, &opts)?;
+                            (doc_options, other_setups) = between_for_job(world, name, &opts)?;
                         }
                         setup_options = Some(SetSetupPostOptions::new(world, name, Some(opts))?);
                     }

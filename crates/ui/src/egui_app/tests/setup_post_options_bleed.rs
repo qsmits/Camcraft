@@ -144,3 +144,27 @@ fn between_setups_goes_to_every_setup_in_one_step() {
     run(st, CommandKind::Undo);
     assert_eq!(read(st), [(Pause, false), (Pause, false)], "one step back from the window");
 }
+
+/// The choice of the job stands on the document too: a setup that is made
+/// later, and one set back to follow the document, post with it (R8).
+#[test]
+fn between_setups_holds_for_a_later_setup_and_for_one_that_follows_again() {
+    use camcraft_app::schema::BetweenSetups::{FilePerSetup, Pause};
+    let mut state = State::new();
+    setup(&mut state);
+    setup(&mut state);
+    run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
+    let now = camcraft_app::posting::post_options(&state.world);
+    run(&mut state, CommandKind::SetPostOptions(PostOptions { between_setups: FilePerSetup, skip_stops: true, ..now }));
+    let between = |st: &State, s: &str| of(&st.world, Some(s)).between_setups;
+    assert!(!document(&state.world).skip_stops && !of(&state.world, Some("Setup1")).skip_stops, "that option stays with Setup2");
+    setup(&mut state);
+    assert_eq!(between(&state, "Setup3"), FilePerSetup, "a setup made later: {}", state.status);
+    run(&mut state, CommandKind::SetupOwnPostOptions { setup: "Setup2".into(), own: false });
+    assert!(own(&state.world, Some("Setup2")).is_none(), "{}", state.status);
+    assert_eq!(between(&state, "Setup2"), FilePerSetup, "it follows the document again");
+    for _ in 0..3 {
+        run(&mut state, CommandKind::Undo);
+    }
+    assert_eq!([between(&state, "Setup1"), between(&state, "Setup2"), document(&state.world).between_setups], [Pause; 3], "one undo step for the choice");
+}
