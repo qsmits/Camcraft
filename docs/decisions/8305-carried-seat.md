@@ -33,6 +33,8 @@
    these stands on. A mesh or a step block with steel right under the part can carry it, at a height that nobody
    knows: that is a warning which names each lower plate and its gap. Nothing else excuses a low plate: not a clamp, a
    stop, a plain soft jaw or a fixture beside the part. With nothing shown to carry the part, the post is held.
+   A shank holder is shown to carry the part only where the end of its shank touches it. One with a gap or beside the
+   part excuses nothing.
    *Dropped:* to let any unknown fixture end the hold, because a normal clamp then hid a plate that was too low.
    In a vise with soft jaws, the faces of the soft jaws and their nest floor are judged. The grip in a nest is not.
    **Limit:** a gap between a carrier and what is under it, and whether the part tips on the carriers that touch, are
