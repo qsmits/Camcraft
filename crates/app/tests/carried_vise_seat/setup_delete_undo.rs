@@ -57,7 +57,8 @@ fn job(own: bool) -> (World, History) {
     h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipY).expect("turn"));
     for (name, source) in [("Setup1", StockSource::Own), ("Setup2", StockSource::FromPrevious)] {
-        if setup::def_of(&world, name).is_some() && setup_stock::effective(&world, name) != Some(source) {
+        // The first setup always starts from its own stock.
+        if setup_stock::effective(&world, name).is_some_and(|now| now != source) {
             h.execute(&world, SetSetupStockSource::new(&world, name, source).expect(name));
         }
     }
