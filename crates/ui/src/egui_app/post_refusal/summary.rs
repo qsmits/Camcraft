@@ -57,7 +57,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             // the flutes a fact beside it, and the remedy its way out.
             if let Some(entity) = model::find_by_name(world, operation) {
                 let flute = Warning::FluteShort { at: first_short, flute_mm, depth_mm };
-                let groups = crate::egui_app::issues_card::causes::group(&[*warning, flute], &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
+                let groups = crate::egui_app::issues_card::causes::group(&[warning, flute], &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
                 if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups) {
                     cause = Some(format!("{operation}: {sentence}."));
                     let mut out = group.remedy.chars();
