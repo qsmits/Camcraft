@@ -17,10 +17,10 @@ pub(super) fn stepdown_row(ui: &mut Ui, u: Unit, pattern: camcraft_app::finishin
     if pattern != camcraft_app::finishing3d::FinishPattern::Waterline {
         return;
     }
-    auto_opt(ui, "Stepdown", "Auto", stepdown, "scallop law (ball-nose)", SEED_MM, |ui, s| num(ui, u, s));
+    let own = tool.and_then(camcraft_app::operation::tool_seed::finish_stepdown);
+    auto_opt(ui, "Stepdown", "Auto", stepdown, "scallop law (ball-nose)", own.unwrap_or(SEED_MM), |ui, s| num(ui, u, s));
     hint(ui, STEPDOWN_HINT);
     // Where the number comes from, while it still is the tool's.
-    let own = tool.and_then(camcraft_app::operation::tool_seed::finish_stepdown);
     if stepdown.is_some() && *stepdown == own {
         super::layout::grammar::result_as(ui, "from the tool: 5 % of its diameter", "from the tool");
     }

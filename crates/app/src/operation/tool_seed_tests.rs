@@ -137,7 +137,13 @@ fn a_waterline_takes_its_step_from_a_flat_end_mill_and_keeps_auto_for_a_ball() {
     };
     let flat = mill(10.0, 22.0, 3000.0);
     let ball = Tool { kind: ToolKind::BallNose, corner_r: 5.0, ..flat.clone() };
-    let mut p = seeded(OpType::Finish3D, &flat);
+    // The whole seed chain: it gives the flat end mill the Waterline pattern.
+    let made = |t: &Tool| {
+        let mut p = seed_params(OpType::Finish3D as usize);
+        seed_for_tool(&crate::world::new_world(), &mut p, t);
+        p
+    };
+    let mut p = made(&flat);
     assert_eq!(step(&p), Some(0.5));
     assert!(follow_tool(&mut p, &flat, &ball, None));
     assert_eq!(step(&p), None, "a ball spaces its levels by the cusp height");
@@ -148,5 +154,5 @@ fn a_waterline_takes_its_step_from_a_flat_end_mill_and_keeps_auto_for_a_ball() {
     }
     follow_tool(&mut p, &mill(12.0, 26.0, 2400.0), &flat, None);
     assert_eq!(step(&p), Some(0.25), "a typed step stays");
-    assert_eq!(step(&seeded(OpType::Finish3D, &ball)), None);
+    assert_eq!(step(&made(&ball)), None);
 }
