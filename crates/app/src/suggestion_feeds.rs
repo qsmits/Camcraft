@@ -11,6 +11,10 @@
 //!   would follow the raised F) is stated at `base` and the lead-in feed
 //!   at the thinning factor's percent. A slower number stays: the
 //!   suggestion never raises a feed the user typed lower.
+//! - The 2D Contour's finish feed and the 3D Finish's boundary feed have no
+//!   seed: unset, the pass runs at the cutting feed and so follows F. A
+//!   stated one was typed by the user: it stays, and the chip check goes on
+//!   judging it by its own row.
 //!
 //! Provenance: our own law over our own chip table (`cutting::suggest`).
 
