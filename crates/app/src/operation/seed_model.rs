@@ -285,13 +285,6 @@ fn from_holes(world: &World, setup: Option<&str>, part: &str, tool: &Tool, param
 }
 
 
-/// The refusal of a Drill that has no hole to drill (#7910 walk): it waits
-/// for holes, on the Source row, as a Contour waits for its picks, and the
-/// line names what the part has - "no holes to drill yet: no hole of the
-/// part fits DR-0680 (Ø6.800); the part has 1 hole Ø25.000. Pick holes, or
-/// choose a tool that fits". `None` for a Drill with holes (or cross holes) and every other
-/// kind; such a Drill reached "nothing to machine: no holes to drill"
-/// before, so no path changes.
 /// Walk 4 (c): which tools of the job fit a hole of the part, or which
 /// drill sizes would, so the user knows what to choose.
 fn fitting_words(world: &World, groups: &[crate::drilling::HoleGroup]) -> String {
@@ -309,9 +302,20 @@ fn fitting_words(world: &World, groups: &[crate::drilling::HoleGroup]) -> String
     }
 }
 
+/// A Drill without one hole in its lists.
+pub(super) fn drill_is_empty(op: &crate::schema::Operation) -> bool {
+    matches!(&op.params, OpParams::Drill { holes, cross, .. } if holes.is_empty() && cross.is_empty())
+}
+
+/// The refusal of a Drill that has no hole to drill (#7910 walk): it waits
+/// for holes, on the Source row, as a Contour waits for its picks, and the
+/// line names what the part has - "no holes to drill yet: no hole of the
+/// part fits DR-0680 (Ø6.800); the part has 1 hole Ø25.000. Pick holes, or
+/// choose a tool that fits". `None` for a Drill with holes (or cross holes) and every other
+/// kind; such a Drill reached "nothing to machine: no holes to drill"
+/// before, so no path changes.
 pub(super) fn drill_waits(world: &World, op: &crate::schema::Operation) -> Option<crate::machining2d::GenError> {
-    let OpParams::Drill { holes, cross, .. } = &op.params else { return None };
-    if !holes.is_empty() || !cross.is_empty() {
+    if !drill_is_empty(op) {
         return None;
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));

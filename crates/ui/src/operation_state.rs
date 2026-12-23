@@ -160,7 +160,7 @@ impl OperationState {
                     // The stored refusal is only a wait while the operation
                     // still waits (live): the post gate keeps holding it.
                     let waits = failure_field.as_deref() == Some("Source")
-                        && model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(w, &op));
+                        && model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(&op));
                     if waits { Word::Waiting } else { Word::Failed }
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
