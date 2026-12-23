@@ -18,6 +18,7 @@ mod edit_words;
 mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
+pub(crate) mod seat_rows;
 pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
@@ -225,6 +226,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
     }
 }
 
@@ -246,6 +248,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::SeatFixture(name) => state.seat_fixture(&name),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

@@ -5,7 +5,7 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
-use camcraft_app::commands::{InsertVise, SetVise, VisePlacement};
+use camcraft_app::commands::{InsertVise, SeatFixture, SetVise, VisePlacement};
 use camcraft_app::fixture;
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
@@ -36,6 +36,9 @@ pub struct ViseDraft {
     /// dialog from the app's `vise_fit::preview` (`None` before the first
     /// frame: Fit stands as ticked).
     pub fit: Option<vise_fit::VisePreview>,
+    /// What `fit` was read from: a fit to a machined stock runs the program
+    /// simulation, so it is read again only when one of these changed.
+    fit_of: Option<(u64, u64, String, ViseParams, f64)>,
 }
 
 impl ViseDraft {
@@ -44,7 +47,7 @@ impl ViseDraft {
     pub fn new(setup: String, size: usize) -> Self {
         let size = size.min(vise::presets().count().saturating_sub(1));
         let params = vise::preset(size).map_or_else(empty_params, vise::ViseSize::half_open);
-        Self { setup, size, params, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0, error: None, fit: None }
+        Self { setup, size, params, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0, error: None, fit: None, fit_of: None }
     }
 
     /// Pick size row `size`: its figures replace the draft's.
@@ -88,6 +91,30 @@ fn empty_params() -> ViseParams {
 }
 
 impl State {
+    /// Refresh the vise dialog's `fit` when the document or its draft changed.
+    pub(crate) fn read_vise_fit(&mut self) {
+        let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() else { return };
+        let of = (self.history.identity(), self.doc_version, d.setup.clone(), d.params.clone(), d.yaw_deg);
+        if d.fit.is_none() || d.fit_of.as_ref() != Some(&of) {
+            let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
+            d.fit = Some(vise_fit::preview(&self.world, &d.params, setup, d.yaw_deg));
+            d.fit_of = Some(of);
+        }
+    }
+
+    /// The "Seat on the stock" button (#8305): one `SeatFixture`.
+    pub(crate) fn seat_fixture(&mut self, name: &str) {
+        match SeatFixture::new(&self.world, name) {
+            Ok(command) => {
+                let change = command.finding().change();
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = format!("{name} seated on the stock: {change}");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not seated: {err}")),
+        }
+    }
+
     /// Vise `name`'s jaw-opening draft, `live` its opening in the world
     /// now: kept while the live opening stands still, refreshed from it
     /// once it moves. Each vise row has its own, so two rows never reset
