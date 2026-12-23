@@ -5,8 +5,9 @@
 //!
 //! Both kernels stand on the same construction: the CL curve at
 //! distance d from the material ([`super::offset`]'s max-of-claims
-//! ride), walked bottom-up with a radial plunge in and a radial
-//! retract out. That construction is what makes NO GOUGE a theorem
+//! ride), walked the way the insert cuts ([`super::direction`], #8351):
+//! toward the chuck from the air in front of the free end, or toward the
+//! free end with a radial plunge in; a radial retract out either way. That construction is what makes NO GOUGE a theorem
 //! here: every CL point is at distance >= d from the model minus
 //! the chord budget, so the nose's swept envelope reaches the
 //! finished surface tangentially and no deeper than the tolerance
@@ -31,8 +32,10 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
+use super::direction::Way;
 use super::offset;
 use super::profile;
+use super::ride::Rail;
 use super::stock::StockEnv;
 
 /// The profile finish as the kernel reads it: the two heights that
@@ -128,59 +131,11 @@ pub(crate) fn setup(
     Ok((f, pts, prof, (s_lo, s_hi)))
 }
 
-/// How a ride leaves its cut at the window's top (#229).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Exit {
-    /// Nothing stands past the pass end: a rapid out to the clear radius.
-    Rapid,
-    /// The bar runs on past the pass end, so the move out cuts through
-    /// its uncut end: at the plunge feed, the ride's radial lead.
-    Feed,
-}
-
-impl Exit {
-    /// The exit for a ride ending at station `s_end` inside `stock`.
-    pub(crate) fn inside(stock: Option<StockEnv>, s_end: f64) -> Exit {
-        if StockEnv::runs_past(stock, s_end) {
-            Exit::Feed
-        } else {
-            Exit::Rapid
-        }
-    }
-}
-
-/// One rung's walk: plunge in radially at the window's bottom,
-/// ride the offset ascending, slide off radially at the top - by
-/// rapid, or at the plunge feed where the bar runs on past the top
-/// ([`Exit`], #229).
-/// `pub(crate)` from M5.2 E: multi-pass turning chains blocks of
-/// these rides onto one builder.
-pub(crate) fn ride(
-    b: &mut PathBuilder,
-    f: &profile::Frame,
-    cl: &[(f64, f64)],
-    rho_clear: f64,
-    feed: f64,
-    plunge_feed: f64,
-    exit: Exit,
-) {
-    let p = |q: &(f64, f64)| f.point(q.1, q.0);
-    b.push(MoveKind::Rapid, f.point(rho_clear, cl[0].0), None);
-    b.push(MoveKind::Feed, p(&cl[0]), Some(plunge_feed));
-    for q in &cl[1..] {
-        b.push(MoveKind::Feed, p(q), Some(feed));
-    }
-    let out = f.point(rho_clear, cl[cl.len() - 1].0);
-    match exit {
-        Exit::Rapid => b.push(MoveKind::Rapid, out, None),
-        Exit::Feed => b.push(MoveKind::Feed, out, Some(plunge_feed)),
-    }
-}
-
 /// The finished ride: one pass of the nose along the profile,
-/// leave-free by construction, within tolerance by the chord law.
+/// leave-free by construction, within tolerance by the chord law; with
+/// no stock and toward the free end.
 pub fn profile_finish(facets: &[Triangle], p: &ProfileFinishParams) -> Result<Toolpath, GenError> {
-    profile_finish_in(facets, p, None)
+    profile_finish_in(facets, p, None, Way::FreeEnd { both: true })
 }
 
 /// [`profile_finish`] inside a setup stock (#130): the approach and
@@ -190,6 +145,7 @@ pub fn profile_finish_in(
     facets: &[Triangle],
     p: &ProfileFinishParams,
     stock: Option<StockEnv>,
+    way: Way,
 ) -> Result<Toolpath, GenError> {
     let (f, pts, prof, (s_lo, s_hi)) = setup(
         facets,
@@ -206,7 +162,9 @@ pub fn profile_finish_in(
     let rho_clear = cl.iter().map(|q| q.1).fold(0.0f64, f64::max) + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof.r_max, rho_clear, p.nose_radius);
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
-    ride(&mut b, &f, &cl, rho_clear, p.feed, p.plunge_feed, Exit::inside(stock, s_hi));
+    let rail = Rail { f: &f, pts: &pts, win: (s_lo, s_hi), rho_clear, feed: p.feed, plunge_feed: p.plunge_feed, nose: p.nose_radius, tol: p.tolerance, way, stock };
+    rail.no_fall(&cl)?;
+    rail.ride(&mut b, &cl, p.nose_radius)?;
     b.push(
         MoveKind::Rapid,
         f.point(rho_clear, f.station_of(p.clearance_z)),
@@ -217,9 +175,10 @@ pub fn profile_finish_in(
 
 /// The concentric ladder: offset rungs outermost first, each one
 /// eating a radial shell stepdown wide (2 * nose wide at the most),
-/// down to the leave the finish will take off.
+/// down to the leave the finish will take off; with no stock and toward
+/// the free end.
 pub fn profile_rough(facets: &[Triangle], p: &ProfileRoughParams) -> Result<Toolpath, GenError> {
-    profile_rough_in(facets, p, None)
+    profile_rough_in(facets, p, None, Way::FreeEnd { both: true })
 }
 
 /// [`profile_rough`] inside a setup stock (#130): the ladder starts at
@@ -232,6 +191,7 @@ pub fn profile_rough_in(
     facets: &[Triangle],
     p: &ProfileRoughParams,
     stock: Option<StockEnv>,
+    way: Way,
 ) -> Result<Toolpath, GenError> {
     let (f, pts, prof, (s_lo, s_hi)) = setup(
         facets,
@@ -283,34 +243,29 @@ pub fn profile_rough_in(
     let mut cl_by_rung = Vec::with_capacity(n);
     for j in (0..n).rev() {
         let d = p.nose_radius + p.stock_to_leave + (j as f64) * p.stepdown;
-        cl_by_rung.push(offset::profile_offset(
-            &pts,
-            d,
-            p.tolerance * 0.25,
-            s_lo,
-            s_hi,
-        )?);
+        cl_by_rung.push((d, offset::profile_offset(&pts, d, p.tolerance * 0.25, s_lo, s_hi)?));
     }
     // A rung whose nose never reaches the bar cuts nothing: dropped
     // (the innermost is the leave line and always rides).
     if let Some(e) = StockEnv::usable(stock, prof.r_max) {
         let last = cl_by_rung.len().saturating_sub(1);
         let mut k = 0usize;
-        cl_by_rung.retain(|cl| {
+        cl_by_rung.retain(|(_, cl)| {
             let keep = k == last || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
             k += 1;
             keep
         });
     }
-    let Some(outer) = cl_by_rung.first() else {
+    let (Some((_, outer)), Some((_, inner))) = (cl_by_rung.first(), cl_by_rung.last()) else {
         return Err(GenError::Empty("the roughing ladder holds no rung".into()));
     };
     let rho_clear = outer.iter().map(|q| q.1).fold(0.0f64, f64::max) + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof.r_max, rho_clear, p.nose_radius);
-    let exit = Exit::inside(stock, s_hi);
+    let rail = Rail { f: &f, pts: &pts, win: (s_lo, s_hi), rho_clear, feed: p.feed, plunge_feed: p.plunge_feed, nose: p.nose_radius, tol: p.tolerance, way, stock };
+    rail.no_fall(inner)?;
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
-    for cl in &cl_by_rung {
-        ride(&mut b, &f, cl, rho_clear, p.feed, p.plunge_feed, exit);
+    for (d, cl) in &cl_by_rung {
+        rail.ride(&mut b, cl, *d)?;
     }
     b.push(
         MoveKind::Rapid,

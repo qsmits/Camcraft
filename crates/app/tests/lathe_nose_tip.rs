@@ -12,6 +12,7 @@
 
 use flecs_ecs::prelude::World;
 
+use camcraft_app::cl::{MoveKind, PathBuilder};
 use camcraft_app::commands::{
     AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
@@ -174,11 +175,14 @@ fn a_face_posts_its_plane_and_reaches_the_axis_with_the_nose() {
 fn every_fitting_orientation_posts_the_nose_path_moved_by_its_tip() {
     let (world, mut history) = bar_world();
     create(&world, &mut history, "S1", finish());
-    let cl = cached_moves(&world, "S1");
-    for q in orientation::fitting(&[orientation::Contact::MinusX]).into_iter().chain([orientation::CENTRE]) {
+    // The part grows toward the chuck, so each tip that cuts toward it fits
+    // (#8351); the neutral one is not asked for more.
+    for q in orientation::fitting(&[orientation::Contact::MinusX, orientation::Contact::MinusZ]) {
         set_orientation(&world, &mut history, Some(q));
+        history.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
         let e = model::find_by_name(&world, "S1").expect("op");
-        assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "an orientation edit never stales the path");
+        assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "orientation {q}");
+        let cl = cached_moves(&world, "S1");
         let (ox, oz) = orientation::tip_offset(q).expect("a chart code");
         let posted = posted_moves(&world);
         assert_eq!(posted.len(), cl.len(), "orientation {q}: one posted move per CL move");
@@ -195,11 +199,15 @@ fn every_fitting_orientation_posts_the_nose_path_moved_by_its_tip() {
 fn an_orientation_that_cannot_cut_the_operation_is_refused_by_name() {
     let (world, mut history) = bar_world();
     create(&world, &mut history, "S1", finish());
-    // A boring-bar orientation on an outside turn.
+    // A boring-bar orientation on an outside turn: the path is out of date
+    // (#8351) and no new one is made.
     set_orientation(&world, &mut history, Some(3));
-    let e = posting::stream_records(&world).expect_err("an ID tip on an OD cut");
-    assert!(e.contains("orientation [1, 2, 5, 6, 7]") && e.contains("is orientation 3"), "{e}");
-    assert!(e.contains("S1"), "the refusal names the operation: {e}");
+    let s1 = model::find_by_name(&world, "S1").expect("op");
+    assert_eq!(operation::status_of(&world, &s1), OpStatus::Stale);
+    let Err(e) = GenerateOperation::new(&world, "S1") else { panic!("an ID tip cut an outside diameter") };
+    let e = e.to_string();
+    assert!(e.contains("orientation [1, 2, 5, 6, 7]") && e.contains("orientation 3") && e.contains(TN), "{e}");
+    posting::stream_records(&world).expect_err("an ID tip on an OD cut");
     // A tool cutting away from the chuck cannot face inward.
     let (world, mut history) = bar_world();
     create(&world, &mut history, "F1", facing());
@@ -237,11 +245,18 @@ fn a_boring_bar_defaults_to_the_id_tip_and_refuses_an_od_one() {
         picks: Default::default(),
     };
     let mut bar = tool("BR-1000");
-    assert_eq!(posting::nose::checked_orientation(&bore, "BR-1000", &bar), Ok(Some(3)), "a bar cuts toward the chuck on +X");
+    // One ride down the wall, toward the chuck.
+    let at = |r: f64, z: f64| Point3::new(0.0, r, z);
+    let mut b = PathBuilder::new(at(4.0, 25.0));
+    b.push(MoveKind::Rapid, at(4.0, 18.0), None);
+    b.push(MoveKind::Feed, at(9.0, 18.0), Some(50.0));
+    b.push(MoveKind::Feed, at(9.0, 0.0), Some(100.0));
+    let down = b.finish();
+    assert_eq!(posting::nose::checked_orientation(&bore, "BR-1000", &bar, &down, [0.0; 3]), Ok(Some(3)), "a bar cuts toward the chuck on +X");
     bar.orientation = Some(2);
-    let e = posting::nose::checked_orientation(&bore, "BR-1000", &bar).expect_err("an OD tip in a bore");
-    assert!(e.contains("orientation [3, 4, 5, 7, 8]") && e.contains("+X"), "{e}");
+    let e = posting::nose::checked_orientation(&bore, "BR-1000", &bar, &down, [0.0; 3]).expect_err("an OD tip in a bore");
+    assert!(e.contains("orientation [3, 7, 8]") && e.contains("+X and -Z"), "{e}");
     // A drill or a mill posts as it always did: no nose centre, no
     // orientation (a blade posts its corner - #641, lathe_blade_corner).
-    assert_eq!(posting::nose::checked_orientation(&facing(), "EM", &tool("EM-0400-2FL")), Ok(None));
+    assert_eq!(posting::nose::checked_orientation(&facing(), "EM", &tool("EM-0400-2FL"), &down, [0.0; 3]), Ok(None));
 }

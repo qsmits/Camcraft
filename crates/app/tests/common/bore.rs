@@ -38,6 +38,15 @@ pub fn add_tool(world: &World, history: &mut History, name: &str) {
     history.execute(world, cmd.expect("catalog tool"));
 }
 
+/// Mount `tool` as a boring bar that cuts away from the chuck (orientation
+/// 4, #8351): its approach runs down the hole on the axis, the path that
+/// the approach laws are pinned on.
+pub fn away_from_the_chuck(world: &World, history: &mut History, tool: &str) {
+    let mut t = model::tool_of(world, &model::find_by_name(world, tool).expect("tool")).expect("a tool");
+    t.orientation = Some(4);
+    history.execute(world, camcraft_app::commands::ChangeTool::new(world, tool, t).expect("orientation 4"));
+}
+
 pub fn status(world: &World, name: &str) -> OpStatus {
     let e = model::find_by_name(world, name).expect("entity exists");
     camcraft_app::operation::status_of(world, &e)

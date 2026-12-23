@@ -300,13 +300,14 @@ fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
         .filter(|&(x, z)| x < 20.0 && (20.0..=58.5).contains(&z))
         .collect();
     assert!(cone.len() >= 2, "the finish ride has no blocks on the cone: {finish:?}");
-    let span = cone[cone.len() - 1].1 - cone[0].1;
+    // Toward the chuck (#8351): Z falls and X grows.
+    let span = cone[0].1 - cone[cone.len() - 1].1;
     assert!(span > 30.0, "the cone blocks span {span} mm of the 40 mm taper: {cone:?}");
     for w in cone.windows(2) {
         let ((x0, z0), (x1, z1)) = (w[0], w[1]);
         let slope = (x1 - x0) / (z1 - z0);
         assert!((slope + 0.25).abs() < 0.005, "X{x0} Z{z0} to X{x1} Z{z1} is off the taper: {slope}");
-        assert!(x0 < 20.0 && x1 > 10.0, "X{x0} to X{x1} is outside the 20 to 10 mm cone");
+        assert!(x0 > 10.0 && x1 > x0 && x1 < 20.0, "X{x0} to X{x1} is outside the 10 to 20 mm cone");
     }
 
     // The thread: G32 passes at the 1.5 mm lead, the last one at the

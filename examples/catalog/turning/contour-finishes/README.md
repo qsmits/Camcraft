@@ -20,8 +20,11 @@ stock and marks that source as raw stock only. The finished
 
 ## Operations and tool
 
-Both operations use the `TN-1600-0R8` insert, a 0.05 mm tolerance and Z70
-clearance.
+Both operations use a neutral insert with a 0.8 mm nose (`TN-NEUTRAL-0R8`,
+lathe orientation 6), a 0.05 mm tolerance and Z70 clearance. The tool cuts
+from the free end toward the chuck. The corner at Z0 gets smaller toward the
+chuck, so an insert that only cuts toward the chuck (orientation 2) is
+refused there: its back would cut the corner.
 
 | Operation | What it shows |
 |---|---|

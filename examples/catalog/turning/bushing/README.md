@@ -23,7 +23,7 @@ remains the part used for verification.
 
 | Operation | Tool | What it shows |
 |---|---|---|
-| Bore finish | `BR-1000` | Finish the bore wall only between Z42 and Z58. |
+| Bore finish | `BR-1000` | Finish the bore wall between Z42 and Z58. The bar comes in along the wall from the mouth at Z60. |
 | Form groove | `FG-0600-04` | Plunge the crown gauge at Z30 to form the outside groove. |
 
 Both operations use a 0.05 mm tolerance and Z70 clearance. This is a partial

@@ -62,6 +62,13 @@ impl StockEnv {
         s.is_some_and(|e| e.s_top.is_finite() && e.s_top > s_end + LONGER)
     }
 
+    /// Does the bar run on below a ride that ends at station `s_end`, on
+    /// its chuck side (#8351)? The same reading as [`Self::runs_past`] at
+    /// the other end.
+    pub(crate) fn runs_below(s: Option<StockEnv>, s_end: f64) -> bool {
+        s.is_some_and(|e| e.s_bot.is_finite() && e.s_bot < s_end - LONGER)
+    }
+
     /// The radius a roughing ladder starts eating from: the bar's OD
     /// when it stands wider than the part.
     pub(crate) fn top(s: Option<StockEnv>, part_r: f64, part_top: f64) -> f64 {

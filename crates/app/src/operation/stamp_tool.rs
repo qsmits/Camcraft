@@ -193,6 +193,13 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
     if matches!(params, OpParams::Thread { .. }) {
         w(h, tool.pitch);
     }
+    // #8351: the orientation of an insert or a boring bar sets the way its
+    // nose rides cut. Written for each of them, so a path from before the
+    // way was read is out of date and is made again.
+    if params.nose_ride_tolerance().is_some() {
+        h.write_u8(0xCE);
+        h.write_u8(tool.lathe_orientation().unwrap_or(0));
+    }
     // M11.3: a tool that may not plunge into solid changes the entries;
     // a byte only then, so no centre-cutting op's digest moves.
     if !tool.center_cutting {

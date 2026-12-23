@@ -159,45 +159,20 @@ fn rough_params(bottom: f64, top: f64, stepdown: f64, leave: f64) -> OpParams {
     }
 }
 
-/// The ride's own skyline: the largest radius a FEED ends at. A
-/// radial LEAD starts above it, at the clearance radius; every
-/// other same-station move is the ride stepping over a shoulder's
-/// shadow, which is lawful - the classifier the motion suite
-/// argues with, ported to read world points.
-fn skyline(path: &camcraft_app::cl::Toolpath) -> f64 {
-    use camcraft_app::cl::MoveKind;
-    let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    path.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .fold(0.0f64, |acc, m| acc.max(rho(m.to)))
-}
-
-/// (plunges, descending-stations-ok, min/max feed radius) read
-/// through the world - the rides' signature: a plunge is a FEED at
-/// one station starting above the skyline; everything else must
-/// GAIN station.
+/// (passes, toward-the-chuck, min/max feed radius) read through the
+/// world - the rides' signature (#8351): a pass is a run of feeds after a
+/// rapid, and no feed may gain station.
 fn ride_signature(path: &camcraft_app::cl::Toolpath) -> (usize, bool, f64, f64) {
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    let sky = skyline(path);
-    let mut plunges = 0;
-    let mut ascending = true;
-    let (mut r_min, mut r_max) = (f64::INFINITY, 0.0f64);
-    for m in &path.moves {
-        if m.kind != MoveKind::Feed {
-            continue;
-        }
-        r_min = r_min.min(rho(m.to));
-        r_max = r_max.max(rho(m.from).max(rho(m.to)));
-        let plunge = (m.to.z - m.from.z).abs() <= 1e-6 && rho(m.from) > sky + 1e-3;
-        if plunge {
-            plunges += 1;
-        } else if m.to.z < m.from.z - 1e-6 {
-            ascending = false;
-        }
-    }
-    (plunges, ascending, r_min, r_max)
+    let passes = path.moves.windows(2).filter(|w| w[0].kind == MoveKind::Rapid && w[1].kind == MoveKind::Feed).count();
+    let feeds = || path.moves.iter().filter(|m| m.kind == MoveKind::Feed);
+    let down = feeds().all(|m| m.to.z <= m.from.z + 1e-6);
+    // The way out of the bar is no part of the ride.
+    let ride = || feeds().filter(|m| (m.to.z - m.from.z).abs() > 1e-6);
+    let r_min = ride().map(|m| rho(m.to)).fold(f64::INFINITY, f64::min);
+    let r_max = ride().map(|m| rho(m.from).max(rho(m.to))).fold(0.0, f64::max);
+    (passes, down, r_min, r_max)
 }
 
 #[test]
@@ -232,7 +207,10 @@ fn profile_rough_generates_on_a_cone_with_square_shoulders() {
         &world,
         SetStock::new(&world, stock, Location::default()).expect("stock"),
     );
-    add_tool(&world, &mut history, "TN-1600-0R8");
+    // The head's cone and the necks fall away toward the chuck (#8351).
+    let mut neutral = catalog_tool("TN-1600-0R8");
+    neutral.orientation = Some(6);
+    history.execute(&world, AddTool::new(&world, "TN-1600-0R8", neutral).expect("a neutral insert"));
     let params = camcraft_app::operation::seed_params(OpType::ProfileRough as usize);
     let op = CreateOperation::new(
         &world,
@@ -256,7 +234,7 @@ fn profile_rough_generates_on_a_cone_with_square_shoulders() {
 
 #[test]
 fn a_profile_finish_ride_generates_and_verifies_clean() {
-    // The neck window of the stage-A bar: one ride, bottom-up, and
+    // The neck window of the stage-A bar: one ride toward the chuck, and
     // the envelope verdict - the same judge facing stands before -
     // comes back Ok over the turned skin.
     let (world, mut history) = bar_world_with(bar_mesh());
@@ -275,9 +253,10 @@ fn a_profile_finish_ride_generates_and_verifies_clean() {
     history.execute(&world, GenerateOperation::new(&world, "PF1").expect("generate"));
     assert_eq!(status(&world, "PF1"), OpStatus::Ok, "the ride's envelope verdict came back inside the gate");
     let t = cache(&world, "PF1").expect("cached").path;
-    let (plunges, ascending, r_min, r_max) = ride_signature(&t);
-    assert_eq!(plunges, 1, "one radial plunge in at the window's bottom");
-    assert!(ascending, "feeds never run the station down");
+    let (passes, down, r_min, r_max) = ride_signature(&t);
+    assert_eq!(passes, 1, "one pass");
+    assert!(down, "no feed runs away from the chuck");
+    assert!(t.moves[0].to.z > 16.0, "in from the front of the bar: {:?}", t.moves[0]);
     // The neck wall is r5: the ride's center stands nose off the
     // axis there, and the step's circle claim at the window's foot
     // is the max it ever reaches - the plunge coming in from a
@@ -313,17 +292,17 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
     let t = cache(&world, "PR1").expect("cached").path;
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    let sky = skyline(&t);
+    // The ride's own reach on each rung: the way out of the bar after it is
+    // radial and stands above it.
     let mut rung_peaks: Vec<f64> = Vec::new();
-    for m in &t.moves {
-        if m.kind != MoveKind::Feed {
-            continue;
+    for w in t.moves.windows(2).filter(|w| w[1].kind == MoveKind::Feed) {
+        if w[0].kind == MoveKind::Rapid {
+            rung_peaks.push(0.0); // the feed in from the front: a rung begins
         }
-        if (m.to.z - m.from.z).abs() <= 1e-6 && rho(m.from) > sky + 1e-3 {
-            rung_peaks.push(0.0); // a plunge from the clear radius: a rung begins
+        if (w[1].to.z - w[1].from.z).abs() > 1e-6 {
+            let p = rung_peaks.last_mut().expect("a rung begins before its first cut");
+            *p = (*p).max(rho(w[1].to));
         }
-        let p = rung_peaks.last_mut().expect("a rung begins before its first cut");
-        *p = (*p).max(rho(m.to)); // the ride's own reach, not the lead above it
     }
     assert_eq!(rung_peaks.len(), 2, "e_max 2.5 past reach 1.85 at stepdown 0.8 is two rungs");
     // The outer rung's skyline is the wall plus its distance - the

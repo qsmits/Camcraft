@@ -98,7 +98,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     bottom_z,
                     "profile_rough.bottom",
                 );
-                hint(ui, "the rungs ride the bar between these heights; the window's ends are where the tool plunges in and slides out");
+                hint(ui, "the rungs ride the bar between these heights: a tool that cuts toward the chuck goes from the free end to the chuck, one that cuts away from it goes the other way (the tool's Lathe orientation)");
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
                 hint(ui, "radial shell one rung eats - the kernel refuses past twice the insert nose radius, the sheet the next rung in would miss");
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
@@ -111,7 +111,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
                 prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-                hint(ui, "the radial lead onto each rung feeds at the plunge number; along the rung, at the feed");
+                hint(ui, "a radial lead onto a rung and the way out of the bar feed at the plunge number; along the rung, at the feed");
             }
         }
         OpParams::ProfileFinish {
@@ -147,7 +147,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     bottom_z,
                     "profile_finish.bottom",
                 );
-                hint(ui, "one ride of the nose along the bar's offset, bottom of the window up to top - the whole finish is one pass");
+                hint(ui, "one ride of the nose along the bar's offset, the whole finish in one pass: a tool that cuts toward the chuck goes from the free end to the chuck, one that cuts away from it goes the other way (the tool's Lathe orientation)");
             }
             if tab == SEC_PASSES {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
@@ -156,7 +156,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
                 prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-                hint(ui, "the radial lead in and slide out feed at the plunge number; along the profile, at the feed");
+                hint(ui, "a radial lead in and the way out of the bar feed at the plunge number; along the profile, at the feed");
             }
         }
         // Grooving rough (M5.2 C): the blade eats a BAND, so the

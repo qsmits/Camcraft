@@ -44,11 +44,13 @@ fn stepped() -> Mesh {
     revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)])
 }
 
-/// The part `mesh` as "bar" in `stock`, the insert, a lathe.
-fn world_of(mesh: Mesh, stock: Option<StockShape>) -> (World, History) {
+/// The part `mesh` as "bar" in `stock`, the insert (`q` its lathe
+/// orientation), a lathe.
+fn world_of(mesh: Mesh, stock: Option<StockShape>, q: Option<u8>) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == INSERT).map(|(_, t)| t).expect("catalog entry");
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == INSERT).map(|(_, t)| t).expect("catalog entry");
+    tool.orientation = q;
     history.execute(&world, AddTool::new(&world, INSERT, tool).expect("catalog tool"));
     history.execute(&world, ImportModel::from_mesh("bar", mesh));
     let (shape, pos) = match stock {
@@ -64,7 +66,7 @@ fn world_of(mesh: Mesh, stock: Option<StockShape>) -> (World, History) {
 fn chamfering() -> OpParams {
     OpParams::Chamfering {
         tolerance: 0.05,
-        clearance_z: Height::fixed(24.0),
+        clearance_z: Height::fixed(48.0),
         top_z: Height::fixed(-14.0),
         bottom_z: Height::fixed(-16.0),
         angle_deg: 45.0,
@@ -106,10 +108,11 @@ fn multi_pass() -> OpParams {
 /// The world of a kind: its model in its stock.
 fn world_for(params: &OpParams) -> (World, History) {
     match params {
-        OpParams::Chamfering { .. } => world_of(chamfered(), Some(StockShape::Cylinder { diameter: 20.0, height: 56.0 })),
+        // The corner falls away toward the chuck: a neutral insert (#8351).
+        OpParams::Chamfering { .. } => world_of(chamfered(), Some(StockShape::Cylinder { diameter: 20.0, height: 56.0 }), Some(6)),
         // A blank already turned to the cone: a taper ride is a finish.
-        OpParams::TaperTurning { .. } => world_of(tapered(), None),
-        _ => world_of(stepped(), Some(StockShape::Cylinder { diameter: 12.0, height: 32.0 })),
+        OpParams::TaperTurning { .. } => world_of(tapered(), None, None),
+        _ => world_of(stepped(), Some(StockShape::Cylinder { diameter: 12.0, height: 32.0 }), None),
     }
 }
 
@@ -140,21 +143,22 @@ struct Case {
     bad_exit: (f64, f64),
 }
 
-/// The three kinds of this slice. Each path opens at its clearance plane,
-/// rapids down outside the bar to Z -16 and cuts toward the free end.
+/// The three kinds of this slice. Each path cuts toward the chuck (#8351):
+/// the taper and the stepped bar from in front of the free end, the corner
+/// at the chuck end from a plunge at its own top, Z -14.
 fn cases() -> [Case; 3] {
     [
         // The bar is r 10 (r 10.8 with the nose), its free end at z 40.
-        // The bad start feeds down through the wall to the chamfer; the bad
-        // exit feeds from the chamfer's top through the wall to the face.
-        Case { label: "Chamfering", params: chamfering(), start: (-15.0, 12.0), exit: (-10.0, 13.0), bad_start: (30.0, 11.0), bad_exit: (41.0, 3.0) },
+        // The bad start and the bad exit feed through the wall to and from
+        // the front of the bar.
+        Case { label: "Chamfering", params: chamfering(), start: (-13.0, 12.0), exit: (-15.0, 13.0), bad_start: (41.0, 3.0), bad_exit: (41.0, 3.0) },
         // The cone, dia 20 at z -16 to dia 16 at z 40. The bad start feeds
-        // from past the free end through the top face; the bad exit drops
-        // across that face.
-        Case { label: "Taper Turning", params: taper(), start: (-14.0, 12.0), exit: (44.0, 10.0), bad_start: (44.0, 5.0), bad_exit: (41.0, 3.0) },
-        // The stepped bar in r 6 stock. The bad start feeds from past the
-        // free end through the neck; the bad exit grazes the wall's corner.
-        Case { label: "Multi-Pass Turning", params: multi_pass(), start: (-14.0, 9.0), exit: (19.0, 8.0), bad_start: (20.0, 3.0), bad_exit: (-10.0, 6.9) },
+        // from past the free end through the top face; the bad exit goes
+        // back along the cone and through it.
+        Case { label: "Taper Turning", params: taper(), start: (44.0, 10.0), exit: (-14.0, 12.0), bad_start: (44.0, 5.0), bad_exit: (41.0, 3.0) },
+        // The stepped bar in r 6 stock. The bad start and the bad exit feed
+        // through the neck to and from the front of the bar.
+        Case { label: "Multi-Pass Turning", params: multi_pass(), start: (19.0, 8.0), exit: (-14.0, 9.0), bad_start: (20.0, 3.0), bad_exit: (20.0, 3.0) },
     ]
 }
 
@@ -230,9 +234,10 @@ fn an_impossible_pick_on_the_od_rides_is_refused_by_name() {
 #[test]
 fn a_multi_pass_pick_inside_the_stock_to_leave_is_refused() {
     let label = "Multi-Pass Turning";
-    let near_wall = at(-14.0, 6.9);
-    refused(label, picked(multi_pass(), Some(near_wall), None), &["start point", "stock to leave"]);
-    refused(label, picked(multi_pass(), None, Some(near_wall)), &["exit point", "stock to leave"]);
+    // From the wall's own height to the first pass at the free end, and from
+    // the last pass at the chuck end back along the wall.
+    refused(label, picked(multi_pass(), Some(at(0.0, 6.9)), None), &["start point", "stock to leave"]);
+    refused(label, picked(multi_pass(), None, Some(at(0.0, 6.9))), &["exit point"]);
 }
 
 #[test]

@@ -96,6 +96,9 @@ fn a_bar_whose_head_rides_the_uncut_band_above_its_nose_is_convicted() {
     drill.shank_d = 10.6;
     history.execute(&world, AddTool::new(&world, "DR-1060", drill).expect("a sane drill"));
     pilot_of(&world, &mut history, "DR-1060", 5.3);
+    // A bar that cuts up the hole (#8351); one that cuts down it has its own
+    // cut above its nose.
+    away_from_the_chuck(&world, &mut history, "BR-1000");
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
     let hit = c.warnings.iter().find_map(|w| match *w {
