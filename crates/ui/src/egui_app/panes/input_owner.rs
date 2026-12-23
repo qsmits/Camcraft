@@ -66,6 +66,7 @@ pub(in crate::egui_app) fn owner(ctx: &Context, s: &State) -> Owner {
         (s.workholding.window.is_some(), "workholding-window"),
         (s.post_library_open(), "post-window"),
         (s.post_dialog.is_some(), "post-dialog"),
+        (s.parallel_set.editing(), "my-parallels"),
         (s.fixture_lib.is_some(), "fixture-library"),
         (
             s.cut_recipe_apply || crate::egui_app::browser_pane::cut_recipe_dialog::is_open(ctx),

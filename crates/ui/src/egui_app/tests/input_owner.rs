@@ -109,6 +109,10 @@ fn every_shortcut_in_workholding_machine_and_post_libraries() {
 fn every_shortcut_in_dialogs_settings_and_post() {
     check_windows([
         ("fixture-library", |s| s.open_fixture_library_save(String::new())),
+        ("my-parallels", |s| {
+            s.parallel_set.refresh(Ok("no-parallels-saved.json".into()));
+            s.parallel_set.edit(camcraft_app::units::Unit::Millimeters);
+        }),
         ("settings-window", crate::egui_app::settings_window::open),
         ("post-dialog", |s| s.open_post_window("")),
         ("help-tips", |s| s.tips_open = true),
@@ -261,7 +265,7 @@ fn each_new_window_requires_an_input_decision() {
         "kit_window", "kit_window", "kit_window", "library_view/frame",
         "live_approval_prompt", "machine_mode_prompt", "machines_window/actions",
         "machines_window", "machines_window", "new_setup_prompt", "op_elsewhere_prompt",
-        "overwrite_prompt", "pages", "panel_setups", "post_dialog", "post_process_window/actions",
+        "overwrite_prompt", "pages", "panel_setups", "parallels/editor", "post_dialog", "post_process_window/actions",
         "post_process_window", "post_refusal", "report", "settings_window",
         "step_units_prompt", "tips", "tips", "tool_library_dialog/delete_prompt",
         "tool_library_dialog/delete_prompt", "tool_library_dialog/indexable_mill",

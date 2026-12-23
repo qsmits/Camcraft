@@ -26,7 +26,7 @@ pub(crate) struct Set {
 impl Set {
     /// An unchanged file costs one metadata check, independent of job size.
     /// A draft keeps its own earlier snapshot for the checked write.
-    pub(super) fn refresh(&mut self, path: Source) {
+    pub(in crate::egui_app) fn refresh(&mut self, path: Source) {
         let file = path.as_ref().ok().and_then(|p| {
             let m = p.metadata().ok()?;
             Some((m.modified().ok()?, m.len()))
@@ -52,7 +52,11 @@ impl Set {
         }
     }
 
-    pub(super) fn edit(&mut self, unit: Unit) {
+    pub(in crate::egui_app) fn editing(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    pub(in crate::egui_app) fn edit(&mut self, unit: Unit) {
         if self.draft.is_some() {
             return;
         }
