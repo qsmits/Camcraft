@@ -173,15 +173,17 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
     }
     if split && face.is_open(ToolSection::Holder) {
         let top = ui.cursor().top();
-        ui.scope(|ui| {
-            super::window::host_style(ui);
-            assembly_group::parts(ui, state);
-        });
+        let table_end = ui
+            .scope(|ui| {
+                super::window::host_style(ui);
+                assembly_group::parts(ui, state)
+            })
+            .inner;
         // The jump of such a tool ends on the table, with the drawing over it;
-        // a table that is higher than the view starts at its top.
+        // a table that has no room under it starts at the top of the view.
         if jump == Some(ToolSection::Holder) {
-            let tall = ui.cursor().top() - top > ui.clip_rect().height();
-            let end = if tall { top } else { ui.cursor().top() };
+            let tall = table_end - top + PREVIEW_LOW + SWITCHES_H > ui.clip_rect().height();
+            let end = if tall { top } else { table_end + Tokens::get().space_12 };
             let at = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), end..=end);
             ui.scroll_to_rect(at, Some(if tall { Align::TOP } else { Align::BOTTOM }));
         }

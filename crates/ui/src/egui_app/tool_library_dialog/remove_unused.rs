@@ -57,7 +57,7 @@ pub(super) fn confirms(ctx: &egui::Context, state: &mut State) {
         if asked.len() > NAMED {
             list = format!("{list} and {} more", asked.len() - NAMED);
         }
-        kit_prompt::message(ui, format!("No operation uses {}: {list}. One undo brings them back.", tools(asked.len())));
+        kit_prompt::message(ui, format!("No operation uses {}: {list}. One undo brings {} back.", tools(asked.len()), if asked.len() == 1 { "it" } else { "them" }));
     });
     let Some(answer) = answer else { return };
     if let Some(v) = state.tool_library.as_mut() {
