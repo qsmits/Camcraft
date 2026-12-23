@@ -13,13 +13,14 @@ use std::sync::{Arc, Mutex};
 use camcraft_app::{machine, model, rotary_stack, setup, setup_trunnion};
 use flecs_ecs::prelude::World;
 
+use super::checks_cache::Key;
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
 
 /// The setup rows of one edit revision.
 #[derive(Default)]
 pub(crate) struct SetupRefusals {
-    slot: Mutex<Option<(u64, Arc<Vec<IssueRow>>)>>,
+    slot: Mutex<Option<(Key, Arc<Vec<IssueRow>>)>>,
 }
 
 impl SetupRefusals {
@@ -86,18 +87,19 @@ fn build(state: &State) -> Vec<IssueRow> {
     out
 }
 
-/// Add the setup rows (cached by `doc_version`). The library list adds no
+/// Add the setup rows (cached by their document input revision). The library list adds no
 /// row: viewing a refused file is not an issue (UI owner); the machine in
 /// use is reported by `machine_reasons::rows` (#6300).
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     let cache = &state.checks_cache.setup_refusals;
+    let key = Key::of(state);
     let rows = match cache.slot.lock() {
         Ok(mut slot) => match slot.as_ref() {
-            Some((v, rows)) if *v == state.doc_version => Arc::clone(rows),
+            Some((v, rows)) if *v == key => Arc::clone(rows),
             _ => {
                 let _span = crate::frame_cost::span("issues_setup_refusals");
                 let rows = Arc::new(build(state));
-                *slot = Some((state.doc_version, Arc::clone(&rows)));
+                *slot = Some((key, Arc::clone(&rows)));
                 rows
             }
         },

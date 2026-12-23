@@ -332,7 +332,7 @@ pub struct ToolPickerRevisions {
 }
 
 pub(crate) type FirstTraverseSlots =
-    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
+    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), (crate::operation::HoldInputs, std::sync::Arc<Vec<crate::verify::Warning>>)>)>;
 
 /// Revision-keyed cache of live first-traverse clearance warnings (#5886),
 /// shared across UI frames so unchanged frames do not clone meshes.

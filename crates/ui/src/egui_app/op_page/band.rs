@@ -47,7 +47,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
-        Word::CheckAgain => "Workholding changed. Check the path against it.".to_owned(),
+        Word::CheckAgain => "Check the path against the current workholding.".to_owned(),
         Word::Review if count.is_empty() => format!("{moves} moves \u{b7} entry notes to review"),
         Word::Review => format!("{moves} moves \u{b7} {count}"),
         Word::Suppressed => "Left out of the program".to_owned(),

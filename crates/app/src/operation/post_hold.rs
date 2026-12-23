@@ -70,7 +70,7 @@ pub struct HoldInputs {
     pub review: usize,
     pub moves: usize,
     pub cached: usize,
-    pub post_file: Option<(u64, u32)>,
+    pub post_file: Option<PostFileInput>,
     pub first_traverse_revision: u64,
 }
 
@@ -88,12 +88,21 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     }
 }
 
-/// The modified time of the post file a setup mounts, if it mounts a file.
-fn post_file_time(world: &World, setup: Option<&str>) -> Option<(u64, u32)> {
+/// A mounted post's external inputs. Session files are immutable by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostFileInput {
+    session: bool,
+    disk: Option<(u64, u64, u32)>,
+}
+
+fn post_file_time(world: &World, setup: Option<&str>) -> Option<PostFileInput> {
     let crate::schema::PostRef::File(path) = crate::setup_mount::post_of(world, setup) else { return None };
-    let at = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let d = at.duration_since(std::time::UNIX_EPOCH).ok()?;
-    Some((d.as_secs(), d.subsec_nanos()))
+    let session = crate::session_files::post_names().contains(&path);
+    let disk = std::fs::metadata(path).ok().and_then(|meta| {
+        let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some((meta.len(), at.as_secs(), at.subsec_nanos()))
+    });
+    Some(PostFileInput { session, disk })
 }
 
 /// The status word of an operation row: the generation status, except

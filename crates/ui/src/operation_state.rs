@@ -114,7 +114,7 @@ impl OperationState {
     /// Read the operation `e` of `w`, with its post hold computed now.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
-        Self::with_hold(w, e, operation::post_hold(w, e))
+        Self::with_hold(w, e, operation::post_hold(w, e), operation::status_of(w, e))
     }
 
     /// Read the operation `e` of the document, with its post hold from the
@@ -122,11 +122,16 @@ impl OperationState {
     /// readers (Browser rows, chips, op pages, the Issues card) use this.
     #[must_use]
     pub fn read(state: &crate::state::State, e: &Entity) -> Self {
-        let hold = state.checks_cache.holds.get(&state.world, e, state.doc_version);
-        Self::with_hold(&state.world, e, hold)
+        state.checks_cache.operations.read(state, e).0
     }
 
-    fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
+    /// The generation status for display-only callers that need the raw
+    /// staleness law, even when a tool or machine blocks the operation.
+    pub(crate) fn generation_status(state: &crate::state::State, e: &Entity) -> OpStatus {
+        state.checks_cache.operations.read(state, e).1
+    }
+
+    fn with_hold(w: &World, e: &Entity, hold: PostHold, status: OpStatus) -> Self {
         let (moves, skipped, lost) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.path.skipped, tp.path.lost.clone())).unwrap_or_default();
         let notes = crate::path_notes::of(w, e).0.len();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
@@ -144,7 +149,7 @@ impl OperationState {
         let path = if blocked.is_some() {
             Word::Blocked
         } else {
-            match operation::status_of(w, e) {
+            match status {
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
                 OpStatus::Failed => {
@@ -165,11 +170,14 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        let workholding_changed = matches!(path, Word::UpToDate | Word::Review | Word::Incomplete)
-            && model::with_toolpath(w, e, |tp| tp.fixture_stamp).flatten().is_some_and(|stamp| {
-                let setup = model::operation_of(w, e).and_then(|op| op.setup);
-                stamp != camcraft_app::fixture::placement_stamp(w, setup.as_deref())
-            });
+        let workholding_changed = matches!(path, Word::UpToDate | Word::Review | Word::Incomplete) && {
+            let setup = model::operation_of(w, e).and_then(|op| op.setup);
+            let stored = model::with_toolpath(w, e, |tp| tp.fixture_stamp).flatten();
+            match stored {
+                Some(stamp) => stamp != camcraft_app::fixture::placement_stamp(w, setup.as_deref()),
+                None => !camcraft_app::fixture::tagged(w, setup.as_deref()).is_empty(),
+            }
+        };
         let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else if workholding_changed { Word::CheckAgain } else { path };
         Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
@@ -251,6 +259,40 @@ impl OperationState {
     }
 }
 
+/// A display-only state read once per operation and input revision. The
+/// source status (including the rest-chain stamp) is expensive in a job
+/// with carried setups. Never use these entries at a posting entry point.
+#[derive(Default)]
+pub(crate) struct DerivedStates {
+    key: RefCell<Option<crate::egui_app::issues_card::checks_cache::Key>>,
+    entries: RefCell<HashMap<Entity, (OperationState, OpStatus)>>,
+}
+
+impl DerivedStates {
+    fn read(&self, state: &crate::state::State, entity: &Entity) -> (OperationState, OpStatus) {
+        let key = crate::egui_app::issues_card::checks_cache::Key::of(state);
+        let checked = state.checks_cache.fixture_confirmed(&key);
+        let checked_word = |mut reading: (OperationState, OpStatus)| {
+            if checked && reading.0.word == Word::CheckAgain { reading.0.word = reading.0.path; }
+            reading
+        };
+        if self.key.borrow().as_ref() != Some(&key) {
+            self.entries.borrow_mut().clear();
+            *self.key.borrow_mut() = Some(key);
+            state.checks_cache.holds.holds.borrow_mut().clear();
+        }
+        if let Some(reading) = self.entries.borrow().get(entity) {
+            return checked_word(reading.clone());
+        }
+        let _span = crate::frame_cost::span("operation_state/derive");
+        let hold = state.checks_cache.holds.get(&state.world, entity, state.doc_version);
+        let status = operation::status_of(&state.world, entity);
+        let reading = (OperationState::with_hold(&state.world, entity, hold, status), status);
+        self.entries.borrow_mut().insert(*entity, reading.clone());
+        checked_word(reading)
+    }
+}
+
 /// One cached hold: its key, the hold and the chip-pair phrase (#8143).
 type HoldEntry = (HoldInputs, PostHold, Option<String>);
 
@@ -327,8 +369,8 @@ pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
 /// operation shows no time, not 0.
 #[must_use]
 pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
-    if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
+    if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::CheckAgain) {
         return None;
     }
-    camcraft_app::op_time::estimate(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
+    camcraft_app::op_time::cached(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
 }

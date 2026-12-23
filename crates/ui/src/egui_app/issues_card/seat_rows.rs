@@ -16,6 +16,7 @@ use camcraft_app::accessory::ShankHolder;
 use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::seat_check::{self, Finding};
 
+use super::checks_cache::Key;
 use super::checks::{CheckRow, Verdict};
 use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::State;
@@ -24,7 +25,7 @@ use crate::state::State;
 type Found = Arc<Vec<(Finding, bool)>>;
 
 /// Values by name, for one document and revision.
-type ByName<T> = Mutex<(u64, u64, BTreeMap<String, T>)>;
+type ByName<T> = Mutex<Option<(Key, BTreeMap<String, T>)>>;
 
 /// Why the seat of a shank holder is not known, and the operation to generate
 /// first when that is what is missing.
@@ -37,7 +38,7 @@ pub(crate) struct NoSeat {
 /// The one slot: the document, its revision, and what was found.
 #[derive(Default)]
 pub(crate) struct SeatRows {
-    slot: Mutex<Option<(u64, u64, Found)>>,
+    slot: Mutex<Option<(Key, Found)>>,
     /// The box that each setup holds, and the opening that each vise asks
     /// for, at the same document and revision.
     boxes: ByName<Option<Aabb>>,
@@ -48,12 +49,15 @@ pub(crate) struct SeatRows {
 
 /// `read` for `key`, once for each change of the document.
 fn once<T: Clone>(state: &State, slot: &ByName<T>, key: &str, read: impl Fn() -> T) -> T {
-    let (id, docs) = (state.history.identity(), state.doc_version);
+    let revision = Key::of(state);
     let Ok(mut slot) = slot.lock() else { return read() };
-    if (slot.0, slot.1) != (id, docs) {
-        *slot = (id, docs, BTreeMap::new());
+    if slot.as_ref().is_none_or(|(was, _)| *was != revision) {
+        *slot = Some((revision, BTreeMap::new()));
     }
-    slot.2.entry(key.to_owned()).or_insert_with(read).clone()
+    match slot.as_mut() {
+        Some((_, values)) => values.entry(key.to_owned()).or_insert_with(read).clone(),
+        None => read(),
+    }
 }
 
 /// The box that a fit in `setup` stands on (`held_stock::box_to_hold`);
@@ -83,7 +87,7 @@ pub(crate) fn shank_seat_of(state: &State, name: &str, setup: Option<&str>, h: &
 }
 
 fn found(state: &State) -> Found {
-    let key = (state.history.identity(), state.doc_version);
+    let key = Key::of(state);
     let read = || {
         let _span = crate::frame_cost::span("issues_seat_rows");
         let w = &state.world;
@@ -91,10 +95,10 @@ fn found(state: &State) -> Found {
     };
     match state.checks_cache.seats.slot.lock() {
         Ok(mut slot) => match slot.as_ref() {
-            Some((id, docs, f)) if (*id, *docs) == key => Arc::clone(f),
+            Some((was, f)) if *was == key => Arc::clone(f),
             _ => {
                 let f = read();
-                *slot = Some((key.0, key.1, Arc::clone(&f)));
+                *slot = Some((key, Arc::clone(&f)));
                 f
             }
         },

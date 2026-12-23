@@ -14,7 +14,7 @@ use crate::state::State;
 /// `status_of` each frame): no list is built, and only a shown path is asked.
 #[must_use]
 pub(crate) fn shown_stale_path(state: &State) -> bool {
-    use camcraft_app::operation::{OpStatus, status_of};
+    use camcraft_app::operation::OpStatus;
     use flecs_ecs::prelude::*;
     let mut found = false;
     state.world.each_entity::<(&camcraft_app::schema::Name, &camcraft_app::schema::Operation)>(|e, (name, _)| {
@@ -24,7 +24,7 @@ pub(crate) fn shown_stale_path(state: &State) -> bool {
         }
         #[cfg(test)]
         STATUS_READS.with(|c| c.set(c.get() + 1));
-        found = match status_of(&state.world, &id) {
+        found = match crate::operation_state::OperationState::generation_status(state, &id) {
             OpStatus::Stale => true,
             OpStatus::Failed => model::toolpath_nonempty(&state.world, &id),
             _ => false,
