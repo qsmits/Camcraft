@@ -235,6 +235,9 @@ pub(crate) fn show_with_menus(
             // A row in work says so in words; without the icon set (no GPU
             // frame yet) the word stands for the glyph.
             let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
+            // #8179 at the join (reader, 23 Dec): a stale or blocked row of a
+            // V2 path says both, its state word and the mark.
+            let marked = row.mark.zip(own).filter(|(_, (s, _))| !matches!(s.tone, Tone::Quiet | Tone::Refused)).map(|(m, (s, _))| format!("{} \u{b7} {m}", s.word));
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {
@@ -258,6 +261,7 @@ pub(crate) fn show_with_menus(
                 radio_hint: "Make this the active setup",
                 status: state.filter(|_| own.is_none()).and_then(|s| status_of(s.tone)),
                 secondary: match (own, state) {
+                    (Some(_), _) if marked.is_some() => marked.as_deref().unwrap_or_default(),
                     (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
                     (None, Some(_)) => "",
                     // The facts of a setup are its tooltip.

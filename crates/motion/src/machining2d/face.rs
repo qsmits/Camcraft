@@ -253,8 +253,7 @@ pub fn face_picked(
     face_lawful(region, p, lead, solid, keep, picks, FaceLaw::default())
 }
 
-/// [`face_picked`] under a new Face's [`FaceLaw`] (#7910 walk): even rows
-/// and a rapid entry down to just over the stock.
+/// [`face_picked`] under a new Face's [`FaceLaw`] (#7910 walk): even rows.
 pub fn face_lawful(
     region: &Region,
     p: &FaceParams,

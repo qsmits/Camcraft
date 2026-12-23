@@ -79,6 +79,7 @@ mod seed; pub mod tool_seed; // flow slice 12d
 mod seed_part;
 pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source}; mod waits; pub use waits::waits_for_picks; mod seed_model; mod seed_contour; pub use seed_model::{faced_plane, propose_source, proposed_tool}; // flow slice 12e, O4
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params};
+pub(crate) use seed::tool_seeded;
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -132,6 +133,7 @@ pub mod feed_rating;
 pub use material::*;
 mod material_region;
 pub(crate) use material_region::selection_drives_region;
+pub use boundary_turn::face_corners; // the corners a Face starts and ends at (main trial)
 mod circle_fit;
 // #1504: the plain Slot's room read off two picked edges or a face.
 mod slot_pick;

@@ -176,8 +176,16 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     // Typed into (not only focused): a confirmed value is the operation's
     // own even when it equals the number shown (as main stores it), so a
     // later material or tool change never moves a speed the user typed.
+    // The kit's field reports a change only when the value moves, so a typed
+    // number equal to the shown one is seen in the keys typed into it.
     let touched_id = id.with("touched");
-    if editing && r.changed() {
+    let typed_keys = ui.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(e, egui::Event::Text(_) | egui::Event::Paste(_))
+                || matches!(e, egui::Event::Key { key: egui::Key::Backspace | egui::Key::Delete, pressed: true, .. })
+        })
+    });
+    if editing && (r.changed() || typed_keys) {
         ui.data_mut(|d| d.insert_temp(touched_id, true));
     }
     let touched = ui.data(|d| d.get_temp::<bool>(touched_id)).unwrap_or(false);
@@ -190,7 +198,11 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         });
     }
     let landed = (!editing && !flip)
-        .then(|| if touched { held.or(Some(v)) } else { Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6)) })
+        .then(|| {
+            let moved = Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6));
+            // Typed, and equal to the number shown: that number is the operation's own.
+            if touched { moved.or(Some(v)) } else { moved }
+        })
         .flatten();
     let picked = solidcraft_ui_kit::Menu::context_items(&r, &back).map(|i| i.id);
     if picked.as_deref() == Some(unit_item) {
@@ -206,7 +218,9 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         let rpm = if as_vc { super::super::spindle_row::rpm_for(v, t.diameter, u) } else { Some(v) };
         match rpm {
             Some(rpm) => {
-                let max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
+                // The machine of the operation's setup (main's op_row).
+                let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|op| op.setup);
+                let max = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1.and_then(|m| m.spindle_max);
                 let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
                 // A typed speed is the operation's own, also when it equals
                 // the tool's number or a row's: the post writes what was typed.

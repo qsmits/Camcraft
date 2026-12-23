@@ -210,6 +210,8 @@ mod f0_stock_play_picture;
 mod f0_stock_play_stop;
 #[path = "../stock_material_in_force.rs"]
 mod f0_stock_material_in_force;
+#[path = "../stock_material_reseed.rs"]
+mod f0_stock_material_reseed;
 #[path = "../stock_shape_stream.rs"]
 mod f0_stock_shape_stream;
 #[path = "../stock_sim_document.rs"]

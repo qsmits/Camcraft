@@ -78,6 +78,7 @@ mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
 mod spindle_posted;
+mod face_corners_y; // the main trial's reader, S1
 mod op_graph;
 mod op_graph_snarl;
 // #7534: the graph's fields edit the operation through the panel's command.

@@ -29,9 +29,8 @@ pub struct LadderPicks {
     /// ignores it.
     pub face_rows: crate::machining2d::FaceRows,
     /// A Face seeded on its part (`seed_for_part`, #7910 walk): its rows
-    /// are spaced evenly over the band (the stepover only goes down), and
-    /// its entry rapids down to just over the stock that stands and feeds
-    /// only the last bit (`machining2d::FaceLaw`). `false` is every
+    /// are spaced evenly over the band (the stepover only goes down,
+    /// `machining2d::FaceLaw`). `false` is every
     /// earlier file, to the byte. Every other kind ignores it.
     pub fitted: bool,
 }

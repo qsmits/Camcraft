@@ -168,10 +168,13 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     let u = state.units();
     let as_vc = state.spindle_as_vc;
     let shown = op_shown_text(op.spindle_rpm, as_vc, tool.diameter, u);
+    // The speed that posts without an override: the tool's row for the
+    // material in force (#8151), not the tool's general number.
+    let auto = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
     let tool_shown = if as_vc {
-        format!("{:.1} {}", surface_speed(tool.rpm, tool.diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
+        format!("{:.1} {}", surface_speed(auto, tool.diameter, u), match u { Unit::Millimeters => "m/min", Unit::Inches => "SFM" })
     } else {
-        format!("{:.0} rpm", tool.rpm)
+        format!("{auto:.0} rpm")
     };
     let hint_text = format!("tool ({tool_shown})");
     let source = camcraft_app::cutting_rows::speed_source(tool, camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()));

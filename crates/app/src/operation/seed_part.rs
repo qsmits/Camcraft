@@ -7,9 +7,10 @@
 //! The cut goes from the stock top to the model top (#7910, F5): in one pass
 //! when the stepdown (the tool's cutting length, `seed_for_tool`) covers the
 //! skin, else in equal steps no deeper than it; the first level is below the
-//! stock top, never in the air. Without a model, without a stock, or with a
-//! model that stands over its stock, there is nothing to cut down to and the
-//! Face stays at the stock top.
+//! stock top, never in the air. Without a model or without a stock there is
+//! nothing to cut down to and the Face stays at the stock top. A model that
+//! stands over its stock sets Cut Z at its top (main's #7910): that Face
+//! cuts air and its path says so (`FACE_AIR_NOTE`).
 //!
 //! Provenance: our own defaults; that a face runs from the stock top to the
 //! model top is public CAM practice, behaviour only.
