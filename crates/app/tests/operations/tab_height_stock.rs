@@ -98,7 +98,7 @@ fn cut_out_in(world: &World, tilt_of: Option<Tilt>, top: f64, bottom_z: f64, tab
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     operation::generate(world, &op, "cut out").unwrap_or_else(|e| panic!("Bottom Z {bottom_z} generates: {e}")).0
 }

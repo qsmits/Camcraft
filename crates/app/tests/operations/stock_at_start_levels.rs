@@ -260,7 +260,7 @@ fn open_levels(ahead: Ahead) -> (Vec<f64>, Vec<String>) {
     let area = AreaControls { open: Some(OpenBoundary { picks, side: ChainSide::Outside }), ..Default::default() };
     let o = Operation {
         tool: TOOL.into(), src, params: rings(), stamp: None, setup: None, area,
-        coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None,
+        coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None, origins: Default::default(),
     };
     let (path, _) = operation::generate(&world, &o, "Contour").expect("the open run generates");
     (levels(&path), path.notes)

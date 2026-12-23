@@ -181,7 +181,7 @@ fn cached(moves: Vec<Move>, tool: Tool) -> (World, Entity) {
             picks: Default::default(),
         },
         stamp: None, setup: None, area: Default::default(), coolant: Default::default(),
-        after: Default::default(), suppressed: false, spindle_rpm: None,
+        after: Default::default(), suppressed: false, spindle_rpm: None, origins: Default::default(),
     }).set(Toolpath::new(ClPath { moves, ..Default::default() }, Vec::new()));
     (w, e)
 }

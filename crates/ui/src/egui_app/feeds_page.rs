@@ -204,7 +204,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 }
             }
             if s.turning.is_none() && !dirty && ui.link(egui::RichText::new(super::suggestion_own::SAVE).small()).on_hover_text("writes the suggestion into the tool's row for this material: every operation on the tool without its own speed follows").clicked() {
-                state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                super::suggestion_own::save(state, name, &tool_name);
             }
         }
     }

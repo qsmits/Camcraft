@@ -152,6 +152,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 after: op.after,
                 suppressed: op.suppressed,
                 spindle_rpm: op.spindle_rpm,
+                origins: op.origins,
                 setup: op.setup,
                 failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
                 probe_results: crate::operation::probe_results_of(world, &entity)

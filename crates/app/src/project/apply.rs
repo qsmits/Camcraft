@@ -909,7 +909,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     coolant: odto.coolant,
                     after: odto.after,
                     suppressed: odto.suppressed,
-                    spindle_rpm: odto.spindle_rpm,
+                    spindle_rpm: odto.spindle_rpm, origins: odto.origins,
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
                     entity.entity_view(world).set(OperationMeta {

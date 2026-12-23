@@ -147,7 +147,7 @@ fn open_boundary_path(faced_top: Option<f64>) -> ClPath {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     let (path, _) = operation::generate(&world, &op, "Contour").expect("the open-boundary contour");
     path

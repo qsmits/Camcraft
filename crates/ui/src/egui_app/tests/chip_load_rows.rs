@@ -65,6 +65,41 @@ fn a_pair_over_twice_the_table_reads_post_refused_before_any_post() {
     assert!(rows.iter().any(|r| r.cause.contains("Chip load x25.00 of the Mild steel table for EM-0400-2FL")), "{:?}", rows.iter().map(|r| &r.cause).collect::<Vec<_>>());
 }
 
+/// The last review (Fable, S3): a shipped drill states no tool material, so
+/// nothing checked its S4500 in steel, and Issues said nothing.
+#[test]
+fn a_drill_whose_speed_nobody_checked_for_the_material_has_a_review_row() {
+    let of = |tool_material, material: Option<WorkMaterial>| {
+        let mut st = State::new();
+        let tool = catalog().into_iter().find(|(n, _)| *n == "DR-1000").map(|(_, t)| t).expect("catalog tool");
+        assert_eq!(tool.tool_material, None, "the shipped drill states none");
+        let tool = camcraft_app::tools::Tool { tool_material, ..tool };
+        st.history.execute(&st.world, AddTool::new(&st.world, "DR-1000", tool.clone()).expect("tool"));
+        st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        if material.is_some() {
+            st.history.execute(&st.world, SetWorkMaterial::new(&st.world, material).expect("material"));
+        }
+        let mut p = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Drill.ordinal());
+        camcraft_app::operation::seed_for_tool(&st.world, &mut p, &tool);
+        if let OpParams::Drill { holes, bottom_z, top_z, clearance_z, retract_z, .. } = &mut p {
+            (*top_z, *clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(30.0), None);
+            *holes = vec![camcraft_app::drilling::Hole { xy: camcraft_app::geo2d::Point2::new(30.0, 30.0), radius: 5.0, entry_z: 20.0, floor_z: 5.0, through: false, stepped: false }];
+            *bottom_z = Some(Height::fixed(5.0));
+        }
+        st.history.execute(&st.world, CreateOperation::new(&st.world, "Drill1", "DR-1000", SrcRef::Stock, p).expect("drill"));
+        st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill1").expect("generate"));
+        collect(&st).into_iter().filter(|r| r.cause.contains("not checked for")).map(|r| (r.level, r.cause.clone(), r.fix.label())).collect::<Vec<_>>()
+    };
+    let steel = Some(WorkMaterial::MildSteel);
+    let rows = of(None, steel);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].0, crate::egui_app::issues_card::rows::Level::Review);
+    assert_eq!(rows[0].1, "Drill1: the speed of DR-1000 was not checked for Mild steel: the tool states no material");
+    assert_eq!(rows[0].2, "Open Tool material");
+    assert!(of(Some(camcraft_app::tools::ToolMaterial::Hss), steel).is_empty(), "stated: the check runs");
+    assert!(of(None, None).is_empty(), "no material: nothing to check for");
+}
+
 #[test]
 fn the_chip_row_costs_no_judgement_on_a_still_frame_and_shows_on_a_stale_row() {
     let mut st = state_with(WorkMaterial::Aluminium6061);

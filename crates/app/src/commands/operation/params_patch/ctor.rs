@@ -61,7 +61,9 @@ impl CreateOperation {
         };
         let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
+        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
+        cmd.operation.origins.name(&rest);
+        Ok(cmd)
     }
 }
 
@@ -85,9 +87,11 @@ impl EditOperationParams {
             return Self::with_spindle_rpm(world, key, next_rpm);
         }
         let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
-        match rpm {
+        let mut cmd = match rpm {
             Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
-        }
+        }?;
+        cmd.next.origins.name(&rest);
+        Ok(cmd)
     }
 }

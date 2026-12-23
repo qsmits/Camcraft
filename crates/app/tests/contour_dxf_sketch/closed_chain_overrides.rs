@@ -100,7 +100,7 @@ fn boundary_containment_reads_each_closed_chains_own_side() {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     let (path, _) = operation::generate(&world, &op, "Cut").unwrap_or_else(|e| panic!("generate: {e}"));
     // Containment On: the tool centre rides the drawn line of each chain,

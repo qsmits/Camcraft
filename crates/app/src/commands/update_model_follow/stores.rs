@@ -35,7 +35,7 @@ pub(super) fn for_each_pick(op: &Operation, mut f: impl FnMut(&GeoSel)) {
         coolant: _,
         after: _,
         suppressed: _,
-        spindle_rpm: _,
+        spindle_rpm: _, origins: _,
     } = op;
     if let SrcRef::Selection(items) = src {
         items.iter().for_each(&mut f);
@@ -82,7 +82,7 @@ pub(super) fn for_each_pick_mut(op: &mut Operation, mut f: impl FnMut(&mut GeoSe
         coolant: _,
         after: _,
         suppressed: _,
-        spindle_rpm: _,
+        spindle_rpm: _, origins: _,
     } = op;
     if let SrcRef::Selection(items) = src {
         items.iter_mut().for_each(&mut f);
@@ -193,7 +193,7 @@ mod tests {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
-            spindle_rpm: None,
+            spindle_rpm: None, origins: Default::default(),
         }
     }
 

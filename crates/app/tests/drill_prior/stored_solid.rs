@@ -176,7 +176,7 @@ fn drill_at(xy: Point2, entry_z: f64, floor_z: f64, through: bool, r: f64, src: 
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     }
 }
 

@@ -117,7 +117,7 @@ fn generate(world: &World, name: &str, picks: &[FeatureSel], params: &OpParams) 
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false, spindle_rpm: None, origins: Default::default(),
     };
     operation::generate(world, &op, "").map_err(|e| e.to_string())
 }

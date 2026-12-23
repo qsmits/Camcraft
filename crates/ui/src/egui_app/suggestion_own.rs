@@ -110,7 +110,7 @@ pub(crate) fn row(ui: &mut Ui, state: &mut State, name: &str, op: &Operation, to
 
 /// The suggestion into the tool's row, one undo step - also when the
 /// operation itself runs it already as its own speed (walk of 23 Dec).
-fn save(state: &mut State, name: &str, tool: &str) {
+pub(super) fn save(state: &mut State, name: &str, tool: &str) {
     match ApplyCuttingData::in_tool(&state.world, name) {
         Ok(c) => {
             let s = c.suggestion();

@@ -16,6 +16,7 @@ pub struct EditOperationLinks {
     name: String,
     prev: Operation,
     next: Operation,
+    kept: Option<String>,
 }
 
 impl EditOperationLinks {
@@ -37,6 +38,7 @@ impl EditOperationLinks {
             stamp: None,
             ..prev.clone()
         };
+        let mut kept = None;
         if let Some(tool) = tool {
             tool_door(world, &next.params, tool)?;
             // Reassigning the tool meets the tool law (M10.1 B); naming
@@ -49,24 +51,16 @@ impl EditOperationLinks {
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
                 if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
-                    // #5172: a tool that spins no spindle drops the
+                    // The stated Vc and feed per tooth stay (owner, 23 Dec),
+                    // and #5172: a tool that spins no spindle drops the
                     // operation's speed override; a spinning tool must
                     // accept the override that the operation keeps.
-                    if !crate::posting::spins_spindle(t.kind) {
-                        next.spindle_rpm = None;
-                    } else if let Some(rpm) = next.spindle_rpm {
-                        validate_spindle_rpm(world, tool, &next.params, rpm)?;
-                    }
                     let old = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e));
-                    if let Some(p) = crate::cutting_rows::retargeted_params(
-                        &next.params,
-                        old.as_ref(),
-                        &t,
-                        crate::stock_material::in_force(world, prev.setup.as_deref()),
-                        crate::cutting::material_of(world),
-                    ) {
-                        next.params = p;
+                    let changed = crate::tool_change::on_tool_change(world, &next, old.as_ref(), tool, &t);
+                    if let Some(rpm) = changed.spindle_rpm {
+                        validate_spindle_rpm(world, tool, &changed.params, rpm)?;
                     }
+                    (next.params, next.spindle_rpm, next.origins, kept) = (changed.params, changed.spindle_rpm, changed.origins, changed.kept);
                 }
             }
             next.tool = tool.to_string();
@@ -104,7 +98,14 @@ impl EditOperationLinks {
             }
             next.src = src;
         }
-        Ok(EditOperationLinks { name: name.to_string(), prev, next })
+        Ok(EditOperationLinks { name: name.to_string(), prev, next, kept })
+    }
+
+    /// What a tool change kept of the operation's speed and feed, in words
+    /// (`tool_change`).
+    #[must_use]
+    pub fn kept(&self) -> Option<&str> {
+        self.kept.as_deref()
     }
 }
 

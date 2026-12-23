@@ -86,8 +86,7 @@ pub(crate) enum Fix {
     ShowChecks,
     /// #6300: open the model page, where its alignment pick is.
     ShowModel(String),
-    /// #6303: open the Settings window, where a pick or Apply retries the
-    /// preferences write.
+    /// #6303: open the Settings window: a pick or Apply there writes again.
     OpenSettings,
     /// Remove one reason's row from Issues.
     Dismiss(crate::status_reasons::ReasonId),
@@ -348,6 +347,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e) && !program_entry::is_entry(w, &e) {
             out.extend(operation_row(state, &name, &e));
+            out.extend(super::speed_rows::row(state, &name, &e));
         }
     }
     out.extend(no_program_row(w));

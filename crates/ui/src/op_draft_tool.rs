@@ -1,0 +1,74 @@
+//! Another tool on the open operation page (owner, 23 Dec): the surface
+//! speed and the feed per tooth that the operation states stay, and the page
+//! says what stayed. The numbers are those that the document will have:
+//! `camcraft_app::tool_change`, the function of the command.
+//! Provenance: our own page over our own law.
+
+use camcraft_app::cutting::feed_of;
+use camcraft_app::cutting_hole::hole_feed;
+use camcraft_app::model;
+use camcraft_app::operation::OpParams;
+use camcraft_app::operation::origins::NumberOrigins;
+use camcraft_app::schema::Operation;
+use camcraft_app::tools::Tool;
+
+use super::{Fields, op_of};
+use crate::state::{OpUi, State};
+
+/// The words of a tool change, and the numbers they speak of: they stand on
+/// the page until one of those numbers is another one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    words: String,
+    tool: String,
+    spindle_rpm: Option<f64>,
+    feed: Option<f64>,
+}
+
+fn main_feed(p: &OpParams) -> Option<f64> {
+    hole_feed(p).or_else(|| feed_of(p))
+}
+
+/// Which numbers of `draft` were typed: what the document `op` remembers and
+/// the user's edits since, or since the last tool change on the page.
+pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
+    match (draft.followed.as_deref(), draft.base.as_deref()) {
+        (Some((given, origins)), _) => origins.edited(given, &draft.params),
+        (None, Some(base)) => op.origins.edited(&base.params, &draft.params),
+        (None, None) => op.origins,
+    }
+}
+
+impl State {
+    fn tool_named(&self, name: &str) -> Option<Tool> {
+        model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e))
+    }
+
+    /// Put `tool` in the draft, with the numbers that it brings and those that
+    /// the operation keeps.
+    pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
+        let old = self.tool_named(&self.op_ui.tool);
+        let Some(new) = self.tool_named(tool) else {
+            self.op_ui.tool = tool.to_owned();
+            return;
+        };
+        let (setup, origins) = match op_of(self, &self.op_ui.name) {
+            Some(op) => (op.setup.clone(), origins_of(&self.op_ui, &op)),
+            None => (camcraft_app::setup::active(&self.world), NumberOrigins::default()),
+        };
+        let Fields { tool: was, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
+        let draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm, origins };
+        let changed = camcraft_app::tool_change::on_tool_change(&self.world, &draft, old.as_ref(), tool, &new);
+        self.op_ui.tool = tool.to_owned();
+        self.op_ui.params = changed.params;
+        self.op_ui.spindle_rpm = changed.spindle_rpm;
+        self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), changed.origins)));
+        self.op_ui.kept = changed.kept.map(|words| Kept { words, tool: tool.to_owned(), spindle_rpm: changed.spindle_rpm, feed: main_feed(&self.op_ui.params) });
+    }
+
+    /// What the last tool change of the open draft kept, while it holds.
+    pub(crate) fn kept_words(&self) -> Option<&str> {
+        let ui = &self.op_ui;
+        ui.kept.as_ref().filter(|k| k.tool == ui.tool && k.spindle_rpm == ui.spindle_rpm && k.feed == main_feed(&ui.params)).map(|k| k.words.as_str())
+    }
+}

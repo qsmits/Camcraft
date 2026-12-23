@@ -46,7 +46,7 @@ fn adaptive(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> camcraft_app
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     }
 }
 

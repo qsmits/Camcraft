@@ -82,18 +82,3 @@ pub(super) fn seed(params: &mut OpParams, tool: &Tool) {
         *stepdown = Some(step);
     }
 }
-
-/// A Face's step that still is what `old` gave under `prev` (its values for
-/// the material, else the rule) becomes what `tool` gives under `material`;
-/// a typed step stays. `true` when it moved.
-pub(crate) fn follow(params: &mut OpParams, (old, prev): (&Tool, Option<WorkMaterial>), (tool, material): (&Tool, Option<WorkMaterial>)) -> bool {
-    let of = |t: &Tool, m| steps_in_tool(t, m).0.or_else(|| face_step(t));
-    let OpParams::Face { stepdown: Some(step), .. } = params else { return false };
-    match (of(old, prev), of(tool, material)) {
-        (Some(was), Some(now)) if (*step - was).abs() <= 1e-6 && (*step - now).abs() > 1e-9 => {
-            *step = now;
-            true
-        }
-        _ => false,
-    }
-}

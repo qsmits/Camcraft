@@ -124,6 +124,10 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
         let tip = if t.tip_angle.is_finite() && t.tip_angle > 0.0 { format!(" · {:.0}°", t.tip_angle) } else { String::new() };
         let u = state.units();
         grammar::result(ui, &format!("{number}{} \u{d8}{}{tip}", t.kind, units::len(t.diameter, u, 3)));
+        // What another tool kept of this operation (owner, 23 Dec).
+        if let Some(words) = state.kept_words() {
+            grammar::line(ui, words);
+        }
     }
 }
 
@@ -322,7 +326,9 @@ fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, pal: &super::super::
     // The page's own tool and values, also before Apply.
     let op = state.drafted_operation(name, op);
     let id = egui::Id::unique("drill-cutting-data-open");
-    let open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
+    // An Issues button that asks for a row in here opens the group.
+    let wanted = super::super::layout::field_find::pending(ui.ctx()).is_some_and(|l| [camcraft_app::chip_pair::TOOL_MATERIAL_FIELD, camcraft_app::chip_pair::FLUTES_FIELD].contains(&l));
+    let open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     let summary = match super::super::suggestion_own::for_page(&state.world, &op) {
         Ok(s) => format!("suggests {}", super::super::suggestion_own::speed_feed_words(&s, state.units())),
         Err(_) => "no suggestion".to_owned(),

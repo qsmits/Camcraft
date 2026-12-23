@@ -292,7 +292,7 @@ fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     // The corners the generated path starts and ends at, rows along X or Y.
     let ((lo, hi), start, exit) = camcraft_app::operation::face_corners(world, &draft, diameter)?;

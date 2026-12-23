@@ -8,8 +8,8 @@
 //! one diameter.
 //!
 //! Nothing here runs on load: a saved operation keeps the numbers it
-//! stores. A tool change ([`follow_tool`]) moves a number only while it
-//! still is the proposal of the old tool, so a typed number stays.
+//! stores. A change of tool or material moves only a number that nobody
+//! typed (`super::origins`).
 //!
 //! Provenance: our own defaults, from general machining practice (half the
 //! diameter for a slotting depth and a clearing stepover, one diameter for
@@ -70,12 +70,16 @@ fn mm(v: f64) -> f64 {
     ((v * 1000.0).round() / 1000.0).max(0.001)
 }
 
-/// The running feed a tool proposes for `material`: the row that names
-/// the material, else the tool's own feed.
+/// The running feed a tool proposes for `material`: of the row in force, the
+/// one that gives the speed (`cutting_rows::rpm_in`), else the tool's own.
 #[must_use]
 pub fn proposed_feed(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
-    let named = row_in(tool, material).filter(|r| r.material.is_some()).and_then(|r| usable(r.feed));
-    named.or_else(|| usable(tool.feed))
+    row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed))
+}
+
+/// The plunge feed that belongs to the cutting feed `f`.
+pub(crate) fn plunge_of(f: f64) -> f64 {
+    (f * PLUNGE_SHARE).round().max(1.0)
 }
 
 /// The proposal of `tool` for the kind of `params`. Face is not proposed
@@ -109,7 +113,7 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
     let r = 0.5 * d;
     Proposal {
         feed,
-        plunge: feed.map(|f| (f * PLUNGE_SHARE).round().max(1.0)),
+        plunge: feed.map(plunge_of),
         stepover: stepover.then(|| mm(CLEAR_STEPOVER * d)),
         stepdown,
         // The pocket family's helix law (`seed_helix_for_tool`): 0.4 of
@@ -137,17 +141,17 @@ fn waterline_step(params: &mut OpParams) -> Option<&mut Option<f64>> {
 }
 
 /// The fields of `params` that a [`Proposal`] speaks to.
-struct Fields<'a> {
-    feed: Option<&'a mut f64>,
-    plunge: Option<&'a mut f64>,
-    stepover: Option<&'a mut f64>,
-    stepdown: Option<&'a mut f64>,
-    helix: Option<&'a mut f64>,
-    lead: Option<&'a mut Lead>,
-    peck: Option<&'a mut f64>,
+pub(super) struct Fields<'a> {
+    pub feed: Option<&'a mut f64>,
+    pub plunge: Option<&'a mut f64>,
+    pub stepover: Option<&'a mut f64>,
+    pub stepdown: Option<&'a mut f64>,
+    pub helix: Option<&'a mut f64>,
+    pub lead: Option<&'a mut Lead>,
+    pub peck: Option<&'a mut f64>,
 }
 
-fn fields(p: &mut OpParams) -> Fields<'_> {
+pub(super) fn fields(p: &mut OpParams) -> Fields<'_> {
     let mut f = Fields { feed: None, plunge: None, stepover: None, stepdown: None, helix: None, lead: None, peck: None };
     match p {
         OpParams::Contour { feed, plunge_feed, stepdown, helix_radius, lead, .. } => {
@@ -201,15 +205,6 @@ fn feed_and_plunge(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
     }
 }
 
-/// The lead length of a lead shape, `None` for no lead.
-fn lead_size(l: &Lead) -> Option<f64> {
-    match *l {
-        Lead::None => None,
-        Lead::Linear { length } | Lead::Perpendicular { length } => Some(length),
-        Lead::Arc { radius } | Lead::Tangential { radius } => Some(radius),
-    }
-}
-
 /// Set every field of `params` that `p` proposes (a NEW operation).
 fn put(params: &mut OpParams, p: &Proposal) {
     let f = fields(params);
@@ -232,74 +227,6 @@ pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkM
     if let Some(step) = waterline_step(params) {
         *step = finish_stepdown(tool);
     }
-}
-
-/// A material stated after the operation exists (the reader of the joined
-/// trial, 23 Dec): a plunge feed that still is the tool's proposal for the
-/// earlier material becomes its proposal for the new one, as an operation
-/// made under the new material starts; a typed one stays. `true` when it
-/// moved.
-pub(crate) fn plunge_follows_material(params: &mut OpParams, tool: &Tool, prev: Option<WorkMaterial>, material: Option<WorkMaterial>) -> bool {
-    let (was, now) = (proposal(params, tool, prev).plunge, proposal(params, tool, material).plunge);
-    let f = fields(params);
-    if let (Some(field), Some(now)) = (f.plunge, now)
-        && is(*field, was)
-        && *field != now
-    {
-        *field = now;
-        return true;
-    }
-    false
-}
-
-/// Is `v` the proposed number `want` (to the grid)?
-fn is(v: f64, want: Option<f64>) -> bool {
-    want.is_some_and(|w| (v - w).abs() <= 1e-6)
-}
-
-/// `tool` takes the place of `old` (O7): each number that still is what
-/// `old` proposed becomes what `tool` proposes; a typed number stays.
-/// `true` when anything moved.
-pub fn follow_tool(params: &mut OpParams, old: &Tool, tool: &Tool, material: Option<WorkMaterial>) -> bool {
-    let was = proposal(params, old, material);
-    let now = proposal(params, tool, material);
-    let f = fields(params);
-    let mut moved = false;
-    let pairs = [
-        (f.feed, was.feed, now.feed),
-        (f.plunge, was.plunge, now.plunge),
-        (f.stepover, was.stepover, now.stepover),
-        (f.stepdown, was.stepdown, now.stepdown),
-        (f.helix, was.helix, now.helix),
-        (f.peck, was.peck, now.peck),
-    ];
-    for (field, before, after) in pairs {
-        if let (Some(field), Some(after)) = (field, after)
-            && is(*field, before)
-            && *field != after
-        {
-            *field = after;
-            moved = true;
-        }
-    }
-    if let (Some(lead), Some(after)) = (f.lead, now.lead)
-        && matches!(lead, Lead::Arc { .. })
-        && lead_size(lead).is_some_and(|v| is(v, was.lead))
-        && *lead != (Lead::Arc { radius: after })
-    {
-        *lead = Lead::Arc { radius: after };
-        moved = true;
-    }
-    moved |= super::face_step::follow(params, (old, material), (tool, material));
-    let (was, now) = (finish_stepdown(old), finish_stepdown(tool));
-    if let Some(step) = waterline_step(params)
-        && *step != now
-        && step.map_or(was.is_none(), |v| is(v, was))
-    {
-        *step = now;
-        moved = true;
-    }
-    moved
 }
 
 #[cfg(test)]

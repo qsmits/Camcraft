@@ -5,7 +5,7 @@
 //! the cutting edge, silently.
 //!
 //! Gate map: covers app::operation::feed_rating (the seed and the post
-//! clause), app::cutting_rows (seed_feed_for_tool, retargeted_params),
+//! clause), app::cutting_rows (seed_feed_for_tool), app::operation::origins,
 //! app::commands::operation (EditOperationLinks), app::posting
 //! (verification_report), app::mcp::edit (add_operation, set_tool) and the
 //! project file round trip of a hand-set feed.
@@ -250,9 +250,17 @@ fn setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one() {
     let dir = temp_dir("retarget");
     let mut c = setup(&dir);
     c.ok("add_tool", json!({ "catalog": "DR-0300" }));
-    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 90.0, "plunge_feed": 80.0 } }));
+    let before = c.feeds("D");
     c.ok("set_tool", json!({ "operation": "D", "tool": "DR-0300" }));
     assert_eq!(c.feeds("D"), (420.0, 420.0), "the drill takes DR-0300's 420 mm/min in the same step");
+    c.ok("undo", json!({}));
+    assert_eq!(c.feeds("D"), before);
+    // Owner, 23 Dec: a typed feed keeps its feed per revolution. The Ø3 drill
+    // turns 1.6 times as fast as the Ø6.
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 90.0, "plunge_feed": 80.0 } }));
+    let out = c.ok("set_tool", json!({ "operation": "D", "tool": "DR-0300" }));
+    assert_eq!(c.feeds("D"), (144.0, 128.0), "{out}");
+    assert!(out["kept"].as_str().is_some_and(|k| k.contains("mm/rev kept: F128")), "{out}");
     c.ok("undo", json!({}));
     assert_eq!(c.feeds("D"), (90.0, 80.0), "undo restores the hand-set feeds");
     let _ = std::fs::remove_dir_all(&dir);

@@ -1,0 +1,206 @@
+//! Another tool on an operation (the owner's decision of 23 Dec): a typed
+//! surface speed and the feed per tooth stay, the speed and the feeds are
+//! calculated for the new diameter and flutes. A table: old tool, new tool,
+//! what is typed, and the S, F and words that must come out.
+//!
+//! Gate map: covers app::tool_change, app::commands (EditOperationLinks),
+//! app::operation::face_step (the Face's stepover).
+//! Provenance: our own tests; the numbers are Vc = pi D n and F = fz z n.
+
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationLinks, History, LoadMachine, SetStock, SetStockMaterial};
+use camcraft_app::machine::Machine;
+use camcraft_app::operation::{KindInfo, OpParams, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::schema::Operation;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tool_cutting_rows::CuttingRow;
+use camcraft_app::tools::{Tool, ToolMaterial, WorkMaterial, catalog};
+use camcraft_app::world::new_world;
+use camcraft_app::{cutting, model};
+use flecs_ecs::prelude::World;
+
+/// A carbide end mill: diameter, flutes, its own S and F.
+fn mill(d: f64, z: u32, rpm: f64, feed: f64) -> Tool {
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
+    Tool { diameter: d, flutes: Some(z), rpm, feed, flute_len: 20.0, shank_d: d, cutting: Vec::new(), tool_material: Some(ToolMaterial::Carbide), ..base }
+}
+
+fn drill(d: f64, rpm: f64, feed: f64) -> Tool {
+    let base = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog tool");
+    Tool { diameter: d, rpm, feed, shank_d: d, cutting: Vec::new(), tool_material: Some(ToolMaterial::Carbide), ..base }
+}
+
+/// An operation `kind` with `old`, made as the app makes it, changed by
+/// `typed`, then moved to `new` by the command. The operation after it, and
+/// the command's words.
+fn change(kind: &str, old: &Tool, new: &Tool, material: Option<WorkMaterial>, max_rpm: Option<f64>, typed: impl Fn(&mut Operation)) -> (Operation, Option<String>, World, History) {
+    let (w, mut h) = (new_world(), History::default());
+    h.execute(&w, AddTool::new(&w, "OLD", old.clone()).expect("old"));
+    h.execute(&w, AddTool::new(&w, "NEW", new.clone()).expect("new"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    if material.is_some() {
+        h.execute(&w, SetStockMaterial::new(&w, material).expect("material"));
+    }
+    if let Some(max) = max_rpm {
+        let m = Machine { model: "M".into(), kind: Some("mill".into()), spindle_max: Some(max), ..Default::default() };
+        h.execute(&w, LoadMachine::new(&w, "m.mch".into(), Some(m)).expect("machine"));
+    }
+    let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == kind).expect("kind"));
+    seed_for_tool(&w, &mut p, old);
+    h.execute(&w, CreateOperation::new(&w, "Op", "OLD", SrcRef::Stock, p).expect("op"));
+    let entity = model::find_by_name(&w, "Op").expect("op");
+    let mut op = model::operation_of(&w, &entity).expect("op");
+    typed(&mut op);
+    h.execute(&w, camcraft_app::commands::EditOperationParams::with_params_and_spindle_rpm(&w, "Op", op.params, op.spindle_rpm, false).expect("typed"));
+    let cmd = EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("the tool change");
+    let kept = cmd.kept().map(str::to_owned);
+    h.execute(&w, cmd);
+    (model::operation_of(&w, &entity).expect("op"), kept, w, h)
+}
+
+/// (S that posts, main feed, plunge feed).
+fn numbers(w: &World, op: &Operation, new: &Tool) -> (f64, f64, f64) {
+    let s = camcraft_app::posting::posted_rpm_in(w, op, new);
+    match &op.params {
+        OpParams::Drill { feed, plunge_feed, .. } | OpParams::Pocket { feed, plunge_feed, .. } | OpParams::Face { feed, plunge_feed, .. } => (s, *feed, *plunge_feed),
+        p => (s, cutting::feed_of(p).unwrap_or(f64::NAN), f64::NAN),
+    }
+}
+
+fn set_feeds(op: &mut Operation, f: f64, plunge: Option<f64>) {
+    if let OpParams::Pocket { feed, plunge_feed, .. } | OpParams::Drill { feed, plunge_feed, .. } = &mut op.params {
+        (*feed, *plunge_feed) = (f, plunge.unwrap_or(*plunge_feed));
+    }
+}
+
+/// One row: the name, the kind, both tools, the typed S and (F, plunge), the
+/// machine's maximum, and the S, F, plunge and words that come out.
+struct Row {
+    what: &'static str,
+    kind: &'static str,
+    old: Tool,
+    new: Tool,
+    speed: Option<f64>,
+    feed: Option<(f64, Option<f64>)>,
+    max: Option<f64>,
+    out: (f64, f64, f64),
+    says: Option<&'static str>,
+}
+
+#[test]
+fn the_table_of_a_tool_change() {
+    let d6 = mill(6.0, 2, 8000.0, 800.0);
+    let row = |what, new: &Tool, speed, feed, max, out, says| Row { what, kind: "2D Pocket", old: mill(10.0, 4, 5000.0, 1000.0), new: new.clone(), speed, feed, max, out, says };
+    let rows = [
+        // Nothing typed: the new tool's own numbers, and nothing to say.
+        row("nothing typed", &d6, None, None, None, (8000.0, 800.0, 200.0), None),
+        // S3820 on 10 mm is Vc 120; F764 is 0.05 per tooth.
+        row("speed and feed typed", &d6, Some(3820.0), Some((764.0, Some(191.0))), None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth kept: F637")),
+        // The feed of the old tool at a typed speed is that pair's: 1000 / (3820 x 4).
+        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 833.0, 208.0), Some("Vc 120 kept: 6367 rpm · 0.065 mm/tooth kept: F833")),
+        // The tool's own S8000; the typed F600 at S5000 is 0.03; the plunge is the new tool's.
+        row("feed typed", &d6, None, Some((600.0, None)), None, (8000.0, 480.0, 200.0), Some("0.030 mm/tooth kept: F480")),
+        // The machine: the feed per tooth holds at the speed that is left.
+        row("over the spindle", &d6, Some(3820.0), Some((764.0, Some(191.0))), Some(5000.0), (5000.0, 500.0, 125.0), Some("Vc 120 needs 6367 rpm: held to the machine's 5000 · 0.050 mm/tooth kept: F500")),
+        // The same diameter: the speed stays without a word, the flutes count.
+        row("more flutes", &mill(10.0, 6, 5000.0, 1500.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 1146.0, 287.0), Some("0.050 mm/tooth kept: F1146")),
+        row("the same size", &mill(10.0, 4, 4000.0, 900.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 764.0, 191.0), None),
+        // A tool that states no flutes: per revolution.
+        row("no flutes stated", &Tool { flutes: None, ..d6.clone() }, None, Some((600.0, None)), None, (8000.0, 960.0, 200.0), Some("0.120 mm/rev kept: F960")),
+        // Drills: per revolution, and the feed that posts is the plunge feed.
+        Row { what: "drill", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: Some(2650.0), feed: Some((318.0, Some(318.0))), max: None, out: (1590.0, 191.0, 191.0), says: Some("Vc 50 kept: 1590 rpm · 0.120 mm/rev kept: F191") },
+        Row { what: "drill, nothing typed", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: None, feed: None, max: None, out: (2000.0, 400.0, 400.0), says: None },
+    ];
+    for r in rows {
+        let (op, kept, w, mut h) = change(r.kind, &r.old, &r.new, None, r.max, |op| {
+            op.spindle_rpm = r.speed;
+            if let Some((f, plunge)) = r.feed {
+                set_feeds(op, f, plunge);
+            }
+        });
+        let got = numbers(&w, &op, &r.new);
+        eprintln!("{}: {got:?} {kept:?}", r.what);
+        assert_eq!(got, r.out, "{}", r.what);
+        assert_eq!(kept.as_deref(), r.says, "{}", r.what);
+        assert_eq!(op.spindle_rpm.is_some(), r.speed.is_some(), "{}: a speed is stated only when one was typed", r.what);
+        h.undo(&w);
+        let back = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
+        assert_eq!((back.tool.as_str(), back.spindle_rpm), ("OLD", r.speed), "{}: one undo step", r.what);
+    }
+}
+
+/// The chip law of #8151: 0.1 mm per tooth of a 16 mm cutter is too much for
+/// one of 3 mm in steel, which takes its own; then nothing is over the table.
+#[test]
+fn a_feed_per_tooth_that_the_new_tool_cannot_take_gives_way_to_its_own() {
+    let steel = Some(WorkMaterial::MildSteel);
+    let row = CuttingRow::plain(steel, 12000.0, 240.0);
+    let small = Tool { cutting: vec![row], ..mill(3.0, 2, 12000.0, 600.0) };
+    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 800.0), &small, steel, None, |op| {
+        op.spindle_rpm = Some(2000.0);
+        set_feeds(op, 800.0, Some(200.0));
+    });
+    // Vc 101 on 3 mm is S10667; the tool's own 0.010 mm per tooth is F213.
+    let got = numbers(&w, &op, &small);
+    assert_eq!((got.0, got.1), (10667.0, 213.0), "{kept:?}");
+    assert_eq!(kept.as_deref(), Some("Vc 101 kept: 10667 rpm · 0.100 mm/tooth is too much for NEW: 0.010 mm/tooth taken, F213"));
+    assert!(got.2 <= got.1, "the plunge feed gives way too: {}", got.2);
+    assert_eq!(camcraft_app::chip_pair::problem(&w, "Op", &op, &small, got.0), None);
+}
+
+/// A Face's stepover is a share of the cutter: typed or not, it keeps the share.
+#[test]
+fn the_stepover_of_a_face_keeps_its_share_of_the_diameter() {
+    for (typed, want) in [(None, 37.5), (Some(4.0), 20.0)] {
+        let (op, ..) = change("Face", &mill(10.0, 4, 5000.0, 1000.0), &mill(50.0, 5, 1200.0, 900.0), None, None, |op| {
+            if let (OpParams::Face { stepover, .. }, Some(v)) = (&mut op.params, typed) {
+                *stepover = v;
+            }
+        });
+        let OpParams::Face { stepover, .. } = op.params else { panic!("a Face") };
+        assert_eq!(stepover, want, "{typed:?}");
+    }
+}
+
+/// Each stated feed is judged by itself: the typed plunge feed is over the
+/// table of the small tool, the typed feed is not, so only the plunge gives way.
+#[test]
+fn a_typed_feed_does_not_give_way_for_the_plunge_feed() {
+    let steel = Some(WorkMaterial::MildSteel);
+    let small = Tool { cutting: vec![CuttingRow::plain(steel, 12000.0, 240.0)], ..mill(3.0, 2, 12000.0, 600.0) };
+    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 800.0), &small, steel, None, |op| set_feeds(op, 96.0, Some(960.0)));
+    // 96 / (2400 x 4) is 0.010; at S12000 with two flutes F240. The plunge would be F2400.
+    let (_, feed, plunge) = numbers(&w, &op, &small);
+    assert_eq!(feed, 240.0, "{kept:?}");
+    assert!(plunge < 2400.0, "the plunge gives way: {plunge}");
+    assert_eq!(kept, Some(format!("0.010 mm/tooth kept: F240 · plunge feed too much for NEW: F{plunge:.0} taken")));
+}
+
+/// The other cutting feeds that the operation states go with the feed; an
+/// "Auto" entry feed stays Auto. An inch document reads SFM and inches.
+#[test]
+fn the_finish_and_the_ramp_feed_go_the_same_way_and_inches_read_as_inches() {
+    let (old, new) = (mill(10.0, 4, 5000.0, 1000.0), mill(5.0, 2, 8000.0, 800.0));
+    let (op, ..) = change("2D Contour", &old, &new, None, None, |op| {
+        op.spindle_rpm = Some(4000.0);
+        if let OpParams::Contour { feed, finish_feed, .. } = &mut op.params {
+            (*feed, *finish_feed) = (800.0, Some(400.0));
+        }
+        let links = op.params.links_mut().expect("links");
+        (links.approach.ramp_feed, links.approach.plunge_feed) = (200.0, 0.0);
+    });
+    // Twice the speed on half the flutes: each feed keeps its mm/min.
+    let OpParams::Contour { feed, finish_feed, .. } = &op.params else { panic!("a contour") };
+    assert_eq!((op.spindle_rpm, *feed, *finish_feed), (Some(8000.0), 800.0, Some(400.0)));
+    let mut p = op.params.clone();
+    let links = p.links_mut().expect("links");
+    assert_eq!((links.approach.ramp_feed, links.approach.plunge_feed), (200.0, 0.0));
+
+    let (op, _, w, _) = change("2D Pocket", &old, &old, None, None, |op| {
+        op.spindle_rpm = Some(3820.0);
+        set_feeds(op, 764.0, Some(191.0));
+    });
+    camcraft_app::units::set(&w, camcraft_app::units::Unit::Inches);
+    let changed = camcraft_app::tool_change::on_tool_change(&w, &op, Some(&old), "NEW", &mill(6.0, 2, 8000.0, 800.0));
+    let words = changed.kept.expect("words");
+    assert!(words.starts_with("394 SFM kept: 6367 rpm") && words.contains("0.00197 in/tooth kept: F25.08"), "{words}");
+}

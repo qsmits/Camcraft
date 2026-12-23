@@ -235,3 +235,31 @@ fn the_table_has_the_fields_of_the_common_kinds() {
         }
     }
 }
+
+/// The last review (Fable, S3): the button of an unchecked speed lands on the
+/// row that states the tool's material, also when its group is folded.
+#[test]
+fn the_button_of_an_unchecked_speed_lands_on_the_tool_material() {
+    let mut h = super::super::shell_harness();
+    h.run();
+    {
+        let st = &mut h.state_mut().state;
+        let (n, t) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("catalog tool");
+        let t = camcraft_app::tools::Tool { tool_material: None, ..t };
+        st.history.execute(&st.world, camcraft_app::commands::AddTool::new(&st.world, "Bare", t).expect(n));
+        let name = st.op_ui.name.clone();
+        let name = if name.is_empty() { camcraft_app::setup::operation_order(&st.world).first().map(|(n, _)| n.clone()).expect("an operation") } else { name };
+        st.history.execute(&st.world, camcraft_app::commands::EditOperationLinks::new(&st.world, &name, Some("Bare"), None).expect("tool"));
+        st.pending.push_back(CommandKind::SetWorkMaterial(Some(camcraft_app::tools::WorkMaterial::MildSteel)));
+        st.pending.push_back(CommandKind::GenerateOperation(name));
+        st.drain_actions();
+        st.settle();
+    }
+    h.run_steps(6);
+    elsewhere(&mut h);
+    h.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("drill-cutting-data-open"), false));
+    h.get_by_label("Open Tool material").click();
+    h.run_steps(6);
+    assert_eq!(field_mark::drawn(), Some("Tool material"), "{}", *h.state().state.status);
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the row took the request");
+}
