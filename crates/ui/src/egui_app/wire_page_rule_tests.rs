@@ -65,6 +65,6 @@ fn the_footer_words_are_never_cut() {
     open(&mut h, SEC_TABS);
     press(&mut h, "Hold with tabs");
     press(&mut h, "Freed piece captured");
-    let line = h.query_all_by_label_contains("not applied").map(|n| n.label().unwrap_or_default()).next().expect("the footer line");
+    let line = h.query_all_by_label_contains("not applied").map(|n| n.accesskit_node().label().unwrap_or_default()).next().expect("the footer line");
     assert!(!line.ends_with('\u{2026}'), "the whole line: {line}");
 }
