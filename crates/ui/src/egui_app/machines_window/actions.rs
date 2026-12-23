@@ -100,6 +100,7 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, picked: Option<&MachineEntry
     });
     let mine = file.as_ref().is_some_and(|f| state.machines_pane.user_dir.iter().flatten().any(|dir| f.parent() == Some(dir.as_path())));
     let id = picked.map(|e| e.source.mount_path());
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
     let already = id.is_some() && state.session_prefs.library.default_machine == id;
     kit_menu(ui, (host, "more"), "More", 0.0, |ui| {
         let first = picked.is_none().then_some(PICK_FIRST);
@@ -119,10 +120,16 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, picked: Option<&MachineEntry
         {
             state.machines_pane.note = show_file(f).err().map(|why| format!("The file does not show: {why}"));
         }
-        if entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE))) {
-            state.machines_pane.remove = picked.cloned().map(std::sync::Arc::new);
-        }
+        remove |= entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE)));
     });
+    if remove {
+        if mine {
+            state.machines_pane.remove = picked.cloned().map(std::sync::Arc::new);
+        } else {
+            let why = if picked.is_none() { PICK_FIRST } else if file.is_none() { SHIPPED } else { NOT_MINE };
+            state.machines_pane.note = Some(why.into());
+        }
+    }
 }
 
 /// A file name for the machine `name`, as Export... offers it.

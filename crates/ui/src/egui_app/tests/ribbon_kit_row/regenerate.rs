@@ -210,7 +210,7 @@ fn regenerate_all_reports_each_refused_operation_by_name() {
     let st = &mut h.state_mut().state;
     add_second_contour(st);
     let before = cache(st);
-    st.run(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    tool_library_delete_tool::missing_tool(st, "EM-0600-4FL");
     h.run_steps(2);
     open_run(&mut h);
     h.get_by_role_and_label(Role::MenuItem, ALL).click();

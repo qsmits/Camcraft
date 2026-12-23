@@ -2,7 +2,7 @@
 //! Snapshot before drawing. Closing a menu or question must never give its
 //! triggering key to the document or to the window underneath it.
 
-use egui::{Context, Event, Id, Ui};
+use egui::{Context, Event, Id, Key, Ui};
 
 use super::{Cmd, ribbon_menus};
 use crate::egui_app::{kit_prompt, kit_window};
@@ -35,7 +35,7 @@ pub(in crate::egui_app) fn owner(ctx: &Context, s: &State) -> Owner {
         || s.post_pane.remove.is_some()
         || s.tool_library
             .as_ref()
-            .is_some_and(|v| v.indexable_mill.is_some() || v.shelf.remove.is_some())
+            .is_some_and(|v| v.indexable_mill.is_some() || v.shelf.remove.is_some() || v.choice.is_some() || v.shelf.update.is_some())
     {
         return Owner::Question;
     }
@@ -100,7 +100,34 @@ pub(super) fn capture(ctx: &Context, state: &State) -> Owner {
         kit_window::note_window(ctx, Id::unique(name));
     }
     let who = owner(ctx, state);
-    ctx.data_mut(|d| d.insert_temp(owner_id(), who));
+    let typing = ctx
+        .memory(|m| m.focused())
+        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
+    let remove = match who {
+        Owner::Window(id)
+            if !typing
+                && ctx.input(|i| {
+                    i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            Event::Key {
+                                key: Key::Delete | Key::Backspace,
+                                pressed: true,
+                                repeat: false,
+                                ..
+                            }
+                        )
+                    })
+                }) =>
+        {
+            Some(id)
+        }
+        _ => None,
+    };
+    ctx.data_mut(|d| {
+        d.insert_temp(owner_id(), who);
+        d.insert_temp(owner_id().with("remove"), remove);
+    });
     who
 }
 
@@ -120,6 +147,15 @@ pub(in crate::egui_app) fn begin(ui: &mut Ui, state: &mut State) -> Held {
     } else {
         Held::default()
     }
+}
+
+/// Take a single fresh press for the top library only. Focus and the
+/// selected layer were captured before any field could surrender focus.
+pub(in crate::egui_app) fn remove(ui: &Ui) -> bool {
+    ui.ctx().data_mut(|d| {
+        let target = d.get_temp_mut_or_default::<Option<Id>>(owner_id().with("remove"));
+        target.take_if(|id| *id == ui.layer_id().id).is_some()
+    })
 }
 
 /// Keep key events (including native clipboard events) out of background

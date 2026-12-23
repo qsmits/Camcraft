@@ -392,7 +392,7 @@ fn a_blocked_operation_shows_on_both_folded_chips() {
     let mut h = seeded();
     // Deleting a tool entity by name leaves its operations without it.
     let tool = contour_tool(&h);
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName(tool));
+    tool_library_delete_tool::missing_tool(&mut h.state_mut().state, &tool);
     h.run_steps(3);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
     for tab in [Tab::Browser, Tab::Properties] {

@@ -2278,19 +2278,21 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1280.0, 1400.0))
         .build_ui_state(frame, ShellUi::seeded());
-    // Browser rows are painted strips; retargeting is the established
-    // navigation idiom (state_mut like the gesture tests).
-    harness.state_mut().state.ui_target = UiTarget::Tool("EM-0600-4FL".to_owned());
+    // Contour1 needs the seed cutter. Edit and delete a second, unused end mill.
+    const TOOL: &str = "EM-0800-4FL";
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).expect("end mill").1;
+    harness.state_mut().state.run(CommandKind::AddCatalogTool { name: TOOL.into(), tool });
+    harness.state_mut().state.ui_target = UiTarget::Tool(TOOL.to_owned());
     harness.run();
     harness.run();
     let world_d = |h: &Harness<'static, ShellUi>| {
-        model::find_by_name(&h.state().state.world, "EM-0600-4FL")
+        model::find_by_name(&h.state().state.world, TOOL)
             .and_then(|e| model::tool_of(&h.state().state.world, &e))
             .map(|t| t.diameter)
     };
     assert!(harness.query_by_label("Diameter").is_some(), "Properties states the selected tool's settings");
-    let d0 = world_d(&harness).expect("the seed owns EM-0600-4FL");
-    open_in_window(&mut harness, "EM-0600-4FL");
+    let d0 = world_d(&harness).expect("the document owns the added end mill");
+    open_in_window(&mut harness, TOOL);
     assert!((draft(&mut harness).diameter - d0).abs() < 1e-12, "the window must open on the world's diameter");
     // The window owns the DragValues: 30 px at speed 0.1. #4336: the
     // Diameter's field, on the row of its label (the tool number's field
@@ -2315,13 +2317,10 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
     );
     // #2397: the shape editor is its own window; #3930: without the
     // holder library, which is the tool library window's.
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
+    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, TOOL);
     harness.run();
     harness.run();
-    assert_eq!(
-        harness.state().state.tool_shape_editor.as_deref(),
-        Some("EM-0600-4FL")
-    );
+    assert_eq!(harness.state().state.tool_shape_editor.as_deref(), Some(TOOL));
     assert!(library_window(&harness).query_by_label("Holder gauge length").is_some() || library_window(&harness).query_by_label("Stick-out (tip to holder)").is_some(), "the tool library window holds the holder library");
     assert!(harness.query_all_by_label("Diameter").next().is_some(), "the settings stay in view");
     // Ghost law: deleting the tool from the library closes the shape window.
@@ -2346,7 +2345,7 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
         harness.state().state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none(),
         "the tool library window's editor must not outlive its tool"
     );
-    assert!(world_d(&harness).is_none(), "Delete must empty the library too");
+    assert!(world_d(&harness).is_none(), "Delete must remove the unused tool");
 }
 
 /// The shape editor's pixels are their own churn gate, so the shell snapshot

@@ -70,6 +70,10 @@ fn edit_and_remove_are_for_the_users_own_script_and_remove_asks() {
     let mut h = with_folder(&dir);
     click_post(&mut h, "Fanuc");
     assert!(off(&h, "Edit..."), "a shipped post is read-only");
+    h.key_press(egui::Key::Delete);
+    h.run_steps(3);
+    let pane = &h.state().state.post_pane;
+    assert!(pane.remove.is_none() && pane.note.is_some(), "a shipped item explains why it stays");
     h.get_by_role_and_label(Role::ComboBox, "More").click();
     h.run_steps(3);
     assert!(off(&h, actions::REMOVE) && off(&h, actions::SHOW_FILE));
@@ -84,7 +88,8 @@ fn edit_and_remove_are_for_the_users_own_script_and_remove_asks() {
     h.run_steps(5);
     assert_eq!(own_post(&h), PostRef::File(file.display().to_string()), "status: {}", h.state().state.status);
     assert!(!off(&h, "Edit..."));
-    pick_menu(&mut h, "More", actions::REMOVE);
+    h.key_press(egui::Key::Backspace);
+    h.run_steps(3);
     assert!(h.query_by_label_contains("Setup1 cannot post until another post is chosen").is_some(), "the question names the setup");
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);

@@ -268,8 +268,7 @@ fn revealed_menu(ui: &mut Ui, state: &State, tool: &str, reveal: &mut bool) -> O
     if !r.clicked() && !Menu::response_is_open(&r) {
         return None;
     }
-    let used = super::tool_library_dialog::help::users(state, tool).all;
-    let why = (used > 0).then(|| format!("{used} operation{} of the job use it", if used == 1 { "" } else { "s" }));
+    let why = state.tool_delete_refusal(tool);
     let items = [
         Item::action(EDIT_ID, EDIT, ""),
         Item::sep(),

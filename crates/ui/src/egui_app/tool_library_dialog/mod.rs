@@ -178,8 +178,10 @@ fn ask_tool_delete(state: &mut State, name: &str) {
     if !owns_tool(state, name) {
         return;
     }
+    let why = state.tool_delete_refusal(name);
     if let Some(v) = state.tool_library.as_mut() {
-        v.tool_delete_ask = Some(name.to_owned());
+        v.tool_delete_ask = why.is_none().then(|| name.to_owned());
+        v.shelf.note = why;
     }
 }
 

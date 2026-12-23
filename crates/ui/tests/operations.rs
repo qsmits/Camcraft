@@ -467,10 +467,9 @@ fn pane_target_routes_then_falls_back_to_selection() {
     state.ui_target = UiTarget::Tool("EM-0400-2FL".into());
     assert_eq!(state.pane_target(), UiTarget::Tool("EM-0400-2FL".into()));
 
-    // ...and a target whose entity disappears stops holding the pane by
-    // itself: the fallback (the selected operation) takes over.
-    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
-    state.drain_actions();
+    // A broken document can still be opened even though UI removal is refused.
+    let gone = camcraft_app::commands::DeleteTool::new(&state.world, "EM-0400-2FL").expect("tool");
+    state.history.execute(&state.world, gone);
     assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
 
     // The stock page is a target even with no stock yet: creating it is

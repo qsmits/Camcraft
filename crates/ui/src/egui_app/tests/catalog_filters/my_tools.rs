@@ -99,7 +99,7 @@ fn a_document_tool_goes_into_my_tools_with_its_holder_and_comes_back_in_one_undo
     assert_eq!(h.state().state.history.done_len(), done, "a file edit is no command");
     assert!(h.state().state.session_prefs.library.tool_is_favorite(&format!("mine:{name}")), "an added tool is starred");
     // The document loses the tool: it comes back from the library.
-    h.state_mut().state.pending.push_back(CommandKind::DeleteTool(name.clone()));
+    tool_library_delete_tool::missing_tool(&mut h.state_mut().state, &name);
     h.run_steps(4);
     assert!(!h.state().state.tool_names().contains(&name), "the document has no such tool now: {}", h.state().state.status);
     open(&mut h, &dir, ToolSource::Catalog);
@@ -175,8 +175,10 @@ fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone(
     assert_eq!(names(), ["EM-0800-4FL", "EM-0800-4FL (2)"], "a copy never replaces a tool");
     let selected = h.state().state.tool_library.as_ref().and_then(|v| v.shelf.library.selected.clone());
     assert_eq!(selected.as_deref(), Some("mine:EM-0800-4FL (2)"), "the copy is selected");
-    click_window_button(&mut h, item_actions::REMOVE);
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
     assert_eq!(names().len(), 2, "it asks first");
+    h.get_by_role_and_label(Role::Button, "Remove EM-0800-4FL (2)");
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);
     assert_eq!(names().len(), 2);

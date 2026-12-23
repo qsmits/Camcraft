@@ -70,7 +70,7 @@ pub(super) fn show_tool(ctx: &egui::Context, state: &mut State) {
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let title = format!("Confirm delete {name}");
     let answer = kit_prompt::ask(ctx, Id::unique("tool-library-tool-delete-prompt"), ("delete", title.as_str(), Tone::Danger), &labels, keys, |ui| {
-        kit_prompt::message(ui, format!("Delete the tool '{name}' from this document? Every operation that uses it is blocked by name until you undo or pick another tool."));
+        kit_prompt::message(ui, format!("Delete the tool '{name}' from this document? You can undo this deletion."));
     });
     match answer {
         Some(Action::Ok) => {

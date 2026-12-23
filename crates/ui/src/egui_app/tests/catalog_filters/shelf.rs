@@ -201,8 +201,14 @@ fn a_shipped_tool_is_read_only_and_a_document_tool_is_edited_and_removed() {
     let mut h = library(Vec2::new(1366.0, 768.0));
     click_row(&mut h, "EM-0800-4FL");
     assert!(off(&h, item_actions::EDIT) && off(&h, item_actions::DUPLICATE));
+    h.key_press(Key::Delete);
+    h.run_steps(3);
+    let v = h.state().state.tool_library.as_ref().expect("library");
+    assert!(v.shelf.remove.is_none() && v.shelf.note.is_some(), "a shipped item explains why it stays");
+    let name = "EM-0800-4FL".to_owned();
+    library_window(&h).get_by_role_and_label(Role::Button, list::ADD).click();
+    h.run_steps(4);
     to_page(&mut h, "This document");
-    let name = h.state().state.tool_names().into_iter().next().expect("a seeded tool");
     click_row(&mut h, &name);
     library_window(&h).get_by_role_and_label(Role::ComboBox, item_actions::MORE).click();
     h.run_steps(3);
@@ -212,6 +218,11 @@ fn a_shipped_tool_is_read_only_and_a_document_tool_is_edited_and_removed() {
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);
     assert!(h.state().state.tool_names().contains(&name));
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    h.get_by_label(&format!("Delete {name}"));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
     library_window(&h).get_by_role_and_label(Role::Button, item_actions::EDIT).click();
     h.run_steps(3);
     assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(name.as_str()));

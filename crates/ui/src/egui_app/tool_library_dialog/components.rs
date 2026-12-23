@@ -148,13 +148,26 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
                 super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
             }
-            library_actions(ui, &lib, &d, &mut next, &mut asks);
+            let remove = crate::egui_app::panes::input_owner::remove(ui);
+            let library = remove && next.doc_selected.is_none();
+            if library && let Some(id) = &next.selected
+                && lib.all.iter().any(|c| c.component.id() == id && c.is_builtin())
+            {
+                state.refuse(ErrorScope::Tool, "Built-in components are read-only".into());
+            }
+            if remove && let Some(id) = &next.doc_selected
+                && let Some((_, _, users)) = d.rows.iter().find(|(r, _, _)| r.component.id() == id)
+                && !users.is_empty()
+            {
+                state.refuse(ErrorScope::Tool, format!("Used by {}", users.join(", ")));
+            }
+            library_actions(ui, &lib, &d, &mut next, &mut asks, library);
             egui::ScrollArea::vertical().id_salt("tool_library_components").max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
                 library_rows(ui, &lib, &d, &hits, &mut next);
             });
             ui.add_space(6.0);
             ui.label(RichText::new(DOCUMENT).small().weak());
-            edit = document_actions(ui, &d, &next, &mut asks);
+            edit = document_actions(ui, &d, &next, &mut asks, remove && !library);
             egui::ScrollArea::vertical().id_salt("tool_library_document_components").auto_shrink([false, false]).show(ui, |ui| {
                 document_rows(ui, &d, &mut next);
             });
@@ -195,6 +208,7 @@ fn library_actions(
     d: &Derived,
     view: &mut crate::state::ComponentsView,
     asks: &mut Vec<ComponentAction>,
+    remove: bool,
 ) {
     let picked = view.selected.as_deref().and_then(|id| lib.all.iter().find(|c| c.component.id() == id));
     ui.horizontal_wrapped(|ui| {
@@ -221,10 +235,10 @@ fn library_actions(
             view.compatible = view.selected.clone();
         }
         let user = picked.is_some_and(|c| !c.is_builtin());
-        if button_enabled(ui, user, DELETE_LIB)
+        if (button_enabled(ui, user, DELETE_LIB)
             .on_hover_text("delete the picked component from your library file, after a question (no undo: the file is not the document)")
             .on_disabled_hover_text("built-in components are read-only")
-            .clicked()
+            .clicked() || (remove && user))
             && let Some(c) = picked
         {
             view.delete_ask = Some(c.component.id().to_owned());
@@ -250,6 +264,9 @@ fn library_rows(ui: &mut Ui, lib: &LoadedLibrary, d: &Derived, hits: &[usize], v
         .filter(|c| view.group.is_none_or(|g| group_of(&c.component) == g))
         .filter(|c| d.compatible.as_ref().is_none_or(|ids| ids.iter().any(|id| id == c.component.id())))
         .collect();
+    if view.selected.as_ref().is_some_and(|id| !shown.iter().any(|c| c.component.id() == id)) {
+        view.selected = None;
+    }
     ui.weak(count_text(shown.len(), lib.all.len()));
     // #5960: the kit rows; a pick selects the row (view state).
     let rows = shown
@@ -265,6 +282,7 @@ fn library_rows(ui: &mut Ui, lib: &LoadedLibrary, d: &Derived, hits: &[usize], v
         .collect();
     let spec = Spec { id: "tool_library_component_rows", heads: &HEADS, selected: view.selected.as_deref(), hint: "pick this component", empty: NO_MATCH };
     if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.doc_selected = None;
         view.selected = Some(id);
     }
 }
@@ -282,6 +300,7 @@ fn document_actions(
     d: &Derived,
     view: &crate::state::ComponentsView,
     asks: &mut Vec<ComponentAction>,
+    remove: bool,
 ) -> Option<String> {
     let picked = view.doc_selected.as_deref().and_then(|id| d.rows.iter().find(|(r, _, _)| r.component.id() == id));
     let id = picked.map(|(r, _, _)| r.component.id().to_owned());
@@ -307,10 +326,10 @@ fn document_actions(
             asks.push(ComponentAction::SaveToLibrary { id: id.clone() });
         }
         let unused = picked.is_some_and(|(_, _, users)| users.is_empty());
-        if button_enabled(ui, unused, DELETE_DOC)
+        if (button_enabled(ui, unused, DELETE_DOC)
             .on_hover_text("delete the picked component from this document (one undo step)")
             .on_disabled_hover_text("pick a component that no tool stack uses")
-            .clicked()
+            .clicked() || (remove && unused))
             && let Some(id) = &id
         {
             asks.push(ComponentAction::DeleteFromDocument { id: id.clone() });
@@ -331,6 +350,7 @@ fn document_rows(ui: &mut Ui, d: &Derived, view: &mut crate::state::ComponentsVi
         .collect();
     let spec = Spec { id: "tool_library_document_component_rows", heads: &DOCUMENT_HEADS, selected: view.doc_selected.as_deref(), hint: "pick this component", empty: NO_DOCUMENT_ROWS };
     if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.selected = None;
         view.doc_selected = Some(id);
     }
 }

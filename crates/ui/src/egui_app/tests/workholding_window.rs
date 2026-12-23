@@ -97,11 +97,21 @@ fn add_to_the_setup_places_the_picked_vise_as_one_undo_step_and_closes() {
 fn duplicate_writes_a_copy_that_the_editor_changes_and_the_sources_split_them() {
     let (mut h, dir) = open("dup");
     click(&mut h, "Vise 125 mm");
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    let pane = &h.state().state.workholding;
+    assert!(pane.remove.is_none() && pane.note.is_some(), "a shipped item explains why it stays");
     click(&mut h, "Duplicate");
     assert_eq!(selected(&h).as_deref(), Some("Vise 125 mm copy"), "the copy is selected");
     let path = camcraft_app::fixture_library::library_path(&dir);
     let lib = camcraft_app::fixture_library::load_library(&path).expect("the file reads");
     assert_eq!(lib.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Vise 125 mm copy"]);
+    h.key_press(Key::Delete);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Remove Vise 125 mm copy");
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run_steps(3);
+    assert!(h.state().state.workholding.remove.is_none());
     assert!(!off(&h, "Edit..."), "the copy can be edited");
     click(&mut h, "Edit...");
     let d = h.state_mut().state.workholding.editor.as_mut().expect("the editor is open");

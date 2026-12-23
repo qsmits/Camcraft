@@ -32,6 +32,9 @@
 use super::{ComponentDraft, ComponentsView, StackDraft, State, ToolBodyUi, ToolProfileUi, ToolUi, UiTarget};
 use camcraft_app::model;
 
+#[path = "state_tool_delete.rs"]
+mod delete;
+
 /// Which tools the list shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolSource {
