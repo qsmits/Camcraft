@@ -181,8 +181,9 @@ impl State {
             *self.status = format!("the edits of {} are dropped: its kind changed", self.op_label(name));
         }
         let followed = self.op_ui.followed.take();
-        self.op_ui = OpUi::from_op(name, op);
-        self.op_ui.record_pose(&self.world, op);
+        let mut page = OpUi::from_op(name, op);
+        page.record_pose(&self.world, op);
+        self.op_ui = page;
         self.op_ui.picks = armed;
         if let Some(kept) = kept {
             self.op_ui.take_fields(kept);

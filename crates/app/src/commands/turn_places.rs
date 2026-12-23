@@ -14,6 +14,9 @@ use crate::{model, setup};
 
 mod holes;
 mod draft;
+mod page_holes;
+#[cfg(test)]
+mod page_tests;
 pub use holes::{CHECK, REPICK, place_note};
 pub(crate) use holes::{Review, check_loaded, generation_refusal, held, list_alignment};
 #[cfg(test)]
@@ -25,6 +28,7 @@ mod tests;
 pub struct Places {
     pose: Location,
     holes: holes::Recognised,
+    page: Option<std::sync::Arc<page_holes::Source>>,
 }
 
 fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Location {
@@ -55,14 +59,14 @@ fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Location {
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        Self { pose: pose(world, op, op.setup.as_deref()), holes: holes::Recognised::of(world, op) }
+        Self { pose: pose(world, op, op.setup.as_deref()), holes: holes::Recognised::of(world, op), page: None }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let target = pose(world, op, op.setup.as_deref());
         if self.pose != target {
-            carry(name, op, notes, compose(target, inverse(self.pose)), &self.holes)?;
+            carry(name, op, notes, compose(target, inverse(self.pose)), self.recognised())?;
         }
         Ok(())
     }
