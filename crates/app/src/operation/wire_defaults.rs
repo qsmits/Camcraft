@@ -133,6 +133,55 @@ pub fn take_start_hole(world: &World, setup: Option<&str>, tool: &str, src: &Src
     true
 }
 
+/// How far past the stock's edge, beyond the kerf, a punch's start from the
+/// edge stands (flow slice 52g), mm: the wire is threaded in the air there.
+pub const EDGE_MARGIN: f64 = 1.0;
+
+/// A punch's start from the stock's edge (flow slice 52g), for a punch with
+/// no setup start hole outside its profile: on the stock side nearest the
+/// profile, level with the profile's middle, `kerf` + [`EDGE_MARGIN`] out
+/// from the stock's edge (the wire is threaded in the air and cuts in from
+/// the edge; the straight lead to the path's nearest point crosses only the
+/// waste between). `None` without a stock, with a kerf that is not a
+/// number, or when the profile reaches past the stock on every side.
+#[must_use]
+pub fn edge_start(world: &World, setup: Option<&str>, profile: &Loop, kerf: f64) -> Option<[f64; 2]> {
+    if !(kerf.is_finite() && kerf > 0.0) {
+        return None;
+    }
+    let stock = crate::setup_stock::effective_stock_aabb(world, setup)?;
+    let pts = profile.points();
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for p in pts {
+        lo = [lo[0].min(p.x), lo[1].min(p.y)];
+        hi = [hi[0].max(p.x), hi[1].max(p.y)];
+    }
+    if !(lo[0].is_finite() && hi[0].is_finite() && lo[1].is_finite() && hi[1].is_finite()) {
+        return None;
+    }
+    let out = kerf + EDGE_MARGIN;
+    let mid = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
+    // (the gap between the profile and the stock's side, the start there)
+    let sides = [
+        (lo[0] - stock.min.x, [stock.min.x - out, mid[1]]),
+        (stock.max.x - hi[0], [stock.max.x + out, mid[1]]),
+        (lo[1] - stock.min.y, [mid[0], stock.min.y - out]),
+        (stock.max.y - hi[1], [mid[0], stock.max.y + out]),
+    ];
+    sides
+        .into_iter()
+        .filter(|(gap, at)| gap.is_finite() && *gap >= 0.0 && at.iter().all(|v| v.is_finite()))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, at)| at)
+}
+
+/// Whether `at` stands outside the stock: a start from the stock's edge.
+#[must_use]
+pub fn outside_stock(world: &World, setup: Option<&str>, at: [f64; 2]) -> bool {
+    crate::setup_stock::effective_stock_aabb(world, setup)
+        .is_some_and(|s| at[0] < s.min.x || at[0] > s.max.x || at[1] < s.min.y || at[1] > s.max.y)
+}
+
 /// The proposed tab width for a plate `thickness` mm thick: the share of
 /// the thickness, within the bounds, to 0.1 mm.
 #[must_use]
