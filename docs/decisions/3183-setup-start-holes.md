@@ -13,7 +13,11 @@
    without holes saves byte for byte as before. An older reader drops the key; nothing that it posts
    reads the holes yet, so the drop changes no program. *Dropped:* a version step (unneeded while the
    generator does not read the holes). *Cost:* when a generator starts to read them, that slice must
-   decide whether an old reader dropping them is still harmless.
+   decide whether an old reader dropping them is still harmless. *Slice 51 final (51c):* the Setup
+   home's Pick stores holes here, but a Wire Contour still takes its start from its own picks, so an
+   older build that drops the key posts the same program. A version step is taken only when an older
+   build that drops the key would post a different program: the slice that makes a generator thread
+   from the setup's holes, not the operation's picks, asks the coordinator for the version number.
 3. **The shape holds `made_by` from the start**: `{at: [x, y], made_by?: {op, at: [x, y]}}`. This
    slice stores, validates and reads it back; only slice 50 writes it. MCP `set_start_holes` accepts
    only `at` and refuses `made_by` by name, so no front end writes a tie before its slice exists.

@@ -188,3 +188,21 @@ fn mcp_sets_and_reads_start_holes() {
     c.ok("set_start_holes", json!({ "holes": [] }));
     assert_eq!(c.ok("get_start_holes", json!({}))["holes"], json!([]), "an empty list clears them");
 }
+
+/// Flow slice 51c: `set_setup_wire` runs `RetoolSetupWire`; its refusals
+/// come back by name (a wire the document lacks, a setup with no Wire
+/// Contour).
+#[test]
+fn mcp_set_setup_wire_refuses_by_name() {
+    let mut c = Client { server: Server::new(), next: 2 };
+    let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } });
+    c.server.handle(&init).expect("initialize");
+    c.ok("set_stock", json!({ "box": { "dx": 120.0, "dy": 80.0, "dz": 20.0 } }));
+    c.ok("add_setup", json!({}));
+    let why = c.refused("set_setup_wire", json!({ "wire": "EDM-W099" }));
+    assert!(why.contains("no tool named 'EDM-W099'"), "{why}");
+    let why = c.refused("set_setup_wire", json!({ "wire": "EDM-W025", "setup": "Nope" }));
+    assert!(why.contains("no setup named 'Nope'"), "{why}");
+    let why = c.refused("set_setup_wire", json!({}));
+    assert!(why.contains("\"wire\" is required"), "{why}");
+}
