@@ -2,8 +2,8 @@
 //! the setup row of the project file as the additive `start_holes` key
 //! (absent = none, no version step), `SetStartHoles` states them as one
 //! undo step, a hole that is not finite is refused by its number, and MCP
-//! sets and reads them. `made_by` is stored and read back though only a
-//! later slice writes it.
+//! sets and reads them. The tie `made_by` has its own suite
+//! (`start_hole_tie.rs`).
 //! Provenance: our own fixtures over our own commands; no vendor material.
 //!
 //! Gate map (flow 51b): covers app::setup_start_holes, app::commands
@@ -42,14 +42,22 @@ fn two_holes() -> Vec<StartHole> {
     ]
 }
 
+fn pair() -> Vec<StartHole> {
+    vec![hole(10.0, 5.5), hole(60.25, -4.0)]
+}
+
 fn saved(world: &World) -> String {
     project::save_text(world).expect("save")
 }
 
 #[test]
 fn start_holes_round_trip_with_and_without_made_by() {
-    let (world, mut h) = doc();
-    h.execute(&world, SetStartHoles::new(&world, "Setup1", two_holes()).expect("holes"));
+    let (world, _h) = doc();
+    // A tie whose operation is gone is kept (flow slice 50): the command makes
+    // no new one, a file can hold one.
+    let setup = camcraft_app::model::find_by_name(&world, "Setup1").expect("the setup");
+    assert!(SetStartHoles::new(&world, "Setup1", two_holes()).expect_err("no Drill1").to_string().contains("start hole 2: the hole operation 'Drill1' is gone"));
+    store::set(&world, &setup, two_holes());
     let text = saved(&world);
     assert!(text.contains("\"start_holes\""), "{text}");
     assert_eq!(text.matches("\"made_by\"").count(), 1, "only the tied hole writes made_by: {text}");
@@ -95,14 +103,14 @@ fn old_project_without_start_holes_loads() {
 fn set_start_holes_undoes_and_redoes() {
     let (world, mut h) = doc();
     h.execute(&world, SetStartHoles::new(&world, "Setup1", vec![hole(1.0, 1.0)]).expect("first"));
-    h.execute(&world, SetStartHoles::new(&world, "Setup1", two_holes()).expect("second"));
+    h.execute(&world, SetStartHoles::new(&world, "Setup1", pair()).expect("second"));
     assert!(h.undo(&world));
     assert_eq!(store::of(&world, "Setup1"), vec![hole(1.0, 1.0)]);
     assert!(h.undo(&world));
     assert!(store::of(&world, "Setup1").is_empty());
     assert!(h.redo(&world) && h.redo(&world));
-    assert_eq!(store::of(&world, "Setup1"), two_holes());
-    let same = SetStartHoles::new(&world, "Setup1", two_holes()).expect_err("a no-op");
+    assert_eq!(store::of(&world, "Setup1"), pair());
+    let same = SetStartHoles::new(&world, "Setup1", pair()).expect_err("a no-op");
     assert!(same.to_string().contains("already states"), "{same}");
     // Deleting the setup and undoing that puts its holes back.
     let only = camcraft_app::commands::setup_delete::only_setup_holds(&world, "Setup1");
@@ -110,7 +118,7 @@ fn set_start_holes_undoes_and_redoes() {
     h.execute(&world, DeleteSetup::new(&world, "Setup1").expect("delete"));
     assert!(store::of(&world, "Setup1").is_empty());
     assert!(h.undo(&world));
-    assert_eq!(store::of(&world, "Setup1"), two_holes());
+    assert_eq!(store::of(&world, "Setup1"), pair());
 }
 
 #[test]
@@ -170,13 +178,15 @@ fn mcp_sets_and_reads_start_holes() {
     assert!(c.refused("get_start_holes", json!({})).contains("add_setup"));
     c.ok("set_stock", json!({ "box": { "dx": 120.0, "dy": 80.0, "dz": 20.0 } }));
     c.ok("add_setup", json!({}));
-    assert_eq!(c.ok("get_start_holes", json!({})), json!({ "setup": "Setup1", "holes": [] }));
+    assert_eq!(c.ok("get_start_holes", json!({})), json!({ "setup": "Setup1", "holes": [], "sources": [] }));
     let set = c.ok("set_start_holes", json!({ "holes": [{ "at": [10.0, 5.5] }, { "at": [60.0, 40.0] }] }));
-    let want = json!([{ "at": [10.0, 5.5], "made_by": null }, { "at": [60.0, 40.0], "made_by": null }]);
+    let want = json!([{ "at": [10.0, 5.5], "made_by": null, "problem": null }, { "at": [60.0, 40.0], "made_by": null, "problem": null }]);
     assert_eq!(set["holes"], want);
     assert_eq!(c.ok("get_start_holes", json!({ "setup": "Setup1" }))["holes"], want);
     let why = c.refused("set_start_holes", json!({ "holes": [{ "at": [1.0, 2.0], "made_by": { "op": "Drill1" } }] }));
-    assert!(why.contains("start hole 1") && why.contains("made_by"), "{why}");
+    assert!(why.contains("start hole 1") && why.contains("\"at\" must be"), "{why}");
+    let why = c.refused("set_start_holes", json!({ "holes": [{ "at": [1.0, 2.0], "made_by": { "op": "Drill1", "at": [1.0, 2.0] } }] }));
+    assert!(why.contains("the hole operation 'Drill1' is gone"), "{why}");
     let why = c.refused("set_start_holes", json!({ "holes": [{ "at": [1.0] }] }));
     assert!(why.contains("\"at\" must be [x, y]"), "{why}");
     let why = c.refused("set_start_holes", json!({ "holes": [{ "at": [1.0, 2.0e6] }] }));

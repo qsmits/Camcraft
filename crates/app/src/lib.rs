@@ -218,6 +218,7 @@ pub mod setup_post_options;
 pub mod setup_workholding;
 // Flow slice 51b: a setup's start holes (wire EDM threading holes).
 pub mod setup_start_holes;
+pub mod start_hole_tie;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
 pub mod sheet_report;

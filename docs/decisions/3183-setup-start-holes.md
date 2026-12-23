@@ -23,3 +23,16 @@
    hole lies on the stock (the part frame and the stock can still move after the holes are stated).
 5. **Two MCP tools**, `set_start_holes` and `get_start_holes`, rather than a new key in `get_job`,
    so `get_job`'s answer stays as it was.
+
+**The tie to a drilled hole (flow slice 50).** A start hole can name the hole of
+a Drill operation in an earlier setup that makes it. The tie is read from the
+operation as it stands: a rename keeps it (it names the key), a copy of the
+operation makes no start hole, and an undo of a deletion makes it whole again. A
+tie whose operation is gone, suppressed, without a toolpath, no drill any more,
+after the wire setup, or without a hole through the part at that point is broken
+and said by name. It never moves to another hole. A wire that starts at a tied
+hole is held at the post while the tie is broken, or when the wire does not go
+through the hole. A program that is not posted holds nothing.
+
+Only Drill makes a source for now. A bore or a milled hole can follow in
+`start_hole_tie::drilled`. A tilted drilling makes none.

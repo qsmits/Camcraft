@@ -128,3 +128,52 @@ fn a_missing_start_hole_blocks_the_post() {
     let problems = posting::verification_gate(&world);
     assert!(problems.iter().any(|p| p.starts_with("Die1: wire no start hole is stated")), "{problems:?}");
 }
+
+/// Flow slice 50: the die starts in a hole that Setup1 drills. While that hole
+/// is made the post is clean; with its operation suppressed the post is held by
+/// the name of the operation, and the same start without a tie is not.
+#[test]
+fn a_start_hole_that_is_not_drilled_blocks_the_post() {
+    use camcraft_app::commands::{AddTool, CreateSetup, EditOperationParams, SetSetupMachine, setup_start_holes::SetStartHoles};
+    use camcraft_app::setup_start_holes::{HoleTie, StartHole};
+    let (world, mut h) = doc(12.0);
+    let wire = camcraft_app::machine::of(&world);
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup1", "VMC 3-axis").expect("a mill"));
+    h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(wire)).expect("the wire machine"));
+    cut(&world, &mut h, "Die1", WireSide::Die, Some([0.0, 0.0]));
+    h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    let drill = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0400").expect("the drill").1;
+    let drill = camcraft_app::tools::Tool { flute_len: 20.0, ..drill };
+    h.execute(&world, AddTool::new(&world, "DR-0400", drill).expect("tool"));
+    let hole = camcraft_app::drilling::Hole { xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 2.0, entry_z: 12.0, floor_z: -2.0, through: true, stepped: false };
+    let params = OpParams::Drill {
+        break_through: None,
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(22.0),
+        retract_z: None,
+        top_z: Height::fixed(12.0),
+        bottom_z: Some(Height::fixed(-2.0)),
+        cycle: camcraft_app::drilling::CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 120.0,
+        plunge_feed: 80.0,
+        holes: vec![hole],
+        cross: vec![],
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Entity("part".into()), params).expect("drill"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
+    let at = [0.0, 0.0];
+    let tie = StartHole { at, made_by: Some(HoleTie { op: "Drill1".into(), at }) };
+    h.execute(&world, SetStartHoles::new(&world, "Setup2", vec![tie]).expect("the tie"));
+    let held = |world: &World| posting::wire_clause(world).problems;
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Drill1", true).expect("suppressed"));
+    let why = held(&world);
+    assert!(why.iter().any(|p| p.contains("Die1") && p.contains("'Drill1' is suppressed")), "{why:?}");
+    h.execute(&world, SetStartHoles::new(&world, "Setup2", vec![StartHole { at, made_by: None }]).expect("no tie"));
+    assert!(held(&world).is_empty(), "a start hole without a tie says nothing of its making");
+}
