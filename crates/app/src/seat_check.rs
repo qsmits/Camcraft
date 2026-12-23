@@ -206,6 +206,12 @@ pub fn findings(world: &World) -> Vec<Finding> {
     out
 }
 
+/// Does `f` hold the post: steel at the raw block, in a setup that posts?
+#[must_use]
+pub fn holds(world: &World, f: &Finding) -> bool {
+    f.why == Why::RawBlock && in_program(world, f)
+}
+
 /// Does an operation of the program cut in the setup of `f`?
 fn in_program(world: &World, f: &Finding) -> bool {
     crate::active_program::active(world)
