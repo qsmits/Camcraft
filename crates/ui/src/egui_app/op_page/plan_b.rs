@@ -25,7 +25,7 @@ use super::super::op_tabs::{SEC_GEO, SEC_HEIGHTS, has_section};
 use super::super::theme::Tokens;
 use super::actions::actions;
 use super::table::{self, GroupId, Rows};
-use super::{BAND, BAR_RESERVE, band, groups, menu, needs_review_banner, status_text};
+use super::{BAND, BAR_RESERVE, band, groups, menu, needs_review_banner, page_status};
 
 /// The text in the band's place when the operation is gone.
 pub(crate) const GONE: &str = "The operation is gone";
@@ -46,12 +46,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let key = banner_key(ui, "op_status");
     let entity = model::find_by_name(&state.world, target);
     let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::read(state, e));
-    let mut details = Vec::new();
+    let mut details = None;
     let mut details_open = false;
     match &os {
         Some(os) => {
-            let (_, tone, lines) = status_text(state, target);
-            let b = band::band(state, target, os, tone, lines);
+            let (_, tone, lines) = page_status(state, target);
+            let b = crate::frame_cost::time("op/band", || band::band(state, target, os, tone, lines.lines.clone()));
             // The sub line's own scroll: at most 40 percent of the page, and
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
@@ -61,11 +61,11 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 96.0;
             let cap = room.min(avail * 0.4).max(24.0);
             let (open, see_issues) = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
-            details_open = open;
+            details_open = open && !b.details.is_empty();
             if see_issues {
                 state.issues_view.reveal = Some(target.to_owned());
             }
-            details = b.details;
+            details = Some(lines);
             needs_review_banner(ui, state, target);
         }
         None => {
@@ -104,16 +104,11 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(0.0);
     let out = ScrollArea::vertical().id_salt(("op_page_scroll", target)).max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
-        if details_open {
-            let focus: Vec<Option<[f64; 3]>> = entity
-                .as_ref()
-                .and_then(|e| model::with_toolpath(&state.world, e, crate::path_lines::warning_focus))
-                .unwrap_or_default();
-            let links: Vec<bool> = focus.iter().map(Option::is_some).collect();
-            if let Some(p) = banner_details(ui, key, &details, &links).and_then(|i| focus.get(i).copied().flatten()) {
-                // View state, like every camera move: no command.
-                crate::actions::frame_at(state, p);
-            }
+        if details_open && let Some(details) = &details
+            && let Some(p) = banner_details(ui, key, &details.lines, &details.links)
+                .and_then(|i| details.focus.get(i).copied().flatten())
+        {
+            crate::actions::frame_at(state, p);
         }
         ui.ctx().data_mut(|d| {
             d.insert_temp(armed_id(), state.op_ui.start_exit_pick);
@@ -129,7 +124,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
                 GroupId::Heights => unresolved.clone(),
                 _ => None,
             };
-            let text = (group.summary)(state);
+            let text = crate::frame_cost::time("op/summary", || (group.summary)(state));
             let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None }, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {

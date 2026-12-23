@@ -28,7 +28,7 @@ pub(crate) struct Band {
     pub state: Word,
     pub sub: String,
     pub tone: Tone,
-    pub details: Vec<String>,
+    pub details: std::sync::Arc<Vec<String>>,
     pub busy: Option<String>,
     /// #6108: a current op's estimated time ("est 0:48"), drawn after the
     /// state word; `None` (no time, not 0) for any other state.
@@ -40,7 +40,7 @@ pub(crate) struct Band {
 /// The band of operation `target` from its state `os` and the legacy
 /// status (`status_text`: its tone and its detail list).
 #[must_use]
-pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: Vec<String>) -> Band {
+pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: impl Into<std::sync::Arc<Vec<String>>>) -> Band {
     let moves = os.moves;
     let count = os.warning_count_text();
     let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
@@ -62,7 +62,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
     };
     let stale = os.word == Word::Stale;
-    let details = if stale { Vec::new() } else { details };
+    let details = if stale { Default::default() } else { details.into() };
     let busy = state.generation_word(target);
     // #5962: while a generation runs, the cached word reads as the past of
     // the last run ("Generating · last run failed"), not as a second state

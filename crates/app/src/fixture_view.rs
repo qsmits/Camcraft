@@ -186,9 +186,9 @@ pub fn mesh_states_cached(cache: &MeshStateCache, world: &World, version: u64) -
 }
 
 /// The op key a struck-fixture view is cached under: document version,
-/// op name, and the cached path's signature (a regeneration landing
+/// op name, the warning revision and the cached path's signature (a regeneration landing
 /// without a version bump still re-resolves).
-pub type StruckKey = (u64, String, u64);
+pub type StruckKey = (u64, String, u64, u64);
 
 /// The viewport's cache of [`crate::fixture_struck::struck_by`].
 pub type StruckCache = VersionCache<StruckKey, Option<crate::fixture_struck::Struck>>;
@@ -204,5 +204,5 @@ pub fn struck_cached(
     let sig = model::find_by_name(world, op_name)
         .and_then(|e| e.entity_view(world).try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig()))
         .unwrap_or(0);
-    cache.get_or((version, op_name.to_owned(), sig), || crate::fixture_struck::struck_by(world, op_name))
+    cache.get_or((version, op_name.to_owned(), crate::operation::display_revision(world), sig), || crate::fixture_struck::struck_by(world, op_name))
 }
