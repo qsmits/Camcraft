@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 // #5859: the output type, and each warning's data next to its text.
 mod output;
+mod param_doors;
 pub use output::PostOutput;
 pub mod warn_info;
 pub use warn_info::{PostWarning, Stream, WarnInfo};
@@ -105,7 +106,6 @@ pub fn run_program_with<'a>(
     let mut s = Script::load_for_program(cps, records.len(), operation)?.watched(); // #7054: a stop ends it
     let fail_on_warning = is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
     let mut tool_macros = super::tool_change::Macros::read(&mut s)?;
-    let manual_load_voiced = super::manual_load::voiced(&mut s)?;
     // #902: an inch document on a script that cannot write inch.
     if let Some(why) = super::units::refusal(&mut s, options)? {
         return Err(PostError::Refused(why));
@@ -155,6 +155,7 @@ pub fn run_program_with<'a>(
     let serves_sinker = s
         .words_global("serves")?
         .is_some_and(|w| w.iter().any(|k| crate::machine::Kind::from_word(k) == Some(crate::machine::Kind::SinkerEdm)));
+    let doors = param_doors::Doors::read(&mut s, serves_sinker)?;
     // #4076: which sections engage the control's offset, before `onOpen`.
     s.eval_src(&format!("var programOffsets = {};", super::wire_offset::sections(&records)))?;
     s.eval_src(&format!("var programFirstSectionTilted = {};", super::upright_after_tilt::first_section_tilted(&records)))?; // #3364
@@ -233,100 +234,15 @@ pub fn run_program_with<'a>(
                     "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                     _ => {}
                 }
+                // The doors (`param_doors`): an ask the script does not
+                // declare it can write, refused by name.
+                let setup_change = i > 0
+                    && matches!(records.get(i - 1), Some(Record::Param { name: n, .. }) if n == "SetupChange");
+                param_doors::check(&s, &doors, (name, value), &base, setup_change, &mut warnings);
+                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // Publish the running param set so `onParameter` (and
                 // `onSpindleSpeed` just below) can actually read the
                 // value the hook names.
-                // A post that does not declare `coolantModes` would post an
-                // Off / Mist / Through-tool ask as its own flood (#150):
-                // refused by name, a counted warning, never silent.
-                if name == "Coolant" && !s.reads_coolant() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}asks {} coolant, but this post script does not declare coolantModes (it does not read PARAM Coolant) - set the operation's coolant to Flood or use a post that reads it",
-                        value.as_str().unwrap_or("non-flood")
-                    ));
-                }
-                // A post that does not declare `afterModes` would run
-                // straight on past an operator's stop or trip home (#110):
-                // refused by name, a counted warning, never silent.
-                // #1532: the stop of a setup change (its PARAM SetupChange
-                // rides just ahead of the AfterOperation ask) is refused
-                // in the re-clamp's own words, once, not as an op's stop.
-                let setup_change = i > 0
-                    && matches!(records.get(i - 1), Some(Record::Param { name: n, .. }) if n == "SetupChange");
-                if name == "SetupChange" && !s.reads_after_operation() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}the program changes to setup '{}' after it, and this post script does not declare afterModes, so it cannot stop for the re-clamp - choose Run straight on or One file per setup under Between setups, or use a post that reads it",
-                        value.as_str().unwrap_or("")
-                    ));
-                }
-                if name == "AfterOperation" && !s.reads_after_operation() && !setup_change {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}asks {} after it, but this post script does not declare afterModes (it does not read PARAM AfterOperation) - set the operation to Continue or use a post that reads it",
-                        super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
-                    ));
-                }
-                // A C-axis live-tool section (issue #33) posted through a
-                // script that cannot voice it would come out as XYZ for
-                // a tool that is not there: refused by name.
-                if name == "LiveTool" && !s.voices_live_tooling() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}is C-axis live-tool work (the spindle turns as C under a radial live tool), but this post script does not declare liveTooling - use a lathe post that voices the C axis"
-                    ));
-                }
-                // A wire EDM section (#533) through a script that does not
-                // voice one would post the wire path as a cutting move.
-                if name == "EdmCondition" && !s.voices_wire_edm() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!("{who}is wire EDM work, but this post script does not declare wireEdm - use a wire EDM post"));
-                }
-                // A sinker burn (#542) through a script that does not
-                // serve a sinker would post the burn as a cutting plunge.
-                if name == "SinkerCondition" && !serves_sinker {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}is sinker EDM work, but this post script does not serve a sinker EDM (serves = [\"sinker_edm\"]) - use a sinker EDM post"
-                    ));
-                }
-                // A thread whose hand needs the spindle reversed (#629),
-                // posted through a script that cannot voice it, would
-                // come out under M03 - the other hand: refused by name.
-                if name == "SpindleDirection" && value.as_str() == Some("reverse") && !s.voices_thread_hands() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}cuts a thread that needs the spindle reversed (M04) for its hand, but this post script does not declare threadHands - it would cut the other hand; use a lathe post that states the thread's hand"
-                    ));
-                }
-                // #7127: a tool loaded by hand through a script that would
-                // call the changer for it.
-                if name == super::manual_load::PARAM && !manual_load_voiced {
-                    warnings.push(super::manual_load::unvoiced(&base));
-                }
-                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
-                // A left-hand-cut mill (#988) through a script that
-                // cannot start M04 would turn the cutter backwards.
-                if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}runs a left-hand-cut mill that needs the spindle reversed (M04), but this post script does not declare millSpindleReverse - it would turn the cutter backwards"
-                    ));
-                }
-                // #5137: a left-hand tap through a script that cannot
-                // write a left-hand cycle would tap right-hand (G84).
-                if name == super::tap_hand::PARAM && super::tap_hand::asks_left(value) && !s.voices_left_hand_tapping() {
-                    warnings.push(super::tap_hand::unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
-                }
                 s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                 s.call("onParameter", &format!("{}, {}", json!(name), value))?;
                 if name == "SpindleSpeed" {
