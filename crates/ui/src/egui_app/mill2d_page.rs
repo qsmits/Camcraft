@@ -275,7 +275,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 /// edge overrun: a square tool's band. A bull nose can change the row
 /// count, so its stated point can differ from the generated raster.
 fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::face_start_rows::FaceAuto> {
-    let OpParams::Face { stepover, climb, .. } = params else { return None };
+    let OpParams::Face { .. } = params else { return None };
     let diameter = cx.tool_diameter.filter(|d| d.is_finite() && *d > 0.0)?;
     let draft = camcraft_app::schema::Operation {
         tool: cx.tool_name.to_owned(),
@@ -289,8 +289,8 @@ fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::
         suppressed: false,
         spindle_rpm: None,
     };
-    let (lo, hi) = camcraft_app::operation::region_of(world, &draft)?.bounds()?;
-    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
+    // The corners the generated path starts and ends at, rows along X or Y.
+    let ((lo, hi), start, exit) = camcraft_app::operation::face_corners(world, &draft, diameter)?;
     Some(super::face_start_rows::FaceAuto { lo, hi, start, exit })
 }
 

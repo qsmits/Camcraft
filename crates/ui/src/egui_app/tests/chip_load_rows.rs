@@ -88,3 +88,25 @@ fn the_chip_row_costs_no_judgement_on_a_still_frame_and_shows_on_a_stale_row() {
     assert_eq!(word(&st), Word::Stale);
     assert!(collect(&st).iter().any(|r| r.cause.contains("Chip load x1.50")), "the stale row names the pair too");
 }
+
+/// The reader of the main trial (S4): beside a second finding (the cut
+/// deeper than the flutes) the chip load still stands in the closed row's
+/// title, not only in the opened row.
+#[test]
+fn a_chip_load_refusal_beside_a_flute_finding_names_both_in_the_title() {
+    let mut st = state_with(WorkMaterial::MildSteel);
+    let mut p = model::find_by_name(&st.world, "Face1").and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
+    if let OpParams::Face { feed, cut_z, stepdown, .. } = &mut p {
+        *feed = 16000.0;
+        *cut_z = Height::fixed(2.0);
+        *stepdown = Some(18.0);
+    }
+    st.history.execute(&st.world, EditOperationParams::new(&st.world, "Face1", p).expect("typed feed and depth"));
+    st.history.execute(&st.world, GenerateOperation::new(&st.world, "Face1").expect("regenerate"));
+    let rows = collect(&st);
+    let row = rows.iter().find(|r| r.cause.starts_with("Face1")).expect("the Face's row");
+    let title = row.say.title.clone().unwrap_or_default();
+    eprintln!("word {:?}, title {title:?}, groups {}, cause {:?}", word(&st), row.say.groups.len(), row.cause);
+    assert!(!row.say.groups.is_empty(), "the fixture has a second finding: {:?}", row.cause);
+    assert!(title.contains("Chip load x"), "the closed row names the chip load: {title}");
+}

@@ -16,6 +16,7 @@ pub(super) use camcraft_geometry::boundary_chains::snap_turn;
 #[path = "face_turn.rs"]
 mod face_turn;
 pub(super) use face_turn::rows_turn;
+pub use face_turn::face_corners;
 
 pub(super) fn material_inside(side: ChainSide) -> Result<bool, GenError> {
     match side {
@@ -105,9 +106,8 @@ pub(super) fn turn_refusal(e: GenError, a: f64) -> GenError {
 /// by [`turn_path`], a refusal by [`turn_refusal`]. The user's start and
 /// exit picks (#3326) arrive in the part's frame and are turned into the
 /// laid frame, where the facer reads the corner nearest each.
-/// Under a new Face's law (#7910 walk) the rows are even and the entry
-/// rapids down to just over the stock; `FaceLaw::default()` is every
-/// earlier Face.
+/// Under a new Face's law (#7910 walk) the rows are even;
+/// `FaceLaw::default()` is every earlier Face.
 #[allow(clippy::too_many_arguments)] // the facer's flat inputs plus the law
 pub(super) fn face_law_back(
     laid: &Region,

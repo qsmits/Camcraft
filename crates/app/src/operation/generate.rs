@@ -541,7 +541,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let fparams = FaceParams { edge_over, ..fparams };
             // #7910 walk: a new Face spaces its rows evenly. Its drop to just
             // over the stock that stands is main's #8152 settle (below).
-            let law = machining2d::FaceLaw { even_rows: picks.fitted, feed_z: None };
+            let law = machining2d::FaceLaw { even_rows: picks.fitted };
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the

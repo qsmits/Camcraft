@@ -87,6 +87,13 @@ pub(super) fn operation_row(state: &State, name: &str, e: &Entity) -> Option<Iss
             if row.say.title.as_deref().is_some_and(|t| t.trim() == name) {
                 let words = if line.is_empty() { chip.trim().to_owned() } else { format!("the post refuses it - {line}.{chip}") };
                 row.say.title = Some(format!("{name}: {}", words.trim()));
+            } else if let Some(title) = row.say.title.as_mut()
+                && !chip.trim().is_empty()
+                && !title.contains(chip.trim())
+            {
+                // Beside another finding the chip load holds the post too:
+                // the closed row names it, not only the opened one.
+                title.push_str(&chip);
             }
             row
         }

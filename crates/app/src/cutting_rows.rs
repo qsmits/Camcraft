@@ -261,13 +261,17 @@ pub fn reseeded_params(
 ) -> Option<OpParams> {
     let kind = crate::operation::KindInfo::ALL.iter().position(|k| k.ty == params.kind());
     let mut base = kind.map(crate::operation::seed_params);
+    // The UI flow seeds a new operation from its tool (flow slice 12d,
+    // #7910): that seed under the earlier material is seeded too, not typed.
+    let mut tooled = crate::operation::tool_seeded(params, tool, prev);
     let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut next = params.clone();
     let mut moved = false;
     if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(&mut next)) {
         let was = *feed;
         let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
-            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
+            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was))
+            || tooled.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
         if seeded && !same(was, r.feed) {
             *feed = r.feed;
             moved = true;
@@ -276,7 +280,11 @@ pub fn reseeded_params(
     // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, each
     // field on its own: a feed or a plunge feed the user typed stays.
     let rated = crate::operation::feed_rating::rated_feed(tool, material, document);
-    let seeded_field = |was: f64, default: Option<f64>| row_in(tool, prev).is_some_and(|p| same(p.feed, was)) || default.is_some_and(|d| same(d, was));
+    // The feed the tool's rating gave under the earlier material is seeded too.
+    let rated_before = crate::operation::feed_rating::rated_feed(tool, prev, document);
+    let seeded_field = |was: f64, default: Option<f64>| {
+        row_in(tool, prev).is_some_and(|p| same(p.feed, was)) || default.is_some_and(|d| same(d, was)) || rated_before.is_some_and(|d| same(d, was))
+    };
     let default = match &base {
         Some(OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) => Some((*feed, *plunge_feed)),
         _ => None,
@@ -297,10 +305,11 @@ pub fn reseeded_params(
     let (want, before) = (rows::steps_in_tool(tool, material), rows::steps_in_tool(tool, prev));
     let (own, own_base) = (steps_mut(&mut next), base.as_mut().map(steps_mut));
     let start = own_base.map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));
-    for (want, before, start, field) in [(want.0, before.0, start.0, own.0), (want.1, before.1, start.1, own.1)] {
+    let from_tool = tooled.as_mut().map(steps_mut).map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));
+    for (want, before, start, tooled, field) in [(want.0, before.0, start.0, from_tool.0, own.0), (want.1, before.1, start.1, from_tool.1, own.1)] {
         if let (Some(v), Some(f)) = (want, field)
             && !same(*f, v)
-            && (before.is_some_and(|b| same(b, *f)) || start.is_some_and(|b| same(b, *f)))
+            && (before.is_some_and(|b| same(b, *f)) || start.is_some_and(|b| same(b, *f)) || tooled.is_some_and(|b| same(b, *f)))
         {
             *f = v;
             moved = true;
