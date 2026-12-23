@@ -208,20 +208,20 @@ pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
 #[must_use]
 pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);
-    let found = mesh_penetration_within(body, b, mesh, budget, &mut work);
+    let found = mesh_penetration_within(body, b, mesh, CARRIED_CONTACT_TOL, budget, &mut work);
     // A spent scan is no verdict: the box's depth stands (never "clear").
     if work.spent() { Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs())) } else { found }
 }
 
 /// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no verdict.
-pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
-    let worst = on_columns(body, b, mesh, budget);
-    let between = between_columns(body, b, mesh, budget, worst);
+pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, t: f64, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
+    let worst = on_columns(body, b, mesh, t, budget);
+    let between = between_columns(body, b, mesh, t, budget, worst);
     let coarse = match (worst, between) {
         (Some(w), Some(d)) => Some(w.max(d)),
         (w, d) => w.or(d),
     };
-    boundary_mesh_penetration_within(body, b, mesh, CARRIED_CONTACT_TOL, budget, coarse, work)
+    boundary_mesh_penetration_within(body, b, mesh, t, budget, coarse, work)
 }
 
 /// The steel ON the material columns the box holds: per column, the
@@ -230,8 +230,7 @@ pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &Fixtur
 /// spent budget, and a footprint narrower than a cell keep the box's
 /// depth. A column whose box depth cannot beat the worst depth already
 /// found is not read: the verdict and its depth stand.
-fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
-    let t = CARRIED_CONTACT_TOL;
+fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, t: f64, budget: &mut u64) -> Option<f64> {
     scan(body, b, |k, c, inside, worst| {
         let boxed = box_depth(body, b, k);
         if !(boxed.is_finite() && boxed > t) || worst.is_some_and(|w| boxed <= w) {
@@ -262,8 +261,7 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64)
 /// the pitch slips between the column lines. An unread rectangle keeps
 /// the box's depth over that shared material. `worst` is the depth
 /// already found; a rectangle that cannot beat it is not read.
-fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
-    let t = CARRIED_CONTACT_TOL;
+fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, t: f64, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
     let dex = &body.dex;
     let (bx0, bx1, by0, by1) = footprint(b)?;
     let (bz0, bz1) = (b.min.z.min(b.max.z), b.max.z.max(b.min.z));
@@ -312,14 +310,16 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mu
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
     let boxed = penetration_within(body, &b, work)?;
-    if crate::model_fidelity::chord_of(world, fe).is_some() {
+    // A small known error is the allowance; a larger or unknown one keeps the box.
+    let chord = crate::model_fidelity::chord_of(world, fe).unwrap_or(0.0);
+    if chord > 0.1 + 1e-9 {
         return Some(boxed);
     }
     let Some(tris) = model::world_facets(world, fe) else { return Some(boxed) };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
-            let d = mesh_penetration_within(body, &b, &mesh, &mut budget, work);
+            let d = mesh_penetration_within(body, &b, &mesh, CARRIED_CONTACT_TOL + chord, &mut budget, work);
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
