@@ -71,8 +71,9 @@ fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
     st.drain_actions();
     h.run_steps(3);
     assert_eq!(crate::egui_app::setup_home::wire::start_holes(&h.state().state, ctx(&h).as_deref()), 2, "no double count");
-    let words = crate::egui_app::setup_home::wire::holes_words(2, &[2.0 * hole.radius], h.state().state.units());
-    assert!(has(&h, &words), "the row reads {words}");
+    // On the joined line the row is slice 50's: the stored holes and their source.
+    let words = "2 \u{b7} set by hand";
+    assert!(has(&h, words), "the row reads {words}");
     // Undo takes the last pick back.
     let st = &mut h.state_mut().state;
     assert!(st.history.undo(&st.world) && st.history.undo(&st.world));
