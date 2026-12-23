@@ -241,6 +241,7 @@ fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
     let t = &r.tool;
     let ops = used.iter().find(|(n, _)| *n == r.name).map_or(0, |(_, n)| *n);
     let state = match (r.in_document, ops) {
+        _ if r.differs => super::library_diff::DIFFERS,
         (false, _) => "",
         (true, 0) => IN_PROJECT_WORD,
         (true, _) => IN_USE,
@@ -282,6 +283,7 @@ fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used
     let mut rows: Vec<Row> = hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| row(*i, r, used, u))).collect();
     sort::apply(&mut rows, browse.order, |r, column| r.cells.get(column).map_or("", String::as_str));
     let mut words = vec![count(rows.len(), hits.rows.len())];
+    let differ = hits.rows.iter().filter(|r| r.differs).count();
     let mut groups: Vec<Group> = match carriers {
         None => vec![Group { slot: 0, label: String::new(), rows }],
         Some(machines) => {
@@ -293,6 +295,7 @@ fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used
             out
         }
     };
+    words.extend((differ > 0).then(|| format!("{differ} differ{} from the library", if differ == 1 { "s" } else { "" })));
     groups.retain(|g| !g.rows.is_empty());
     View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · ") }
 }

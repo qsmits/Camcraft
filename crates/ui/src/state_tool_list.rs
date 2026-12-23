@@ -29,6 +29,8 @@ pub struct ToolRow {
     pub in_document: bool,
     /// Flow v2 slice 35: a tool of the user's own library file.
     pub mine: bool,
+    /// Flow v2 slice 39: a copy of the document that is not what its library has.
+    pub differs: bool,
     /// The row's text for the search, lowered.
     pub(crate) text: String,
 }

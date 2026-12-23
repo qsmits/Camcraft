@@ -97,6 +97,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         {
             v.source = ToolSource::Library;
         }
+        let same = mine.as_ref().and_then(|name| super::library_diff::shut(state, name));
+        if entry(ui, super::library_diff::UPDATE, busy.or(first).or((!document).then_some(ON_DOCUMENT)).or(same))
+            && let (Some(name), Some(v)) = (&mine, state.tool_library.as_mut())
+        {
+            v.shelf.update = Some(name.clone());
+        }
         let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder);
         if entry(ui, SAVE_MINE, shut)
             && let Some(r) = &picked
