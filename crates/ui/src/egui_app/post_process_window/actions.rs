@@ -143,7 +143,7 @@ fn more(ui: &mut Ui, state: &mut State, host: &str, (picked, script, folder): (O
 /// Save `text` as a new script of the user's folder, star it and select it. A
 /// name that is taken gets a number; no file is ever replaced.
 pub(crate) fn add_copy(state: &mut State, dir: &Path, name: &str, text: &str) {
-    let plain: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { '-' }).collect();
+    let plain = camcraft_app::file_name::usable(&name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { '-' }).collect::<String>());
     let taken = |n: &str| dir.join(format!("{n}.cps")).exists();
     let free = if taken(&plain) { (2..1000).map(|k| format!("{plain} {k}")).find(|n| !taken(n)).unwrap_or_else(|| plain.clone()) } else { plain };
     match post_store::save(dir, &free, text, false) {

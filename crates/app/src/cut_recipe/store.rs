@@ -144,23 +144,7 @@ pub fn rename(path: &Path, from: &str, to: &str) -> Result<(), LibraryError> {
 /// flushed, then renamed over the target. The folder is created when
 /// missing; on any failure the temp file is removed.
 fn save(path: &Path, recipes: &[CutRecipe]) -> Result<(), LibraryError> {
-    use std::io::Write;
     let text = to_text(recipes).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "recipes".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    crate::machine::store::replace_atomic(path, &text).map_err(io)
 }

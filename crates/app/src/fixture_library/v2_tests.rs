@@ -83,6 +83,24 @@ fn a_bad_parameter_entry_is_refused_by_name() {
     assert!(library_text(&lib).expect_err("twice").contains("'A' appears twice"));
 }
 
+/// A link in the place of the backup is not written through, and without a
+/// backup the library stays as it is.
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_place_of_the_backup_is_refused() {
+    let dir = scratch("backup-link");
+    let path = library_path(&dir);
+    add_entries(&path, vec![mesh("Jig")], false).expect("v1 write");
+    let v1 = std::fs::read_to_string(&path).expect("v1");
+    let elsewhere = dir.join("elsewhere");
+    std::os::unix::fs::symlink(&elsewhere, backup_path(&path)).expect("link");
+    let why = add_item(&path, vise("My vise", 160.0), false).expect_err("refused").to_string();
+    assert!(why.contains("backup"), "{why}");
+    assert!(!elsewhere.exists(), "nothing through the link");
+    assert_eq!(std::fs::read_to_string(&path).expect("reads"), v1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The first write of version 2 keeps the version 1 file beside it; a mesh
 /// edit and a delete keep each parameter entry; the backup is not written
 /// again over a newer one.

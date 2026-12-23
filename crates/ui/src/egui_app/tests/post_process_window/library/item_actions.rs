@@ -205,3 +205,28 @@ fn a_post_that_needs_its_control_says_so_and_writes_nothing() {
     assert!(note.starts_with("Not saved: ") && note != actions::NEEDS_CONTROL && note.lines().count() == 1, "{note}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A script whose name is older than the name check is a row like any other,
+/// and its copy gets a name that every system takes.
+#[cfg(unix)]
+#[test]
+fn a_script_with_an_older_name_is_a_row_and_its_copy_is_saved() {
+    let dir = folder("older-name");
+    let text = posting::builtin_post_text("Fanuc").expect("shipped");
+    let long = "p".repeat(220);
+    for name in ["con.old", long.as_str()] {
+        std::fs::write(dir.join(format!("{name}.cps")), text).expect("write");
+    }
+    let mut h = with_folder(&dir);
+    for name in ["con.old", long.as_str()] {
+        assert!(h.query_all_by_label_contains(name).next().is_some(), "{name} is a row");
+        let state = &mut h.state_mut().state;
+        actions::add_copy(state, &dir, name, text);
+        let note = state.post_pane.note.clone().unwrap_or_default();
+        assert!(note.starts_with("Saved "), "{name}: {note}");
+    }
+    for file in ["my con.old.cps".to_owned(), format!("{}.cps", "p".repeat(160))] {
+        assert!(dir.join(&file).is_file(), "{file}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
