@@ -15,6 +15,20 @@ use super::State;
 const EPS: f64 = 1e-9;
 
 impl State {
+    /// Generation and operation page edits leave tools alone. Keep the tool
+    /// editors and their stack in step without reviving an already stale
+    /// draft (a tool command may have run since the previous draw).
+    pub(crate) fn operation_edit_recorded(&mut self) {
+        let before = self.doc_version;
+        self.doc_version += 1;
+        if self.tool_synced.1 == before {
+            self.tool_synced.1 = self.doc_version;
+        }
+        if let Some(name) = self.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned) {
+            self.keep_library_drafts(&name, before);
+        }
+    }
+
     /// The editor of the library window and the name of the tool in it, when
     /// the document has that tool. The editor's own holder and body drafts
     /// are read here, not `tool_profile_ui` and `tool_body_ui` (the shape
@@ -107,6 +121,18 @@ impl State {
             .map(|a| a.0)
             .unwrap_or_default();
         d.links != stored
+    }
+
+    /// A typed new tool has no document entity to compare with. Existing
+    /// tools share the editor footer's test, including name and holder edits.
+    pub(crate) fn unapplied_tool_name(&self) -> Option<&str> {
+        let view = self.tool_library.as_ref()?;
+        let editor = view.editor.as_ref()?;
+        let changed = match &editor.fresh {
+            Some(original) => *original != format!("{:?}", editor.draft),
+            None => !self.unapplied_drafts().is_empty(),
+        };
+        changed.then_some(editor.draft.name.as_str())
     }
 
     /// Each draft of the open editor with unapplied edits, in the order of

@@ -19,6 +19,20 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     };
     let verb = held_verb(held);
+    if let Some(tool) = state.unapplied_tool_name() {
+        let labels = super::kit_prompt::Labels { ok: "Discard tool edit", left: None, cancel: "Back to tool" };
+        let keys = super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::Unsaved);
+        let answer = super::kit_prompt::ask(ctx, Id::unique("unapplied-tool"), ("status_warning", "Unapplied tool edit", Tone::Warning), &labels, keys, |ui| {
+            let name = if tool.trim().is_empty() { "the new tool" } else { tool };
+            super::kit_prompt::message(ui, format!("Discard the changes to {name} before {verb}? Go back to the tool to check and apply them."));
+        });
+        match answer {
+            Some(Action::Ok) => state.discard_tool_and_retry_close(),
+            Some(_) => actions::resolve_unsaved(state, UnsavedChoice::Cancel),
+            None => {}
+        }
+        return;
+    }
     let name = state
         .project_path
         .as_ref()

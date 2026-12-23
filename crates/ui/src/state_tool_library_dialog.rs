@@ -80,6 +80,8 @@ pub enum ToolCategory {
 pub struct ToolEditorView {
     pub draft: ToolUi,
     pub(super) synced: (String, u64),
+    /// The form as first read, including the numbers on individual machines.
+    applied: Option<String>,
     pub face: EditorFace,
     /// #3895: the window's holder draft (pick, gauge length, projection).
     pub holder: ToolProfileUi,
@@ -219,6 +221,7 @@ impl State {
             draft: ToolUi { name: name.to_owned(), ..ToolUi::default() },
             // An empty name never matches, so the first draw reads the tool.
             synced: (String::new(), self.doc_version),
+            applied: None,
             face,
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
@@ -296,33 +299,27 @@ impl State {
         }
     }
 
-    /// #4340: the editor's draft has edits that are not applied: it was read
-    /// from the document at this `doc_version` and differs from what the
-    /// tool now reads as a draft. Duplicate copies the applied tool, so the
-    /// footer disables it while this holds (no edit is dropped silently).
-    /// A draft not yet read (or read before a command) is not dirty: the
-    /// next draw reads it again. #4370: the typed name is apart
-    /// (`library_draft_changed` adds it).
+    /// Re-read only when commands have run. Compare the same fields as the
+    /// form, including the numbers kept separately from the geometry.
+    fn stored_form(&self, name: &str) -> Option<String> {
+        let entity = model::find_by_name(&self.world, name)?;
+        let tool = model::tool_of(&self.world, &entity)?;
+        let mut applied = ToolUi::from_tool(name, &tool, true);
+        applied.read_numbers(&self.world, name);
+        // As with a fresh draft, Debug includes every field and exact floats.
+        Some(format!("{applied:?}"))
+    }
+
+    /// The document may have advanced without touching this tool. In that
+    /// case an edit still belongs to this editor, even before its next draw.
     #[must_use]
     pub(crate) fn library_fields_changed(&self) -> bool {
         let Some(e) = self.tool_library.as_ref().and_then(|v| v.editor.as_ref()) else {
             return false;
         };
-        let name = &e.draft.name;
-        if e.synced != (name.clone(), self.doc_version) {
-            return false;
-        }
-        let Some(entity) = model::find_by_name(&self.world, name) else {
-            return false;
-        };
-        let Some(tool) = model::tool_of(&self.world, &entity) else {
-            return false;
-        };
-        let mut applied = ToolUi::from_tool(name, &tool, true);
-        applied.read_numbers(&self.world, name);
-        // ToolUi has no PartialEq (its rows hold app types); the Debug form
-        // lists every field, and an f64 prints exactly.
-        format!("{:?}", e.draft) != format!("{applied:?}")
+        let Some(start) = &e.applied else { return false };
+        e.synced.0 == e.draft.name && *start != format!("{:?}", e.draft)
+            && (e.synced.1 == self.doc_version || self.stored_form(&e.draft.name).as_ref() == Some(start))
     }
 
     /// #3893: run `f` with the window's draft in `tool_ui` (and its sync
@@ -344,8 +341,17 @@ impl State {
         std::mem::swap(&mut self.tool_body_ui, &mut editor.body);
         // A new tool has no tool of the document to follow, also when its
         // typed name is taken.
-        if editor.fresh.is_none() {
-            self.sync_tool_ui();
+        if editor.fresh.is_none()
+            && (self.tool_synced.0 != self.tool_ui.name || self.tool_synced.1 != self.doc_version)
+        {
+            if self.tool_synced.0 == self.tool_ui.name && editor.applied.is_some()
+                && self.stored_form(&self.tool_ui.name) == editor.applied
+            {
+                self.tool_synced.1 = self.doc_version;
+            } else {
+                self.sync_tool_ui();
+                editor.applied = self.tool_ui.exists.then(|| format!("{:?}", self.tool_ui));
+            }
         }
         let out = f(self, &mut editor.face);
         std::mem::swap(&mut self.tool_ui, &mut editor.draft);

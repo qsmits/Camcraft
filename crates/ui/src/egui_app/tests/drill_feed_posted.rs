@@ -252,3 +252,5 @@ fn review_s13_auto_cycle_does_not_claim_original_hole_depth() {
     assert!(!desc.contains("Deep"), "the overridden floor is only 3.5 mm below the mouth: {desc}");
     assert!(desc.contains("each hole"), "Auto varies with resolved depths: {desc}");
 }
+
+mod tool_draft;

@@ -250,7 +250,7 @@ impl State {
         let notice = (!refused.is_empty()).then(|| format!("Regeneration refused for {}. See Issues.", refused.join(", ")));
         if !command.is_empty() {
             self.history.execute(&self.world, command);
-            self.doc_version += 1;
+            self.operation_edit_recorded();
         }
         if let Some(notice) = notice {
             self.refuse(ErrorScope::Operation, notice);
@@ -281,7 +281,7 @@ impl State {
         }
         let n = command.regenerated();
         self.history.execute(&self.world, command);
-        self.doc_version += 1;
+        self.operation_edit_recorded();
         *self.status = if skipped.is_empty() {
             format!("regenerated {n} operation(s)")
         } else {
