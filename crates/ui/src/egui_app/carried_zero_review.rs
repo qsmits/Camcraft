@@ -14,13 +14,7 @@ fn review(s: &State) -> Option<String> {
     assert_eq!(row.level, Level::Review);
     assert!(!row.say.stops);
     assert!(zeros.next().is_none());
-    assert_eq!(tick(s), Check::Issue, "no tick over the row");
     Some(format!("{} {}", row.cause, row.subtitle()))
-}
-
-/// The mark of Setup2's group "Work zero".
-fn tick(s: &State) -> Check {
-    super::super::setup_home::checklist::work_zero(s, Some("Setup2")).0
 }
 
 fn reopened(text: &str) -> State {
@@ -74,7 +68,6 @@ fn a_new_top_calls_for_review_without_moving_a_saved_stock_zero() {
     let mut s = block(false, true);
     assert_eq!(mcp_zero(&mut s, corner())["isError"], false);
     assert!(review(&s).is_none());
-    assert_eq!(tick(&s), Check::Set);
     let mut s = reopened(&project::save_text(&s.world).unwrap());
     assert!(review(&s).is_none());
     change_top(&mut s, true);
@@ -87,6 +80,21 @@ fn a_new_top_calls_for_review_without_moving_a_saved_stock_zero() {
     assert_eq!(review(&s), Some(why));
     assert!(s.history.redo(&s.world));
     assert!(review(&s).is_none());
+}
+
+/// The group "Work zero" has no tick while the row asks to check the zero.
+#[test]
+fn a_zero_that_asks_for_review_has_no_tick_on_the_page() {
+    let mut s = block(false, true);
+    // An offset of its own: a shared one takes the tick away too.
+    let own = camcraft_app::commands::SetSetupWorkOffset::new(&s.world, "Setup2", Some(1)).unwrap();
+    s.history.execute(&s.world, own);
+    assert_eq!(mcp_zero(&mut s, corner())["isError"], false);
+    let tick = |s: &State| super::super::setup_home::checklist::work_zero(s, SECOND).0;
+    assert_eq!((review(&s), tick(&s)), (None, Check::Set));
+    change_top(&mut s, true);
+    assert!(review(&s).is_some());
+    assert_eq!(tick(&s), Check::Issue);
 }
 
 #[test]
