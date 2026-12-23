@@ -4,7 +4,7 @@
 
 use super::*;
 use camcraft_app::geometry::{Mesh, Triangle};
-use camcraft_app::commands::{ActivateSetup, ConfirmHang, EditOperationParams, InsertVise, SeatFixture, VisePlacement};
+use camcraft_app::commands::{ActivateSetup, ConfirmHang, EditOperationParams, InsertPlate, InsertVise, PlatePlacement, SeatFixture, VisePlacement};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{OpType, retype_params};
@@ -258,7 +258,11 @@ fn the_holder_carries_the_part_by_the_end_of_its_shank_with_no_vise() {
     h.execute(&world, MoveFixture::locating(&world, HOLDER, low).expect("low"));
     let block = add(&mut h, "block", Point3::new(at.x + 20.0, at.y, at.z - 40.0));
     let f = holds();
-    assert!(f.len() == 1 && f[0].fixture == HOLDER, "one line, on the holder: {f:?}");
+    let mut names: Vec<&str> = f.iter().map(|f| f.fixture.as_str()).collect();
+    names.sort_unstable();
+    let mut both = [HOLDER, block.as_str()];
+    both.sort_unstable();
+    assert_eq!(names, both, "neither touches, so neither excuses the other: {f:?}");
 
     // The holder goes aside and the block touches: the block carries.
     h.execute(&world, MoveFixture::locating(&world, HOLDER, Location { pos: Point3::new(300.0, 0.0, at.z), rot: IDENTITY_Q }).expect("aside"));
@@ -266,4 +270,44 @@ fn the_holder_carries_the_part_by_the_end_of_its_shank_with_no_vise() {
     h.execute(&world, MoveFixture::locating(&world, &block, up).expect("block up"));
     assert_eq!(holds(), Vec::new(), "the block carries, the holder is a spare one");
     assert!(seat_check::findings(&world).iter().any(|f| f.fixture == HOLDER && f.level == Level::Note), "and that is said");
+}
+
+/// A plate under the part from 20 mm beside the shank, its top at `z`.
+fn plate_beside(world: &World, h: &mut History, z: f64) -> String {
+    let at = pose(world).pos;
+    let params = camcraft_app::plate::preset("12 x 12 in").expect("preset").params();
+    let to = Location { pos: Point3::new(at.x + 20.0, at.y - 150.0, z), rot: IDENTITY_Q };
+    let cmd = InsertPlate::new(world, &params, Some("Setup2"), PlatePlacement::At(to)).expect("plate");
+    let name = cmd.name().to_owned();
+    h.execute(world, cmd);
+    name
+}
+
+/// The end of the shank is the proof, and nothing else of the holder: one that
+/// touches leaves a low plate a warning with its gap, one with a gap or beside
+/// the part leaves the plate held, and a right plate does not excuse the gap.
+#[test]
+fn only_a_shank_that_touches_is_proof_for_a_low_plate() {
+    let (world, mut h) = turned_over();
+    place_in(&world, &mut h, "Setup2");
+    let at = pose(&world).pos;
+    let of = |level: Level| seat_check::findings(&world).into_iter().filter(|f| f.level == level).collect::<Vec<_>>();
+    let plate = plate_beside(&world, &mut h, at.z - 2.0);
+    assert_eq!(of(Level::Hold), Vec::new(), "the shank carries the part");
+    let said = of(Level::Unchecked);
+    assert!(said.iter().any(|f| f.what.contains(&plate) && f.what.contains("by 2.000 mm")), "the low plate and its gap: {said:?}");
+    // The holder with a gap, then beside the part: the plate is held.
+    for to in [Point3::new(at.x, at.y, at.z - 3.0), Point3::new(at.x - 300.0, at.y, at.z)] {
+        h.execute(&world, MoveFixture::locating(&world, HOLDER, Location { pos: to, rot: IDENTITY_Q }).expect("move"));
+        let held = of(Level::Hold);
+        assert!(held.iter().any(|f| f.fixture == plate && (f.up - 2.0).abs() < 1e-6), "{to:?}: {held:?}");
+        assert!(h.undo(&world));
+    }
+    assert!(h.undo(&world), "the plate goes");
+    // A right plate, and the holder with a gap: only the holder holds.
+    plate_beside(&world, &mut h, at.z);
+    assert_eq!(seat_check::findings(&world), Vec::new(), "both touch");
+    h.execute(&world, MoveFixture::locating(&world, HOLDER, Location { pos: Point3::new(at.x, at.y, at.z - 3.0), rot: IDENTITY_Q }).expect("low"));
+    let held = of(Level::Hold);
+    assert!(held.len() == 1 && held[0].fixture == HOLDER, "{held:?}");
 }
