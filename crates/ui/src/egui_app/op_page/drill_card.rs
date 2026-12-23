@@ -135,6 +135,9 @@ fn tool_row(ui: &mut Ui, state: &mut State) {
 /// none - the tool's row for the material in force on the operation's
 /// setup (`cutting_rows::rpm_in`, the same answer as `posted_rpm_in`).
 fn auto_rpm(state: &State, t: &Tool) -> f64 {
+    if let Some(rpm) = state.draft_given_rpm() {
+        return rpm;
+    }
     let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
     let setup = match live {
         Some(op) => op.setup,
@@ -145,12 +148,17 @@ fn auto_rpm(state: &State, t: &Tool) -> f64 {
 
 /// Where the automatic speed comes from, in words ("the Aluminium row").
 fn auto_source(state: &State, t: &Tool) -> String {
+    let given = state.draft_given_rpm().is_some();
     let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
     let setup = match live {
         Some(op) => op.setup,
         None => camcraft_app::setup::active(&state.world),
     };
-    camcraft_app::cutting_rows::speed_source(t, camcraft_app::stock_material::in_force(&state.world, setup.as_deref()))
+    let material = camcraft_app::stock_material::in_force(&state.world, setup.as_deref());
+    match material.filter(|_| given) {
+        Some(m) => camcraft_app::cutting_law::suggestion_words(m),
+        None => format!("from {}", camcraft_app::cutting_rows::speed_source(t, material)),
+    }
 }
 
 fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
@@ -180,7 +188,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     // rpm, as on main), and "Back to automatic" gives the tool's back. The
     // field shows rpm or surface speed (#225's switch, coordinator 22 Dec);
     // the other one is the dim word in the field.
-    let typed = state.op_ui.spindle_rpm;
+    let typed = state.op_ui.spindle_rpm.filter(|_| state.draft_given_rpm().is_none());
     let rpm_now = typed.unwrap_or(auto);
     let as_vc = state.spindle_as_vc;
     let vc_of = |rpm: f64| super::super::spindle_row::surface_speed(rpm, diameter, u);
@@ -234,7 +242,7 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         }
     }
     let rpm_now = state.op_ui.spindle_rpm.unwrap_or(auto);
-    let from = if state.op_ui.spindle_rpm.is_some() { "typed for this operation".to_owned() } else { format!("from {}", auto_source(state, t)) };
+    let from = if typed.is_some() || state.op_ui.spindle_rpm != state.op_ui.feeds_at { "typed for this operation".to_owned() } else { auto_source(state, t) };
     let from = if turning { format!("G97 · {from}") } else { from };
     let (text, short) = if as_vc {
         (format!("S {rpm_now:.0} rpm · {from}"), format!("S {rpm_now:.0}"))

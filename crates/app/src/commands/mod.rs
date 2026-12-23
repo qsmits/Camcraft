@@ -373,12 +373,8 @@ impl History {
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
         }
-        command.apply(world);
-        self.done.push(HistoryEntry {
-            id: next_history_id(),
-            label: None,
-            command: Box::new(command),
-        });
+        let command = crate::cutting_law::execute(world, Box::new(command));
+        self.done.push(HistoryEntry { id: next_history_id(), label: None, command });
         self.redo.clear();
         self.bump_revision();
     }

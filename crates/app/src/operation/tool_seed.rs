@@ -201,6 +201,7 @@ fn feed_and_plunge(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
         | OpParams::RotaryFlow { feed, plunge_feed, .. }
         | OpParams::RotaryGuided { feed, plunge_feed, .. }
         | OpParams::Bore { feed, plunge_feed, .. } => (Some(feed), Some(plunge_feed)),
+        OpParams::SlotUndercut(p) => (Some(&mut p.feed), Some(&mut p.plunge_feed)),
         _ => (None, None),
     }
 }

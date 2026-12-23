@@ -372,6 +372,7 @@ pub fn feed_mut(p: &mut OpParams) -> Option<&mut f64> {
         | OpParams::RotaryGuided { feed, .. }
         | OpParams::Bore { feed, .. }
         | OpParams::Thread { feed, .. } => Some(feed),
+        OpParams::SlotUndercut(p) => Some(&mut p.feed),
         _ => None,
     }
 }

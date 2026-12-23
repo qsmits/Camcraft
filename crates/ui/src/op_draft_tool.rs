@@ -5,6 +5,7 @@
 //! Provenance: our own page over our own law.
 
 use camcraft_app::cutting::feed_of;
+use camcraft_app::cutting_law::{self, At};
 use camcraft_app::cutting_hole::hole_feed;
 use camcraft_app::model;
 use camcraft_app::operation::OpParams;
@@ -34,6 +35,12 @@ pub(crate) struct MaterialWords {
     kept: Kept,
 }
 
+impl MaterialWords {
+    pub(crate) fn words(&self) -> &str {
+        &self.kept.words
+    }
+}
+
 fn main_feed(p: &OpParams) -> Option<f64> {
     hole_feed(p).or_else(|| feed_of(p))
 }
@@ -41,11 +48,16 @@ fn main_feed(p: &OpParams) -> Option<f64> {
 /// Which numbers of `draft` were typed: what the document `op` remembers and
 /// the user's edits since, or since the last tool change on the page.
 pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
-    match (draft.followed.as_deref(), draft.base.as_deref()) {
+    let mut out = match (draft.followed.as_deref(), draft.base.as_deref()) {
         (Some((given, origins)), _) => origins.edited(given, &draft.params),
         (None, Some(base)) => op.origins.edited(&base.params, &draft.params),
         (None, None) => op.origins,
+    };
+    // Another speed than the one that the numbers were made for was typed.
+    if draft.spindle_rpm != draft.feeds_at {
+        out.set_speed_given(false);
     }
+    out
 }
 
 impl State {
@@ -70,9 +82,44 @@ impl State {
         let changed = camcraft_app::tool_change::on_tool_change(&self.world, &draft, old.as_ref(), tool, &new);
         self.op_ui.tool = tool.to_owned();
         self.op_ui.params = changed.params;
-        self.op_ui.spindle_rpm = changed.spindle_rpm;
+        (self.op_ui.spindle_rpm, self.op_ui.feeds_at) = (changed.spindle_rpm, changed.spindle_rpm);
         self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), changed.origins)));
         self.op_ui.kept = changed.kept.map(|words| Kept { words, tool: tool.to_owned(), spindle_rpm: changed.spindle_rpm, feed: main_feed(&self.op_ui.params) });
+    }
+
+    /// Another speed typed on the page (or taken away): the feeds that nobody
+    /// typed go with it, as the document will have them (`cutting_law`).
+    pub(crate) fn settle_draft_speed(&mut self) {
+        if self.op_ui.spindle_rpm == self.op_ui.feeds_at || self.op_ui.base.is_none() {
+            return;
+        }
+        let Some(op) = op_of(self, &self.op_ui.name) else { return };
+        let draft = self.drafted_operation(&self.op_ui.name, op);
+        let was = At::of(&self.world, &Operation { spindle_rpm: self.op_ui.feeds_at, ..draft.clone() });
+        let Some(at) = At::of(&self.world, &draft) else { return };
+        let settled = cutting_law::settle(&draft.params, draft.origins, was.as_ref(), &at);
+        (self.op_ui.spindle_rpm, self.op_ui.feeds_at) = (settled.spindle_rpm, settled.spindle_rpm);
+        self.op_ui.followed = Some(Box::new((settled.params.clone(), settled.origins)));
+        self.op_ui.params = settled.params;
+    }
+
+    /// The speed of the draft that is the suggestion's, not the user's.
+    pub(crate) fn draft_given_rpm(&self) -> Option<f64> {
+        let ui = &self.op_ui;
+        let op = op_of(self, &ui.name)?;
+        ui.spindle_rpm.filter(|_| origins_of(ui, &op).speed_given())
+    }
+
+    /// "Use suggestion": the numbers are this operation's own.
+    pub(crate) fn take_own_numbers(&mut self, params: OpParams, spindle_rpm: Option<f64>) {
+        let mut origins = op_of(self, &self.op_ui.name).map_or_else(NumberOrigins::default, |op| origins_of(&self.op_ui, &op));
+        if spindle_rpm.is_some() {
+            origins.own_feeds();
+            origins.set_speed_given(false);
+            (self.op_ui.spindle_rpm, self.op_ui.feeds_at) = (spindle_rpm, spindle_rpm);
+        }
+        self.op_ui.params = params.clone();
+        self.op_ui.followed = Some(Box::new((params, origins)));
     }
 
     /// The words of a change of material, for the pages of its operations.

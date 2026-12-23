@@ -85,7 +85,8 @@ impl EditOperationParams {
         if let Some(rpm) = spindle_rpm {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
-        let next = Operation { spindle_rpm, ..prev.clone() };
+        let mut next = Operation { spindle_rpm, ..prev.clone() };
+        next.origins.set_speed_given(false); // the user's word
         Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
@@ -253,6 +254,7 @@ impl EditOperationParams {
         {
             return Err(CommandError::Invalid(msg));
         }
+        let speed_given = prev.origins.speed_given() && spindle_rpm.is_none();
         let spindle_rpm = match spindle_rpm {
             Some(next_rpm) => {
                 if let Some(rpm) = next_rpm {
@@ -267,7 +269,8 @@ impl EditOperationParams {
             }
         };
         // What an edit changes was typed (`by_tool`: or is the tool's).
-        let origins = prev.origins.edited(&prev.params, &params);
+        let mut origins = prev.origins.edited(&prev.params, &params);
+        origins.set_speed_given(speed_given);
         let next = Operation { params, stamp: None, area, spindle_rpm, origins, ..prev.clone() };
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
         Ok(EditOperationParams { name: name.to_string(), prev, next, review })

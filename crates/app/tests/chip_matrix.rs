@@ -33,10 +33,19 @@ fn case(name: &str, tool: &Tool, material: WorkMaterial, kind: usize, first: boo
     if !first {
         state(&w, &mut h)?;
     }
-    let apply = ApplyCuttingData::new(&w, "Op1").map_err(|e| format!("apply: {e}"))?;
-    h.execute(&w, apply);
-    let e = model::find_by_name(&w, "Op1").ok_or("no op")?;
-    Ok(chip_pair::of_entity(&w, &e).map(|f| f.message))
+    let judge = |w: &_| model::find_by_name(w, "Op1").and_then(|e| chip_pair::of_entity(w, &e)).map(|f| f.message);
+    match ApplyCuttingData::new(&w, "Op1") {
+        Ok(apply) => {
+            // A shipped tool without a row has the suggestion before that.
+            if let Some(why) = tool.cutting.is_empty().then(|| judge(&w)).flatten() {
+                return Ok(Some(format!("before Apply: {why}")));
+            }
+            h.execute(&w, apply);
+        }
+        Err(e) if e.to_string().contains("already runs the suggestion") => {}
+        Err(e) => return Err(format!("apply: {e}")),
+    }
+    Ok(judge(&w))
 }
 
 /// The matrix over `mills` x `materials` x every kind with a chip table; the

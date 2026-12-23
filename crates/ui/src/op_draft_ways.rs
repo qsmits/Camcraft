@@ -47,6 +47,8 @@ impl State {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
+        // A file of before: what is the tool's is known here, not at the paste.
+        let operation = camcraft_app::cutting_law::remembered(&self.world, &operation);
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
             places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation),

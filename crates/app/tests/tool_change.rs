@@ -95,8 +95,8 @@ fn the_table_of_a_tool_change() {
         row("nothing typed", &d6, None, None, None, (8000.0, 800.0, 200.0), None),
         // S3820 on 10 mm is Vc 120; F764 is 0.05 per tooth.
         row("speed and feed typed", &d6, Some(3820.0), Some((764.0, Some(191.0))), None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth kept: F637")),
-        // The feed of the old tool at a typed speed is that pair's: 1000 / (3820 x 4).
-        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 833.0, 208.0), Some("Vc 120 kept: 6367 rpm · 0.065 mm/tooth kept: F833")),
+        // The feed that nobody typed is the new tool's, 0.05 per tooth, at that speed.
+        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm")),
         // The tool's own S8000; the typed F600 at S5000 is 0.03; the plunge is the new tool's.
         row("feed typed", &d6, None, Some((600.0, None)), None, (8000.0, 480.0, 200.0), Some("0.030 mm/tooth kept: F480")),
         // The machine: the feed per tooth holds at the speed that is left.
@@ -135,7 +135,7 @@ fn a_feed_per_tooth_that_the_new_tool_cannot_take_gives_way_to_its_own() {
     let steel = Some(WorkMaterial::MildSteel);
     let row = CuttingRow::plain(steel, 12000.0, 240.0);
     let small = Tool { cutting: vec![row], ..mill(3.0, 2, 12000.0, 600.0) };
-    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 800.0), &small, steel, None, |op| {
+    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 900.0), &small, steel, None, |op| {
         op.spindle_rpm = Some(2000.0);
         set_feeds(op, 800.0, Some(200.0));
     });
@@ -167,7 +167,7 @@ fn the_stepover_of_a_face_keeps_its_share_of_the_diameter() {
 fn a_typed_feed_does_not_give_way_for_the_plunge_feed() {
     let steel = Some(WorkMaterial::MildSteel);
     let small = Tool { cutting: vec![CuttingRow::plain(steel, 12000.0, 240.0)], ..mill(3.0, 2, 12000.0, 600.0) };
-    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 800.0), &small, steel, None, |op| set_feeds(op, 96.0, Some(960.0)));
+    let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 900.0), &small, steel, None, |op| set_feeds(op, 96.0, Some(960.0)));
     // 96 / (2400 x 4) is 0.010; at S12000 with two flutes F240. The plunge would be F2400.
     let (_, feed, plunge) = numbers(&w, &op, &small);
     assert_eq!(feed, 240.0, "{kept:?}");

@@ -113,7 +113,7 @@ fn the_power_estimate_matches_the_hand_calculation() {
 fn faced_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool")); // #8143: the shipped tool at 1200 is x1.5 over the chip table in aluminium: a warning, so it posts
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", Tool { feed: 1000.0, ..catalog_tool("EM-0400-2FL") }).expect("tool")); // #8143: the shipped tool at 1200 is x1.5 over the chip table in aluminium: a warning, so it posts
     let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let face = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
@@ -130,6 +130,9 @@ fn faced_doc() -> (World, History) {
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("create"));
+    // The user's own tool, and feeds that the user states: no material moves them.
+    let stated = serde_json::json!({ "feed": 1200.0, "plunge_feed": 300.0, "stepdown": 0.5, "stepover": 3.0 });
+    h.execute(&world, camcraft_app::commands::EditOperationParams::with_params_patch(&world, "Face1", &stated).expect("stated"));
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     (world, h)
 }

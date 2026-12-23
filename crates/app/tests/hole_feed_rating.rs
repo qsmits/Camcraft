@@ -283,7 +283,10 @@ fn a_running_feed_lowered_below_the_material_row_is_the_rating() {
     c.ok("generate", json!({}));
     assert_eq!(c.ok("verify", json!({}))["ok"], json!(true), "the row feed posts while the tool runs it");
 
+    // An automatic feed goes with the tool; one that the user states does not.
     c.ok("edit_tool", json!({ "name": "DR-0600", "patch": { "feed": 80.0 } }));
+    assert_eq!(c.feeds("D"), (80.0, 80.0), "nobody typed it");
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 115.0, "plunge_feed": 115.0 } }));
     c.ok("generate", json!({}));
     let v = c.ok("verify", json!({}));
     assert_eq!(v["ok"], json!(false), "a feed above the lowered running feed holds the post: {v}");

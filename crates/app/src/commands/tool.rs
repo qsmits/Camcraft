@@ -253,6 +253,11 @@ pub struct ChangeTool {
 }
 
 impl ChangeTool {
+    /// The tool as it lands.
+    pub(crate) fn next(&self) -> &Tool {
+        &self.next
+    }
+
     pub fn new(world: &World, name: &str, next: Tool) -> Result<Self, CommandError> {
         // #6878/#7569: the hold caps the stated speed to the machine's
         // maximum - and refuses a chip load over the table - before the

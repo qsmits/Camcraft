@@ -16,6 +16,8 @@ mod f0_neighbour_law;
 mod f0_new_op_on_part;
 #[path = "../obj_vertex_records.rs"]
 mod f0_obj_vertex_records;
+#[path = "../one_law.rs"]
+mod f0_one_law;
 #[path = "../one_wcs.rs"]
 mod f0_one_wcs;
 #[path = "../open_band.rs"]

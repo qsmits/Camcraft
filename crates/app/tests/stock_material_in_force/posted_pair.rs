@@ -256,10 +256,10 @@ fn list_the_shipped_milling_tools_that_exceed_the_chip_table() {
 #[test]
 fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refused() {
     use camcraft_app::chip_pair;
-    // The shipped EM-0400-2FL at the seed feed 1200 and its own 12000 rpm in aluminium: x1.5.
+    // An EM-0400-2FL at the stated feed 1200 and its own 12000 rpm in aluminium: x1.5.
     let w = new_world();
     let mut h = History::default();
-    h.execute(&w, AddTool::new(&w, "EM", catalog_tool("EM-0400-2FL")).expect("tool"));
+    h.execute(&w, AddTool::new(&w, "EM", own_tool("EM-0400-2FL")).expect("tool"));
     h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
     let face = OpParams::Face {
         floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
@@ -267,6 +267,7 @@ fn a_pair_up_to_twice_the_table_warns_and_posts_and_a_pair_over_twice_it_is_refu
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };
     h.execute(&w, CreateOperation::new(&w, "Face1", "EM", SrcRef::Stock, face).expect("face"));
+    stated(&w, &mut h, "Face1", 1200.0);
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("generate"));
     let warned = chip_pair::warnings(&w);
@@ -303,8 +304,9 @@ fn each_per_operation_file_carries_only_its_own_chip_warning() {
     };
     // Face1: the shipped EM-0400-2FL at 1200 (x1.50). Face2: a 4-flute 6 mm cutter at 300 (inside).
     for (op, tool, feed) in [("Face1", "EM-0400-2FL", 1200.0), ("Face2", "EM-0600-4FL", 300.0)] {
-        h.execute(&w, AddTool::new(&w, tool, catalog_tool(tool)).expect("tool"));
+        h.execute(&w, AddTool::new(&w, tool, own_tool(tool)).expect("tool"));
         h.execute(&w, CreateOperation::new(&w, op, tool, SrcRef::Stock, face(feed)).expect("op"));
+        stated(&w, &mut h, op, feed);
         h.execute(&w, GenerateOperation::new(&w, op).expect("generate"));
     }
     let dir = std::env::temp_dir().join(format!("cc8143-perop-{}", std::process::id()));

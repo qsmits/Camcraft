@@ -1,7 +1,7 @@
 //! A document-local display index of operation tool links, in program order.
 //! Provenance: CamCraft's own setup order and operation records.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -10,9 +10,12 @@ use flecs_ecs::prelude::*;
 
 use crate::schema::{Name, Operation, OperationMeta, SetupDef};
 
+/// Each automatic user with its setup.
+type Automatic = HashMap<String, Option<String>>;
+
 struct Usage {
     names: Arc<[String]>,
-    automatic: HashSet<String>,
+    automatic: Automatic,
 }
 
 type Index = HashMap<String, Usage>;
@@ -66,12 +69,12 @@ impl UsageCache {
 }
 
 fn build(world: &World) -> Index {
-    let mut by_tool: HashMap<String, (Vec<String>, HashSet<String>)> = HashMap::new();
+    let mut by_tool: HashMap<String, (Vec<String>, Automatic)> = HashMap::new();
     for (name, entity) in crate::setup::operation_order(world) {
         let _ = entity.entity_view(world).try_get::<&Operation>(|op| {
             let (names, automatic) = by_tool.entry(op.tool.clone()).or_default();
-            if op.spindle_rpm.is_none() {
-                automatic.insert(name.clone());
+            if crate::cutting_law::typed_rpm(op).is_none() {
+                automatic.insert(name.clone(), op.setup.clone());
             }
             names.push(name);
         });
@@ -85,11 +88,12 @@ pub fn users(world: &World, tool: &str) -> Arc<[String]> {
     UsageCache::of(world).read(world).get(tool).map(|u| Arc::clone(&u.names)).unwrap_or_default()
 }
 
-/// Other operations that follow the tool's automatic spindle speed.
+/// Other operations that follow the tool's automatic spindle speed in
+/// `material`: the ones that a write to the tool's row for it moves.
 #[must_use]
-pub fn other_automatic_users(world: &World, tool: &str, operation: &str) -> usize {
+pub fn other_automatic_users(world: &World, tool: &str, operation: &str, material: Option<crate::tools::WorkMaterial>) -> usize {
     UsageCache::of(world).read(world).get(tool).map_or(0, |u| {
-        u.automatic.len() - usize::from(u.automatic.contains(operation))
+        u.automatic.iter().filter(|(name, setup)| name.as_str() != operation && crate::stock_material::in_force(world, setup.as_deref()) == material).count()
     })
 }
 

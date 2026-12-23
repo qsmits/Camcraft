@@ -61,8 +61,10 @@ impl CreateOperation {
         };
         let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
+        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params.clone(), rpm.flatten(), names_entry(&rest))?;
+        // A number that the patch names is stated, also where it is the tool's.
         cmd.operation.origins.name(&rest);
+        cmd.operation.origins.restore_typed(&mut cmd.operation.params, &params);
         Ok(cmd)
     }
 }

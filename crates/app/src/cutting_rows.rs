@@ -190,13 +190,16 @@ pub fn plunge_stepdown(p: &OpParams) -> Option<f64> {
 /// (each missing one from the `Unknown` row). `true` when anything moved.
 pub(crate) fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) -> bool {
     let mut moved = false;
-    if let (Some(to), Some(feed)) = (crate::operation::tool_seed::proposed_feed(tool, material), cutting::feed_mut(params))
-        && *feed != to
-    {
-        *feed = to;
-        moved = true;
+    let mut put = |field: &mut f64, v: f64| {
+        moved |= *field != v;
+        *field = v;
+    };
+    if let Some(to) = crate::operation::tool_seed::proposed_feed(tool, material) {
+        if let Some(feed) = cutting::feed_mut(params) {
+            put(feed, to);
+        }
         if let OpParams::Face { plunge_feed, .. } = params {
-            *plunge_feed = crate::operation::tool_seed::plunge_of(to);
+            put(plunge_feed, crate::operation::tool_seed::plunge_of(to));
         }
     }
     let (down, over) = rows::steps_in_tool(tool, material);

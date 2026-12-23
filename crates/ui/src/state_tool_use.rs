@@ -8,7 +8,7 @@
 //! involved.
 
 use camcraft_app::operation::KindInfo;
-use camcraft_app::commands::{DuplicateTool, EditOperationPage, PageEdit};
+use camcraft_app::commands::{DuplicateTool, EditOperationLinks};
 use camcraft_app::{model, operation};
 
 use super::{CommandKind, ComponentAction, ErrorScope, State, ToolSource, UiTarget};
@@ -150,8 +150,8 @@ impl State {
 
     /// The command handler of [`CommandKind::CopyToolFor`] (flow v2 slice 39,
     /// design 2.5): a copy of `tool` on a free name and number takes the edits
-    /// of `steps`, and the operation `op` takes the copy with its own numbers
-    /// as they are. The other operations keep the tool. One undo step or none.
+    /// of `steps`, and the operation `op` takes the copy by the law of a tool
+    /// change (`camcraft_app::tool_change`). The other operations keep the tool. One undo step or none.
     pub(crate) fn run_copy_tool_for(&mut self, tool: &str, op: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
         let shape = self.tool_shape_editor.as_deref() == Some(tool);
@@ -159,7 +159,8 @@ impl State {
         match self.copy_tool_for(tool, op, steps) {
             Some(copy) => {
                 self.history.commit_group();
-                *self.status = format!("{op} uses {copy}, a copy of {tool}");
+                let kept = self.op_page.material_words.first().map_or_else(String::new, |m| format!(" - {}", m.words()));
+                *self.status = format!("{op} uses {copy}, a copy of {tool}{kept}");
                 self.tool_copy = None;
                 // The user can be on the way out (`leave`): opening keeps that.
                 // A window that is closed stays closed.
@@ -212,12 +213,13 @@ impl State {
             }
             copy = renamed.unwrap_or(copy);
         }
-        let Some(now) = model::find_by_name(&self.world, op).and_then(|e| model::operation_of(&self.world, &e)) else {
-            return refuse(self, "the operation is gone".to_owned());
-        };
-        let edit = PageEdit { tool: Some(copy.clone()), params: Some(now.params), spindle_rpm: Some(now.spindle_rpm), ..PageEdit::default() };
-        match EditOperationPage::new(&self.world, op, &edit) {
-            Ok(c) => self.execute_edit(c),
+        // The link alone: the law of a tool change calculates the numbers.
+        match EditOperationLinks::new(&self.world, op, Some(&copy), None) {
+            Ok(c) => {
+                let kept = c.kept().map(|words| (op.to_owned(), words.to_owned()));
+                self.execute_edit(c);
+                self.keep_words(kept.into_iter().collect());
+            }
             Err(err) => return refuse(self, err.to_string()),
         }
         Some(copy)

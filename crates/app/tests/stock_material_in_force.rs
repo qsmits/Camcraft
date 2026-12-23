@@ -36,6 +36,18 @@ fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
 }
 
+/// A tool of the user's own: a shipped one takes the suggestion for a material
+/// that it has no row for.
+fn own_tool(name: &str) -> Tool {
+    Tool { feed: 1000.0, ..catalog_tool(name) }
+}
+
+/// The user states the numbers of a Face as they stand: no material moves them.
+fn stated(w: &World, h: &mut History, op: &str, feed: f64) {
+    let patch = serde_json::json!({ "feed": feed, "plunge_feed": 300.0, "stepdown": 0.5, "stepover": 3.0 });
+    h.execute(w, camcraft_app::commands::EditOperationParams::with_params_patch(w, op, &patch).expect("stated"));
+}
+
 /// DR-0680 (6600 rpm, 630 mm/min: its Unknown row) with a mild steel row and an aluminium row.
 fn drill() -> Tool {
     Tool { tool_material: Some(ToolMaterial::Hss), cutting: vec![STEEL_ROW, ALU_ROW], ..catalog_tool("DR-0680") }
@@ -200,7 +212,7 @@ fn a_turning_suggestion_reads_the_stock_material() {
 
 #[test]
 fn the_power_check_reads_the_stock_material() {
-    let tool = catalog_tool("EM-0400-2FL");
+    let tool = own_tool("EM-0400-2FL");
     let w = new_world();
     let mut h = History::default();
     h.execute(&w, AddTool::new(&w, "EM", tool).expect("tool"));
@@ -222,6 +234,7 @@ fn the_power_check_reads_the_stock_material() {
         picks: Default::default(),
     };
     h.execute(&w, CreateOperation::new(&w, "Face1", "EM", SrcRef::Stock, face).expect("face"));
+    stated(&w, &mut h, "Face1", 1200.0);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("generate"));
     let weak = Machine { model: "Weak".into(), spindle_power: Some(0.05), ..Default::default() };
     state_line(&w, "no material");

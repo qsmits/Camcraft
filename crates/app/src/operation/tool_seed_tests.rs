@@ -16,7 +16,8 @@ fn mill(d: f64, flute: f64, feed: f64) -> Tool {
 /// The numbers of `p` after `tool` took the place of `old`, in a document
 /// that remembers no origin. `true` when anything moved.
 fn follow_tool(p: &mut OpParams, old: &Tool, tool: &Tool, material: Option<WorkMaterial>) -> bool {
-    let next = crate::operation::origins::follow(p, Default::default(), Some((old, material)), (tool, material), material, None).params;
+    let at = |t: &Tool| crate::cutting_law::At { tool: t.clone(), material, document: material, typed_rpm: None, suggested: None, raised: None };
+    let next = crate::cutting_law::settle(p, Default::default(), Some(&at(old)), &at(tool)).params;
     let moved = next != *p;
     *p = next;
     moved

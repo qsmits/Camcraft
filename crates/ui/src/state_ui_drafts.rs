@@ -233,6 +233,8 @@ pub struct OpUi {
     pub kept: Option<crate::op_draft::Kept>,
     /// The numbers as that tool change left them, and which were typed.
     pub followed: Option<Box<(OpParams, camcraft_app::operation::origins::NumberOrigins)>>,
+    /// The speed that the automatic feeds of the draft were calculated for.
+    pub feeds_at: Option<f64>,
     /// The operation as the draft last read it: what differs from it is an
     /// edit of the user (`op_draft`).
     pub base: Option<Box<crate::op_draft::Fields>>,
@@ -257,6 +259,7 @@ impl Default for OpUi {
             spindle_rpm: None,
             kept: None,
             followed: None,
+            feeds_at: None,
             base: None,
             entity: None,
             start_exit_pick: None,
@@ -299,6 +302,7 @@ impl OpUi {
             spindle_rpm: op.spindle_rpm,
             kept: None,
             followed: None,
+            feeds_at: op.spindle_rpm,
             base: Some(Box::new(crate::op_draft::Fields::of(op))),
             entity: None,
             start_exit_pick: None,
@@ -321,6 +325,7 @@ impl OpUi {
         self.tool = tool;
         self.set_src(&src);
         (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
+        self.feeds_at = spindle_rpm;
     }
 
     fn set_src(&mut self, src: &SrcRef) {

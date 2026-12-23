@@ -178,7 +178,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 hint(ui, n);
             }
             // Every feed that posts, not only the cutting feed (#8151 v7, B1).
-            let feeds_same = s.turning.is_some() || super::suggestion_own::own_params(&op.params, &s) == op.params;
+            let feeds_same = s.turning.is_some() || camcraft_app::cutting_law::runs(op, &super::suggestion_own::own_params(&op.params, &s));
             let same = data_same && feeds_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let why = if dirty {
                 Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
@@ -199,8 +199,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                     state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
                 } else {
                     // This operation's own (owner's rule, 22 Dec): the draft.
-                    state.op_ui.params = super::suggestion_own::own_params(&state.op_ui.params, &s);
-                    state.op_ui.spindle_rpm = Some(s.rpm);
+                    let own = super::suggestion_own::own_params(&state.op_ui.params, &s);
+                    state.take_own_numbers(own, Some(s.rpm));
                 }
             }
             if s.turning.is_none() && !dirty && ui.link(egui::RichText::new(super::suggestion_own::SAVE).small()).on_hover_text("writes the suggestion into the tool's row for this material: every operation on the tool without its own speed follows").clicked() {

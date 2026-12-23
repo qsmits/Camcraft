@@ -147,7 +147,7 @@ impl ApplyCuttingData {
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
         let mut params = op.params.clone();
         let mut next = tool.clone();
-        let override_rpm = op.spindle_rpm.is_some();
+        let override_rpm = crate::cutting_law::typed_rpm(&op).is_some();
         // #8143: the speed the operation runs is its tool's row for the
         // material in force on its setup; the suggestion lands in that row
         // (the tool's own speed is the `Unknown` row's).
@@ -198,13 +198,20 @@ impl ApplyCuttingData {
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
         };
-        // Without a speed of its own the operation runs the tool's row: its
-        // feeds are the tool's too, and follow another material.
-        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() });
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
         let change = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
+        // Without a speed of its own the operation runs the tool's row: its
+        // feeds are the row's too, as those of the tool's other operations
+        // (`cutting_law`, at `History::execute`).
+        let edit = match edit {
+            Some(e) if !override_rpm && s.turning.is_none() => {
+                let tool = change.as_ref().map_or(&tool, ChangeTool::next);
+                Some(EditOperationParams::with_row_of(world, name, e.params().clone(), tool)?).filter(EditOperationParams::moves)
+            }
+            edit => edit,
+        };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);
             return Err(CommandError::Invalid(format!(
@@ -234,7 +241,7 @@ impl ApplyCuttingData {
         if let Some(plan) = s.turning {
             next.turning = Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
         }
-        let edit = if op.spindle_rpm.is_some() { None } else { Self::new(world, name).ok().and_then(|c| c.edit) };
+        let edit = if crate::cutting_law::typed_rpm(&op).is_some() { None } else { Self::new(world, name).ok().and_then(|c| c.edit) };
         let tool = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
         if edit.is_none() && tool.is_none() {
             return Err(CommandError::Invalid(format!("tool '{}' has these values for {} already", op.tool, s.material.label())));

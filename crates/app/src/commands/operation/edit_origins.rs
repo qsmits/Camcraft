@@ -7,11 +7,12 @@ use flecs_ecs::prelude::World;
 use super::EditOperationParams;
 use crate::commands::CommandError;
 use crate::operation::OpParams;
-use crate::operation::origins::{self, Number, Origin, TypedSpeed};
+use crate::operation::origins::{self, Number, Origin};
 use crate::schema::Operation;
 use crate::tools::{Tool, WorkMaterial};
 use crate::units::{self, Unit};
-use crate::{chip_pair, cutting_rows, posting};
+use crate::cutting_law::{self, At};
+use crate::{chip_pair, posting};
 
 /// An operation's name, and the words on what it kept.
 pub(in crate::commands) type Kept = (String, String);
@@ -28,34 +29,37 @@ pub(in crate::commands) fn follow_material(
     (running, next): (&Tool, Option<WorkMaterial>),
     document: Option<WorkMaterial>,
 ) -> Result<(Option<EditOperationParams>, Option<Kept>), CommandError> {
-    let row_rpm = |t: &Tool, m| cutting_rows::row_in(t, m).map(|r| r.rpm).into_iter().chain([t.rpm]).find(|r| r.is_finite() && *r > 0.0);
-    let (was, now) = (row_rpm(tool, prev), row_rpm(running, next));
+    let was = At::under(world, op, tool.clone(), prev, crate::cutting::material_of(world));
+    let at = At::under(world, op, running.clone(), next, document);
+    if was.same_as(&at) {
+        return Ok((None, None)); // the document's material, under a stock with its own
+    }
     let synced = posting::feed_depends_on_spindle(&op.params, Some(tool.kind));
-    let typed = op.spindle_rpm.filter(|r| r.is_finite() && *r > 0.0 && !synced);
-    let speed = typed.zip(was.zip(now)).map(|(s, (was, now))| TypedSpeed { before: s / was, now: s / now });
-    let f = origins::follow(&op.params, op.origins, Some((tool, prev)), (running, next), document, speed);
+    let typed = at.typed_rpm.filter(|r| r.is_finite() && *r > 0.0 && !synced);
+    let f = cutting_law::settle(&op.params, op.origins, Some(&was), &at);
     let u = crate::units::of(world);
-    let after = Operation { params: f.params, origins: f.origins, ..op.clone() };
+    let after = Operation { params: f.params, spindle_rpm: f.spindle_rpm, origins: f.origins, ..op.clone() };
     let mut said: Vec<String> = origins::unclear_line(&f.unclear, u).into_iter().collect();
     if prev != next {
-        said.extend(speed_words(op, &after, running, next, typed, now, u));
+        said.extend(speed_words(op, &after, &at, typed, u));
     }
     let line = (!said.is_empty()).then(|| (name.to_owned(), said.join(" \u{b7} ")));
-    if after.params == op.params {
+    if after.params == op.params && after.spindle_rpm == op.spindle_rpm {
         return Ok((None, line));
     }
     let mut edit = EditOperationParams::new(world, name, after.params)?;
-    edit.next.origins = after.origins;
+    (edit.next.origins, edit.next.spindle_rpm) = (after.origins, after.spindle_rpm);
     Ok((Some(edit), line))
 }
 
 /// What a typed speed or a typed feed does with the other one of the pair in
 /// the new material: "S1500 kept: 0.050 mm/tooth of Aluminium 6061, F300", and a
 /// chip load over the table.
-fn speed_words(op: &Operation, after: &Operation, tool: &Tool, material: Option<WorkMaterial>, typed: Option<f64>, row: Option<f64>, u: Unit) -> Option<String> {
+fn speed_words(op: &Operation, after: &Operation, at: &At, typed: Option<f64>, u: Unit) -> Option<String> {
+    let (tool, material) = (&at.tool, at.material);
     let main = if matches!(op.params, OpParams::Drill { .. }) { Number::Plunge } else { Number::Feed };
     let feed = origins::number(&after.params, main)?;
-    let rpm = typed.or(row)?;
+    let rpm = typed.or_else(|| at.auto_rpm())?;
     let table = material.map_or("general", WorkMaterial::label);
     let over = chip_pair::factor_in(material, after, tool, rpm).map(|x| format!("chip load x{x:.2} of the {table} table"));
     let f = format!("F{}", units::feed(feed, u));
@@ -67,15 +71,35 @@ fn speed_words(op: &Operation, after: &Operation, tool: &Tool, material: Option<
         let words = format!("S{rpm:.0} kept: {} {}/{per} of {table}, {f}", units::len(feed / (rpm * z), u, 3), u.suffix());
         return Some(over.into_iter().fold(words, |w, o| format!("{w}, {o}")));
     }
+    if typed.is_none()
+        && let Some(from) = at.suggestion_words()
+    {
+        return Some(over.into_iter().fold(format!("S{rpm:.0} {f} {from}"), |w, o| format!("{w}, {o}")));
+    }
     let stated = typed.is_some() || [Number::Feed, Number::Plunge].iter().any(|n| after.origins.of(*n) == Origin::Typed);
     over.filter(|_| stated).map(|o| format!("{f} kept at S{rpm:.0}: {o}"))
 }
 
 impl EditOperationParams {
-    /// The numbers that this edit moves are the tool's, not typed.
-    pub(in crate::commands) fn by_tool(mut self) -> Self {
-        self.next.origins = self.prev.origins.moved(&self.prev.params, &self.next.params, Origin::Given);
-        self
+    /// The operation takes the feeds of its tool's row: `tool` is the tool as
+    /// the same step writes it. The other numbers of the edit stay as they are.
+    pub(in crate::commands) fn with_row_of(world: &World, name: &str, params: OpParams, tool: &Tool) -> Result<Self, CommandError> {
+        let mut edit = Self::new(world, name, params)?;
+        for n in [Number::Feed, Number::Plunge] {
+            edit.next.origins.set(n, Origin::Given);
+        }
+        let at = At::with(world, &edit.next, tool.clone());
+        edit.next = cutting_law::settled_at(&edit.next, None, &at);
+        Ok(edit)
+    }
+
+    pub(in crate::commands) fn params(&self) -> &OpParams {
+        &self.next.params
+    }
+
+    /// Does this edit change a number of the operation?
+    pub(in crate::commands) fn moves(&self) -> bool {
+        self.next.params != self.prev.params || self.next.spindle_rpm != self.prev.spindle_rpm
     }
 }
 
