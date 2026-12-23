@@ -300,7 +300,7 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     let out = ScrollArea::vertical()
         .id_salt((host, "editor"))
         .auto_shrink([false, true])
-        .show(ui, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
+        .show(ui, |ui| file_editor::draw(ui, ed, dir.as_deref(), (&pal, inks.error), host != super::HOST))
         .inner;
     if out.close {
         p.editor = None;

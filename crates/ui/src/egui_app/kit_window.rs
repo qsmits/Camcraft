@@ -49,30 +49,6 @@ fn test_theme(ctx: &Context) {
     }
 }
 
-/// A closable editor window over a draft the user is typing (#5958).
-/// Only the title row's close closes it: no key does, so a press cannot
-/// throw the draft away. It consumes no key either: Escape stays for the
-/// window or prompt on top of it (the shell draws the editors before
-/// them), and Enter is consumed only when a footer exists, where it must
-/// not pick the primary action (the kit's `fields` form). `footer` is the
-/// primary action and an optional second one (an empty primary draws no
-/// footer). A footer's Escape answer (`Action::Cancel`) is ignored by the
-/// callers. Returns whether the title row's close was clicked, and which
-/// footer action was clicked this frame.
-pub(crate) fn editor(
-    ctx: &Context,
-    id: Id,
-    (icon, title): (&str, &str),
-    width: f32,
-    footer: (&str, Option<&str>),
-    body: impl FnOnce(&mut Ui),
-) -> (bool, Action) {
-    super::icons::ensure_kit_icons();
-    let window = solidcraft_ui_kit::Window::new(id, icon, title).cards(cards(width)).actions(footer.0, "", footer.1);
-    let window = if footer.0.is_empty() { window } else { window.fields() };
-    window.show(ctx, true, body)
-}
-
 /// The sizes of a resizable editor window (#7413): the size it opens at
 /// and the smallest size the user can drag it to.
 #[derive(Clone, Copy)]
@@ -84,8 +60,9 @@ pub(crate) struct Sizes {
 /// A closable editor window that the user can resize (#7413): the kit's
 /// card frame and title row over a body that scrolls inside the size the
 /// user gave it. The kit has no resizable window (#6159, kit gap 2); the
-/// window itself is built in `window_chrome::kit_resizable`. Like
-/// [`editor`], only the title row's close closes it, and it takes no key.
+/// window itself is built in `window_chrome::kit_resizable`. Only
+/// the title row's close closes it, and it takes no key: a press cannot throw
+/// the user's draft away.
 /// It opens above `clear` (the Issues card or its pill, which stays in
 /// sight). egui keeps the size in its memory under `id`, so a
 /// window closed and opened again in the same session opens at the size
