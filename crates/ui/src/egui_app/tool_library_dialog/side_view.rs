@@ -136,7 +136,11 @@ fn spindle_nose(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, top:
     }
     let corners = [Pos2::new(l, face), Pos2::new(l, top), Pos2::new(r, top), Pos2::new(r, face), Pos2::new(l, face)];
     p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, note_ink()), 4.0, 3.0));
-    labels.put(p, Pos2::new(r + 10.0, (top + face) * 0.5), Align2::LEFT_CENTER, NOSE.to_owned());
+    // Beside the outline; inside it where the drawing has no room beside it,
+    // so the word never crosses the dashed line.
+    let word = p.layout_no_wrap(NOSE.to_owned(), font(), note_ink()).size().x;
+    let (x, align) = if r + 12.0 + word <= labels.bounds.right() { (r + 10.0, Align2::LEFT_CENTER) } else { (r - 6.0, Align2::RIGHT_CENTER) };
+    labels.put(p, Pos2::new(x, (top + face) * 0.5), align, NOSE.to_owned());
     if let Some(name) = &m.holder_name {
         labels.put(p, Pos2::new(l - 4.0, (top + face) * 0.5), Align2::RIGHT_CENTER, name.clone());
     }
