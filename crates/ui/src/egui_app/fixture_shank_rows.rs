@@ -112,8 +112,13 @@ fn seat(ui: &mut Ui, state: &mut State, name: &str, setup: Option<&str>, (live, 
     // Read once for each change of the document, not on every frame.
     let at = match super::issues_card::seat_rows::shank_seat_of(state, name, setup, live) {
         Ok(at) => at,
-        Err(why) => {
-            check_status_line(ui, "shank-seat", &why, CheckStatus::Warning);
+        Err(no) => {
+            check_status_line(ui, "shank-seat", &no.why, CheckStatus::Warning);
+            if let Some(op) = no.generate
+                && button(ui, &format!("Generate {op}")).clicked()
+            {
+                state.generate_operation(&op);
+            }
             return;
         }
     };

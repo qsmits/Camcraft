@@ -80,7 +80,12 @@ On its row, **Shank length** lowers or raises the block and leaves the part
 where it stands. **Key turn** turns the shank in the block to another
 position of its key, and the part and the stock turn with it, in one undo
 step. **Seat under the stock** shows when the holder does not stand under the
-middle of the stock, for example after you change the stock. The block, the
+middle of the stock, for example after you change the stock. The part is
+bolted to the shank, so a gap between them means that nothing holds the part:
+in each setup, on raw stock too, a holder that does not touch the stock is a
+row in **Issues** and holds the post. **Seat on the stock** on that row moves
+the holder. When the setup takes over a stock that is not generated yet, the
+row names the operation to generate first and has a button for it. The block, the
 shank and its key are steel for the collision checks. The bolt that holds the
 part is not modelled. The shank stands upright only.
 

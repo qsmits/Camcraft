@@ -56,6 +56,7 @@ pub mod fixture_view;
 pub mod held_stock;
 pub mod vise_grip;
 pub mod seat_check;
+mod shank_stock;
 pub mod vise;
 pub mod vise_fit;
 pub mod vise_jaws;

@@ -104,7 +104,7 @@ fn a_stock_that_is_not_known_refuses_the_seat() {
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 64.0, dy: 53.72, dz: 31.0 }, Location::default()).expect("stock"));
     let cmd = InsertAccessory::new(&world, &Accessory::ShankHolder(ShankHolder::generic()), Some("Setup2"), AccessoryPlacement::OnStock);
     let why = cmd.err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(why.contains("that stock is not known"), "{why}");
+    assert_eq!(why, "Generate Top first: Setup2 stands on the stock that Setup1 leaves.");
 }
 
 fn place_at(world: &World, h: &mut History, at: Point3) {
