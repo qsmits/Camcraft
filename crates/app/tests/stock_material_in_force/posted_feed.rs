@@ -271,6 +271,8 @@ fn the_paths_of_the_shipped_projects_run_only_at_feeds_that_the_check_reads() {
             let label = op.params.kind().info().label;
             let odd = feeds::unlisted(&op.params, &t.path);
             assert!(odd.is_empty(), "{}: {name} ({label}) runs at {odd:?}, which the check does not read: {:?}", f.display(), feeds::posted(&op.params));
+            let gap = feeds::unjudged(&op.params, &t.path);
+            assert!(gap.is_empty(), "{}: {name} ({label}) runs at {gap:?}, which no row judged on this path covers: {:?}", f.display(), feeds::posted_on(&op.params, Some(&t.path)));
             if !t.path.moves.is_empty() && !seen.contains(&label) {
                 seen.push(label);
             }
