@@ -131,7 +131,8 @@ fn a_lathe_makes_the_proposal_a_round_bar_and_undo_a_block_again() {
     state.follow_with_proposed_stock();
     let StockShape::Cylinder { diameter, height } = shape(&state) else { panic!("a bar: {:?}", shape(&state)) };
     assert!((diameter - 2.0 * (20.0_f64.hypot(20.0) + room)).abs() < 1e-3, "about the block's corners: {diameter}");
-    assert!((height - (20.0 + 2.0 * room)).abs() < 1e-6, "the allowance at both ends: {height}");
+    let clamp = camcraft_app::stock_proposal::CLAMP;
+    assert!((height - (20.0 + 2.0 * room + clamp)).abs() < 1e-6, "the allowance at both ends, and the length to clamp: {height}");
     assert!(proposed(&state), "nobody confirmed it yet");
     run(&mut state, CommandKind::Undo);
     state.follow_with_proposed_stock();
