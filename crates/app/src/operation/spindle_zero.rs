@@ -14,11 +14,12 @@ use flecs_ecs::prelude::World;
 use super::spindle_law::{SPINDLE_TOL, spindle_reading};
 use crate::geometry::Point3;
 use crate::machine::Kind;
-use crate::{model, setup_align};
+use crate::stock::StockShape;
+use crate::{model, setup, setup_align};
 
 /// The zero that the declared setup proposes, placed or not. `None` where its
-/// machine is no lathe, or its one part has no axis along Z that the
-/// lathe can turn about.
+/// machine is no lathe, or neither its one part nor its bar has an
+/// axis along Z that the lathe can turn about.
 #[must_use]
 pub fn spindle_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
     if crate::part_in_spindle::work_kind(world, declared) != Kind::Lathe {
@@ -45,7 +46,17 @@ pub fn spindle_zero(world: &World, declared: Option<&str>) -> Option<Point3> {
     // To 0.0001 mm: the last digits are noise, and the law judges the
     // rounded point.
     let round = |v: f64| (v * 1e4).round() / 1e4 + 0.0;
-    fitted.into_iter().chain([[span(|p| p.x), span(|p| p.y)]]).map(|[x, y]| Point3::new(round(x), round(y), round(front))).find(|z| {
-        spindle_reading(&facets, [z.x, z.y, z.z]).is_some_and(|r| r.worst() <= SPINDLE_TOL)
-    })
+    let middle = [span(|p| p.x), span(|p| p.y)];
+    let at = |[x, y]: [f64; 2]| Point3::new(round(x), round(y), round(front));
+    let turns = |z: &Point3| spindle_reading(&facets, [z.x, z.y, z.z]).map(|r| r.worst() <= SPINDLE_TOL);
+    if let Some(z) = fitted.into_iter().chain([middle]).map(at).find(|z| turns(z) == Some(true)) {
+        return Some(z);
+    }
+    // A part that reads as no revolve (a spline, a square) is turned from its
+    // bar: the bar's axis, when the part stands in the middle of it.
+    let z = at(middle);
+    let bar = model::stock_def_of(world, &setup::stock_entity(world, declared)?)?;
+    let b = model::stock_world_aabb_for(world, declared)?;
+    let centred = (0.5 * (b.min.x + b.max.x) - z.x).abs() < 1e-3 && (0.5 * (b.min.y + b.max.y) - z.y).abs() < 1e-3;
+    (turns(&z).is_none() && matches!(bar, StockShape::Cylinder { .. }) && centred).then_some(z)
 }
