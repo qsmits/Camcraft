@@ -20,6 +20,10 @@ pub fn wire_fits(d: f64) -> bool {
     (d - WIRE_MM).abs() <= 1e-9
 }
 
+/// The words of the job check's refusal of a work zero that is not on the
+/// stock top: a page that shows the refusal offers to set the work zero.
+pub const ZERO_AT_TOP: &str = "the setup Z origin at stock top";
+
 /// The qualities in the order a page lists them.
 pub const QUALITIES: [Quality; 4] = [Quality::Ccb030, Quality::Ccb035, Quality::Ccd030, Quality::Ccd070];
 

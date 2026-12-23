@@ -187,7 +187,8 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
         (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
-            (Level::Failed, format!("The post refuses this program: {}.", shop_reason(why).trim_end_matches('.')))
+            let words = crate::egui_app::issues_card::separation_reason::shop_words(shop_reason(why));
+            (Level::Failed, format!("The post refuses this program: {}.", words.trim_end_matches('.')))
         }
         (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
             (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))
@@ -203,11 +204,29 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         Ok(None) => "",
     };
     let is_op = |n: &str| model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e)).is_some();
-    let fix = match cause_op(why, is_op) {
-        Some(op) => Fix::Open(op.to_owned()),
-        None => Fix::ChoosePost(setup),
-    };
+    let fix = fix_for(why, setup, cause_op(why, is_op));
     Some(IssueRow { level, cause, fix, op: None, say })
+}
+
+/// The button of a post refusal: the operation it names, the work zero of
+/// the setup when the Agie job wants it on the stock top (flow slice 52f),
+/// else the post.
+fn fix_for(why: &str, setup: String, op: Option<&str>) -> Fix {
+    match op {
+        Some(op) => Fix::Open(op.to_owned()),
+        None if why.contains(camcraft_app::posting::agie::ZERO_AT_TOP) => Fix::SetWorkZero(setup),
+        None => Fix::ChoosePost(setup),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_work_zero_off_the_stock_top_asks_for_the_work_zero_and_other_refusals_keep_their_button() {
+    let zero = format!("The Agie Wire EDM job requires a through cut from stock top to bottom and {}", camcraft_app::posting::agie::ZERO_AT_TOP);
+    assert_eq!(fix_for(&zero, "S1".into(), None), Fix::SetWorkZero("S1".into()));
+    assert_eq!(fix_for(&zero, "S1".into(), None).label(), "Set work zero");
+    assert_eq!(fix_for("post blocked - 2 warning(s)", "S1".into(), None), Fix::ChoosePost("S1".into()));
+    assert_eq!(fix_for(&zero, "S1".into(), Some("Die1")), Fix::Open("Die1".into()));
 }
 
 /// The reason that a post script wrote, without the engine's own words: the
