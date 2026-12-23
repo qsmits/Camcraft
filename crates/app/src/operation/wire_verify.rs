@@ -95,6 +95,10 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         // #3215: a vertical cut of a model whose arcs were read back from
         // the facets is judged under the chord the fit was bounded by.
         let facet_arcs = !selected && w.four_axis.is_none() && w.taper_deg == 0.0 && cache.path.moves.iter().any(|m| m.arc.is_some());
+        // #8347 A: the sections as drawn, when earlier cuts were taken out.
+        let mut drawn: Option<Vec<WireSection>> = None;
+        // #8347: the earlier cuts taken out, and their names, for the words.
+        let mut earlier_cut: Option<(crate::geo2d::Region, String)> = None;
         let sections = if selected {
             let name = model::name_of(world, e).ok_or("the selected wire operation has no name")?;
             let sketch = super::wire_sketch::resolve(world, &op, &name, &hs)?;
@@ -106,7 +110,15 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // Both sections are constant through the complete analytic prism.
             [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect()
         } else {
-            model_sections(world, &op, &hs)?
+            // #8347: the earlier contours of this plate have taken their
+            // cuts out of the stock before this one runs.
+            let earlier = earlier_cuts(world, e)?;
+            if earlier.taken.is_some() {
+                drawn = Some(model_sections(world, &op, &hs, None)?);
+            }
+            let sections = model_sections(world, &op, &hs, earlier.taken.as_ref())?;
+            earlier_cut = earlier.taken.map(|t| (t, earlier.read.join(", ")));
+            sections
         };
         let side = match w.side {
             WireSide::Die => CutSide::Die,
@@ -124,7 +136,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             return Err(why);
         }
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
-        Ok(judge(&WireJob {
+        let job = WireJob {
             path: &cache.path,
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             // Each skim judged at its own condition's kerf (#538).
@@ -146,7 +158,22 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
                 None => taper_chord(world, &op.src, w)?,
             },
             taper_chord: w.four_axis.is_none() && (w.taper_deg != 0.0 || facet_arcs),
-        }))
+            // #8347: the least steel that holds is the cutting wire's diameter.
+            wire_diameter: Some(cond.wire_diameter),
+            earlier: earlier_cut,
+        };
+        let mut v = judge(&job);
+        // #8347 A: a cut that frees nothing only because an earlier cut
+        // already took its piece out (a finish after the rough) is no
+        // fault: the line says so (`posting_wire`). Freeing nothing for
+        // any other reason stays refused.
+        let nothing = |v: &WireVerdict| v.findings.iter().any(|f| matches!(f, WireFinding::NothingFreed { .. }));
+        if let Some(drawn) = drawn.filter(|_| nothing(&v))
+            && !nothing(&judge(&WireJob { sections: drawn, ..job.clone() }))
+        {
+            v.findings.retain(|f| !matches!(f, WireFinding::NothingFreed { .. }));
+        }
+        Ok(v)
     })())
 }
 
@@ -187,7 +214,12 @@ fn arc_chord(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<f64, St
     Ok(crate::geometry::import::step::CHORD_CAP + m.excess + crate::wire_edm::MODEL_ARC_FIT_TOL)
 }
 
-fn model_sections(world: &World, op: &crate::schema::Operation, hs: &super::ResolvedHeights) -> Result<Vec<WireSection>, String> {
+fn model_sections(
+    world: &World,
+    op: &crate::schema::Operation,
+    hs: &super::ResolvedHeights,
+    taken: Option<&crate::geo2d::Region>,
+) -> Result<Vec<WireSection>, String> {
     let setup = op.setup.as_deref();
     let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
     let stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
@@ -211,7 +243,10 @@ fn model_sections(world: &World, op: &crate::schema::Operation, hs: &super::Reso
     let mut sections = Vec::new();
     for z in planes(lo, hi) {
         let part = cut(&material.facets, z, "part")?;
-        let stock = stock.as_deref().map(|f| cut(f, z, "stock")).transpose()?;
+        let mut stock = stock.as_deref().map(|f| cut(f, z, "stock")).transpose()?;
+        if let (Some(st), Some(t)) = (stock.as_mut(), taken) {
+            *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{z:.3}: {e}"))?;
+        }
         sections.push(WireSection { z, part, stock });
     }
     Ok(sections)
@@ -251,4 +286,111 @@ pub fn sharp_corner_said(world: &World, e: &Entity) -> Option<String> {
     let cache = model::toolpath_of(world, e)?;
     let note = cache.path.notes.iter().find(|n| n.starts_with(crate::wire_edm::SHARP_NOTE))?;
     Some(note.trim_start_matches("wire EDM: ").to_owned())
+}
+
+/// How near (mm) another contour's wire path may come to this one before
+/// a contour the laws could not take out of the plate is named as a
+/// point to look at (#8347).
+const NEAR: f64 = 1.0;
+
+/// The earlier Wire Contours of the same setup (#8347), in program
+/// order: what the ones that can be read take out of the plate before
+/// this cut runs, their names, and the others - each with why it was
+/// not read and, when its path comes within [`NEAR`] of this one, how
+/// near.
+#[derive(Default)]
+struct Earlier {
+    taken: Option<crate::geo2d::Region>,
+    read: Vec<String>,
+    unread: Vec<String>,
+}
+
+fn earlier_cuts(world: &World, e: &Entity) -> Result<Earlier, String> {
+    let mut out = Earlier::default();
+    // #8347 B: an operation made before its setup existed states none;
+    // both are compared by the setup they machine in.
+    let setup = crate::program_entry::effective_setup(world, e);
+    let mine = model::toolpath_of(world, e);
+    for (name, other) in crate::setup::operation_order(world) {
+        if other == *e {
+            break;
+        }
+        let Some(o) = model::operation_of(world, &other) else { continue };
+        let OpParams::WireContour(w) = &o.params else { continue };
+        if o.suppressed || crate::program_entry::effective_setup(world, &other) != setup {
+            continue;
+        }
+        let cache = model::toolpath_of(world, &other);
+        let read = (|| -> Result<crate::geo2d::Region, String> {
+            if w.taper_deg != 0.0 || w.four_axis.is_some() {
+                return Err("a tapered cut".into());
+            }
+            let cache = cache.as_ref().ok_or("not generated")?;
+            let cond = super::wire_op::condition_of(world, o.setup.as_deref(), &o.tool, w)?;
+            let k = cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).fold(cond.wire_diameter * 0.5 + cond.gap, f64::max);
+            crate::verify::wire::taken(&cache.path, k)
+        })();
+        match read {
+            Ok(t) => {
+                out.taken = Some(match out.taken.take() {
+                    None => t,
+                    Some(acc) => acc.union(&t).map_err(|e| format!("the cut of {name} cannot be joined to the earlier cuts: {e}"))?,
+                });
+                out.read.push(name);
+            }
+            Err(why) => {
+                let near = cache.as_ref().zip(mine.as_ref()).map(|(a, b)| nearest(&a.path, &b.path)).filter(|d| *d < NEAR);
+                out.unread.push(match near {
+                    Some(d) => format!("{name} ({why}) - look at it: its wire path comes within {d:.3} mm of this one"),
+                    None => format!("{name} ({why})"),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The least distance (mm, XY) between the moves of two paths, read at
+/// their stated points (an arc by its chord): a hint, not a law.
+fn nearest(a: &crate::cl::Toolpath, b: &crate::cl::Toolpath) -> f64 {
+    let seg = |m: &crate::cl::Move| ([m.from.x, m.from.y], [m.to.x, m.to.y]);
+    let to_seg = |p: [f64; 2], (s, t): ([f64; 2], [f64; 2])| {
+        let (dx, dy) = (t[0] - s[0], t[1] - s[1]);
+        let len = dx * dx + dy * dy;
+        let u = if len > 0.0 { (((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / len).clamp(0.0, 1.0) } else { 0.0 };
+        ((p[0] - s[0] - u * dx).powi(2) + (p[1] - s[1] - u * dy).powi(2)).sqrt()
+    };
+    let mut best = f64::INFINITY;
+    for ma in &a.moves {
+        let sa = seg(ma);
+        for mb in &b.moves {
+            let sb = seg(mb);
+            for d in [to_seg(sa.0, sb), to_seg(sa.1, sb), to_seg(sb.0, sa), to_seg(sb.1, sa)] {
+                if d.is_finite() {
+                    best = best.min(d);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// The earlier contours of this plate on the verify line (#8347): the
+/// ones taken out of the plate, and the ones not judged - a note, never
+/// a refusal. `None` when no earlier contour shares the setup.
+#[must_use]
+pub fn others_said(world: &World, e: &Entity) -> Option<String> {
+    let earlier = match earlier_cuts(world, e) {
+        Ok(x) => x,
+        Err(why) => return Some(format!("not judged against the other contours in this plate: {why}")),
+    };
+    let mut said = Vec::new();
+    if !earlier.read.is_empty() {
+        // #8347 D: taken out of the stock; a part model is judged as drawn.
+        said.push(format!("judged with the earlier cuts of {} taken out of the stock (the part model as drawn)", earlier.read.join(", ")));
+    }
+    if !earlier.unread.is_empty() {
+        said.push(format!("not judged against the other contours in this plate: {}", earlier.unread.join("; ")));
+    }
+    (!said.is_empty()).then(|| said.join("; "))
 }

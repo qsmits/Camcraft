@@ -1,7 +1,7 @@
 //! The plate law of the slug scan (#8347): material holds only while it
 //! is joined to the clamped plate - the piece of the stock that keeps
 //! the most of the stock's outline once every kerf is burned - by more
-//! than the smallest link [`LINK_MIN`]. A piece that the kerf and the
+//! than the least link, the cutting wire's diameter ([`link_min`]). A piece that the kerf and the
 //! plate edge cut off together drops, even where the cut's own outline
 //! stays open (a tab gap): a tab that joins a punch only to a sliver at
 //! the plate edge holds nothing.
@@ -12,12 +12,39 @@
 //! code.
 
 use super::SLUG_AREA_TOL;
+use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
-/// The thinnest link (mm) that still joins a piece to the plate: a neck
-/// of steel no wider than this is read as parted. Owner question
-/// (#8347 decision file): the value is provisional.
-pub const LINK_MIN: f64 = 0.04;
+/// The least link (mm) of steel that holds a piece (#8347, the owner's
+/// decision): the diameter of the operation's cutting wire. A neck of
+/// steel no wider is read as parted - at a plate edge, a pocket mouth,
+/// a neighbour contour or the tab itself alike. One law, one place.
+///
+/// # Errors
+/// The wire's diameter is not stated or not a positive number: the
+/// least link is not known, so the hold is not judged.
+pub fn link_min(wire_diameter: Option<f64>) -> Result<f64, String> {
+    match wire_diameter {
+        Some(d) if d.is_finite() && d > 0.0 => Ok(d),
+        Some(d) => Err(format!("the cutting wire's diameter {d} is not a positive number - the least steel that holds a piece is not known")),
+        None => Err("the cutting wire's diameter is not stated - the least steel that holds a piece is not known".into()),
+    }
+}
+
+/// A link of steel too thin to hold (#8347): the width left and the
+/// least that holds (the cutting wire's diameter), mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Link {
+    pub left: f64,
+    pub need: f64,
+}
+
+/// The pieces the plate law parts (`loose`): each piece with its core
+/// (the piece opened by half the link), and the plate's core.
+pub(super) struct Loose {
+    pub(super) pieces: Vec<(Region, Region)>,
+    pub(super) plate: Option<Region>,
+}
 
 /// How deep into the stock (mm) the outline band reaches when the
 /// pieces are weighed for the plate: wider than half the link, so a
@@ -25,41 +52,102 @@ pub const LINK_MIN: f64 = 0.04;
 const BAND: f64 = 1.0;
 
 /// The pieces of `rest` (the material less every kerf) that are not
-/// joined to the clamped plate of `stock` by more than [`LINK_MIN`],
-/// each as its own region. `None` when the stock's section is empty
-/// at this height: the plate edge is not judged there.
-pub(super) fn loose(rest: &Region, stock: &Region) -> Result<Option<Vec<Region>>, String> {
+/// joined to the clamped plate of `stock` by more than `link`,
+/// each as its own region. The plate is what stays outside `cut` (the
+/// whole cut's filled outline): a piece that keeps the outline only
+/// inside it - the punch in a stock no larger than the kerf - is no
+/// plate. `None` when the stock's section is empty at this height: the
+/// plate edge is not judged there.
+pub(super) fn loose(rest: &Region, stock: &Region, cut: &Region, link: f64) -> Result<Option<Loose>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     if stock.area() <= SLUG_AREA_TOL {
         return Ok(None);
     }
-    let half = LINK_MIN * 0.5;
-    let band = stock.difference(&stock.offset(-BAND).map_err(e)?).map_err(e)?;
-    let mut parts = Vec::new();
-    for c in super::slug::components(&rest.offset(-half).map_err(e)?)? {
+    let half = link * 0.5;
+    let band = stock.difference(&stock.offset(-BAND).map_err(e)?).map_err(e)?.difference(cut).map_err(e)?;
+    let parts = super::slug::components(&rest.offset(-half).map_err(e)?)?;
+    // The plate (#8347 C): looked for in the steel outside the whole cut
+    // only - the piece there that keeps the most of the outline, opened
+    // by half the link, so a frame thinner than the wire holds nothing.
+    // None touches it - nothing is clamped, every piece drops.
+    let mut core: Option<(Region, f64)> = None;
+    for c in super::slug::components(&rest.difference(cut).map_err(e)?.offset(-half).map_err(e)?)? {
         let touch = c.intersect(&band).map_err(e)?.area();
-        parts.push((c, touch));
+        if touch > SLUG_AREA_TOL && core.as_ref().is_none_or(|(_, t)| touch > *t) {
+            core = Some((c, touch));
+        }
     }
-    // The plate: the piece that keeps the most of the outline. None
-    // touches it - nothing is clamped, every piece drops.
-    let plate = parts
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, t))| *t > SLUG_AREA_TOL)
-        .max_by(|a, b| a.1 .1.total_cmp(&b.1 .1))
-        .map(|(i, _)| i);
-    let mut out = Vec::new();
-    for (i, (c, _)) in parts.into_iter().enumerate() {
+    // Then the piece of the opened rest that holds it is the plate.
+    let mut plate = None;
+    if let Some((k, _)) = &core {
+        for (i, c) in parts.iter().enumerate() {
+            if c.intersect(k).map_err(e)?.area() > 0.0 {
+                plate = Some(i);
+                break;
+            }
+        }
+    }
+    let mut out = Loose { pieces: Vec::new(), plate: None };
+    for (i, c) in parts.into_iter().enumerate() {
         if Some(i) == plate {
+            out.plate = Some(c);
             continue;
         }
         // Back to the piece's own size (the opening), within the rest.
         let piece = c.offset(half).map_err(e)?.intersect(rest).map_err(e)?;
         if piece.area() > SLUG_AREA_TOL {
-            out.push(piece);
+            out.pieces.push((piece, c));
         }
     }
     Ok(Some(out))
+}
+
+/// The steel left between a loose piece and the plate (#8347): `None`
+/// when the kerf parts them outright; else the widest neck that still
+/// joins the two cores (`core`, `plate`: each opened by half the least
+/// link `link`), found by halving the opening radius - the width of the
+/// thinnest steel on the way, to about a millionth of the link.
+pub(super) fn link_of(rest: &Region, core: &Region, plate: &Region, link: f64) -> Result<Option<Link>, String> {
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let joined = |r: f64| -> Result<bool, String> {
+        let opened = if r > 0.0 { rest.offset(-r).map_err(e)? } else { rest.clone() };
+        for c in super::slug::components(&opened)? {
+            if c.intersect(core).map_err(e)?.area() > 0.0 {
+                return Ok(c.intersect(plate).map_err(e)?.area() > 0.0);
+            }
+        }
+        Ok(false)
+    };
+    if !joined(0.0)? {
+        return Ok(None);
+    }
+    let (mut lo, mut hi) = (0.0, link * 0.5);
+    for _ in 0..20 {
+        let mid = (lo + hi) * 0.5;
+        if joined(mid)? {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok(Some(Link { left: lo + hi, need: link }))
+}
+
+/// What an earlier vertical wire cut of the same plate takes out of it
+/// (#8347): its path swept by its widest kerf offset `k`, with all the
+/// kerf encloses (the piece it freed has left the plate). A posed
+/// (tapered) path is refused by name: read it as not judged.
+///
+/// # Errors
+/// A kerf offset that is not a positive number, or a path the wire
+/// laws cannot read.
+pub fn taken(path: &Toolpath, k: f64) -> Result<Region, String> {
+    if !(k.is_finite() && k > 0.0) {
+        return Err(format!("the kerf offset {k} is not a positive number"));
+    }
+    let wire = super::kerf::polyline(path, false)?;
+    let swept = Region::sweep(&[wire.pts], k).map_err(|e| e.to_string())?;
+    Region::new(swept.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())
 }
 
 /// Where the plate edge parts a loose piece (#8347): the stock outline's
@@ -92,7 +180,7 @@ impl PlateEdge {
 /// How near (mm) a piece's corner must stand to a side of the stock
 /// outline to stand on it: the opening gives the straight sides back to
 /// the lattice; its round joins stay within the arc tolerance.
-const ON: f64 = 2e-3;
+pub(super) const ON: f64 = 2e-3;
 
 /// The stock outline's sides that `piece` stands on; `None` when it
 /// stands on none (the plate edge is not why it is loose).

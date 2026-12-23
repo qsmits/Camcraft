@@ -154,3 +154,30 @@ fn every_doosan_dnm_file_states_the_manuals_coolant_words() {
         );
     }
 }
+
+/// Flow slice 52f: a shipped wire machine names the post that serves it, so a
+/// mount selects a wire post and never leaves a milling post on it. The
+/// Sodick ALC400G states no dialect: the Setup page offers the generic wire
+/// post (`posting::post_offer`), and the mount keeps the post it had.
+#[test]
+fn the_shipped_wire_machines_name_a_wire_post() {
+    use camcraft_app::machine::{Kind, kind};
+    let mut named: Vec<(String, Option<String>)> = Vec::new();
+    for (name, text) in camcraft_app::posting::shipped_machines().expect("the shipped machines read") {
+        let m = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        if kind(Some(&m)) == Kind::WireEdm {
+            if let Some(p) = m.post.as_deref() {
+                assert!(camcraft_app::posting::post_serves(p, Kind::WireEdm), "{name} names {p}, which does not serve a wire EDM");
+            }
+            named.push((name.to_string(), m.post.clone()));
+        }
+    }
+    let want = |n: &str, p: Option<&str>| (n.to_owned(), p.map(str::to_owned));
+    assert_eq!(named, [
+        want("Sodick ALC400G", None),
+        want("Sodick AQ600L", Some("Sodick Wire EDM (LN2W)")),
+        want("AGIECUT Classic 2S (template)", Some("Agie Wire EDM (AgieVision)")),
+        want("G-EDM Wire EDM (template)", Some("G-EDM Wire EDM")),
+        want("Brother HS-70A", Some("Brother HS Wire EDM")),
+    ]);
+}

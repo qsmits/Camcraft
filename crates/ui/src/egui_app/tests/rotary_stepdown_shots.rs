@@ -144,6 +144,7 @@ fn shot(stepdown: Option<f64>) -> Vec<u8> {
     let mut view = View3D::new(&gpu.device, super::super::shell::VIEW3D_FORMAT, SHOT.0, SHOT.1);
     let scene = world::collect(&state);
     view.set_document(&gpu.device, &gpu.queue, &scene.parts);
+    view.set_tool(&gpu.device, &gpu.queue, scene.tool.as_ref());
     view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
     let mut eye = None;
     let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("rotary-stepdown-shots") });

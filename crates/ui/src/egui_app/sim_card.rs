@@ -247,7 +247,8 @@ fn stock(ui: &mut Ui, state: &mut State) {
     let kind = playing.map_or_else(|| camcraft_app::machine::kind_of(&state.world), |(_, of)| camcraft_app::setup_mount::kind_of_setup(&state.world, Some(&of)));
     // A setup that plays without its cuts: said in shop words.
     let missing = uncut.or_else(|| missing_line(kind, refusal.as_deref()));
-    let calc = state.field_play.as_ref().and_then(|p| stock_line(&p.precalc()));
+    let border = crate::play_setup::calculating_line(state).is_some(); // said above
+    let calc = state.field_play.as_ref().filter(|_| !border).and_then(|p| stock_line(&p.precalc()));
     let stop = state.field_play.as_ref().and_then(|p| p.index().stop().map(|op| format!("Stops before {op}: it has no toolpath.")));
     let hidden = crate::play_precalc::stock_hidden_note(state).map(|_| HIDDEN);
     solidcraft_ui_kit::section(ui, "sim_card_stock_section", "Stock", true, |ui| {

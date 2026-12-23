@@ -5,6 +5,15 @@
 
 use super::*;
 
+#[path = "raw_stock.rs"]
+mod raw_stock;
+#[path = "seen.rs"]
+mod seen;
+#[path = "table.rs"]
+mod table;
+#[path = "uncut.rs"]
+mod uncut;
+
 use camcraft_app::accessory::jaw::JawSpec;
 use camcraft_app::accessory::nest::{Nest, NestShape};
 use camcraft_app::geometry::quat_from_axis_angle;

@@ -24,6 +24,7 @@ impl PlaySeed {
         let ops = planned.into_iter().map(op_plan).collect();
         Ok(PlaySeed(PlayInputs {
             stock_facets,
+            before: Vec::new(),
             ops,
             cell,
             part,

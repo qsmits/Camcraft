@@ -50,6 +50,9 @@ fn open(tag: &str, script_file: &str, meshes: &[&str]) -> (Fixture, H) {
     st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
     st.settle();
     assert_eq!(st.project_path.as_ref(), Some(&project), "{}", st.status);
+    // Flow slice 52f: the machine names its post now; these tests start on another one.
+    st.pending.push_back(CommandKind::SelectPostBuiltin);
+    st.settle();
     st.open_post_window("");
     let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1100.0)).build_ui_state(frame, shell);
     h.run();
@@ -118,7 +121,7 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     let row = row_of(&h).expect("the Issues row");
     assert_eq!(row.level, Level::Note);
     assert_eq!(row.fix, Fix::SetSeparation(String::new()));
-    assert!(row.cause.contains("separationLengthMm") && row.cause.contains("1.0 mm for this closed contour"), "{}", row.cause);
+    assert!(row.cause.contains("Separation cut length") && !row.cause.contains("separationLengthMm") && row.cause.contains("1.0 mm for this closed contour"), "{}", row.cause);
     // The pane says only the word: the sentence is not on the page while the card is folded.
     assert_eq!(h.query_all_by_label_contains("closed contour").count(), 0, "no reason on the pane");
     assert_eq!(h.state().state.checks_cache.separation.len(), 1);

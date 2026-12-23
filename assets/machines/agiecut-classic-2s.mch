@@ -22,7 +22,7 @@
       ] }
     ]
   } },
-  "controller": { "synced_configuration": { "parts": {
+  "controller": { "post": "Agie Wire EDM (AgieVision)", "synced_configuration": { "parts": {
     "X": { "coordinate": 0, "max_rapid_speed": 900.0 },
     "Y": { "coordinate": 1, "max_rapid_speed": 900.0 },
     "Z": { "coordinate": 2, "max_rapid_speed": 600.0 },

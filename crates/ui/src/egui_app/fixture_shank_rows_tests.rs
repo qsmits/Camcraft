@@ -238,3 +238,20 @@ fn a_seat_that_is_not_known_says_what_to_generate_first() {
     let asked = |st: &State| st.pending.iter().any(|c| matches!(c, CommandKind::GenerateOperation(n) if n == "Face1"));
     assert!(asked(h.state()) || h.state().status.contains("Face1"), "{}", h.state().status.as_str());
 }
+
+/// The walk of 23 Dec: the holder stood 2 mm under the stock and the group
+/// Workholding of the Setup page kept its green mark.
+#[test]
+fn a_holder_off_the_stock_takes_the_mark_of_the_group_away() {
+    use crate::egui_app::op_page::groups::Check;
+    let mut h = page(job(), Some(ShankHolder::generic()));
+    let mark = |st: &State| crate::egui_app::setup_home::checklist::workholding(st, Some("Setup1"));
+    assert_eq!(mark(h.state()).0, Check::Set, "{:?}", mark(h.state()));
+    let st = h.state_mut();
+    let raised = Location { pos: Point3::new(15.0, 10.0, 2.0), ..Location::default() };
+    let stock = SetStock::new(&st.world, StockShape::Box { dx: 30.0, dy: 20.0, dz: 12.0 }, raised).expect("stock");
+    st.history.execute(&st.world, stock);
+    st.doc_version += 1;
+    let (check, words) = mark(st);
+    assert!(check == Check::Issue && words.contains("not on the stock"), "{words}");
+}

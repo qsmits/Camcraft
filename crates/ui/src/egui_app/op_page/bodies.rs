@@ -96,6 +96,16 @@ pub(super) fn accuracy(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
 /// The wire family's groups (flow slice 52). Tool: the wire alone.
 pub(super) fn wire_tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     super::drill_card::tool_wire(ui, state, rows);
+    // Flow slice 52f: a wire that the Agie qualities are not measured for.
+    let tool = state.op_ui.tool.clone();
+    super::super::layout::grammar::form(ui, |ui| super::super::agie_ask::wire_note(ui, state, rows.setup, &tool));
+}
+
+/// The wire's Passes: the Agie quality or the missing condition first (flow
+/// slice 52f), then the pass plan.
+pub(super) fn wire_passes(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    super::super::layout::grammar::form(ui, |ui| super::super::agie_ask::draw_for_draft(ui, state, rows.setup));
+    params_fields(ui, state, GroupId::Passes.section());
 }
 
 /// The wire's Geometry: the source, its picks, the side and the start hole.

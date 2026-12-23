@@ -265,5 +265,8 @@ pub(super) fn tools(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         };
         conditions_table::draw(ui, &conditions_table::rows(&conds, wire, u));
         solidcraft_ui_kit::status_line(ui, conditions_table::SOURCE, solidcraft_ui_kit::StatusTone::Dim);
+        // Flow slice 52f: the wire and the quality that the Agie post asks for.
+        wires.iter().for_each(|(name, _)| super::super::agie_ask::wire_note(ui, state, ctx, name));
+        let _ = super::super::agie_ask::draw(ui, state, ctx);
     });
 }

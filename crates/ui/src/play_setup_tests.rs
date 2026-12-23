@@ -202,26 +202,53 @@ fn a_setup_with_its_own_block_is_cut_in_the_view() {
     assert_eq!(super::uncut_note(&state), None, "the view draws the cuts");
 }
 
-/// A setup that takes the stock over shows it as Setup1 leaves it, without its
-/// own cuts, and says so: never the raw block, never without a word.
+/// The removal runs through a border where the part is turned over: Setup2
+/// starts from what Setup1 leaves, and cuts that. The volume of the picture is
+/// the one of the body that the checks carry.
 #[test]
-fn a_setup_that_takes_the_stock_over_says_that_it_is_not_cut() {
+fn the_stock_that_is_taken_over_is_cut_on() {
     let mut state = turned_job_in(10.0, 45.0);
+    let sc = play(&mut state, 0.0);
+    let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
+    let (before, after, end, x) = (border - 1e-6, border + 1e-6, sc.total, 60.0);
+    let (top, under_the_cut, bottom, over_the_cut) = (47.5, 42.5, -7.5, -2.5);
+    assert!(!stands(&mut state, before, x, top) && stands(&mut state, before, x, bottom), "Face1 cut the top");
+    // Turned over about the centre of the part (Z 20): that face lies at Z -5.
+    assert!(stands(&mut state, after, x, top), "the other side is raw");
+    assert!(!stands(&mut state, after, x, bottom) && stands(&mut state, after, x, over_the_cut), "what Setup1 cut is gone, and no more");
+    let Some(Ok(view)) = &state.field_view else { panic!("the view") };
+    let steps = |lo: f64, n: i32| (0..n).map(move |i| lo + f64::from(i));
+    let cubes = steps(-3.5, 108).flat_map(|x| steps(-3.5, 68).flat_map(move |y| steps(-11.5, 63).map(move |z| Point3::new(x, y, z))));
+    let shown = cubes.filter(|p| view.stock.distance(*p) < 0.0).count() as f64;
+    let checks = camcraft_app::setup_stock::incoming(&state.world, "Setup2").expect("a body").volume;
+    assert!((shown - checks).abs() < 0.015 * checks, "the picture has {shown:.0} mm3, the checks {checks:.0} mm3");
+    assert!(!stands(&mut state, end, x, top) && stands(&mut state, end, x, under_the_cut), "Face2 cut its side");
+    assert!(!stands(&mut state, end, x, bottom), "and the side of Setup1 stays cut");
+    assert_eq!(super::uncut_note(&state), None, "nothing is left out");
+    // The sheet of the measured body and the block of Setup2 are not drawn too.
+    crate::incoming_view::refresh(&mut state);
+    assert_eq!(super::seen(&state, || crate::incoming_view::mesh(&state).map(<[_]>::len)), None);
+    assert!(crate::egui_app::world::collect(&state).parts.iter().all(|p| !p.stock));
+    assert!(!stands(&mut state, before, x, top) && stands(&mut state, before, x, bottom), "back over the border: Setup1 again");
+}
+
+/// A part that is put on its side is no turn of this view: it shows the stock as
+/// the checks measured it, without the cuts of Setup2, and says so.
+#[test]
+fn a_part_on_its_side_shows_the_measured_stock_and_says_so() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let side = AlignPartToSetup::angles(&state.world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side");
+    state.history.execute(&state.world, side);
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, "Face2").expect("Face2 again"));
+    state.doc_version += 1;
     let end = play(&mut state, 0.0).total;
-    assert!(stands(&mut state, 0.0, 60.0, 47.5), "Setup1 is cut as with one setup");
     play(&mut state, end);
     crate::actions::ensure_field_view(&mut state);
     crate::incoming_view::refresh(&mut state);
     assert!(state.field_play.is_none() && matches!(state.field_view, Some(Err(_))));
     let note = super::uncut_note(&state).expect("a word");
     assert_eq!(note, "The view shows the stock as Setup1 leaves it. CamCraft does not show the cuts of Setup2 yet; the checks do cover them.");
-    // The lowest point of the body near the middle of the plate.
-    let low = super::seen(&state, || {
-        let body = crate::incoming_view::mesh(&state).expect("the body of Setup1");
-        let corners = body.iter().flat_map(|t| [t.a, t.b, t.c]).filter(|p| (p.x - 60.0).hypot(p.y - 30.0) < 5.0);
-        corners.map(|p| p.z).fold(f64::INFINITY, f64::min)
-    });
-    assert!((low + 5.0).abs() < 0.1, "what Setup1 cut is gone: {low}");
+    assert!(super::seen(&state, || crate::incoming_view::mesh(&state).is_some()), "the measured body stands there");
 }
 
 /// One setup: nothing changes, the simulation cuts its stock as before.
@@ -338,4 +365,34 @@ fn the_border_waits_for_the_stock_and_the_window_does_not() {
     state.pending.push_back(crate::state::CommandKind::Select(None));
     state.drain_actions();
     assert!(!state.incoming_view.job.busy());
+}
+
+/// A playback costs the moving tool, not the document: over 60 frames in the
+/// setup that takes the stock over, the sheet is converted once, and the models
+/// and the stock are uploaded once. A new measurement converts again.
+#[test]
+fn sixty_frames_convert_and_upload_the_carried_stock_once() {
+    let mut state = turned_job_in(10.0, 45.0);
+    let sc = play(&mut state, 0.0);
+    let border = OpStarts::of(&sc).as_slice().iter().find(|(op, _)| sc.ops[*op] == "Face2").expect("Face2 plays").1;
+    let mut gate = crate::egui_app::scene_gate::SceneGate::default();
+    let mut run = |state: &mut State| {
+        let (mut documents, mut tools) = (0, 0);
+        for i in 0..60 {
+            play(state, border + 0.05 + f64::from(i) * 0.02);
+            state.drain_actions();
+            let scene = crate::egui_app::world::collect(state);
+            assert!(scene.parts.iter().any(crate::viewport::is_incoming) && scene.tool.is_some());
+            let changed = gate.changed(&scene);
+            documents += usize::from(changed.document);
+            tools += usize::from(changed.tool);
+        }
+        (documents, tools > 40, gate.document_walks())
+    };
+    assert_eq!(run(&mut state), (1, true, 1), "one upload, one walk, and the tool moves");
+    assert_eq!(state.incoming_view.converted, 1);
+    assert_eq!(run(&mut state), (0, true, 1), "the next 60 frames cost none");
+    state.doc_version += 1;
+    run(&mut state);
+    assert_eq!(state.incoming_view.converted, 2, "a new measurement is a new sheet");
 }

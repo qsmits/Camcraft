@@ -12,7 +12,7 @@ use crate::carried_stock;
 use crate::state::State;
 
 use super::super::browser_tree::count;
-use super::super::issues_card::{number_reasons, rows::Fix, setup_refusals, stock_reasons};
+use super::super::issues_card::{number_reasons, rows::Fix, seat_rows, setup_refusals, stock_reasons};
 use super::super::op_page::groups::Check;
 use super::super::tool_list_page;
 
@@ -32,7 +32,11 @@ pub(in crate::egui_app) fn machine(state: &State, ctx: Option<&str>) -> (Check, 
     if mount.1.is_none() && mount.0.is_empty() {
         return (Check::Open, "Choose a machine".to_owned());
     }
-    let misfit = posting::post_mismatch_warning(&mount.1, Some(&setup_mount::post_of(w, ctx)), "").is_some();
+    let post = setup_mount::post_of(w, ctx);
+    // Flow slice 52f: a post that does not serve the machine's kind is never
+    // a tick, also when the machine names no post of its own.
+    let unfit = posting::post_name(&post).is_some_and(|n| !posting::post_serves(n, setup_mount::kind_of_setup(w, ctx)));
+    let misfit = unfit || posting::post_mismatch_warning(&mount.1, Some(&post), "").is_some();
     let name = setup_mount::machine_label(&mount);
     let summary = if default_machine(state, ctx) { format!("default \u{b7} {name}") } else { name };
     (if misfit { Check::Issue } else { Check::Set }, summary)
@@ -127,6 +131,7 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
 pub(in crate::egui_app) fn workholding(state: &State, ctx: Option<&str>) -> (Check, String) {
     match fixture::tagged(&state.world, ctx).len() {
         0 => (Check::None, "None".to_owned()),
+        n if seat_rows::off_the_stock(state, ctx) => (Check::Issue, format!("{} \u{b7} not on the stock", count(n, "fixture"))),
         n => (Check::Set, count(n, "fixture")),
     }
 }

@@ -36,7 +36,11 @@
    A shank holder is shown to carry the part only where the end of its shank touches it. One with a gap or beside the
    part excuses nothing.
    *Dropped:* to let any unknown fixture end the hold, because a normal clamp then hid a plate that was too low.
-   In a vise with soft jaws, the faces of the soft jaws and their nest floor are judged. The grip in a nest is not.
+   A mesh that cannot be read (it is open) may have steel there: a warning, never the proof and never the fault.
+   In a vise with soft jaws both sides are judged: the face of a soft jaw, the wall of its nest with twice the
+   clearance as play, and the bare jaw of the vise on a side that has no soft jaw. A block between the jaws lifts the
+   part as parallels do. "Seat on the stock" lifts a plate or a block by what was cut off under the part or by 10 mm at
+   most. A larger gap means that a fixture is missing, so no move is offered.
    **Limit:** a gap between a carrier and what is under it, and whether the part tips on the carriers that touch, are
    not judged. Both give a warning in the Issues and in the post. The rule for them is #8329. *Why split:* the size of
    this change.
@@ -45,7 +49,27 @@
 10. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
    MCP: `seat_fixture`) moves the vise, its parallels, a chuck, or a plate with its mod vise, in one undo step.
    The parallels keep their height: they are real bars.
-11. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.
+11. **Each setup of a mill is judged by the same law.** A setup with its own stock is judged against that stock as it
+   is. A vise that fitted once is held when the stock changes, with the same two answers. Nothing follows the stock by
+   itself. What cannot be judged there (a chuck on a rotary axis, a stock with no exact faces) is a warning, not a hold:
+   those are normal jobs. A lathe setup is not judged. An
+   imported fixture is named there only when it has steel under the stock: a clamp beside the part carries nothing. A
+   shank holder is judged on each machine and without a stock too, and a tilted one is held: the part is bolted to it.
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.
+13. **An uncut stock is its real body.** When no operation cut the taken-over stock yet, a bar is read round and a model
+   stock with its own shape. *Dropped:* the box round the stock, because a block in the corner of that box touched
+   nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
+   warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
+   the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
+   cut has no exact round sides in the simulation (#8363). A fit to it is refused by name, and a placed vise is
+   judged to one grid cell (point 14).
+14. **What cannot be judged can be checked by eye.** The word "I checked the seat" (MCP: `seat_fixture` with `hangs`)
+   answers "the document cannot know", never "the document says no". It is offered for an imported fixture, and for
+   steel that fits a stock with no exact sides within one grid cell. What is further off is measured and held with its
+   number. One word answers one cause: a plate that is lower than the part under an imported vise has its own line and
+   its own word. The word uses the same key as the word that a part hangs. It stands for this stock with all that cut
+   it, for the parts, and for each fixture with its place, sizes and mesh. A change of one of them asks again.
+   *Dropped:* a word with no end, because the same vise is used for the next job; and no number for a stock that is
+   known to one cell, because a vise at the raw bar then read as a right one.

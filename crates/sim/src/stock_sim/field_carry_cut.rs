@@ -49,7 +49,7 @@ fn minus(p: Point3, s: Point3) -> Point3 {
 
 /// One move of the new frame in the baked field's frame: every point less
 /// the residual translation, the arc centre in its plane's word order.
-fn shifted(m: &Move, s: Point3) -> Move {
+pub(crate) fn shifted(m: &Move, s: Point3) -> Move {
     let mut out = *m;
     out.from = minus(m.from, s);
     out.to = minus(m.to, s);

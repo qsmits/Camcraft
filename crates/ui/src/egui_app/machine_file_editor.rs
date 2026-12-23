@@ -88,6 +88,8 @@ pub struct EditorOut {
     pub saved: Option<PathBuf>,
     /// The editor closed.
     pub close: bool,
+    /// A refused field's word was clicked: open the Issues card at this row.
+    pub reveal: Option<String>,
 }
 
 impl MachineFileEditor {
@@ -314,7 +316,8 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
                     let mine = f.refusals(&refusals);
                     if !mine.is_empty() && !ed.typed.contains(&f.pointer) {
                         list_row(ui, "");
-                        list_row(ui, RichText::new(LOADED_REFUSED).color(error));
+                        // Flow slice 52f: the word is a link to its Issues row, the reason its hover.
+                        out.reveal = bar::refused_link(ui, error, &mine).or(out.reveal.take());
                         ui.end_row();
                     } else {
                         for refusal in mine {

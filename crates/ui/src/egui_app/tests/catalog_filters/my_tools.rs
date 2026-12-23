@@ -158,7 +158,7 @@ fn a_library_file_that_does_not_read_is_said_and_hides_no_shipped_tool() {
     let mut h = shell_harness();
     h.run_steps(2);
     open(&mut h, &dir, ToolSource::Catalog);
-    assert!(library_window(&h).query_all_by_label_contains("My tools did not read").next().is_some());
+    assert!(library_window(&h).query_all_by_label_contains("My tools could not be read. Your file is unchanged: ").next().is_some());
     assert!(ids(&h).contains(&"EM-0800-4FL".to_owned()));
     select(&mut h, "EM-0800-4FL");
     click_window_button(&mut h, item_actions::DUPLICATE);

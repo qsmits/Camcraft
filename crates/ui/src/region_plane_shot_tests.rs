@@ -56,6 +56,7 @@ fn the_tilted_region_shots_capture_each_face() {
             eprintln!("region_plane_shots: {op}: fill {i} along the tool axis {lo:.3}..{hi:.3}, region level {level:.3}");
         }
         view.set_document(&gpu.device, &gpu.queue, &scene.parts);
+        view.set_tool(&gpu.device, &gpu.queue, scene.tool.as_ref());
         view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
         let mut eye = Some(crate::trace::eye::StockEye::new(&gpu.device, fmt).expect("the stock eye builds"));
         let mut enc = gpu.device.create_command_encoder(&egui_wgpu::wgpu::CommandEncoderDescriptor { label: Some("region-shots") });

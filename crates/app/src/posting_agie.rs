@@ -18,7 +18,11 @@ mod separation;
 
 pub use separation::{SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs};
 
-pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
+pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS};
+pub use camcraft_post::agie::Quality;
+#[path = "posting_agie_ask.rs"]
+mod ask; // flow slice 52f
+pub use ask::{QUALITIES, WIRE_MM, ZERO_AT_TOP, condition_for, quality_words, states_a_quality, wire_fits, with_quality};
 pub use camcraft_post::agie::valid_name;
 
 /// The registry name of the Agie Wire EDM post, the one place it is spelled (#3537, #4000).

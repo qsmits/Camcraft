@@ -156,7 +156,7 @@ impl State {
         let (user, error) = match &path {
             Some(p) => match store::load(p) {
                 Ok(user) => (user, None),
-                Err(e) => (Vec::new(), Some(format!("the user component library is not read: {e}"))),
+                Err(e) => (Vec::new(), Some(format!("My components could not be read. Your file is unchanged: {e}"))),
             },
             None => (Vec::new(), Some("no folder for the user component library on this system".to_owned())),
         };

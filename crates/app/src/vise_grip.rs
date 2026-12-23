@@ -66,7 +66,7 @@ pub struct Rails {
 }
 
 impl Rails {
-    fn feet(self, jaws: Range) -> [(Range, Range); 2] {
+    pub(crate) fn feet(self, jaws: Range) -> [(Range, Range); 2] {
         let along = around(self.along, self.length);
         [(along, (jaws.0, jaws.0 + self.thickness)), (along, (jaws.1 - self.thickness, jaws.1))]
     }
@@ -84,12 +84,12 @@ impl Rails {
     pub fn seat(self, h: &Held, plan: &Plan, jaws: Range, also: &[(Plan, Foot)]) -> Result<f64, String> {
         let feet = self.feet(jaws);
         let [Some(a), Some(b)] = feet.map(|f| h.heights(plan, f).map(|r| r.0)) else {
-            return Err(format!("what '{}' leaves does not reach over both parallels", h.from));
+            return Err(format!("{} does not reach over both parallels", h.what()));
         };
         if (a - b).abs() > TOL {
             return Err(format!(
-                "what '{}' leaves is not flat over the parallels: Z {a:.3} mm over one and Z {b:.3} mm over the other",
-                h.from
+                "{} is not flat over the parallels: Z {a:.3} mm over one and Z {b:.3} mm over the other",
+                h.what()
             ));
         }
         flat(h, a.min(b), feet.map(|f| (*plan, f)).into_iter().chain(also.iter().copied()).collect())
@@ -97,13 +97,13 @@ impl Rails {
 }
 
 /// `seat`, when the part lies flat there on `feet`.
-fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, String> {
+pub(crate) fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, String> {
     if h.steady(seat, &feet) {
         return Ok(seat);
     }
     Err(format!(
-        "what '{}' leaves does not lie flat: at its lowest face (Z {seat:.3} mm) its weight is not over what touches the vise, so the part tips",
-        h.from
+        "{} does not lie flat: at its lowest face (Z {seat:.3} mm) its weight is not over what touches the vise, so the part tips",
+        h.what()
     ))
 }
 
@@ -120,7 +120,7 @@ pub fn floor_seat(h: &Held, p: &ViseParams, plan: &Plan, along: f64, on: Range, 
 }
 
 fn nothing(h: &Held) -> String {
-    format!("nothing of what '{}' leaves stands between the jaws", h.from)
+    format!("nothing of {} stands between the jaws", h.what())
 }
 
 /// The box that vise `p` turned by `q` quarters closes on, standing under
@@ -172,7 +172,7 @@ pub fn on_parallels(h: &Held, p: &ViseParams, pose: &Location, rails: Rails, abo
     let all = h.whole()?;
     let on = h
         .faces(&plan, (all.min.z, all.max.z - above), around(0.0, p.jaw_width))?
-        .ok_or_else(|| format!("with its top {above:.3} mm over the jaws, what '{}' leaves is not between them", h.from))?;
+        .ok_or_else(|| format!("with its top {above:.3} mm over the jaws, {} is not between them", h.what()))?;
     let seat = rails.seat(h, &plan, on, &[])?;
     let (closed, at) = closed_on(p, &plan, pose, on);
     closed.check()?;

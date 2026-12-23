@@ -102,6 +102,12 @@ fn found(state: &State) -> Found {
     }
 }
 
+/// Does workholding of `setup` stand off its stock, so that the post is held?
+pub(crate) fn off_the_stock(state: &State, setup: Option<&str>) -> bool {
+    let here = camcraft_app::setup::effective(&state.world, setup);
+    found(state).iter().any(|(f, _)| f.level == seat_check::Level::Hold && Some(&f.setup) == here.as_ref())
+}
+
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     found(state)
         .iter()
@@ -114,12 +120,12 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             let name = f.fixture.clone();
             let fix = match (f.seats(), f.hang.is_some()) {
                 (true, hang) => Fix::SeatFixture(name, hang),
+                (false, true) if f.by_eye() => Fix::ConfirmSeat(name),
                 (false, true) => Fix::ConfirmHang(name),
                 (false, false) => Fix::ShowFixture(name),
             };
             let hold = f.level == seat_check::Level::Hold;
             let title = if hold && f.from == f.setup {
-                // A stock of the setup's own (a shank holder).
                 let of = if f.setup.is_empty() { String::new() } else { format!("{}: ", f.setup) };
                 format!("{of}{} is not on the stock.", f.fixture)
             } else if hold {

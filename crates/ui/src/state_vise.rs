@@ -122,12 +122,14 @@ impl State {
         }
     }
 
-    /// The "Part hangs here" button (#8305): one `ConfirmHang`.
-    pub(crate) fn confirm_hang(&mut self, name: &str) {
+    /// The "Part hangs here" button (#8305): one `ConfirmHang`. `by_eye`: it was
+    /// "I checked the seat".
+    pub(crate) fn confirm_hang(&mut self, name: &str, by_eye: bool) {
         match ConfirmHang::new(&self.world, name) {
             Ok(command) => {
                 self.execute_edit(command);
-                *self.status = format!("{name}: the part hangs in the jaws at this height");
+                let what = if by_eye { "you checked its seat; a change of the stock, a part or a fixture asks again" } else { "the part hangs in the jaws at this height" };
+                *self.status = format!("{name}: {what}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("height not confirmed: {err}")),
         }

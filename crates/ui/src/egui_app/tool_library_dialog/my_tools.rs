@@ -31,6 +31,8 @@ pub struct Mine {
     read: Option<Rc<Vec<LibraryTool>>>,
     /// Why the file did not read; the shipped tools still show.
     pub error: Option<String>,
+    /// The file that was read.
+    pub file: Option<PathBuf>,
 }
 
 impl Mine {
@@ -46,7 +48,8 @@ impl Mine {
         if let Some(t) = &self.read {
             return Rc::clone(t);
         }
-        let done = self.path().map_or_else(|| Ok(Vec::new()), |p| store::load(&p));
+        self.file = self.path();
+        let done = self.file.as_deref().map_or_else(|| Ok(Vec::new()), store::load);
         let (tools, error) = match done {
             Ok(t) => (t, None),
             Err(why) => (Vec::new(), Some(why)),

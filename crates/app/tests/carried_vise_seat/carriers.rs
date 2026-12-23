@@ -101,8 +101,10 @@ fn a_vise_that_has_the_part_is_excused_by_nothing() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let vise = vise_on_raw(&world, &mut h, 12.0);
     accessory(&world, &mut h, &Accessory::Block { length: 10.0, width: 10.0, height: 1.0 }, at(0.0, 0.0, -1.0));
+    // The block belongs on the vise floor, and the part on the block.
     let found = holds(&world);
-    assert!(found.len() == 1 && found[0].fixture == vise && near(found[0].up, 2.0), "{found:?}");
+    assert!(found.len() == 1 && found[0].fixture == vise && near(found[0].up, 1.0), "{found:?}");
+    assert!(found[0].what.contains("off its floor"), "{found:?}");
 }
 
 #[test]
@@ -113,8 +115,8 @@ fn a_carrier_with_an_unknown_top_is_said_and_a_tilted_one_holds() {
     h.execute(&world, ImportModel::from_mesh("My vise", cube(Point3::new(-20.0, -20.0, -60.0), Point3::new(20.0, 20.0, 0.0))));
     h.execute(&world, TagFixture::new(&world, "My vise", Some("Setup2")).expect("tag"));
     let found = seat_check::findings(&world);
-    assert!(found.iter().all(|f| f.level == Level::Unchecked && f.fixture == "My vise"), "{found:?}");
-    assert!(found.iter().any(|f| f.what.contains("does not know its top") && f.what.contains("by 60.000 mm")), "the plate and its gap: {found:?}");
+    assert!(found.len() == 2 && found.iter().all(|f| f.level == Level::Unchecked), "{found:?}");
+    assert!(found.iter().any(|f| f.fixture != "My vise" && f.what.contains("'My vise' can carry") && f.what.contains("60.000 mm lower")), "the plate and its gap: {found:?}");
     // A step block has several tops.
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let step = Accessory::default_of("step_block").expect("kind");

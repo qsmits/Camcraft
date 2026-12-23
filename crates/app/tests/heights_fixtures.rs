@@ -201,8 +201,12 @@ fn the_collision_check_passes_the_bare_contour_with_the_vise_under_the_part() {
     vise_below(&world, &mut h, None);
     let (_, low) = generated(&world, &mut h);
     assert!((low - PART_BOTTOM).abs() < 1e-6, "{low}");
-    let problems = posting::verification_gate(&world);
-    assert!(problems.is_empty(), "{problems:?}");
+    // The vise stands off the stock here, and the seat check names that. It is
+    // the only thing that holds the post.
+    let seat: Vec<String> = camcraft_app::seat_check::findings(&world).iter().map(|f| f.text()).collect();
+    let mut problems = posting::verification_gate(&world);
+    problems.retain(|p| !seat.iter().any(|s| p.contains(s.as_str())));
+    assert!(seat.len() == 1 && problems.is_empty(), "{seat:?} {problems:?}");
 }
 
 #[test]

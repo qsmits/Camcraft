@@ -115,10 +115,19 @@ impl View3D {
         pass.set_bind_group(0, &self.bind_group, &[]);
         use crate::draw_list::Pipe;
         let plan = crate::draw_list::plan_with(display, &self.counts(), stock.is_some(), self.shade.effects);
+        self.draw_tool(&mut pass, display, false);
+        let mut tool_edges = self.has_tool();
         if self.index_count > 0 {
             pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
         }
         for step in plan.steps() {
+            // The tool's edges follow the model's, as in one draw of both.
+            let model = matches!(step.pipe, Pipe::Faces | Pipe::FacesOccluded | Pipe::FacesDepthOnly) || (step.pipe == Pipe::Edges && step.range.start == 0);
+            if tool_edges && !model {
+                tool_edges = false;
+                self.draw_tool(&mut pass, display, true);
+                pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
+            }
             let pipeline = match step.pipe {
                 Pipe::Faces => &self.pipes.pipeline,
                 // No occlusion buffer: the plain faces (the list never asks).
@@ -145,6 +154,9 @@ impl View3D {
             pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_pipeline(pipeline);
             pass.draw_indexed(step.range.clone(), 0, 0..1);
+        }
+        if tool_edges {
+            self.draw_tool(&mut pass, display, true);
         }
         if self.overlay_count > 0 {
             pass.set_pipeline(&self.pipes.wide_pipeline);

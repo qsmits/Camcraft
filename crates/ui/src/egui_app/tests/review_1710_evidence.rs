@@ -51,6 +51,7 @@ fn viewport(h: &mut Harness<'static, ShellUi>) {
     let mut view = View3D::new(&gpu.device, super::super::shell::VIEW3D_FORMAT, w, height);
     let scene = world::collect(&sh.state);
     view.set_document(&gpu.device, &gpu.queue, &scene.parts);
+    view.set_tool(&gpu.device, &gpu.queue, scene.tool.as_ref());
     view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
     view.set_arrows(&gpu.device, &gpu.queue, &scene.arrows.flat());
     view.set_marks(&gpu.device, &gpu.queue, &scene.marks.flat());

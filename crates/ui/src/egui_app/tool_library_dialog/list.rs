@@ -132,7 +132,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
         } else if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
-            status_line(ui, &format!("My tools did not read: {why}"), StatusTone::Error);
+            crate::egui_app::unread_file::line(ui, "My tools", state.tool_list.mine.file.as_deref(), why);
         }
     });
     let top = ui.cursor().top() + Tokens::get().space_4;

@@ -167,7 +167,7 @@ fn agiecut_classic_2s_exposes_the_sourced_axes_and_wire_sizes() {
     let edm = machine.edm.expect("EDM capabilities");
     assert_eq!(edm.wire_diameters, [0.20, 0.25, 0.30, 0.33]);
     assert_eq!((edm.lower_guide_z, edm.upper_guide_z, edm.max_taper_deg, edm.awt), (None, None, Some(30.0), Some(true)));
-    assert!(edm.conditions.is_empty());
+    assert_eq!((edm.conditions.is_empty(), machine.post.as_deref()), (true, Some("Agie Wire EDM (AgieVision)")), "no condition ships; the file names its post");
 }
 
 /// #3038: the WorkBee 1000x1500 takes the smaller value on each axis of

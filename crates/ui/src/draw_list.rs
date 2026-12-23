@@ -142,10 +142,14 @@ pub fn plan(display: DisplayMode, c: &Counts, traced: bool) -> Plan {
 #[must_use]
 pub fn plan_with(display: DisplayMode, c: &Counts, traced: bool, fx: Effects) -> Plan {
     let mut p = Plan::new();
+    let wireframe = display.is_wireframe();
     if c.index_count == 0 {
+        // The models are hidden, and the traced stock has no part of its own.
+        if traced && !wireframe {
+            p.push(Pipe::TracedStock, 0..0);
+        }
         return p;
     }
-    let wireframe = display.is_wireframe();
     let models = 0..c.model_index_count;
     let model_edges = 0..c.model_edge_count;
     let occluded = fx.ambient_occlusion && c.occlusion_vertex_count == c.model_index_count;
