@@ -8,9 +8,10 @@
 //! involved.
 
 use camcraft_app::operation::KindInfo;
+use camcraft_app::commands::{DuplicateTool, EditOperationPage, PageEdit};
 use camcraft_app::{model, operation};
 
-use super::{CommandKind, ErrorScope, State, ToolSource};
+use super::{CommandKind, ComponentAction, ErrorScope, State, ToolSource};
 
 /// What the tool library was opened for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,11 +119,88 @@ impl State {
         done
     }
 
+    /// The command handler of [`CommandKind::CopyToolFor`] (flow v2 slice 39,
+    /// design 2.5): a copy of `tool` on a free name and number takes the edits
+    /// of `steps`, and the operation `op` takes the copy with its own numbers
+    /// as they are. The other operations keep the tool. One undo step or none.
+    pub(crate) fn run_copy_tool_for(&mut self, tool: &str, op: &str, steps: Vec<CommandKind>) {
+        let before = self.doc_version;
+        self.history.begin_group(format!("a copy of {tool} for {op}"));
+        match self.copy_tool_for(tool, op, steps) {
+            Some(copy) => {
+                self.history.commit_group();
+                *self.status = format!("{op} uses {copy}, a copy of {tool}");
+                // The user can be on the way out (`leave`): opening keeps that.
+                let leave = self.tool_library.as_mut().and_then(|v| v.leave.take());
+                self.open_tool_in_library(&copy);
+                if let Some(v) = self.tool_library.as_mut() {
+                    v.leave = leave;
+                }
+            }
+            None => {
+                self.history.rollback_group(&self.world);
+                self.doc_version += 1;
+                // The editor stays on the shared tool, with the edits.
+                self.keep_library_drafts(tool, before);
+            }
+        }
+    }
+
+    fn copy_tool_for(&mut self, tool: &str, op: &str, steps: Vec<CommandKind>) -> Option<String> {
+        let refuse = |s: &mut Self, err: String| {
+            s.refuse(ErrorScope::Tool, format!("no copy for {op}: {err}"));
+            None
+        };
+        let made = match DuplicateTool::new(&self.world, tool) {
+            Ok(c) => c,
+            Err(err) => return refuse(self, err.to_string()),
+        };
+        let mut copy = made.name().to_owned();
+        self.history.execute(&self.world, made);
+        self.doc_version += 1;
+        for step in steps {
+            let step = for_copy(step, &copy);
+            let renamed = if let CommandKind::RenameTool { to, .. } = &step { Some(to.clone()) } else { None };
+            self.run_action(step);
+            if self.feedback.is_some() {
+                return None;
+            }
+            copy = renamed.unwrap_or(copy);
+        }
+        let Some(now) = model::find_by_name(&self.world, op).and_then(|e| model::operation_of(&self.world, &e)) else {
+            return refuse(self, "the operation is gone".to_owned());
+        };
+        let edit = PageEdit { tool: Some(copy.clone()), params: Some(now.params), spindle_rpm: Some(now.spindle_rpm), ..PageEdit::default() };
+        match EditOperationPage::new(&self.world, op, &edit) {
+            Ok(c) => self.history.execute(&self.world, c),
+            Err(err) => return refuse(self, err.to_string()),
+        }
+        self.doc_version += 1;
+        Some(copy)
+    }
+
     /// Whether the document has `tool`, after `add` ran.
     fn land_tool(&mut self, tool: &str, add: Option<CommandKind>) -> bool {
         if let Some(add) = add {
             self.run_action(add);
         }
         self.feedback.is_none() && model::find_by_name(&self.world, tool).is_some_and(|e| model::is_tool(&self.world, &e))
+    }
+}
+
+/// An edit of the shared tool, on its copy instead.
+fn for_copy(step: CommandKind, copy: &str) -> CommandKind {
+    let name = copy.to_owned();
+    match step {
+        CommandKind::ChangeTool { tool, .. } => CommandKind::ChangeTool { name, tool },
+        CommandKind::ReshapeTool { tool, points, .. } => CommandKind::ReshapeTool { name, tool, points },
+        CommandKind::SetToolNumber { number, .. } => CommandKind::SetToolNumber { name, number },
+        CommandKind::SetToolHolder { entry, gauge, projection, .. } => CommandKind::SetToolHolder { name, entry, gauge, projection },
+        CommandKind::SetToolProfile { points, .. } => CommandKind::SetToolProfile { name, points },
+        CommandKind::SetToolBody { body, .. } => CommandKind::SetToolBody { name, body },
+        CommandKind::SetLatheToolBody { body, .. } => CommandKind::SetLatheToolBody { name, body },
+        CommandKind::Component(ComponentAction::SetStack { links, .. }) => CommandKind::Component(ComponentAction::SetStack { tool: name, links }),
+        CommandKind::RenameTool { to, .. } => CommandKind::RenameTool { from: name, to },
+        other => other,
     }
 }

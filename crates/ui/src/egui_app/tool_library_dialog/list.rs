@@ -246,7 +246,7 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
     let state = || fixed(STATE, "State", 74.0);
     let (heads, shown): (Vec<Head<'a>>, Vec<usize>) = match (source, wide) {
         (ToolSource::Document, true) => (
-            vec![t(), name(170.0), head(KIND, "Kind", Column::new("Kind", 1.0).flex().min_content_width(96.0)), fixed(DIAMETER, d_head, 58.0), fixed(USED, "Used by", 86.0), state()],
+            vec![t(), name(140.0), head(KIND, "Kind", Column::new("Kind", 1.0).flex().min_content_width(96.0)), fixed(DIAMETER, d_head, 58.0), fixed(USED, "Used by", 86.0), fixed(STATE, "State", 128.0)],
             vec![T, NAME, KIND, DIAMETER, USED, STATE],
         ),
         (_, true) => (
