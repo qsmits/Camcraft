@@ -54,11 +54,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, split: bool) {
 }
 
 /// #3898: the tool's component stack (the document's shared parts), then its
-/// body.
-pub(super) fn parts(ui: &mut Ui, state: &mut State) {
+/// body. Gives the height on the screen where the table of the stack ends.
+pub(super) fn parts(ui: &mut Ui, state: &mut State) -> f32 {
     let u = state.units();
-    super::stack::draw(ui, state);
+    let end = super::stack::draw(ui, state);
     body(ui, state, u);
+    end
 }
 
 /// #3930: the folded Body section - the stand-in holder cylinder, then
