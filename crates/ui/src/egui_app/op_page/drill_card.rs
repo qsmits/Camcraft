@@ -44,6 +44,9 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     let u = state.units();
     grammar::form(ui, |ui| {
         tool_row(ui, state);
+        if rows.live.is_some() {
+            grammar::plain_row(ui, "", |ui| super::header::library_door(ui, state));
+        }
         if let Some(t) = draft_tool(state) {
             spindle(ui, state, &t, u);
             feed(ui, state, &t, u);
@@ -66,6 +69,9 @@ pub(super) fn tool_any(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     let u = state.units();
     grammar::form(ui, |ui| {
         tool_row(ui, state);
+        if rows.live.is_some() {
+            grammar::plain_row(ui, "", |ui| super::header::library_door(ui, state));
+        }
         if let Some(t) = draft_tool(state) {
             spindle(ui, state, &t, u);
         }

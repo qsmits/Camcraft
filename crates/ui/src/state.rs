@@ -99,6 +99,8 @@ pub use tool_rename::RenameDraft;
 mod tool_drafts;
 #[path = "state_tool_add.rs"]
 mod tool_add;
+#[path = "state_tool_use.rs"]
+mod tool_use; pub use tool_use::ToolUse;
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
 };
@@ -482,6 +484,8 @@ pub enum CommandKind {
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
     AddMyTool(String),
+    /// Flow slice 38: put `tool` on an operation, after `add` when the document lacks it.
+    UseTool { to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
@@ -2180,6 +2184,7 @@ impl State {
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::AddMyTool(name) => self.add_my_tool(&name),
+            CommandKind::UseTool { to, tool, add } => self.run_use_tool(&to, &tool, add.map(|a| *a)),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {
