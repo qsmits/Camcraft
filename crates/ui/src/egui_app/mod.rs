@@ -338,7 +338,7 @@ pub(crate) mod fixture_plate_dialog;
 mod fixture_plate_rows;
 mod fixture_modvise_rows;
 pub(crate) mod fixture_accessory_dialog;
-mod fixture_accessory_rows;
+mod fixture_accessory_rows; mod fixture_shank_rows;
 mod fixture_profile_dialog;
 mod fixture_profile_rows;
 pub(crate) mod shell;

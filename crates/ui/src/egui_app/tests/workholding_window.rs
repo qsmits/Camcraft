@@ -361,3 +361,36 @@ fn a_user_defines_a_zero_point_system_and_a_vise_that_fits_it() {
     assert!(h.query_by_label("Vise 125 mm copy, Vise 125 mm copy copy").is_some(), "the system's card lists the items that fit it");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Slice 42k: the shipped shank holder stands in its own group; a copy with
+/// the shop's own figures goes under the stock as one undo step.
+#[test]
+fn a_shank_holder_of_the_shop_is_added_under_the_stock() {
+    use camcraft_app::accessory::{Accessory, shank};
+    use camcraft_app::fixture_library::ItemKind;
+    let (mut h, dir) = job("shank", 30.0, 20.0);
+    h.state_mut().state.workholding.browse.set_open(rows::HOLDERS, true);
+    h.run_steps(3);
+    click(&mut h, "Shank holder");
+    assert!(h.query_by_label("Stock 30.000 × 20.000 on the end of a Ø20.000 mm shank").is_some(), "a fact on the card, no verdict");
+    click(&mut h, "Duplicate");
+    click(&mut h, "Edit...");
+    if let Some(ItemKind::Accessory(Accessory::ShankHolder(s))) = h.state_mut().state.workholding.editor.as_mut().and_then(|d| d.kind.as_mut()) {
+        s.shank_length = 45.0;
+    }
+    h.run_steps(2);
+    click(&mut h, "Save");
+    click(&mut h, "Add to Setup1");
+    h.run_steps(3);
+    let w = &h.state().state.world;
+    let placed: Vec<_> = camcraft_app::fixture::tagged(w, Some("Setup1"));
+    let [(name, e)] = placed.as_slice() else { panic!("one fixture: {}", placed.len()) };
+    let def = camcraft_app::fixture::def_of(w, e).and_then(|d| d.accessory).expect("an accessory");
+    assert_eq!(shank::of(&def).map(|s| s.shank_length), Some(45.0), "{name} has the copy's figures");
+    let pose = camcraft_app::model::transform_of(w, e).unwrap_or_default();
+    assert!(camcraft_app::commands::shank_turn::seated(w, Some("Setup1"), &pose));
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "one undo step");
+    let _ = std::fs::remove_dir_all(dir);
+}

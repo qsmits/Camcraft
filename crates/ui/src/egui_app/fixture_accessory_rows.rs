@@ -1,6 +1,7 @@
 //! A built-in accessory's figures on its Fixtures-page row (#789): the
 //! row's own size draft (one per accessory, so two rows never reset each
 //! other) and "Apply sizes", which queues one `SetAccessory`.
+//! A shank holder has rows of its own (slice 42k, `fixture_shank_rows`).
 //! Provenance: our own layout over our own accessory commands.
 
 use egui::Ui;
@@ -17,6 +18,10 @@ pub(super) fn sizes(ui: &mut Ui, state: &mut State, name: &str) {
     else {
         return;
     };
+    if let Some(h) = camcraft_app::accessory::shank::of(&live) {
+        super::fixture_shank_rows::rows(ui, state, name, h);
+        return;
+    }
     let u = state.units();
     ui.label(format!("Built-in {}", live.label().to_lowercase()));
     let id = format!("accessory-sizes-{name}");

@@ -33,7 +33,9 @@ pub enum AccessoryPlacement {
     /// Lathe chucks only (#1442): closed on the setup's round stock,
     /// standing on its axis - the grip (or collet bore) set to the
     /// stock's diameter, the face at its underside (a collet chuck's
-    /// nose face its nose length above, the stock that deep in it).
+    /// nose face its nose length above, the stock that deep in it). A shank
+    /// holder too (slice 42k): upright, the end of its shank under the
+    /// middle of the stock, whatever the stock's shape.
     OnStock,
 }
 
@@ -50,7 +52,7 @@ impl InsertAccessory {
     /// gone, the pose is not a finite rigid frame, or (fitting parallels)
     /// the vise is not a built-in vise, the setup has no stock, the
     /// stock already stands that high, or the pair does not fit the jaws;
-    /// (fitting a chuck on the stock) the accessory is not a chuck, the
+    /// (fitting on the stock) the accessory is no chuck or shank holder, the
     /// setup has no stock, the stock is not round about a vertical axis,
     /// or the chuck cannot close on it.
     pub fn new(
@@ -132,15 +134,22 @@ fn fit_under_stock(
     Ok((fitted, fit.parallels, Some(lift)))
 }
 
-/// A lathe chuck closed on the setup's round stock, and its pose.
+/// A lathe chuck closed on the setup's round stock, or a shank holder under
+/// the middle of it, and its pose.
 fn fit_on_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,
 ) -> Result<(Accessory, Location, Option<MoveFixture>), CommandError> {
+    if let Accessory::ShankHolder(_) = params {
+        let stock = model::stock_world_aabb_for(world, setup)
+            .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the shank holder under")))?;
+        let at = accessory::shank::seat_under(&stock).map_err(CommandError::Invalid)?;
+        return Ok((params.clone(), Location { pos: at, rot: IDENTITY_Q }, None));
+    }
     if !accessory::chuck::is_chuck(params) {
         return Err(CommandError::Invalid(format!(
-            "only a lathe chuck fits on the stock, not a {}",
+            "only a lathe chuck or a shank holder fits on the stock, not a {}",
             params.label().to_lowercase()
         )));
     }
