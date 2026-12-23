@@ -122,6 +122,46 @@ fn a_document_tool_goes_into_my_tools_with_its_holder_and_comes_back_in_one_undo
 }
 
 #[test]
+fn astra24_library_card_draws_the_saved_cutter_and_holder() {
+    use super::super::tool_body::TOOL;
+    use crate::egui_app::tool_library_dialog::model as preview;
+    use camcraft_app::cutter_fit::{self, Neck};
+
+    let dir = folder("card");
+    let path = store::library_path(&dir);
+    let mut source = shell_harness();
+    source.run_steps(2);
+    let tool = super::super::tool_library_editor::tool(&source, TOOL);
+    let points = cutter_fit::necked(&tool, Neck { d: 5.0, len: 10.0 }).expect("neck fits");
+    for edit in [
+        CommandKind::SetToolCutter { name: TOOL.into(), points: Some(points) },
+        CommandKind::SetToolHolder { name: TOOL.into(), entry: "BT30 ER20".into(), gauge: None, projection: None },
+    ] {
+        source.state_mut().state.pending.push_back(edit);
+        source.run_steps(2);
+    }
+    store::add_from(&source.state().state.world, TOOL, &path).expect("save to My tools");
+    let saved = store::load(&path).expect("read").pop().expect("tool");
+    let outline = saved.cutter.expect("saved cutter").outline();
+    let bands = tool_body::checked_bands(&tool, &saved.body.expect("saved holder")).expect("bands");
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::blank());
+    h.run_steps(2);
+    open(&mut h, &dir, ToolSource::Catalog);
+    select(&mut h, TOOL);
+    let bare = preview::last_card().expect("shipped tool");
+    assert_ne!(bare.steel, outline);
+    select(&mut h, &format!("mine:{TOOL}"));
+    let card = preview::last_card().expect("saved tool");
+    assert_eq!((&card.steel, &card.bands), (&outline, &bands), "the drawing must follow the selected library");
+    assert_eq!(card.holder_name.as_deref(), Some("BT30 ER20"));
+    let builds = preview::builds();
+    h.run_steps(3);
+    assert_eq!(preview::builds(), builds, "a still frame reuses the saved drawing");
+    assert!(h.state().state.tool_names().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn duplicate_makes_a_starred_copy_and_remove_asks_and_leaves_the_document_alone() {
     let dir = folder("copy");
     let mut h = shell_harness();

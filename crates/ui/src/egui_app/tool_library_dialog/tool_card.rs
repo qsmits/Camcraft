@@ -76,7 +76,10 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
         .rect
         .bottom();
     if drawing {
-        let m = model::stored(state, &r.name, &r.tool, source == ToolSource::Document);
+        let Some(m) = model::stored(state, r, source) else {
+            text(ui, "Tool drawing unavailable. Refresh the list.", Text::Note("tool-drawing-missing"));
+            return;
+        };
         let height = (ui.clip_rect().bottom() - room.top() - t.space_24).clamp(160.0, 300.0);
         let at = egui::Rect::from_min_size(egui::pos2(room.right() - DRAWING_W, room.top()), vec2(DRAWING_W, height + t.space_24));
         library_view::place(ui, "tool-card-drawing", at, |ui| {
