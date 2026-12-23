@@ -66,6 +66,7 @@ pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
     pub(crate) hole_marks: hole_marks::Cache,
     pub(crate) browser: crate::egui_app::browser_tree::children::Cache,
+    pub(crate) program: crate::egui_app::browser_tree::program::Program,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.

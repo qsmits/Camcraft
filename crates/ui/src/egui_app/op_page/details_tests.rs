@@ -164,3 +164,89 @@ fn a_fixture_warning_can_move_while_the_path_and_move_count_stay_the_same() {
     assert!(state.struck_by(OP).is_none());
     assert!(state.struck_lines(OP).is_empty());
 }
+
+#[test]
+fn the_estimate_follows_a_new_dwell_even_with_identical_moves() {
+    use crate::operation_state::{Word, cached_estimate};
+    use camcraft_app::cl::{Cycle, CycleKind, Move, MoveKind};
+    use camcraft_app::geo2d::Point2;
+
+    let state = document();
+    let w = &state.world;
+    let e = model::find_by_name(w, OP).expect("operation");
+    let put = |dwell| {
+        let moves = vec![Move::new(MoveKind::Plunge, Point3::new(5.0, 5.0, 2.0), Point3::new(5.0, 5.0, -4.0), Some(120.0))];
+        let cycles = vec![Cycle {
+            kind: CycleKind::Spot,
+            xy: Point2::new(5.0, 5.0),
+            r_z: 2.0,
+            bottom_z: -4.0,
+            entry_z: 0.0,
+            peck: 0.0,
+            dwell,
+            first_move: 0,
+        }];
+        let path = camcraft_app::cl::Toolpath { moves, cycles, ..Default::default() };
+        e.entity_view(w).set(Toolpath::new(path, vec![]));
+    };
+    let check = |expected: &str| {
+        let (_, costs) = crate::frame_cost::record(|| {
+            for word in [Word::UpToDate, Word::Review, Word::CheckAgain, Word::PostRefused] {
+                assert_eq!(cached_estimate(&state, &e, word).as_deref(), Some(expected));
+            }
+            assert_eq!(cached_estimate(&state, &e, Word::Stale), None);
+        });
+        let count: u32 = costs.iter().filter(|c| c.name == "op/estimate.build").map(|c| c.count).sum();
+        assert_eq!(count, 1);
+    };
+    put(1.0);
+    check("est 0:04");
+    put(61.0);
+    check("est 1:04");
+}
+
+#[test]
+fn estimates_are_specific_to_the_entity_and_expire_with_the_document() {
+    use crate::operation_state::{Word, cached_estimate};
+    let mut state = document();
+    let first = model::find_by_name(&state.world, OP).expect("operation");
+    let other = testkit::model(&state.world, "Empty");
+    let (_, costs) = crate::frame_cost::record(|| {
+        assert!(cached_estimate(&state, &first, Word::Review).is_some());
+        assert_eq!(cached_estimate(&state, &other, Word::Review), None);
+        assert!(cached_estimate(&state, &first, Word::Review).is_some());
+        assert_eq!(cached_estimate(&state, &other, Word::Review), None);
+        state.history.clear();
+        assert!(cached_estimate(&state, &first, Word::Review).is_some());
+    });
+    let count: u32 = costs.iter().filter(|c| c.name == "op/estimate.build").map(|c| c.count).sum();
+    assert_eq!(count, 3);
+}
+
+#[test]
+fn a_new_warning_at_the_same_move_count_expires_stale_lines() {
+    use crate::egui_app::issues_card::stale_lines::lines_of;
+    use std::sync::Arc;
+
+    let state = document();
+    let w = &state.world;
+    let e = model::find_by_name(w, OP).expect("operation");
+    let path = model::toolpath_of(w, &e).expect("generated").path;
+    let put = |warning| {
+        e.entity_view(w).set(Toolpath::new(path.clone(), vec![warning]));
+    };
+    let read = || lines_of(&state, OP, None, 1, path.moves.len());
+    let builds = || state.checks_cache.stale_lines.built();
+
+    put(Warning::Gouge { at: 1 });
+    let old = read();
+    assert!(Arc::ptr_eq(&old, &read()));
+    let n = builds();
+    // Only the warning changed. No document edit, new path or new stamp.
+    put(Warning::RapidInStock { at: 0 });
+    let new = read();
+    assert_ne!(old, new);
+    assert_eq!(*new, status_text(&state, OP).2);
+    assert!(Arc::ptr_eq(&new, &read()));
+    assert_eq!(builds(), n + 1);
+}

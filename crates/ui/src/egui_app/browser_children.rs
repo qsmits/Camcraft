@@ -41,7 +41,7 @@ impl Setup {
     fn read(state: &State, name: String, held: Option<&str>) -> Self {
         let w = &state.world;
         let ctx = (!name.is_empty()).then_some(name.as_str());
-        let ops = setup_ops(state, ctx);
+        let ops = setup_ops(state, ctx).ops.clone();
         let (tools, used) = tools(state, ctx);
         let moved: BTreeSet<_> = number_reasons::pending(state).iter()
             .filter(|p| setup::effective(w, (!p.setup.is_empty()).then_some(p.setup.as_str())) == setup::effective(w, ctx))

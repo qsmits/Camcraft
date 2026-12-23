@@ -332,7 +332,12 @@ pub fn tool_number_of(world: &World, entity: &Entity) -> Option<u32> {
 /// The operation definition, if this entity is an operation.
 #[must_use]
 pub fn operation_of(world: &World, entity: &Entity) -> Option<Operation> {
-    entity.entity_view(world).try_get::<&Operation>(|o| o.clone())
+    with_operation(world, entity, Clone::clone)
+}
+
+/// Read a field without copying the draft's selection and hole vectors.
+pub fn with_operation<R>(world: &World, entity: &Entity, read: impl FnOnce(&Operation) -> R) -> Option<R> {
+    entity.entity_view(world).try_get::<&Operation>(read)
 }
 
 /// The entity's name, if it wears one. The cheap inverse of

@@ -72,7 +72,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         (true, Word::UpToDate) => "was up to date",
         _ => os.headline(),
     };
-    let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
+    let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::cached_estimate(state, &e, os.word));
     // The word is about the toolpath. A gouge that only the stock simulation
     // finds stops the post of a path that is up to date (flow v2, 10.2).
     let told = matches!(os.word, Word::Failed | Word::Waiting | Word::Blocked | Word::PostRefused | Word::Incomplete | Word::CheckAgain)

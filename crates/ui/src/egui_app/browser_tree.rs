@@ -298,19 +298,9 @@ pub(super) fn count(n: usize, word: &str) -> String {
     }
 }
 
-/// The setup's operations in program order (`None` - every operation),
-/// its Pause / Home entries among them (#155).
-fn setup_ops(state: &State, ctx: Option<&str>) -> Vec<(String, flecs_ecs::prelude::Entity)> {
-    let w = &state.world;
-    camcraft_app::program_entry::sequence(w)
-        .into_iter()
-        .filter(|(_, e)| {
-            ctx.is_none_or(|s| {
-                setup::belongs(w, camcraft_app::program_entry::declared_setup(w, e).as_deref(), s)
-            })
-        })
-        .collect()
-}
+#[path = "browser_program.rs"]
+pub(crate) mod program;
+use program::setup_ops;
 
 /// One operation row: warnings and flow marks in the suffix, the state word
 /// and glyph in the fixed column, the kind and a refusal reason on hover.
@@ -324,8 +314,7 @@ fn op_row(
     leaves: &mut Vec<Leaf>,
 ) {
     let w = &state.world;
-    let (kind, icon) = model::operation_of(w, entity)
-        .map(|op| {
+    let (kind, icon) = model::with_operation(w, entity, |op| {
             let k = op.params.kind();
             (k.to_string(), op_icon(k))
         })
@@ -338,14 +327,14 @@ fn op_row(
     };
     // #110: a stop / home after the operation says so on the row; that it is
     // suppressed is its state word.
-    let flow = model::operation_of(w, entity).map_or_else(String::new, |op| {
+    let flow = model::with_operation(w, entity, |op| {
         let mut s = String::new();
         if !op.after.is_default() {
             s.push_str("  then ");
             s.push_str(op.after.label());
         }
         s
-    });
+    }).unwrap_or_default();
     let meta = model::operation_meta_of(w, entity);
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
     // #8179: the V2 planner made this path - the one test of the post hold.
@@ -354,7 +343,7 @@ fn op_row(
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     // #6108: a current op's estimated time; a state row shows it on its tooltip (row_tip).
-    let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
+    let est = crate::operation_state::cached_estimate(state, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
     let suffix = format!("{v2}{review}{warn_text}{flow}{est}").trim_start().to_owned();
     let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.

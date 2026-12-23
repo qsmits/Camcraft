@@ -206,13 +206,12 @@ impl State {
         let ui = &self.op_ui;
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
-        let Some(op) = op_of(self, &ui.name) else { return false };
-        // The page never changes the kind: a draft of another kind is no edit
-        // of this operation.
-        if ui.params.kind() != op.params.kind() {
-            return false;
-        }
-        Fields::of_draft(ui) != *base
+        // The page cannot edit an absent operation or another kind.
+        let kind = model::find_by_name(&self.world, &ui.name)
+            .and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
+        !ui.name.is_empty() && kind == Some(ui.params.kind())
+            && (ui.tool != base.tool || ui.src() != base.src || ui.coolant != base.coolant
+                || ui.spindle_rpm != base.spindle_rpm || ui.area != base.area || ui.params != base.params)
     }
 
     /// The draft has edits, and they are for another kind of operation.
