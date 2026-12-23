@@ -36,6 +36,7 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
     }
     let setup = cx.op_ctx.as_deref();
     let name = wire_defaults::setup_name(world, setup);
+    let who = if name.is_empty() { "the setup".to_owned() } else { name.clone() };
     // A start that is a hole of the setup says which (no profile read: the
     // profile is read only while the start is open).
     if let Some(at) = p.picks.start.first().map(|s| s.xy) {
@@ -61,7 +62,7 @@ pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_
     }
     let inside = if p.side == camcraft_app::operation::WireSide::Die { "inside" } else { "outside" };
     if holes.is_empty() {
-        grammar::fact(ui, &format!("no start hole of {name} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));
+        grammar::fact(ui, &format!("no start hole of {who} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));
         return;
     }
     // Several: the user chooses one (G4: the one hint while the group waits).
