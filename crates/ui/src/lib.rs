@@ -91,6 +91,7 @@ pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;
 pub mod frame_memo;
+pub(crate) mod incoming_job;
 pub mod incoming_view;
 pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]

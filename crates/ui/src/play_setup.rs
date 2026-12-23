@@ -58,14 +58,26 @@ pub(crate) fn one_of_several(state: &State) -> Option<String> {
 #[must_use]
 pub(crate) fn uncut_note(state: &State) -> Option<String> {
     let of = one_of_several(state)?;
+    if let Some(line) = calculating_line(state) {
+        return Some(line);
+    }
     if state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))) {
         return None;
     }
     let from = camcraft_app::setup_stock::previous(&state.world, &of).filter(|_| takes_over(state, &of));
+    let failed = crate::incoming_view::measured(state, &of).and_then(Result::err);
     Some(match from {
+        Some(prev) if failed.is_some() => format!("The view cannot show what {prev} leaves for {of}: {}", failed.unwrap_or_default()),
         Some(prev) => format!("The view shows the stock as {prev} leaves it. CamCraft does not show the cuts of {of} yet; the checks do cover them."),
         None => format!("The view shows the raw block of {of}, without its cuts. The checks do cover them."),
     })
+}
+
+/// "Setup2: calculating what Setup1 leaves", while the playhead waits for it.
+fn calculating_line(state: &State) -> Option<String> {
+    let of = crate::incoming_view::calculating(state)?;
+    let prev = camcraft_app::setup_stock::previous(&state.world, &of).unwrap_or_else(|| "the setup before".to_owned());
+    Some(format!("{of}: calculating what {prev} leaves"))
 }
 
 /// Whether `of` starts from what the setups before it leave.
