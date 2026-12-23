@@ -40,7 +40,7 @@ fn used(state: &State) -> Vec<String> {
 /// Slice 42d: the stock box of the window's setup, if it has a stock.
 pub(super) fn stock_of(state: &State) -> Option<camcraft_app::geometry::Aabb> {
     let setup = state.workholding.window.as_deref()?;
-    camcraft_app::model::stock_world_aabb_for(&state.world, (!setup.is_empty()).then_some(setup))
+    crate::egui_app::issues_card::seat_rows::box_of(state, (!setup.is_empty()).then_some(setup))
 }
 
 /// The check "Fits the stock 130 × 180" at the right of the header, or

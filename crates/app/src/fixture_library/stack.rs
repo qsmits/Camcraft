@@ -80,7 +80,7 @@ pub fn capture(world: &World, setup: Option<&str>) -> Result<SetupStack, String>
     let above_jaws = match &parallels {
         None => None,
         Some(_) => {
-            let stock = crate::model::stock_world_aabb_for(world, setup).ok_or_else(|| "parallels need the stock to say how high it stands".to_owned())?;
+            let stock = crate::held_stock::box_to_hold(world, setup, "the parallels under").map_err(|e| format!("parallels need the stock to say how high it stands: {}", e.message()))?;
             let top = crate::vise_jaws::jaw_top_z(world, setup).ok_or_else(|| "no jaw top".to_owned())?;
             Some((stock.max.z - top).max(0.0))
         }

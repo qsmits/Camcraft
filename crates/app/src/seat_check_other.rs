@@ -1,0 +1,148 @@
+//! A placed chuck, and a fixture plate with the mod vise on it, against the
+//! machined stock of their setup (#8305, `seat_check`).
+//! Provenance: our own geometry over `accessory::chuck` and `modvise`.
+
+use super::{Finding, Scene, Steel, Step};
+use crate::accessory::{Accessory, chuck};
+use crate::geometry::{Point3, transform_point};
+use crate::held_stock::{Plan, TOL, boxed};
+use crate::modvise::{JawParams, JawSide, reach};
+use crate::plate::PlateDef;
+
+const TILTED: &str = "its seat cannot be judged: it is tilted";
+
+/// The diameter that a chuck holds.
+fn grip_of(a: &Accessory) -> f64 {
+    match a {
+        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.grip_diameter,
+        Accessory::ColletChuck(c) => c.collet_bore,
+        _ => 0.0,
+    }
+}
+
+fn gap_words(from: &str, up: f64, on: &str) -> String {
+    if up > 0.0 {
+        format!("the stock that '{from}' leaves starts {up:.3} mm over {on}")
+    } else {
+        format!("the stock that '{from}' leaves reaches {:.3} mm under {on}", -up)
+    }
+}
+
+/// The findings on chuck `c`: the height of the stock over where it sits,
+/// and the grip where the section in it is round.
+pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
+    let mut f = s.hold(&c.name);
+    if Plan::of(&c.at).is_none() {
+        f.what = TILTED.into();
+        return vec![f];
+    }
+    let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
+    let mut what = Vec::new();
+    if up.abs() > TOL {
+        what.push(gap_words(&s.held.from, up, "its seat"));
+        f.up = up;
+    }
+    let mut to = c.at;
+    to.pos.z += f.up;
+    let mut out = Vec::new();
+    let mut closed = false;
+    match chuck::box_in(a, &s.held).and_then(|b| chuck::fit_to_stock(a, &b)) {
+        Ok((fit, at)) => {
+            let (now, then) = (grip_of(a), grip_of(&fit));
+            let off = (at.x - c.at.pos.x).hypot(at.y - c.at.pos.y);
+            closed = (then - now).abs() <= TOL && off <= TOL;
+            if (then - now).abs() > TOL {
+                what.push(format!("it grips {now:.3} mm and the stock in it is {then:.3} mm"));
+                f.opening = Some((now, then));
+            } else if off > TOL {
+                what.push(format!("the stock stands {off:.3} mm off its axis"));
+            }
+            to.pos = Point3::new(at.x, at.y, to.pos.z);
+            f.steps.push(Step::Accessory(c.name.clone(), fit));
+        }
+        Err(why) => out.push(s.unchecked(&c.name, format!("its grip is not checked: {why}"))),
+    }
+    if what.is_empty() {
+        return out;
+    }
+    f.what = what.join(", ");
+    f.steps.push(Step::Move(c.name.clone(), to));
+    if closed && up > TOL {
+        f.hang = Some(s.hang(vec![grip_of(a), chuck::seat_over_frame(a)], &[c]));
+    }
+    out.extend(s.unless_said(f, c));
+    out
+}
+
+/// The finding on plate `t` with mod vise blocks: its top under the stock,
+/// and the faces of the blocks.
+pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
+    let jaws: Vec<(&Steel, &JawParams)> = s
+        .tagged
+        .iter()
+        .filter(|o| o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name))
+        .filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j)))
+        .collect();
+    let mut f = s.hold(&t.name);
+    if Plan::of(&t.at).is_none() {
+        f.what = TILTED.into();
+        return Some(f);
+    }
+    let top = transform_point(Point3::new(0.0, 0.0, def.top_z), t.at.pos, t.at.rot).z;
+    let up = s.all.min.z - top;
+    let up = if up.abs() <= TOL { 0.0 } else { up };
+    let mut what = Vec::new();
+    if up != 0.0 {
+        what.push(gap_words(&s.held.from, up, "its top"));
+        f.up = up;
+        let mut to = t.at;
+        to.pos.z += up;
+        f.steps.push(Step::Move(t.name.clone(), to));
+    }
+    let mut touch = true;
+    let mut beside: Vec<&str> = Vec::new();
+    let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
+    // The blocks go up with the plate, and are judged where they then stand.
+    let grip = match s.held.section((top + up, top + up + tall)) {
+        Ok(Some((x, y))) => boxed(x, y, (s.all.min.z, s.all.max.z)),
+        Ok(None) | Err(_) => {
+            f.what = "no stock that can be read stands between its mod vise blocks".into();
+            f.steps.clear();
+            return Some(f);
+        }
+    };
+    for (o, j) in &jaws {
+        let mut lifted = o.at;
+        lifted.pos.z += up;
+        let Some(gap) = reach::face_gap(j, lifted, &grip) else {
+            touch = false;
+            beside.push(o.name.as_str());
+            continue;
+        };
+        if gap.abs() <= TOL {
+            continue;
+        }
+        touch = false;
+        what.push(format!("the block '{}' stands {:.3} mm {} the stock", o.name, gap.abs(), if gap > 0.0 { "off" } else { "in" }));
+        if j.side == JawSide::Adjustable {
+            f.steps.push(Step::Refit(o.name.clone()));
+        } else {
+            f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
+        }
+    }
+    // Of one pair, both hold the part; a second pair on the plate can be a spare.
+    if let ([name], 2) = (beside.as_slice(), jaws.len()) {
+        what.push(format!("the block '{name}' does not stand in front of the stock"));
+        f.refusal = Some("place the pair again".into());
+    }
+    if what.is_empty() {
+        return None;
+    }
+    f.what = what.join(", ");
+    if touch && up > TOL {
+        let steel: Vec<&Steel> = std::iter::once(t).chain(jaws.iter().map(|(o, _)| *o)).collect();
+        let key: Vec<f64> = std::iter::once(def.top_z).chain(jaws.iter().flat_map(|(_, j)| [j.jaw_height, j.face_y()])).collect();
+        f.hang = Some(s.hang(key, &steel));
+    }
+    s.unless_said(f, t)
+}

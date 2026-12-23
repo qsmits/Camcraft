@@ -1,0 +1,128 @@
+//! The Issues rows of the workholding that does not stand at the machined
+//! stock of its setup (#8305, `camcraft_app::seat_check`): what is wrong, how
+//! far it moves, and one button that seats it again. Nothing moves before
+//! the button. The Fixture row of the Checks tab reads the same findings, so
+//! it never says "passed" over a vise that stands in the wrong place.
+//!
+//! The findings can run the program simulation, so they are read once for
+//! each change of the document (the #2238 frame-cost rule in
+//! `crates/ui/AGENTS.md`).
+//! Provenance: our own code; no HSMWorks material involved.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use camcraft_app::geometry::Aabb;
+use camcraft_app::seat_check::{self, Finding};
+
+use super::checks::{CheckRow, Verdict};
+use super::rows::{Fix, IssueRow, Level, Say};
+use crate::state::State;
+
+/// One finding, and whether it holds the post.
+type Found = Arc<Vec<(Finding, bool)>>;
+
+/// Values by name, for one document and revision.
+type ByName<T> = Mutex<(u64, u64, BTreeMap<String, T>)>;
+
+/// The one slot: the document, its revision, and what was found.
+#[derive(Default)]
+pub(crate) struct SeatRows {
+    slot: Mutex<Option<(u64, u64, Found)>>,
+    /// The box that each setup holds, and the opening that each vise asks
+    /// for, at the same document and revision.
+    boxes: ByName<Option<Aabb>>,
+    openings: ByName<Option<f64>>,
+}
+
+/// `read` for `key`, once for each change of the document.
+fn once<T: Clone>(state: &State, slot: &ByName<T>, key: &str, read: impl Fn() -> T) -> T {
+    let (id, docs) = (state.history.identity(), state.doc_version);
+    let Ok(mut slot) = slot.lock() else { return read() };
+    if (slot.0, slot.1) != (id, docs) {
+        *slot = (id, docs, BTreeMap::new());
+    }
+    slot.2.entry(key.to_owned()).or_insert_with(read).clone()
+}
+
+/// The box that a fit in `setup` stands on (`held_stock::box_to_hold`);
+/// `None` without a stock, or when the machined stock is not known.
+pub(crate) fn box_of(state: &State, setup: Option<&str>) -> Option<Aabb> {
+    once(state, &state.checks_cache.seats.boxes, setup.unwrap_or_default(), || {
+        camcraft_app::held_stock::box_to_hold(&state.world, setup, "the vise to").ok()
+    })
+}
+
+/// The jaw opening that the stock asks for, as vise `name` stands.
+pub(crate) fn opening_of(state: &State, name: &str) -> Option<f64> {
+    once(state, &state.checks_cache.seats.openings, name, || {
+        camcraft_app::commands::SetVise::opening_from_stock(&state.world, name).ok().and_then(|c| c.params().map(|p| p.opening))
+    })
+}
+
+fn found(state: &State) -> Found {
+    let key = (state.history.identity(), state.doc_version);
+    let read = || {
+        let _span = crate::frame_cost::span("issues_seat_rows");
+        let w = &state.world;
+        Arc::new(seat_check::findings(w).into_iter().map(|f| { let holds = seat_check::holds(w, &f); (f, holds) }).collect::<Vec<_>>())
+    };
+    match state.checks_cache.seats.slot.lock() {
+        Ok(mut slot) => match slot.as_ref() {
+            Some((id, docs, f)) if (*id, *docs) == key => Arc::clone(f),
+            _ => {
+                let f = read();
+                *slot = Some((key.0, key.1, Arc::clone(&f)));
+                f
+            }
+        },
+        Err(_) => read(),
+    }
+}
+
+pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
+    found(state)
+        .iter()
+        .map(|(f, holds)| {
+            let level = match f.level {
+                _ if *holds => Level::Failed,
+                seat_check::Level::Hold => Level::Review,
+                seat_check::Level::Unchecked | seat_check::Level::Note => Level::Note,
+            };
+            let name = f.fixture.clone();
+            let fix = match (f.seats(), f.hang.is_some()) {
+                (true, hang) => Fix::SeatFixture(name, hang),
+                (false, true) => Fix::ConfirmHang(name),
+                (false, false) => Fix::ShowFixture(name),
+            };
+            let hold = f.level == seat_check::Level::Hold;
+            let title = if hold {
+                format!("{}: {} is not on the stock that {} leaves.", f.setup, f.fixture, f.from)
+            } else {
+                format!("{}: {}: {}.", f.setup, f.fixture, f.what)
+            };
+            let facts = match &f.refusal {
+                Some(why) => why.clone(),
+                None if f.seats() => f.change(),
+                None => String::new(),
+            };
+            let say = Say { title: Some(title), facts, stops: *holds, ..Say::default() };
+            IssueRow { level, cause: format!("{}.", f.text()), fix, op: None, say }
+        })
+        .collect()
+}
+
+/// The Fixture row of the Checks tab: a pass was judged against steel that
+/// stands in another place on the machine, or that nobody could judge.
+pub(crate) fn judged(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed && row.verdict != Verdict::Partial {
+        return row;
+    }
+    let found = found(state);
+    let first = |of: seat_check::Level| found.iter().find(|(f, _)| f.level == of).map(|(f, _)| format!("{}.", f.text()));
+    match (first(seat_check::Level::Hold), first(seat_check::Level::Unchecked)) {
+        (Some(cause), _) => CheckRow { verdict: Verdict::Failed, cause, ..row },
+        (None, Some(cause)) => CheckRow { verdict: Verdict::Partial, cause, ..row },
+        (None, None) => row,
+    }
+}
