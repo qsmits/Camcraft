@@ -158,11 +158,22 @@ jaws close on what stands between them. If an operation of the earlier setup
 is out of date, the fit is refused by name: generate it first, or place the
 vise by position.
 
-A vise that was placed before the earlier setup cut its seat face away does
-not move by itself. The Issues card says that it "was fitted to the raw
-block" and how far it moves, the Fixture check does not pass, and the post is
-held. **Seat on the stock** on that row moves the vise with its parallels and
-closes the jaws, in one undo step. MCP: `seat_fixture`.
+A built-in vise in such a setup must stand at that stock. The part must lie
+on the vise floor, or on parallels that stand on the floor, and both jaws must
+touch it. If not, the Issues card says what is wrong and by how much, the
+Fixture check does not pass, and the post is held. There are two answers:
+
+- **Seat on the stock** moves the vise with its parallels and closes the
+  jaws, in one undo step. Nothing moves before you press it.
+- **Part hangs here** says that nothing carries the part and the jaws hold it
+  at this height, for example because you took the parallels out. It covers the
+  height only. When the stock, the jaws, the parallels or the vise change,
+  CamCraft asks again.
+
+When the earlier setup cut the part free from its frame, only the piece with
+the part is held. The frame is still in the stock of the setup: give the setup
+its own stock to clamp where the frame stood. The seat of an imported vise is
+not checked, and the post says so. MCP: `seat_fixture`.
 
 Soft jaws for op 2 are an accessory in the second setup. See
 [Setups](@/guide/set-up/setups.md).
@@ -175,7 +186,7 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | A fixture cannot be judged (an open mesh) | the fixture is judged by its bounding box, which errs toward a hit | repair the mesh, or accept the box |
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
-| Vise fitted before the earlier setup faced its seat side | fixture "was fitted to the raw block" with the distance | **Seat on the stock** on its row in Issues |
+| Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Seat on the stock** on its row in Issues |
 | Fit in a setup whose earlier operations are out of date | the stock that the earlier setup leaves "is not known" | generate that operation, then fit again |
 | G97 over the chuck's rating | "turns the work at N rpm (G97), over setup 'NAME''s workholding maximum of M rpm" | lower the tool's rpm, or state the chuck's real rating |
 | C-axis turning over the rating, or no C rate stated | "turns the work on the C axis ... over setup 'NAME''s workholding maximum", or "the machine states no C rate" | state the chuck's real rating or the machine's C rate |

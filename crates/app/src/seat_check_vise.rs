@@ -1,151 +1,235 @@
-//! A placed built-in vise, with the parallels in it, against the machined
-//! stock of its setup (#8305, `seat_check`).
+//! The placed built-in vises of a setup, with the parallels in them, against
+//! the machined stock (#8305, `seat_check`).
 //! Provenance: our own geometry over `vise_grip` and the vise frame.
 
-use super::{Finding, Scene, Step, Why};
+use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
-use crate::held_stock::{Range, TOL};
-use crate::schema::Location;
-use crate::vise::{ViseParams, ViseStyle};
-use crate::vise_grip::{self, Rails, across_along, across_sign};
+use crate::held_stock::{ALL, Plan, Range, TOL};
+use crate::vise::ViseParams;
+use crate::vise_grip::{self, Rails, around};
 
-/// Parallels that stand on the floor of the vise.
-struct Pair {
-    name: String,
+/// Parallels between the jaws of a vise.
+struct Pair<'a> {
+    steel: &'a Steel,
     height: f64,
     spacing: f64,
     rails: Rails,
-    at: Location,
+    /// How far they stand over the vise floor.
+    over: f64,
+    /// Do they run along the jaws?
+    along: bool,
 }
 
-/// The faces of the jaws along the world axis across them.
-fn faces(p: &ViseParams, q: u8, across: f64) -> Range {
-    let s = across_sign(q);
-    let (a, b) = match p.style {
-        ViseStyle::Standard => (across, across - s * p.opening),
-        ViseStyle::SelfCentering(_) => (across - 0.5 * p.opening, across + 0.5 * p.opening),
-    };
-    (a.min(b), a.max(b))
-}
-
-fn pairs(s: &Scene, at: &Location, q: u8, jaws: Range, p: &ViseParams) -> Vec<Pair> {
-    let (_, along) = across_along(q, at.pos.x, at.pos.y);
+/// The parallels between the jaws of the vise `v` that stands on `plan`.
+fn pairs<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan) -> Vec<Pair<'a>> {
+    let jaws = vise_grip::jaws(p);
     s.tagged
         .iter()
-        .filter_map(|(name, _, def, pose)| {
-            let Some(Accessory::Parallels { height, thickness, length, spacing }) = def.accessory else { return None };
-            let (across, middle) = across_along(q, pose.pos.x, pose.pos.y);
-            let inside = across > jaws.0 && across < jaws.1 && (middle - along).abs() < 0.5 * (p.width + length);
-            let square = vise_grip::quarter_of(pose).is_some_and(|k| k % 2 == q % 2);
-            (inside && square && (pose.pos.z - at.pos.z).abs() <= TOL).then(|| Pair {
-                name: name.clone(),
+        .filter_map(|o| {
+            let Some(Accessory::Parallels { height, thickness, length, spacing }) = o.def.accessory else { return None };
+            let (along, across) = plan.local(o.at.pos.x, o.at.pos.y);
+            let inside = across > jaws.0 && across < jaws.1 && along.abs() < 0.5 * (p.width + length);
+            let bottom = o.at.pos.z - v.at.pos.z;
+            // Under the vise, or over the part, they are not in it.
+            let level = bottom > -p.base_height && bottom < p.jaw_height + (s.all.max.z - s.all.min.z);
+            (inside && level).then(|| Pair {
+                steel: o,
                 height,
                 spacing,
-                rails: Rails { thickness, length, along: middle },
-                at: *pose,
+                rails: Rails { thickness, length, along },
+                over: bottom,
+                along: Plan::of(&o.at).is_some_and(|q| q.parallel_to(plan)),
             })
         })
         .collect()
 }
 
-/// The finding on vise `name`, when it does not stand at the stock.
-pub(super) fn judge(s: &Scene, name: &str, p: &ViseParams, at: &Location) -> Option<Finding> {
-    let q = vise_grip::quarter_of(at)?;
-    let (across, along) = across_along(q, at.pos.x, at.pos.y);
-    let jaws = faces(p, q, across);
-    let pairs = pairs(s, at, q, jaws, p);
-    let tall = pairs.iter().max_by(|a, b| a.height.total_cmp(&b.height));
-    let support = at.pos.z + tall.map_or(0.0, |t| t.height);
-    let top = at.pos.z + vise_grip::jaw_reach(p);
+const SPARE: &str = "it holds nothing: no stock stands between its jaws";
 
-    // The part comes down on the floor or on the parallels; what then stands
-    // between the jaws can be another section, so read it once more there.
-    let own: Vec<&str> = pairs.iter().map(|t| t.name.as_str()).chain([name]).collect();
-    let floor = vise_grip::lowest(&s.held, q, along, p.width).unwrap_or(s.all.min.z);
-    let other = floor - support > TOL && s.carried_by_other(&own);
-    let section = |up: f64| vise_grip::between(&s.held, q, along, p.jaw_width, (at.pos.z + up, top + up));
-    let mut up = if other { 0.0 } else { floor - support };
-    let mut grip = section(up);
-    if let (Some(t), false) = (tall, other) {
-        for _ in 0..2 {
-            let Ok(Some(on)) = grip else { break };
-            up = t.rails.lowest(&s.held, q, on).unwrap_or(floor) - support;
-            grip = section(up);
-        }
-    }
-    let grip = match grip {
-        Ok(Some(g)) => g,
-        // No stock between the jaws, or it cannot be read: said, never passed over.
-        none => {
-            let mut f = s.finding(name);
-            f.up = if up.abs() > TOL { up } else { 0.0 };
-            if up > TOL && s.at_raw(support, |b| b.min.z) {
-                f.why = Why::RawBlock;
+/// What was seen of one vise.
+struct Seen<'a> {
+    steel: &'a Steel,
+    finding: Option<Finding>,
+    /// Nothing of the stock is over its jaw opening, at any height.
+    spare: bool,
+}
+
+pub(super) fn judge_all(s: &Scene) -> Vec<Finding> {
+    let mut seen: Vec<Seen> = s.tagged.iter().filter_map(|v| v.def.vise.as_ref().map(|p| judge(s, v, p))).collect();
+    // A spare vise stands on the same table: it goes up with the one that
+    // holds the part. Its own height says nothing when another one holds it.
+    if seen.iter().any(|v| !v.spare) {
+        let mut spare: Vec<&Steel> = Vec::new();
+        seen.retain_mut(|v| {
+            if v.spare {
+                spare.push(v.steel);
             }
-            f.refusal = Some(none.err().unwrap_or_else(|| format!("nothing of what '{}' leaves stands between its jaws", s.held.from)));
-            return Some(f);
+            !v.spare
+        });
+        let mut notes: Vec<Finding> = spare.iter().map(|v| super::note(s, v, SPARE)).collect();
+        for v in &mut seen {
+            let Some(f) = v.finding.as_mut().filter(|f| f.up != 0.0 && !f.steps.is_empty()) else { continue };
+            for o in spare.iter().filter(|o| (o.at.pos.z - v.steel.at.pos.z).abs() <= TOL) {
+                let mut to = o.at;
+                to.pos.z += f.up;
+                f.steps.push(Step::Move(o.name.clone(), to));
+            }
         }
+        notes.extend(seen.into_iter().filter_map(|v| v.finding));
+        return notes;
+    }
+    seen.into_iter().filter_map(|v| v.finding).collect()
+}
+
+/// How far the faces `on` stand inside the jaws at `jaws`, on each side:
+/// positive when the jaw does not touch.
+fn gaps(jaws: Range, on: Range) -> (f64, f64) {
+    (on.0 - jaws.0, jaws.1 - on.1)
+}
+
+fn touches(g: (f64, f64)) -> bool {
+    g.0.abs() <= TOL && g.1.abs() <= TOL
+}
+
+fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
+    let seen = |finding, spare| Seen { steel: v, finding, spare };
+    let mut f = s.hold(&v.name);
+    let Some(plan) = Plan::of(&v.at) else {
+        f.what = "its seat cannot be judged: it is tilted".into();
+        f.refusal = Some("stand it upright, or give the setup its own stock".into());
+        return seen(Some(f), false);
     };
-    // Positive: the jaw stands off the stock.
-    let gaps = (grip.0 - jaws.0, jaws.1 - grip.1);
-    let jaws_move = gaps.0.abs() > TOL || gaps.1.abs() > TOL;
-    if up.abs() <= TOL && !jaws_move {
-        return None;
+    let (jaws, reach, floor, wide) = (vise_grip::jaws(p), vise_grip::jaw_reach(p), v.at.pos.z, around(0.0, p.jaw_width));
+    let unread = |mut f: Finding, why: String| {
+        f.what = format!("its seat cannot be judged: {why}");
+        f
+    };
+    // In plan view, over the whole height: jaws that end under the stock
+    // still grip it once it lies down on the floor.
+    match s.held.faces(&plan, (s.all.min.z, s.all.max.z), wide) {
+        Ok(Some(on)) if on.1.min(jaws.1) - on.0.max(jaws.0) > TOL => {}
+        Ok(_) => {
+            let up = s.all.min.z - floor;
+            if up.abs() <= TOL {
+                return seen(Some(super::note(s, v, SPARE)), true);
+            }
+            f.what = format!("no stock stands between its jaws, and its floor is {:.3} mm {} the stock", up.abs(), if up > 0.0 { "under" } else { "over the lowest face of" });
+            f.up = up;
+            let mut to = v.at;
+            to.pos.z += up;
+            f.steps.push(Step::Move(v.name.clone(), to));
+            return seen(Some(f), true);
+        }
+        Err(why) => return seen(Some(unread(f, why)), false),
     }
 
-    let mut f = s.finding(name);
-    f.up = if up.abs() > TOL { up } else { 0.0 };
-    let side = |b: &crate::geometry::Aabb| across_along(q, (b.min.x, b.max.x), (b.min.y, b.max.y)).0;
-    let raw = (up > TOL && s.at_raw(support, |b| b.min.z))
-        || (gaps.0 > TOL && s.at_raw(jaws.0, |b| side(b).0))
-        || (gaps.1 > TOL && s.at_raw(jaws.1, |b| side(b).1));
-    if raw {
-        f.why = Why::RawBlock;
-    }
-    let mut next = *at;
-    next.pos.z += f.up;
-    let mut middle = None;
-    if jaws_move {
-        let fixed = match p.style {
-            ViseStyle::Standard if across_sign(q) > 0.0 => grip.1,
-            ViseStyle::Standard => grip.0,
-            ViseStyle::SelfCentering(_) => 0.5 * (grip.0 + grip.1),
+    let pairs = pairs(s, v, p, &plan);
+    let tall = pairs.iter().max_by(|a, b| a.height.total_cmp(&b.height));
+    let under = tall.map_or(0.0, |t| t.height);
+    // Where the vise floor goes: the part comes down on the floor or on the
+    // parallels, and what then stands between the jaws can be another section.
+    let mut to = s.held.heights(&plan, (around(0.0, p.width), ALL)).map_or(s.all.min.z, |r| r.0) - under;
+    let mut on = jaws;
+    for _ in 0..3 {
+        on = match s.held.faces(&plan, (to, to + reach), wide) {
+            Ok(Some(on)) => on,
+            Ok(None) => {
+                f.what = format!("its jaws do not reach the stock that '{}' leaves", s.held.from);
+                f.refusal = Some("the part stands higher than the jaws on these parallels".into());
+                return seen(Some(f), false);
+            }
+            Err(why) => return seen(Some(unread(f, why)), false),
         };
-        (next.pos.x, next.pos.y) = across_along(q, fixed, along);
-        let opening = grip.1 - grip.0;
-        if (opening - p.opening).abs() > TOL {
-            f.opening = Some((p.opening, opening));
+        let low = match tall {
+            Some(t) => t.rails.lowest(&s.held, &plan, on),
+            None => s.held.heights(&plan, (around(0.0, p.width), on)).map(|r| r.0),
+        };
+        to = low.unwrap_or(s.all.min.z) - under;
+    }
+    let up = to - floor;
+    let side = gaps(jaws, on);
+    let loose: Vec<&Pair> = pairs.iter().filter(|t| t.over.abs() > TOL || !t.along).collect();
+    if up.abs() <= TOL && touches(side) && loose.is_empty() {
+        return seen(None, false);
+    }
+
+    let mut what = Vec::new();
+    if up.abs() > TOL {
+        let on_what = if tall.is_some() { "the parallels on its floor" } else { "its floor" };
+        what.push(if up > 0.0 {
+            format!("the stock that '{}' leaves starts {up:.3} mm over {on_what}", s.held.from)
+        } else {
+            format!("the stock that '{}' leaves reaches {:.3} mm under the top of {on_what}", s.held.from, -up)
+        });
+    }
+    for t in &loose {
+        what.push(if t.along {
+            format!("the parallels '{}' stand {:.3} mm off its floor", t.steel.name, t.over.abs())
+        } else {
+            format!("the parallels '{}' do not run along its jaws", t.steel.name)
+        });
+    }
+    let (off, into) = (side.0.max(side.1), -side.0.min(side.1));
+    if off > TOL {
+        what.push(format!("a jaw stands {off:.3} mm off the stock"));
+    }
+    if into > TOL {
+        what.push(format!("a jaw stands {into:.3} mm in the stock"));
+    }
+    f.what = what.join(", ");
+    f.up = if up.abs() > TOL { up } else { 0.0 };
+
+    // The word that the part hangs: a gap under it, and jaws that touch it
+    // where they stand now.
+    let now = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten();
+    if up > TOL && loose.is_empty() && let Some(now) = now.filter(|n| touches(gaps(jaws, *n))) {
+        let mut key = vec![now.0, now.1, reach, p.opening, under];
+        key.extend(pairs.iter().flat_map(|t| [t.height, t.spacing, t.rails.thickness, t.rails.length]));
+        let steel: Vec<&Steel> = std::iter::once(v).chain(pairs.iter().map(|t| t.steel)).collect();
+        f.hang = Some(s.hang(key, &steel));
+    }
+    steps(&mut f, v, p, &plan, &pairs, on, (to, touches(side)));
+    let seat = match tall {
+        Some(t) if t.along => t.rails.seat(&s.held, &plan, on),
+        Some(_) => Err("the parallels do not run along the jaws: place them again".into()),
+        None => vise_grip::floor_seat(&s.held, p, &plan, 0.0, on),
+    };
+    if let Err(why) = seat {
+        f.refusal = Some(why);
+    }
+    seen(s.unless_said(f, v), false)
+}
+
+/// The steps that stand vise `v` and its parallels at the floor height
+/// `to.0`, closed on the faces `on` (unless they touch already, `to.1`).
+fn steps(f: &mut Finding, v: &Steel, p: &ViseParams, plan: &Plan, pairs: &[Pair], on: Range, to: (f64, bool)) {
+    let (closed, mut at) = if to.1 { (p.clone(), v.at) } else { vise_grip::closed_on(p, plan, &v.at, on) };
+    at.pos.z = to.0;
+    if !to.1 {
+        if (closed.opening - p.opening).abs() > TOL {
+            f.opening = Some((p.opening, closed.opening));
         }
-        let closed = p.with_opening(opening);
         if let Err(why) = closed.check() {
             f.refusal = Some(why);
         }
-        f.steps.push(Step::Vise(name.to_owned(), Box::new(closed)));
-        middle = Some((0.5 * (grip.0 + grip.1), opening));
+        f.steps.push(Step::Vise(v.name.clone(), Box::new(closed.clone())));
     }
-    f.steps.push(Step::Move(name.to_owned(), next));
-    for t in &pairs {
-        let mut to = t.at;
-        to.pos.z += f.up;
-        if let Some((mid, opening)) = middle {
-            let (_, along) = across_along(q, t.at.pos.x, t.at.pos.y);
-            (to.pos.x, to.pos.y) = across_along(q, mid, along);
-            let Rails { thickness, length, .. } = t.rails;
+    f.steps.push(Step::Move(v.name.clone(), at));
+    for t in pairs {
+        let mut pose = t.steel.at;
+        pose.pos.z = to.0;
+        let Rails { thickness, length, along } = t.rails;
+        if !to.1 {
+            (pose.pos.x, pose.pos.y) = plan.world(along, 0.5 * (on.0 + on.1));
             // A pair that stood against both jaws does so again.
             if (t.spacing + 2.0 * thickness - p.opening).abs() <= TOL {
-                let pair = Accessory::Parallels { height: t.height, thickness, length, spacing: opening - 2.0 * thickness };
+                let pair = Accessory::Parallels { height: t.height, thickness, length, spacing: closed.opening - 2.0 * thickness };
                 if let Err(why) = pair.check() {
                     f.refusal = Some(why);
                 }
-                f.steps.push(Step::Accessory(t.name.clone(), pair));
+                f.steps.push(Step::Accessory(t.steel.name.clone(), pair));
             }
         }
-        f.steps.push(Step::Move(t.name.clone(), to));
+        f.steps.push(Step::Move(t.steel.name.clone(), pose));
     }
-    if let Some(t) = tall
-        && let Err(why) = t.rails.seat(&s.held, q, grip)
-    {
-        f.refusal = Some(why);
-    }
-    Some(f)
 }

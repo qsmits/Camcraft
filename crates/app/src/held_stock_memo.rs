@@ -1,4 +1,4 @@
-//! The last machined stock that a fit read (#8305). A window asks for it at
+//! The machined stocks that a fit read last (#8305). A window asks for it at
 //! each edit of a setup that has no operation yet, and the program ahead has
 //! not changed then: the sweep is not run again.
 //! Provenance: our own design, the content-keyed memo of `rest::carried_cache`.
@@ -7,7 +7,7 @@
 //!   the first block to this one (its record and its stock), and every
 //!   operation ahead with its record, its tool and both path signatures. An
 //!   input with no signature is never kept.
-//! - **One entry, freed with the document** ([`clear`]).
+//! - **Bounded, freed with the document** ([`CAP`], [`clear`]).
 
 use std::cell::RefCell;
 use std::hash::Hasher;
@@ -15,17 +15,20 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::Held;
+use super::Left;
 use crate::active_program::OpList;
 use crate::{model, setup};
 
+/// How many stocks are kept: one for each later setup of a usual job.
+const CAP: usize = 4;
+
 thread_local! {
-    static LAST: RefCell<Option<(u64, Held)>> = const { RefCell::new(None) };
+    static LAST: RefCell<Vec<(u64, Left)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Drop the kept stock (a document replaced or a new world made).
 pub fn clear() {
-    LAST.with(|l| *l.borrow_mut() = None);
+    LAST.with(|l| l.borrow_mut().clear());
 }
 
 /// The key of the stock that `ops` leave for `name`, from setup `origin` on.
@@ -50,14 +53,18 @@ pub(super) fn key(world: &World, origin: &str, name: &str, ops: &OpList) -> Opti
 }
 
 /// The stock kept under `key`, or `read`'s, kept for the next call.
-pub(super) fn or_read(key: Option<u64>, read: impl FnOnce() -> Result<Held, String>) -> Result<Held, String> {
-    let kept = LAST.with(|l| l.borrow().as_ref().filter(|(k, _)| Some(*k) == key).map(|(_, h)| h.clone()));
+pub(super) fn or_read(key: Option<u64>, read: impl FnOnce() -> Result<Left, String>) -> Result<Left, String> {
+    let kept = LAST.with(|l| l.borrow().iter().find(|(k, _)| Some(*k) == key).map(|(_, h)| h.clone()));
     if let Some(h) = kept {
         return Ok(h);
     }
     let h = read()?;
     if let Some(k) = key {
-        LAST.with(|l| *l.borrow_mut() = Some((k, h.clone())));
+        LAST.with(|l| {
+            let mut l = l.borrow_mut();
+            l.insert(0, (k, h.clone()));
+            l.truncate(CAP);
+        });
     }
     Ok(h)
 }

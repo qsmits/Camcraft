@@ -71,7 +71,7 @@ pub fn fit(
     setup: Option<&str>,
     turn_deg: f64,
 ) -> Result<(ViseParams, crate::schema::Location), FitRefusal> {
-    if let Some(h) = held_stock::held(world, setup).map_err(|e| FitRefusal::Refused(by_position(&e)))? {
+    if let Some(h) = held_stock::held(world, setup).map_err(FitRefusal::Refused)? {
         let q = vise::quarter_turn(turn_deg).map_err(FitRefusal::Refused)?;
         let stock = vise_grip::on_floor(&h, params, q).map_err(|e| FitRefusal::Refused(by_position(&e)))?;
         return vise::fit_to_stock_turned(params, &stock, turn_deg).map_err(FitRefusal::Refused);

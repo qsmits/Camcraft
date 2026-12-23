@@ -9,15 +9,15 @@ fn a_vise_on_the_raw_block_holds_the_post_and_one_command_seats_it() {
     let (world, mut h) = job(true, Some(AlignPreset::FlipX));
     let name = vise_on_raw(&world, &mut h, 12.0);
     op(&world, &mut h, "Outline", part(), contour(27.0, 14.0));
-    let lines = raw_lines(&world);
+    let lines = held_lines(&world);
     assert!(lines.len() == 1 && lines[0].contains(&name) && lines[0].contains("2.000 mm up") && lines[0].contains("53.720 to 48.000"), "{lines:?}");
-    assert!(posting::post_setup_unwritten(&world).is_err_and(|e| e.contains(FITTED_TO_RAW)));
+    assert!(posting::post_setup_unwritten(&world).is_err_and(|e| e.contains("seat it on the stock again")));
     // Nothing moved, also not over a save and an open.
     let saved = project::save_text(&world).expect("save");
     let again = new_world();
     project::open(&again, &saved).expect("open");
     assert!(near(pose(&again, &name).z, -2.0) && near(opening(&again, &name), 53.72));
-    assert_eq!(raw_lines(&again), lines, "an older project says it when it opens");
+    assert_eq!(held_lines(&again), lines, "an older project says it when it opens");
 
     let cmd = SeatFixture::new(&world, &name).expect("seats");
     assert!(near(pose(&world, &name).z, -2.0) && near(opening(&world, &name), 53.72), "planning changes nothing");
@@ -30,9 +30,9 @@ fn a_vise_on_the_raw_block_holds_the_post_and_one_command_seats_it() {
     assert!(why.contains("stands at its stock already"), "{why}");
     assert!(h.undo(&world));
     assert!(near(pose(&world, &name).z, -2.0) && near(opening(&world, &name), 53.72), "one undo step");
-    assert_eq!(raw_lines(&world), lines);
+    assert_eq!(held_lines(&world), lines);
     assert!(h.redo(&world));
-    assert!(raw_lines(&world).is_empty());
+    assert!(held_lines(&world).is_empty());
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn a_vise_and_its_parallels_go_up_together() {
     let rails = cmd.name().to_owned();
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 21.0));
-    let lines = raw_lines(&world);
+    let lines = held_lines(&world);
     assert!(lines.len() == 1 && lines[0].contains("2.000 mm up"), "one line for the stack: {lines:?}");
     let cmd = SeatFixture::new(&world, &vise).expect("seats");
     h.execute(&world, cmd);
@@ -66,7 +66,7 @@ fn parallels_that_no_longer_reach_the_milled_part_are_found_and_close_with_the_j
     let rails = cmd.name().to_owned();
     h.execute(&world, cmd);
     let cmd = SeatFixture::new(&world, &vise).expect("seats");
-    assert!(cmd.finding().why == Why::RawBlock && near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
+    assert!(near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
     h.execute(&world, cmd);
     assert!(near(opening(&world, &vise), 48.0) && near(pose(&world, &vise).z, -5.0));
     let def = fixture::def_of(&world, &model::find_by_name(&world, &rails).expect("pair")).and_then(|d| d.accessory);
@@ -86,28 +86,11 @@ fn facing_after_the_vise_was_placed_is_found() {
     activate(&world, &mut h, "Setup1");
     op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));
     let found = seat_check::findings(&world);
-    assert!(found.len() == 1 && found[0].fixture == name && found[0].why == Why::RawBlock && near(found[0].up, 2.0), "{found:?}");
-    assert!(raw_lines(&world).is_empty(), "no operation of Setup2 posts yet");
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].level == Level::Hold && near(found[0].up, 2.0), "{found:?}");
+    assert!(held_lines(&world).is_empty(), "no operation of Setup2 posts yet");
     let cmd = SeatFixture::new(&world, &name).expect("seats");
     h.execute(&world, cmd);
     assert!(near(pose(&world, &name).z, 0.0));
-}
-
-#[test]
-fn a_gap_that_is_not_the_raw_block_is_said_and_not_refused() {
-    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
-    let p = low_vise(20.0).with_opening(53.72);
-    let cmd = InsertVise::new(&world, &p, Some("Setup2"), VisePlacement::At(at(0.0, 26.86, -6.0))).expect("vise");
-    h.execute(&world, cmd);
-    op(&world, &mut h, "Outline", part(), contour(27.0, 21.0));
-    let gate = posting::verification_report(&world);
-    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
-    assert!(gate.warnings.iter().any(|w| w.op == "Outline" && w.kind == seat_check::GAP_KIND && w.message.contains("6.000 mm up")), "{:?}", gate.warnings);
-    // A block that fills the gap ends it.
-    h.execute(&world, ImportModel::from_mesh("Rest", cube(Point3::new(-10.0, -10.0, -6.0), Point3::new(10.0, 10.0, 0.0))));
-    h.execute(&world, TagFixture::new(&world, "Rest", Some("Setup2")).expect("tag"));
-    let gate = posting::verification_report(&world);
-    assert!(gate.warnings.is_empty(), "{:?}", gate.warnings);
 }
 
 #[test]
@@ -121,7 +104,7 @@ fn a_self_centering_vise_closes_on_the_milled_sides() {
     let name = cmd.name().to_owned();
     h.execute(&world, cmd);
     let cmd = SeatFixture::new(&world, &name).expect("seats");
-    assert_eq!(cmd.finding().why, Why::RawBlock);
+    assert!(near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
     h.execute(&world, cmd);
     assert!(near(pose(&world, &name).z, 0.0) && near(opening(&world, &name), 48.0));
 }
@@ -145,7 +128,7 @@ fn a_chuck_closes_at_the_faced_side_of_a_bar() {
     let name = cmd.name().to_owned();
     h.execute(&world, cmd);
     let cmd = SeatFixture::new(&world, &name).expect("seats");
-    assert!(cmd.finding().why == Why::RawBlock && near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
+    assert!(near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
     h.execute(&world, cmd);
     assert!(near(pose(&world, &name).z, 0.0));
     assert!(seat_check::findings(&world).is_empty());
@@ -201,7 +184,7 @@ fn a_mod_vise_that_was_placed_before_goes_up_with_its_plate_and_slides_to_the_st
     op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));
     op(&world, &mut h, "Sides", part(), contour(27.0, 0.0));
     let cmd = SeatFixture::new(&world, &name).expect("seats");
-    assert!(cmd.finding().why == Why::RawBlock && near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
+    assert!(near(cmd.finding().up, 2.0), "{:?}", cmd.finding());
     assert!(near(pose(&world, &name).z, -2.0) && near(reach(&world), before), "planning changes nothing");
     h.execute(&world, cmd);
     assert!(near(pose(&world, &name).z, 0.0) && near(pose(&world, &block).z, 0.0));
@@ -229,6 +212,8 @@ fn mcp_verify_names_the_vise_and_seat_fixture_seats_it() {
     let got = call("seat_fixture", serde_json::json!({ "name": name }));
     let body = &got["structuredContent"];
     assert!(near(body["up"].as_f64().unwrap_or_default(), 2.0) && near(body["grip"].as_f64().unwrap_or_default(), 48.0), "{got}");
+    let hangs = call("seat_fixture", serde_json::json!({ "name": name, "hangs": true }));
+    assert_eq!(hangs["isError"], serde_json::json!(true), "nothing to answer: {hangs}");
     let again = call("seat_fixture", serde_json::json!({ "name": name }));
     assert_eq!(again["isError"], serde_json::json!(true), "{again}");
     let _ = std::fs::remove_dir_all(&dir);

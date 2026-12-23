@@ -1,7 +1,8 @@
 //! Seat a fixture at the machined stock again (#8305): the vise and the
 //! parallels in it, a chuck, or a plate with its mod vise, in ONE undo unit.
 //! The user runs it on a finding of `seat_check`; nothing else moves a
-//! placed fixture.
+//! placed fixture. The other answer to a finding is [`ConfirmHang`]: the part
+//! hangs in the jaws at the height that the document shows.
 //!
 //! Provenance: our own composition of the vise, accessory and move commands
 //! over `seat_check`'s steps.
@@ -9,7 +10,8 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::{BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise};
-use crate::seat_check::{self, Finding, Step};
+use crate::schema::FixtureDef;
+use crate::seat_check::{self, Finding, Level, Step};
 
 /// Seat a fixture again.
 pub struct SeatFixture {
@@ -17,21 +19,28 @@ pub struct SeatFixture {
     finding: Finding,
 }
 
+/// The finding that holds fixture `name`, or why there is none.
+fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
+    if let Some(f) = seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Hold) {
+        return Ok(f);
+    }
+    let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    Err(CommandError::Invalid(match crate::held_stock::held(world, def.setup.as_deref()) {
+        Err(why) => format!("'{name}': {why}"),
+        Ok(None) => format!("'{name}' is in a setup with a stock of its own: fit it to that stock"),
+        Ok(Some(_)) => format!("'{name}' stands at its stock already"),
+    }))
+}
+
 impl SeatFixture {
     /// Refused by name: `name` stands at the stock already (or its stock is
     /// not known), it cannot hold the stock as it is, or a step is refused.
     /// Planning leaves the document as it was.
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
-        let Some(finding) = seat_check::findings(world).into_iter().find(|f| f.fixture == name) else {
-            let setup = crate::model::find_by_name(world, name)
-                .ok_or_else(|| CommandError::NotFound(name.to_owned()))
-                .map(|e| crate::fixture::def_of(world, &e).and_then(|d| d.setup))?;
-            return Err(CommandError::Invalid(match crate::held_stock::held(world, setup.as_deref()) {
-                Err(why) => format!("'{name}': {why}"),
-                Ok(_) => format!("'{name}' stands at its stock already"),
-            }));
-        };
-        if let Some(why) = &finding.refusal {
+        let finding = found(world, name)?;
+        if !finding.seats() {
+            let why = finding.refusal.clone().unwrap_or_else(|| finding.what.clone());
             return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
         }
         let mut steps: Vec<Box<dyn Command>> = Vec::new();
@@ -82,5 +91,44 @@ impl Command for SeatFixture {
 
     fn invert(&self, world: &World) {
         self.batch.invert(world);
+    }
+}
+
+/// The user's word that the part hangs in the jaws of a fixture with a gap
+/// under it, as the document shows it: one undo step. It stands for the
+/// numbers of now only (`seat_check::Hang`).
+pub struct ConfirmHang {
+    name: String,
+    prev: FixtureDef,
+    next: FixtureDef,
+}
+
+impl ConfirmHang {
+    /// Refused by name: there is no gap under the part, or a jaw does not
+    /// touch it (then no height makes the model right).
+    pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
+        let finding = found(world, name)?;
+        let Some(hang) = finding.hang else {
+            return Err(CommandError::Invalid(format!("'{name}': the word covers only a gap under the part: {}", finding.what)));
+        };
+        let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        Ok(Self { name: name.to_owned(), next: FixtureDef { hangs: Some(hang), ..prev.clone() }, prev })
+    }
+
+    fn write(&self, world: &World, def: &FixtureDef) {
+        if let Some(e) = crate::model::find_by_name(world, &self.name) {
+            e.entity_view(world).set(def.clone());
+        }
+    }
+}
+
+impl Command for ConfirmHang {
+    fn apply(&self, world: &World) {
+        self.write(world, &self.next);
+    }
+
+    fn invert(&self, world: &World) {
+        self.write(world, &self.prev);
     }
 }

@@ -14,11 +14,23 @@
    height; it is no material here.
 4. **A part whose weight is not over its lowest face is refused**, because it tips and its place is not known.
    Parallels need the same height over both bars. The way out is a placement by position.
-5. **A vise that stands at the raw block holds the post** (gate kind `carried_fixture`), only when it stands
-   exactly where the raw block ended and the machined stock is past that place. Every other gap is a warning:
-   a part can be held high on supports that nobody modelled. *Dropped:* to refuse each gap, because that refuses
-   jobs that are correct.
-6. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
+5. **One rule for placed steel: the geometry as it stands.** In a setup that takes over stock, what carries the
+   part is the top of the parallels that stand on the vise floor, else the floor. A gap over it, steel past it, a
+   jaw that does not touch within 0.02 mm, parallels off the floor, a tilted vise or a stock that cannot be read
+   hold the post (gate kind `carried_fixture`). *Dropped:* a match with the raw block. It let the same crash
+   through when the vise was moved by a hair, or when the earlier setup was cut deeper after a correct fit.
+   *Dropped:* a warning for those cases, because the program is unsafe then.
+6. **The user can say that the part hangs in the jaws** (parallels taken out). The word is stored on the fixture
+   as an optional key (`hangs`) with the setup, the stock, the jaws, the parallels and the poses. A change of one
+   number ends it. It covers the height only, never a jaw that does not touch. No file version step: an older
+   build ignores the key and has no such hold.
+7. **The piece with the part is held.** A frame that is cut free is not in the next vise. When the piece cannot
+   be told (two parts in two pieces, a part over two pieces, no part), the fit is refused and the post is held. A
+   frame on tabs is one piece with the part. The #321 check still reads the whole stock, so a jaw that stands
+   where the loose frame was is refused; the way out is a stock of the setup's own.
+8. **A spare vise is a note.** It has no stock over its jaw opening at any height. It goes up with the vise that
+   holds the part. **An imported fixture is a warning:** nothing says where its seat is.
+9. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
    MCP: `seat_fixture`) moves the vise, its parallels, a chuck, or a plate with its mod vise, in one undo step.
    The parallels keep their height: they are real bars.
-7. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.
+10. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.

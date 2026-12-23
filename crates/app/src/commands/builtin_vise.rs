@@ -156,13 +156,16 @@ impl SetVise {
         let def = vise_def(world, name)?;
         let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let pose = model::transform_of(world, &entity).unwrap_or_default();
-        let stock = match held_stock::held(world, def.setup.as_deref()) {
-            Ok(Some(h)) => vise_grip::as_it_stands(&h, &params, &pose),
-            Ok(None) => model::stock_world_aabb_for(world, def.setup.as_deref()).ok_or_else(|| "its setup has no stock to open the jaws to".to_owned()),
-            Err(why) => Err(why), // #8305: never the raw block in place of the machined stock
+        // #8305: the machined stock, in the vise's own frame; never the raw block in its place.
+        let (at, stock) = match held_stock::held(world, def.setup.as_deref()) {
+            Ok(Some(h)) => vise_grip::as_it_stands(&h, &params, &pose).map(|b| (Location::default(), b)),
+            Ok(None) => model::stock_world_aabb_for(world, def.setup.as_deref())
+                .map(|b| (pose, b))
+                .ok_or_else(|| "its setup has no stock to open the jaws to".to_owned()),
+            Err(why) => Err(why),
         }
         .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
-        let opening = params.opening_to_stock(&pose, &stock).map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
+        let opening = params.opening_to_stock(&at, &stock).map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         Self::new(world, name, params.with_opening(opening))
     }
 

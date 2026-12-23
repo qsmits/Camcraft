@@ -17,10 +17,9 @@ use crate::accessory::{self, Accessory};
 use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
-use crate::geometry::{Aabb, IDENTITY_Q, Mesh, Point3};
+use crate::geometry::{IDENTITY_Q, Mesh, Point3};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
-use crate::vise::ViseParams;
 use crate::{held_stock, vise_grip};
 
 /// Where a new accessory goes.
@@ -134,7 +133,8 @@ fn fit_under_stock(
     let named = |e: String| CommandError::Invalid(format!("parallels in '{vise}': {e}"));
     let was = vp.clone();
     let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
-        Some(h) => on_machined_stock(&h, vp, pose, thickness, length, above).map_err(named)?,
+        // #8305: the jaws close on what they hold once the pair lifts the part.
+        Some(h) => vise_grip::on_parallels(&h, &vp, &pose, vise_grip::Rails { thickness, length, along: 0.0 }, above).map_err(named)?,
         None => {
             let own = model::stock_world_aabb_for(world, setup)
                 .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
@@ -146,27 +146,6 @@ fn fit_under_stock(
     let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
     let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
     Ok((fitted, fit.parallels, Some(lift)))
-}
-
-/// #8305: the machined stock, and the vise closed on what stands between its
-/// jaws once the parallels lift it (a lower band can be narrower). The vise
-/// keeps its place along the jaws.
-fn on_machined_stock(
-    h: &held_stock::Held,
-    vise: ViseParams,
-    pose: Location,
-    thickness: f64,
-    length: f64,
-    above: f64,
-) -> Result<(Aabb, ViseParams, Location), String> {
-    let q = vise_grip::quarter_of(&pose).ok_or("the vise does not stand upright at a quarter turn")?;
-    let along = vise_grip::across_along(q, pose.pos.x, pose.pos.y).1;
-    let stock = vise_grip::on_parallels(h, &vise, q, vise_grip::Rails { thickness, length, along }, above)?;
-    let (vise, mut at) = crate::vise::fit_to_stock_turned(&vise, &stock, f64::from(q) * 90.0)?;
-    let across = vise_grip::across_along(q, at.pos.x, at.pos.y).0;
-    (at.pos.x, at.pos.y) = vise_grip::across_along(q, across, along);
-    at.pos.z = pose.pos.z;
-    Ok((stock, vise, at))
 }
 
 /// A lathe chuck closed on the setup's round stock, and its pose.

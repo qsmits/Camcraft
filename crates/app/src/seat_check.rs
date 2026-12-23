@@ -1,8 +1,9 @@
-//! Does the workholding of a later setup still stand at the machined stock
-//! (#8305)? `fixture_carried` finds steel INSIDE that stock. This is the
-//! other half: a vise, its parallels, a chuck or a plate that stands off it.
-//! On the machine the part lies down on them, so the jaws stand higher on
-//! the part, or nearer to it, than every fixture verdict of the setup read.
+//! Does the workholding of a later setup stand at the machined stock that
+//! the setup takes over (#8305)? `fixture_carried` finds steel INSIDE that
+//! stock. This is the other half: a vise, its parallels, a chuck or a plate
+//! that stands off it. On the machine the part lies down on them, so the
+//! jaws stand higher on the part, or nearer to it, than every fixture
+//! verdict of the setup read.
 //!
 //! Provenance: our own design, the counterpart of the #321 clause; seating a
 //! part on the vise floor or on parallels is plain vise practice
@@ -10,17 +11,26 @@
 //!
 //! ## The laws here
 //!
-//! - **Fitted to the raw block holds the post.** Steel that stands exactly
-//!   where the raw block ended, with the machined stock past it, was fitted
-//!   to a face that is cut off ([`Why::RawBlock`]).
-//! - **Another gap is said, not refused** ([`Why::Gap`]): a part can be
-//!   gripped high on purpose, on supports that nobody modelled. A gap that
-//!   another fixture fills is none.
+//! - **The geometry as it stands.** What carries the part is the top of the
+//!   parallels that stand on the vise floor, else the floor. A gap over it,
+//!   steel past it, jaws that do not touch the part within [`TOL`], or
+//!   parallels off the floor hold the post, whatever put them there.
+//! - **Not known holds too.** A stock that cannot be read, or a vise that is
+//!   tilted, is named; it is never passed over. A stock that only waits for
+//!   an operation is held by that operation.
+//! - **A part can hang in the jaws** with nothing under it. The user says so
+//!   ([`Hang`]), for these numbers only: a change of one of them asks again.
+//!   It never covers a jaw that does not touch.
+//! - **A spare vise holds nothing.** With no stock over its jaw opening at
+//!   any height it is noted, not held.
+//! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
-//! - **Live, never in a stamp**, as every workholding law.
+//! - **Live, never in a stamp**, as every workholding law, and only where a
+//!   setup takes over stock: a setup's own stock is the user's word.
 
-use flecs_ecs::prelude::{Entity, World};
+use flecs_ecs::prelude::World;
+use serde::{Deserialize, Serialize};
 
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
@@ -35,16 +45,33 @@ mod other;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
-/// The phrase of each finding that holds the post.
-pub const FITTED_TO_RAW: &str = "was fitted to the raw block";
+/// The user's word that the part hangs in the jaws with a gap under it: the
+/// setup, and every number that the word was given for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hang {
+    pub setup: String,
+    pub at: Vec<f64>,
+}
 
-/// Why the steel stands wrong.
+impl Hang {
+    /// Is this the word for `now`? The numbers may differ by file dust only.
+    #[must_use]
+    pub fn stands_for(&self, now: &Hang) -> bool {
+        self.setup == now.setup
+            && self.at.len() == now.at.len()
+            && self.at.iter().zip(&now.at).all(|(a, b)| (a - b).abs() <= 1e-4)
+    }
+}
+
+/// What a finding does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
-    /// It stands where the raw block ended.
-    RawBlock,
-    /// It stands off the stock, or in it (`fixture_carried` judges that).
-    Gap,
+pub enum Level {
+    /// It holds the post.
+    Hold,
+    /// The post says it: something was not judged.
+    Unchecked,
+    /// Only the Issues card says it.
+    Note,
 }
 
 /// One change that seats a fixture again.
@@ -57,25 +84,37 @@ pub enum Step {
     Refit(String),
 }
 
-/// A fixture that does not stand at the machined stock.
+/// What is wrong, or not judged, with one fixture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub fixture: String,
     /// Its effective setup, and the one that leaves the stock.
     pub setup: String,
     pub from: String,
-    pub why: Why,
-    /// How far up it goes, mm (negative: down).
+    pub level: Level,
+    /// The stable name of the finding, for a client.
+    pub kind: &'static str,
+    /// What was found, in words.
+    pub what: String,
+    /// How far up seating it again takes it, mm (negative: down).
     pub up: f64,
     /// The jaw opening or the grip diameter, now and seated again, when it changes.
     pub opening: Option<(f64, f64)>,
     pub steps: Vec<Step>,
     /// Why it cannot be seated again as it is.
     pub refusal: Option<String>,
+    /// The word that lets the part hang at this height, where one is enough.
+    pub hang: Option<Hang>,
 }
 
 impl Finding {
-    /// What seating it again changes: "2.000 mm up, jaws 53.720 to 48.000 mm".
+    /// Can `commands::SeatFixture` seat it again?
+    #[must_use]
+    pub fn seats(&self) -> bool {
+        self.refusal.is_none() && !self.steps.is_empty()
+    }
+
+    /// What seating it again changes: "2.000 mm up, grip from 53.720 to 48.000 mm".
     #[must_use]
     pub fn change(&self) -> String {
         let mut out = Vec::new();
@@ -85,151 +124,207 @@ impl Finding {
         if let Some((a, b)) = self.opening {
             out.push(format!("grip from {a:.3} to {b:.3} mm"));
         }
-        if out.is_empty() { "the jaws move to the stock".into() } else { out.join(", ") }
+        if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
     }
 
-    /// The finding in one sentence for the post and the Issues card.
+    /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
-        let (s, f, from) = (&self.setup, &self.fixture, &self.from);
-        let what = match self.why {
-            Why::RawBlock => format!("fixture '{f}' {FITTED_TO_RAW}, but '{from}' cut that face off"),
-            Why::Gap => format!("fixture '{f}' does not stand at the stock that '{from}' leaves"),
-        };
-        format!(
-            "setup '{s}': {what} ({}) - on the machine the part lies nearer to it than the checks read: seat it on the stock again",
-            self.change()
-        )
+        let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
+        if self.level != Level::Hold {
+            return out;
+        }
+        if let Some(why) = &self.refusal {
+            out.push_str(&format!(". It cannot be seated again as it is: {why}"));
+        } else if !self.steps.is_empty() {
+            out.push_str(&format!(
+                ". On the machine the part lies on the steel, so the checks read the jaws in the wrong place - seat it on the stock again ({})",
+                self.change()
+            ));
+        }
+        if self.hang.is_some() {
+            out.push_str(", or confirm that the part hangs in the jaws at this height");
+        }
+        out
     }
+}
+
+/// A fixture under judgement.
+struct Steel {
+    name: String,
+    def: FixtureDef,
+    at: Location,
+    /// Its box in the setup.
+    solid: Option<Aabb>,
 }
 
 /// One setup under judgement.
-struct Scene<'a> {
-    world: &'a World,
+struct Scene {
     held: Held,
     all: Aabb,
-    /// The boxes a fit stood under before: the setup's own copy of the
-    /// block, and the first block as it was turned.
-    raw: Vec<Aabb>,
-    tagged: Vec<(String, Entity, FixtureDef, Location)>,
+    tagged: Vec<Steel>,
     setup: String,
 }
 
-impl Scene<'_> {
-    fn finding(&self, fixture: &str) -> Finding {
-        Finding {
-            fixture: fixture.to_owned(),
-            setup: self.setup.clone(),
-            from: self.held.from.clone(),
-            why: Why::Gap,
-            up: 0.0,
-            opening: None,
-            steps: Vec::new(),
-            refusal: None,
+fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static str, what: String) -> Finding {
+    Finding {
+        fixture: fixture.to_owned(),
+        setup: setup.to_owned(),
+        from: from.to_owned(),
+        level,
+        kind,
+        what,
+        up: 0.0,
+        opening: None,
+        steps: Vec::new(),
+        refusal: None,
+        hang: None,
+    }
+}
+
+impl Scene {
+    fn hold(&self, fixture: &str) -> Finding {
+        finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
+    }
+
+    fn unchecked(&self, fixture: &str, what: String) -> Finding {
+        finding(fixture, &self.setup, &self.held.from, Level::Unchecked, NOT_CHECKED, what)
+    }
+
+    /// The word for a part that hangs, with the numbers it stands for.
+    fn hang(&self, mut at: Vec<f64>, steel: &[&Steel]) -> Hang {
+        at.push(self.all.min.z);
+        for s in steel {
+            let (p, q) = (s.at.pos, s.at.rot);
+            at.extend([p.x, p.y, p.z, q[0], q[1], q[2], q[3]]);
         }
+        Hang { setup: self.setup.clone(), at }
     }
 
-    /// Does `v` agree with `pick` of a raw block?
-    fn at_raw(&self, v: f64, pick: impl Fn(&Aabb) -> f64) -> bool {
-        self.raw.iter().any(|b| (pick(b) - v).abs() <= TOL)
-    }
-
-    /// Does another fixture than `but` carry the stock at its lowest face?
-    fn carried_by_other(&self, but: &[&str]) -> bool {
-        self.tagged.iter().filter(|(n, ..)| !but.contains(&n.as_str())).any(|(_, e, ..)| {
-            model::entity_world_aabb(self.world, e).is_some_and(|b| {
-                (b.max.z - self.all.min.z).abs() <= TOL
-                    && b.min.x < self.all.max.x
-                    && b.max.x > self.all.min.x
-                    && b.min.y < self.all.max.y
-                    && b.max.y > self.all.min.y
-            })
-        })
+    /// `f`, unless the user's word for exactly this stands on `steel`.
+    fn unless_said(&self, f: Finding, steel: &Steel) -> Option<Finding> {
+        let said = steel.def.hangs.as_ref().zip(f.hang.as_ref()).is_some_and(|(said, now)| said.stands_for(now));
+        (!said).then_some(f)
     }
 }
 
-/// The scene of setup `name`; `None` when it has nothing to judge here. A
-/// stock that is not known is no finding: the gate refuses those operations.
-fn scene<'a>(world: &'a World, name: &str) -> Option<Scene<'a>> {
-    let tagged: Vec<_> = fixture::tagged(world, Some(name))
-        .into_iter()
-        .filter_map(|(n, e)| {
-            let def = fixture::def_of(world, &e)?;
-            let at = model::transform_of(world, &e).unwrap_or_default();
-            Some((n, e, def, at))
-        })
-        .collect();
-    let seats = |d: &FixtureDef| d.vise.is_some() || d.plate.plate.is_some() || d.mod_jaw.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck);
-    if !tagged.iter().any(|(_, _, d, _)| seats(d)) {
-        return None;
-    }
-    let (_, from) = held_stock::taken(world, Some(name))?;
-    if !held_stock::current(world, name) {
-        return None;
-    }
-    // The gate's own body of this setup, from its cache, when it has an operation.
-    let entered = setup::operation_order(world).into_iter().find_map(|(op_name, e)| {
-        let op = model::operation_of(world, &e)?;
-        (setup::effective(world, op.setup.as_deref()).as_deref() == Some(name)).then_some(())?;
-        let r = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).map_or(0.0, |t| t.diameter * 0.5);
-        crate::rest::entered_body(world, &op_name, Some(name), r).ok().flatten()
-    });
-    let held = match entered {
-        Some((_, body)) => Held::of_body(body, from),
-        None => held_stock::held(world, Some(name)).ok().flatten()?,
-    };
-    let all = held.whole().ok()?;
-    let raw = [
-        model::stock_world_aabb_for(world, Some(name)),
-        crate::setup_stock::carried_origin_stock(world, Some(name)).map(|(_, b, _)| b),
-    ];
-    Some(Scene { world, held, all, raw: raw.into_iter().flatten().collect(), tagged, setup: name.to_owned() })
+/// A fixture that holds nothing here: said in the Issues card only.
+fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
+    let mut f = s.unchecked(&v.name, what.to_owned());
+    f.level = Level::Note;
+    f
 }
 
-/// Every built-in fixture that does not stand at the machined stock of its
-/// setup. It can run the program simulation: once for each change of the
-/// document, never on a frame.
+const NOT_CHECKED: &str = "fixture_seat_not_checked";
+
+/// Is the seat of this fixture one that the document knows?
+fn has_seat(d: &FixtureDef) -> bool {
+    d.vise.is_some() || d.plate.plate.is_some() || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+}
+
+/// A mesh that no parameters describe: an imported vise, a clamp.
+fn is_plain(d: &FixtureDef) -> bool {
+    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none() && d.profile.is_none()
+}
+
+/// Every fixture that does not stand at the machined stock of its setup, or
+/// whose seat is not judged. It can run the program simulation: once for
+/// each change of the document, never on a frame.
 #[must_use]
 pub fn findings(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
     for name in setup::names(world) {
-        let Some(s) = scene(world, &name) else { continue };
-        for (n, _, def, at) in &s.tagged {
-            if let Some(p) = &def.vise {
-                out.extend(vise_seat::judge(&s, n, p, at));
-            } else if let Some(a) = def.accessory.as_ref().filter(|a| crate::accessory::chuck::is_chuck(a)) {
-                out.extend(other::chuck(&s, n, a, at));
-            } else if let Some(plate) = &def.plate.plate {
-                out.extend(other::plate(&s, n, plate, at));
-            }
+        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
+            of_setup(world, name, from, &mut out);
         }
     }
     out
 }
 
-/// The stable name of the warning on a gap (the MCP finding kind).
-pub const GAP_KIND: &str = "fixture_off_the_stock";
+fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
+    let tagged: Vec<Steel> = fixture::tagged(world, Some(&name))
+        .into_iter()
+        .filter_map(|(n, e)| {
+            Some(Steel { name: n, def: fixture::def_of(world, &e)?, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e) })
+        })
+        .collect();
+    for s in tagged.iter().filter(|s| is_plain(&s.def)) {
+        let what = format!("an imported fixture: its seat is not checked against the stock that '{from}' leaves");
+        out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
+    }
+    if !tagged.iter().any(|s| has_seat(&s.def)) {
+        return;
+    }
+    if let Some(op) = held_stock::waits(world, &name) {
+        for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+            let what = format!("its seat is not known yet: {op} has no current toolpath");
+            out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
+        }
+        return;
+    }
+    let read = held_stock::held(world, Some(&name)).and_then(|h| match h {
+        Some(h) => h.whole().map(|all| (h, all)),
+        None => Err(format!("'{name}' has no stock")),
+    });
+    let (held, all) = match read {
+        Ok(ok) => ok,
+        Err(why) => {
+            for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+                let what = format!("its seat cannot be judged: {why}");
+                out.push(finding(&s.name, &name, &from, Level::Hold, "fixture_seat_not_known", what));
+            }
+            return;
+        }
+    };
+    let scene = Scene { held, all, tagged, setup: name };
+    if scene.held.pieces > 1
+        && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
+    {
+        out.push(scene.unchecked(
+            &s.name,
+            format!(
+                "the stock that '{}' leaves is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
+                scene.held.from, scene.held.pieces, scene.setup
+            ),
+        ));
+    }
+    out.extend(vise_seat::judge_all(&scene));
+    for s in &scene.tagged {
+        if let Some(a) = s.def.accessory.as_ref().filter(|a| crate::accessory::chuck::is_chuck(a)) {
+            out.extend(other::chuck(&scene, s, a));
+        } else if let Some(plate) = &s.def.plate.plate {
+            out.extend(other::plate(&scene, s, plate));
+        }
+    }
+}
 
-/// Does `f` hold the post: steel at the raw block, in a setup that posts?
+/// Does `f` hold the post: a hold, in a setup that posts?
 #[must_use]
 pub fn holds(world: &World, f: &Finding) -> bool {
-    f.why == Why::RawBlock && first_op(world, f).is_some()
+    f.level == Level::Hold && first_op(world, f).is_some()
 }
 
 /// The first operation of the program that cuts in the setup of `f`.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
-    let here = |e: &Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
+    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
     crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
 }
 
-/// The post gate's clause, read once: steel at the raw block holds the post,
-/// another gap is a warning on the first operation that it is under.
+/// What a written program of `setups` says besides: each seat that was not
+/// judged.
+pub(crate) fn said(world: &World, setups: &[String]) -> Vec<String> {
+    let mine = |f: &Finding| f.level == Level::Unchecked && setups.contains(&f.setup) && first_op(world, f).is_some();
+    findings(world).iter().filter(|f| mine(f)).map(Finding::text).collect()
+}
+
+/// The post gate's clause. A warning goes on the first operation of the setup.
 pub(crate) fn judge(world: &World, gate: &mut GateReport) {
     for f in findings(world) {
         let Some(op) = first_op(world, &f) else { continue };
-        match f.why {
-            Why::RawBlock => gate.add(GateProblemKind::CarriedFixture, [f.text()]),
-            Why::Gap => gate.warnings.push(GateWarning { op, kind: GAP_KIND, message: f.text() }),
+        match f.level {
+            Level::Hold => gate.add(GateProblemKind::CarriedFixture, [f.text()]),
+            Level::Unchecked => gate.warnings.push(GateWarning { op, kind: f.kind, message: f.text() }),
+            Level::Note => {}
         }
     }
 }

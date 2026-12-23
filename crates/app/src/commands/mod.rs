@@ -143,7 +143,7 @@ pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
 pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
-pub use {builtin_vise::{InsertVise, SetVise, VisePlacement}, seat_fixture::SeatFixture};
+pub use {builtin_vise::{InsertVise, SetVise, VisePlacement}, seat_fixture::{ConfirmHang, SeatFixture}};
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
 pub use delete_entity::DeleteEntity;
 pub use duplicate_model::DuplicateModel;

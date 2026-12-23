@@ -14,7 +14,7 @@ use crate::{fixture, model, vise, vise_fit};
 
 /// The refits of every built-in vise of `setup` once `turn` (not applied
 /// yet) has turned the part: built against the turned world, which `turn`
-/// lands and takes back here. Empty when the setup has no built-in vise. A
+/// lands and takes back here. Empty when the setup has no built-in vise, or its stock is not known yet. A
 /// vise that cannot hold the turned stock refuses the whole turn by name.
 pub fn refits_after(world: &World, setup: Option<&str>, turn: &dyn Command) -> Result<Vec<Box<dyn Command>>, CommandError> {
     let vises: Vec<(String, vise::ViseParams, f64)> = fixture::tagged(world, setup)
@@ -30,6 +30,13 @@ pub fn refits_after(world: &World, setup: Option<&str>, turn: &dyn Command) -> R
         return Ok(Vec::new());
     }
     turn.apply(world);
+    // #8305: a setup is laid out before the one ahead of it is generated. The
+    // part turns; the vise stays, and `seat_check` says that its seat is not
+    // known yet. The post waits for that operation.
+    if crate::held_stock::held(world, setup).is_err() {
+        turn.invert(world);
+        return Ok(Vec::new());
+    }
     let built = vises.iter().try_fold(Vec::new(), |mut out: Vec<Box<dyn Command>>, (name, params, yaw)| {
         let quarter = vise::quarter_turn(*yaw).map_err(|_| {
             CommandError::Invalid(format!("'{name}' stands at {yaw:.1} degrees, not a quarter turn: place it again after the turn"))
@@ -87,5 +94,38 @@ mod tests {
         }
         turn.invert(&world);
         assert_eq!(opening(&world), Some(40.0), "undone exactly");
+    }
+
+    /// Both sides are laid out first, then generated: the part of Setup2
+    /// turns while an operation of Setup1 has no toolpath.
+    #[test]
+    fn the_part_turns_while_the_setup_before_is_not_generated() {
+        use crate::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, ImportModel};
+        use crate::geometry::{Point3, cube};
+        use crate::operation::SrcRef;
+        use crate::setup_align::AlignPreset;
+        let world = new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -20.0, 0.0), Point3::new(30.0, 20.0, 18.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+        let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("tool");
+        h.execute(&world, AddTool::new(&world, name, tool).expect("add"));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+        h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+        let six = vise::size("6 in").expect("6 in").half_open();
+        h.execute(&world, InsertVise::new(&world, &six, Some("Setup2"), VisePlacement::FitStock).expect("vise"));
+        h.execute(&world, crate::commands::ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+        let z = crate::operation::Height::fixed;
+        let face = crate::operation::OpParams::Face {
+            floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None, stepover: 6.0,
+            clearance_z: z(40.0), cut_z: z(18.0), top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
+            picks: Default::default(),
+        };
+        h.execute(&world, CreateOperation::new(&world, "Top", name, SrcRef::Stock, face).expect("op"));
+        let turn = AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipY).expect("turn");
+        assert!(refits_after(&world, Some("Setup2"), &turn).expect("goes through").is_empty());
+        let marked = crate::seat_check::findings(&world);
+        assert!(marked.len() == 1 && marked[0].what.contains("not known yet"), "{marked:?}");
     }
 }

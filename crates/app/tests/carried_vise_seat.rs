@@ -2,8 +2,8 @@
 //! at that stock, not at the raw block. A 64 x 53.72 x 29 block is faced to
 //! Z 27 in Setup1; Setup2 turns it over, so the part lies down on the faced
 //! side. The vise, the parallels, the mod vise and the chuck fit there; a
-//! stock that is not known refuses the fit by name; a vise that still stands
-//! at the raw block holds the post by name, does not move by itself, and one
+//! stock that is not known refuses the fit by name; a vise that does not stand
+//! at that stock holds the post by name, does not move by itself, and one
 //! command (one undo step) seats it again.
 //! Provenance: our own fixtures over plain vise practice.
 //!
@@ -25,7 +25,7 @@ use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, OpType, SrcRef, retype_params};
 use camcraft_app::schema::Location;
-use camcraft_app::seat_check::{self, FITTED_TO_RAW, Why};
+use camcraft_app::seat_check::{self, Level};
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_turn::TurnPivot;
 use camcraft_app::stock::StockShape;
@@ -34,6 +34,8 @@ use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, held_stock, model, modvise, plate, posting, project};
 
+#[path = "carried_vise_seat/one_rule.rs"]
+mod one_rule;
 #[path = "carried_vise_seat/placed.rs"]
 mod placed;
 
@@ -174,8 +176,9 @@ fn opening(world: &World, name: &str) -> f64 {
     fixture::def_of(world, &model::find_by_name(world, name).expect(name)).and_then(|d| d.vise).expect("vise").opening
 }
 
-fn raw_lines(world: &World) -> Vec<String> {
-    posting::verification_gate(world).into_iter().filter(|p| p.contains(FITTED_TO_RAW)).collect()
+/// What the post gate says of fixtures that do not stand at the stock.
+fn held_lines(world: &World) -> Vec<String> {
+    posting::verification_gate(world).into_iter().filter(|p| p.contains("fixture '") && p.contains("setup 'Setup2'")).collect()
 }
 
 #[test]
@@ -308,7 +311,7 @@ fn a_part_with_a_pocket_in_its_seat_face_stands_on_the_rim() {
     }
     op(&world, &mut h, "Hollow", part(), p);
     let held = held_stock::held(&world, Some("Setup2")).expect("known").expect("carried");
-    let middle = held.heights((-5.0, 5.0), (-5.0, 5.0)).expect("over the recess");
+    let middle = held.heights(&held_stock::Plan::WORLD, ((-5.0, 5.0), (-5.0, 5.0))).expect("over the recess");
     assert!(near(middle.0, 5.0), "the recess was cut: {middle:?}");
     let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
     assert!(near(z, 0.0) && near(open, 53.72), "{z} {open}");
