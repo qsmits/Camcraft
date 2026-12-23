@@ -2,7 +2,9 @@
 //! closes, by region connectivity. The kerf region (the disc of the
 //! kerf offset swept along the wire path) is taken out of the material
 //! section; the connected pieces left that lie inside the cut's filled
-//! outline are freed, the rest stay held by the stock's outside.
+//! outline are freed, the rest stay held by the stock's outside. With
+//! a stock stated, a piece the kerf parts from the clamped plate is
+//! freed too, enclosed or not (`plate`, #8347).
 //! Provenance: polygon booleans and the disc sweep of `geo2d`
 //! (clipper2) over the public reading of a closed wire cut (the
 //! enclosed region is cut free: a die's slug, or the punch itself).
@@ -26,7 +28,7 @@ pub struct Slug {
 
 /// Each outer loop with the holes it carries, as its own region (a hole
 /// goes to the smallest outer loop that contains it).
-fn components(r: &Region) -> Result<Vec<Region>, String> {
+pub(super) fn components(r: &Region) -> Result<Vec<Region>, String> {
     let (outers, holes): (Vec<&Loop>, Vec<&Loop>) = r.loops().iter().partition(|l| l.area() > 0.0);
     let mut groups: Vec<Vec<Loop>> = outers.iter().map(|o| vec![(*o).clone()]).collect();
     for h in holes {
@@ -51,25 +53,46 @@ fn centre(r: &Region) -> Point2 {
     r.bounds().map_or(Point2::new(0.0, 0.0), |(a, b)| Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5))
 }
 
-/// The pieces freed at one height, or why they cannot be read.
+/// The pieces freed at one height, or why they cannot be read; and
+/// whether the plate edge was judged there (a stock section stated).
 fn freed_at(
     material: &Region,
     product: &Region,
     kerf: &Region,
     fill: &Region,
+    stock: Option<&Region>,
     z: f64,
-) -> Result<Vec<Slug>, String> {
+) -> Result<(Vec<Slug>, bool), String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
-    let mut out = Vec::new();
-    for piece in components(&material.difference(kerf).map_err(e)?)? {
-        let area = piece.area();
-        if area <= SLUG_AREA_TOL || piece.difference(fill).map_err(e)?.area() > SLUG_AREA_TOL {
-            continue;
+    let rest = material.difference(kerf).map_err(e)?;
+    let mut pieces = Vec::new();
+    for piece in components(&rest)? {
+        if piece.area() > SLUG_AREA_TOL && piece.difference(fill).map_err(e)?.area() <= SLUG_AREA_TOL {
+            pieces.push(piece);
         }
-        let product_area = piece.intersect(product).map_err(e)?.area();
-        out.push(Slug { z, area, at: centre(&piece), product_area });
     }
-    Ok(out)
+    // #8347: what the kerf parts from the clamped plate drops too; a
+    // piece the closed outline already frees is said once.
+    let loose = match stock {
+        Some(st) => super::plate::loose(&rest, st)?,
+        None => None,
+    };
+    let judged = loose.is_some();
+    for l in loose.into_iter().flatten() {
+        let mut said = false;
+        for p in &pieces {
+            said |= p.intersect(&l).map_err(e)?.area() > SLUG_AREA_TOL;
+        }
+        if !said {
+            pieces.push(l);
+        }
+    }
+    let mut out = Vec::new();
+    for piece in pieces {
+        let product_area = piece.intersect(product).map_err(e)?.area();
+        out.push(Slug { z, area: piece.area(), at: centre(&piece), product_area });
+    }
+    Ok((out, judged))
 }
 
 /// One pass of the slug law over `wire`: the pieces freed at the
@@ -79,6 +102,8 @@ struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
     any: Option<(f64, Point2)>,
+    /// The plate edge was judged at some height (#8347).
+    plate: bool,
 }
 
 fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
@@ -101,7 +126,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
         let fill = Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(|e| e.to_string())?;
         Ok((kerf, fill))
     };
-    let mut out = Scan { first: Vec::new(), flag: None, any: None };
+    let mut out = Scan { first: Vec::new(), flag: None, any: None, plate: false };
     let mut reported = false;
     for s in &job.sections {
         let material = match &s.stock {
@@ -117,11 +142,12 @@ fn scan(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bool) -> Resul
             continue;
         }
         let (kerf, fill) = kerf_at(s.z).map_err(unreadable)?;
-        let freed = match (material, product) {
-            (Ok(m), Ok(p)) => freed_at(&m, &p, &kerf, &fill, s.z),
+        let (freed, plate) = match (material, product) {
+            (Ok(m), Ok(p)) => freed_at(&m, &p, &kerf, &fill, s.stock.as_ref(), s.z),
             (Err(e), _) | (_, Err(e)) => Err(e.to_string()),
         }
         .map_err(unreadable)?;
+        out.plate |= plate;
         if !reported {
             out.first.clone_from(&freed);
             reported = true;
@@ -166,6 +192,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         match scan(job, &main, passes, opening) {
             Err(f) => return v.findings.push(f),
             Ok(s) => {
+                v.plate = s.plate;
                 if let Some((z, at)) = s.any {
                     return v.findings.push(WireFinding::TabsDoNotHold { z, at });
                 }
@@ -178,6 +205,7 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         Err(f) => return v.findings.push(f),
     };
     v.slugs = s.first;
+    v.plate |= s.plate;
     if let Some(f) = s.flag {
         return v.findings.push(f);
     }

@@ -94,6 +94,8 @@ mod f0_wire_dxf_selection;
 mod f0_wire_fans;
 #[path = "../wire_iso_decimal.rs"]
 mod f0_wire_iso_decimal;
+#[path = "../wire_plate_edge.rs"]
+mod f0_wire_plate_edge;
 #[path = "../wire_post.rs"]
 mod f0_wire_post;
 #[path = "../wire_post_alias.rs"]

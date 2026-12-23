@@ -72,7 +72,10 @@ pub fn wire_clause(world: &World) -> WireClause {
                     Some(hint) => format!("{name}: wire {} - {hint}", f.describe()),
                     None => format!("{name}: wire {}", f.describe()),
                 }));
-                let (how, tail) = if v.held {
+                let (how, tail) = if v.held && !v.plate {
+                    // #8347: no stock stated - the hold is judged against the cut alone.
+                    ("holds its slug by tabs through the main cut (the plate edge not judged: no stock stated); the tab cut-off ", "")
+                } else if v.held {
                     ("holds its slug by tabs through the main cut; the tab cut-off ", "")
                 } else if v.captured {
                     ("", " into the stated capture")

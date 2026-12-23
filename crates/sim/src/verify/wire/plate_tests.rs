@@ -1,0 +1,156 @@
+//! The plate law (#8347): a tabbed punch whose main cut's kerf runs off
+//! the plate edge at the tab holds nothing - the tab joins it only to a
+//! sliver the kerf parts from the plate. A plate edge far off, or one
+//! that still joins the sliver to the plate by more than the smallest
+//! link, holds; an untabbed punch and a cut with no stock stated read
+//! as before.
+//! Provenance: our own fixtures (the punch of issue #8347: 40 x 20, one
+//! 2 mm tab, kerf offset 0.165 mm, start hole X-23 Y0).
+
+use super::super::*;
+use super::loose;
+use crate::cl::{MoveKind, PathBuilder};
+use crate::geo2d::Loop;
+use crate::geometry::Point3;
+
+const K: f64 = 0.165;
+const X: f64 = 20.0 + K;
+const Y: f64 = 10.0 + K;
+
+fn poly(pts: &[(f64, f64)]) -> Region {
+    let l = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
+    Region::new(vec![l]).expect("region")
+}
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+    poly(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+}
+
+/// The punch's path as the generator lays it: a tab of 2 mm centred at
+/// `tx` on the low edge (a gap of 2 + 2k in the wire path), each
+/// stretch entered and left along its own kerf, then the cut-off
+/// across the gap and back; with the move the cut-off starts at.
+fn punch_path(tx: f64) -> (Toolpath, usize) {
+    let (l, r) = (tx - 1.0 - K, tx + 1.0 + K);
+    let main = [
+        (-X, 0.0), (-X, -Y), (l, -Y), (-X, -Y), (-X, 0.0), (-X, Y), (X, Y),
+        (X, -Y), (r, -Y), (X, -Y), (X, Y), (-X, Y), (-X, 0.0), (-23.0, 0.0),
+    ];
+    let off = [(-X, 0.0), (-X, -Y), (l, -Y), (r, -Y), (l, -Y), (-X, -Y), (-X, 0.0), (-23.0, 0.0)];
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(-23.0, 0.0));
+    for &(x, y) in main.iter().chain(off.iter()) {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    (b.finish(), main.len())
+}
+
+fn untabbed() -> Toolpath {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(-23.0, 0.0));
+    for (x, y) in [(-X, 0.0), (-X, -Y), (X, -Y), (X, Y), (-X, Y), (-X, 0.0), (-23.0, 0.0)] {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    b.finish()
+}
+
+fn run(tp: &Toolpath, cutoff: Option<usize>, stock: Option<Region>, capture: bool) -> WireVerdict {
+    let part = rect(-20.0, -10.0, 20.0, 10.0);
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.clone() }).collect();
+    judge(&WireJob {
+        path: tp,
+        kerf_offset: K,
+        skim_offsets: Vec::new(),
+        side: CutSide::Punch,
+        start: Some(Point2::new(-23.0, 0.0)),
+        sections,
+        tabbed: cutoff.map(|m| TabbedCut::cutoff_only(m, tp.moves.len())),
+        capture,
+        taper: false,
+        burnout: false,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
+}
+
+/// A plate 60 x 40 whose low edge stands `g` below the tab's edge.
+fn plate(g: f64) -> Region {
+    rect(-30.0, -10.0 - g, 30.0, 30.0 - g)
+}
+
+fn tabbed(stock: Region) -> WireVerdict {
+    let (tp, m) = punch_path(0.0);
+    run(&tp, Some(m), Some(stock), false)
+}
+
+fn refused(v: &WireVerdict) -> bool {
+    !v.held && v.findings.iter().any(|f| matches!(f, WireFinding::TabsDoNotHold { .. }) && f.describe().contains("the tabs do not hold it"))
+}
+
+fn held(v: &WireVerdict) -> bool {
+    v.held && v.plate && v.findings.is_empty() && v.slugs.len() == 1 && (v.slugs[0].product_area - 800.0).abs() < 0.01
+}
+
+#[test]
+fn a_tab_on_a_sliver_at_the_plate_edge_holds_nothing() {
+    for g in [0.1, 0.3] {
+        let v = tabbed(plate(g));
+        assert!(refused(&v), "plate edge {g} mm beyond the tab: {v:?}");
+    }
+    let v = tabbed(plate(5.0));
+    assert!(held(&v), "the control, 5 mm of plate beyond the tab: {v:?}");
+}
+
+/// The plate edge cuts the sliver off from the left up to X`a`; right
+/// of it the plate goes on, joining the sliver to the plate by a neck
+/// of `1 - a` mm (between the notch and the kerf's round end at X1.0).
+#[test]
+fn a_plate_edge_over_part_of_the_tab_holds_by_the_link_left() {
+    let notched = |a: f64| poly(&[(-30.0, -10.1), (a, -10.1), (a, -15.0), (30.0, -15.0), (30.0, 30.0), (-30.0, 30.0)]);
+    for a in [0.0, 0.95] {
+        let v = tabbed(notched(a));
+        assert!(held(&v), "a link of {:.2} mm > {LINK_MIN} mm: {v:?}", 1.0 - a);
+    }
+    let v = tabbed(notched(0.97));
+    assert!(refused(&v), "a link of 0.03 mm < {LINK_MIN} mm: {v:?}");
+}
+
+#[test]
+fn a_tab_at_a_plate_corner_holds_nothing() {
+    let (tp, m) = punch_path(18.0);
+    let v = run(&tp, Some(m), Some(rect(-30.0, -10.1, 20.1, 30.0)), false);
+    assert!(refused(&v), "both plate edges cut by the kerf at the tab: {v:?}");
+    let v = run(&tp, Some(m), Some(rect(-30.0, -15.0, 25.0, 30.0)), false);
+    assert!(held(&v), "the control, the corner 5 mm off: {v:?}");
+}
+
+#[test]
+fn an_untabbed_punch_and_a_cut_with_no_stock_read_as_before() {
+    let v = run(&untabbed(), None, Some(plate(0.1)), true);
+    assert!(v.findings.is_empty() && v.captured && v.plate, "{v:?}");
+    assert_eq!(v.slugs.len(), 1, "the punch alone drops: {:?}", v.slugs);
+    assert!((v.slugs[0].area - 800.0).abs() < 0.01, "{:?}", v.slugs);
+    // No stock stated: the hold is judged against the cut alone and says so.
+    let (tp, m) = punch_path(0.0);
+    let v = run(&tp, Some(m), None, false);
+    assert!(v.held && !v.plate && v.findings.is_empty(), "{v:?}");
+}
+
+/// The law itself: the clamped plate keeps the outline, a piece parted
+/// from it is loose, and an empty stock section judges nothing.
+#[test]
+fn loose_reads_the_plate_and_the_link() {
+    let stock = rect(0.0, 0.0, 10.0, 10.0);
+    // A cut across the plate at X4..4.5: the narrow side drops.
+    let rest = stock.difference(&rect(4.0, -1.0, 4.5, 11.0)).expect("cut");
+    let l = loose(&rest, &stock).expect("reads").expect("judged");
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert!((l[0].area() - 40.0).abs() < 0.01, "{}", l[0].area());
+    // A neck of 0.03 mm parts; one of 0.05 mm joins.
+    for (neck, parts) in [(0.03, 1), (0.05, 0)] {
+        let rest = stock.difference(&rect(4.0, neck, 4.5, 11.0)).expect("cut");
+        let l = loose(&rest, &stock).expect("reads").expect("judged");
+        assert_eq!(l.len(), parts, "a neck of {neck} mm: {l:?}");
+    }
+    assert!(loose(&rest, &Region::empty()).expect("reads").is_none());
+}

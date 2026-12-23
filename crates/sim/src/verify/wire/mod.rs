@@ -80,6 +80,7 @@ mod finding;
 mod kerf;
 mod passes;
 mod passes_tabbed;
+mod plate;
 mod slug;
 mod undercut;
 #[cfg(test)]
@@ -101,6 +102,7 @@ use crate::geo2d::{Point2, Region};
 pub use arcs::ARC_SAG;
 pub use finding::{slugs_said, WireFinding, WireUnder};
 pub use passes_tabbed::TabbedCut;
+pub use plate::LINK_MIN;
 pub use slug::Slug;
 
 use kerf::{polyline, Wire};
@@ -220,6 +222,8 @@ pub struct WireVerdict {
     pub under: Option<WireUnder>,
     /// `verify_tol` is the model's chord tolerance (#3210), not stated.
     pub chord: bool,
+    /// The slug law read the stock's outline, the clamped plate (#8347).
+    pub plate: bool,
 }
 
 /// The product's section at one height (module head): the model, or
