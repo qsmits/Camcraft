@@ -13,6 +13,11 @@ fn failed(cause: String) -> IssueRow {
     IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(String::new()), op: None, say: Default::default() }
 }
 
+/// The cause of the Issues row of one refusal of the file editor's draft.
+pub(crate) fn editor_cause(reason: &str) -> String {
+    format!("Machine editor: {reason}. Save is blocked.")
+}
+
 /// The rows for the selected machine, the file that did not open, and the
 /// open editor's draft.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
@@ -29,7 +34,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         out.push(failed(format!("Machine file {name} cannot be opened: {why}")));
     }
     if let Some(ed) = &p.editor {
-        out.extend(ed.reasons.iter().map(|r| failed(format!("Machine editor: {r}. Save is blocked."))));
+        out.extend(ed.reasons.iter().map(|r| failed(editor_cause(r))));
         if let Some(why) = &ed.save_error {
             out.push(failed(format!("Machine editor: the file was not written: {why}")));
         }

@@ -38,6 +38,9 @@ pub(super) fn machine(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         layout::note(ui, DEFAULT_MACHINE);
     }
     setup_settings_page::summary_rows(ui, state, ctx.unwrap_or_default());
+    // Flow slice 52f: a post that does not serve the machine is offered the
+    // one that does, under the Post row (the Post page's banner and button).
+    super::super::pages::post_offer_banner(ui, state);
     // Card grammar, section 3: the machine table is a fact of the machine.
     fixtures_page::table_rows(ui, state, ctx);
 }

@@ -84,7 +84,7 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
 /// Never a switch on the mount itself: the banner offers, the user
 /// chooses. The law (`posting::post_offer`) lives in app; this only
 /// draws it.
-fn post_offer_banner(ui: &mut Ui, state: &mut State) {
+pub(in crate::egui_app) fn post_offer_banner(ui: &mut Ui, state: &mut State) {
     let Some(offer) = posting::post_offer(&state.world) else {
         return;
     };

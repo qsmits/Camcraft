@@ -129,7 +129,9 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
     let marked = state.issues_view.selected.clone();
     let mut scrolled = false;
     for row in rows {
-        let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
+        // Flow slice 52f: a row of no operation is marked by its cause.
+        let named = row.operation().is_some() && row.operation() == marked.as_deref();
+        let mark = (named || (row.operation().is_none() && marked.as_deref() == Some(row.cause.as_str()))) && row.level == Level::Failed;
         let arrive = mark && state.issues_view.scroll;
         let (clicked, rect) = draw_row(ui, state, row, &mut asked);
         if arrive {

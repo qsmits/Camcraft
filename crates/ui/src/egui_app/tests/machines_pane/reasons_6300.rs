@@ -124,3 +124,29 @@ fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
     let rows = collect(&h.state().state);
     assert!(rows.iter().all(|r| !r.cause.starts_with("Machine editor:")), "closing the editor drops its rows");
 }
+
+/// Flow slice 52f: the state word of a refused value is a link; a click opens
+/// the Issues card at the row of that refusal. Before the click no row is
+/// marked.
+#[test]
+fn the_refused_word_opens_the_issues_card_at_its_row() {
+    let mut h = harness();
+    h.run_steps(10);
+    open(&mut h);
+    let path = std::env::temp_dir().join(format!("camcraft_52f_link_{}.mch", std::process::id()));
+    std::fs::write(&path, BAD).expect("write the fixture file");
+    let src = camcraft_app::machine::library::MachineSource::File(path.clone());
+    let draft = camcraft_app::machine::draft::MachineDraft::open(&src);
+    let _ = std::fs::remove_file(&path);
+    h.state_mut().state.machines_pane.editor = Some(MachineFileEditor::new(draft.expect("the refused file opens as a draft")));
+    h.run_steps(3);
+    assert!(h.state().state.issues_view.selected.is_none());
+    let first = h.state().state.machines_pane.editor.as_ref().and_then(|e| e.reasons.first().cloned()).expect("a reason");
+    let cause = super::super::super::issues_card::machine_reasons::editor_cause(&first);
+    h.query_all_by_label(LOADED_REFUSED).next().expect("the word").scroll_to_me();
+    h.run_steps(3);
+    h.query_all_by_label(LOADED_REFUSED).next().expect("the word").click();
+    h.run_steps(6);
+    assert_eq!(h.state().state.issues_view.selected.as_deref(), Some(cause.as_str()), "the card opens at the row");
+    assert!(collect(&h.state().state).iter().any(|r| r.cause == cause), "that row is in the card");
+}

@@ -90,3 +90,14 @@ pub(super) fn buttons(ui: &mut Ui, ed: &mut MachineFileEditor, out: &mut EditorO
         }
     });
 }
+
+/// The state word of a refusal of a value that the file held (#6300), as a
+/// link (flow slice 52f): its reasons are the hover text, and a click gives
+/// the cause of the first one's Issues row, for the card to open at.
+pub(super) fn refused_link(ui: &mut Ui, ink: egui::Color32, mine: &[&camcraft_app::machine::validate::Refusal]) -> Option<String> {
+    let text = egui::RichText::new(super::LOADED_REFUSED).color(ink).underline();
+    let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+    let why: Vec<String> = mine.iter().map(ToString::to_string).collect();
+    let clicked = r.on_hover_text(why.join("\n")).clicked();
+    clicked.then(|| why.first().map(|w| crate::egui_app::issues_card::machine_reasons::editor_cause(w))).flatten()
+}

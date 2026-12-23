@@ -306,6 +306,9 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     if out.close {
         p.editor = None;
     }
+    if let Some(cause) = out.reveal {
+        state.issues_view.ask(&cause);
+    }
     if let Some(saved) = out.saved {
         p.note_copy(&saved, origin.as_deref());
         // A file that the catalogue did not hold is an added one (new,

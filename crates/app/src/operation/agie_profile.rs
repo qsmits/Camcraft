@@ -190,7 +190,7 @@ fn checked(world: &World, op: &Operation, name: &str, source: Option<&str>) -> R
     let setup = op.setup.as_deref();
     let condition = super::wire_op::condition_of(world, setup, &op.tool, wire)?;
     if agie::quality_of(&condition.id).is_none()
-        || (condition.wire_diameter - 0.25).abs() > 1e-9
+        || !agie::wire_fits(condition.wire_diameter)
         || (condition.gap - agie::PREVIEW_GAP).abs() > 1e-9
     {
         return Err("Select AGIE_QN2 (Fine Ra 0.30 µm) or AGIE_BERCO_RA035 (Fine+ Ra 0.35 µm, one 20 mm punch) with its unmodified preview gap for cold die steel 0001 and Berco Cut 0.25 mm, or AGIE_COBRA_RA030 or AGIE_COBRA_RA070 (Ra 0.30 or 0.70 µm, one 40 mm punch) for Cobra Cut D 0.25 mm".into());
@@ -203,7 +203,7 @@ fn checked(world: &World, op: &Operation, name: &str, source: Option<&str>) -> R
         .and_then(|m| m.edm)
         .ok_or("The Agie Wire EDM job requires a mounted wire EDM profile")?;
     let row = edm.condition(&condition.machine, &condition.id, &[])?;
-    if row.role != "rough" || !row.wire_diameter.is_some_and(|d| (d - 0.25).abs() <= 1e-9) {
+    if row.role != "rough" || !row.wire_diameter.is_some_and(agie::wire_fits) {
         return Err(format!(
             "The Agie Wire EDM job requires the {} machine condition to state role rough and wire diameter 0.25 mm",
             condition.id

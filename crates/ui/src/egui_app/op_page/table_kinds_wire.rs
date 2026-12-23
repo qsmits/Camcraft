@@ -27,7 +27,7 @@ pub(super) static WIRE_CONTOUR: &[Group] = &[
             param("burnout_clearance", "Burn out the pocket (no core)"),
         ],
         summary: summary::passes,
-        rows: bodies::passes,
+        rows: bodies::wire_passes,
     },
     Group {
         id: GroupId::Tabs,
