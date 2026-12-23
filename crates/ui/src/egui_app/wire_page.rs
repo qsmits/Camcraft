@@ -34,6 +34,8 @@ pub(super) mod plan;
 mod tabs;
 #[path = "wire_page_taper.rs"]
 mod taper;
+#[path = "wire_page_start.rs"]
+mod start;
 
 const SIDES: [&str; 5] = [
     "Die - the wire runs inside the profile",
@@ -59,12 +61,15 @@ fn compensation_field(ui: &mut Ui, p: &mut WireContourOp) {
     }
 }
 
-/// Geometry: the side and the threading point.
-fn geometry(ui: &mut Ui, u: Unit, p: &mut WireContourOp) {
+/// Geometry: the side and the threading point (from the setup's start
+/// holes, slice 52d).
+fn geometry(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+    let u = cx.u;
     let mut si = SIDE_OF.iter().position(|s| *s == p.side).unwrap_or(0);
     prop_row(ui, "Side", |ui| combo(ui, "wire.side", &mut si, &SIDES));
     p.side = SIDE_OF.get(si).copied().unwrap_or(WireSide::Die);
     super::start_exit_rows::wire_start_group(ui, u, &mut p.picks);
+    start::rows(ui, world, p, cx);
     hint(ui, "pick the one closed profile to cut; the wire is threaded at the start hole - inside the profile for a die, outside it for a punch; a closing overlap rides the cut past its seam that far before the lead-out, to burn over the start (not with tabs)");
 }
 
@@ -112,10 +117,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     match tab {
         // A wire cut states no feed: the control's condition sets it (#532).
         SEC_FEEDS => super::layout::grammar::value(ui, "Feed", "set by the machine's condition"),
-        SEC_GEO => geometry(ui, u, p),
+        SEC_GEO => geometry(ui, world, p, cx),
         SEC_LEADS => leads(ui, u, p),
         SEC_ACCURACY => accuracy(ui, u, p),
-        SEC_TABS => tabs::fields(ui, world, u, p, cx.op_ctx.as_deref()),
+        SEC_TABS => tabs::fields(ui, world, p, cx),
         SEC_TAPER => taper::fields(ui, world, p, cx),
         t if t == SEC_PASSES || t == adv(SEC_PASSES) => passes::fields(ui, world, p, cx),
         _ => {}

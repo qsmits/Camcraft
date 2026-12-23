@@ -1,0 +1,202 @@
+//! What a Wire Contour can take from the world it stands in (flow slice
+//! 52d): the setup's start hole on the threading side of its profile, and
+//! the tabs' first values - count 1, a width from the plate thickness, the
+//! main cut's condition for the cut-off, and a position in the middle of a
+//! long straight side away from the start. Each value is a proposal that
+//! lands in the operation's own fields (so an older build posts the same
+//! program) and stays changeable; nothing here is read by a generator.
+//!
+//! A start hole is taken only when exactly one of the setup's holes stands
+//! on the threading side - inside the one closed profile for a die,
+//! outside it for a punch. None, several, an open run or a profile that
+//! cannot be read now: nothing is taken, the page asks.
+//!
+//! Provenance: our own rules over general wire EDM practice (a die is
+//! threaded in its slug, a punch outside it; a tab is a short bridge on a
+//! straight stretch, sized with the plate); no vendor material consulted.
+
+use flecs_ecs::prelude::World;
+
+use crate::geo2d::{Loop, Point2, Region};
+use crate::path_picks::PathPick;
+use crate::schema::Operation;
+use crate::setup_start_holes::{self, StartHole};
+
+use super::{OpParams, SrcRef, WireContourOp, WireSide, WireTabs, resolve_height};
+
+/// A tab's width as a share of the plate thickness (decision 535-wire-tabs-
+/// and-start-holes): a 20 mm plate gets a 2 mm bridge.
+pub const TAB_WIDTH_SHARE: f64 = 0.1;
+/// The narrowest and the widest tab the share proposes, mm.
+pub const TAB_WIDTH_MIN: f64 = 1.0;
+pub const TAB_WIDTH_MAX: f64 = 5.0;
+/// A tab is proposed on a side at least this share of the longest side, so
+/// that the side away from the start can win over a slightly longer one.
+const LONG_SIDE_SHARE: f64 = 0.8;
+
+/// The draft as an operation, for the region reader.
+fn as_operation(setup: Option<&str>, tool: &str, src: &SrcRef, w: &WireContourOp) -> Operation {
+    Operation {
+        tool: tool.to_owned(),
+        src: src.clone(),
+        params: OpParams::WireContour(w.clone()),
+        stamp: None,
+        setup: setup.map(str::to_owned),
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    }
+}
+
+/// The one closed profile of the draft as the world stands now; `None`
+/// when it cannot be read or is not exactly one loop.
+#[must_use]
+pub fn profile(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, w: &WireContourOp) -> Option<Loop> {
+    // The stock's outline is no profile: only what the user picked or the
+    // part is read.
+    if matches!(src, SrcRef::Stock) {
+        return None;
+    }
+    let region = super::material_region::region_of(world, &as_operation(setup, tool, src, w))?;
+    match region.loops() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
+/// One start hole of the setup, with its number (1-based) on the setup.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hole {
+    pub number: usize,
+    pub hole: StartHole,
+}
+
+impl Hole {
+    /// "start hole 1, Drill1 of Setup1", or "start hole 1" without a tie.
+    #[must_use]
+    pub fn words(&self, setup: &str) -> String {
+        match &self.hole.made_by {
+            Some(tie) => format!("start hole {}, {} of {setup}", self.number, tie.op),
+            None => format!("start hole {}", self.number),
+        }
+    }
+}
+
+/// The setup's start holes on the threading side of `profile`: inside for
+/// a die, outside for a punch; none for an open run's side.
+#[must_use]
+pub fn holes_on_side(world: &World, setup: Option<&str>, side: WireSide, profile: &Loop) -> Vec<Hole> {
+    let inside_wanted = match side {
+        WireSide::Die => true,
+        WireSide::Punch => false,
+        WireSide::Left | WireSide::Right | WireSide::Centre => return Vec::new(),
+    };
+    let Some(name) = crate::setup::effective(world, setup) else { return Vec::new() };
+    let Ok(region) = Region::new(vec![profile.clone()]) else { return Vec::new() };
+    setup_start_holes::of(world, &name)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, h)| region.contains(Point2::new(h.at[0], h.at[1])) == inside_wanted)
+        .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
+        .collect()
+}
+
+/// The setup's name as a hole's words say it.
+#[must_use]
+pub fn setup_name(world: &World, setup: Option<&str>) -> String {
+    crate::setup::effective(world, setup).unwrap_or_default()
+}
+
+/// The start hole a draft without a start pick takes: the one hole on its
+/// threading side; `None` when there is a start pick already, none or
+/// several holes fit, or the profile cannot be read.
+#[must_use]
+pub fn the_start_hole(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, w: &WireContourOp) -> Option<Hole> {
+    if !w.picks.start.is_empty() || w.side.is_open_side() {
+        return None;
+    }
+    let profile = profile(world, setup, tool, src, w)?;
+    match holes_on_side(world, setup, w.side, &profile).as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
+/// Copy the one fitting start hole into the draft's own start pick (the
+/// creation doors and the page). True when a hole was taken.
+pub fn take_start_hole(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, params: &mut OpParams) -> bool {
+    let OpParams::WireContour(w) = params else { return false };
+    let Some(hole) = the_start_hole(world, setup, tool, src, w) else { return false };
+    w.picks.start = vec![PathPick::xy(Point2::new(hole.hole.at[0], hole.hole.at[1]))];
+    true
+}
+
+/// The proposed tab width for a plate `thickness` mm thick: the share of
+/// the thickness, within the bounds, to 0.1 mm.
+#[must_use]
+pub fn tab_width(thickness: f64) -> f64 {
+    if !(thickness.is_finite() && thickness > 0.0) {
+        return TAB_WIDTH_MIN;
+    }
+    ((thickness * TAB_WIDTH_SHARE).clamp(TAB_WIDTH_MIN, TAB_WIDTH_MAX) * 10.0).round() / 10.0
+}
+
+/// The plate thickness the draft cuts: its top less its bottom.
+#[must_use]
+pub fn thickness(world: &World, setup: Option<&str>, src: &SrcRef, w: &WireContourOp) -> Option<f64> {
+    let top = resolve_height(world, setup, Some(src), w.top_z)?;
+    let bottom = resolve_height(world, setup, Some(src), w.bottom_z)?;
+    let t = top - bottom;
+    (t.is_finite() && t > 0.0).then_some(t)
+}
+
+/// The middle of a long straight side of `profile`, the one farthest from
+/// `start` among the sides at least [`LONG_SIDE_SHARE`] of the longest.
+#[must_use]
+pub fn tab_position(profile: &Loop, start: Option<Point2>) -> Option<[f64; 2]> {
+    let pts = profile.points();
+    let n = pts.len();
+    if n < 2 {
+        return None;
+    }
+    let sides: Vec<(f64, Point2)> = (0..n)
+        .filter_map(|i| {
+            let (a, b) = (pts.get(i)?, pts.get((i + 1) % n)?);
+            let len = (b.x - a.x).hypot(b.y - a.y);
+            len.is_finite().then(|| (len, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)))
+        })
+        .collect();
+    let longest = sides.iter().map(|(l, _)| *l).fold(0.0_f64, f64::max);
+    if longest <= 0.0 {
+        return None;
+    }
+    let away = |m: &Point2| start.map_or(0.0, |s| (m.x - s.x).hypot(m.y - s.y));
+    sides
+        .iter()
+        .filter(|(l, _)| *l >= LONG_SIDE_SHARE * longest)
+        .max_by(|a, b| away(&a.1).total_cmp(&away(&b.1)).then(a.0.total_cmp(&b.0)))
+        .map(|(_, m)| [m.x, m.y])
+}
+
+/// The tabs that "Hold with tabs" starts from: one tab, the width from the
+/// plate thickness, the main cut's condition for the cut-off (the door
+/// wants the cut-off on the main cut's offset), and a position on the
+/// profile when it can be read. Unknown parts stay unstated, asked at
+/// their field.
+#[must_use]
+pub fn tab_defaults(world: &World, setup: Option<&str>, tool: &str, src: &SrcRef, w: &WireContourOp) -> WireTabs {
+    let start = w.picks.start.first().map(|p| p.xy);
+    let at = profile(world, setup, tool, src, w).and_then(|p| tab_position(&p, start));
+    WireTabs {
+        count: Some(1),
+        width: Some(thickness(world, setup, src, w).map_or(TAB_WIDTH_MIN, tab_width)),
+        at: at.into_iter().collect(),
+        cutoff_condition: w.condition.clone(),
+    }
+}
+
+#[cfg(test)]
+#[path = "wire_defaults_tests.rs"]
+mod tests;

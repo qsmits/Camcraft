@@ -1,0 +1,76 @@
+//! The Wire Contour's start hole from the setup (flow slice 52d): a die
+//! (a punch) without a start pick takes the one start hole of its setup
+//! that stands inside (outside) its profile, copies its X Y into its own
+//! start pick, and says which hole it is; with none or several the Geometry
+//! group asks, with a list of the setup's holes on that side.
+//!
+//! The pick is the page draft's: Apply (or Generate) stores it as one
+//! undoable command; the operation keeps its own threading point, so an
+//! older build posts the same program.
+//!
+//! Provenance: our own UI over `operation::wire_defaults` (general wire
+//! EDM practice: a die is threaded in its slug, a punch outside it).
+
+use super::super::fields::*;
+use super::super::layout::grammar;
+use camcraft_app::geo2d::Point2;
+use camcraft_app::operation::wire_defaults::{self, Hole};
+use camcraft_app::operation::WireContourOp;
+use camcraft_app::path_picks::PathPick;
+
+/// The row that asks for a start hole.
+pub(crate) const START_HOLE: &str = "Start hole";
+/// The list's first entry: none chosen yet.
+const CHOOSE: &str = "Choose a start hole";
+
+/// The hole whose X Y is the draft's start pick, when one is.
+fn hole_at(holes: &[Hole], at: Point2) -> Option<&Hole> {
+    holes.iter().find(|h| (h.hole.at[0] - at.x).abs() < 1e-9 && (h.hole.at[1] - at.y).abs() < 1e-9)
+}
+
+/// Under the Start row: take the one fitting hole, say which hole the
+/// start is, or ask with the list of the holes on the threading side.
+pub(super) fn rows(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+    if p.side.is_open_side() {
+        return;
+    }
+    let setup = cx.op_ctx.as_deref();
+    let name = wire_defaults::setup_name(world, setup);
+    // A start that is a hole of the setup says which (no profile read: the
+    // profile is read only while the start is open).
+    if let Some(at) = p.picks.start.first().map(|s| s.xy) {
+        let all: Vec<Hole> = camcraft_app::setup_start_holes::of(world, &name)
+            .into_iter()
+            .enumerate()
+            .map(|(i, hole)| Hole { number: i.saturating_add(1), hole })
+            .collect();
+        if let Some(h) = hole_at(&all, at) {
+            grammar::fact(ui, &format!("= {}", h.words(&name)));
+        }
+        return;
+    }
+    if matches!(cx.op_src, SrcRef::Stock) {
+        return;
+    }
+    let Some(profile) = wire_defaults::profile(world, setup, cx.tool_name, cx.op_src, p) else { return };
+    let holes = wire_defaults::holes_on_side(world, setup, p.side, &profile);
+    if let [one] = holes.as_slice() {
+        p.picks.start = vec![PathPick::xy(Point2::new(one.hole.at[0], one.hole.at[1]))];
+        grammar::fact(ui, &format!("= {}", one.words(&name)));
+        return;
+    }
+    let inside = if p.side == camcraft_app::operation::WireSide::Die { "inside" } else { "outside" };
+    if holes.is_empty() {
+        grammar::fact(ui, &format!("no start hole of {name} stands {inside} the profile - add one on the Setup's Stock group, or type X Y"));
+        return;
+    }
+    // Several: the user chooses one (G4: the one hint while the group waits).
+    let mut names = vec![CHOOSE.to_owned()];
+    names.extend(holes.iter().map(|h| format!("{} \u{b7} X {:.3} Y {:.3}", h.words(&name), h.hole.at[0], h.hole.at[1])));
+    let mut idx = 0;
+    prop_row(ui, START_HOLE, |ui| combo_owned(ui, START_HOLE, &mut idx, &names));
+    if let Some(h) = idx.checked_sub(1).and_then(|i| holes.get(i)) {
+        p.picks.start = vec![PathPick::xy(Point2::new(h.hole.at[0], h.hole.at[1]))];
+    }
+    grammar::fact(ui, &format!("{} start holes stand {inside} the profile - choose the one to thread", holes.len()));
+}

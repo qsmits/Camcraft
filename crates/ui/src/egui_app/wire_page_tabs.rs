@@ -8,16 +8,24 @@
 
 use super::super::fields::*;
 use super::super::layout::grammar;
-use camcraft_app::operation::{WireContourOp, WireSide, WireTabs};
+use camcraft_app::operation::wire_defaults;
+use camcraft_app::operation::{WireContourOp, WireSide};
 
-fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>) {
-    let mut on = tabs.is_some();
+fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+    let (u, setup) = (cx.u, cx.op_ctx.as_deref());
+    let mut on = p.tabs.is_some();
     check_row(ui, "Hold with tabs", &mut on);
     if !on {
-        *tabs = None;
+        p.tabs = None;
         return;
     }
-    let t = tabs.get_or_insert_with(WireTabs::default);
+    // Flow slice 52d: one tab, its width from the plate, the main cut's
+    // condition for the cut-off and a place on a long side - all changeable.
+    if p.tabs.is_none() {
+        p.tabs = Some(wire_defaults::tab_defaults(world, setup, cx.tool_name, cx.op_src, p));
+    }
+    let thick = wire_defaults::thickness(world, setup, cx.op_src, p);
+    let Some(t) = p.tabs.as_mut() else { return };
     let mut stated = t.count.is_some();
     check_row(ui, "Tab count stated", &mut stated);
     if stated {
@@ -29,7 +37,11 @@ fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>) {
     let mut stated = t.width.is_some();
     check_row(ui, "Tab width stated", &mut stated);
     if stated {
-        prop_row(ui, "Tab width", |ui| num(ui, u, t.width.get_or_insert(1.0)));
+        let width = t.width.get_or_insert(wire_defaults::TAB_WIDTH_MIN);
+        prop_row(ui, "Tab width", |ui| num(ui, u, width));
+        if let Some(th) = thick.filter(|th| (wire_defaults::tab_width(*th) - *width).abs() < 1e-9) {
+            grammar::result(ui, &format!("{} \u{d7} thickness {} \u{2192} {} {}", wire_defaults::TAB_WIDTH_SHARE, units::len(th, u, 3), units::len(*width, u, 3), u.suffix()));
+        }
     } else {
         t.width = None;
     }
@@ -59,8 +71,9 @@ fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>) {
 }
 
 /// The rows of the Tabs group.
-pub(super) fn fields(ui: &mut Ui, world: &World, u: Unit, p: &mut WireContourOp, setup: Option<&str>) {
-    tab_fields(ui, u, &mut p.tabs);
+pub(super) fn fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
+    let setup = cx.op_ctx.as_deref();
+    tab_fields(ui, world, p, cx);
     check_row(ui, "Freed piece captured", &mut p.capture);
     hint(ui, "state that the freed piece is caught by a slug catcher, magnet or the machine's slug retention before allowing it to drop");
     // Agie-only: only the Agie Wire EDM post reads these two statements.
