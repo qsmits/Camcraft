@@ -15,7 +15,11 @@ pub(super) fn axial_hole_rows(
     holes: &[camcraft_app::drilling::Hole],
     remove_hole: &mut Option<usize>,
 ) {
-    for (i, h) in holes.iter().enumerate() {
+    let _span = crate::frame_cost::span("op/axial");
+    let grammar = super::super::layout::grammar::label_column().is_some();
+    super::super::layout::visible_rows::draw(ui, holes.len(), if grammar { 2 } else { 1 }, |ui, i| {
+        let Some(h) = holes.get(i) else { return };
+        let _row = crate::frame_cost::span("op/hole_row");
         let floor = if h.through {
             "through".to_owned()
         } else {
@@ -31,7 +35,6 @@ pub(super) fn axial_hole_rows(
         );
         // Card grammar R6 (coordinator, 23 Dec): never cut at the card's
         // edge - the place on one line, its depths dim on the next.
-        let grammar = super::super::layout::grammar::label_column().is_some();
         ui.horizontal(|ui| {
             let r = if grammar {
                 let place = format!("{}  X {}  Y {}  Ø{}", i + 1, units::len(h.xy.x, u, 3), units::len(h.xy.y, u, 3), units::len(2.0 * h.radius, u, 3));
@@ -52,5 +55,5 @@ pub(super) fn axial_hole_rows(
         if grammar {
             super::super::layout::grammar::line(ui, &format!("entry {} \u{b7} {floor}", units::len(h.entry_z, u, 3)));
         }
-    }
+    });
 }

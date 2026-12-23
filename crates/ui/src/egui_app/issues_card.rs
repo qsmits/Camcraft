@@ -100,22 +100,22 @@ fn heading(ui: &mut Ui, tab: CardTab, words: &str, pal: &Tokens) {
 /// list - the jobs that run or wait (so a Cancel is in view), the issue
 /// rows, then the checks.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
-    let check_rows = state.check_rows();
-    let rows = rows::collect(state);
+    let check_rows = crate::frame_cost::time("issues/checks", || state.check_rows());
+    let rows = crate::frame_cost::time("issues/collect", || rows::collect(state));
     let counts = Counts::from_rows(&rows);
-    let job_rows = jobs::collect(state);
     let words = counts.text();
     ui.label(RichText::new(if words.is_empty() { "No open issues.".to_owned() } else { words }).color(pal.text_dim));
     ui.separator();
     // Only while work runs or waits: an ended job is a state of its row (D3).
     if live_jobs(state) > 0 {
+        let job_rows = jobs::collect(state);
         heading(ui, CardTab::Jobs, &jobs::JobCounts::of(&job_rows).label(), pal);
-        if let Some(ask) = jobs::draw(ui, state, pal) {
+        if let Some(ask) = jobs::draw_rows(ui, state, pal, &job_rows) {
             jobs::apply(state, ask);
         }
         ui.add_space(6.0);
     }
-    issue_rows(ui, state, &rows);
+    crate::frame_cost::time("issues/paint", || issue_rows(ui, state, &rows));
     ui.add_space(6.0);
     heading(ui, CardTab::Checks, &checks::label(&check_rows), pal);
     checks::draw(ui, state, &check_rows, pal);
@@ -123,7 +123,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 
 /// How many jobs run or wait now (the generation, the queue, a post).
 pub(crate) fn live_jobs(state: &State) -> usize {
-    jobs::collect(state).iter().filter(|r| matches!(r.kind, jobs::JobKind::Running(_) | jobs::JobKind::Queued(_) | jobs::JobKind::Post(_))).count()
+    // A folded card needs no standing refusals or ended jobs.
+    state.gen_jobs.queued().len()
+        + usize::from(state.gen_progress().is_some())
+        + usize::from(state.post_progress().is_some())
 }
 
 /// The issue rows, the marked one scrolled to once, and the fix asked for.
@@ -233,7 +236,9 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
     }
     if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
         let top = ui.cursor().min;
-        for g in row.say.groups.iter() {
+        super::layout::visible_rows::draw(ui, row.say.groups.len(), 1, |ui, i| {
+            let Some(g) = row.say.groups.get(i) else { return };
+            let _span = crate::frame_cost::span("issues/group_row");
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if kit_button(ui, true, false, "Show move").clicked() {
@@ -244,7 +249,7 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
                     });
                 });
             });
-        }
+        });
         // The list stands below the card's details: bring it into view once.
         if !was_open {
             ui.scroll_to_rect(egui::Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())), None);
