@@ -20,9 +20,11 @@
 //!   an operation is held by that operation.
 //! - **Without a vise, a carrier must touch** (`carriers`): a plate, a block or
 //!   parallels under the part. A vise that has the part keeps its own rule.
+//!   A shank holder carries by the end of its shank and needs no vise.
 //! - **A part can hang in the jaws** with nothing under it. The user says so
 //!   ([`Hang`]), for these numbers only: a change of one of them asks again.
-//!   It never covers a jaw that does not touch.
+//!   It never covers a jaw that does not touch, and no shank holder: the
+//!   part is bolted to the end of the shank, so it cannot hang over it.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
 //! - **An imported fixture says nothing about its seat**: a warning.
@@ -34,7 +36,7 @@
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
-use crate::accessory::Accessory;
+use crate::accessory::{Accessory, ShankHolder};
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
@@ -223,13 +225,18 @@ const NOT_CHECKED: &str = "fixture_seat_not_checked";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
-    d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+    d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(Accessory::fits_to_stock)
 }
 
 /// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
 /// drawn from a profile.
 fn is_plain(d: &FixtureDef) -> bool {
     d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
+}
+
+/// The shank holder that `t` is: its shank's end carries the part, not its box.
+fn shank_of(t: &Steel) -> Option<&ShankHolder> {
+    t.def.accessory.as_ref().and_then(crate::accessory::shank::of)
 }
 
 /// Every fixture that does not stand at the machined stock of its setup, or
@@ -294,13 +301,15 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    // What can hold the piece besides a vise: a chuck, or a mod vise under it.
+    // What can hold the piece besides a vise: a chuck, a mod vise under it, or
+    // a shank holder that it is bolted to.
     let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
     let mod_vise = |t: &Steel| {
         let blocks = |o: &Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
         t.def.plate.plate.is_some() && scene.tagged.iter().any(blocks) && carriers::under_the_piece(&scene, t)
     };
-    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t));
+    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, t, h));
+    let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(t) || bolted(t));
     let laid = scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(&scene, t));
     let (vises, in_vise) = vise_seat::judge_all(&scene, gripped || laid);
     out.extend(vises);
@@ -309,6 +318,8 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             out.extend(other::chuck(&scene, t, &a));
         } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
             out.extend(other::mod_vise(&scene, t, plate));
+        } else if let Some(h) = shank_of(t) {
+            out.extend(other::shank(&scene, t, h, gripped || laid || in_vise));
         }
     }
     if !gripped && !in_vise {

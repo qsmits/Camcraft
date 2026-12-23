@@ -11,6 +11,7 @@
 //! - A fixture under the piece whose top the document does not know (an
 //!   imported vise, a step block) can be what carries it: that is said, and a
 //!   plate far below it does not hold. A tilted one carries nothing.
+//! - A shank holder is judged by the end of its shank (`other::shank`).
 //!
 //! Not judged here: what a carrier or a vise stands on, and whether the part
 //! tips on the ones that touch. A gap in such a stack is said ([`stack`]).
@@ -66,6 +67,9 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
         Accessory::SoftJaw { .. } => Carry::Never,
         // Judged as chucks.
         Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => Carry::Never,
+        // The end of its shank carries, not its box: judged by that end
+        // (`other::shank`), and it has the piece as a chuck has.
+        Accessory::ShankHolder(_) => Carry::Never,
     }
 }
 
