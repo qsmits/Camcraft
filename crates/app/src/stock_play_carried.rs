@@ -45,6 +45,9 @@ fn groups(world: &World, planned: Vec<Planned>, setup: &str) -> Result<Vec<(Stri
         if out.iter().any(|(name, _)| *name == of) {
             return refuse(setup, &format!("the program goes back to {of}"));
         }
+        let last = out.last().map(|(name, _)| name.as_str());
+        let sources = crate::stock_sim::held::uncut_sources(world, last, &of);
+        out.extend(sources.into_iter().map(|name| (name, Vec::new())));
         out.push((of, vec![p]));
     }
     if out.last().is_none_or(|(last, _)| last != setup) {

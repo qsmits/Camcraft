@@ -158,7 +158,17 @@ pub(crate) fn judged_target(world: &flecs_ecs::prelude::World, cell: f64) -> (Op
 /// already draws) in the sim's frame (`stock_follow::sim_frame`):
 /// refusing a turn the axis-aligned field lattice cannot hold.
 fn stock_facets(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Result<Vec<Triangle>, String> {
-    let name = crate::setup::stock_entity_name(world, setup);
+    // A one-setup plan may start after other setups supplied an uncut
+    // blank. Mesh that blank in its own frame before applying the turn.
+    let carried = if crate::setup_stock::uses_carried_stock(world, setup) {
+        Some(crate::setup_stock::carried_origin_stock(world, setup).ok_or_else(|| {
+            crate::setup_stock::carry_refusal_for(world, setup).unwrap_or_else(|| "The supplying setup has no usable stock.".to_owned())
+        })?)
+    } else {
+        None
+    };
+    let source = carried.as_ref().map(|(name, _, _)| name.as_str()).or(setup);
+    let name = crate::setup::stock_entity_name(world, source);
     let e = model::find_by_name(world, &name)
         .ok_or_else(|| format!("no stock '{name}' - the eye draws material, not air"))?;
     let placed = model::transform_of(world, &e).unwrap_or_default();
@@ -173,6 +183,7 @@ fn stock_facets(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Resul
         None => model::facets_of(world, &e).ok_or("the stock entity carries no mesh")?,
         Some(s) => crate::stock::stock_mesh(&s).ok_or("the stock cannot be meshed")?.into(),
     };
+    let loc = carried.map_or(loc, |(_, _, turn)| crate::setup_align::compose(turn, loc));
     Ok(tris
         .iter()
         .map(|t| {

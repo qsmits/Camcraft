@@ -347,8 +347,8 @@ fn judge(
 
 /// The stock setup `setup` starts from when the program reaches it: the
 /// body the setups before it leave, in `setup`'s frame (#317; #320's
-/// incoming-stock display and #318's rest read it). The program's first
-/// setup starts from its own stock.
+/// incoming-stock display). A setup can take over an uncut blank before
+/// the first planned operation.
 ///
 /// # Errors
 /// Every refusal of the program sim, and a setup the program never
@@ -356,6 +356,14 @@ fn judge(
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
     let planned = crate::stock_sim::plan_program(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
+    // When the program starts on a carried blank, there are no earlier
+    // moves for the walk to visit. Turn the uncut stock into this setup.
+    if crate::setup_stock::uses_carried_stock(world, Some(setup))
+        && step_setups(world, &planned)?.first().and_then(Option::as_deref) == Some(setup)
+    {
+        let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+        return super::held::incoming_start(world, setup, min_r)?.into_body();
+    }
     let w = walk(world, &planned, Some(setup), false)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()
 }

@@ -13,6 +13,8 @@ use camcraft_app::sim::{OpStarts, Script};
 use camcraft_app::stock::StockShape;
 
 use crate::state::{Sim, State};
+#[path = "play_blank_tests.rs"]
+mod blank;
 
 /// A plate of 100 x 60 x 20 with a step of 30 x 60 x 20 on it, a Face in Setup1
 /// and one in Setup2, where the part is turned over.
