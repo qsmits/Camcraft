@@ -1,8 +1,80 @@
 //! The small view types of the tool library window (#4337 the Recipes
 //! tab's cache, #6300 the reasons that its pages hand to the Issues card).
+//! Flow v2 slice 36: the editor's sections and what stays between two tools.
 //! Provenance: our own view state; no HSMWorks material involved.
 
 use super::ToolLibraryView;
+use crate::state::Orbit;
+
+/// The fold sections of the tool editor (flow v2 slice 36).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolSection {
+    /// Name, type and number.
+    Tool,
+    /// The cutter, the shank and the kind's own rows.
+    Geometry,
+    /// The holder, the component stack and the body.
+    Holder,
+    /// #3896 (U5): the cutting data per workpiece material, with the
+    /// surface speed and the feed per tooth of each row.
+    Cutting,
+    /// Material group and the catalog facts (#898).
+    Details,
+}
+
+/// #3894: which view the editor's preview area shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PreviewMode {
+    /// The orbitable 3D model: the imported body, or the revolved profile.
+    Model,
+    /// The to-scale side view with dimension lines (#4336: the default).
+    #[default]
+    Side,
+}
+
+/// The editor's view state that stays when another tool opens: the open
+/// sections, the preview view, the 3D view's orbit and (#3897) the preview's
+/// toggles. The toggles start on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EditorFace {
+    /// Which sections are open, by [`ToolSection`].
+    pub open: [bool; 5],
+    pub preview: PreviewMode,
+    pub orbit: Orbit,
+    /// #3897: the side view draws its dimension lines.
+    pub dims: bool,
+    /// #3897: the preview draws the holder (the 3D model and the side view).
+    pub holder: bool,
+    /// #3908: the 3D model draws the helical flutes (display only).
+    pub flutes: bool,
+}
+
+impl Default for EditorFace {
+    fn default() -> Self {
+        Self {
+            // A refused holder must be seen, so its section starts open.
+            open: [true, true, true, false, false],
+            preview: PreviewMode::default(),
+            orbit: Orbit::default(),
+            dims: true,
+            holder: true,
+            flutes: true,
+        }
+    }
+}
+
+impl EditorFace {
+    #[must_use]
+    pub fn is_open(&self, of: ToolSection) -> bool {
+        self.open.get(of as usize).copied().unwrap_or(true)
+    }
+
+    pub fn set_open(&mut self, of: ToolSection, open: bool) {
+        if let Some(mark) = self.open.get_mut(of as usize) {
+            *mark = open;
+        }
+    }
+}
 
 /// #4337: the Recipes tab's derived lines (surface speed and chip load of
 /// each row), kept with their input: a still frame computes nothing (the
@@ -50,6 +122,19 @@ impl ShelfView {
     pub fn of_mut(&mut self, source: super::ToolSource) -> &mut ShelfPage {
         if source == super::ToolSource::Document { &mut self.document } else { &mut self.library }
     }
+}
+
+/// Flow v2 slice 36: where the user goes from the tool editor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToolLeave {
+    /// Back to the detail card.
+    Editor,
+    /// This tool, in the editor.
+    Tool(String),
+    Source(super::ToolSource),
+    Page(super::LibraryPage),
+    /// The window closes.
+    Window,
 }
 
 /// #3897, flow v2 slice 34b: the Holders page's view: the search, what the

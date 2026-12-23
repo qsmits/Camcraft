@@ -101,7 +101,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let queued = state.pending.len();
     let gate = library::gate(state);
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close" };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close", third: None };
     let (closed, action) = frame::window(
         ctx,
         &frame,

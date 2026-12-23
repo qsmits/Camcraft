@@ -21,6 +21,8 @@ use crate::state::{LibraryPage, State, ToolSource};
 
 /// The pages' names. The first two are the tools, by source.
 pub(crate) const PAGES: [&str; 3] = ["This document", "Library", HOLDERS_PAGE];
+const ADD_HOVER: &str = "Put this tool into the document (one undo step)";
+const APPLY_HOVER: &str = "Write the draft to the tool; the editor stays open";
 const DOCUMENT: usize = 0;
 const LIBRARY: usize = 1;
 const HOLDERS: usize = 2;
@@ -30,51 +32,62 @@ fn on_shelf(face: &frame::Face, state: &State) -> bool {
     let plain = state.tool_library.as_ref().is_some_and(|v| v.convert.is_none());
     match face {
         frame::Face::List(LibraryPage::Holders, _) => true,
+        frame::Face::Tool { .. } => true,
         frame::Face::List(LibraryPage::Tools, source) => plain && *source != ToolSource::Library,
         _ => false,
     }
 }
 
 /// Draw the window when it is open (`state.tool_library` is `Some`). Escape
-/// and Close end a list page; an editor holds a draft, so only its own
-/// buttons and the title row's close end it. Closing is view state, nothing
+/// and Close end a list page. Flow v2 slice 36: the tool editor has Close
+/// editor, Revert and Apply in the footer; leaving it applies the draft
+/// (`leave`), and Escape does not leave it. The other editors hold a draft
+/// with buttons of their own. Closing is view state, nothing
 /// is queued.
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     crate::egui_app::layout::shelf_popup::sync(ctx, state);
     if state.tool_library.is_none() {
-        state.guided_tool = None;
         return;
     }
     // The tool editor's draft follows the document before the header and
     // the footer read it (a cheap swap; the rows read it again later).
-    let gone = state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
+    let gone = !state.library_draft_is_new() && state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
     if gone {
         state.close_tool_in_library();
     }
+    super::leave::settle(state);
     if let Some(face) = frame::face(state) {
         show(ctx, state, &face);
     }
     super::delete_prompt::show(ctx, state);
     super::delete_prompt::show_tool(ctx, state);
     super::my_tools::confirms(ctx, state);
-    super::super::guided_tool::window(ctx, state);
     super::indexable_mill::window(ctx, state);
 }
 
 /// The window around the page `face`; then what was asked.
 fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let shelf = on_shelf(face, state);
+    let editing = matches!(face, frame::Face::Tool { .. });
     let ends = !face.has_back();
     let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
     let source = state.tool_library.as_ref().map(|v| v.source).unwrap_or_default();
-    let (primary, why) = if shelf && !holders && source == ToolSource::Catalog { list::gate(state) } else { (String::new(), None) };
+    // An editor's Escape answers nothing: a press must not write the draft.
+    let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let fresh = editing && state.library_draft_is_new();
+    let (primary, why) = if fresh {
+        (frame::ADD_TOOL.to_owned(), super::leave::new_refusal(state))
+    } else if editing {
+        (frame::APPLY.to_owned(), super::leave::tool_refusal(state))
+    } else if shelf && !holders && source == ToolSource::Catalog { list::gate(state) } else { (String::new(), None) };
     let window = Frame {
         id: Id::unique("tool-library"),
         icon: "settings",
         title: TITLE,
         primary: &primary,
         ready: why.is_none(),
-        close: if ends { "Close" } else { "" },
+        close: if fresh { frame::CANCEL } else if editing { frame::CLOSE_EDITOR } else if ends { "Close" } else { "" },
+        third: (editing && !fresh).then_some(frame::REVERT),
     };
     let (mut head, mut foot) = (None, None);
     let (closed, action) = library_frame::window(
@@ -87,19 +100,26 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
                 holder_shelf::item_actions(ui, s);
             } else if shelf {
                 if !primary.is_empty() {
-                    crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| "Put this tool into the document (one undo step)".to_owned()));
+                    crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| if editing && !fresh { APPLY_HOVER } else { ADD_HOVER }.to_owned()));
                 }
-                item_actions::draw(ui, s, source);
+                item_actions::draw(ui, s, source, editing);
                 item_menu::reason(ui, why.as_deref());
             } else if let Some((face, draft)) = footer_face(s) {
                 host_style(ui);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                foot = frame::footer(ui, s, &face, &draft);
+                foot = frame::footer(ui, &face, &draft);
             }
         },
     );
-    let ask = if closed || (action == Action::Cancel && ends) { Some(frame::Ask::Close) } else { head.or(foot) };
-    if action == Action::Ok && shelf {
+    let ask = match action {
+        _ if closed => Some(frame::Ask::Close),
+        Action::Cancel if editing && !escape => Some(frame::Ask::Cancel),
+        Action::Cancel if ends => Some(frame::Ask::Close),
+        Action::Apply if editing => Some(frame::Ask::Revert),
+        Action::Ok if editing => Some(frame::Ask::Apply),
+        _ => head.or(foot),
+    };
+    if action == Action::Ok && shelf && !editing {
         list::add(state);
     }
     if let Some(ask) = ask {
@@ -113,7 +133,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
 /// menus and Apply buttons fell out of their scroll areas, where they take
 /// no clicks (the cause of the part 2 failures). So an editor and its footer
 /// row keep CamCraft's own style.
-fn host_style(ui: &mut Ui) {
+pub(super) fn host_style(ui: &mut Ui) {
     ui.set_style(ui.ctx().global_style());
 }
 
@@ -158,8 +178,7 @@ fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
     ask.or(head)
 }
 
-/// An editor's header row, then its page; the tool editor's refusal stands
-/// under the page. Gives the header's ask.
+/// An editor's header row, then its page. Gives the header's ask.
 fn editor(ui: &mut Ui, state: &mut State, face: &frame::Face) -> Option<frame::Ask> {
     let size = ui.available_size();
     ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
@@ -168,9 +187,6 @@ fn editor(ui: &mut Ui, state: &mut State, face: &frame::Face) -> Option<frame::A
         // The convert preview has a heading and a way back of its own.
         let plain = !face.has_back() && state.tool_library.as_ref().is_some_and(|v| v.convert.is_some());
         let head = (!plain).then(|| egui::Panel::top("tool_library_head").frame(band).show(ui, |ui| frame::header(ui, face)).inner).flatten();
-        if frame::shows_refusal(state, face) {
-            egui::Panel::bottom("tool_library_refusal").frame(band).show(ui, |ui| frame::refusal(ui, state));
-        }
         egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| page(ui, state));
         head
     })

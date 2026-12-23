@@ -16,13 +16,10 @@ use egui::{Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
 
-use camcraft_app::model;
-use camcraft_app::tools::Tool;
-
 use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
 use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
 use crate::egui_app::library_view::{self, Head};
-use crate::state::{CommandKind, State, ToolHits, ToolRow, ToolSource};
+use crate::state::{CommandKind, State, ToolHits, ToolLeave, ToolRow, ToolSource};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search tools";
@@ -37,19 +34,10 @@ pub(crate) const GROUP: &str = "Group by machine";
 /// The primary action of the Library page.
 pub(crate) const ADD: &str = "Add to document";
 const PICK_FIRST: &str = "Select a tool first";
+/// The list's share of the page beside the editor: the cutting data table
+/// needs about 700 pt.
+const BESIDE_EDITOR: f32 = 0.38;
 const HOST: &str = "tool-library";
-
-/// The document's tools, by name, in document order (the editor's rail).
-pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
-    state
-        .tool_names()
-        .into_iter()
-        .filter_map(|name| {
-            let tool = model::find_by_name(&state.world, &name).and_then(|e| model::tool_of(&state.world, &e))?;
-            Some((name, tool))
-        })
-        .collect()
-}
 
 /// The list page that the window shows now: its rows and its view.
 pub(super) fn shown(state: &mut State) -> Option<(ToolSource, Rc<ToolHits>, Rc<View>)> {
@@ -106,12 +94,21 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     });
     let top = ui.cursor().top() + Tokens::get().space_4;
     let room = ui.available_rect_before_wrap();
-    let parts = library_view::split(ui, Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), room.bottom().max(top))));
+    let editing = state.tool_library.as_ref().is_some_and(|v| v.editor.is_some());
+    let page = Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), room.bottom().max(top)));
+    let mut parts = if editing { library_view::split_at(ui, page, BESIDE_EDITOR) } else { library_view::split(ui, page) };
+    parts.wide &= !editing;
     let Some((_, hits, view)) = shown(state) else { return };
     drop_hidden(state, source, &view);
     library_view::place(ui, "tools-list", parts.list, |ui| scope(ui, |ui| table(ui, state, source, &view, &parts)));
     library_view::place(ui, "tools-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
+    if editing {
+        library_view::place(ui, "tools-editor", parts.detail, |ui| scope(ui, |ui| super::tool_editor::draw(ui, state)));
+    }
     library_view::place(ui, "tools-detail", parts.detail, |ui| {
+        if editing {
+            return;
+        }
         scope(ui, |ui| {
             let name = state.tool_library.as_ref().and_then(|v| v.shelf.of(source).selected.clone());
             let row = name.and_then(|n| view.row(&n)).and_then(|(_, r)| hits.rows.get(r.index)).cloned();
@@ -201,6 +198,14 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
     }
     let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
     if let Some(row) = hit.chose.or(hit.assign).and_then(row_at) {
+        // Beside an open editor a row opens its tool there (slice 36).
+        if let Some(open) = state.tool_library.as_ref().and_then(|v| v.open_tool()) {
+            if open != row.name {
+                super::leave::ask(state, ToolLeave::Tool(row.name.clone()));
+            }
+            return;
+        }
+        let Some(page) = state.tool_library.as_mut().map(|v| v.shelf.of_mut(source)) else { return };
         page.selected = Some(row.pick.clone());
         if let Some(v) = state.tool_library.as_mut() {
             v.shelf.note = None;
@@ -239,7 +244,7 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
             ],
             vec![STAR, NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
         ),
-        (_, false) => (vec![t(), name(130.0), fixed(DIAMETER, d_head, 58.0), state()], vec![T, NAME, DIAMETER, STATE]),
+        (_, false) => (vec![t(), name(130.0), fixed(DIAMETER, d_head, 58.0), fixed(STATE, "State", if source == ToolSource::Document { 128.0 } else { 74.0 })], vec![T, NAME, DIAMETER, STATE]),
     };
     (heads, shown)
 }

@@ -61,6 +61,8 @@ pub struct ToolProfileUi {
     /// last seeded from, and whether a tool length change re-seeded it.
     pub seeded: Option<f64>,
     pub reseeded: bool,
+    /// The pick is what the document has: an Undo takes it along (#8275).
+    settled: bool,
 }
 
 /// Is `kind` a milling tool - one a spun profile describes?
@@ -84,6 +86,7 @@ impl State {
     pub(crate) fn sync_tool_profile_ui(&mut self) {
         let landed = self.editor_tool_body();
         let facets = landed.as_ref().map(|b| Arc::clone(&b.facets));
+        let landed_ref = landed.as_ref().and_then(|b| b.library.clone());
         let same = match (&facets, &self.tool_profile_ui.seen) {
             (None, None) => true,
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -92,9 +95,8 @@ impl State {
         if self.tool_profile_ui.tool != self.tool_ui.name || !same {
             let column = self.tool_profile_ui.column;
             let mut d = ToolProfileUi { tool: self.tool_ui.name.clone(), column, ..ToolProfileUi::default() };
-            // The holder pick is the user's choice for this tool: it
-            // survives a re-mirror (its own Apply lands a body).
-            if self.tool_profile_ui.tool == self.tool_ui.name {
+            // A pick that is not applied survives a re-mirror.
+            if self.tool_profile_ui.tool == self.tool_ui.name && !self.tool_profile_ui.settled {
                 d.library = self.tool_profile_ui.library.take();
                 d.gauge = self.tool_profile_ui.gauge;
                 d.projection = self.tool_profile_ui.projection;
@@ -117,6 +119,7 @@ impl State {
             self.tool_profile_ui = d;
         }
         self.reseed_holder_projection();
+        self.tool_profile_ui.settled = landed_ref.is_some_and(|r| self.pick_is(&self.tool_profile_ui, &r));
         if !self.tool_profile_ui.custom {
             self.tool_profile_ui.points = parametric_points(&self.tool_ui.to_tool());
         }
@@ -197,9 +200,8 @@ impl State {
     /// length starts at the entry's own and (#792) the projection at
     /// the stored tool's stickout (flute plus shank length), the
     /// command's own default. An unknown name clears the pick. #2018: a
-    /// taper's Weldon row ("BT40 Weldon") stays the pick as it is named,
-    /// its bore the one for the tool's shank (resolved on Apply), and
-    /// takes the taper's Weldon gauge length.
+    /// taper's Weldon row stays the pick as it is named (its bore resolves
+    /// on Apply), at the taper's Weldon gauge length.
     pub(crate) fn pick_library_holder(&mut self, entry: &str) {
         let stickout = self.editor_stored_tool().map(|t| t.flute_len + t.shank_len);
         let key = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
@@ -223,8 +225,7 @@ impl State {
         }
     }
 
-    /// The editor's tool as the document stores it (what Apply holder
-    /// judges), not the unapplied draft.
+    /// The editor's tool as the document stores it.
     pub(crate) fn editor_stored_tool(&self) -> Option<Tool> {
         let e = model::find_by_name(&self.world, &self.tool_ui.name)?;
         model::tool_of(&self.world, &e)
@@ -242,8 +243,7 @@ impl State {
         Some((reference.entry.clone(), judged.holder_d, judged.holder_len))
     }
 
-    /// "Apply holder": queue the one `SetToolBody::library` for the
-    /// pick (nothing when none is picked).
+    /// Queue the `SetToolBody::library` of the pick, if there is one.
     pub(crate) fn queue_apply_tool_holder(&mut self) {
         let d = &self.tool_profile_ui;
         if let Some(entry) = d.library.clone() {

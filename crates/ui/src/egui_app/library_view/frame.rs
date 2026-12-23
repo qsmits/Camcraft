@@ -32,6 +32,8 @@ pub(crate) struct Frame<'a> {
     /// The words of the button beside it; empty leaves it out (an editor
     /// that draws its own footer).
     pub close: &'a str,
+    /// An editor's third button, between the two (`Action::Apply`).
+    pub third: Option<&'a str>,
 }
 
 /// The window's card on a screen `screen`: its outer rect.
@@ -69,7 +71,7 @@ pub(crate) fn window<S>(
         frame.id,
         (frame.icon, frame.title),
         card,
-        (frame.primary, frame.close),
+        (frame.primary, frame.close, frame.third),
         frame.ready,
         |ui| {
             if let Ok(mut s) = cell.try_borrow_mut() {

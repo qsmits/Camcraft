@@ -17,7 +17,7 @@
 //! #3930 (U4b): the window's body import, placement and pieces are its
 //! own draft too ([`ToolEditorView::body`]), so the Body section of the
 //! window and the tool shape window never write into each other's draft.
-//! #3896 (U5): the editor's Recipes tab ([`ToolEditorTab::Recipes`]).
+//! #3896 (U5): the editor's cutting data ([`ToolSection::Cutting`]).
 //! #3897 (U6): the window's page ([`LibraryPage`]), the Holders page's view
 //! ([`HoldersView`]) and the preview's toggles ([`EditorFace`]).
 //! #3898 (U7): the "My library" source ([`ToolSource::Library`]), the
@@ -29,7 +29,7 @@
 //! Provenance: our own view state, after the tool shape window's
 //! `Option` pattern; no HSMWorks material involved.
 
-use super::{ComponentDraft, ComponentsView, Orbit, StackDraft, State, ToolBodyUi, ToolProfileUi, ToolUi, UiTarget};
+use super::{ComponentDraft, ComponentsView, StackDraft, State, ToolBodyUi, ToolProfileUi, ToolUi, UiTarget};
 use camcraft_app::model;
 
 /// Which tools the list shows.
@@ -43,58 +43,6 @@ pub enum ToolSource {
     /// #3898: the component library - the built-in components and the
     /// user's own file - and the document's component table.
     Library,
-}
-
-/// The tabs of the tool editor in the window.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ToolEditorTab {
-    /// Type, geometry and the kind's own rows.
-    #[default]
-    Tool,
-    /// #3896 (U5): the cutting data per workpiece material, with the
-    /// surface speed and the feed per tooth of each row.
-    Recipes,
-    /// Material group, the catalog facts (#898) and the tool number.
-    Details,
-}
-
-/// #3894: which view the editor's preview area shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PreviewMode {
-    /// The orbitable 3D model: the imported body, or the revolved profile.
-    Model,
-    /// The to-scale side view with dimension lines (#4336: the default).
-    #[default]
-    Side,
-}
-
-/// The editor's view state that stays when another tool opens: the tab,
-/// the preview view, the 3D view's orbit and (#3897) the preview's
-/// toggles. The toggles start on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EditorFace {
-    pub tab: ToolEditorTab,
-    pub preview: PreviewMode,
-    pub orbit: Orbit,
-    /// #3897: the side view draws its dimension lines.
-    pub dims: bool,
-    /// #3897: the preview draws the holder (the 3D model and the side view).
-    pub holder: bool,
-    /// #3908: the 3D model draws the helical flutes (display only).
-    pub flutes: bool,
-}
-
-impl Default for EditorFace {
-    fn default() -> Self {
-        Self {
-            tab: ToolEditorTab::default(),
-            preview: PreviewMode::default(),
-            orbit: Orbit::default(),
-            dims: true,
-            holder: true,
-            flutes: true,
-        }
-    }
 }
 
 /// #3897 (U6): what the window shows - the tools or the holders.
@@ -137,6 +85,9 @@ pub struct ToolEditorView {
     pub holder: ToolProfileUi,
     /// #3930: the window's body draft (import, placement, pieces).
     pub body: ToolBodyUi,
+    /// Flow v2 slice 36b: the draft of a tool that the document does not have
+    /// yet, with the draft that it started from (in Debug form).
+    pub fresh: Option<String>,
     /// #7414: the Tool tab row to focus at the next draw (a door's ask).
     pub focus: Option<&'static str>,
 }
@@ -163,9 +114,12 @@ pub struct ToolLibraryView {
     pub shelf: ShelfView,
     /// #3897: the holder list and the open holder.
     pub holders: HoldersView,
-    /// #3893: the tool open in the editor. `None` shows the full list;
-    /// `Some` folds the list into a rail beside the editor.
+    /// #3893: the tool open in the editor, which stands in the place of the
+    /// detail card.
     pub editor: Option<ToolEditorView>,
+    /// Flow v2 slice 36: where the user goes when the draft has landed, and
+    /// the `doc_version` at which it was asked (`tool_library_dialog::leave`).
+    pub leave: Option<(ToolLeave, u64)>,
     /// #7697: the tool a Delete in the editor asks about, by name. The
     /// question names it, and only its confirm queues `DeleteTool`.
     pub tool_delete_ask: Option<String>,
@@ -191,7 +145,7 @@ pub struct ToolLibraryView {
 
 #[path = "state_tool_library_views.rs"]
 mod views;
-pub use views::{DerivedKey, HoldersView, RecipesView, ShelfView, ToolReason};
+pub use views::{DerivedKey, EditorFace, HoldersView, PreviewMode, RecipesView, ShelfView, ToolLeave, ToolReason, ToolSection};
 
 impl ToolLibraryView {
     /// The name of the tool open in the editor, if any.
@@ -249,6 +203,10 @@ impl State {
         view.source = ToolSource::Document;
         view.page = LibraryPage::Tools;
         view.rename = None;
+        view.leave = None;
+        // Flow v2 slice 36: the list beside the editor shows its row.
+        view.shelf.document.selected = Some(name.to_owned());
+        view.shelf.document.reveal = Some(name.to_owned());
         // #7697: a question about another tool drops with its subject.
         view.tool_delete_ask = None;
         view.editor = Some(ToolEditorView {
@@ -258,8 +216,31 @@ impl State {
             face,
             holder: ToolProfileUi::default(),
             body: ToolBodyUi::default(),
+            fresh: None,
             focus: None,
         });
+    }
+
+    /// Flow v2 slice 36b: open the window's editor on a numbered draft of a
+    /// new tool. Nothing is queued until "Add tool".
+    pub(crate) fn new_tool_in_library(&mut self) {
+        let draft = self.new_tool_draft();
+        self.open_tool_in_library(&draft.name);
+        if let Some(view) = self.tool_library.as_mut() {
+            view.shelf.document.selected = None;
+            view.shelf.document.reveal = None;
+            if let Some(e) = view.editor.as_mut() {
+                e.synced = (draft.name.clone(), self.doc_version);
+                e.fresh = Some(format!("{draft:?}"));
+                e.draft = draft;
+            }
+        }
+    }
+
+    /// Whether the open editor holds a tool that is not in the document yet.
+    #[must_use]
+    pub(crate) fn library_draft_is_new(&self) -> bool {
+        self.tool_library.as_ref().and_then(|v| v.editor.as_ref()).is_some_and(|e| e.fresh.is_some())
     }
 
     /// #3897: show the holder list (or the tool list) of the window. The
@@ -286,6 +267,7 @@ impl State {
     pub(crate) fn close_tool_in_library(&mut self) {
         if let Some(view) = self.tool_library.as_mut() {
             view.editor = None;
+            view.leave = None;
             view.rename = None;
             view.tool_delete_ask = None;
         }
@@ -353,7 +335,11 @@ impl State {
         std::mem::swap(&mut self.tool_synced, &mut editor.synced);
         std::mem::swap(&mut self.tool_profile_ui, &mut editor.holder);
         std::mem::swap(&mut self.tool_body_ui, &mut editor.body);
-        self.sync_tool_ui();
+        // A new tool has no tool of the document to follow, also when its
+        // typed name is taken.
+        if editor.fresh.is_none() {
+            self.sync_tool_ui();
+        }
         let out = f(self, &mut editor.face);
         std::mem::swap(&mut self.tool_ui, &mut editor.draft);
         std::mem::swap(&mut self.tool_synced, &mut editor.synced);
