@@ -32,13 +32,14 @@
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
-//! - **Live, never in a stamp**, as every workholding law, and only where a
-//!   setup takes over stock: a setup's own stock is the user's word. A shank
-//!   holder is judged under each stock (`own`): the part is bolted to it, so
-//!   a gap there means that nothing holds the part. An end that touches in
-//!   part is said; an axis beside the part carries nothing.
+//! - **Every setup of a mill, by the same law.** A setup with a stock of its own
+//!   is judged against that stock as it is: a vise that fitted once does not
+//!   fit when the stock changes. There, what cannot be judged (a chuck on a
+//!   rotary axis, a stock with no exact faces) is a warning, never a hold.
+//!   A shank holder is judged in each setup of each machine: the part is
+//!   bolted to it. An end that touches in part is said.
+//! - **Live, never in a stamp**, as every workholding law.
 
-use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
@@ -47,8 +48,9 @@ use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
-use crate::setup;
 use crate::vise::ViseParams;
+use crate::shank_stock::{Over, Own};
+use crate::setup;
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
@@ -240,6 +242,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// The kind of a seat that cannot be judged.
+const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
 fn has_seat(d: &FixtureDef) -> bool {
@@ -265,12 +269,12 @@ pub fn findings(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
     let names = setup::names(world);
     if names.is_empty() {
-        own::judge(world, None, &mut out);
+        own::judge(world, "", &mut out); // a document with no declared setup
     }
     for name in names {
         match held_stock::taken(world, Some(&name)) {
             Some((_, from)) => of_setup(world, name, from, &mut out),
-            None => own::judge(world, Some(&name), &mut out),
+            None => own::judge(world, &name, &mut out),
         }
     }
     out
@@ -292,33 +296,48 @@ fn laid(scene: &Scene) -> bool {
     scene.tagged.iter().any(|t| carriers::carry(&t.def) != carriers::Carry::Never && carriers::under_the_piece(scene, t))
 }
 
+/// The setup of this name; the empty one stands for a document with none.
+fn declared(name: &str) -> Option<&str> {
+    (!name.is_empty()).then_some(name)
+}
+
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let tagged = own::steel_in(world, Some(&name));
+    let tagged = own::steel_in(world, &name);
+    let own = name == from;
+    let stock = if own { "the stock of the setup".to_owned() } else { format!("the stock that '{from}' leaves") };
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
-        let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
+        let what = format!("an imported or drawn fixture: its seat is not checked against {stock}");
         out.push(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
     if tagged.iter().all(|s| is_plain(&s.def)) {
         return;
     }
-    if let Some(op) = held_stock::waits(world, &name) {
+    if let Some(op) = held_stock::waits(world, &name).filter(|_| !own) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
         }
         return;
     }
-    let read = held_stock::held(world, Some(&name)).and_then(|h| match h {
+    let read = held_stock::before_the_cut(world, &name).and_then(|h| match h {
         Some(h) => h.whole().map(|all| (h, all)),
+        None if name.is_empty() => Err("the document has no stock".into()),
         None => Err(format!("'{name}' has no stock")),
     });
     let (held, all) = match read {
         Ok(ok) => ok,
         Err(why) => {
+            let mesh = own.then(|| Own::of(world, declared(&name))).flatten();
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+                // The end of a shank needs no exact faces beside it.
+                if let (Some(stock), Some(h)) = (&mesh, shank_of(s)) {
+                    let f = finding(&s.name, &name, &from, Level::Hold, "fixture_off_the_stock", String::new());
+                    out.extend(other::stands(f, stock, s, h));
+                    continue;
+                }
                 let what = format!("its seat cannot be judged: {why}");
-                out.push(finding(&s.name, &name, &from, Level::Hold, "fixture_seat_not_known", what));
+                out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
             return;
         }
@@ -330,14 +349,17 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         out.push(scene.unchecked(
             &s.name,
             format!(
-                "the stock that '{}' leaves is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
-                scene.held.from, scene.held.pieces, scene.setup
+                "{} is in {} pieces, and only the one with the part is held. The rest is still in the stock of '{2}': give '{2}' its own stock to clamp where it stood",
+                scene.held.stock(), scene.held.pieces, scene.setup
             ),
         ));
     }
+    // The end of a shank reads a stock of the setup's own from its mesh.
+    let mesh = own.then(|| Own::of(world, declared(&scene.setup))).flatten();
+    let over: &dyn Over = mesh.as_ref().map_or(&scene.held, |m| m);
     // What can hold the piece besides a vise: a chuck, a mod vise under it, or
     // a shank holder that it is bolted to.
-    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, &scene.held, t, h));
+    let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(&scene, over, t, h));
     let gripped = scene.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(&scene, t) || bolted(t));
     let laid = laid(&scene);
     let (vises, mut holders) = vise_seat::judge_all(&scene, gripped || laid);
@@ -351,7 +373,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             holders.push(t);
         } else if let Some(h) = shank_of(t) {
             // The end of its shank touches the part, or it carries nothing.
-            match other::shank(&scene, t, h, gripped || laid || !holders.is_empty()) {
+            match other::shank(&scene, over, t, h, gripped || laid || !holders.is_empty()) {
                 Some(f) => {
                     if f.level == Level::Unchecked {
                         holders.push(t); // it touches in part

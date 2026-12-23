@@ -17,8 +17,8 @@ const SAG: f64 = 0.1 * super::TOL;
 ///
 /// # Errors
 /// The stock is oblique, or its grid cannot be built.
-pub(super) fn lying(world: &World, setup: &str) -> Result<Option<Body>, String> {
-    let Some(e) = setup::stock_entity(world, Some(setup)) else { return Ok(None) };
+pub(super) fn lying(world: &World, setup: Option<&str>) -> Result<Option<Body>, String> {
+    let Some(e) = setup::stock_entity(world, setup) else { return Ok(None) };
     let Some(shape) = model::stock_def_of(world, &e) else { return Ok(None) };
     let (shape, loc) = stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let StockShape::Cylinder { diameter, height } = shape else { return Ok(None) };
@@ -29,7 +29,7 @@ pub(super) fn lying(world: &World, setup: &str) -> Result<Option<Body>, String> 
     let place = |p: Point3| transform_point(p, loc.pos, loc.rot);
     let prism: Vec<Triangle> =
         prism(0.5 * diameter, height).iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect();
-    let cell = stock_sim::stock_grid(world, Some(setup), f64::INFINITY)?.cell;
+    let cell = stock_sim::stock_grid(world, setup, f64::INFINITY)?.cell;
     let dex = Dexel::from_facets(&prism, cell).map_err(|e| e.to_string())?;
     Ok(Some(Body::on_mesh(dex, &prism)))
 }

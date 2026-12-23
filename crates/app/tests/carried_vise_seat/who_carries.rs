@@ -5,6 +5,8 @@
 
 use super::*;
 
+#[path = "raw_stock.rs"]
+mod raw_stock;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]

@@ -22,11 +22,7 @@ fn grip_of(a: &Accessory) -> f64 {
     }
 }
 
-fn gap_words(from: &str, up: f64, on: &str) -> String {
-    gap_in(&format!("the stock that '{from}' leaves"), up, on)
-}
-
-fn gap_in(stock: &str, up: f64, on: &str) -> String {
+fn gap_words(stock: &str, up: f64, on: &str) -> String {
     if up > 0.0 {
         format!("{stock} starts {up:.3} mm over {on}")
     } else {
@@ -39,13 +35,13 @@ fn gap_in(stock: &str, up: f64, on: &str) -> String {
 pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     let mut f = s.hold(&c.name);
     if Plan::of(&c.at).is_none() {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         return vec![f];
     }
     let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
     let mut what = Vec::new();
     if up.abs() > TOL {
-        what.push(gap_words(&s.held.from, up, "its seat"));
+        what.push(gap_words(&s.held.stock(), up, "its seat"));
         f.up = up;
     }
     let mut to = c.at;
@@ -90,11 +86,11 @@ pub(super) fn on_the_shank(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHold
 /// shank, over it or in it. There is no word that lets the part hang: it is
 /// bolted to the shank. `held`: something in the setup has the piece, so a
 /// holder beside it is a spare one.
-pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder, held: bool) -> Option<Finding> {
-    if held && spare(s, &s.held, t, h) {
+pub(super) fn shank(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHolder, held: bool) -> Option<Finding> {
+    if held && spare(s, stock, t, h) {
         return Some(super::note(s, t, SPARE_SHANK));
     }
-    stands(s.hold(&t.name), &s.held, t, h)
+    stands(s.hold(&t.name), stock, t, h)
 }
 
 /// Does holder `t` carry nothing, and stand in no stock? It is a spare one
@@ -111,7 +107,7 @@ pub(super) const SPARE_SHANK: &str = "it holds nothing: the axis of its shank is
 /// `t`, and the step that seats it; `None` when the stock lies on it.
 pub(super) fn stands(mut f: Finding, stock: &dyn Over, t: &Steel, h: &ShankHolder) -> Option<Finding> {
     if !shank_turn::upright(&t.at) {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         f.refusal = Some("stand it upright, or give the setup its own stock".into());
         return Some(f);
     }
@@ -125,7 +121,7 @@ pub(super) fn stands(mut f: Finding, stock: &dyn Over, t: &Steel, h: &ShankHolde
             f.what = format!("only {} of the end of its shank touches {}", c.words(), stock.said());
             return (!c.full()).then_some(f);
         }
-        f.what = gap_in(&stock.said(), f.up, "the end of its shank");
+        f.what = gap_words(&stock.said(), f.up, "the end of its shank");
         to.pos.z = c.z;
     } else {
         f.what = match met {
@@ -155,7 +151,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
         .collect();
     let mut f = s.hold(&t.name);
     if Plan::of(&t.at).is_none() {
-        f.what = TILTED.into();
+        (f.what, f.kind) = (TILTED.into(), super::NOT_KNOWN);
         return Some(f);
     }
     let top = transform_point(Point3::new(0.0, 0.0, def.top_z), t.at.pos, t.at.rot).z;
@@ -163,7 +159,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     let up = if up.abs() <= TOL { 0.0 } else { up };
     let mut what = Vec::new();
     if up != 0.0 {
-        what.push(gap_words(&s.held.from, up, "its top"));
+        what.push(gap_words(&s.held.stock(), up, "its top"));
         f.up = up;
         let mut to = t.at;
         to.pos.z += up;

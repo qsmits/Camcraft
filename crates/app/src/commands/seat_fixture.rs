@@ -26,10 +26,10 @@ fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
     }
     let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
-    Err(CommandError::Invalid(match crate::held_stock::held(world, def.setup.as_deref()) {
+    Err(CommandError::Invalid(match crate::held_stock::before_the_cut(world, &crate::setup::effective(world, def.setup.as_deref()).unwrap_or_default()) {
         Err(why) => format!("'{name}': {why}"),
-        Ok(None) if def.accessory.as_ref().and_then(crate::accessory::shank::of).is_none() => format!("'{name}' is in a setup with a stock of its own: fit it to that stock"),
-        Ok(_) => format!("'{name}' stands at its stock already"),
+        Ok(None) => format!("'{name}' is in a setup with no stock: set the stock first"),
+        Ok(Some(_)) => format!("'{name}' stands at its stock already"),
     }))
 }
 

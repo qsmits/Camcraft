@@ -251,7 +251,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
-        f.what = format!("the stock that '{}' leaves does not lie on it, and nothing else carries it", s.held.from);
+        f.what = format!("{} does not lie on it, and nothing else carries it", s.held.stock());
         f.refusal = Some("it stands past the part: set it under the part".into());
         f.hang = Some(s.hang(Vec::new(), &c.past));
         return s.unless_said(f, t).into_iter().collect();
@@ -262,7 +262,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
             .iter()
             .map(|t| {
                 let mut f = s.hold(&t.name);
-                f.what = "its seat cannot be judged: it is tilted, and no other fixture carries the part".into();
+                (f.what, f.kind) = ("its seat cannot be judged: it is tilted, and no other fixture carries the part".into(), super::NOT_KNOWN);
                 f.refusal = Some("stand it upright, or give the setup its own stock".into());
                 f
             })
@@ -271,9 +271,9 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     let mut f = s.hold(&nearest.name);
     f.up = up;
     f.what = if up > 0.0 {
-        format!("the stock that '{}' leaves starts {up:.3} mm over its top, and nothing else carries it", s.held.from)
+        format!("{} starts {up:.3} mm over its top, and nothing else carries it", s.held.stock())
     } else {
-        format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -up)
+        format!("{} reaches {:.3} mm under its top", s.held.stock(), -up)
     };
     // More than the earlier setups cut off under the part: a fixture is missing
     // there, and no plate is lifted off its base into its place.
