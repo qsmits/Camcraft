@@ -1,0 +1,88 @@
+SETUP SHEET - Setup1
+LAW: every number is resolved from the live document at render
+     time (no timestamps - the same document renders byte-identical).
+     Operations follow the program law: setup rank, then position.
+PAGE 1 OF 1 (single-page sheet)
+
+STOCK
+  entity   Stock
+  box      X 100.000  Y 60.000  Z 20.000
+  placed at  X 50.000  Y 30.000  Z 0.000
+
+WCS
+  WCS (preset 1)  (not placed - at the origin)
+  origin: bottom of stock, front-left corner - the program's zero point
+  program offset: preset 1
+
+FIXTURES
+  Machine/Table  top Z -147.000  span 1000.000 x 510.000  fixed (machine frame)
+
+OPERATIONS (program order)
+   #  NAME         TYPE       TOOL               RPM SOURCE            CLR      RET      TOP      BOT
+   1  Face1        Face EM-1000-4FL       5800 stock          45.000        -   20.000   18.000
+   2  2D Contour1  2D Contour EM-1000-4FL       5800 model 'block90'   45.000   30.000   18.000   -0.500
+
+TOOL LIST
+  TOOL           OPERATIONS                         CUT mm   RAPID mm     MIN   CHG
+  EM-1000-4FL    Face1, 2D Contour1               1593.040    120.500    0.91     1
+      D 10.000  flat end mill  FLUTE 22.000
+  TOTAL: 1 tool(s), cut 1593.040 mm, rapid 120.500 mm, 0.91
+
+CUTTING TIME (estimate, by operation)
+   #  NAME         TOOL              FEED mm  CUT min RAPID min SHARE%
+   1  Face1        EM-1000-4FL       934.000     0.32      0.01   56.2
+   2  2D Contour1  EM-1000-4FL       659.040     0.24      0.01   43.8
+  CUTTING 0.56 min (drill-cycle dwells 0.00 min)  RAPID 0.02 min
+  TOOL CHANGES 1 x 20 s = 0.33 min  TOTAL 0.91 min
+  Counted: feed and plunge moves at their programmed feed, drill-cycle dwells (in the cutting time), rapids at 6000 mm/min, and 20 s for each tool change.
+  Not counted: acceleration and deceleration, spindle start and speed changes, dwells and stops outside a drill cycle, and the moves between operations. The machine file's own rapid rates are not read.
+
+
+END OF SHEET
+
+SETUP SHEET - Setup2
+LAW: every number is resolved from the live document at render
+     time (no timestamps - the same document renders byte-identical).
+     Operations follow the program law: setup rank, then position.
+PAGE 1 OF 1 (single-page sheet)
+
+STOCK
+  source   What Setup1 leaves behind
+  box      X 90.000  Y 50.000  Z 18.000
+  incoming min (5.000, 5.000, 0.000)  max (95.000, 55.000, 18.000)  volume 81000.000 mm3
+
+WCS
+  WCS (preset 2)  X 5.000  Y 5.000  Z 18.000   (entity Setup2/WCS)
+  origin: top of remaining stock, front-left corner - the program's zero point
+  program offset: preset 2
+
+DATUM
+  transferred from 'Setup1' - its stock and placed offsets were cloned
+
+PART ALIGNMENT
+  Flip over X - clamp the part this way up; stock, offsets and fixtures above are in this frame
+
+FIXTURES
+  Machine/Table  top Z -147.000  span 1000.000 x 510.000  fixed (machine frame)
+
+OPERATIONS (program order)
+   #  NAME         TYPE       TOOL               RPM SOURCE            CLR      RET      TOP      BOT
+   1  Drill1       Drill DR-0800           5600 model 'block90'   43.000        -   20.000        -
+      hole  1  peck       X 50.000  Y 30.000  bottom 0.000  thru
+
+TOOL LIST
+  TOOL           OPERATIONS                         CUT mm   RAPID mm     MIN   CHG
+  DR-0800        Drill1                             25.403     71.403    0.38     1
+      D 8.000  drill  FLUTE 24.000  TIP 118.000
+  TOTAL: 1 tool(s), cut 25.403 mm, rapid 71.403 mm, 0.38
+
+CUTTING TIME (estimate, by operation)
+   #  NAME         TOOL              FEED mm  CUT min RAPID min SHARE%
+   1  Drill1       DR-0800            25.403     0.04      0.01  100.0
+  CUTTING 0.04 min (drill-cycle dwells 0.00 min)  RAPID 0.01 min
+  TOOL CHANGES 1 x 20 s = 0.33 min  TOTAL 0.38 min
+  Counted: feed and plunge moves at their programmed feed, drill-cycle dwells (in the cutting time), rapids at 6000 mm/min, and 20 s for each tool change.
+  Not counted: acceleration and deceleration, spindle start and speed changes, dwells and stops outside a drill cycle, and the moves between operations. The machine file's own rapid rates are not read.
+
+
+END OF SHEET
