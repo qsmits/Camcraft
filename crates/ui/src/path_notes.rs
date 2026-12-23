@@ -11,7 +11,7 @@
 //! Provenance: our own design; no vendor material.
 
 use camcraft_app::model;
-use flecs_ecs::prelude::{Entity, World};
+use camcraft_app::world::{Entity, World};
 
 use crate::egui_app::approach_page::entry_status_lines;
 
