@@ -114,7 +114,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     }
 
     // The suggestion readout, then the one explicit Apply.
-    match cutting::suggest(&state.world, name) {
+    match cutting::suggest_for(&state.world, op) {
         Err(why) => {
             // Walk 4: until the suggestion reads the stock's material
             // (#8143), "pick one first" under a stated stock material points

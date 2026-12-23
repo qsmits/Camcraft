@@ -207,6 +207,12 @@ pub struct TurnPlan {
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let e = model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
     let op = model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
+    suggest_for(world, &op)
+}
+
+/// [`suggest`] for an operation as given: a page asks for the tool and the
+/// values that it shows, also before they are applied.
+pub fn suggest_for(world: &World, op: &crate::schema::Operation) -> Result<Suggestion, String> {
     // #1110: a kind that mounts no library tool (a wire cut) has no tool
     // for the table to read - said so, not "tool  is not in the library".
     if !op.params.kind().info().mounts_tool() {
@@ -228,9 +234,9 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let material = crate::stock_material::in_force(world, op.setup.as_deref())
         .ok_or("no workpiece material is stated - state it on the Stock page or the document")?;
     if crate::cutting_turn::css_op(&op.params) {
-        return crate::cutting_turn::suggest(world, &op, &tool, material);
+        return crate::cutting_turn::suggest(world, op, &tool, material);
     }
-    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, op, &tool, material); }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
