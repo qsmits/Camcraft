@@ -51,7 +51,7 @@ pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
         }
     }
     match open {
-        Some("Machine") => state.open_machines_window(name),
+        Some("Machine") => state.open_machines_library(name),
         Some(_) => state.open_post_window(name),
         None => {}
     }

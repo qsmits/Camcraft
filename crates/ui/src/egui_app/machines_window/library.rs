@@ -38,7 +38,7 @@ pub(crate) const USE_FOR: &str = "Use for";
 /// The primary action's hover words with no machine picked.
 pub(crate) const PICK_FIRST: &str = "Select a machine first";
 /// The label of the action that opens the selected machine file.
-pub(crate) const EDIT: &str = "Edit machine";
+pub(crate) const EDIT: &str = "Edit...";
 
 /// The selected catalogue entry.
 pub(super) fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
@@ -56,6 +56,11 @@ pub(crate) struct Gate {
 impl Gate {
     pub(crate) fn ready(&self) -> bool {
         self.why.is_none()
+    }
+
+    /// The line beside the action while it is shut.
+    pub(crate) fn reason(&self) -> Option<&str> {
+        self.why.as_deref()
     }
 
     /// The hover words of the action.
@@ -78,6 +83,8 @@ pub(crate) fn gate(state: &State) -> Gate {
         None => USE_FOR_SETUP.to_owned(),
     };
     let why = match selected(&state.machines_pane) {
+        // A draft has the detail's place: the reason names its machine.
+        Some(e) if state.machines_pane.editor.is_some() => blocked(e, state).map(|why| Cow::Owned(format!("{} - {why}", e.name))),
         Some(e) => blocked(e, state),
         None => Some(Cow::Borrowed(PICK_FIRST)),
     };
@@ -86,22 +93,29 @@ pub(crate) fn gate(state: &State) -> Gate {
 
 /// Why `e` cannot be assigned, in the window's words. A refused machine says
 /// only that (#6300): its refusals are rows of the Issues card. "Already the
-/// setup's machine" is a state, not a refusal, and stays in words.
+/// setup's machine" is a state, not a refusal: "Setup1 uses this machine".
 fn blocked(e: &MachineEntry, state: &State) -> Option<Cow<'static, str>> {
     // A new setup takes the machine of the active one too.
     if state.machines_pane.pick.is_some() {
         return (!e.is_valid()).then_some(Cow::Borrowed(CANNOT_ASSIGN));
     }
-    let why = e.assign_block(&state.world)?;
-    Some(if e.is_valid() { Cow::Owned(format!("Cannot assign: {why}")) } else { Cow::Borrowed(CANNOT_ASSIGN) })
+    e.assign_block(&state.world)?;
+    Some(if e.is_valid() {
+        let setup = setup::active(&state.world);
+        Cow::Owned(format!("{} uses this machine", setup.as_deref().unwrap_or("The setup")))
+    } else {
+        Cow::Borrowed(CANNOT_ASSIGN)
+    })
 }
 
 /// The primary action: the machine that is selected now, judged now.
-pub(crate) fn assign(state: &mut State) {
+/// Returns whether it was taken (its command, or the question of D31, is on
+/// its way); the window closes then.
+pub(crate) fn assign(state: &mut State) -> bool {
     let pick = selected(&state.machines_pane).filter(|e| blocked(e, state).is_none()).map(|e| e.source.clone());
-    if let Some(source) = pick {
-        super::pick::use_machine(state, source);
-    }
+    let Some(source) = pick else { return false };
+    super::pick::use_machine(state, source);
+    true
 }
 
 /// The page comes to the front: its source filter starts on the machines of
@@ -109,6 +123,7 @@ pub(crate) fn assign(state: &mut State) {
 /// use is the selection when there is none.
 pub(crate) fn show(state: &mut State) {
     crate::egui_app::machines_pane::refresh(state);
+    state.machines_pane.note = None;
     let start = rows::start_source(state);
     state.machines_pane.browse.source = start;
     let p = &mut state.machines_pane;
@@ -133,6 +148,8 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
         library_view::header(ui, host, SEARCH, &SOURCES, &mut browse, |ui| refresh = setup_and_refresh(ui, state, host));
         if state.machines_pane.open_error.is_some() {
             status_line(ui, OPEN_FAILED, StatusTone::Error);
+        } else if let Some(note) = &state.machines_pane.note {
+            status_line(ui, note, StatusTone::Dim);
         }
         // "Use for" and a double click write the ACTIVE setup's machine, and
         // the window can name another setup: say so, as "This setup" does.
@@ -238,13 +255,16 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
     if let Some(i) = hit.chose {
         p.selected = Some(i);
         p.open_error = None;
+        p.note = None;
         if let Some((slot, _)) = view.row(i) {
             p.browse.set_open(slot, true);
         }
     }
-    let assign = hit.assign.and_then(|i| state.machines_pane.list.as_ref()?.get(i)).filter(|e| blocked(e, state).is_none()).map(|e| e.source.clone());
-    if let Some(source) = assign {
-        super::pick::use_machine(state, source);
+    if let Some(i) = hit.assign {
+        p.selected = Some(i);
+        if assign(state) {
+            state.machines_pane.window = None;
+        }
     }
 }
 
@@ -252,11 +272,11 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
 fn card(ui: &mut Ui, state: &mut State, view: &View) {
     let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
     let star = id.as_ref().map(|id| state.session_prefs.library.machine_is_favorite(id));
-    let clicked = library_view::card::detail(ui, "machines-detail", star, |ui| {
+    let clicked = library_view::card::detail_starred(ui, "machines-detail", star, |ui| {
         let p = &state.machines_pane;
         match selected(p).zip(p.selected.and_then(|i| view.row(i))) {
             Some((e, (_, row))) => {
-                detail::draw(ui, e, row, blocked(e, state).as_deref());
+                detail::draw(ui, e, row);
             }
             None => {
                 text(ui, detail::NOTHING, Text::Note("machines-nothing"));
@@ -272,11 +292,6 @@ fn card(ui: &mut Ui, state: &mut State, view: &View) {
 fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     let inks = text_inks(ui, &state.session_prefs);
     let pal = crate::egui_app::theme::current();
-    // The detail card is away: the reason that shuts "Use for" stays in view,
-    // with the name, for the draft is a different machine.
-    if let Some(why) = selected(&state.machines_pane).and_then(|e| Some(format!("{} - {}", e.name, blocked(e, state)?))) {
-        scope(ui, |ui| status_line(ui, &why, StatusTone::Dim));
-    }
     let p = &mut state.machines_pane;
     let dir = p.user_dir.clone().flatten();
     let Some(ed) = p.editor.as_mut() else { return };

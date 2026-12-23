@@ -11,7 +11,7 @@ use std::cell::RefCell;
 
 use egui::{Id, Rect, Ui, Vec2, pos2, vec2};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Action, PageSwitch};
+use solidcraft_ui_kit::{Action, Menu, PageSwitch};
 
 use super::place;
 use crate::egui_app::kit_window;
@@ -26,9 +26,12 @@ pub(crate) struct Frame<'a> {
     /// The title row's icon and words.
     pub icon: &'a str,
     pub title: &'a str,
-    /// The primary action's words, and whether it can run.
+    /// The primary action's words (empty leaves it out), and whether it can run.
     pub primary: &'a str,
     pub ready: bool,
+    /// The words of the button beside it; empty leaves it out (an editor
+    /// that draws its own footer).
+    pub close: &'a str,
 }
 
 /// The window's card on a screen `screen`: its outer rect.
@@ -54,12 +57,19 @@ pub(crate) fn window<S>(
     // The card less the kit's title row, footer band, body margins and edge.
     let body_h = (card.height() - t.form_header_height - t.form_footer_height - 2.0 * t.space_12 - 2.0).max(0.0);
     let cell = RefCell::new(state);
-    kit_window::library(
+    // Escape ends an open menu of the window first; the next one closes it.
+    let menu = (egui::Popup::is_any_open(ctx) || Menu::any_open(ctx)) && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    // The kit takes Enter after the body, so that it never picks the primary.
+    // The footer's own menus and buttons still need it, and so does a window
+    // that stands over this one.
+    let enter: Vec<egui::Event> = ctx.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })).cloned().collect());
+    let top = kit_window::is_top(ctx, frame.id);
+    let (closed, action) = kit_window::library(
         ctx,
         frame.id,
         (frame.icon, frame.title),
         card,
-        (frame.primary, "Close"),
+        (frame.primary, frame.close),
         frame.ready,
         |ui| {
             if let Ok(mut s) = cell.try_borrow_mut() {
@@ -68,10 +78,27 @@ pub(crate) fn window<S>(
         },
         |ui| {
             if let Ok(mut s) = cell.try_borrow_mut() {
+                restore(ctx, &enter);
                 left(ui, &mut s);
+                ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             }
         },
-    )
+    );
+    if !top {
+        restore(ctx, &enter);
+    }
+    (closed, if menu && action == Action::Cancel { Action::None } else { action })
+}
+
+/// Put the key events `held` back into this frame's input, once.
+fn restore(ctx: &egui::Context, held: &[egui::Event]) {
+    ctx.input_mut(|i| {
+        for e in held {
+            if !i.events.contains(e) {
+                i.events.push(e.clone());
+            }
+        }
+    });
 }
 
 /// The page switch at the top of a body block `height` tall. Returns whether

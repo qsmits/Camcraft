@@ -127,8 +127,8 @@ fn two_setups_with_two_machines_show_in_use_for_the_active_one_only() {
 fn the_library_page_keeps_its_actions_in_reach_at_1024_by_640() {
     let h = library_at(Vec2::new(1024.0, 640.0), None);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, 640.0));
-    for label in ["Refresh", "Set as default"] {
-        let r = h.get_by_role_and_label(Role::Button, label).rect();
+    for (role, label) in [(Role::Button, "Refresh"), (Role::ComboBox, "More")] {
+        let r = h.get_by_role_and_label(role, label).rect();
         assert!(screen.contains_rect(r), "{label} at {r:?} leaves the screen");
     }
 }

@@ -246,9 +246,11 @@ fn use_for_this_setup_assigns_the_selected_machine_and_undo_restores_it() {
     assert_eq!(camcraft_app::machine::of(&st.world).0, lathe_path, "status: {}", st.status);
     assert_eq!(camcraft_app::machine::kind_of(&st.world), camcraft_app::machine::Kind::Lathe);
     assert!(!st.history.is_empty(), "the assignment is in the history");
-    // Now it is the setup's machine: the button says so and stays shut.
+    // Now it is the setup's machine: the window closed, and a new one shuts the button.
+    assert!(st.machines_pane.window.is_none(), "Use for closes the window");
+    open_machines(&mut h);
     assert!(button_disabled(&h), "the mounted machine cannot be assigned again");
-    h.get_by_label("Cannot assign: it is already this setup's machine");
+    h.get_by_label("The setup uses this machine");
     // Ctrl+Z puts the previous machine back exactly.
     ctrl_z(&mut h);
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "undo restores the machine");
