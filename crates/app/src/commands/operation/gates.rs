@@ -147,7 +147,7 @@ pub(super) fn tool_door(world: &World, _params: &OpParams, tool: &str) -> Result
 pub(super) fn wire_gate(world: &World, setup: Option<&str>, tool: &str, params: &OpParams) -> Result<(), CommandError> {
     match params {
         OpParams::WireContour(w) => {
-            if let Some(why) = operation::wire_op::tabs_taper_refusal(w) {
+            if let Some(why) = operation::wire_op::tabs_taper_refusal(w).or_else(|| operation::wire_defaults::tab_count_refusal(w)) {
                 return Err(CommandError::Invalid(why));
             }
             if let Some(why) = operation::wire_sketch_arcs::lead_arc_refusal(w) {

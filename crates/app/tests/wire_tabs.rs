@@ -194,7 +194,6 @@ fn missing_or_impossible_tab_parameters_are_refused_by_name() {
         (WireTabs { width: None, ..t() }, "the tab width is not stated"),
         (WireTabs { width: Some(-1.0), ..t() }, "the tab width must be a positive number"),
         (WireTabs { at: Vec::new(), ..t() }, "no tab position is stated"),
-        (WireTabs { count: Some(3), ..t() }, "the tab count is 3 but 2 tab position(s) are stated"),
         (WireTabs { cutoff_condition: String::new(), ..t() }, "no tab cut-off condition is named"),
         (WireTabs { cutoff_condition: "C130".into(), ..t() }, "the tab cut-off's condition C130 cuts at a kerf offset"),
         (WireTabs { cutoff_condition: "C999".into(), ..t() }, "the tab cut-off's condition"),
@@ -206,6 +205,12 @@ fn missing_or_impossible_tab_parameters_are_refused_by_name() {
         let err = refusal(die(Some(tabs), false));
         assert!(err.contains(want), "want {want:?}, got: {err}");
     }
+    // Flow slice 52e: a count that is not the number of stated positions is
+    // refused at the command (the page and MCP's edit_operation alike).
+    let bad = OpParams::WireContour(die(Some(WireTabs { count: Some(3), ..t() }), false));
+    let world = doc(die(Some(t()), false));
+    let why = camcraft_app::commands::EditOperationParams::new(&world, "Die1", bad).err().expect("refused at the command").to_string();
+    assert!(why.contains("the tab count is 3 but 2 tab position(s) are stated"), "{why}");
 }
 
 /// #539 x #536: the tapered builder reads the top-plane path as one
