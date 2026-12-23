@@ -155,7 +155,7 @@ impl State {
             return;
         };
         let in_vise = vises.first().cloned();
-        let round_stock = model::stock_world_aabb_for(&self.world, declared).map(|b| accessory::chuck::stock_is_round(&b));
+        let round_stock = camcraft_app::setup_stock::effective_stock_aabb(&self.world, declared).map(|b| accessory::chuck::stock_is_round(&b));
         let on_stock = suits(&params, round_stock);
         self.fixture_lib = Some(FixtureLibDialog::Accessory(AccessoryDraft {
             setup,
