@@ -424,7 +424,7 @@ mod turning_rapids;
 mod turning_pick_verdict;
 pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
-pub(crate) use turning_pick_steel::picked_tool_steel_hits;
+pub(crate) use turning_pick_steel::{cutting_edge_steel_hits, unnamed as unnamed_fixture_hits};
 mod turning_stock;
 pub use air_law::{AIR_NOTE, FACE_AIR_LEAD, FACE_AIR_NOTE};
 pub use generate::*;

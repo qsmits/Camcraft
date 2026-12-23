@@ -1,4 +1,12 @@
-//! Turning pick links against the setup's fixtures and chuck.
+//! A turning tool's own cutting edge against the setup's fixtures and
+//! chuck, on every move (#8352), and a pick's links with the whole bar.
+//!
+//! The path of an insert carries its nose CENTRE. The edge reaches one nose
+//! radius past it toward the chuck, so steel is read against the full
+//! outline of the edge and never from the centre up. Steel that turns with
+//! the part is read revolved: it passes the tool's plane once in each turn,
+//! at whatever angle it stands in the model.
+//!
 //! Provenance: the existing lathe insert footprints, bore spans and continuous holder/steel intersection law.
 
 use camcraft_tools::lathe_holder::Reach;
@@ -11,6 +19,8 @@ use crate::turning::profile::Frame;
 use crate::verify::{FixturePart, Warning};
 
 use super::OpParams;
+use super::kinds::Section;
+use super::turning_holder::pieces_of;
 use super::turning_holder_steel::{meets, read};
 use super::turning_pick_verdict::{Links, picks};
 use super::turning_rapids::SignedMeridian;
@@ -64,11 +74,14 @@ pub(super) fn hits(
     tool: &Tool,
     (turning, fixed): (&[FixtureBox], &[FixtureBox]),
 ) -> Result<Vec<Warning>, String> {
-    if (turning.is_empty() && fixed.is_empty()) || picks(params).is_none() {
+    if (turning.is_empty() && fixed.is_empty()) || params.kind().info().section != Section::Turning {
         return Ok(Vec::new());
     }
-    let frame = Frame::about(part).map_err(|e| e.to_string())?;
-    let links = Links::of(params, path, &frame).ok_or("no turning pick path to check against the fixtures")?;
+    let frame = Frame::about(part).map_err(|e| format!("the cutting edge cannot be judged against the fixtures: no spindle fits the part ({e})"))?;
+    let links = match picks(params) {
+        Some(_) => Some(Links::of(params, path, &frame).ok_or("no turning pick path to check against the fixtures")?),
+        None => None,
+    };
     let sm = SignedMeridian::of(&frame, path);
     let boxes = turning
         .iter()
@@ -83,22 +96,25 @@ pub(super) fn hits(
         .collect::<Result<Vec<_>, _>>()?;
     let bands = tool_bands(tool)?;
     let mut hits = Vec::new();
-    for (i, m) in path.moves.iter().enumerate().filter(|(i, _)| links.role(*i).is_some()) {
-        if m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL) {
+    for (i, m) in path.moves.iter().enumerate() {
+        let link = links.as_ref().is_some_and(|l| l.role(i).is_some());
+        if link && (m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL)) {
             return Err("cannot check a turning pick link outside the straight meridian path".into());
         }
-        let (p, q) = (sm.sr(m.from), sm.sr(m.to));
-        if let Some((_, _, _, band)) = bands.iter().find(|(z0, z1, reach, _)| {
+        let Some((pieces, _)) = pieces_of(m, &sm, super::Z_TOL) else {
+            return Err(format!("the cutting edge cannot be judged against the fixtures: move {i} leaves the turning plane"));
+        };
+        // Off a link only the edge (the first band) is read here: the body
+        // above it has the upright check and, when modelled, its own law.
+        let read = if link { &bands[..] } else { &bands[..1] };
+        if let Some((_, _, _, band)) = read.iter().find(|(z0, z1, reach, _)| {
             steel.iter().any(|(st, turns)| {
-                // A circular boring bar's full signed diameter already gives
-                // both extreme radii against spinning steel.
+                // The edge stands at centre height, and a circular boring
+                // bar's full signed diameter already gives both extreme
+                // radii: against spinning steel neither has a width.
                 let revolved = Reach { y_hi: 0.0, ..*reach };
-                let band = if *turns && tool.kind == ToolKind::Bore {
-                    &revolved
-                } else {
-                    reach
-                };
-                meets(p, q, *z0, *z1, band, st)
+                let band = if *turns && (tool.kind == ToolKind::Bore || !link) { &revolved } else { reach };
+                pieces.iter().any(|&(p, q)| meets(p, q, *z0, *z1, band, st))
             })
         }) {
             let fixture_part = if *band == FixturePart::Flute && m.kind == MoveKind::Rapid {
@@ -112,16 +128,27 @@ pub(super) fn hits(
     Ok(hits)
 }
 
+/// `hits` of moves that no fixture warning in `known` names yet: one
+/// finding for each move, whichever check saw it first.
+pub(crate) fn unnamed(known: &[Warning], hits: Vec<Warning>) -> Vec<Warning> {
+    let at = |w: &Warning| match w {
+        Warning::FixtureHit { at, .. } => Some(*at),
+        _ => None,
+    };
+    let named: std::collections::HashSet<usize> = known.iter().filter_map(at).collect();
+    hits.into_iter().filter(|w| at(w).is_none_or(|i| !named.contains(&i))).collect()
+}
+
 /// The same check against live fixtures at post time: their placement can
 /// change while the generated toolpath remains current.
-pub(crate) fn picked_tool_steel_hits(
+pub(crate) fn cutting_edge_steel_hits(
     world: &flecs_ecs::prelude::World,
     op: &crate::schema::Operation,
     path: &Toolpath,
     tool: &Tool,
     steel: (&[FixtureBox], &[FixtureBox]),
 ) -> Result<Vec<Warning>, String> {
-    if picks(&op.params).is_none() || (steel.0.is_empty() && steel.1.is_empty()) {
+    if op.params.kind().info().section != Section::Turning || (steel.0.is_empty() && steel.1.is_empty()) {
         return Ok(Vec::new());
     }
     let part = super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;

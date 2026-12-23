@@ -82,9 +82,10 @@ pub fn op_hits(
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
     let mut hits = padded_hits(path, (&geom, &holder), &wh, spindle, meshes, (operation::GOUGE_TOL, swell));
-    for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
-        if !hits.contains(&w) { hits.push(w); }
-    }
+    // #8352: a turning tool's edge, from its real nose, against revolved steel.
+    let edge = operation::cutting_edge_steel_hits(world, op, path, &tool, (turning, fixed))?;
+    let edge = operation::unnamed_fixture_hits(&hits, edge);
+    hits.extend(edge);
     // #1037: a lathe holder body against the same steel - the chuck
     // revolved, the tailstock standing - by generation's own law.
     if let Some(lathe) = crate::tool_body_lathe::clearance_of(world, &tool_entity) {
