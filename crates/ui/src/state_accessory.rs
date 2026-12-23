@@ -193,8 +193,41 @@ impl State {
         }
     }
 
-    /// `CommandKind::SetAccessory`: one `SetAccessory`.
+    /// A height entered on a seated pair is a physical size, just as on
+    /// the vise card. Resolve the owner at commit time, never per frame.
+    fn refit_height(&mut self, name: &str, params: &Accessory) -> bool {
+        let Accessory::Parallels { height, .. } = params else { return false };
+        let Some(def) = model::find_by_name(&self.world, name).and_then(|e| fixture::def_of(&self.world, &e)) else { return false };
+        let Some(Accessory::Parallels { height: old, .. }) = def.accessory else { return false };
+        if *height == old {
+            return false;
+        }
+        let setup = def.setup.as_deref();
+        let mut owners = fixture::tagged(&self.world, setup).into_iter().filter_map(|(vise, e)| {
+            fixture::def_of(&self.world, &e)?.vise?;
+            let (pair, ..) = camcraft_app::commands::accessory::pair_in(&self.world, setup, &vise)?;
+            (pair == name).then_some(vise)
+        });
+        let owner = owners.next();
+        let ambiguous = owners.next().is_some();
+        if owner.is_none() && !def.fixed_parallels {
+            return false;
+        }
+        // A refusal also restores the actual height in the card.
+        self.accessory_sizes.remove(name);
+        if let Some(vise) = owner.filter(|_| !ambiguous) {
+            self.insert_accessory(def.setup, params, AccessoryPlacement::FixedParallels { vise, above: None });
+        } else {
+            self.refuse(ErrorScope::Setup, format!("Cannot identify a single vise for '{name}'. Check the parallels first."));
+        }
+        true
+    }
+
+    /// `CommandKind::SetAccessory`: one checked fit or a free resize.
     pub(super) fn set_accessory(&mut self, name: &str, params: Accessory) {
+        if self.refit_height(name, &params) {
+            return;
+        }
         match SetAccessory::new(&self.world, name, params) {
             Ok(command) => {
                 self.history.execute(&self.world, command);

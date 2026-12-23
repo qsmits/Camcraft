@@ -182,9 +182,13 @@ fn bench_parallels_one_undo_for_selection_none_or_matching_above() {
     let mut h = held_page(53.72, false);
     let before = h.state().state.history.done_len();
     parallel_list(&mut h);
+    let menu = super::structural::painted(&h);
+    for result in ["0.000 above the jaws", "2.000 above the jaws"] {
+        assert!(menu.iter().any(|(text, _)| text == result), "missing {result}");
+    }
     let tall = h.get_by_label_contains("45 mm · higher than the jaws hold");
     assert!(tall.accesskit_node().is_disabled());
-    pick(&mut h, "16 mm");
+    pick(&mut h, "16 mm 0.000 above the jaws");
     assert_eq!(held_pair(&h), (16., 8., true));
     assert_eq!(h.state().state.history.done_len(), before + 1);
     parallel_list(&mut h);
@@ -232,7 +236,7 @@ fn bench_parallels_editor_in_inches_preserves_unedited_millimetres() {
     h.run_steps(4);
     let before = h.state().state.history.done_len();
     parallel_list(&mut h);
-    pick(&mut h, "Edit my parallels…");
+    pick(&mut h, "Example set, change it to yours");
     pick(&mut h, "Cancel");
     assert_eq!(h.state().state.history.done_len(), before);
     assert!(!library_path(&dir).exists());
@@ -297,7 +301,7 @@ fn bench_parallels_same_choice_through_dialog_and_workholding() {
         if direct {
             let at = field(&h);
             super::machines_pane::click_steps(&mut h, at);
-            pick(&mut h, "16 mm");
+            pick(&mut h, "16 mm 0.000 above the jaws");
         } else {
             super::super::grammar_test_util::type_into(&mut h, "Stock top over the jaws", "0.005");
         }
@@ -358,4 +362,37 @@ fn bench_parallels_an_unusable_matching_pair_never_becomes_a_thinner_one() {
     assert_eq!(st.history.done_len(), before, "the only listed 16 mm pair is 8 mm thick");
     assert_eq!(camcraft_app::fixture::tagged(&st.world, Some("Setup1")).len(), 1);
     assert!(st.status.contains("do not fit") || st.status.contains("too thick"), "{}", st.status);
+}
+
+#[test]
+fn bench_parallels_card_height_updates_the_vise_and_undo_restores_the_original_fit() {
+    for raised in [false, true] {
+        let mut h = held_page(53.72, raised);
+        if !raised {
+            parallel_list(&mut h);
+            pick(&mut h, "16 mm 0.000 above the jaws");
+        }
+        let original = held_pair(&h);
+        let before = h.state().state.history.done_len();
+        let above = |h: &H| camcraft_app::fixture_library::capture(&h.state().state.world, Some("Setup1")).expect("setup").above_jaws;
+        let old_above = above(&h);
+        h.get_by_role_and_label(Role::SpinButton, "Height").scroll_to_me();
+        h.run_steps(3);
+        super::super::grammar_test_util::type_into(&mut h, "Height", "50");
+        assert_eq!(held_pair(&h), original);
+        assert_eq!(above(&h), old_above);
+        assert_eq!(h.state().state.history.done_len(), before);
+        h.get_by_role_and_label(Role::SpinButton, "Height").scroll_to_me();
+        h.run_steps(3);
+        super::super::grammar_test_util::type_into(&mut h, "Height", "19");
+        assert_eq!(held_pair(&h), (19., original.1, true));
+        assert_eq!(above(&h), Some(3.));
+        let row = h.get_by_role_and_label(Role::ComboBox, "Parallels").rect();
+        assert!(super::structural::painted(&h).iter().any(|(t, p)| t == "19 mm" && row.contains(*p)));
+        assert_eq!(h.state().state.history.done_len(), before + 1);
+        h.state_mut().state.run(CommandKind::Undo);
+        h.run_steps(4);
+        assert_eq!(held_pair(&h), original);
+        assert_eq!(above(&h), old_above);
+    }
 }
