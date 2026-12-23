@@ -36,6 +36,17 @@ every page and from MCP. The general values, which speak for every other
 material, stay. This replaces "else the `Unknown` row" of
 `8143-stock-material.md` for a stated material.
 
+**Another material under a typed speed or feed** (coordinator, 23 Dec):
+- The speed is typed and the feed is not: the feed is the new row's feed per
+  tooth (a drill: per revolution) at the typed speed, row F x typed S / row S;
+  the plunge feed the same way. Before, the row's F came in at the old speed:
+  F2400 of S12000 at S1500 is 8 times the chip.
+- The feed is typed and the speed is not: the feed stays, the speed is the new
+  row's.
+- The status line, MCP (`kept`) and the page under Tool say it: "S1500 kept:
+  0.050 mm/tooth of Aluminium 6061, F300". Where a typed number stays and the
+  chip load is over the table, they say that too.
+
 **Dropped:** comparing the number with the start values at each change (it
 doubled a typed F1200), and an "Auto" state in each field (a change of every
 page and of the parameters' file format).

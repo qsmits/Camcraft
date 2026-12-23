@@ -191,7 +191,7 @@ fn a_saved_project_remembers_and_an_old_one_asks_no_number() {
     assert_eq!(saved(Some(1111.0), true), (1111.0, vec![]));
     let (feed, kept) = saved(Some(1200.0), true);
     assert_eq!(feed, 1200.0);
-    assert_eq!(kept, ["Op: F1200 kept, the file does not say if it was typed (the tool: F2400)"]);
+    assert_eq!(kept, [("Op".to_owned(), "F1200 kept, the file does not say if it was typed (the tool: F2400)".to_owned())]);
 }
 
 /// A patch that names a number states it, also with the value that it had.
@@ -203,4 +203,95 @@ fn a_number_that_a_patch_names_is_typed() {
     h.execute(&w, EditOperationParams::with_params_patch(&w, "Op", &serde_json::json!({ "feed": 1800.0 })).expect("patch"));
     h.execute(&w, SetStockMaterial::new(&w, BRASS).expect("brass"));
     assert_eq!(numbers(&op(&w, "Op")).0, 1800.0);
+}
+
+/// Coordinator, 23 Dec: a speed and its feed belong together. The speed is
+/// typed, the feed is not: another material gives the new row's feed per
+/// tooth at the typed speed, both ways, with a line, in one undo step.
+#[test]
+fn a_typed_speed_takes_the_feed_per_tooth_of_the_new_material() {
+    let alu = Some(WorkMaterial::Aluminium6061);
+    for document in [false, true] {
+        let set = |w: &World, h: &mut History, m| -> Vec<(String, String)> {
+            if document {
+                let c = SetWorkMaterial::new(w, m).expect("material");
+                let kept = c.kept().to_vec();
+                h.execute(w, c);
+                kept
+            } else {
+                let c = SetStockMaterial::new(w, m).expect("material");
+                let kept = c.kept().to_vec();
+                h.execute(w, c);
+                kept
+            }
+        };
+        let t = Tool { flutes: Some(4), ..mill(&[row(STEEL, 1500.0, 120.0), row(alu, 12000.0, 2400.0)]) };
+        let (w, mut h) = doc(&[("T", t)], None);
+        set(&w, &mut h, STEEL);
+        add(&w, &mut h, "Op", "T");
+        h.execute(&w, EditOperationParams::with_spindle_rpm(&w, "Op", Some(1500.0)).expect("typed speed"));
+        let steel = numbers(&op(&w, "Op"));
+        assert_eq!((steel.0, steel.1), (120.0, 30.0));
+        // F2400 at S12000 is 0.05 per tooth: F300 at S1500, plunge 600 -> 75.
+        let kept = set(&w, &mut h, alu);
+        let now = numbers(&op(&w, "Op"));
+        assert_eq!((op(&w, "Op").spindle_rpm, now.0, now.1), (Some(1500.0), 300.0, 75.0), "document: {document}");
+        assert_eq!(kept, [("Op".to_owned(), "S1500 kept: 0.050 mm/tooth of Aluminium 6061, F300".to_owned())]);
+        h.undo(&w);
+        assert_eq!((op(&w, "Op").spindle_rpm, numbers(&op(&w, "Op"))), (Some(1500.0), steel), "one undo step");
+        h.redo(&w);
+        let kept = set(&w, &mut h, STEEL);
+        assert_eq!(numbers(&op(&w, "Op")), steel, "and back");
+        assert_eq!(kept, [("Op".to_owned(), "S1500 kept: 0.020 mm/tooth of Mild steel, F120".to_owned())]);
+        // Inches: the same numbers, told in inches.
+        camcraft_app::units::set(&w, camcraft_app::units::Unit::Inches);
+        let kept = set(&w, &mut h, alu);
+        assert_eq!(numbers(&op(&w, "Op")).0, 300.0);
+        assert_eq!(kept[0].1, "S1500 kept: 0.00197 in/tooth of Aluminium 6061, F11.81");
+    }
+}
+
+/// The same for a drill: the feed per revolution, in the feed that posts.
+#[test]
+fn a_typed_drill_speed_takes_the_feed_per_revolution_of_the_new_material() {
+    let alu = Some(WorkMaterial::Aluminium6061);
+    let base = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
+    let t = Tool { cutting: vec![row(STEEL, 1500.0, 150.0), row(alu, 6000.0, 1200.0)], ..base };
+    let (w, mut h) = doc(&[("D", t.clone())], STEEL);
+    let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("kind"));
+    seed_for_tool(&w, &mut p, &t);
+    h.execute(&w, CreateOperation::new(&w, "Op", "D", SrcRef::Stock, p).expect("op"));
+    h.execute(&w, EditOperationParams::with_spindle_rpm(&w, "Op", Some(2000.0)).expect("typed speed"));
+    let feeds = |w: &World| match op(w, "Op").params {
+        OpParams::Drill { feed, plunge_feed, .. } => (feed, plunge_feed),
+        _ => panic!("a drill"),
+    };
+    let cmd = SetStockMaterial::new(&w, alu).expect("aluminium");
+    assert_eq!(cmd.kept()[0].1, "S2000 kept: 0.200 mm/rev of Aluminium 6061, F400");
+    h.execute(&w, cmd);
+    assert_eq!(feeds(&w), (400.0, 400.0));
+    h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
+    assert_eq!(feeds(&w), (200.0, 200.0), "0.1 per revolution of the steel row at the typed S2000");
+}
+
+/// The mirror case: the feed is typed, the speed is not. The feed stays, the
+/// speed is the new row's, and a chip over the table is said.
+#[test]
+fn a_typed_feed_stays_at_the_speed_of_the_new_material_and_an_over_load_is_said() {
+    let alu = Some(WorkMaterial::Aluminium6061);
+    let t = Tool { flutes: Some(4), tool_material: Some(ToolMaterial::Carbide), ..mill(&[row(STEEL, 1500.0, 120.0), row(alu, 12000.0, 2400.0)]) };
+    let (w, mut h) = doc(&[("T", t)], alu);
+    add(&w, &mut h, "Op", "T");
+    typed(&w, &mut h, |f, _, _| *f = 2000.0);
+    let cmd = SetStockMaterial::new(&w, STEEL).expect("steel");
+    let kept = cmd.kept().to_vec();
+    h.execute(&w, cmd);
+    let o = op(&w, "Op");
+    let rpm = camcraft_app::posting::posted_rpm_in(&w, &o, &tool(&w, "T"));
+    assert_eq!((numbers(&o).0, o.spindle_rpm, rpm), (2000.0, None, 1500.0));
+    assert!(camcraft_app::chip_pair::problem(&w, "Op", &o, &tool(&w, "T"), rpm).is_some(), "the check of the post says it too");
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].1.starts_with("F2000 kept at S1500: chip load x") && kept[0].1.ends_with(" of the Mild steel table"), "{kept:?}");
+    // To aluminium it is inside the table: nothing to say.
+    assert!(SetStockMaterial::new(&w, alu).expect("aluminium").kept().is_empty());
 }

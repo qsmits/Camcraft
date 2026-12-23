@@ -205,6 +205,48 @@ fn a_typed_surface_speed_survives_a_tool_change() {
     assert_eq!(live_op(&h, &name).spindle_rpm, Some(kept), "the number of the page, not a speed calculated over it");
 }
 
+/// Coordinator, 23 Dec: under a typed speed another material gives its feed
+/// per tooth, and the page says so; an undo takes the words away.
+#[test]
+fn the_page_says_what_another_material_did_under_a_typed_speed() {
+    use camcraft_app::tool_cutting_rows::CuttingRow;
+    use camcraft_app::tools::WorkMaterial;
+    let mut h = shell_harness();
+    h.run();
+    open_tool(&mut h);
+    let name = h.state().state.op_ui.name.clone();
+    {
+        let st = &mut h.state_mut().state;
+        let used = st.op_ui.tool.clone();
+        let t = model::find_by_name(&st.world, &used).and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+        let rows = [(WorkMaterial::MildSteel, 1500.0, 120.0), (WorkMaterial::Aluminium6061, 12000.0, 2400.0)];
+        let t = camcraft_app::tools::Tool { flutes: Some(4), cutting: rows.iter().map(|(m, s, f)| CuttingRow::plain(Some(*m), *s, *f)).collect(), ..t };
+        st.pending.push_back(CommandKind::ChangeTool { name: used, tool: t });
+        st.pending.push_back(CommandKind::SetWorkMaterial(Some(WorkMaterial::MildSteel)));
+        st.drain_actions();
+    }
+    h.run_steps(3);
+    type_speed(&mut h, "1500");
+    apply(&mut h);
+    let material = |h: &mut Harness<'static, ShellUi>, m| {
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::SetWorkMaterial(Some(m)));
+        st.drain_actions();
+        h.run_steps(4);
+    };
+    material(&mut h, WorkMaterial::Aluminium6061);
+    assert_eq!(live_op(&h, &name).spindle_rpm, Some(1500.0));
+    let words = "S1500 kept: 0.050 mm/tooth of Aluminium 6061, F300";
+    assert_eq!(h.state().state.kept_words(), Some(words), "{}", *h.state().state.status);
+    // The page's own line, and the status line with the operation's name.
+    assert_eq!(h.query_all_by_label(words).count(), 1, "the line under Tool");
+    let st = &mut h.state_mut().state;
+    st.history.undo(&st.world);
+    st.doc_version += 1;
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label(words).count(), 0, "undone");
+}
+
 /// #5172 (kept): the surface speed and the feed per tooth read the speed the
 /// operation runs at; fz is disabled when the tool states no flutes.
 #[test]

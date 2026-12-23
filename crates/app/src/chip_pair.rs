@@ -57,7 +57,7 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     let name = crate::model::name_of(world, entity).unwrap_or_default();
     let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
         .unwrap_or_else(|| feeds::posted(&op.params));
-    judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
+    judge(crate::stock_material::in_force(world, op.setup.as_deref()), &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
         let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
         Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
     })
@@ -139,13 +139,20 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 /// The line for `op` (named `name`) at the posted `rpm` when its pair is over the limit, at any factor.
 #[must_use]
 pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
-    judge(world, name, op, tool, rpm, &feeds::posted(&op.params)).map(|(_, m)| m)
+    judge(crate::stock_material::in_force(world, op.setup.as_deref()), name, op, tool, rpm, &feeds::posted(&op.params)).map(|(_, m)| m)
+}
+
+/// The factor over the table's limit that `op` has at `rpm` in `material`, one
+/// that a command is about to state; `None` inside the table.
+#[must_use]
+pub(crate) fn factor_in(material: Option<crate::tools::WorkMaterial>, op: &Operation, tool: &Tool, rpm: f64) -> Option<f64> {
+    judge(material, "", op, tool, rpm, &feeds::posted(&op.params)).map(|(factor, _)| factor)
 }
 
 /// The factor over the limit and the line of the worst of `feeds`, or `None`
 /// while each pair is inside the table.
-fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
-    let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
+fn judge(material: Option<crate::tools::WorkMaterial>, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
+    let material = material?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
         return None;

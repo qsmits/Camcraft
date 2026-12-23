@@ -27,7 +27,7 @@ pub struct SetStockMaterial {
     prev: Option<WorkMaterial>,
     next: Option<WorkMaterial>,
     ops: Vec<EditOperationParams>,
-    kept: Vec<String>,
+    kept: Vec<(String, String)>,
 }
 
 impl SetStockMaterial {
@@ -74,9 +74,9 @@ impl SetStockMaterial {
         said(&(if self.ops.is_empty() { String::new() } else { format!("{} operation(s)", self.ops.len()) }), &self.kept)
     }
 
-    /// One line for each operation that kept a number of unknown origin.
+    /// Each operation that kept a number, and the words on it.
     #[must_use]
-    pub fn kept(&self) -> &[String] {
+    pub fn kept(&self) -> &[(String, String)] {
         &self.kept
     }
 
