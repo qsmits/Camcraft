@@ -47,7 +47,8 @@ pub(crate) enum Prompt {
     ToolLibraryToolDelete,
     /// The cut recipe windows' Replace and Delete questions (#6301). Their
     /// draft is window data, not state, so this one is never listed in
-    /// `ORDER`: it takes keys while no listed prompt is open.
+    /// `ORDER`: it takes keys while no listed prompt is open. The Machines
+    /// window's Remove question answers under the same rule.
     CutRecipe,
     /// A live call that waits for the operator's approval (#7033).
     LiveApproval,

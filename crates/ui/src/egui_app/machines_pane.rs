@@ -67,6 +67,11 @@ pub struct MachinesPane {
     /// that setup (`""` - the implicit context). View state: never a
     /// command, never saved. What the window starts is a command.
     pub window: Option<String>,
+    /// Slice 32: the outcome of the last file action (Export..., Remove...).
+    pub note: Option<String>,
+    /// Slice 32: the machine file that the Remove question asks about: its
+    /// name and its path.
+    pub remove: Option<(String, PathBuf)>,
 }
 
 impl MachinesPane {
@@ -186,7 +191,7 @@ pub(crate) const OPEN_FAILED: &str = "Cannot open - see Issues";
 pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - fails validation";
 
 /// Under a refused machine that is only viewed: its refusals open in the editor.
-pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues";
+pub(crate) const VIEWED_HINT: &str = "Edit... shows each refusal in Issues";
 
 /// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";

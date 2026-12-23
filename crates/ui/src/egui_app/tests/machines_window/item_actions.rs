@@ -1,0 +1,200 @@
+//! Flow v2 slice 32: the start page of the Machines window, "Use for" by the
+//! keyboard, and the item actions of its footer (Export..., Show the file,
+//! Remove...), through the real shell.
+//! Provenance: our own window law (flow v2 design 2.1 to 2.3); no HSMWorks
+//! material involved.
+//!
+//! Gate map: covers ui::egui_app::machines_window and
+//! ui::egui_app::library_view.
+
+use camcraft_app::machine::library::MachineSource;
+use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
+
+use super::library::{click_machine, label_of, library_at, mounted, off, pick_menu, selected, undrained};
+use super::super::machines_edit::{act, user_dir};
+use super::*;
+use crate::egui_app::machines_window::{Page, actions, library as page, rows};
+
+fn shop_file(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = user_dir(tag);
+    let file = dir.join("shop.mch");
+    let text = camcraft_app::posting::builtin_machine_text("Lathe").expect("shipped").replace("TURNING CENTER 2-AXIS", "SHOP LATHE");
+    std::fs::write(&file, text).expect("write");
+    (dir, file)
+}
+
+fn state_word(h: &H, name: &str) -> Option<String> {
+    let v = h.state().state.machines_pane.rows.view();
+    v.groups.iter().flat_map(|g| &g.rows).find(|r| r.cells[rows::NAME] == name).map(|r| r.cells[rows::STATE].clone())
+}
+
+/// A setup without a machine opens the library with the cursor in the search
+/// box; a setup with one opens its own page; "Change..." always leads to the
+/// library.
+#[test]
+fn the_window_opens_on_the_library_until_the_setup_has_a_machine() {
+    let mut h = with_setup();
+    h.state_mut().state.open_machines_window("Setup1");
+    h.run_steps(4);
+    assert_eq!(h.state().state.machines_pane.page, Page::Library, "no machine yet");
+    assert!(h.get_by_role_and_label(Role::TextInput, page::SEARCH).accesskit_node().is_focused(), "the cursor is in the search box");
+    h.get_by_role_and_label(Role::TextInput, page::SEARCH).type_text("Haas DM-1");
+    h.run_steps(3);
+    assert_eq!(h.state().state.machines_pane.browse.query, "Haas DM-1", "typing searches at once");
+
+    h.state_mut().state.machines_pane.window = None;
+    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")));
+    h.run_steps(3);
+    h.state_mut().state.open_machines_window("Setup1");
+    h.run_steps(3);
+    assert_eq!(h.state().state.machines_pane.page, Page::Setup, "it has a machine");
+    // An older pick does not come back: the library opens on the machine in use.
+    h.state_mut().state.machines_pane.window = None;
+    h.state_mut().state.machines_pane.selected = Some(0);
+    h.state_mut().state.open_machines_library("Setup1");
+    h.run_steps(4);
+    assert_eq!(selected(&h).as_deref(), Some("Lathe"), "with the machine in use selected");
+}
+
+/// "Change..." of the setup's machine and post opens the library of each,
+/// also when the setup has one.
+#[test]
+fn change_of_the_machine_and_the_post_opens_their_library() {
+    for (label, machine) in [("Change Machine", true), ("Change Post", false)] {
+        let mut sh = ShellUi::seeded();
+        sh.state.machines_pane.user_dir = Some(None);
+        for kind in [CommandKind::CreateSetup { name: None, datum_from: None }, CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe"))] {
+            sh.state.pending.push_back(kind);
+        }
+        sh.state.drain_actions();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(500.0, 300.0))
+            .build_ui_state(|ui, s: &mut State| crate::egui_app::setup_settings_page::summary_rows(ui, s, "Setup1"), sh.state);
+        h.run_steps(2);
+        h.get_by_label(label).click();
+        h.run_steps(2);
+        let st = h.state();
+        let (window, page) = if machine { (&st.machines_pane.window, st.machines_pane.page) } else { (&st.post_window, st.post_pane.page) };
+        assert_eq!((window.as_deref(), page), (Some("Setup1"), Page::Library), "{label}");
+    }
+}
+
+/// Enter on the selected row is the double click: it mounts the machine, one
+/// undo step, and the window closes. Space only selects.
+#[test]
+fn enter_on_the_selected_row_uses_the_machine() {
+    for (key, used) in [(egui::Key::Space, false), (egui::Key::Enter, true)] {
+        let mut h = undrained();
+        let label = label_of(&h, "Lathe");
+        h.get_by_role_and_label(Role::Button, &label).focus();
+        h.run_steps(2);
+        h.key_press(key);
+        h.run_steps(3);
+        assert_eq!(h.state().state.pending.len(), usize::from(used), "{key:?}: {:?}", h.state().state.pending);
+        assert_eq!(h.state().state.machines_pane.window.is_none(), used, "{key:?}");
+    }
+}
+
+/// One undo takes the machine of "Use for" back, and redo sets it again.
+#[test]
+fn use_for_is_one_undo_step() {
+    let mut h = library_at(Vec2::new(1280.0, 720.0), None);
+    super::super::machines_pane::open_groups(&mut h);
+    h.run_steps(2);
+    let before = mounted(&h);
+    click_machine(&mut h, "Lathe");
+    act(&mut h, "Use for Setup1");
+    let lathe = camcraft_app::posting::builtin_path("Lathe");
+    assert_eq!(mounted(&h), lathe);
+    for (kind, want) in [(CommandKind::Undo, before), (CommandKind::Redo, lathe)] {
+        h.state_mut().state.pending.push_back(kind);
+        h.run_steps(3);
+        assert_eq!(mounted(&h), want);
+    }
+}
+
+/// A shipped machine has no file of the user: "Show the file" and "Remove..."
+/// wait, Export and the default do not. An export is the file's own text.
+#[test]
+fn a_shipped_machine_exports_and_is_never_removed() {
+    let dir = user_dir("actions_export");
+    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+    super::super::machines_pane::open_groups(&mut h);
+    h.run_steps(2);
+    click_machine(&mut h, "Lathe");
+    h.get_by_role_and_label(Role::ComboBox, "More").click();
+    h.run_steps(3);
+    assert!(off(&h, actions::SHOW_FILE) && off(&h, actions::REMOVE));
+    assert!(!off(&h, actions::EXPORT) && !off(&h, actions::SET_DEFAULT));
+    let done = h.state().state.history.done_len();
+    let st = &mut h.state_mut().state;
+    let e = st.machines_pane.list.as_ref().and_then(|l| l.iter().find(|e| e.name == "Lathe")).cloned().expect("listed");
+    let out = dir.join("out.txt");
+    actions::export_to(st, &e, &out);
+    assert_eq!(std::fs::read_to_string(&out).ok().as_deref(), camcraft_app::posting::builtin_machine_text("Lathe").ok());
+    assert!(st.history.done_len() == done && st.pending.is_empty(), "a file action is no command");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Remove asks first; Cancel keeps the file. After it the row and the star
+/// are gone, and the setup that uses the machine keeps its copy.
+#[test]
+fn remove_asks_then_deletes_the_users_file_and_the_setup_keeps_its_copy() {
+    let (dir, file) = shop_file("actions_remove");
+    let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
+    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::File(file.clone())));
+    h.run_steps(4);
+    let id = file.display().to_string();
+    assert_eq!(mounted(&h), id, "status: {}", h.state().state.status);
+    assert!(h.state().state.session_prefs.library.machine_is_favorite(&id));
+    let machine = |h: &H| camcraft_app::machine::of(&h.state().state.world).1;
+    let had = machine(&h);
+    let done = h.state().state.history.done_len();
+    click_machine(&mut h, "SHOP LATHE");
+    pick_menu(&mut h, "More", actions::REMOVE);
+    assert!(file.exists(), "it asks first");
+    act(&mut h, "Cancel");
+    assert!(file.exists() && h.state().state.machines_pane.remove.is_none(), "Cancel keeps it");
+    pick_menu(&mut h, "More", actions::REMOVE);
+    let ok = crate::egui_app::kit_prompt::named("Remove", &["SHOP LATHE".to_owned()]);
+    act(&mut h, &ok);
+    assert!(!file.exists(), "the file is gone");
+    assert!(!h.state().state.session_prefs.library.machine_is_favorite(&id), "and its star");
+    assert!(had.is_some() && machine(&h) == had, "the setup keeps its copy");
+    assert_eq!(state_word(&h, "shop.mch").as_deref(), Some("file missing"), "the setup's row says that the file is gone");
+    assert!(h.state().state.history.done_len() == done, "no command ran for the file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A machine that another setup uses reads "in project", the active setup's
+/// "in use".
+#[test]
+fn a_machine_of_another_setup_reads_in_project() {
+    let mut h = library_at(Vec2::new(1280.0, 720.0), None);
+    for kind in [
+        CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")),
+        CommandKind::SetupOwnMachine { setup: "Setup1".into(), own: true },
+        CommandKind::CreateSetup { name: None, datum_from: None },
+        CommandKind::SetupOwnMachine { setup: "Setup2".into(), own: true },
+        CommandKind::UseCatalogueMachine(MachineSource::Builtin("Haas DM-1")),
+    ] {
+        h.state_mut().state.pending.push_back(kind);
+        h.run_steps(4);
+    }
+    assert_eq!(state_word(&h, "Haas DM-1").as_deref(), Some("in use"), "status: {}", h.state().state.status);
+    assert_eq!(state_word(&h, "Lathe").as_deref(), Some("in project"));
+}
+
+/// A draft opens in the detail's place; the actions that would replace it
+/// wait, and the list with "Use for" stays.
+#[test]
+fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
+    let mut h = library_at(Vec2::new(1280.0, 720.0), None);
+    click_machine(&mut h, "Haas DM-1");
+    act(&mut h, "Duplicate");
+    assert!(h.state().state.machines_pane.editor.is_some());
+    assert!(off(&h, "Duplicate") && off(&h, "Edit...") && !off(&h, "Use for Setup1"));
+    assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
+    assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
+}

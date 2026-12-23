@@ -33,7 +33,7 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
             continue;
         }
         let slot = slot_of(e.kind);
-        let row = row(index, e, in_use, marks);
+        let row = row(index, e, (in_use, project.contains(&e.source.mount_path())), marks);
         let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
@@ -71,15 +71,23 @@ fn stated<'a>(e: &'a MachineEntry, label: &str) -> Option<&'a str> {
     rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty() && *v != "not stated")
 }
 
-pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Row {
+/// `in_use`: the active setup's machine; `in_project`: another setup of the
+/// document uses it.
+pub(super) fn row(index: usize, e: &MachineEntry, (in_use, in_project): (bool, bool), marks: &LibraryPrefs) -> Row {
     let id = e.source.mount_path();
     let favorite = marks.machine_is_favorite(&id);
     let mut axes = e.axes.concat();
     axes.push_str(&e.rotaries.concat());
-    let state = if !e.is_valid() {
+    // A file that a setup or the user's folder names and that is gone.
+    let gone = e.refusals.iter().any(|r| r.key == "file" && r.rule.starts_with("cannot be read"));
+    let state = if gone {
+        "file missing"
+    } else if !e.is_valid() {
         "refused"
     } else if in_use {
         "in use"
+    } else if in_project {
+        "in project"
     } else if marks.default_machine.as_deref() == Some(id.as_str()) {
         "default"
     } else if session_suffix(&e.source).is_empty() {

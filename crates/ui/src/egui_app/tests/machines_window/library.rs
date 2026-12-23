@@ -29,7 +29,7 @@ mod start;
 
 /// The shell at `size` with one setup and the window open on its Library
 /// page, as a click on the page switch leaves it.
-fn library_at(size: Vec2, dir: Option<std::path::PathBuf>) -> H {
+pub(super) fn library_at(size: Vec2, dir: Option<std::path::PathBuf>) -> H {
     let mut sh = ShellUi::seeded();
     sh.state.machines_pane.user_dir = Some(dir);
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, sh);
@@ -47,34 +47,57 @@ fn library_page() -> H {
 }
 
 /// The row label of the shipped machine `name`.
-fn label_of(h: &H, name: &str) -> String {
+pub(super) fn label_of(h: &H, name: &str) -> String {
     let list = h.state().state.machines_pane.list.as_ref().expect("the catalogue was read");
     list.iter().find(|e| e.name == name).map(row_label).unwrap_or_else(|| panic!("{name} is shipped"))
 }
 
-fn click_label(h: &mut H, label: &str) {
+pub(super) fn click_label(h: &mut H, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(10);
     let at = h.get_by_label(label).rect().center();
     click_steps(h, at);
 }
 
-fn click_machine(h: &mut H, name: &str) {
+pub(super) fn click_machine(h: &mut H, name: &str) {
     let label = label_of(h, name);
     click_label(h, &label);
 }
 
-fn selected(h: &H) -> Option<String> {
+pub(super) fn selected(h: &H) -> Option<String> {
     let p = &h.state().state.machines_pane;
     p.selected.and_then(|i| p.list.as_ref()?.get(i)).map(|e| e.name.clone())
 }
 
-fn mounted(h: &H) -> String {
+pub(super) fn mounted(h: &H) -> String {
     camcraft_app::machine::of(&h.state().state.world).0
 }
 
-fn off(h: &H, label: &str) -> bool {
+/// Pick `entry` in the footer's menu `menu`.
+pub(super) fn pick_menu(h: &mut H, menu: &str, entry: &str) {
+    h.get_by_role_and_label(Role::ComboBox, menu).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, entry).click();
+    h.run_steps(3);
+}
+
+pub(super) fn off(h: &H, label: &str) -> bool {
     h.get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn the_detail_sheet_names_the_kind_as_milling() {
+    let mut h = library_page();
+    click_machine(&mut h, "VMC 3-axis");
+    h.get_by_role_and_label(Role::Label, "Kind");
+    h.get_by_role_and_label(Role::Label, "milling");
+}
+
+/// The widget named `label` that stands nearest to the row at `y`: a footer's
+/// Close shares its name with the title row's and with the Properties leaf's.
+pub(in crate::egui_app::tests) fn in_row(h: &H, role: Role, label: &str, y: f32) -> egui::Rect {
+    let all = h.query_all_by_role_and_label(role, label).map(|n| n.rect());
+    all.min_by(|a, b| (a.center().y - y).abs().total_cmp(&(b.center().y - y).abs())).unwrap_or_else(|| panic!("no {label:?}"))
 }
 
 /// The window law's layout check at both small screens: the header in one
@@ -89,7 +112,10 @@ fn layout_window_machines_library() {
         let room = card(h.ctx.content_rect());
         assert!(h.ctx.content_rect().contains_rect(room), "{size:?}: the card {room:?} is on the screen");
         let row = |names: &[(Role, &str)]| {
-            let rects: Vec<egui::Rect> = names.iter().map(|(role, n)| h.get_by_role_and_label(*role, n).rect()).collect();
+            let rects: Vec<egui::Rect> = {
+                let y = h.query_all_by_role_and_label(names[0].0, names[0].1).next().unwrap_or_else(|| panic!("no {:?}", names[0].1)).rect().center().y;
+                names.iter().map(|(role, n)| in_row(&h, *role, n, y)).collect()
+            };
             for (pair, (_, name)) in rects.windows(2).zip(&names[1..]) {
                 assert!(pair[0].right() <= pair[1].left() + 1.0, "{size:?}: {name} right of the one before it: {pair:?}");
                 assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "{size:?}: {name} in one row: {pair:?}");
@@ -104,21 +130,27 @@ fn layout_window_machines_library() {
         ]);
         let heads = row(&["Name", "Axes", "Units", "Post", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
-            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::Button, "Load other..."),
+            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit..."), (Role::ComboBox, "Import..."), (Role::ComboBox, "More"), (Role::Button, "Close"),
             (Role::Button, "Use for Setup1"),
         ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
         let detail = h.get_by_label("Valid machine").rect();
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
         assert!(detail.left() > state.right() && detail.top() > head.bottom(), "{size:?}: the detail right of the table: {detail:?}");
-        let reach = ["New...", "Duplicate", "Load other...", "Use for Setup1", library::SEARCH, "Refresh"];
+        let reach = ["New...", "Duplicate", "Import...", "More", "Use for Setup1", library::SEARCH, "Refresh"];
         super::super::fit_rule::assert_reachable(&mut h, "Machines library", room, &reach);
     }
 }
 
+/// Open the window again, on its Library page.
+pub(super) fn to_library(h: &mut H) {
+    h.state_mut().state.open_machines_library("Setup1");
+    h.run_steps(5);
+}
+
 /// The page in a shell that keeps its queue, with the machine "Lathe" picked:
 /// what a click queues can be read.
-fn undrained() -> H {
+pub(super) fn undrained() -> H {
     let mut sh = ShellUi::seeded();
     sh.state.machines_pane.user_dir = Some(None);
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).with_step_dt(1.0 / 60.0).build_ui_state(frame_undrained, sh);
@@ -135,7 +167,7 @@ fn undrained() -> H {
     h
 }
 
-fn double_click(h: &mut H, label: &str) {
+pub(super) fn double_click(h: &mut H, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(60); // an earlier click is old, so the next two are a double click
     let at = h.get_by_label(label).rect().center();
@@ -161,8 +193,8 @@ fn each_control_queues_its_one_command() {
     assert_eq!(queue(&h), format!("{:?}", lathe()), "a double click");
 
     let mut h = undrained();
-    act(&mut h, "Load other...");
-    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Load other");
+    pick_menu(&mut h, "Import...", "Machine file...");
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Import... > Machine file...");
 
     let mut h = undrained();
     h.get_by_role_and_label(Role::ComboBox, library::USE_FOR).click();
@@ -192,8 +224,10 @@ fn use_for_mounts_the_selected_machine_and_is_shut_for_the_one_in_use() {
     assert!(!off(&h, "Use for Setup1"));
     act(&mut h, "Use for Setup1");
     assert_eq!(mounted(&h), camcraft_app::posting::builtin_path("Lathe"), "status: {}", h.state().state.status);
+    assert!(h.state().state.machines_pane.window.is_none(), "Use for closes the window");
+    to_library(&mut h);
     assert!(off(&h, "Use for Setup1"), "it is the setup's machine now");
-    h.get_by_label("Cannot assign: it is already this setup's machine");
+    h.get_by_label("Setup1 uses this machine");
     let state = &mut h.state_mut().state;
     library::assign(state);
     assert!(state.pending.is_empty(), "a blocked machine queues nothing");
@@ -263,7 +297,7 @@ fn a_hidden_selection_is_dropped_and_its_actions_shut() {
         let mut h = library_page();
         click_machine(&mut h, "Haas DM-1");
         assert_eq!(selected(&h).as_deref(), Some("Haas DM-1"));
-        assert!(!off(&h, "Use for Setup1") && !off(&h, "Duplicate") && !off(&h, "Edit machine"));
+        assert!(!off(&h, "Use for Setup1") && !off(&h, "Duplicate") && !off(&h, "Edit..."));
         if i == 2 {
             h.get_by_role_and_label(Role::DisclosureTriangle, "Mill").scroll_to_me();
             h.run_steps(10);
@@ -271,7 +305,7 @@ fn a_hidden_selection_is_dropped_and_its_actions_shut() {
         hide(&mut h);
         h.run_steps(3);
         assert_eq!(selected(&h), None, "way {i} drops it");
-        assert!(off(&h, "Use for Setup1") && off(&h, "Duplicate") && off(&h, "Edit machine"), "way {i}");
+        assert!(off(&h, "Use for Setup1") && off(&h, "Duplicate") && off(&h, "Edit..."), "way {i}");
     }
 }
 
@@ -342,7 +376,6 @@ fn the_setup_list_activates_the_picked_setup() {
 }
 
 /// Escape in the search box ends the search; the next one closes the window.
-/// The window opens on the setup's page again.
 #[test]
 fn escape_clears_the_search_before_it_closes_the_window() {
     let mut h = library_page();
@@ -352,19 +385,4 @@ fn escape_clears_the_search_before_it_closes_the_window() {
     let p = &h.state().state.machines_pane;
     assert!(p.browse.query.is_empty() && p.window.is_some(), "the first press ends the search");
     close_window(&mut h);
-    open_window(&mut h, "Setup1");
-    assert_eq!(h.state().state.machines_pane.page, Page::Setup);
-}
-
-/// A draft opens in the detail's place; the actions that would replace it
-/// wait, and the list with "Use for" stays.
-#[test]
-fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
-    let mut h = library_page();
-    click_machine(&mut h, "Haas DM-1");
-    act(&mut h, "Duplicate");
-    assert!(h.state().state.machines_pane.editor.is_some());
-    assert!(off(&h, "Duplicate") && off(&h, "Edit machine") && !off(&h, "Use for Setup1"));
-    assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
-    assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }

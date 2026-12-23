@@ -275,7 +275,7 @@ mod tests {
         let text = camcraft_app::posting::builtin_machine_text("Lathe").expect("shipped");
         camcraft_app::session_files::add_machine(name, text, |t| camcraft_app::machine::parse_mch(t).map_err(|e| e.to_string())).expect("the session keeps it");
         let of = |text: &str| MachineEntry::from_text("Mine", MachineSource::File(name.into()), text);
-        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use, &LibraryPrefs::default()).cells[STATE].clone();
+        let state = |e: &MachineEntry, in_use: bool| row(0, e, (in_use, false), &LibraryPrefs::default()).cells[STATE].clone();
         assert!(of(text).is_valid() && !of("{}").is_valid());
         assert_eq!(state(&of(text), false), "this session");
         assert_eq!(state(&of(text), true), "in use");
