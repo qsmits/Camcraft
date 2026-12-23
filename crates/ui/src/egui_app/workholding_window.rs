@@ -71,7 +71,7 @@ pub struct Pane {
     /// The entry open in the editor (in the detail card's place).
     pub editor: Option<editor::Draft>,
     /// The entry that the Remove question asks about.
-    pub remove: Option<String>,
+    pub remove: Option<Arc<rows::Entry>>,
     /// The next read of the catalogue picks the starting source (42c).
     pub start: bool,
     /// Slice 42d: the check "Fits the stock" is on.

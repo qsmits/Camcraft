@@ -12,7 +12,7 @@
 use egui::{Id, Ui};
 use solidcraft_ui_kit::{Action, Tone};
 
-use camcraft_app::fixture_library::{self, LibraryError, LibraryItem};
+use camcraft_app::fixture_library::{self, LibraryItem};
 
 use super::rows::{Entry, What};
 use super::{add, editor, reread};
@@ -92,7 +92,7 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
         if ui.add_enabled(mine.is_some(), egui::Button::selectable(false, "Remove…")).clicked()
             && let Some(e) = mine
         {
-            state.workholding.remove = Some(e.name.clone());
+            state.workholding.remove = Some(std::sync::Arc::new(e.clone()));
         }
     });
     if let Some(cmd) = queue {
@@ -114,11 +114,11 @@ fn duplicate(state: &mut State, e: &Entry) {
     let done = state.fixture_library_path().and_then(|path| {
         let r = match &e.what {
             What::Item(kind) => fixture_library::add_item(&path, LibraryItem { name: name.clone(), note: e.note.clone(), kind: kind.clone(), fits: e.fits.clone() }, false),
-            What::Mesh { .. } => fixture_library::load_library(&path).and_then(|lib| {
-                let mut copy = lib.fixtures.into_iter().find(|f| f.name == e.name).ok_or_else(|| LibraryError::NotFound(e.name.clone()))?;
+            What::Mesh { original, .. } => {
+                let mut copy = original.as_ref().clone();
                 copy.name.clone_from(&name);
                 fixture_library::add_entries(&path, vec![copy], false)
-            }),
+            }
         };
         r.map_err(|err| err.to_string())
     });
@@ -167,8 +167,9 @@ pub(super) fn finish(state: &mut State, done: Result<String, String>, select: Op
 
 /// The Remove question: a kit prompt over the window.
 pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
-    let Some(name) = state.workholding.remove.clone() else { return };
-    let ok = kit_prompt::named("Remove", std::slice::from_ref(&name));
+    let Some(shown) = state.workholding.remove.clone() else { return };
+    let name = &shown.name;
+    let ok = kit_prompt::named("Remove", std::slice::from_ref(name));
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::FixtureLibrary);
     let answer = kit_prompt::ask(ctx, Id::unique("workholding-remove-prompt"), ("delete", "Remove from the library", Tone::Danger), &labels, keys, |ui| {
@@ -177,7 +178,14 @@ pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
     match answer {
         Some(Action::Ok) => {
             state.workholding.remove = None;
-            let done = state.fixture_library_path().and_then(|p| fixture_library::delete_entry(&p, &name).map_err(|e| e.to_string()));
+            let done = state.fixture_library_path().and_then(|p| {
+                fixture_library::change_library(&p, |lib| {
+                    shown.check_original(lib)?;
+                    lib.items.retain(|e| e.name != *name);
+                    lib.fixtures.retain(|e| e.name != *name);
+                    Ok(())
+                }).map_err(|e| e.to_string())
+            });
             if done.is_ok() && state.session_prefs.library.fixture_is_favorite(&format!("mine:{name}")) {
                 super::library::toggle(state, &format!("mine:{name}"));
             }

@@ -143,10 +143,10 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
                 }
             });
         }
-        What::Mesh { facets, size } => {
+        What::Mesh { original, size } => {
             section(ui, ("workholding-sheet", "Shape"), "Shape", true, |ui| {
                 value_row(ui, "Size", &format!("{} × {} × {}", len(size[0], u, 3), len(size[1], u, 3), mm(size[2], u)));
-                value_row(ui, "Facets", &facets.to_string());
+                value_row(ui, "Facets", &original.facets.len().to_string());
             });
         }
     }

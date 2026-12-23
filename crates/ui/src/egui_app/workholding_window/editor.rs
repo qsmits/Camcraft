@@ -25,6 +25,7 @@ use crate::state::State;
 /// The entry open in the editor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draft {
+    original: Option<std::sync::Arc<Entry>>,
     /// The name in the file now; empty for an item that is not in it yet.
     pub was: String,
     pub name: String,
@@ -44,14 +45,14 @@ impl Draft {
             What::Item(k) => Some(k.clone()),
             What::Mesh { .. } => None,
         };
-        Self { was: e.name.clone(), name: e.name.clone(), note: e.note.clone().unwrap_or_default(), kind, fits: e.fits.clone(), error: None }
+        Self { original: Some(std::sync::Arc::new(e.clone())), was: e.name.clone(), name: e.name.clone(), note: e.note.clone().unwrap_or_default(), kind, fits: e.fits.clone(), error: None }
     }
 
     /// A new zero-point system (slice 42j): not in the file before Save.
     #[must_use]
     pub fn new_system() -> Self {
         let kind = Some(ItemKind::System(ZeroPointSystem::stud_and_key()));
-        Self { was: String::new(), name: NEW_NAME.to_owned(), note: String::new(), kind, fits: None, error: None }
+        Self { original: None, was: String::new(), name: NEW_NAME.to_owned(), note: String::new(), kind, fits: None, error: None }
     }
 }
 
@@ -61,6 +62,7 @@ pub(crate) const NEW_NAME: &str = "My zero-point system";
 /// What the user asked for.
 enum Act {
     Save,
+    Reload,
     Close,
 }
 
@@ -107,14 +109,32 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             if button(ui, "Save").clicked() {
                 return Some(Act::Save);
             }
+            if refused.is_some()
+                && state.workholding.editor.as_ref().is_some_and(|d| d.original.is_some())
+                && button(ui, "Discard edits and reload").clicked()
+            {
+                return Some(Act::Reload);
+            }
             button(ui, "Close editor").clicked().then_some(Act::Close)
         })
         .inner
     });
     match act {
         Some(Act::Save) => save(state),
+        Some(Act::Reload) => reload(state),
         Some(Act::Close) => state.workholding.editor = None,
         None => {}
+    }
+}
+
+/// Only discard on an explicit request and a successful read.
+fn reload(state: &mut State) {
+    let Some(name) = state.workholding.editor.as_ref().map(|d| d.was.clone()) else { return };
+    super::reread(state, Some(&name));
+    if let Some(entry) = super::add::selected(state) {
+        state.workholding.editor = Some(Draft::of(entry));
+    } else if let Some(d) = state.workholding.editor.as_mut() {
+        d.error = Some(format!("Cannot read '{name}'. Your edits are still here."));
     }
 }
 
@@ -154,6 +174,9 @@ fn save(state: &mut State) {
     let note = Some(d.note.trim().to_owned()).filter(|n| !n.is_empty());
     let done = state.fixture_library_path().and_then(|path| {
         let change = fixture_library::change_library(&path, |lib| {
+            if let Some(original) = &d.original {
+                original.check_original(lib)?;
+            }
             if name != d.was && lib.has(&name) {
                 return Err(LibraryError::Exists(vec![name.clone()]));
             }
@@ -198,4 +221,34 @@ fn save(state: &mut State) {
             }
         }
     }
+}
+
+#[test]
+fn libs_red_s14_note_edit_cannot_restore_an_old_plate_thickness() {
+    let dir = std::env::temp_dir().join(format!("camcraft-stale-plate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut state = State::new();
+    state.fixture_lib_dir = Some(dir.clone());
+    let path = state.fixture_library_path().unwrap();
+    let mut plate = fixture_library::shipped().into_iter().find(|i| matches!(i.kind, ItemKind::Plate(_))).unwrap();
+    plate.name = "Shop".into();
+    fixture_library::add_item(&path, plate.clone(), false).unwrap();
+    let entries = super::rows::catalogue(fixture_library::load_library(&path).unwrap());
+    let mut draft = Draft::of(entries.iter().find(|e| !e.shipped).unwrap());
+    draft.note = "Rack 2".into();
+    state.workholding.editor = Some(draft);
+    if let ItemKind::Plate(p) = &mut plate.kind {
+        p.thickness += 5.0;
+    }
+    fixture_library::add_item(&path, plate.clone(), true).unwrap();
+    save(&mut state);
+    assert_eq!(fixture_library::load_library(&path).unwrap().items[0].kind, plate.kind);
+    let kept = state.workholding.editor.as_ref().unwrap();
+    assert!(kept.error.is_some());
+    assert_eq!(kept.note, "Rack 2");
+    reload(&mut state);
+    let loaded = state.workholding.editor.as_ref().unwrap();
+    assert_eq!(loaded.kind.as_ref(), Some(&plate.kind));
+    assert!(loaded.error.is_none());
+    let _ = std::fs::remove_dir_all(dir);
 }

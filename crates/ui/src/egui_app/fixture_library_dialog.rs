@@ -233,6 +233,7 @@ fn confirms(ctx: &egui::Context, state: &mut State) {
             Some(_) => {
                 if let Some(FixtureLibDialog::Save(d)) = state.fixture_lib.as_mut() {
                     d.confirm_replace = None;
+                    d.seen = None;
                 }
             }
             None => {}
