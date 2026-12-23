@@ -24,6 +24,7 @@ use super::Row;
 /// The card's title for the wire family; the frame follows it.
 pub(crate) const PLANES_TITLE: &str = "Planes";
 /// The row names, top to bottom: the planes' own names (`wire_planes`).
+#[cfg(test)]
 pub(crate) use crate::wire_planes::{PART_BOTTOM, PART_TOP, UPPER_GUIDE};
 
 /// Whether the open operation is of the wire family.
