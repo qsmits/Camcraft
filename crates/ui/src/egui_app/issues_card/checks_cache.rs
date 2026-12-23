@@ -89,6 +89,7 @@ pub(crate) struct ChecksCache {
     rows: Vec<CheckRow>,
     files: FileInputs,
     pub(crate) declarations: camcraft_app::fixture_view::VersionCache<std::sync::Arc<String>, crate::egui_app::post_script_options::Declarations>,
+    pub(crate) page_details: crate::egui_app::op_page::PageDetails,
     pub(crate) operations: crate::operation_state::DerivedStates,
     pub(crate) document_rows: super::document_rows::DocumentRows,
     pub(crate) readiness: crate::egui_app::post_dialog_tabs::readiness::ReadinessCache,

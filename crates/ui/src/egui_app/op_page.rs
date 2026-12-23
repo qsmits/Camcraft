@@ -11,6 +11,8 @@
 //! Provenance: our own port of the M-c operation page (no vendor
 //! material, strings or layouts consulted).
 
+use std::sync::Arc;
+use super::issues_card::checks_cache::Key;
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
@@ -23,6 +25,8 @@ use crate::state::{CommandKind, State};
 
 use super::colorvision::text_inks;
 mod actions;
+#[cfg(test)]
+mod details_tests;
 pub(super) mod advanced; // ops proposal 3.1
 mod drill_card; // the card grammar
 #[cfg(test)]
@@ -68,12 +72,12 @@ const BAND: &str = "op_page";
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     let pane = ui.available_rect_before_wrap();
-    state.sync_ops_ui();
+    crate::frame_cost::time("op/sync", || state.sync_ops_ui());
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     keys::mark(ui.ctx(), state, name);
-    state.settle_draft_speed();
+    crate::frame_cost::time("op/speed", || state.settle_draft_speed());
     draw_page(ui, state, name, pal);
-    state.settle_draft_speed(); // a speed typed in this frame
+    crate::frame_cost::time("op/speed", || state.settle_draft_speed()); // a speed typed in this frame
     keys::note(ui, state, pane);
 }
 
@@ -209,24 +213,48 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
 }
 
+/// Keep the move links with the warning lines they describe. Only the
+/// open operation page needs a slot. The busy word and verdict stay live.
+#[derive(Default)]
+pub(crate) struct Details {
+    lines: Arc<Vec<String>>,
+    links: Vec<bool>,
+    focus: Vec<Option<[f64; 3]>>,
+}
+
+pub(crate) type PageDetails = camcraft_app::fixture_view::VersionCache<(Key, String), Details>;
+
+fn details_of(state: &State, target: &str) -> Arc<Details> {
+    state.checks_cache.page_details.get_or((Key::of(state), target.to_owned()), || {
+        let _span = crate::frame_cost::span("op/details.build");
+        let Some(e) = model::find_by_name(&state.world, target) else { return Details::default() };
+        let warnings = camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, &e);
+        let mut lines = fold_warnings(&warnings);
+        lines.extend(crate::path_notes::page_lines(&state.world, &e));
+        lines.extend(state.struck_lines(target));
+        let focus = model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus).unwrap_or_default();
+        let links = focus.iter().map(Option::is_some).collect();
+        Details { lines: Arc::new(lines), links, focus }
+    })
+}
+
+/// Owned lines for the stale-row reader and its tests.
+pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout::Tone, Vec<String>) {
+    let (line, tone, details) = page_status(state, target);
+    (line, tone, details.lines.as_ref().clone())
+}
+
 /// The status banner's line and details, from the world (pure; the
 /// tests read it). M10.1 C: the tool law's verdict outranks the stamp.
-pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout::Tone, Vec<String>) {
+pub(super) fn page_status(state: &State, target: &str) -> (String, super::layout::Tone, Arc<Details>) {
     use super::layout::Tone;
     let ent = model::find_by_name(&state.world, target);
-    let warnings = ent
-        .as_ref()
-        .map(|e| camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, e))
-        .unwrap_or_default();
+    let _detail = crate::frame_cost::span("op/status_text");
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
     let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
-    let mut details: Vec<String> = fold_warnings(&warnings);
-    details.extend(ent.as_ref().map(|e| crate::path_notes::page_lines(&state.world, e)).unwrap_or_default());
-    // #339 slice 4: who the fixture warnings strike, or that no single
-    // fixture reproduces them - said, never guessed.
-    details.extend(state.struck_lines(target));
+    let details = details_of(state, target);
     let tail = os
         .as_ref()
         .map(OperationState::warning_count_text)
@@ -265,15 +293,9 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
 }
 
 fn status(ui: &mut Ui, state: &mut State, target: &str) {
-    let (line, tone, details) = status_text(state, target);
-    // #261: a warning line that names a move frames it on click (the
-    // fold lines lead `details`, aligned with `warning_focus`).
-    let focus: Vec<Option<[f64; 3]>> = model::find_by_name(&state.world, target)
-        .and_then(|e| model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus))
-        .unwrap_or_default();
-    let links: Vec<bool> = focus.iter().map(Option::is_some).collect();
-    if let Some(p) = status_banner_located(ui, "op_status", &line, tone, &details, &links)
-        .and_then(|i| focus.get(i).copied().flatten())
+    let (line, tone, details) = page_status(state, target);
+    if let Some(p) = status_banner_located(ui, "op_status", &line, tone, &details.lines, &details.links)
+        .and_then(|i| details.focus.get(i).copied().flatten())
     {
         // View state, like every camera move: no command (AGENTS.md).
         crate::actions::frame_at(state, p);

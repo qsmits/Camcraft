@@ -8,7 +8,7 @@ use super::super::super::{theme, theme_files};
 use super::*;
 
 fn sample(sub: &str) -> Band {
-    Band { word: "Needs regenerate", state: Word::Stale, sub: sub.to_owned(), tone: Tone::Warn, details: Vec::new(), busy: None, est: None, see_issues: false }
+    Band { word: "Needs regenerate", state: Word::Stale, sub: sub.to_owned(), tone: Tone::Warn, details: Default::default(), busy: None, est: None, see_issues: false }
 }
 
 /// The height the band takes in a 300 pt wide column, with sub line cap `cap`.
@@ -118,7 +118,7 @@ fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
         for tone in TONES {
             let mut open = sample("short sub line");
             open.tone = tone;
-            open.details = vec!["a note".to_owned()];
+            open.details = vec!["a note".to_owned()].into();
             open.busy = Some("Generating".to_owned());
             open.est = Some("est 0:48".to_owned());
             let mut failed = sample("105 moves from an earlier run, not current");
