@@ -216,6 +216,8 @@ pub mod setup_wcs_flip;
 pub mod setup_post_options;
 // #1031: a setup's workholding (chuck/collet) rpm limit.
 pub mod setup_workholding;
+// Flow slice 51b: a setup's start holes (wire EDM threading holes).
+pub mod setup_start_holes;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
 pub mod sheet_report;

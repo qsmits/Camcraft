@@ -105,7 +105,10 @@ pub fn collect(world: &World) -> ProjectFile {
                         work_datum: d.work_datum,
                         wcs_from_pivot: d.wcs_from_pivot,
                         order: d.order,
+                        wire: super::SetupWireDto::default(),
                     })
+                    // Flow slice 51b: read after the SetupDef borrow ends.
+                    .map(|s| SetupDto { wire: super::SetupWireDto::of(world, &entity), ..s })
             } else {
                 None
             };
