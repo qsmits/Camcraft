@@ -25,8 +25,11 @@ use crate::state::{EditorFace, State, ToolSection, UiTarget};
 /// room for it there (else it stands under Geometry).
 const PREVIEW_W: f32 = 320.0;
 const PREVIEW_H: f32 = 330.0;
-/// The drawing with its row of switches.
-const SIDE_H: f32 = PREVIEW_H + 40.0;
+/// The drawing of a tool with a component stack: it stands over the table of
+/// the stack, and both are in view on a small screen.
+const PREVIEW_LOW: f32 = 230.0;
+/// The row of switches over the drawing.
+const SWITCHES_H: f32 = 40.0;
 /// The sections that start below the fold: each has a button to go there.
 const JUMPS: [ToolSection; 3] = [ToolSection::Holder, ToolSection::Cutting, ToolSection::Details];
 pub(crate) const BESIDE: f32 = 640.0;
@@ -139,14 +142,13 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
     }
     let mut shape = false;
     let room = ui.available_width();
-    // The table of a component stack needs the whole width.
-    let wide_holder = columns(room).is_none() || state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == state.tool_ui.name && !s.links.is_empty());
+    // The table of a component stack needs the whole width: it stands under the
+    // rows and the drawing.
+    let split = columns(room).is_some() && state.tool_ui.exists && state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == state.tool_ui.name && !s.links.is_empty());
     let mut rows = |ui: &mut Ui, state: &mut State, face: &mut EditorFace| {
         fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| tool_tab::tool(ui, state));
         fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| shape = tool_tab::geometry(ui, state));
-        if !wide_holder {
-            holder(ui, state, (face, jump));
-        }
+        holder(ui, state, (face, jump), split);
     };
     if let Some((rows_w, side)) = columns(room) {
         ui.horizontal_top(|ui| {
@@ -160,16 +162,29 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
                 // The drawing goes along with the scroll as far as the rows
                 // beside it reach.
                 let hidden = ui.clip_rect().top() + Tokens::get().space_4 - ui.cursor().top();
-                ui.add_space(hidden.min(height - SIDE_H).max(0.0).round());
-                drawing(ui, state, face, side);
+                let high = if split { PREVIEW_LOW } else { PREVIEW_H };
+                ui.add_space(hidden.min(height - high - SWITCHES_H).max(0.0).round());
+                drawing(ui, state, face, vec2(side, high));
             });
         });
     } else {
         rows(ui, state, face);
-        drawing(ui, state, face, room);
+        drawing(ui, state, face, vec2(room, PREVIEW_H));
     }
-    if wide_holder {
-        holder(ui, state, (&mut *face, jump));
+    if split && face.is_open(ToolSection::Holder) {
+        let top = ui.cursor().top();
+        ui.scope(|ui| {
+            super::window::host_style(ui);
+            assembly_group::parts(ui, state);
+        });
+        // The jump of such a tool ends on the table, with the drawing over it;
+        // a table that is higher than the view starts at its top.
+        if jump == Some(ToolSection::Holder) {
+            let tall = ui.cursor().top() - top > ui.clip_rect().height();
+            let end = if tall { top } else { ui.cursor().top() };
+            let at = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), end..=end);
+            ui.scroll_to_rect(at, Some(if tall { Align::TOP } else { Align::BOTTOM }));
+        }
     }
     let records = Some(state.tool_ui.cutting.len()).filter(|n| *n > 0).map(|n| n.to_string());
     fold(ui, (&mut *face, jump), ToolSection::Cutting, records, |ui| recipes_tab::draw(ui, state));
@@ -192,9 +207,14 @@ fn jumps(ui: &mut Ui) -> Option<ToolSection> {
     to
 }
 
-fn holder(ui: &mut Ui, state: &mut State, at: (&mut EditorFace, Option<ToolSection>)) {
+fn holder(ui: &mut Ui, state: &mut State, (face, jump): (&mut EditorFace, Option<ToolSection>), split: bool) {
     let picked = state.tool_profile_ui.library.clone();
-    fold(ui, at, ToolSection::Holder, picked, |ui| assembly_group::draw(ui, state));
+    // The jump to a split section goes to its table, which `content` draws.
+    let here = jump.filter(|to| !(split && *to == ToolSection::Holder));
+    if jump == Some(ToolSection::Holder) {
+        face.set_open(ToolSection::Holder, true);
+    }
+    fold(ui, (face, here), ToolSection::Holder, picked, |ui| assembly_group::draw(ui, state, split));
 }
 
 /// Where the edit of a shared tool goes (flow v2 2.5): every operation that
@@ -241,10 +261,10 @@ fn fold(ui: &mut Ui, (face, jump): (&mut EditorFace, Option<ToolSection>), of: T
     face.set_open(of, ui.ctx().data_mut(|d| d.get_persisted::<bool>(key)).unwrap_or(true));
 }
 
-fn drawing(ui: &mut Ui, state: &State, face: &mut EditorFace, width: f32) {
+fn drawing(ui: &mut Ui, state: &State, face: &mut EditorFace, size: egui::Vec2) {
     super::window::host_style(ui);
-    ui.set_width(width);
-    preview::draw(ui, state, face, vec2(width, PREVIEW_H));
+    ui.set_width(size.x);
+    preview::draw(ui, state, face, size);
 }
 
 /// The field search's page key of `tool`'s editor: apart from the operation
