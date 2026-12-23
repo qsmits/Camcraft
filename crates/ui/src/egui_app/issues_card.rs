@@ -292,6 +292,7 @@ fn hover(fix: &Fix) -> String {
         Fix::SeatFixture(n, _) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
+        Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
         Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }
 }
@@ -348,7 +349,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
         Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::SeatFixture(name, _) => state.seat_fixture(&name),
-        Fix::ConfirmHang(name) => state.confirm_hang(&name, false), Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
+        Fix::ConfirmHang(name) | Fix::ConfirmHeld(name) => state.confirm_hang(&name, false), Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
         Fix::ShowFixture(name) | Fix::ShowModel(name) | Fix::ImportFiner(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {

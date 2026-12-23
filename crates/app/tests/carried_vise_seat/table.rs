@@ -121,11 +121,26 @@ fn uncut_in_a_chuck(shape: StockShape, kind: &str, under: f64) -> Job {
     j
 }
 
+/// A vise 300 beside the part; with 1 a plate under it, 2 a clamp on it, 3 a right vise.
+fn beside(what: u32) -> Job {
+    let mut j = faced();
+    vise_in(&mut j, &low_vise(12.0).with_opening(53.72), at(300.0, 26.86, 0.0));
+    match what {
+        1 => plate_in(&mut j, -150.0, -150.0, 0.0),
+        2 => mesh(&mut j, Point3::new(20.0, -8.0, 27.0), Point3::new(80.0, 8.0, 35.0), 0),
+        3 => vise_in(&mut j, &low_vise(12.0).with_opening(53.72), at(0.0, 26.86, 0.0)),
+        _ => {}
+    }
+    j
+}
+
 /// A vise with nothing between its jaws, the body of one jaw in the stock.
 fn a_jaw_of_a_spare_vise() -> Job {
     let (world, h, low) = law::turned_over(RAW);
     let mut j = (world, h);
     vise_in(&mut j, &low_vise(12.0).with_opening(53.72), at(0.0, -27.0, low));
+    // Something else carries the part.
+    plate_in(&mut j, -150.0, -150.0, low);
     j
 }
 
@@ -269,6 +284,12 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("a clamp in the gap between two parts", real_bodies::clamp_between(2, -5.0, TWO), Holds("drawn as one block")),
         ("the same clamp against one of them", real_bodies::clamp_between(2, -30.0, TWO), Holds("a part of it stands inside")),
         ("the same clamp in the block of one part", real_bodies::clamp_between(1, -5.0, TWO), Holds("a part of it stands inside")),
+        ("no workholding at all", faced(), Nothing),
+        ("a vise 300 beside the part, alone", beside(0), Holds("nothing else holds the part")),
+        ("the same, a plate under the part", beside(1), Warns("it holds nothing")),
+        ("the same, a clamp on the part", beside(2), Warns("it holds nothing")),
+        ("the same, another vise has the part", beside(3), Warns("it holds nothing")),
+        ("a plate 2 low, nothing grips the part", plate(-2.0), Holds("something which is not in the model")),
         ("an uncut stock in soft jaws", uncut_in_soft_jaws(0.0), Nothing),
         ("the same, the soft jaws a hair in the stock", uncut_in_soft_jaws(0.001), Nothing),
         ("an uncut stock on parallels of the exact height", uncut_on_parallels(0.0), Nothing),
@@ -314,7 +335,7 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         let ok = match says {
             Nothing => found.is_empty(),
             Warns(w) => held.is_empty() && found.iter().any(|f| f.what.contains(w)),
-            Holds(w) => held.iter().any(|f| f.what.contains(w)),
+            Holds(w) => held.iter().any(|f| f.text().contains(w)),
         };
         if !ok {
             wrong.push(format!("{name}: {says:?}, but {found:?}"));

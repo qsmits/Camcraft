@@ -173,7 +173,9 @@ impl Finding {
                 self.change()
             ));
         }
-        if self.hang.is_some() && !self.by_eye() {
+        if self.held_unseen() {
+            out.push_str(", or confirm that something which is not in the model holds the part");
+        } else if self.hang.is_some() && !self.by_eye() {
             out.push_str(", or confirm that the part is held at this height with nothing under it");
         }
         out

@@ -26,7 +26,7 @@ pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, Vec<&Steel>) {
     // A spare vise stands on the same table: it goes up with the one that
     // holds the part. Its own height says nothing when another one holds it.
     let holders: Vec<&Steel> = seen.iter().filter(|v| !v.spare).map(|v| v.steel).collect();
-    if !holders.is_empty() || other {
+    if !holders.is_empty() || other || seen.iter().any(|v| touched_by_another(s, v.steel)) {
         let mut spare: Vec<&Steel> = Vec::new();
         seen.retain_mut(|v| {
             if v.spare {
@@ -47,6 +47,40 @@ pub(super) fn judge_all(s: &Scene, other: bool) -> (Vec<Finding>, Vec<&Steel>) {
         return (notes, holders);
     }
     (seen.into_iter().filter_map(|v| v.finding).collect(), holders)
+}
+
+/// Does steel besides vise `v` touch the box of the stock? Then that can have the
+/// part, as a clamp on the table has it. A vise with nothing in it does not count.
+fn touched_by_another(s: &Scene, v: &Steel) -> bool {
+    let near = |p: f64, q: f64, r: f64, t: f64| q.min(t) - p.max(r) >= -s.held.tol;
+    let b = s.all;
+    s.tagged.iter().filter(|o| o.name != v.name && o.def.vise.is_none()).filter_map(|o| o.solid).any(|a| {
+        near(a.min.x, a.max.x, b.min.x, b.max.x) && near(a.min.y, a.max.y, b.min.y, b.max.y) && near(a.min.z, a.max.z, b.min.z, b.max.z)
+    })
+}
+
+/// The hold on vise `v` that stands beside the stock at the right height, when it is
+/// the only workholding: it goes under the middle of the stock and closes on it.
+fn beside(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, mut f: Finding) -> Finding {
+    f.what = format!("{SPARE}, and nothing else holds the part");
+    let mid = plan.local(0.5 * (s.all.min.x + s.all.max.x), 0.5 * (s.all.min.y + s.all.max.y));
+    let along = around(mid.0, p.jaw_width);
+    let floor = v.at.pos.z;
+    match s.held.faces(plan, (floor, floor + vise_grip::jaw_reach(p)), along) {
+        Ok(Some(on)) => {
+            let (closed, mut at) = vise_grip::closed_on(p, plan, &v.at, on);
+            let (dx, dy) = (plan.world(mid.0, 0.0), plan.world(0.0, 0.0));
+            (at.pos.x, at.pos.y) = (at.pos.x + dx.0 - dy.0, at.pos.y + dx.1 - dy.1);
+            if (closed.opening - p.opening).abs() > TOL {
+                f.opening = Some((p.opening, closed.opening));
+            }
+            f.refusal = closed.check().err();
+            f.steps = vec![Step::Vise(v.name.clone(), Box::new(closed)), Step::Move(v.name.clone(), at)];
+        }
+        Ok(None) => f.refusal = Some("its jaws do not reach the stock at this height".into()),
+        Err(why) => f.refusal = Some(why),
+    }
+    f
 }
 
 /// The floors of the other vises that have the piece between their jaws: the
@@ -92,7 +126,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Ok(_) => {
             let up = s.all.min.z - floor;
             if up.abs() <= s.held.tol {
-                return seen(Some(super::note(s, v, SPARE)), true);
+                return seen(Some(beside(s, v, p, &plan, f)), true);
             }
             f.what = format!("no stock stands between its jaws, and its floor is {:.3} mm {} the stock", up.abs(), if up > 0.0 { "under" } else { "over the lowest face of" });
             f.up = up;

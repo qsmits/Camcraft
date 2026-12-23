@@ -18,7 +18,7 @@ use camcraft_app::seat_check::{self, Finding};
 
 use super::checks_cache::Key;
 use super::checks::{CheckRow, Verdict};
-use super::rows::{Fix, IssueRow, Level, Say};
+use super::rows::{Fix, HeldBy, IssueRow, Level, Say};
 use crate::state::State;
 
 /// One finding, and whether it holds the post.
@@ -141,8 +141,10 @@ fn seats(state: &State) -> Vec<IssueRow> {
                 seat_check::Level::Unchecked | seat_check::Level::Note => Level::Note,
             };
             let name = f.fixture.clone();
-            let fix = match (f.seats(), f.hang.is_some()) {
-                (true, hang) => Fix::SeatFixture(name, hang),
+            let word = f.hang.is_some().then(|| if f.held_unseen() { HeldBy::Unseen } else { HeldBy::Jaws });
+            let fix = match (f.seats(), word.is_some()) {
+                (true, _) => Fix::SeatFixture(name, word),
+                (false, true) if f.held_unseen() => Fix::ConfirmHeld(name),
                 (false, true) if f.by_eye() => Fix::ConfirmSeat(name),
                 (false, true) => Fix::ConfirmHang(name),
                 (false, false) => Fix::ShowFixture(name),

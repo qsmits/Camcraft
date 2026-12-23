@@ -46,6 +46,14 @@ impl Level {
     }
 }
 
+/// What the user can say holds a part that nothing carries (#8305): the jaws that
+/// have it, or something that is not in the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeldBy {
+    Jaws,
+    Unseen,
+}
+
 /// The one fix of a row: an existing command or the page that fixes the
 /// cause. The card adds no command of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,9 +116,9 @@ pub(crate) enum Fix {
     NumberIsRight(String, String),
     /// #8305: seat the fixture at the stock again (`SeatFixture`); `true`: the
     /// row has the other answer too, that the part hangs in it at this height.
-    SeatFixture(String, bool),
+    SeatFixture(String, Option<HeldBy>),
     /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
-    ConfirmHang(String), ConfirmSeat(String), ImportFiner(String), // the seat checked by eye; a fixture's import detail
+    ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ImportFiner(String), // the seat checked by eye; a fixture's import detail
     /// Open the setup's Stock group at the row `key` and mark it (a refused
     /// plate thickness, flow slice 51a fix): the setup and the row's label.
     SetupField(String, &'static str),
@@ -151,7 +159,7 @@ impl Fix {
             Fix::CheckNumber(..) => "Open tool",
             Fix::NumberIsRight(..) => "Number is right",
             Fix::SeatFixture(..) => "Seat on the stock",
-            Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ImportFiner(_) => "Open import detail",
+            Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ImportFiner(_) => "Open import detail",
         }
     }
 
@@ -159,7 +167,8 @@ impl Fix {
     pub(crate) fn or_else(&self) -> Option<Fix> {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
-            Fix::SeatFixture(name, true) => Some(Fix::ConfirmHang(name.clone())),
+            Fix::SeatFixture(name, Some(HeldBy::Jaws)) => Some(Fix::ConfirmHang(name.clone())),
+            Fix::SeatFixture(name, Some(HeldBy::Unseen)) => Some(Fix::ConfirmHeld(name.clone())),
             Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
             Fix::CheckNumber(tool, setup) => Some(Fix::NumberIsRight(tool.clone(), setup.clone())),
             _ => None,
@@ -225,7 +234,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_) | Fix::ConfirmSeat(_) | Fix::ImportFiner(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(..) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_) | Fix::ImportFiner(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -248,7 +257,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) | Fix::ConfirmSeat(n) | Fix::ImportFiner(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) | Fix::ImportFiner(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),

@@ -107,3 +107,9 @@
    rapid are judged against each column as before. A real thin floor counts. When the jaws hold less than
    1 mm of steel and the part stands more than 0.5 mm behind it, the seat check warns with both numbers. It is a warning
    and no hold, because the seat rules ask no least grip height of any vise. The 3D view leaves a film out too.
+25. **A vise that holds nothing is spare only beside another holder.** When it is the only workholding of the setup, it is
+   held, and "Seat on the stock" puts it under the part. Any other fixture that touches the stock counts as a holder. A
+   setup with no workholding at all is not held, as before.
+26. **A part hangs only in jaws.** That word needs a vise, a chuck or a mod vise that has the part. Over a plate or a
+   block with no jaws in the setup, the word is "Held by something else": something that is not in the model holds the
+   part. The post then writes with a warning each time. A word that was given before for such a plate asks again.
