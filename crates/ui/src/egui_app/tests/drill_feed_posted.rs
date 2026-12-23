@@ -109,6 +109,10 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
         Ok(g) => st.history.execute(&st.world, g),
         Err(e) => return Some(format!("{kind}: the fixture does not generate: {e}")),
     }
+    // The drill ahead of a thread reads the holes again: it is current too.
+    if model::find_by_name(&st.world, "Drill0").is_some() {
+        st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill0").expect("the drill ahead"));
+    }
     let p = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
     let fs = match posted_f(st) {
         Ok(fs) => fs,
@@ -157,6 +161,8 @@ fn the_feed_a_hole_page_shows_is_the_f_its_cycle_posts() {
 fn after_use_suggestion_the_drill_card_shows_the_f_its_cycle_posts() {
     let mut st = job("DR-0600");
     st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("material"));
+    // The document's material too: a base without #8151 reads that one.
+    st.history.execute(&st.world, camcraft_app::commands::SetWorkMaterial::new(&st.world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("material"));
     let mut h = page_of(st, "Drill", "DR-0600");
     h.get_by_role_and_label(Role::Button, "Use suggestion").click();
     h.run_steps(3);
