@@ -152,7 +152,7 @@ fn no_incoming_stock_for_own_stock_or_another_page() {
 /// operation of the carried Setup2 selected, the view starts from the body
 /// Setup1 leaves (the teal incoming sheet), not from Setup2's raw box, and
 /// a program with toolpaths in both setups says in plain words that the
-/// simulation shows the carried stock without the cuts of Setup2.
+/// simulation starts from the carried stock.
 #[test]
 fn an_operation_of_a_carried_setup_draws_the_stock_setup1_leaves() {
     let mut state = carried_setups();
@@ -164,8 +164,28 @@ fn an_operation_of_a_carried_setup_draws_the_stock_setup1_leaves() {
     let raw = std::sync::Arc::new(vec![[0.0_f32, 0.0, 18.0]; 3]);
     assert!(crate::stock_as_left::verts(&state, &raw).is_empty(), "the raw box gives way to it");
     let note = crate::stock_as_left::carried_note(&state, Some("Setup2")).expect("toolpaths in both setups");
-    assert!(note.contains("left by Setup1") && note.contains("not the cuts of Setup2 yet"), "{note}");
+    assert!(note.contains("left by Setup1"), "{note}");
     // "Show the raw stock" keeps the old picture.
     state.session_prefs.library.raw_stock = true;
     assert!(crate::stock_as_left::carried_setup(&state).is_none());
+}
+
+/// Cuts that take too long at a border are tried once for each version of the
+/// document: after that the measured body stands there at once, with the word.
+#[test]
+fn cuts_that_take_too_long_are_not_tried_again() {
+    use camcraft_app::stock_play::TOO_LONG;
+    let mut state = crate::play_setup::tests::turned_job();
+    state.sim = Some(crate::state::Sim { t: 1e9, playing: false, speed: 1.0 });
+    crate::egui_app::shell::cached_script(&mut state);
+    assert!(crate::play_setup::seed(&state, false).is_ok(), "{}", *state.status);
+    crate::actions::ensure_field_view(&mut state);
+    (state.field_play, state.field_view) = (None, Some(Err(TOO_LONG.to_owned())));
+    incoming_view::refresh(&mut state);
+    assert_eq!(crate::play_setup::seed(&state, false).err().as_deref(), Some(TOO_LONG));
+    let note = crate::play_setup::uncut_note(&state).expect("a word");
+    assert!(note.contains("does not show the cuts of Setup2 yet"), "{note}");
+    state.doc_version += 1;
+    crate::egui_app::shell::cached_script(&mut state);
+    assert!(crate::play_setup::seed(&state, false).is_ok(), "another version is tried");
 }

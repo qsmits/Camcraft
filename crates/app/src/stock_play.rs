@@ -9,12 +9,14 @@ use crate::stock_sim::Planned;
 use crate::stock_view::display_inputs_of;
 
 pub use camcraft_sim::play::{
-    progress, settle_frac, Clock, FieldPlay, Keyframes, PlayIndex, PlayInputs, PlayOpPlan, Precalc, Progress,
-    MAX_CHECKPOINTS, MAX_KEYFRAMES, MIN_STRIDE, PRECALC_BUDGET,
+    progress, settle_frac, Clock, FieldPlay, Keyframes, PlayIndex, PlayInputs, PlayOpPlan, PlayStage, Precalc, Progress,
+    MAX_CHECKPOINTS, MAX_KEYFRAMES, MIN_STRIDE, PRECALC_BUDGET, TOO_LONG,
 };
 
 #[path = "stock_play_nc.rs"] // #2218: a seed over an external NC program's plan
 mod nc;
+#[path = "stock_play_carried.rs"]
+mod carried;
 
 /// Everything playback reads from the world, gathered on the world's
 /// thread: plain data (`PlayInputs`), so the fields can be built (and
@@ -37,13 +39,13 @@ impl PlaySeed {
         let tol = crate::model_fidelity::program_tol(world);
         let rest = rest.into_iter().map(|(name, _)| name).collect();
         let ops = planned.into_iter().map(op_plan).collect();
-        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
+        Ok(PlaySeed(PlayInputs { stock_facets, before: Vec::new(), ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
     }
 
     /// The part of a program with more setups that runs in `setup`: its own
     /// operations on its own block. Everything is in the frame of `setup`, the
-    /// model too. For a setup that takes the stock over it would be the wrong
-    /// block: the caller does not ask then.
+    /// model too. A setup that takes the stock over starts elsewhere:
+    /// [`PlaySeed::gather_carried`].
     pub fn gather_setup(world: &flecs_ecs::prelude::World, judged: bool, texels: f64, setup: &str) -> Result<Self, String> {
         let here = |s: Option<&str>| crate::setup::effective(world, s).as_deref() == Some(setup);
         let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
@@ -54,7 +56,7 @@ impl PlaySeed {
         let of = |e: &flecs_ecs::prelude::Entity| crate::model::operation_of(world, e).and_then(|op| op.setup);
         let rest = rest.into_iter().filter(|(_, e)| here(of(e).as_deref())).map(|(name, _)| name).collect();
         let ops = planned.into_iter().map(op_plan).collect();
-        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
+        Ok(PlaySeed(PlayInputs { stock_facets, before: Vec::new(), ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
     }
 
     /// The move table the transport maps onto (cheap; no field built).

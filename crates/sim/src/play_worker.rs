@@ -292,7 +292,7 @@ fn next_target(shared: &Shared, pos: (usize, f64), published: Option<(usize, f64
 
 fn run(shared: &Shared, seed: PlayInputs, budget: Option<usize>, cutter: Option<Arc<LayerCutter>>) {
     let now: Clock = seed.clock;
-    let mut play = match FieldPlay::from_seed(seed) {
+    let mut play = match FieldPlay::from_seed_until(seed, &|| lock(&shared.req).is_none_or(|g| g.stop)) {
         Ok(p) => p,
         Err(e) => return refuse(shared, budget, e),
     };

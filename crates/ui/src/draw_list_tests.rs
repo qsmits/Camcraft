@@ -79,7 +79,10 @@ fn the_traced_stock_takes_the_stock_slot_in_the_shaded_modes_only() {
 #[test]
 fn an_empty_document_draws_nothing_and_empty_ranges_are_not_listed() {
     for mode in DisplayMode::ALL {
-        assert!(plan(mode, &Counts::default(), true).pipes().is_empty(), "{mode:?}");
+        assert!(plan(mode, &Counts::default(), false).pipes().is_empty(), "{mode:?}");
+        // The models are hidden: the traced stock is still there in a shaded mode.
+        let traced = plan(mode, &Counts::default(), true).pipes();
+        assert_eq!(traced, if mode.is_wireframe() { vec![] } else { vec![Pipe::TracedStock] }, "{mode:?}");
     }
     // A model only: no stock, no region, no stock edges.
     let c = Counts { index_count: 36, model_index_count: 36, stock_index_end: 36, overlay_index_start: 36, edge_count: 24, model_edge_count: 24, ..Counts::default() };

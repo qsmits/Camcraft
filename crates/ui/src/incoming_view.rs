@@ -51,6 +51,8 @@ pub struct IncomingView {
     verts: Option<Arc<Vec<[f32; 3]>>>,
     /// Conversions so far (the frame-cost pin).
     pub(crate) converted: u64,
+    /// The document version whose carried cuts took too long to show.
+    pub(crate) slow: Option<u64>,
     /// The measurement of a playback, off the window's thread.
     pub(crate) job: crate::incoming_job::IncomingJob,
 }
@@ -70,7 +72,7 @@ impl IncomingView {
 pub fn wanted(state: &State) -> Option<String> {
     // A playback shows what the playing setup starts from.
     if crate::play_setup::playing(state).is_some() {
-        return crate::stock_as_left::carried_setup(state);
+        return crate::stock_as_left::carried_setup(state).filter(|_| !crate::play_setup::removal_carries(state));
     }
     let name = match state.pane_target() {
         UiTarget::SetupNode(name, SetupPage::Settings) => name,
@@ -105,6 +107,9 @@ pub(crate) fn calculating(state: &State) -> Option<String> {
 
 fn measure(state: &mut State) {
     state.incoming_view.job.stop(Some(state.doc_version));
+    if matches!(&state.field_view, Some(Err(why)) if why == camcraft_app::stock_play::TOO_LONG) {
+        state.incoming_view.slow = Some(state.doc_version);
+    }
     let Some(name) = wanted(state) else {
         // A playback that goes back to the first setup comes here again: the
         // measured body stays for the way forward. It is not drawn meanwhile.
