@@ -52,7 +52,7 @@ pub(super) fn press(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.run_steps(3);
 }
 
-/// Press one of the library's file actions ("Edit machine"; the ribbon has an "Edit" word too).
+/// Press one of the library's file actions ("Edit..."; the ribbon has an "Edit" word too).
 pub(super) fn act(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_steps(3);
@@ -162,7 +162,7 @@ fn a_backwards_travel_is_refused_on_its_field_and_nothing_is_written() {
     // Shown under both ends of the stroke.
     assert_eq!(h.query_all_by_label("X travel: min 100 must be below max 50").count(), 2);
     press(&mut h, "Save machine");
-    press(&mut h, "Save machine as...");
+    assert!(h.query_by_label("Save machine as...").is_none(), "the copy is not offered while the file is refused");
     assert_eq!(prompt(&h), None, "both saves are blocked");
     assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "nothing written");
     // Fixing the field unblocks it.
@@ -193,7 +193,7 @@ fn a_bare_m_code_is_refused_on_its_field_and_blocks_the_save() {
     h.get_by_label("Validation: 2 refusals - save blocked");
     h.get_by_label(r#"coolant Flood: code "M" is not an M word like M8 (no number after M)"#);
     press(&mut h, "Save machine");
-    press(&mut h, "Save machine as...");
+    assert!(h.query_by_label("Save machine as...").is_none(), "the copy is not offered while the file is refused");
     assert_eq!(prompt(&h), None, "both saves are blocked");
     assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "nothing written");
     type_into(&mut h, "Live tool C on", "M08");
@@ -210,7 +210,7 @@ fn editing_a_shipped_machine_saves_as_a_copy() {
     h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "VMC 3-axis");
-    act(&mut h, "Edit machine");
+    act(&mut h, "Edit...");
     assert!(h.state().state.machines_pane.editor.as_ref().is_some_and(|e| e.draft.read_only));
     h.get_by_label("Shipped machine - read-only; Save As writes your own copy");
     press(&mut h, "Save machine");
@@ -236,7 +236,7 @@ fn a_hand_written_user_file_keeps_its_unknown_keys_through_an_edit_and_save() {
     h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "SHOP MILL");
-    act(&mut h, "Edit machine");
+    act(&mut h, "Edit...");
     type_into(&mut h, "X travel max", "120");
     press(&mut h, "Save machine");
     assert_eq!(prompt(&h), Some(Prompt::Save(path.clone())), "Save over its own file asks first");

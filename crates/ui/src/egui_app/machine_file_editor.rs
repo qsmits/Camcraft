@@ -25,9 +25,13 @@ use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::fields;
 use camcraft_app::machine::store::SaveError;
 
-use super::layout::{button, button_enabled, group_open, list_row, list_row_wrapped, prop_grid, text_field};
+use super::layout::{button, group_open, list_row, list_row_wrapped, prop_grid, text_field};
 use super::machine_axis_chain::{self as axis_chain, AxisForm};
 use super::theme::Tokens;
+
+#[path = "machine_file_editor_bar.rs"]
+mod bar;
+pub(crate) use bar::{BLOCKED, SAVE, SAVE_AS, ask_close, ask_save};
 
 /// The confirmation step a save is waiting on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,8 +229,9 @@ fn choice(ui: &mut Ui, buf: &mut String, choices: &[String], id: &str) -> egui::
     r
 }
 
-/// Draw the editor. `dir` is the user machines folder Save As writes to.
-pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, pal: &Tokens, error: egui::Color32) -> EditorOut {
+/// Draw the editor. `dir` is the user machines folder Save As writes to; `bar`
+/// draws the actions in the editor itself.
+pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, (pal, error): (&Tokens, egui::Color32), bar: bool) -> EditorOut {
     let mut out = EditorOut::default();
     let refusals = ed.draft.refusals();
     let groups = ed.draft.groups();
@@ -240,31 +245,10 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     };
     list_row_wrapped(ui, RichText::new(at).small().color(pal.text_dim));
 
-    ui.horizontal_wrapped(|ui| {
-        let blocked = !refusals.is_empty();
-        let save = button_enabled(ui, !blocked, "Save machine")
-            .on_hover_text("Write this machine file (asks first)")
-            .on_disabled_hover_text("Save blocked - see Issues");
-        if save.clicked() {
-            ed.prompt = Some(match (&ed.draft.path, ed.draft.read_only) {
-                (Some(p), false) => Prompt::Save(p.clone()),
-                _ => Prompt::SaveAs,
-            });
-        }
-        let save_as = button_enabled(ui, !blocked, "Save machine as...")
-            .on_hover_text("Write a copy to your machines folder")
-            .on_disabled_hover_text("Save blocked - see Issues");
-        if save_as.clicked() {
-            ed.prompt = Some(Prompt::SaveAs);
-        }
-        if button(ui, "Close editor").on_hover_text("Leave the editor").clicked() {
-            if ed.draft.dirty {
-                ed.prompt = Some(Prompt::Discard);
-            } else {
-                out.close = true;
-            }
-        }
-    });
+    // Flow v2 slice 41: in the window the three buttons are in its footer.
+    if bar {
+        bar::buttons(ui, ed, &mut out, !refusals.is_empty());
+    }
     prompt(ui, ed, dir, &mut out, pal);
     if let Some((ok, words)) = &ed.status {
         let ink = if *ok { pal.accent } else { error };
