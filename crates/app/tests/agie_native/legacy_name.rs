@@ -4,7 +4,7 @@
 //! that an old release saved with an old Agie post name opens, posts the
 //! unchanged control-checked job, and then saves the new name.
 
-use super::{punch, separation};
+use super::separation;
 use camcraft_app::commands::{Command, SetPostScriptOptions};
 use camcraft_app::posting::{self, agie};
 use camcraft_app::project;
@@ -18,7 +18,13 @@ const OLD_NAMES: [&str; 2] = ["Agie native wire EDM", "Native wire EDM job files
 /// The project text of the control-checked punch, with its separation
 /// option saved under the post key, as the current release writes it.
 fn current_project_text() -> String {
-    let world = punch(20.0, [0., 0., 20.], [-30., 0.]);
+    // An old release's machine named no post (flow slice 52f added it): the
+    // name replaced below is the post's only.
+    let mut machine: serde_json::Value = serde_json::from_str(&super::configured_profile()).expect("profile");
+    if let Some(c) = machine.get_mut("controller").and_then(serde_json::Value::as_object_mut) {
+        c.remove("post");
+    }
+    let world = super::punch_setup(20.0, [0., 0., 20.], [-30., 0.], 60.0, &machine.to_string());
     let key = format!("builtin:{}", agie::POST);
     let map = PostScriptOptions { by_post: BTreeMap::from([(key, separation(1.0))]) };
     SetPostScriptOptions::new(&world, map).expect("options").apply(&world);

@@ -85,6 +85,14 @@ fn post_chip(state: &State, label: &str) -> String {
     }
 }
 
+/// Flow slice 52f: the post chip's hover while the post does not serve the
+/// machine: the post that serves its kind, which the Setup page offers.
+pub(crate) fn post_offer_words(state: &State) -> Option<String> {
+    let offer = posting::post_offer(&state.world)?;
+    let name = posting::post_name(&offer.post)?;
+    Some(format!("Post \u{b7} {name} serves this machine: Switch post on the Setup page"))
+}
+
 /// The registry name, or the bare file name of a user's own post: a
 /// full path never rides the strip (#2750).
 fn post_text(label: &str) -> String {
@@ -106,7 +114,9 @@ fn chip(ui: &mut Ui, text: &str, what: &str, ink: egui::Color32) -> Response {
 /// Lay the chips out in a right-to-left strip so they read units, offset,
 /// post from the left.
 pub(super) fn show(ui: &mut Ui, state: &State, pal: &Tokens) {
+    let offer = post_offer_words(state);
     for (text, what) in texts(state).iter().rev() {
+        let what = if *what == "Post" { offer.as_deref().unwrap_or(what) } else { what };
         chip(ui, text, what, pal.text_dim);
     }
     // #8179: left of the units chip, only while the selected path is V2.

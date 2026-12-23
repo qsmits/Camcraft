@@ -50,6 +50,9 @@ fn open(tag: &str, script_file: &str, meshes: &[&str]) -> (Fixture, H) {
     st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
     st.settle();
     assert_eq!(st.project_path.as_ref(), Some(&project), "{}", st.status);
+    // Flow slice 52f: the machine names its post now; these tests start on another one.
+    st.pending.push_back(CommandKind::SelectPostBuiltin);
+    st.settle();
     st.open_post_window("");
     let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1100.0)).build_ui_state(frame, shell);
     h.run();

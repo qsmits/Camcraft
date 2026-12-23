@@ -32,7 +32,11 @@ pub(in crate::egui_app) fn machine(state: &State, ctx: Option<&str>) -> (Check, 
     if mount.1.is_none() && mount.0.is_empty() {
         return (Check::Open, "Choose a machine".to_owned());
     }
-    let misfit = posting::post_mismatch_warning(&mount.1, Some(&setup_mount::post_of(w, ctx)), "").is_some();
+    let post = setup_mount::post_of(w, ctx);
+    // Flow slice 52f: a post that does not serve the machine's kind is never
+    // a tick, also when the machine names no post of its own.
+    let unfit = posting::post_name(&post).is_some_and(|n| !posting::post_serves(n, setup_mount::kind_of_setup(w, ctx)));
+    let misfit = unfit || posting::post_mismatch_warning(&mount.1, Some(&post), "").is_some();
     let name = setup_mount::machine_label(&mount);
     let summary = if default_machine(state, ctx) { format!("default \u{b7} {name}") } else { name };
     (if misfit { Check::Issue } else { Check::Set }, summary)
