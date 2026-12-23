@@ -72,7 +72,7 @@ pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
         OpType::Contour => super::seed_contour::from_outline(world, &part).inspect(|_| stock_top(world, setup, params)),
-        _ => None,
+        _ => Some(super::seed_source(world, kind)), // a turning kind cuts the part
     };
     src.unwrap_or(unpicked)
 }

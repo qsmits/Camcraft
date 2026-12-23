@@ -44,6 +44,8 @@ mod turning_face_seed;
 mod turning_form;
 #[path = "turning/final_picks.rs"]
 mod final_picks;
+#[path = "turning/groove_words.rs"]
+mod turning_groove_words;
 #[path = "turning/haas_lathe_dry_run.rs"]
 mod turning_haas_lathe_dry_run;
 #[path = "turning/hidden_floor.rs"]
