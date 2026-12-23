@@ -249,3 +249,9 @@ fn retargeting_an_operation_reads_the_material_of_its_setup() {
 
 #[path = "stock_material_in_force/posted_pair.rs"]
 mod posted_pair;
+
+#[path = "stock_material_in_force/posted_feed.rs"]
+mod posted_feed;
+
+#[path = "stock_material_in_force/row_hold.rs"]
+mod row_hold;
