@@ -16,8 +16,7 @@ use flecs_ecs::prelude::World;
 use super::{Finding, Level, NOT_CHECKED, NOT_KNOWN, Scene, Steel, carriers, is_plain, of_setup};
 use crate::accessory::{Accessory, ShankHolder};
 use crate::geometry::Aabb;
-use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
-use crate::held_stock::{self, Held, TOL};
+use crate::held_stock::TOL;
 use crate::machine::Kind;
 use crate::{fixture, model, part_in_spindle, setup};
 
@@ -36,20 +35,6 @@ pub(super) fn judge(world: &World, name: &str, out: &mut Vec<Finding>) {
     };
     let mut found = Vec::new();
     of_setup(world, name.to_owned(), name.to_owned(), &mut found);
-    // The gate reads steel inside a stock that is taken over (`fixture_carried`).
-    // Here it is read by the same scan, for each fixture that has no jaws: those
-    // are judged side by side already.
-    if all && let Ok(Some(held)) = held_stock::before_the_cut(world, name) {
-        for t in tagged.iter().filter(|t| t.def.vise.is_none() && t.def.mod_jaw.is_none() && chuck_of(t).is_none()) {
-            if found.iter().any(|f| f.level == Level::Hold && f.fixture == t.name) {
-                continue;
-            }
-            if let Some(depth) = inside(world, &held, t, stock.as_ref()) {
-                let what = format!("it stands {depth:.3} mm inside {}: move it, or change the stock", held.stock());
-                found.push(super::finding(&t.name, name, name, Level::Hold, "fixture_in_the_stock", what));
-            }
-        }
-    }
     for mut f in found {
         let holder = holders.contains(&f.fixture);
         if f.kind == NOT_KNOWN && !holder {
@@ -59,17 +44,6 @@ pub(super) fn judge(world: &World, name: &str, out: &mut Vec<Finding>) {
             out.push(f);
         }
     }
-}
-
-/// How deep fixture `t` stands in the stock, past a touch.
-fn inside(world: &World, held: &Held, t: &Steel, stock: Option<&Aabb>) -> Option<f64> {
-    let (a, b) = (t.solid?, stock?);
-    let shared = |p: f64, q: f64, r: f64, s: f64| q.min(s) - p.max(r) > held.tol;
-    // Most fixtures only touch the box of the stock: no scan.
-    let near = shared(a.min.x, a.max.x, b.min.x, b.max.x) && shared(a.min.y, a.max.y, b.min.y, b.max.y) && shared(a.min.z, a.max.z, b.min.z, b.max.z);
-    let e = near.then(|| model::find_by_name(world, &t.name)).flatten()?;
-    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
-    crate::fixture_carried::fixture_depth(world, &t.name, &e, held.body(), &mut work).filter(|d| *d > held.tol)
 }
 
 /// Has an imported fixture steel under the underside of the box `b`? One that

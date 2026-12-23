@@ -61,6 +61,8 @@ use crate::{model, setup};
 
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_inside.rs"]
+mod inside;
 #[path = "seat_check_judged.rs"]
 mod judged;
 #[path = "seat_check_kept.rs"]
@@ -304,7 +306,9 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         out.extend(unless_seen(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what), word.as_ref(), s));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
-    if tagged.iter().all(|s| is_plain(&s.def)) {
+    // Imported fixtures alone can stand inside a stock that nothing cut yet.
+    let plain = tagged.iter().all(|s| is_plain(&s.def));
+    if tagged.is_empty() || (plain && !held_stock::untouched(world, &name)) {
         return;
     }
     if let Some(op) = held_stock::waits(world, &name).filter(|_| !own) {
@@ -348,8 +352,9 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    let holders = judged::steel(world, &scene, out);
-    if !scene.held.exact() {
+    let holders = if plain { Vec::new() } else { judged::steel(world, &scene, out) };
+    inside::steel_inside(world, &scene, out);
+    if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;
         let mut within = Vec::new();

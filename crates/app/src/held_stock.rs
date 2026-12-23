@@ -68,6 +68,8 @@ pub(crate) struct Kept {
     /// The material of each column of the held piece.
     columns: Vec<Vec<(f64, f64)>>,
     pieces: usize,
+    /// Did an operation cut it?
+    cut: bool,
     /// An uncut stock in one piece: its own surface.
     whole: Option<Uncut>,
 }
@@ -124,7 +126,7 @@ pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String>
     let key = memo::Key::of(world, name, name, &crate::active_program::OpList::default());
     let read = || {
         let (body, whole) = uncut(world, name, &crate::schema::Location::default())?;
-        piece::keep(world, name, name, body, whole)
+        piece::keep(world, name, name, body, Some(whole))
     };
     let kept = memo::or_read(key, read).map_err(unknown)??;
     Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from: name.to_owned(), raw_low: raw.min.z, own: true }))
@@ -175,7 +177,7 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
         let planned = stock_sim::plan_ops(world, &ops)?;
         if planned.is_empty() {
             let (body, whole) = uncut(world, &origin, &turn)?;
-            return piece::keep(world, &name, &from, body, whole);
+            return piece::keep(world, &name, &from, body, Some(whole));
         }
         stock_sim::refuse_unjudged(&planned)?;
         let w = stock_sim::carry::walk(world, &planned, Some(&name), false)?;
@@ -196,6 +198,11 @@ impl Held {
         &self.kept.body
     }
 
+    /// Did an operation cut it?
+    pub(crate) fn cut(&self) -> bool {
+        self.kept.cut
+    }
+
     /// How far its side faces are known, mm.
     #[must_use]
     pub fn cell(&self) -> f64 {
@@ -205,6 +212,15 @@ impl Held {
 
 fn tol_of(body: &Body) -> f64 {
     if body.has_continuous_history() { TOL } else { TOL + body.dex.cell }
+}
+
+/// Does setup `name` start from a stock that no operation of the program cut?
+#[must_use]
+pub fn untouched(world: &World, name: &str) -> bool {
+    let declared = (!name.is_empty()).then_some(name);
+    let Some((name, _)) = taken(world, declared) else { return true };
+    let origin = setup_stock::carried_origin_stock(world, Some(&name)).map(|(o, _, _)| o);
+    ahead(world, origin.as_deref(), &name).is_empty()
 }
 
 /// Two numbers that change with the stock of setup `name` and with all that
