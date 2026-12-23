@@ -99,17 +99,32 @@ fn the_tool_card_shows_the_speed_that_posts_in_every_kind_and_setup() {
 
 /// The worst case of the review: the tool's own 6000, its aluminium row
 /// 12000, aluminium stock; the user types 6000 - the post writes S6000.
+/// And the reader's case (S6): typing the row's own 12000 also makes it the
+/// operation's own, so a later change to steel still posts S12000. Each
+/// step reads draft -> document -> posted.
 #[test]
-fn a_typed_speed_equal_to_the_tools_own_still_posts() {
-    let mut h = page_of(job(true), "2D Pocket", "Setup1", "Op");
-    assert_eq!(shown(&h), 12000.0);
-    let f = h.get_by_role_and_label(Role::SpinButton, "Spindle speed");
-    f.focus();
-    f.type_text("6000");
-    h.key_press(egui::Key::Enter);
-    h.run_steps(3);
-    assert_eq!(h.state().op_ui.spindle_rpm, Some(6000.0), "the typed speed is the operation's own");
-    h.get_by_role_and_label(Role::Button, "Apply").click();
-    h.run_steps(3);
-    assert_eq!(posted(&h, "Op"), 6000.0, "the post writes S6000");
+fn a_typed_speed_equal_to_the_tools_own_or_the_rows_own_still_posts() {
+    for typed in [6000.0, 12000.0] {
+        let mut h = page_of(job(true), "2D Pocket", "Setup1", "Op");
+        assert_eq!(shown(&h), 12000.0);
+        let f = h.get_by_role_and_label(Role::SpinButton, "Spindle speed");
+        f.focus();
+        f.type_text(&format!("{typed:.0}"));
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(h.state().op_ui.spindle_rpm, Some(typed), "draft: the typed {typed} is the operation's own");
+        h.get_by_role_and_label(Role::Button, "Apply").click();
+        h.run_steps(3);
+        h.state_mut().drain_actions();
+        h.run_steps(2);
+        let own = {
+            let st = h.state();
+            camcraft_app::model::find_by_name(&st.world, "Op").and_then(|e| camcraft_app::model::operation_of(&st.world, &e)).and_then(|o| o.spindle_rpm)
+        };
+        assert_eq!(own, Some(typed), "document: the operation stores {typed}");
+        assert_eq!(posted(&h, "Op"), typed, "posted: S{typed}");
+        let st = h.state_mut();
+        st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+        assert_eq!(posted(&h, "Op"), typed, "after a change to steel the typed {typed} still posts");
+    }
 }

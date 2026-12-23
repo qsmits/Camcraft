@@ -99,9 +99,11 @@ fn a_thin_skin_is_one_level_at_the_model_top() {
     assert_eq!(zs, [10.5, 10.0]);
 }
 
-/// Nothing to cut down to: the Face skims the stock, as it did.
+/// Nothing to cut down to: the seed stays. Its Cut Z is the model top
+/// (main's #7910); a model over its stock makes that Face cut air, and its
+/// path says so (`FACE_AIR_NOTE`).
 #[test]
-fn a_face_without_a_model_or_under_its_top_stays_at_the_stock_top() {
+fn a_face_with_no_model_no_stock_or_a_model_over_its_stock_keeps_its_seed() {
     for (part, stock) in [(false, Some(20.0)), (true, None), (true, Some(6.0))] {
         let (world, _) = world_with(part, stock);
         assert_eq!(face(&world), seed_params(OpType::Face.ordinal()), "part {part}, stock {stock:?}");

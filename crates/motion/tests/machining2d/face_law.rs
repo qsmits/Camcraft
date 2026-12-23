@@ -1,6 +1,6 @@
 //! #7910 walk: a new Face's law - rows spaced evenly at the ladder's own
-//! row count (the stepover only goes down), and an entry that rapids down
-//! to just over the stock and feeds only the last bit. `FaceLaw::default()`
+//! row count (the stepover only goes down) - and main's entry over the
+//! stated stock top. `FaceLaw::default()`
 //! is `face_picked` to the byte.
 //!
 //! Gate map (#7910): covers camcraft_motion::machining2d (face, face_rows).
@@ -62,7 +62,7 @@ fn default_law_is_face_picked_to_the_byte() {
 fn the_walks_three_rows_are_even_and_never_wider_than_set() {
     let none = PathPicks::default();
     let old = face_picked(&walk_stock(), &walk_face(), 0.0, None, None, &none).unwrap();
-    let law = FaceLaw { even_rows: true, feed_z: None };
+    let law = FaceLaw { even_rows: true };
     let new = face_lawful(&walk_stock(), &walk_face(), 0.0, None, None, &none, law).unwrap();
     let (old_ys, ys) = (row_ys(&old), row_ys(&new));
     // The walk saw -19.30, -0.25, +9.02: a thin last row.
@@ -75,23 +75,24 @@ fn the_walks_three_rows_are_even_and_never_wider_than_set() {
     assert!((g0 - 14.16).abs() < 0.01, "about 14.16 each: {g0}");
 }
 
+/// Main's entry (#7910): with the stock top stated the rapid stops the
+/// plunge height over it and the plunge feeds the rest; with none it comes
+/// down from the clearance plane. The even-rows law does not change it.
 #[test]
-fn the_entry_rapids_to_the_feed_height_and_feeds_only_the_last_bit() {
+fn the_entry_drops_to_just_over_the_stated_stock_and_feeds_the_rest() {
     let none = PathPicks::default();
-    let law = FaceLaw { even_rows: true, feed_z: Some(24.0) };
-    let path = face_lawful(&walk_stock(), &walk_face(), 0.0, None, None, &none, law).unwrap();
-    let plunge = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a plunge");
-    let before = &path.moves[plunge - 1];
-    assert_eq!(before.kind, MoveKind::Rapid);
-    assert!((before.to.z - 24.0).abs() < 1e-12, "rapid stops 2 mm over the stock: {}", before.to.z);
-    assert!((path.moves[plunge].to.z - 20.0).abs() < 1e-12);
-    // Never a rapid below the feed height.
-    assert!(path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).all(|m| m.to.z >= 24.0 - 1e-12));
-    // A feed height at or under the cut, or at or over clearance, is not read.
-    for f in [20.0, 19.0, 47.0, 60.0, f64::NAN] {
-        let law = FaceLaw { even_rows: false, feed_z: Some(f) };
-        let a = face_lawful(&walk_stock(), &walk_face(), 0.0, None, None, &none, law).unwrap();
-        let b = face_picked(&walk_stock(), &walk_face(), 0.0, None, None, &none).unwrap();
-        assert_eq!(to_text(&a), to_text(&b), "feed_z {f}");
+    let stop = 22.0 + camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT;
+    for even_rows in [false, true] {
+        let face = FaceParams { stock_top: Some(22.0), ..walk_face() };
+        let path = face_lawful(&walk_stock(), &face, 0.0, None, None, &none, FaceLaw { even_rows }).unwrap();
+        let plunge = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a plunge");
+        let before = &path.moves[plunge - 1];
+        assert_eq!(before.kind, MoveKind::Rapid);
+        assert!((before.to.z - stop).abs() < 1e-12, "the rapid stops {stop} over the stated stock: {}", before.to.z);
+        assert!((path.moves[plunge].to.z - 20.0).abs() < 1e-12, "the plunge feeds down to the cut");
+        assert!(path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).all(|m| m.to.z >= stop - 1e-12), "never a rapid into the stock");
     }
+    let path = face_lawful(&walk_stock(), &walk_face(), 0.0, None, None, &none, FaceLaw { even_rows: true }).unwrap();
+    let plunge = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a plunge");
+    assert!((path.moves[plunge].from.z - 47.0).abs() < 1e-12, "no stock stated: the plunge starts at clearance");
 }

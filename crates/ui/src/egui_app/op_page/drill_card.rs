@@ -52,11 +52,6 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
             feed(ui, state, &t, u);
         }
         coolant(ui, state, rows.live.is_some());
-        grammar::fold(ui, ("drill-tool-advanced", rows.target), &["Plunge feed"], |ui| {
-            if let OpParams::Drill { plunge_feed, .. } = &mut state.op_ui.params {
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-            }
-        });
     });
     cutting_data(ui, state, rows.target, rows.pal);
 }
@@ -182,8 +177,16 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     // Typed into (not only focused): a confirmed value is the operation's
     // own even when it equals the number shown (as main stores it), so a
     // later material or tool change never moves a speed the user typed.
+    // The kit's field reports a change only when the value moves, so a typed
+    // number equal to the shown one is seen in the keys typed into it.
     let touched_id = id.with("touched");
-    if editing && r.changed() {
+    let typed_keys = ui.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(e, egui::Event::Text(_) | egui::Event::Paste(_))
+                || matches!(e, egui::Event::Key { key: egui::Key::Backspace | egui::Key::Delete, pressed: true, .. })
+        })
+    });
+    if editing && (r.changed() || typed_keys) {
         ui.data_mut(|d| d.insert_temp(touched_id, true));
     }
     let touched = ui.data(|d| d.get_temp::<bool>(touched_id)).unwrap_or(false);
@@ -196,7 +199,11 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         });
     }
     let landed = (!editing && !flip)
-        .then(|| if touched { held.or(Some(v)) } else { Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6)) })
+        .then(|| {
+            let moved = Some(v).filter(|v| (v - shown).abs() > 1e-6).or(held.filter(|h| (h - shown).abs() > 1e-6));
+            // Typed, and equal to the number shown: that number is the operation's own.
+            if touched { moved.or(Some(v)) } else { moved }
+        })
         .flatten();
     let picked = solidcraft_ui_kit::Menu::context_items(&r, &back).map(|i| i.id);
     if picked.as_deref() == Some(unit_item) {
@@ -212,7 +219,9 @@ fn spindle(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
         let rpm = if as_vc { super::super::spindle_row::rpm_for(v, t.diameter, u) } else { Some(v) };
         match rpm {
             Some(rpm) => {
-                let max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
+                // The machine of the operation's setup (main's op_row).
+                let setup = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)).and_then(|op| op.setup);
+                let max = camcraft_app::machine::of_setup(&state.world, setup.as_deref()).1.and_then(|m| m.spindle_max);
                 let (rpm, held) = super::super::spindle_row::hold_to_machine(rpm, max);
                 // A typed speed is the operation's own, also when it equals
                 // the tool's number or a row's: the post writes what was typed.
@@ -254,10 +263,18 @@ fn feed(ui: &mut Ui, state: &mut State, t: &Tool, u: Unit) {
     let rpm = state.op_ui.spindle_rpm.unwrap_or_else(|| auto_rpm(state, t));
     // The feed keeps its own row in both densities: a machinist checks a
     // drill by its feed per revolution, which stands in the field.
-    let OpParams::Drill { feed, .. } = &mut state.op_ui.params else { return };
-    prop_row(ui, FEED, |ui| num_feed(ui, u, feed));
-    if rpm > 0.0 && feed.is_finite() {
-        let per_rev = *feed / rpm;
+    // The drill's one feed is the F its cycle posts: the plunge feed
+    // (coordinator check, 23 Dec: Feed 137 posted F620). The row shows that
+    // and writes both fields, so they never part.
+    let OpParams::Drill { feed, plunge_feed, .. } = &mut state.op_ui.params else { return };
+    let mut cycle = *plunge_feed;
+    prop_row(ui, FEED, |ui| num_feed(ui, u, &mut cycle));
+    // Only a typed value writes: an opened page never changes a saved file.
+    if (cycle - *plunge_feed).abs() > 1e-9 {
+        (*feed, *plunge_feed) = (cycle, cycle);
+    }
+    if rpm > 0.0 && cycle.is_finite() {
+        let per_rev = cycle / rpm;
         grammar::result(ui, &format!("{} {}/rev", units::len(per_rev, u, 3), u.suffix()));
     }
 }

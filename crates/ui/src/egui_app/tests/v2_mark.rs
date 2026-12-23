@@ -12,7 +12,6 @@
 //! and app::operation (planner_choice::is_v2_path, post_hold).
 
 use super::*;
-use crate::egui_app::browser_kit::count_on_row;
 use crate::egui_app::browser_tree::{EXPERIMENTAL_SUFFIX, Leaf, V2_ROW_MARK};
 use crate::egui_app::panes::status_chips;
 use crate::egui_app::settings_planner::set_debug_v2_paths;
@@ -182,13 +181,14 @@ fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
     let (rows, leaves) = panes::browser_rows(st);
     let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
     assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    // The UI flow's Browser says its own state word (joined): it wins over the mark.
-    let word = count_on_row(row).to_owned();
-    assert!(!word.is_empty() && word != V2_ROW_MARK, "the state word wins over the mark: {word}");
+    // The UI flow's Browser draws the stale state as its glyph; at the join
+    // (reader, 23 Dec) the row says both words: the state word and V2.
+    let word = row.state.as_ref().map(|s| s.word).unwrap_or_default().to_owned();
+    assert!(!word.is_empty(), "the row has a state word");
     select(&mut h, ROUGH);
     let texts = super::structural::painted(&h);
-    assert!(texts.iter().any(|(t, _)| *t == word), "the state word is drawn: {word}");
-    assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
+    let both = format!("{word} \u{b7} {V2_ROW_MARK}");
+    assert!(texts.iter().any(|(t, _)| *t == both), "the state word and the mark are drawn: {both} in {:?}", texts.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>());
 }
 
 /// A temp folder that is removed when the test ends, also on a failure.

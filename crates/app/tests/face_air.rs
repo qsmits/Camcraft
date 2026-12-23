@@ -89,10 +89,12 @@ fn a_face_at_the_stock_top_over_a_lower_part_says_it_cuts_no_material() {
 #[test]
 fn a_face_at_the_part_top_cuts_and_gets_no_air_note() {
     let (world, mut history) = block();
-    // The new default (#7910): nothing set.
+    // The new default (#7910): nothing set. Made with its tool, the owner's
+    // Face rule (UI flow, F) takes the 2 mm skin in one pass within the
+    // 6 mm end mill's flutes; Cut Z is the part top (#7910).
     let tp = face(&world, &mut history, None);
     let (lo, levels) = cut_range(&tp);
-    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![21.5, 21.0, 20.5, PART_TOP], "the Face cuts down to the part top: Z {lo}, {levels:?}");
+    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![PART_TOP], "the Face cuts down to the part top: Z {lo}, {levels:?}");
     assert!(tp.path.notes.iter().all(|n| !n.starts_with(NOTE)), "{:?}", tp.path.notes);
 }
 

@@ -83,7 +83,7 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
 /// takes at most the tool's cutting length (its flutes or inserts) per pass:
 /// `seed_for_part` lays equal steps under it. A tool's stated cutting-data
 /// row, seeded after this, still wins.
-fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
+pub(crate) fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
     let OpParams::Face { stepover, stepdown, .. } = params else { return };
     if tool.diameter.is_finite() && tool.diameter > 0.0 {
         *stepover = FACE_STEPOVER * tool.diameter;
@@ -91,6 +91,18 @@ fn seed_face_for_tool(params: &mut OpParams, tool: &Tool) {
     if tool.flute_len.is_finite() && tool.flute_len > 0.0 {
         *stepdown = Some(tool.flute_len);
     }
+}
+
+/// The numbers a NEW operation of `params`' kind took from `tool` under
+/// `material`, without the world's seeds (the Face plane, the rows): what
+/// a later material change may still read as seeded, not typed.
+#[must_use]
+pub(crate) fn tool_seeded(params: &OpParams, tool: &Tool, material: Option<crate::tools::WorkMaterial>) -> Option<OpParams> {
+    let kind = super::KindInfo::ALL.iter().position(|k| k.ty == params.kind())?;
+    let mut p = seed_params(kind);
+    seed_face_for_tool(&mut p, tool);
+    super::tool_seed::seed_from_tool(&mut p, tool, material);
+    Some(p)
 }
 
 /// A new Face's stepover as a share of the cutter diameter (#7910, F3).

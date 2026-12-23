@@ -216,3 +216,21 @@ face, contour, pockets, slot, 3D, 5-axis, swarf, bore, thread ...) use
 that mount no tool state no material read.
 
 Pins: `stock_material_in_force.rs` (drill: tool untouched, S 6600 -> 1500, undo restores the whole tool and operation; own speed kept through steel, aluminium, steel and undo; one tool in two setups posts each setup's row; end mill pocket; turning; power check; retarget) and `tap_cycle_7453.rs` (a tap's F is the pitch x the steel row's speed, and the stamp goes stale). The changed `cutting_unknown_row.rs` pin reads the operation's speed. Recipe and EDM paths were already right (existing `cut_recipe` pins). No fixture shares one stock between two setups, so that key is not pinned; it reads the stock entity's name.
+
+### The UI flow's tool seed is seeded, not typed (main trial, 23 Dec)
+
+- **Chosen:** when a material is stated after an operation exists,
+  `cutting_rows::reseeded_params` also reads the numbers that the
+  operation took from its tool under the earlier material
+  (`operation::tool_seeded`: the Face seed of #7910 and the tool proposal
+  of flow slice 12d, and the drill's rated feed) as seeded. They move to
+  the new material's row like the plain seed's numbers. Before this, a
+  tool-seeded Face kept 15 mm per level and a Pocket 3 mm under a steel
+  row of 1 mm, and no check would warn (the chip-load check does not
+  read depth).
+- **Limit, said here:** a number that the user typed and that equals one
+  of these seeds exactly cannot be told from the seed. The document
+  stores no mark for a typed step or feed, so that number moves with the
+  material like a seed. A typed number that no seed proposes stays.
+- **Dropped:** a typed mark on each step and feed field. It would be a
+  project-file change and would need the owner's word.

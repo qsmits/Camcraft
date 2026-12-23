@@ -50,12 +50,30 @@ fn block(stock_top: f64, parts: &[f64]) -> (World, History) {
     (world, h)
 }
 
-/// The params of a new Face, as the ribbon and MCP seed them.
+/// The params of a new Face, as the ribbon and MCP seed them: from its tool,
+/// then on its part (the UI flow's `seed_for_part`, joined: equal steps
+/// from the stock top, MCP `add_operation` runs both).
 fn seeded(world: &World) -> OpParams {
     let mut params = operation::seed_params(OpType::Face.ordinal());
     let e = model::find_by_name(world, TOOL).expect("tool entity");
     operation::seed_for_tool(world, &mut params, &model::tool_of(world, &e).expect("tool"));
+    operation::seed_for_part(world, camcraft_app::setup::active(world).as_deref(), &mut params);
     params
+}
+
+/// The most a Face made with its tool takes per pass: the tool's cutting
+/// length (the owner's Face rule, UI flow F; main's #7910 0.5 mm stays the
+/// seed of a Face made without a tool, `FACING_STEPDOWN`).
+fn per_pass(world: &World) -> f64 {
+    let e = model::find_by_name(world, TOOL).expect("tool entity");
+    model::tool_of(world, &e).expect("tool").flute_len
+}
+
+/// The levels of a skin of `over` over `top` in equal passes no deeper
+/// than `step`: in one pass where `step` covers it.
+fn equal_levels(top: f64, over: f64, step: f64) -> Vec<f64> {
+    let n = ((over / step) - 1e-9).ceil().max(1.0) as usize;
+    (1..=n).map(|k| top + over - over * k as f64 / n as f64).collect()
 }
 
 fn plane(params: &OpParams) -> (Height, Option<Height>, Option<f64>) {
@@ -113,13 +131,14 @@ fn a_default_face_takes_the_layer_over_the_part_in_steps_and_leaves_the_part() {
     for over in [2.0, 20.0] {
         let (world, mut h) = block(PART_TOP + over, &[PART_TOP]);
         let params = seeded(&world);
-        assert_eq!(plane(&params), (Height::of(HeightReference::TopOfModel, 0.0), None, Some(FACING_STEPDOWN)));
+        let step = per_pass(&world);
+        assert_eq!(plane(&params), (Height::of(HeightReference::TopOfModel, 0.0), Some(Height::of(HeightReference::TopOfStock, 0.0)), Some(step)));
         add(&world, &mut h, "Face1", SrcRef::Stock, params);
         let tp = generate(&world, &mut h, "Face1");
-        let want: Vec<f64> = (1..=(over / FACING_STEPDOWN) as usize)
-            .map(|k| PART_TOP + over - FACING_STEPDOWN * k as f64)
-            .collect();
-        assert_eq!(levels(&tp), want, "{over} mm over the part: each level one stepdown under the last");
+        let want = equal_levels(PART_TOP, over, step);
+        let got = levels(&tp);
+        assert_eq!(got.len(), want.len(), "{over} mm over the part: {got:?}");
+        assert!(got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-9), "{over} mm over the part: equal passes within the flutes: {got:?}");
         assert_eq!(want.last(), Some(&PART_TOP));
         assert_eq!(lowest(&tp), PART_TOP, "no move goes under the part top");
         assert!(tp.path.notes.iter().all(|n| n != FACE_AIR_NOTE), "{:?}", tp.path.notes);
@@ -137,9 +156,10 @@ fn a_layer_that_is_no_whole_number_of_steps_ends_on_the_part_top() {
     let params = seeded(&world);
     add(&world, &mut h, "Face1", SrcRef::Stock, params);
     let z = levels(&generate(&world, &mut h, "Face1"));
-    assert_eq!((z.len(), z.last()), (3, Some(&PART_TOP)), "{z:?}");
+    let step = per_pass(&world);
+    assert_eq!((z.len(), z.last()), (equal_levels(PART_TOP, 1.2, step).len(), Some(&PART_TOP)), "{z:?}");
     let from = std::iter::once(PART_TOP + 1.2).chain(z.iter().copied());
-    assert!(from.zip(&z).all(|(a, b)| a - b <= FACING_STEPDOWN + 1e-9), "{z:?}");
+    assert!(from.zip(&z).all(|(a, b)| a - b <= step + 1e-9), "{z:?}");
 }
 
 /// #8211: the part top is read as f32, a little under the nominal size;
@@ -158,10 +178,11 @@ fn a_default_face_over_common_stl_sizes_generates_to_the_part_top() {
         let e = model::find_by_name(&world, "Face1").expect("op");
         assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "{size} + {over}");
         let z = levels(&tp);
-        assert_eq!(z.len(), (over / FACING_STEPDOWN).round() as usize, "{size} + {over}: {z:?}");
+        let step = per_pass(&world);
+        assert_eq!(z.len(), equal_levels(part, size + over - part, step).len(), "{size} + {over}: {z:?}");
         assert!((lowest(&tp) - part).abs() < 1e-5, "{size} + {over}: lowest {}", lowest(&tp));
         let from = std::iter::once(size + over).chain(z.iter().copied());
-        assert!(from.zip(&z).all(|(a, b)| a - b <= FACING_STEPDOWN + 1e-5), "{size} + {over}: {z:?}");
+        assert!(from.zip(&z).all(|(a, b)| a - b <= step + 1e-5), "{size} + {over}: {z:?}");
     }
 }
 
@@ -232,7 +253,7 @@ fn a_tilted_default_face_steps_down_to_the_part_top_along_the_tool_axis() {
                 .fold(f64::NEG_INFINITY, f64::max)
         };
         let (stock, part) = (corner_top(STOCK, 24.0), corner_top(PART, PART_TOP));
-        assert!(stock - part > FACING_STEPDOWN, "the fixture has a layer to step through");
+        assert!(stock - part > FACING_STEPDOWN, "the fixture has a layer to cut");
         // The path is in setup coordinates: read it along the tool axis.
         let rows = tp.path.moves.iter().filter(|m| m.kind == MoveKind::Feed);
         let mut z: Vec<f64> = rows.map(|m| (f.z_local(m.from), f.z_local(m.to))).filter(|(a, b)| (a - b).abs() < 1e-9).map(|(_, b)| b).collect();
@@ -241,7 +262,8 @@ fn a_tilted_default_face_steps_down_to_the_part_top_along_the_tool_axis() {
         assert!((z.last().expect("levels") - part).abs() < 1e-9, "A{a_deg} B{b_deg}: ends on the part top {part}: {z:?}");
         assert!((low - part).abs() < 1e-9, "A{a_deg} B{b_deg}");
         let from = std::iter::once(stock).chain(z.iter().copied());
-        assert!(from.zip(&z).all(|(a, b)| a > *b && a - b <= FACING_STEPDOWN + 1e-9), "A{a_deg} B{b_deg}: {stock} {z:?}");
+        let step = per_pass(&world);
+        assert!(from.zip(&z).all(|(a, b)| a > *b && a - b <= step + 1e-9), "A{a_deg} B{b_deg}: {stock} {z:?}");
     }
 }
 
@@ -255,7 +277,7 @@ fn an_inch_document_gets_the_same_face_in_mm() {
     assert_eq!(params, metric);
     add(&world, &mut h, "Face1", SrcRef::Stock, params);
     let z = levels(&generate(&world, &mut h, "Face1"));
-    assert_eq!((z.len(), z.last()), (7, Some(&PART_TOP)), "{z:?}");
+    assert_eq!((z.len(), z.last()), (equal_levels(PART_TOP, 3.175, per_pass(&world)).len(), Some(&PART_TOP)), "{z:?}");
 }
 
 #[test]

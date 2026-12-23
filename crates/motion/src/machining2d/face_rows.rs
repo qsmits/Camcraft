@@ -61,16 +61,13 @@ pub enum FaceRows {
 /// What a Face created since the first-five-minutes walk asks of the facer
 /// on top of [`super::FaceParams`] (#7910): rows spaced evenly over the
 /// band (the stepover only goes down, the row count stays the
-/// ladder's), and an entry that rapids down to `feed_z` - just over the
-/// stock that stands - and feeds only from there. `default()` is every
-/// earlier Face, to the byte.
+/// ladder's). The entry's drop to just over the stock is main's
+/// `FaceParams::stock_top` (`face_stage::feed_stop`), for every Face.
+/// `default()` is every earlier Face, to the byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FaceLaw {
     /// Space the rows evenly at the ladder's own row count.
     pub even_rows: bool,
-    /// The height the entry rapids down to before it feeds; read only
-    /// where it lies between the cut level and the clearance plane.
-    pub feed_z: Option<f64>,
 }
 
 impl FaceRows {
