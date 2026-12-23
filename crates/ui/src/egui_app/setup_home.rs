@@ -95,6 +95,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     let name = setup_of(state, target);
     let ctx = name.as_deref();
     let to = state.setup_groups.follow(target);
+    state.setup_groups.saw_holding(ctx.unwrap_or_default(), camcraft_app::fixture::tagged(&state.world, ctx).len());
     // A setup without a machine starts with that question, unless the user
     // came for one group.
     if SetupGroups::is_whole(target) && checklist::machine(state, ctx).0 == Check::Open {

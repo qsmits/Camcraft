@@ -47,6 +47,8 @@ pub struct SetupGroups {
     asked_stock: Option<String>,
     /// The setup whose missing workholding opened its group (walk 4).
     asked_holding: Option<String>,
+    /// The setup of the page and its workholding at the last look.
+    held: Option<(String, usize)>,
     /// The group that stays open after a fold to fit: the page scrolls to it once.
     pub reveal: Option<HomeGroup>,
     /// Tests of a body: draw each group / each "Advanced" part.
@@ -66,6 +68,7 @@ impl Default for SetupGroups {
             asked_machine: None,
             asked_stock: None,
             asked_holding: None,
+            held: None,
             reveal: None,
             #[cfg(test)]
             all: false,
@@ -169,6 +172,20 @@ impl SetupGroups {
         }
     }
 
+    /// `n` pieces of workholding in `setup`. One more than at the last look is
+    /// the user's last act: its group is the newest, so a page that gets too
+    /// long folds another one (walk of 23 Dec: the vise of Setup2 was added
+    /// and its row was gone).
+    pub fn saw_holding(&mut self, setup: &str, n: usize) {
+        let grew = self.held.as_ref().is_some_and(|(s, was)| s == setup && n > *was);
+        if grew || self.held.as_ref().is_none_or(|(s, was)| s != setup || n != *was) {
+            self.held = Some((setup.to_owned(), n));
+        }
+        if grew {
+            self.set_open(HomeGroup::Workholding, true);
+        }
+    }
+
     /// Follow the target: a new one that asks for a group opens that group and
     /// folds the others, and gives it back so the page scrolls to it.
     pub fn follow(&mut self, target: &UiTarget) -> Option<HomeGroup> {
@@ -185,6 +202,21 @@ impl SetupGroups {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vise_that_was_just_added_keeps_its_group_open() {
+        let mut g = SetupGroups::default();
+        g.saw_holding("Setup2", 0);
+        g.set_open(HomeGroup::Workholding, true);
+        g.set_open(HomeGroup::Stock, true);
+        g.saw_holding("Setup2", 1);
+        g.fold_first_opened(None);
+        assert!(g.is_open(HomeGroup::Workholding) && !g.is_open(HomeGroup::Stock));
+        // Another setup's workholding is no act of the user here.
+        g.set_open(HomeGroup::Workholding, false);
+        g.saw_holding("Setup1", 2);
+        assert!(!g.is_open(HomeGroup::Workholding));
+    }
 
     #[test]
     fn a_third_open_group_folds_the_oldest() {
