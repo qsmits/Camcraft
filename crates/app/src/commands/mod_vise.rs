@@ -52,6 +52,7 @@ fn block(
         facets,
         step_source: None,
         profile: None,
+        fits: None,
     };
     Ok(InsertFixture::new(world, &entry, setup, pose)?.with_mod_jaw(params).with_mount(m))
 }

@@ -19,13 +19,14 @@ fn mesh(name: &str) -> FixtureEntry {
         facets: vec![Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0))],
         step_source: None,
         profile: None,
+        fits: None,
     }
 }
 
 fn vise(name: &str, jaw: f64) -> LibraryItem {
     let mut p = crate::vise::size("150 mm").expect("shipped size").half_open();
     p.jaw_width = jaw;
-    LibraryItem { name: name.into(), note: Some("my own".into()), kind: ItemKind::Vise(p) }
+    LibraryItem { name: name.into(), note: Some("my own".into()), kind: ItemKind::Vise(p), fits: None }
 }
 
 fn scratch(tag: &str) -> std::path::PathBuf {
