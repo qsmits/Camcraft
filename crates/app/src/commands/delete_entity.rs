@@ -48,6 +48,8 @@ pub struct DeleteEntity {
     stock_material: Option<crate::tools::WorkMaterial>,
     /// A deleted proposal is a proposal again after undo (`stock_proposal`).
     stock_proposed: bool,
+    /// An untouched datum copy must not turn into declared stock on undo.
+    stock_copied: bool,
     wcs: bool,
     /// #1720: a deleted WCS's flipped axes come back with its undo.
     wcs_flip: [bool; 3],
@@ -118,6 +120,7 @@ impl DeleteEntity {
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
             stock_proposed: crate::stock_proposal::is_proposed(world, &entity),
+            stock_copied: entity.entity_view(world).has(crate::schema::CopiedStock),
             wcs: model::is_wcs(world, &entity),
             source_of_zero: crate::setup_origin::source(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
@@ -171,7 +174,7 @@ impl Command for DeleteEntity {
             return; // already restored (idempotent redo path)
         }
         let entity = model::spawn(world, &self.name);
-        model::set_transform(world, &entity, self.location);
+        model::restore_transform(world, &entity, self.location);
         if let Some(tris) = &self.facets {
             model::set_facets(world, &entity, tris.clone());
         }
@@ -192,6 +195,9 @@ impl Command for DeleteEntity {
                 .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
             crate::stock_proposal::land_entity(world, &entity, self.stock_proposed);
+            if self.stock_copied {
+                entity.entity_view(world).add(crate::schema::CopiedStock);
+            }
         }
         if self.wcs {
             entity.entity_view(world).add(Wcs);
