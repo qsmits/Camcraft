@@ -238,3 +238,31 @@ fn tools_in_the_job_that_no_operation_uses_are_counted() {
     st.history.execute(world, camcraft_app::commands::AddTool::new(world, name, tool).expect("tool"));
     assert_eq!(checklist::tools(st, Some("Setup1")), (Check::Open, "1 tool, none used yet".to_owned()));
 }
+
+/// S4. A flip about Z 7.5 puts the model origin at Z 15, but the
+/// program still counts from Z 0, five millimetres above the underside.
+#[test]
+fn s4_flipped_part_zero() {
+    use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, ImportModel};
+    use camcraft_app::geometry::{Point3, cube};
+    use camcraft_app::operation::{OpType, SrcRef, seed_params};
+    use camcraft_app::setup_turn::TurnPivot;
+    use crate::egui_app::issues_card::rows::{Fix, Level, collect};
+
+    let mut st = State::new();
+    let w = &st.world;
+    st.history.execute(w, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -30.0, -5.0), Point3::new(20.0, 20.0, 20.0))));
+    st.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("mill");
+    st.history.execute(w, AddTool::new(w, name, tool).expect("tool"));
+    let params = seed_params(OpType::Face.ordinal());
+    st.history.execute(w, CreateOperation::new(w, "Face1", name, SrcRef::Entity("part".into()), params).expect("face"));
+    st.run(CommandKind::TurnPart { setup: "Setup1".into(), angles: [180.0, 0.0, 0.0], pivot: TurnPivot::PartCentre });
+    assert!(camcraft_app::setup_align::stored(&st.world, "Setup1").is_some(), "{}", *st.status);
+    let row = collect(&st).into_iter().find(|r| matches!(r.fix, Fix::SetWorkZero(_))).expect("place zero");
+    assert_eq!((row.level, row.say.stops), (Level::Review, false));
+    let words = format!("{} {}", row.title(), row.say.facts);
+    assert!(!words.contains("model origin") && words.contains("5 mm above the underside") && words.contains("inside the part"), "{words}");
+    let chip = crate::gizmo_label::offset_words(&st.world, Some("Setup1"));
+    assert!(!chip.contains("model origin") && chip.contains("not placed"), "{chip}");
+}

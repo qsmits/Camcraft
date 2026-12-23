@@ -96,7 +96,7 @@ pub(crate) enum Fix {
     /// Open the setup's Work zero group, whose zero nobody placed (`""`: the
     /// unnamed setup).
     SetWorkZero(String),
-    /// Keep the model origin as the setup's work zero: place it there.
+    /// Keep the setup origin as the setup's work zero: place it there.
     KeepModelOrigin(String),
     /// Generate the stale operations of the setup: a later one takes its stock.
     RegenerateSetup(String),
@@ -116,8 +116,8 @@ pub(crate) enum Fix {
     SetupField(String, &'static str),
 }
 
-/// The button that confirms the model origin, in the row and on the page.
-pub(crate) const MODEL_ORIGIN_RIGHT: &str = "Model origin is right";
+/// The button that confirms the setup origin, in the row and on the page.
+pub(crate) const MODEL_ORIGIN_RIGHT: &str = "Keep this zero";
 
 impl Fix {
     /// The button's words.

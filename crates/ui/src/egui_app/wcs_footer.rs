@@ -18,7 +18,11 @@ pub(super) fn origin_text(state: &State) -> String {
     let active = setup::active(&state.world);
     let label = setup::wcs_label(&state.world, active.as_deref());
     if setup::wcs_entity(&state.world, active.as_deref()).is_none() {
-        return format!("{} - the program's zero point", crate::gizmo_label::offset_words(&state.world, active.as_deref()));
+        let zero = crate::gizmo_label::offset_words(&state.world, active.as_deref());
+        if let Some(place) = crate::gizmo_label::turned_zero(&state.world, active.as_deref()) {
+            return format!("{zero} - {place}");
+        }
+        return format!("{zero} - the program's zero point");
     }
     let u = state.units();
     let placed = crate::lathe_zero::placed_words(state, active.as_deref());

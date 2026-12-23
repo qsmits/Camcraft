@@ -35,7 +35,7 @@ fn failed(cause: String, setup: &str) -> IssueRow {
     IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(setup.to_owned()), op: None, say: super::rows::Say::stops() }
 }
 
-/// Owner, 21 Dec (D36): a work zero that nobody placed is the model origin. The
+/// Owner, 21 Dec (D36): a work zero that nobody placed stays at setup zero. The
 /// row asks for a look, once the setup has an operation; it holds no post.
 fn model_origin_row(w: &World, ctx: Option<&str>) -> Option<IssueRow> {
     let programmed = || {
@@ -45,6 +45,11 @@ fn model_origin_row(w: &World, ctx: Option<&str>) -> Option<IssueRow> {
     };
     if setup::wcs_entity(w, ctx).is_some() || !programmed() {
         return None;
+    }
+    if let Some(place) = crate::gizmo_label::turned_zero(w, ctx) {
+        let cause = format!("{}: the program counts from {place}.", ctx.unwrap_or_default());
+        let say = super::rows::Say { facts: "The work zero has not been placed.".to_owned(), ..Default::default() };
+        return Some(IssueRow { level: Level::Review, cause, fix: Fix::SetWorkZero(ctx.unwrap_or_default().to_owned()), op: None, say });
     }
     let cause = match ctx {
         Some(name) => format!("{name}: the work zero is still the model origin."),
