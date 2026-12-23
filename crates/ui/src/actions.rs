@@ -433,12 +433,8 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
     // Flow slice 12e (O1): the part's own geometry, not the stock outline.
     let src = camcraft_app::operation::propose_source(&state.world, setup.as_deref(), found.as_ref(), &mut params);
-    state.pending.push_back(CommandKind::CreateOperation {
-        name: name.clone(),
-        tool,
-        src,
-        params,
-    });
+    crate::geo_pick_toggle::proposed_contour(state, &name, &params, &src);
+    state.pending.push_back(CommandKind::CreateOperation { name: name.clone(), tool, src, params });
     state.pending.push_back(CommandKind::Select(Some(name.clone())));
     state.ui_target = UiTarget::Operation(name);
 }

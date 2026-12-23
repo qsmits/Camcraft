@@ -46,6 +46,7 @@ pub(crate) struct PickNote {
     pub items: Vec<GeoSel>,
     pub text: String,
     pub walls: Vec<GeoSel>,
+    pub proposed: bool,
 }
 
 pub(crate) fn outline_button(state: &State) -> bool {
@@ -184,6 +185,7 @@ fn finish(state: &mut State, batch: Batch) {
         items: items.clone(),
         text,
         walls: Vec::new(),
+        proposed: false,
     });
     let name = state.op_ui.name.clone();
     if state.pick_note.is_some() {

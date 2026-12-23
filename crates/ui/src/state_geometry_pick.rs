@@ -27,7 +27,7 @@ impl State {
                 self.follow_wall(&name);
                 self.pick_note = Some(crate::geo_pick_toggle::PickNote {
                     name, items: wall.picks().to_vec(), walls: wall.highlights().to_vec(),
-                    text: "Selected the outline of this wall".into(),
+                    text: "Selected the outline of this wall".into(), proposed: false,
                 });
                 *self.status = "Selected the outline of this wall".into();
             }
@@ -55,6 +55,9 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.last_pick_entry = self.history.top_id().map(|id| (name.to_owned(), id));
                 self.doc_version += 1;
+                if self.pick_note.as_ref().is_some_and(|n| n.proposed && n.name == name) {
+                    self.pick_note = None;
+                }
                 *self.status = format!("geometry selection updated for {name}");
             }
             Err(err) => {
