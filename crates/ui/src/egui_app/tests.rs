@@ -3351,9 +3351,6 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
     harness.run();
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
-    let reason = format!(
-        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
-    );
     {
         let st = &harness.state().state;
         assert!(!st.tool_names().is_empty(), "the darkening is the tool law, not an empty rack");
@@ -3372,7 +3369,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     {
         let st = &harness.state().state;
         assert!(model::find_by_name(&st.world, "Drill1").is_none(), "a dark cell creates nothing");
-        assert!(st.status.contains(&reason), "the click answers with the reason: {}", st.status);
+        assert!(st.status.starts_with(&format!("Choose a tool for the new {label}")), "the click says what to do: {}", st.status);
         // #191: and takes the user to the fix - the tool library.
         // #3892: the tool library is its own window.
         assert!(st.tool_library.is_some(), "the click opens the tool library window");

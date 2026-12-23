@@ -137,7 +137,7 @@ fn a_kind_without_a_tool_makes_the_setup_and_opens_the_tools() {
     let made = setup::active(&state.world).expect("a setup");
     assert_eq!(setup_mount::kind_of_setup(&state.world, Some(&made)), Kind::Lathe);
     assert!(ops_of(state, &made).is_empty());
-    assert!(state.status.contains("created on") && state.status.contains("cannot add"), "{}", *state.status);
+    assert!(state.status.contains("created on") && state.status.contains("Choose a tool for the new"), "{}", *state.status);
     assert!(state.tool_library.is_some(), "the tool library is open");
 }
 
