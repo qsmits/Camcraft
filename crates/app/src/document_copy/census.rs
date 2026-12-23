@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use flecs_ecs::prelude::*;
 
 use super::NotCopyable;
+use crate::operation_tool_usage::UsageCache;
 use crate::model;
 use crate::modeled_threads::ModeledThreads;
 use crate::operation::planner_choice::PlannerChoice;
@@ -158,6 +159,7 @@ pub fn rows() -> Vec<Row> {
         row!(NumbersMoved, entity),
         row!(ToolPickerRevisions, session),
         row!(FirstTraverseCache, derived),
+        row!(UsageCache, derived),
         row!(ToolBody, entity),
         row!(ToolCutter, entity),
         row!(DocumentComponents, singleton),
