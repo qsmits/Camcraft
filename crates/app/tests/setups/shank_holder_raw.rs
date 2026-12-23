@@ -95,13 +95,19 @@ fn a_round_bar_is_judged_at_what_lies_on_the_shank() {
         set(&world, &mut h, (bar.clone(), at(z)));
         place(&world, &mut h, ShankHolder::generic());
         assert!((pose(&world).pos.z - stock(&world).min.z).abs() < 1e-6, "{what}");
-        assert_eq!(found(&world), None, "{what}: seated");
+        // A lying bar lies on the end with one line of it.
+        let said = |w: &World| found(w).map(|f| (f.level, f.text().contains("only a small part of the end")));
+        let seated = (what == "lying").then_some((Level::Unchecked, true));
+        assert_eq!(said(&world), seated, "{what}: seated");
         face(&world, &mut h, "Face1", stock(&world).max.z - 4.0);
         for up in [2.0, -1.5] {
             set(&world, &mut h, (bar.clone(), at(z + up)));
             h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
-            assert_off_by(&world, &mut h, up, what);
-            assert!(h.undo(&world) && h.undo(&world));
+            let f = found(&world).expect("off");
+            assert!(f.level == Level::Hold && (f.up - up).abs() < 1e-6 && held_at_the_post(&world), "{what}: {}", f.text());
+            h.execute(&world, SeatFixture::new(&world, HOLDER).expect("seat"));
+            assert_eq!(said(&world), seated, "{what}: seated again");
+            assert!(h.undo(&world) && h.undo(&world) && h.undo(&world));
         }
     }
 }
@@ -184,4 +190,70 @@ fn the_unnamed_setup_is_judged_too() {
     let f = found(&world).expect("off");
     assert!(f.level == Level::Hold && !f.text().contains("''"), "{}", f.text());
     assert!(held_at_the_post(&world));
+}
+
+/// How much of the round end (20 across) is under the part (30 long in X):
+/// all of it is right, a part of it is said, an axis beside it carries
+/// nothing and holds the post.
+#[test]
+fn the_end_of_the_shank_is_judged_by_what_of_it_is_under_the_part() {
+    let (world, mut h) = job();
+    place(&world, &mut h, ShankHolder::generic());
+    face(&world, &mut h, "Face1", 18.0);
+    let at = pose(&world).pos;
+    let mut off = |x: f64| {
+        h.execute(&world, MoveFixture::locating(&world, HOLDER, Location { pos: Point3::new(at.x + x, at.y, at.z), rot: IDENTITY_Q }).expect("move"));
+        let gate = posting::verification_report(&world);
+        let warned = gate.warnings.iter().any(|w| w.message.contains("of the end of its shank touches the stock of 'Setup1'"));
+        (found(&world), gate.problems.iter().any(|p| p.contains(HOLDER)), warned)
+    };
+    assert_eq!(off(4.9), (None, false, false), "the full end, near the edge");
+    for (x, words) in [(10.0, "only three quarters"), (15.0, "only half")] {
+        let (f, held, warned) = off(x);
+        let f = f.expect("in part");
+        assert!(f.level == Level::Unchecked && f.text().contains(words), "{x}: {}", f.text());
+        assert!(!held && warned, "{x}: the post says it and goes out");
+    }
+    for x in [20.0, 24.0] {
+        let (f, held, _) = off(x);
+        let f = f.expect("beside");
+        assert!(f.level == Level::Hold && f.seats() && f.text().contains("stands beside the stock of 'Setup1'"), "{x}: {}", f.text());
+        assert!(held, "{x}");
+    }
+    h.execute(&world, SeatFixture::new(&world, HOLDER).expect("seat"));
+    assert_eq!(found(&world), None, "in the middle again");
+}
+
+/// A 40 x 40 x 10 stock with a square through hole of `w` in its middle.
+fn holed(w: f64) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    let (a, b) = (20.0 - 0.5 * w, 20.0 + 0.5 * w);
+    let mut t: Vec<Triangle> = Vec::new();
+    for (x0, y0, x1, y1) in [(0.0, 0.0, 40.0, a), (0.0, b, 40.0, 40.0), (0.0, a, a, b), (b, a, 40.0, b)] {
+        t.extend(cube(Point3::new(x0, y0, 0.0), Point3::new(x1, y1, 10.0)).facets.iter().copied());
+    }
+    h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(t)));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    set(&world, &mut h, (StockShape::FromModel { source: "blank".into() }, Location::default()));
+    (world, h)
+}
+
+/// A hole over the axis: one that the bolt goes through leaves a rim that
+/// carries, and that is said; one wider than the shank leaves nothing.
+#[test]
+fn a_through_hole_over_the_axis_carries_by_its_rim_or_not_at_all() {
+    let (world, mut h) = holed(9.0);
+    place(&world, &mut h, ShankHolder::generic());
+    let f = found(&world).expect("the hole is said");
+    assert!(f.level == Level::Unchecked && f.text().contains("only three quarters"), "{}", f.text());
+
+    let (world, mut h) = holed(24.0);
+    let holder = Accessory::ShankHolder(ShankHolder::generic());
+    let why = InsertAccessory::new(&world, &holder, SETUP, AccessoryPlacement::OnStock).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(why.contains("place the holder by position"), "{why}");
+    let mid = Location { pos: Point3::new(20.0, 20.0, 0.0), rot: IDENTITY_Q };
+    h.execute(&world, InsertAccessory::new(&world, &holder, SETUP, AccessoryPlacement::At(mid)).expect("by position"));
+    let f = found(&world).expect("nothing over it");
+    assert!(f.level == Level::Hold && !f.seats() && f.text().contains("no stock stands over"), "{}", f.text());
 }

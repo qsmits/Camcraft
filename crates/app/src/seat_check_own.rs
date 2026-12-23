@@ -4,19 +4,21 @@
 //! after the holder was placed. No other fixture is judged here.
 //! Provenance: our own geometry over `shank_stock`.
 
+use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use super::{Finding, Level, Scene, Steel, finding, other, shank_of};
 use crate::held_stock::Held;
-use crate::setup;
 use crate::shank_stock::Own;
+use crate::{fixture, model, setup};
 
 /// The findings on the shank holders of `declared`, which takes over no stock.
 pub(super) fn judge(world: &World, declared: Option<&str>, out: &mut Vec<Finding>) {
-    let tagged = super::steel_in(world, declared);
-    if !tagged.iter().any(|t| shank_of(t).is_some()) {
+    let is_holder = |d: crate::schema::FixtureDef| d.accessory.as_ref().is_some_and(|a| crate::accessory::shank::of(a).is_some());
+    if !fixture::tagged(world, declared).iter().any(|(_, e)| fixture::def_of(world, e).is_some_and(is_holder)) {
         return;
     }
+    let tagged = steel_in(world, declared);
     let name = setup::effective(world, declared).unwrap_or_default();
     let Some(own) = Own::of(world, declared) else {
         let who = if name.is_empty() { "the document".to_owned() } else { format!("'{name}'") };
@@ -34,10 +36,22 @@ pub(super) fn judge(world: &World, declared: Option<&str>, out: &mut Vec<Finding
         || !super::vise_seat::judge_all(&s, true).1.is_empty();
     for t in &s.tagged {
         let Some(h) = shank_of(t) else { continue };
-        if has_it && !lies_on(t) {
+        if has_it && other::spare(&s, &own, t, h) {
             out.push(super::note(&s, t, other::SPARE_SHANK));
         } else {
             out.extend(other::stands(s.hold(&t.name), &own, t, h));
         }
     }
+}
+
+/// The fixtures of a setup, as they stand.
+pub(super) fn steel_in(world: &World, declared: Option<&str>) -> Vec<Steel> {
+    let read = |(name, e): (String, flecs_ecs::prelude::Entity)| {
+        let def = fixture::def_of(world, &e)?;
+        let mesh = (super::carriers::carry(&def) == super::carriers::Carry::Unknown)
+            .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
+            .flatten();
+        Some(Steel { name, def, at: model::transform_of(world, &e).unwrap_or_default(), solid: model::entity_world_aabb(world, &e), mesh })
+    };
+    fixture::tagged(world, declared).into_iter().filter_map(read).collect()
 }

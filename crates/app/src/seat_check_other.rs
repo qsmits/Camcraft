@@ -2,14 +2,14 @@
 //! machined stock of their setup (#8305, `seat_check`).
 //! Provenance: our own geometry over `accessory::chuck` and `modvise`.
 
-use super::{Finding, Scene, Steel, Step};
+use super::{Finding, Level, Scene, Steel, Step};
 use crate::accessory::{Accessory, ShankHolder, chuck};
 use crate::commands::shank_turn;
 use crate::geometry::{Point3, transform_point};
 use crate::held_stock::{Plan, TOL, boxed};
 use crate::modvise::{JawParams, JawSide, reach};
 use crate::plate::PlateDef;
-use crate::shank_stock::Over;
+use crate::shank_stock::{Over, contact};
 
 const TILTED: &str = "its seat cannot be judged: it is tilted";
 
@@ -83,7 +83,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
 /// Is the piece on the end of the shank of `t`: over it, seen from above? A
 /// tilted holder under the piece counts, so that it is judged.
 pub(super) fn on_the_shank(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHolder) -> bool {
-    if shank_turn::upright(&t.at) { shank_turn::face_over(stock, h, t.at.pos).is_some() } else { super::carriers::under_the_piece(s, t) }
+    if shank_turn::upright(&t.at) { contact(stock, h, t.at.pos).is_some_and(|c| c.carries) } else { super::carriers::under_the_piece(s, t) }
 }
 
 /// The finding on shank holder `t`: the face that lies on the end of its
@@ -91,14 +91,21 @@ pub(super) fn on_the_shank(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHold
 /// bolted to the shank. `held`: something in the setup has the piece, so a
 /// holder beside it is a spare one.
 pub(super) fn shank(s: &Scene, t: &Steel, h: &ShankHolder, held: bool) -> Option<Finding> {
-    if held && !on_the_shank(s, &s.held, t, h) {
+    if held && spare(s, &s.held, t, h) {
         return Some(super::note(s, t, SPARE_SHANK));
     }
     stands(s.hold(&t.name), &s.held, t, h)
 }
 
+/// Does holder `t` carry nothing, and stand in no stock? It is a spare one
+/// when something else has the piece.
+pub(super) fn spare(s: &Scene, stock: &dyn Over, t: &Steel, h: &ShankHolder) -> bool {
+    let steel_in = || shank_turn::upright(&t.at) && contact(stock, h, t.at.pos).is_some_and(|c| c.z < t.at.pos.z - TOL);
+    !on_the_shank(s, stock, t, h) && !steel_in()
+}
+
 const NOTHING: &str = "no stock stands over the end of its shank";
-pub(super) const SPARE_SHANK: &str = "it holds nothing: no stock stands over the end of its shank";
+pub(super) const SPARE_SHANK: &str = "it holds nothing: the axis of its shank is not under the stock";
 
 /// `f` with what is wrong between `stock` and the end of the shank of holder
 /// `t`, and the step that seats it; `None` when the stock lies on it.
@@ -109,15 +116,22 @@ pub(super) fn stands(mut f: Finding, stock: &dyn Over, t: &Steel, h: &ShankHolde
         return Some(f);
     }
     let mut to = t.at;
-    if let Some(face) = shank_turn::face_over(stock, h, t.at.pos) {
-        f.up = face - t.at.pos.z;
+    let met = contact(stock, h, t.at.pos);
+    if let Some(c) = met.as_ref().filter(|c| c.carries) {
+        f.up = c.z - t.at.pos.z;
         if f.up.abs() <= TOL {
-            return None;
+            f.up = 0.0;
+            (f.level, f.kind) = (Level::Unchecked, "fixture_seat_in_part");
+            f.what = format!("only {} of the end of its shank touches {}", c.words(), stock.said());
+            return (!c.full()).then_some(f);
         }
         f.what = gap_in(&stock.said(), f.up, "the end of its shank");
-        to.pos.z = face;
+        to.pos.z = c.z;
     } else {
-        f.what = NOTHING.into();
+        f.what = match met {
+            Some(_) => format!("the axis of its shank stands beside {}: the end does not carry the part. Place the holder by position, or seat it again", stock.said()),
+            None => NOTHING.into(),
+        };
         match shank_turn::seat_in(stock, h) {
             Ok(at) => (to.pos, f.up) = (at, at.z - t.at.pos.z),
             Err(why) => {

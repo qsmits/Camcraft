@@ -311,3 +311,18 @@ fn only_a_shank_that_touches_is_proof_for_a_low_plate() {
     let held = of(Level::Hold);
     assert!(held.len() == 1 && held[0].fixture == HOLDER, "{held:?}");
 }
+
+/// The machined part ends at X 30: the exact stock is read at its edge.
+#[test]
+fn an_axis_beside_the_machined_part_holds_and_half_an_end_is_said() {
+    let (world, mut h) = turned_over();
+    place_in(&world, &mut h, "Setup2");
+    let at = pose(&world).pos;
+    for (x, level, words) in [(19.8, None, ""), (29.7, Some(Level::Unchecked), "only half"), (35.0, Some(Level::Hold), "stands beside")] {
+        let to = Location { pos: Point3::new(at.x + x, at.y, at.z), rot: IDENTITY_Q };
+        h.execute(&world, MoveFixture::locating(&world, HOLDER, to).expect("move"));
+        let f = found(&world);
+        assert_eq!(f.as_ref().map(|f| f.level), level, "{x}: {f:?}");
+        assert!(f.is_none_or(|f| f.text().contains(words)), "{x}");
+    }
+}

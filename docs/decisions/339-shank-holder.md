@@ -51,5 +51,11 @@ stock. "Key turn" turns the shank in the block.
     refused by name, and the holder is placed by position. Before, it went to
     the lowest point of the box, at no face.
   - A setup with a holder and no stock holds the post: the seat is not known.
+  - How much of the round end is under the part: all of it is right; a part
+    of it (an edge, a hole) is a warning with the share in words, and the post
+    goes out; an axis beside the part carries nothing and holds the post. A
+    bolt hole over the axis is a warning, because the rim round it carries. A
+    hole wider than the shank leaves nothing over the end, and holds. The
+    share is read at 401 points, so less than 2 in 100 is not said.
   - A vise, a plate or a chuck on a stock of the setup's own is not judged
     here. That is a decision for the rule of #8305.

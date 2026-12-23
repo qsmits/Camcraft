@@ -17,7 +17,7 @@ use crate::geometry::Point3;
 use crate::held_stock;
 use crate::model;
 use crate::schema::Location;
-use crate::shank_stock::{Over, Own};
+use crate::shank_stock::{Over, Own, contact};
 use crate::setup_turn::TurnPivot;
 
 /// Whether a holder that stands at `pose` is upright, square to the axes or
@@ -46,18 +46,10 @@ pub fn seat(world: &World, setup: Option<&str>, h: &ShankHolder) -> Result<Point
 /// [`seat`] in `stock`.
 pub(crate) fn seat_in(stock: &dyn Over, h: &ShankHolder) -> Result<Point3, String> {
     let mid = seat_under(&stock.whole()?)?;
-    let z = face_over(stock, h, mid).ok_or_else(|| {
+    let z = contact(stock, h, mid).filter(|c| c.carries).map(|c| c.z).ok_or_else(|| {
         format!("nothing of {} stands over a shank in its middle: place the holder by position", stock.said())
     })?;
     Ok(Point3::new(mid.x, mid.y, z))
-}
-
-/// The face of `stock` that lies on the end of the shank of `h` at `at` (its
-/// X and Y); `None` when nothing stands over it. It reads the square in the
-/// round end, so a corner beside the shank is never taken for its seat.
-pub(crate) fn face_over(stock: &dyn Over, h: &ShankHolder, at: Point3) -> Option<f64> {
-    let r = 0.5 * h.shank_diameter * std::f64::consts::FRAC_1_SQRT_2;
-    stock.lowest((at.x - r, at.x + r), (at.y - r, at.y + r))
 }
 
 /// Whether a holder at `pose` stands upright with its shank's end at `at`.

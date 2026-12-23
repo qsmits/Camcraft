@@ -10,10 +10,11 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::accessory::{Accessory, ShankHolder};
 use camcraft_app::commands::vise_turn_place::part_turn;
-use camcraft_app::commands::{AccessoryPlacement, AddTool, CreateOperation, CreateSetup, ImportModel, SetStock};
+use camcraft_app::commands::{AccessoryPlacement, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, ImportModel, SetStock};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::schema::Location;
+use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::stock::StockShape;
 use camcraft_app::{fixture, model};
 
@@ -213,6 +214,8 @@ fn a_seat_that_is_not_known_says_what_to_generate_first() {
     };
     st.execute_edit(CreateOperation::new(&st.world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("op"));
     st.execute_edit(CreateSetup::new(&st.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    // Turned over: Setup2 takes what Setup1 leaves.
+    st.execute_edit(AlignPartToSetup::preset(&st.world, "Setup2", AlignPreset::FlipX).expect("flip"));
     let params = Accessory::ShankHolder(ShankHolder::generic());
     let add = |placement| CommandKind::InsertAccessory { setup: Some("Setup2".into()), params: params.clone(), placement };
     st.pending.push_back(add(AccessoryPlacement::OnStock));
