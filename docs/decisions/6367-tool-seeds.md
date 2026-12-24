@@ -12,16 +12,20 @@ tool (`operation::tool_seed`):
   every kind had). Drill and Thread keep the tool's rated feed (#2598). Speed:
   unchanged, an operation states no speed and runs the tool's own (the tool's
   rpm follows the material rows already).
-- Stepover: 50 % of the diameter for Pocket, Adaptive, Offset, 3D Pocket,
+- Stepover: 50 % of the diameter for Pocket, Offset, 3D Pocket,
   Circular and Slot.
-- Depth per pass: side cutting (Contour, Adaptive, Trochoidal slot) one
-  diameter, at most the flute length; full width (Pocket, Offset, 3D Pocket,
-  Circular, Slot) half the diameter, at most the flute.
+- Depth per pass: a held side load (Adaptive, Trochoidal slot) one diameter;
+  full width (Contour, Pocket, Offset, 3D Pocket, Circular, Slot) half the
+  diameter; each at most the flute length.
 - Lead (Contour): an arc of 50 % of the diameter, in place of the 8 mm line.
 - Helix: the pocket family's 0.2 x diameter now also for Contour, Circular and
   Slot.
 - Peck (Drill with a twist drill): one diameter, in place of the Auto 3 x D of a
   chip-break peck. A tap, a spot drill and the other tools keep Auto.
+- Contour takes half a diameter a level and 2D Adaptive a fifth of the diameter
+  as its stepover (24 Dec, the user: common practice). A Contour does not know
+  its side load, and in a fresh block it cuts full width, so it gets the depth
+  of a slot; an Adaptive holds its side load, so it goes deep and narrow.
 - A row of the tool's cutting data that states a stepdown or a stepover still
   wins over these shares (#890).
 - Face is not touched here: its seeds are slice 12c.
