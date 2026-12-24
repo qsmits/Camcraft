@@ -11,9 +11,10 @@
 //! Provenance: our own rule over std's advisory file locks (`File::try_lock`:
 //! `flock` on Unix, `LockFileEx` on Windows), as in `mcp::link_owner`.
 
+use crate::clock::Instant;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How long a change waits for the other window.
 const WAIT: Duration = Duration::from_secs(2);

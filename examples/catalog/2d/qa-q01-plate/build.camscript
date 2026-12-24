@@ -72,6 +72,8 @@ cam.call("add_operation", {
     top_z: { reference: "top_of_model", offset: 0.0 },
     bottom_z: { reference: "bottom_of_stock", offset: 0.0 },
     stepdown: 3.0, feed: 1200.0, plunge_feed: 300.0, climb: true,
+    // Use the saved project's straight lead, independent of the tool seed.
+    lead: { arc: null, linear: { length: 8.0 } },
     tab_count: 4, tab_width: 3.0, tab_height: 1.0 }
 });
 cam.call("set_operation_geometry", {
