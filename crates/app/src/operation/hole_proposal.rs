@@ -348,6 +348,27 @@ pub(super) fn drill_for(world: &World, context: Option<&str>, src: &SrcRef, para
     (candidates.next().is_none() || Some(first) == fitting.last()).then(|| first.clone())
 }
 
+/// The tool of a new Drill for a drawn thread. With only such holes left it is
+/// the newest Tap that fits them. Behind that Tap comes its drill: a free
+/// name (`""`) lets the new operation take it from the library.
+pub(super) fn thread_tool(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams, fitting: &[String]) -> Option<String> {
+    let left = offered(world, context, src, None, params, true);
+    if left.threads_line().is_some() {
+        return fitting
+            .iter()
+            .rev()
+            .find(|name| {
+                model::find_by_name(world, name)
+                    .and_then(|e| model::tool_of(world, &e))
+                    .is_some_and(|t| t.kind == ToolKind::Tap && left.threads.iter().any(|(row, _)| row.holes.iter().any(|h| left.sizes.fits(&t, h))))
+            })
+            .cloned();
+    }
+    let behind = left.tapped.clone();
+    let row = left.largest_row()?;
+    (row.holes.iter().all(|h| behind.iter().any(|t| same(h, t))) && new_drill(world, context, src, params).is_some()).then(String::new)
+}
+
 /// The shipped catalog is considered only when no document drill fits.
 pub(crate) fn new_drill(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(String, Tool)> {
     let row = offered(world, context, src, None, params, true).largest_row()?;

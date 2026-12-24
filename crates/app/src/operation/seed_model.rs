@@ -128,7 +128,11 @@ pub fn proposed_tool(world: &World, setup: Option<&str>, kind: usize, fitting: &
     let base = super::seed_params(kind);
     if base.kind() == OpType::Drill {
         return the_part(world)
-            .and_then(|part| super::hole_proposal::drill_for(world, setup, &SrcRef::Entity(part), &base, fitting))
+            .and_then(|part| {
+                let src = SrcRef::Entity(part);
+                super::hole_proposal::drill_for(world, setup, &src, &base, fitting)
+                    .or_else(|| super::hole_proposal::thread_tool(world, setup, &src, &base, fitting))
+            })
             .or_else(|| fitting.last().cloned());
     }
     if matches!(base.kind(), OpType::Bore | OpType::Thread) {

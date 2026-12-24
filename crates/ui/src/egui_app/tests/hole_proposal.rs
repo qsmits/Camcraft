@@ -275,11 +275,7 @@ fn a_third_drill_starts_empty_and_a_tap_brings_its_drill_before_it() {
         new_op(&mut h, OpType::Drill);
         check(&h, n, d);
     }
-    h.state_mut().state.op_groups.show_only(OpType::Drill, SEC_GEO);
-    crate::actions::add_operation_with(&mut h.state_mut().state, OpType::Drill.ordinal(), "DR-0800");
-    h.state_mut().state.drain_actions();
-    h.state_mut().state.sync_ops_ui();
-    h.run_steps(5);
+    new_op(&mut h, OpType::Drill);
     let third = h.state().state.op_ui.name.clone();
     assert!(page(&h).is_empty(), "{:?}", page(&h));
     assert!(h.query_by_label(M8).is_some(), "{:?}", structural::painted(&h));
@@ -291,16 +287,13 @@ fn a_third_drill_starts_empty_and_a_tap_brings_its_drill_before_it() {
         assert!(st.history.undo(&st.world));
     }
 
+    // What the line says: a Tap in the document, then Drill twice.
     rack(st, &["TAP-M8"]);
-    crate::actions::add_operation_with(st, OpType::Drill.ordinal(), "TAP-M8");
-    st.drain_actions();
-    st.sync_ops_ui();
-    let tap = st.op_ui.name.clone();
-    assert_eq!(drill(&st.op_ui.params).len(), 2);
-    crate::actions::add_operation_with(st, OpType::Drill.ordinal(), "DR-0800");
-    st.drain_actions();
-    st.sync_ops_ui();
-    h.run_steps(5);
+    new_op(&mut h, OpType::Drill);
+    let tap = h.state().state.op_ui.name.clone();
+    assert_eq!(h.state().state.op_ui.tool, "TAP-M8", "{}", h.state().state.status);
+    assert_eq!(page(&h).len(), 2);
+    new_op(&mut h, OpType::Drill);
     let st = &h.state().state;
     assert_eq!(st.op_ui.tool, "DR-0680", "{}", st.status);
     assert_eq!(page(&h).len(), 2);
