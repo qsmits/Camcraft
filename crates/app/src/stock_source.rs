@@ -51,11 +51,9 @@ fn all_ops(world: &World) -> Vec<Operation> {
         .collect()
 }
 
-/// The stock entities the program starts from: the own stock of every
-/// setup its unsuppressed operations machine in (a setup that takes what
-/// the one before leaves starts from no stock of its own); with no
-/// operation, the active setup's.
-fn program_stocks(world: &World, ops: &[Operation]) -> Vec<Entity> {
+/// The setups that the program's unsuppressed operations machine in; with no
+/// operation, the active one.
+fn program_contexts(world: &World, ops: &[Operation]) -> Vec<Option<String>> {
     let mut contexts: Vec<Option<String>> = Vec::new();
     for op in ops.iter().filter(|op| !op.suppressed) {
         let eff = crate::setup::effective(world, op.setup.as_deref());
@@ -67,6 +65,14 @@ fn program_stocks(world: &World, ops: &[Operation]) -> Vec<Entity> {
         contexts.push(crate::setup::effective(world, crate::setup::active(world).as_deref()));
     }
     contexts
+}
+
+/// The stock entities the program starts from: the own stock of every
+/// setup its unsuppressed operations machine in (a setup that takes what
+/// the one before leaves starts from no stock of its own); with no
+/// operation, the active setup's.
+fn program_stocks(world: &World, ops: &[Operation]) -> Vec<Entity> {
+    program_contexts(world, ops)
         .iter()
         .filter(|c| {
             !c.as_deref().is_some_and(|s| {
@@ -207,10 +213,12 @@ pub const NO_PART: &str = "No part to check against: the gouge check did not run
 
 /// [`NO_PART`] when the document has no model that the verdict can judge the
 /// cuts against: there never was one, or it was deleted after its stock was
-/// made from it. The stock simulation reads such a program as clean.
+/// made from it. The stock simulation reads such a program as clean. A setup
+/// that cuts from a drawing has the drawing for its model (`sketch_model`).
 #[must_use]
 pub fn no_part(world: &World) -> Option<&'static str> {
-    (!has_part(world, &[])).then_some(NO_PART)
+    let bare = || program_contexts(world, &all_ops(world)).iter().any(|c| crate::sketch_model::of(world, c.as_deref()).is_none());
+    (!has_part(world, &[]) && bare()).then_some(NO_PART)
 }
 
 /// Whether the document holds a part with a body beside the models `gone`.
