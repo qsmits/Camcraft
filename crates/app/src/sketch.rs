@@ -119,10 +119,6 @@ pub fn stock_face(world: &World, declared: Option<&str>) -> Result<Option<Locati
         let broken = crate::setup_stock::carried_origin_has_stock(world, declared) && crate::setup_stock::carry_refusal_for(world, declared).is_none();
         return if broken { Err(NO_STOCK_TOP) } else { Ok(None) };
     };
-    let Some(shape) = model::stock_def_of(world, &stock) else {
-        return Ok(None);
-    };
-    let at = model::transform_of(world, &stock).unwrap_or_default();
     let mesh = model::facets_of(world, &stock).unwrap_or_else(|| std::sync::Arc::from([]));
     face_of(&shape, at, &mesh, crate::setup_align::alignment(world, declared)).map(Some)
 }

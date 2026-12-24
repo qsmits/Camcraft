@@ -131,7 +131,7 @@ pub struct EdgeInput {
     name: String,
     tris: Arc<[Triangle]>,
     part: Option<SourcePartition>,
-    features: Option<Arc<feature::Features>>,
+    features: Option<Arc<crate::geometry::feature::Features>>,
     graph: Option<Arc<FeatureGraph>>,
     pose: crate::schema::Location,
 }
