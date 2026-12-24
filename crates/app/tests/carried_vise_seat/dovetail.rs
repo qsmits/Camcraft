@@ -81,6 +81,21 @@ fn a_dovetail_has_a_way_out_and_is_no_thin_floor() {
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
 }
 
+/// The same jaws on a real floor of 0.2 mm: the numbers of the floor are said too.
+#[test]
+fn a_lip_on_a_thin_floor_still_names_the_floor() {
+    let (world, mut h) = super::skin::milled(0.2, None);
+    let all = held_stock::held(&world, Some("Setup2")).expect("known").expect("carried").whole().expect("box");
+    let to = at(0.0, 0.5 * (all.min.y + all.max.y), all.min.z);
+    let lipped = vise125(2.0, (1.0, 3.0), (0.0, 0.0)).with_opening(60.0);
+    h.execute(&world, InsertVise::new(&world, &lipped, Some("Setup2"), VisePlacement::At(to)).expect("vise"));
+    let found = seat_check::findings(&world);
+    assert!(found.len() == 1 && found[0].by_eye(), "{found:?}");
+    for words in ["the jaws hold 0.200 mm of steel", "the part stands 5.000 mm off them", "flanks of a dovetail are not judged"] {
+        assert!(found[0].what.contains(words), "{words}: {found:?}");
+    }
+}
+
 /// A grip step `deep` down in the jaws, its ledge `wide`.
 fn step_vise(deep: f64, wide: f64) -> ViseParams {
     vise125(20.0, (0.0, 0.0), (deep, wide))

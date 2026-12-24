@@ -197,8 +197,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     });
     if up.abs() <= tol && touches(side, tol) && loose.is_empty() && !shifted {
         let lip = matches!(&p.style, ViseStyle::SelfCentering(sc) if sc.lip_height > 0.0);
-        // The flanks slope away from a lip: that is its grip, and no floor.
-        let thin = on_an_edge(s, &plan, (to, to + reach), wide, on).map(|what| if lip { DOVETAIL.to_owned() } else { what });
+        // The flanks slope away from a lip: that can be its grip, or a floor.
+        let thin = on_an_edge(s, &plan, (to, to + reach), wide, on).map(|what| if lip { format!("{what}. {DOVETAIL}") } else { what });
         return seen(thin.and_then(|what| super::unless_seen(s.unchecked(&v.name, what), s.word.as_ref(), v)), false);
     }
 
@@ -253,7 +253,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
 }
 
 /// The undercut of a dovetail is not in the drawn jaw, so its flanks are not judged.
-const DOVETAIL: &str = "it holds a dovetail with its lip, and the flanks of the dovetail are not judged";
+const DOVETAIL: &str = "The jaws have a dovetail lip: the flanks of a dovetail are not judged";
 
 /// How far the side can stand behind such an edge before it is said, mm.
 const BEHIND: f64 = 0.5;
@@ -264,8 +264,9 @@ fn on_an_edge(s: &Scene, plan: &Plan, z: Range, wide: Range, on: Range) -> Optio
     if !s.held.cut() || !s.held.exact() {
         return None;
     }
-    // A jaw that is itself low, as over a grip step, asks for half of what it has.
-    let side = s.held.faces_over(plan, z, wide, vise_grip::EDGE.min(0.5 * (z.1 - z.0))).ok()?;
+    // A jaw that is itself low, as over a grip step, asks for half of what it has. The
+    // steel there goes on above the jaw: a side does, and a floor ends in the jaw.
+    let side = s.held.faces_over(plan, z, wide, (vise_grip::EDGE.min(0.5 * (z.1 - z.0)), vise_grip::EDGE)).ok()?;
     // With nothing higher there, each column is of the edge.
     let (behind, off) = match side {
         Some(side) => (side, (side.0 - on.0).max(on.1 - side.1)),

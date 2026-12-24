@@ -90,11 +90,11 @@ fn holds(r: Range, v: f64, grow: f64) -> bool {
 
 /// Does material stand at the heights `z`, deeper than a film?
 fn stands(spans: &[(f64, f64)], z: Range) -> bool {
-    deeper(spans, z, TOL)
+    deeper(spans, z, (TOL, 0.0))
 }
 
-fn deeper(spans: &[(f64, f64)], z: Range, least: f64) -> bool {
-    spans.iter().any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > least)
+fn deeper(spans: &[(f64, f64)], z: Range, least: (f64, f64)) -> bool {
+    spans.iter().any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > least.0 && hi - lo.max(z.0) >= least.1)
 }
 
 impl Held {
@@ -202,14 +202,15 @@ impl Held {
     /// # Errors
     /// The exact stock cannot be read.
     pub fn faces(&self, plan: &Plan, z: Range, along: Range) -> Result<Option<Range>, String> {
-        self.faces_over(plan, z, along, TOL)
+        self.faces_over(plan, z, along, (TOL, 0.0))
     }
 
-    /// [`Self::faces`] of the material that is higher than `least` there.
+    /// [`Self::faces`] of the material that is higher than `least.0` there, and
+    /// `least.1` in one piece from there up, over `z` too.
     ///
     /// # Errors
     /// The exact stock cannot be read.
-    pub(crate) fn faces_over(&self, plan: &Plan, z: Range, along: Range, least: f64) -> Result<Option<Range>, String> {
+    pub(crate) fn faces_over(&self, plan: &Plan, z: Range, along: Range, least: (f64, f64)) -> Result<Option<Range>, String> {
         if let Some(w) = &self.kept.whole {
             return Ok(uncut::faces(w, plan, z, along));
         }
@@ -258,7 +259,7 @@ impl Held {
                 }
             }
         });
-        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z, least: TOL };
+        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z, least: (TOL, 0.0) };
         rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }
 
@@ -349,8 +350,8 @@ struct Ray<'a> {
     /// +1 toward the frame's +y, else -1.
     side: f64,
     z: Range,
-    /// The least height of material that is a face.
-    least: f64,
+    /// The least height of material that is a face, in `z` and in all.
+    least: (f64, f64),
 }
 
 impl Ray<'_> {
