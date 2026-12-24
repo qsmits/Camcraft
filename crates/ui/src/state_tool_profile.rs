@@ -91,9 +91,12 @@ impl State {
             // survives a re-mirror after its own Apply (#8275).
             let pick = self.tool_profile_ui.library.as_deref();
             if self.tool_profile_ui.tool == self.tool_ui.name && pick.is_some_and(|p| self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())) {
+                // Its numbers are those of the body that is there now: after an
+                // Undo the numbers of the draft are the ones that were undone.
+                let r = landed.as_ref().and_then(|b| b.library.as_ref());
                 d.library = self.tool_profile_ui.library.take();
-                d.gauge = self.tool_profile_ui.gauge;
-                d.projection = self.tool_profile_ui.projection;
+                d.gauge = r.map_or(self.tool_profile_ui.gauge, |r| r.gauge_len);
+                d.projection = r.map_or(self.tool_profile_ui.projection, |r| r.projection);
                 d.seeded = self.tool_profile_ui.seeded;
             }
             // #2016: with no pick of the user's, the picker shows the

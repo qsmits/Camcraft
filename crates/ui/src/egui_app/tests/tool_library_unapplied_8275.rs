@@ -162,3 +162,24 @@ fn the_footer_apply_writes_the_stack() {
     assert_eq!(done(&h), before + 1, "one undo step");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The same holder at another stick-out, applied and undone: the draft follows the
+/// document, so leaving writes nothing. The collision check reads that number.
+#[test]
+fn an_undone_stick_out_stays_undone_when_the_editor_closes() {
+    let mut h = window();
+    pick(&mut h, "BT30 ER20");
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    holder(&mut h).projection = 70.0;
+    h.run_steps(2);
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    assert_eq!(reference(&h, TOOL), Some(HolderRef { projection: 70.0, ..bt30() }));
+    undo(&mut h);
+    assert_eq!(reference(&h, TOOL), Some(bt30()));
+    assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (55.0, Vec::new()), "the draft shows what the tool has");
+    click_window_button(&mut h, CLOSE_EDITOR);
+    h.run_steps(3);
+    assert_eq!((reference(&h, TOOL), open_tool(&h)), (Some(bt30()), None));
+}
