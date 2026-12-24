@@ -12,7 +12,7 @@ fn taken(h: &Harness<'static, ShellUi>, wall: &GeoSel) -> bool {
 }
 
 /// What lights is what a click takes: a wall lights with all walls of its
-/// outline, and a wall that only adds itself has no outline and stays dark.
+/// outline. With Shift the click adds the one face, so only that one lights.
 #[test]
 fn a_wall_lights_the_whole_outline_that_a_click_takes() {
     let (mut h, p, wall) = open_with_other_face();
@@ -26,7 +26,7 @@ fn a_wall_lights_the_whole_outline_that_a_click_takes() {
     let st = &mut h.state_mut().state;
     let shift = Mods { shift: true, ..Mods::default() };
     interact::update_hover_with_mods(st, [p.x, p.y], false, shift);
-    assert!(st.hover.is_none() && st.pick_preview.walls.is_empty(), "Shift adds one upright face: refused");
+    assert!(st.pick_preview.walls.is_empty(), "Shift adds one face, no outline");
 
     click_viewport(&mut h, p);
     assert!(taken(&h, &wall));
