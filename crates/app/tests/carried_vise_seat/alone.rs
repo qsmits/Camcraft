@@ -65,6 +65,10 @@ fn two_vises_that_hold_nothing_are_held_until_one_has_the_part() {
     assert!(found.len() == 1 && found[0].fixture == two && found[0].level == Level::Note, "{found:?}");
 }
 
+/// Corners in Y and Z, and the triangles that close the ends over them.
+type Ring = Vec<(f64, f64)>;
+type Ends = Vec<[usize; 3]>;
+
 /// A closed prism over `ring` (Y, Z), from X `x0` to `x1`; `tris` cut its ends.
 fn prism(ring: &[(f64, f64)], tris: &[[usize; 3]], x0: f64, x1: f64) -> Vec<Triangle> {
     let n = ring.len();
@@ -92,7 +96,7 @@ fn inside(world: &World, h: &mut History, t: Vec<Triangle>) -> bool {
 fn steel_of_each_shape_is_found_all_inside_a_bar() {
     let round: Vec<(f64, f64)> = (0..80).map(|k| (std::f64::consts::TAU * f64::from(k) / 80.0).sin_cos()).map(|(s, c)| (4.0 * c, 4.0 * s)).collect();
     let fan: Vec<[usize; 3]> = (1..79).map(|k| [0, k, k + 1]).collect();
-    let shapes: [(&str, Vec<(f64, f64)>, Vec<[usize; 3]>); 3] = [
+    let shapes: [(&str, Ring, Ends); 3] = [
         ("a wedge", vec![(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0)], vec![[0, 1, 2]]),
         ("an L", vec![(-4.0, -4.0), (4.0, -4.0), (4.0, -1.0), (-1.0, -1.0), (-1.0, 4.0), (-4.0, 4.0)], vec![[0, 1, 2], [0, 2, 3], [0, 3, 5], [3, 4, 5]]),
         ("80 sides", round, fan),
