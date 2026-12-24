@@ -304,10 +304,12 @@ fn a_long_list_does_not_scroll_on_the_way_back() {
     click_window_button(&mut h, PAGES[0]);
     let name = &names[names.len() - 8];
     click_window_button(&mut h, name);
+    // The scroll that brought the row into view ends first.
+    h.run_steps(60);
     let at = row(&h, name);
     click_window_button(&mut h, item_actions::EDIT);
     assert_eq!(open(&h).as_deref(), Some(name.as_str()));
     click_window_button(&mut h, frame::BACK);
-    h.run_steps(20);
+    h.run_steps(60);
     assert!((row(&h, name).top() - at.top()).abs() < 1.0, "{at:?} and {:?}", row(&h, name));
 }

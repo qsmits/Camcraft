@@ -149,6 +149,4 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, page: LibraryPage) {
         LibraryPage::Holders => holder_shelf::duplicate(ui, state, true),
         LibraryPage::Tools => item_actions::duplicate(ui, state, ToolSource::Catalog, false),
     }
-    // Delete is of the list: over an open item it changes nothing.
-    crate::egui_app::panes::input_owner::remove(ui);
 }
