@@ -144,13 +144,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     request.answer(answer.reply);
 }
 
-/// The tools that write what the document says, or leave it: a program, a
-/// project, a sheet, a path, a verdict. The user's edits of the open
-/// operation page are part of that (`op_draft`).
-const READS_THE_PAGE: [&str; 13] = [
-    "save_project", "post", "preview_post", "generate", "verify", "render_stock", "export_setup_sheet_pdf", "get_sheet_report",
-    "export_agie_inspection", "new_document", "open_project", "activate_document", "close_document",
-];
+#[path = "mcp_host_reads.rs"]
+mod reads;
+use reads::READS_THE_PAGE;
 
 /// The edits of the open operation page go into the document before a tool that
 /// writes it out. A number that is still being typed ends first: the call
