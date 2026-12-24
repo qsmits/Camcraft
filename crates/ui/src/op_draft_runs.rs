@@ -1,8 +1,8 @@
 //! Simulate and Deviate after the edits of the page (flow v2 10.1: the window
 //! or the mode never shows a state that is older than the page). The edits
 //! are applied, the page's operation generates, and the mode starts when its
-//! new path has landed; the same for a page whose operation is out of date
-//! (applied, not generated since). A generation that gives no current path says so, and
+//! new path has landed; the same for each operation of the program whose path
+//! is out of date (applied, not generated since). A generation that gives no current path says so, and
 //! the mode does not start.
 //! Provenance: our own page law; no vendor material.
 
@@ -39,37 +39,56 @@ impl Mode {
 impl State {
     /// The edits of the page before `mode` starts. True: start it now. False:
     /// the document refused the edits (the page says why), or the mode waits
-    /// for the new path of the page's operation.
+    /// for the new paths of the operations whose path is out of date.
     pub(crate) fn page_before_mode(&mut self, mode: Mode) -> bool {
         let name = self.op_ui.name.clone();
         let edits = self.has_page_edits();
         if !self.apply_open_page(mode.not_started()) {
             return false;
         }
-        // Applied earlier and not generated since: the path on screen is
-        // older than the page (the read's probe n1).
-        let stale = model::find_by_name(&self.world, &name).is_some_and(|e| status_of(&self.world, &e) == OpStatus::Stale);
-        if !edits && !stale {
-            return true;
-        }
-        self.pending.push_back(CommandKind::GenerateOperation(name.clone()));
+        let mut names = if edits { vec![name] } else { Vec::new() };
+        names.extend(self.old_paths().into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
+        let Some(first) = names.first() else { return true };
         let what = if edits { "the edits are applied" } else { "its path is out of date" };
-        *self.status = format!("{}: {what}; {} starts when its new path is generated", self.op_label(&name), mode.name());
-        self.op_page.then = Some((name, mode));
+        let when = if names.len() == 1 { "its new path is generated".to_owned() } else { format!("{} new paths are generated", names.len()) };
+        *self.status = format!("{}: {what}; {} starts when {when}", self.op_label(first), mode.name());
+        self.pending.extend(names.iter().cloned().map(CommandKind::GenerateOperation));
+        self.op_page.then = Some((names, mode));
         false
     }
 
-    /// The mode that waits starts once the path of its operation has landed.
+    /// The operations of the program whose path on screen is of older numbers,
+    /// in program order: each mode plays every path, not only the page's. An
+    /// operation whose generation failed keeps an old path too.
+    fn old_paths(&self) -> Vec<String> {
+        let w = &self.world;
+        camcraft_app::setup::operation_order(w)
+            .into_iter()
+            .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(w, e) && model::toolpath_nonempty(w, e) && status_of(w, e) != OpStatus::Ok)
+            .map(|(n, _)| n)
+            .collect()
+    }
+
+    /// The mode that waits starts once the paths of its operations have landed.
     pub(crate) fn start_waiting_mode(&mut self) {
-        let Some((name, _)) = &self.op_page.then else { return };
-        let queued = self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name));
-        if queued || self.generation_queued(name) || self.generation_progress_of(name).is_some() {
+        let Some((names, _)) = &self.op_page.then else { return };
+        let queued = |name: &String| self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name));
+        if names.iter().any(|n| queued(n) || self.generation_queued(n) || self.generation_progress_of(n).is_some()) {
             return;
         }
-        let Some((name, mode)) = self.op_page.then.take() else { return };
-        let current = model::find_by_name(&self.world, &name).is_some_and(|e| status_of(&self.world, &e) == OpStatus::Ok);
-        if !current {
-            *self.status = format!("{}: {} - its path is not up to date", self.op_label(&name), mode.not_started());
+        let Some((mut names, mode)) = self.op_page.then.take() else { return };
+        // A new path can put an operation after it out of date (its rest cut).
+        let old = self.old_paths();
+        let more: Vec<String> = old.iter().filter(|n| !names.contains(n)).cloned().collect();
+        let missing = names.iter().find(|n| model::find_by_name(&self.world, n).is_some_and(|e| status_of(&self.world, &e) != OpStatus::Ok));
+        if let Some(name) = missing {
+            *self.status = format!("{}: {} - its path is not up to date", self.op_label(name), mode.not_started());
+            return;
+        }
+        if !more.is_empty() {
+            self.pending.extend(more.iter().cloned().map(CommandKind::GenerateOperation));
+            names.extend(more);
+            self.op_page.then = Some((names, mode));
             return;
         }
         match mode {

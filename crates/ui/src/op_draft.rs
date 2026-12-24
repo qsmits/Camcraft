@@ -106,8 +106,8 @@ pub(crate) struct PageState {
     pub discarded: Option<Discarded>,
     /// Unapplied fields held by the exact delete history entry.
     pub deleted: std::collections::HashMap<u64, OpUi>,
-    /// Simulate or Deviate, waiting for the new path of this operation.
-    pub then: Option<(String, Mode)>,
+    /// Simulate or Deviate, waiting for the new paths of these operations.
+    pub then: Option<(Vec<String>, Mode)>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     pub dropped_places: Option<String>,
@@ -207,9 +207,8 @@ impl State {
         let ui = &self.op_ui;
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
-        // The page cannot edit an absent operation or another kind.
-        let kind = model::find_by_name(&self.world, &ui.name)
-            .and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
+        // The page cannot edit an absent operation, another one of its name, or another kind.
+        let kind = self.entity_of_draft(ui).and_then(|e| model::with_operation(&self.world, &e, |op| op.params.kind()));
         !ui.name.is_empty() && kind == Some(ui.params.kind())
             && (ui.tool != base.tool || ui.src() != base.src || ui.coolant != base.coolant
                 || ui.spindle_rpm != base.spindle_rpm || ui.area != base.area || ui.params != base.params)
@@ -224,7 +223,7 @@ impl State {
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
     fn edit_of_draft(&mut self, draft: &mut OpUi) -> Option<(PageEdit, usize)> {
-        let op = op_of(self, &draft.name)?;
+        let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
         self.follow_page(draft, &op);
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
@@ -391,6 +390,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
+        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made", // the Source on the page first
         _ => return None,
     })
 }

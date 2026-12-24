@@ -238,6 +238,13 @@ impl State {
         let Some(op) = model::operation_of(&self.world, &entity) else {
             return self.refuse(ErrorScope::Operation, format!("'{name}' is not an operation"));
         };
+        // The holes are found for the source that the page shows, and they
+        // are stored beside the numbers that it shows: the edits of the page go
+        // in as one step first, or a refusal of them stops the detection.
+        if name == self.op_ui.name && !self.flush_open_page("holes not detected") {
+            return;
+        }
+        let Some(op) = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e)) else { return };
         let draft = name == self.op_ui.name;
         let current = if draft { &self.op_ui.params } else { &op.params };
         let src = if draft { self.op_ui.src() } else { op.src.clone() };
