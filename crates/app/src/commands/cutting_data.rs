@@ -125,16 +125,6 @@ pub struct ApplyCuttingData {
     suggestion: Suggestion,
 }
 
-/// `tool` with a row for the suggestion's material, where it has none (not a
-/// turning tool, which states its own surface speed).
-fn with_row_of(tool: &Tool, s: &Suggestion) -> Tool {
-    let mut next = tool.clone();
-    if s.turning.is_none() && !next.cutting.iter().any(|r| r.material == Some(s.material) && !r.is_recipe()) {
-        next.cutting.push(CuttingRow::plain(Some(s.material), s.rpm, s.feed));
-    }
-    next
-}
-
 impl ApplyCuttingData {
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
