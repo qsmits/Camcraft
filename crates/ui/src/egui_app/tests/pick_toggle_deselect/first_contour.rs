@@ -47,12 +47,14 @@ fn owner_contour_single_bottom_rim_is_a_proposal_until_the_first_pick() {
             ..
         }]
     ));
-    assert!(h.query_by_label(HINT).is_some());
+    // The face stands in the list, so the line never says that nothing is picked.
+    let taken = crate::geo_pick_toggle::PROPOSED_CONTOUR;
+    assert!(h.query_by_label(HINT).is_none() && h.query_by_label(taken).is_some());
     click_world(&mut h, [X0 + 20.0, 20.0, TOP], Mods::default());
     let top = picks(&h, &name);
     assert_eq!(top.len(), 1);
     assert_ne!(top, bottom);
-    assert!(h.query_by_label(HINT).is_none());
+    assert!(h.query_by_label(HINT).is_none() && h.query_by_label(taken).is_none());
 }
 
 fn plate() -> Harness<'static, ShellUi> {

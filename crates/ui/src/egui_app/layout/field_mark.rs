@@ -50,6 +50,14 @@ pub fn on_page(ctx: &Context, page: &str, doc: u64) {
     ctx.data_mut(|d| d.insert_temp(key(), mark));
 }
 
+/// [`on_page`] for a window that draws beside an operation page: the mark of
+/// another page is left as it is.
+pub fn on_own_page(ctx: &Context, page: &str, doc: u64) {
+    if read(ctx).is_some_and(|m| m.page == Id::unique(page)) {
+        on_page(ctx, page, doc);
+    }
+}
+
 /// The section that holds the marked field of the page being drawn.
 pub fn section(ctx: &Context) -> Option<usize> {
     read(ctx).filter(|m| m.seen == ctx.cumulative_frame_nr()).map(|m| m.section)

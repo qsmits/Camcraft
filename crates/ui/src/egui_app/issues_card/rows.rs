@@ -119,6 +119,8 @@ pub(crate) enum Fix {
     SeatFixture(String, Option<HeldBy>),
     /// #8305: the part hangs in the jaws at this height (`ConfirmHang`).
     ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ImportFiner(String), // the seat checked by eye; a fixture's import detail
+    /// Open the Post window at the retract row of the post (`post_dialog_tabs::retract_row`).
+    SetRetract(String),
     /// Open the setup's Stock group at the row `key` and mark it (a refused
     /// plate thickness, flow slice 51a fix): the setup and the row's label.
     SetupField(String, &'static str),
@@ -153,6 +155,7 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::CheckStock(_) => "Check stock",
             Fix::SetupField(_, key) => field_label(key),
+            Fix::SetRetract(_) => "Set Retract",
             Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero",
             Fix::KeepModelOrigin(_) => MODEL_ORIGIN_RIGHT,
@@ -242,7 +245,7 @@ impl IssueRow {
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_)
-            | Fix::CheckStock(_) | Fix::RegenerateSetup(_) | Fix::SetupField(..)
+            | Fix::CheckStock(_) | Fix::RegenerateSetup(_) | Fix::SetupField(..) | Fix::SetRetract(_)
             | Fix::SetWorkZero(_)
             | Fix::KeepModelOrigin(_) | Fix::CheckNumber(..) | Fix::NumberIsRight(..)
             // #6387: the row of a lost selection names its operation in `op`.
@@ -254,7 +257,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::SetRetract(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetupField(s, _) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) | Fix::CheckNumber(_, s) | Fix::NumberIsRight(_, s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n, _) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) | Fix::ImportFiner(n) => Some(n),
@@ -290,7 +293,8 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
     // first line. A closing full stop goes, as the sentence adds its own.
-    let whole = r.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let shown = r.shown();
+    let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
     let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
     let cause = format!("Post refused: {whole}. Nothing was written.{since}");

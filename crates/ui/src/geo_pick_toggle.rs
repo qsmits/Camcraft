@@ -22,6 +22,10 @@ use crate::state::{CommandKind, GeoPick, State};
 pub(crate) const FIRST_CONTOUR: &str =
     "Nothing picked: the outside of the part. Or click a flat face, a wall or an edge.";
 
+/// The line over a face that the operation took by itself for that outside.
+pub(crate) const PROPOSED_CONTOUR: &str =
+    "Taken by itself: the outside of the part, from the face below. Click a flat face, a wall or an edge to change it.";
+
 /// A single-ring part can use its bottom face as the proposed outline.
 /// The first click still replaces that proposal just like the whole part.
 pub(crate) fn proposed_contour(state: &mut State, name: &str, params: &camcraft_app::operation::OpParams, src: &SrcRef) {
@@ -33,7 +37,7 @@ pub(crate) fn proposed_contour(state: &mut State, name: &str, params: &camcraft_
         state.pick_note = Some(PickNote {
             name: name.into(),
             items: items.clone(),
-            text: FIRST_CONTOUR.into(),
+            text: PROPOSED_CONTOUR.into(),
             walls: Vec::new(),
             proposed: true,
         });

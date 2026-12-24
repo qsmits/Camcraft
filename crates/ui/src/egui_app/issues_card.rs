@@ -174,6 +174,10 @@ pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
             crate::egui_app::layout::field_find::request(ctx, key);
             crate::egui_app::layout::field_mark::set(ctx, &setup_page(&setup), key, 0, state.doc_version);
         }
+        Fix::SetRetract(setup) => {
+            apply(state, Fix::SetRetract(setup));
+            super::post_dialog_tabs::retract_row::ask(ctx, state.doc_version);
+        }
         Fix::ImportFiner(name) => {
             super::pages::show_import_detail(ctx, &name);
             apply(state, Fix::ImportFiner(name));
@@ -298,6 +302,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
+        Fix::SetRetract(_) => "Open the Post window at the retract of the post".to_owned(),
         Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }
 }
@@ -334,6 +339,13 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             // The command sets the zero of the active setup.
             super::browser_pane::focus(state, &setup);
             state.pending.push_back(CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        }
+        Fix::SetRetract(setup) => {
+            super::browser_pane::focus(state, &setup);
+            // An open window keeps its draft: the row is in it.
+            if state.post_dialog.is_none() {
+                state.pending.push_back(CommandKind::PostProgramDialog);
+            }
         }
         Fix::SetupField(setup, _) => {
             super::browser_pane::focus(state, &setup);

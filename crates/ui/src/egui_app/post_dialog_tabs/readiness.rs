@@ -56,7 +56,7 @@ pub(crate) fn holds(v: &Verdict) -> bool {
 fn subject_of(fix: &Fix) -> &'static str {
     match fix {
         Fix::ShowChecks | Fix::ShowFixture(_) | Fix::ImportFiner(_) => CHECKS,
-        Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::SetSeparation(_) => MACHINE,
+        Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::SetRetract(_) | Fix::SetSeparation(_) => MACHINE,
         Fix::ChooseOffset(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_) | Fix::ToolLibrary(_) | Fix::CheckStock(_) | Fix::SetupField(..) | Fix::ShowStockSource(_) => WORK_ZERO,
         _ => OPERATIONS,
     }
@@ -303,6 +303,7 @@ pub(crate) fn split_offer(ui: &mut Ui, dlg: &mut PostDialogState, line: &Line) {
 /// The list: one line each, the rows of a red line under it. A click on a
 /// button runs its fix as the Issues card does (`issues_card::run_fix`).
 pub(crate) fn show(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState, lines: &[Line]) {
+    super::retract_row::on_page(ui.ctx(), state.doc_version);
     let mut asked: Option<Fix> = None;
     let dim = ui.visuals().weak_text_color();
     for line in lines {
@@ -339,6 +340,10 @@ pub(crate) fn show(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState, li
         // The Checks tab is in the Issues card: unfold the card too.
         if fix == Fix::ShowChecks {
             state.issues_view.ask("");
+        }
+        // The row is in this window, further down.
+        if matches!(fix, Fix::SetRetract(_)) {
+            return super::retract_row::ask(ui.ctx(), state.doc_version);
         }
         crate::egui_app::issues_card::run_fix(ui.ctx(), state, fix);
     }

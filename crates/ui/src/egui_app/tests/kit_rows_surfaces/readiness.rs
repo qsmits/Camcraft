@@ -175,3 +175,28 @@ fn a_program_of_two_setups_offers_one_file_per_setup() {
         assert!(h.query_by_role_and_label(Role::Button, readiness::SPLIT).is_none(), "the choice is made");
     }
 }
+
+/// The LinuxCNC post refuses a machine that states no safe Z and names its row
+/// Retract as a way out: the button lands there, in the window that is open.
+#[test]
+fn a_refusal_that_names_the_retract_of_the_post_lands_on_its_row() {
+    use crate::egui_app::post_dialog_tabs::retract_row::ROW;
+    let mut h = seeded();
+    for c in [CommandKind::CreateSetup { name: None, datum_from: None }, CommandKind::LoadBuiltinMachine("LinuxCNC 3-axis".to_owned())] {
+        h.state_mut().state.pending.push_back(c);
+        h.run_steps(10);
+    }
+    generate_shallow(&mut h);
+    open(&mut h);
+    let all = texts(&h).join(" | ");
+    assert!(all.contains("does not state its safe Z retract"), "{all}");
+    for word in ["script message", "post blocked", "warning(s)"] {
+        assert!(!all.contains(word), "{word}: {all}");
+    }
+    assert!(h.query_by_role_and_label(Role::Button, "Choose post").is_none(), "{all}");
+    h.get_by_role_and_label(Role::Button, "Set Retract").click();
+    h.run_steps(6);
+    assert!(h.state().state.post_dialog.is_some(), "the window stays open");
+    let row = h.query_all_by_label(ROW).last().map(|n| n.rect()).expect("the row of the post");
+    assert!(crate::egui_app::layout::field_mark::drawn().is_some_and(|l| l == ROW), "the row is marked: {row:?}");
+}

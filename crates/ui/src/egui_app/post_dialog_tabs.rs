@@ -18,6 +18,7 @@ pub(crate) mod post_verdict;
 pub(crate) mod process;
 pub(crate) mod programs_list;
 pub(crate) mod readiness;
+pub(crate) mod retract_row;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).

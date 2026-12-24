@@ -92,8 +92,10 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         && camcraft_app::sketch::find(&state.world, &state.op_ui.src_name).is_none();
     let proposed_face = outside && state.op_ui.src_kind == 2 && state.pick_note.as_ref()
         .is_some_and(|n| n.proposed && n.name == target && n.items == state.op_ui.geo);
-    if whole_contour || proposed_face {
+    if whole_contour {
         list_row_wrapped(ui, RichText::new(crate::geo_pick_toggle::FIRST_CONTOUR));
+    } else if proposed_face {
+        list_row_wrapped(ui, RichText::new(crate::geo_pick_toggle::PROPOSED_CONTOUR));
     }
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.

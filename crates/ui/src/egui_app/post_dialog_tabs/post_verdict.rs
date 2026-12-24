@@ -23,6 +23,7 @@ use crate::egui_app::colorvision::text_inks;
 use crate::egui_app::issues_card::checks_cache::Key;
 use crate::egui_app::issues_card::rows::{Fix, IssueRow, Level, Say};
 use crate::egui_app::post_dialog::PostDialogState;
+use crate::egui_app::post_refusal::words::shop_text;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
@@ -190,11 +191,12 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
         (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
-            let words = crate::egui_app::issues_card::separation_reason::shop_words(shop_reason(why));
+            let words = shop_text(why);
+            let words = crate::egui_app::issues_card::separation_reason::shop_words(&words);
             (Level::Failed, format!("The post refuses this program: {}.", words.trim_end_matches('.')))
         }
         (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
-            (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))
+            (Level::Note, format!("The post lets this program through, but not every check ran: {}.", shop_text(note).trim_end_matches('.')))
         }
         _ => return None,
     };
@@ -211,6 +213,10 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     Some(IssueRow { level, cause, fix, op: None, say })
 }
 
+/// The words of a post that has a row for the retract (LinuxCNC): the refusal names
+/// that row as its way out.
+const RETRACT_WAY_OUT: &str = "post option Retract";
+
 /// The button of a post refusal: the operation at its tabs when a wire tab
 /// does not hold (#8347), the operation it names, the work zero of the setup
 /// when the Agie job wants it on the stock top (flow slice 52f), else the post.
@@ -219,6 +225,7 @@ fn fix_for(why: &str, setup: String, tab: Option<&str>, op: Option<&str>) -> Fix
         (Some(op), _) => Fix::Field(op.to_owned(), crate::egui_app::issues_card::refusal_field::TABS_FIELD),
         (None, Some(op)) => Fix::Open(op.to_owned()),
         (None, None) if why.contains(camcraft_app::posting::agie::ZERO_AT_TOP) => Fix::SetWorkZero(setup),
+        (None, None) if why.contains(RETRACT_WAY_OUT) => Fix::SetRetract(setup),
         (None, None) => Fix::ChoosePost(setup),
     }
 }
@@ -229,39 +236,12 @@ fn a_work_zero_off_the_stock_top_asks_for_the_work_zero_and_other_refusals_keep_
     let zero = format!("The Agie Wire EDM job requires a through cut from stock top to bottom and {}", camcraft_app::posting::agie::ZERO_AT_TOP);
     assert_eq!(fix_for(&zero, "S1".into(), None, None), Fix::SetWorkZero("S1".into()));
     assert_eq!(fix_for(&zero, "S1".into(), None, None).label(), "Set work zero");
+    let retract = "post blocked - 1 warning(s): [script message] state it in the machine file, or set the post option Retract to G28";
+    assert_eq!(fix_for(retract, "S1".into(), None, None), Fix::SetRetract("S1".into()));
+    assert_eq!(fix_for(retract, "S1".into(), None, None).label(), "Set Retract");
     assert_eq!(fix_for("post blocked - 2 warning(s)", "S1".into(), None, None), Fix::ChoosePost("S1".into()));
     assert_eq!(fix_for(&zero, "S1".into(), None, Some("Die1")), Fix::Open("Die1".into()));
     assert_eq!(fix_for("wire slug", "S1".into(), Some("Die1"), Some("Die1")).label(), "Open Tabs");
-}
-
-/// The reason that a post script wrote, without the engine's own words: the
-/// prefix "post engine: post script: [script message] Error: ", the script's
-/// place and its call stack say nothing to the user of the window (the report
-/// keeps them). The engine writes the stack behind the words, on one line since
-/// #8341.
-fn shop_reason(why: &str) -> &str {
-    let Some((_, said)) = why.split_once("post script: ") else { return why };
-    let said = said.strip_prefix(camcraft_app::post::engine::SCRIPT_MESSAGE_PREFIX).unwrap_or(said);
-    let said = said.strip_prefix("Error: ").unwrap_or(said);
-    let place = said.match_indices(" (").find(|(i, _)| {
-        let open = &said[i + 2..];
-        open.split(')').next().is_some_and(|inside| inside.contains(".cps:"))
-    });
-    let end = [place.map(|(i, _)| i), said.find('\n'), said.find("    at ")].into_iter().flatten().min();
-    said[..end.unwrap_or(said.len())].trim_end()
-}
-
-/// The refusal comes from the engine itself, so a new form of its text is red here.
-#[cfg(test)]
-#[test]
-fn a_script_refusal_reads_without_its_call_stack() {
-    use camcraft_app::post::engine::extension_of;
-    let said = "Klartext: one setup (and one preset) - choose One file per setup";
-    let script = format!("function refuse(why) {{\n  throw new Error(why);\n}}\nfunction check() {{\n  refuse(\"{said}\");\n}}\ncheck();\n");
-    let why = format!("post engine: {}", extension_of(&script).expect_err("the script refuses").shown());
-    assert!(why.contains(said) && why.len() > said.len() + 40, "the engine adds its own words: {why}");
-    assert_eq!(shop_reason(&why), said, "{why}");
-    assert_eq!(shop_reason("post blocked - 2 warning(s): a (b)"), "post blocked - 2 warning(s): a (b)");
 }
 
 /// The operation that a hold's reason starts with ("Drill1: ..."), if the
