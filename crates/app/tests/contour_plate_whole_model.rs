@@ -1,5 +1,5 @@
-//! #6534: a whole-model outside 2D Contour of the public plate (about 117k facets, 15k distinct
-//! vertex heights from its modelled threads) used to spin for over half an hour in the depth
+//! #6534: a whole-model outside 2D Contour of the public plate (about 117k facets, with
+//! modelled threads) used to spin for over half an hour in the depth
 //! ladder. It now generates; the plane-read bound itself is pinned in camcraft-motion
 //! (`contour_depth_budget_tests`). Debug timings are loose backstops. The release run
 //! pins the three-second budget on each first contour.
@@ -87,6 +87,14 @@ fn owner_contour_plate_from_whole_top_face_and_either_rim() {
     use camcraft_app::{model, pick};
 
     let (world, mut h, name) = plate_world();
+
+    let part = model::find_by_name(&world, &name).expect("imported plate");
+    let facets = model::facets_of(&world, &part).expect("plate facets");
+    let mut heights: Vec<_> = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).collect();
+    heights.sort_unstable_by(f64::total_cmp);
+    heights.dedup();
+    eprintln!("plate STEP: {} facets, {} distinct vertex heights", facets.len(), heights.len());
+    assert!(facets.len() > 100_000, "keep the detailed plate for this timing test");
 
     let graph = pick::graph_of(&world, &name).expect("features");
     let top = graph.features.faces.iter().filter(|face| {
