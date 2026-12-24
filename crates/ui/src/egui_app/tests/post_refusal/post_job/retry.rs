@@ -189,3 +189,76 @@ fn changing_the_planner_refuses_a_waiting_window_post() {
     assert!(!second.exists());
     assert_eq!(h.state().state.post_refusal.as_ref().map(|refusal| &refusal.path), Some(&second));
 }
+
+/// Post must not silently use a new default when Settings still shows the old one.
+#[test]
+fn changed_script_reloads_the_displayed_default_before_writing() {
+    use camcraft_app::post::options::OptionValue;
+    let (mut h, dir) = (postable(), Folder::new("changed-default"));
+    let file = dir.0.join("external.cps");
+    let script = posting::builtin_post_text("Fanuc").unwrap();
+    let (head, tail) = script.split_once("rigidTapM29:").unwrap();
+    let enabled = tail.replacen("default: false", "default: true ", 1);
+    fs::write(&file, format!("{head}rigidTapM29:{enabled}")).unwrap();
+    let time = file.metadata().unwrap().modified().unwrap();
+    let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+    let st = &mut h.state_mut().state;
+    posting::post_set(&st.world, &post);
+    st.post_jobs.background = false;
+    st.post_last_dir = Some(dir.0.clone());
+    st.post_last_name = Some("part.nc".into());
+    st.pending.push_back(CommandKind::PostProgramDialog);
+    h.run_steps(5);
+    let draft = h.state().state.post_dialog.as_ref().unwrap();
+    assert_eq!(draft.values.get("rigidTapM29"), Some(&OptionValue::Bool(true)));
+    assert_eq!(Path::new(&draft.target_dir).join(&draft.file_name), dir.nc());
+
+    fs::write(&file, script).unwrap();
+    fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Post…").click();
+    h.run_steps(3);
+    let st = &mut h.state_mut().state;
+    st.settle();
+    assert!(!dir.nc().exists(), "wrote with an unseen option default: {}", st.status);
+    let reloaded = st.post_dialog.as_ref().expect("review the changed script");
+    assert_eq!(reloaded.values.get("rigidTapM29"), Some(&OptionValue::Bool(false)));
+    assert!(reloaded.error.as_ref().is_some_and(|e| !e.is_empty()));
+}
+
+/// A script edited after the click but before dispatch must stop even an
+/// unchanged schema, including the folder and Apply-only routes.
+#[test]
+fn changed_script_stops_the_queued_edit_before_apply_or_post() {
+    use camcraft_app::{commands::PostSettingsEdit, schema::ProgramInfo};
+    for (tag, write, per_op) in [("single", true, false), ("folder", true, true), ("apply", false, false)] {
+        let (mut h, dir) = (postable(), Folder::new(&format!("queued-reload-{tag}")));
+        let file = dir.0.join("external.cps");
+        let script = posting::builtin_post_text("Fanuc").unwrap();
+        fs::write(&file, script).unwrap();
+        let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+        let st = &mut h.state_mut().state;
+        posting::post_set(&st.world, &post);
+        let before = posting::program_info(&st.world);
+        let mut draft = PostDialogState::open(st);
+        draft.options.per_op = per_op;
+        draft.program_comment = "DRAFT".into();
+        let edit = PostSettingsEdit {
+            program_info: Some(ProgramInfo { number: before.number, comment: Some(draft.program_comment.clone()) }),
+            post_options: Some(draft.options),
+            script_post: Some(post),
+            ..Default::default()
+        };
+        st.post_dialog = Some(draft);
+        st.pending.push_back(CommandKind::ApplyPostDialog {
+            edit,
+            post_path: (write && !per_op).then(|| dir.nc()),
+            per_op_dir: per_op.then(|| dir.0.clone()),
+            program_prefix: None,
+        });
+        fs::write(&file, format!("{script}\n// edited after the click")).unwrap();
+        st.settle();
+        assert_eq!(posting::program_info(&st.world).comment, before.comment, "{tag} applied an older draft");
+        assert_eq!(dir.files().len(), 1, "{tag} wrote a program");
+        assert!(st.post_dialog.as_ref().is_some_and(|d| d.error.is_some()), "{tag} lost the notice");
+    }
+}
