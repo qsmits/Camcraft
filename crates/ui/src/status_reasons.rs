@@ -229,6 +229,8 @@ impl State {
     /// a row of the Issues card (#6300).
     pub(crate) fn warn_post(&mut self, text: &str) {
         diag_warn!("post warning: {text}");
+        let text = crate::egui_app::post_refusal::words::shop_text(text);
+        let text = text.as_str();
         let word = " - WARNING - see Issues";
         if !self.status.ends_with(word) {
             let line = format!("{}{word}", *self.status);

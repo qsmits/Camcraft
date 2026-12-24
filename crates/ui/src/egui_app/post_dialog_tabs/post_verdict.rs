@@ -186,7 +186,7 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
         (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
-            (Level::Failed, format!("The post refuses this program: {}.", why.trim_end_matches('.')))
+            (Level::Failed, format!("The post refuses this program: {}.", crate::egui_app::post_refusal::words::shop_text(why).trim_end_matches('.')))
         }
         (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
             (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))
