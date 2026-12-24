@@ -17,9 +17,10 @@ pub(super) fn steel(world: &World, s: &Scene, out: &mut Vec<Finding>) -> Vec<Str
     // What can hold the piece besides a vise: a chuck, a mod vise under it, or
     // a shank holder that it is bolted to.
     let bolted = |t: &Steel| shank_of(t).is_some_and(|h| other::on_the_shank(s, over, t, h));
-    let gripped = s.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(s, t) || bolted(t));
+    let on_a_shank = s.tagged.iter().any(bolted);
+    let gripped = on_a_shank || s.tagged.iter().any(|t| chuck_of(t).is_some() || mod_vise(s, t));
     let laid = laid(s);
-    let (vises, mut holders) = vise_seat::judge_all(s, gripped || laid);
+    let (vises, mut holders) = vise_seat::judge_all(s, gripped || laid, on_a_shank);
     out.extend(vises);
     for t in &s.tagged {
         if let Some(a) = chuck_of(t) {
