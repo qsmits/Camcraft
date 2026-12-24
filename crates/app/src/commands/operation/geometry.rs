@@ -119,7 +119,14 @@ impl SetOperationGeometry {
         let mut picked = prev.params.clone();
         if let Some(wall) = wall {
             use crate::operation::{Height, HeightReference, OpParams};
-            let top = Height::of(HeightReference::TopOfSelection, wall.top - wall.bottom);
+            let Some(first) = wall.items.first() else {
+                return Err(CommandError::Invalid("The wall has no rim.".into()));
+            };
+            let top = Height::of(HeightReference::WallTop {
+                id: wall.face.id(),
+                patch: matches!(wall.face, FeatureSel::Patch(_)),
+                chain: first.feature.id(),
+            }, 0.0);
             match &mut picked {
                 OpParams::Contour { top_z, bottom_z, tilt: None, .. }
                 | OpParams::Trace { top_z, bottom_z, edge: None, tilt: None, .. } => {

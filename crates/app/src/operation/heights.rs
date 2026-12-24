@@ -1,5 +1,3 @@
-
-
 use super::*;
 
 impl Height {
@@ -72,7 +70,7 @@ pub fn resolve_height(
             let entity = crate::setup::wcs_entity(world, setup)?;
             model::transform_of(world, &entity).unwrap_or_default().pos.z
         }
-        HeightReference::TopOfSelection | HeightReference::BottomOfSelection => {
+        HeightReference::TopOfSelection | HeightReference::BottomOfSelection | HeightReference::WallTop { .. } => {
             selection_base(world, setup, src, h.reference)?
         }
     };
@@ -89,6 +87,8 @@ pub fn missing_source(
     r: HeightReference,
 ) -> Option<&'static str> {
     match r {
+        HeightReference::WallTop { .. } => resolve_height(world, setup, src, Height::of(r, 0.0))
+            .is_none().then_some("The wall height or rim changed. Pick the wall again."),
         HeightReference::TopOfSelection | HeightReference::BottomOfSelection => match src {
             None => Some(SELECTION_UNKNOWN),
             Some(s) => selection_z_range(world, setup, s).err(),

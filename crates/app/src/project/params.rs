@@ -1940,15 +1940,13 @@ pub enum HeightRefDto {
     BottomOfStock,
     TopOfModel,
     BottomOfModel,
-    WorkOffset {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        slot: Option<usize>,
-    },
+    WorkOffset { #[serde(default, skip_serializing_if = "Option::is_none")] slot: Option<usize> },
     /// The selection references (M11.3 A). Appended words: no earlier
     /// file can hold them and every earlier word reads as before, so
     /// the format version does not move (the EntryDto::Arc law).
     TopOfSelection,
     BottomOfSelection,
+    WallTop { id: u64, patch: bool, chain: u64 },
 }
 
 /// One stored height: `{"reference": ..., "offset": z}`. A bare number
@@ -2084,6 +2082,7 @@ impl From<crate::operation::HeightReference> for HeightRefDto {
             R::WorkOffset => HeightRefDto::WorkOffset { slot: None },
             R::TopOfSelection => HeightRefDto::TopOfSelection,
             R::BottomOfSelection => HeightRefDto::BottomOfSelection,
+            R::WallTop { id, patch, chain } => HeightRefDto::WallTop { id, patch, chain },
         }
     }
 }
@@ -2100,6 +2099,7 @@ impl From<HeightRefDto> for crate::operation::HeightReference {
             HeightRefDto::WorkOffset { .. } => R::WorkOffset,
             HeightRefDto::TopOfSelection => R::TopOfSelection,
             HeightRefDto::BottomOfSelection => R::BottomOfSelection,
+            HeightRefDto::WallTop { id, patch, chain } => R::WallTop { id, patch, chain },
         }
     }
 }

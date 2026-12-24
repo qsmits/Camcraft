@@ -138,8 +138,7 @@ pub fn rings(name: &str, graph: &FeatureGraph, pose: Location) -> Vec<Ring> {
 /// edge picks go to the cutter. The faces are for highlighting.
 #[derive(Clone)]
 pub struct Wall {
-    pub(crate) bottom: f64,
-    pub(crate) top: f64,
+    pub(crate) face: FeatureSel,
     pub(crate) items: Vec<GeoSel>,
     pub(crate) walls: Vec<GeoSel>,
 }
@@ -358,8 +357,7 @@ pub fn wall(
         .collect();
     let items = edge_picks(&pick.entity, graph, &by_edge, &edges).ok_or(OPEN)?;
     Ok(Some(Wall {
-        bottom,
-        top,
+        face: pick.feature.clone(),
         items,
         walls,
     }))

@@ -30,6 +30,9 @@ pub enum HeightReference {
     TopOfSelection,
     /// The lowest Z of the same geometry (a picked flat face: its Z).
     BottomOfSelection,
+    /// Re-read the wall that supplied the rim. Its geometry id changes
+    /// if a re-import changes the wall but leaves the rim in place.
+    WallTop { id: u64, patch: bool, chain: u64 },
 }
 
 impl HeightReference {
@@ -57,7 +60,7 @@ impl HeightReference {
             HeightReference::TopOfModel => 3,
             HeightReference::BottomOfModel => 4,
             HeightReference::WorkOffset => 5,
-            HeightReference::TopOfSelection | HeightReference::BottomOfSelection => 6,
+            HeightReference::TopOfSelection | HeightReference::BottomOfSelection | HeightReference::WallTop { .. } => 6,
         }
     }
 
@@ -76,7 +79,7 @@ impl HeightReference {
     /// Whether this reference reads the operation's own selection.
     #[must_use]
     pub fn is_selection(&self) -> bool {
-        matches!(self, HeightReference::TopOfSelection | HeightReference::BottomOfSelection)
+        matches!(self, HeightReference::TopOfSelection | HeightReference::BottomOfSelection | HeightReference::WallTop { .. })
     }
 
 }
@@ -94,6 +97,7 @@ impl core::fmt::Display for HeightReference {
             HeightReference::WorkOffset => f.write_str("work offset"),
             HeightReference::TopOfSelection => f.write_str("selection top"),
             HeightReference::BottomOfSelection => f.write_str("selection bottom"),
+            HeightReference::WallTop { .. } => f.write_str("wall top"),
         }
     }
 }
