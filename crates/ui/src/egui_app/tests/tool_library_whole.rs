@@ -302,10 +302,15 @@ fn a_long_list_does_not_scroll_on_the_way_back() {
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(3);
     click_window_button(&mut h, PAGES[0]);
-    let name = &names[names.len() - 8];
-    click_window_button(&mut h, name);
-    // The scroll that brought the row into view ends first.
+    // The list at its end, and a row near its top: not the middle.
+    let last = names.iter().max_by(|a, b| row(&h, a).top().total_cmp(&row(&h, b).top())).expect("a tool").clone();
+    library_window(&h).query_all_by_role_and_label(Role::Button, &last).next().expect("the last row").scroll_to_me();
     h.run_steps(60);
+    let head = library_window(&h).get_by_role_and_label(Role::CheckBox, list::GROUP).rect().bottom() + 60.0;
+    let name = names.iter().filter(|n| row(&h, n).top() > head).min_by(|a, b| row(&h, a).top().total_cmp(&row(&h, b).top())).expect("a row in view").clone();
+    let name = &name;
+    library_window(&h).query_all_by_role_and_label(Role::Button, name).next().expect("the row").click();
+    h.run_steps(4);
     let at = row(&h, name);
     click_window_button(&mut h, item_actions::EDIT);
     assert_eq!(open(&h).as_deref(), Some(name.as_str()));
