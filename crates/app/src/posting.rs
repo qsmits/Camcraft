@@ -66,8 +66,14 @@ pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, post
 /// on one meridian, G18, G99, the face cycles. Everything else in
 /// `BUILTINS` is a milling dialect. The picker filters by the mounted
 /// machine's kind through [`post_serves`]; a mill-turn lists both.
-pub const LATHE_POSTS: &[&str] =
-    &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe", "Centroid CNC12 Lathe", "Doosan Puma Lathe"];
+pub const LATHE_POSTS: &[&str] = &[
+    "Fanuc Lathe",
+    "Haas Lathe",
+    "Tormach PathPilot Lathe",
+    "Siemens Sinumerik Lathe",
+    "Centroid CNC12 Lathe",
+    "Doosan Puma Lathe",
+];
 
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
@@ -797,6 +803,39 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         Some(i) if stop_at_ungenerated => ops.split_off(i),
         _ => Vec::new(),
     };
+    // #6645: safety floor - if a setup has a managed "Probe work offset"
+    // operation in the document, every active program that posts operations
+    // from that setup must include that probe as the setup's first operation
+    // (never suppressed, never after a cut).
+    for (probe_name, probe_e) in crate::setup::operation_order(world) {
+        if !model::operation_meta_of(world, &probe_e).setup_work_offset_probe {
+            continue;
+        }
+        let Some(probe_op) = model::operation_of(world, &probe_e) else {
+            continue;
+        };
+        let setup_name = crate::setup::effective(world, probe_op.setup.as_deref())
+            .unwrap_or_default();
+        let mut setup_ops = ops.iter().filter(|(_, e)| {
+            model::operation_of(world, e).is_some_and(|op| {
+                crate::setup::belongs(world, op.setup.as_deref(), &setup_name)
+            })
+        });
+        if let Some((first_name, _)) = setup_ops.next() {
+            let probe_present = first_name == &probe_name
+                || ops.iter().any(|(n, _)| n == &probe_name);
+            if !probe_present {
+                return Err(format!(
+                    "{probe_name}: setup '{setup_name}' has 'Probe work offset' enabled, so '{probe_name}' cannot be suppressed or omitted before posting"
+                ));
+            }
+            if first_name != &probe_name {
+                return Err(format!(
+                    "{first_name}: appears before setup '{setup_name}'s work-offset probe '{probe_name}' - move '{probe_name}' first or turn 'Probe work offset' off"
+                ));
+            }
+        }
+    }
     for (name, e) in &ops {
         // M10.1 C first: an op whose tool is gone or cannot cut its kind
         // is blocked by name - "regenerate" would be the wrong advice,
@@ -816,6 +855,19 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         // stamp says.
         if let Some(why) = operation::spindle_law::post_problem(world, name, e) {
             return Err(why);
+        }
+        // #6645: safety floor - a setup's work-offset probe must set the
+        // setup's current work offset (never post a stale G10 P<old>).
+        if model::operation_meta_of(world, e).setup_work_offset_probe
+            && let Some(op) = model::operation_of(world, e)
+            && let OpParams::Probe { set_wcs, .. } = op.params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, op.setup.as_deref())).ok();
+            if set_wcs != expected {
+                return Err(format!(
+                    "{name}: probe work offset does not match setup's work offset - update the setup's work offset or recreate 'Probe work offset'"
+                ));
+            }
         }
         match operation::status_of(world, e) {
             OpStatus::Never => {
@@ -1004,7 +1056,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
     gate.warnings = plasma.warnings;
-    gate.warnings.extend(belt_range::warnings(world)); gate.warnings.extend(crate::chip_pair::warnings(world)); gate.warnings.extend(crate::tool_body::drill_chuck::warnings(world)); gate.warnings.extend(crate::operation::wire_verify::start_warnings(world)); crate::seat_check::judge(world, &mut gate); // #8305
+    gate.warnings.extend(belt_range::warnings(world)); gate.warnings.extend(crate::chip_pair::warnings(world)); gate.warnings.extend(crate::tool_body::drill_chuck::warnings(world)); gate.warnings.extend(crate::operation::wire_verify::start_warnings(world)); crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]
     streams::trace::record_gate_finished();

@@ -394,9 +394,14 @@ pub struct OperationDto {
     /// Position within the setup; absent preserves legacy name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// Migration holds block posting until reviewed (#1517).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub needs_review: Vec<String>,
+    /// Un-carriable parameters dropped on a migration (#1517): non-empty blocks posting until reviewed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub needs_review: Vec<String>,
+    /// #8412: the stored places follow the part of a turned setup. Absent in a file of an older version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub places_follow: bool,
+    /// True when created by the setup's "Probe work offset" toggle (#6645, v110);
+    /// absent reads false so existing projects keep user probes distinct.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_work_offset_probe: bool,
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,
@@ -407,8 +412,8 @@ pub struct OperationDto {
     /// Gzipped + base64-encoded `PathDto` for large toolpath caches (#5574).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_gz: Option<String>,
-    /// Setup alignment of the saved list (translation and quaternion).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// How a UI preview stated `places_follow`. Read, never written.
+    #[serde(default, skip_serializing)]
     pub places_follow_part: Option<[f64; 7]>,
     /// Absent means the first setup by name, as before v21.
     #[serde(default, skip_serializing_if = "Option::is_none")]

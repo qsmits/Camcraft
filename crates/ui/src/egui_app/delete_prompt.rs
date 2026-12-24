@@ -8,6 +8,9 @@ use solidcraft_ui_kit::{self as kit, Action, Button, Container, Surface, frame::
 use crate::state::{CommandKind, State};
 use super::Prompt;
 
+/// The operations that the question names; the others are a number.
+const NAMED: usize = 3;
+
 pub(crate) fn window(ctx: &Context, state: &mut State) {
     let Some(q) = &state.deletion.ask else { return };
     if !super::takes_keys(state, Prompt::DocumentDelete) || kit::input_blocked() {
@@ -18,12 +21,16 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         [one] => format!("Delete {one}?"),
         names => format!("Delete {} items?", names.len()),
     };
-    let uses = match (q.uses, q.names.len()) {
-        (0, _) => String::new(),
-        (1, 1) => "1 operation uses it.".into(),
-        (n, 1) => format!("{n} operations use it."),
-        (1, _) => "1 operation uses this selection.".into(),
-        (n, _) => format!("{n} operations use this selection."),
+    let what = if q.names.len() == 1 { "it" } else { "this selection" };
+    let who = match q.users.as_slice() {
+        [] => String::new(),
+        few if few.len() <= NAMED => format!(": {}", few.join(", ")),
+        many => format!(": {} and {} more", many[..NAMED].join(", "), many.len() - NAMED),
+    };
+    let uses = match q.uses {
+        0 => String::new(),
+        1 => format!("1 operation uses {what}{who}."),
+        n => format!("{n} operations use {what}{who}."),
     };
     let t = solidcraft_theme::Tokens::get();
     let frame = Container::new(ctx, Surface::Window).frame(ctx, t.dialog_body, Side::Right).inner_margin(0.0);

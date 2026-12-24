@@ -322,6 +322,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
     out.extend(super::number_reasons::rows(state)); // D17
+    super::stock_corner_row::collect(state, &mut out);
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);

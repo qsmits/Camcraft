@@ -63,7 +63,7 @@ fn count(world: &World, entity: &Entity, warns: &[crate::verify::Warning]) -> Po
         blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
         flute_notes: warns.iter().filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. })).count(),
         // #7774: a V2 path holds the post like a review note.
-        review: model::operation_meta_of(world, entity).needs_review.len()
+        review: crate::commands::turn_places::review_notes(world, entity).len()
             + usize::from(crate::posting::is_experimental(world, entity)),
         suppressed: model::operation_of(world, entity).is_some_and(|op| op.suppressed),
     }
@@ -91,7 +91,8 @@ pub struct HoldInputs {
 pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let view = entity.entity_view(world);
     let (stamp, suppressed, setup) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone())).unwrap_or_default();
-    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
+    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0)
+        + usize::from(crate::commands::turn_places::waits(world, entity)); // #8412: a change of its folder
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
     HoldInputs {
         stamp, suppressed, review, moves, cached,

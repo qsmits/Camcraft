@@ -76,7 +76,7 @@ pub(super) fn emit_band(
     // other cut of its tabbed levels (tab_clear) and kept off the tabs of the bands below (tab_band).
     let (tab_levels, mut fits) = super::tab_band::band_fits(band, lad, pick, p, &legal);
     // The cut order, and where the stay-down link joins it (contour_link).
-    let (sched, stay) = plan_links(p, lad, &band.plan, lead_notes);
+    let (sched, stay) = plan_links(p, lad, &super::tab_round::plan(band, p, &legal), lead_notes);
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
     for (si, &(z, li)) in sched.iter().enumerate() {
         crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
@@ -104,7 +104,8 @@ pub(super) fn emit_band(
         // left: grown (Outside), that area is the part, so climb walks
         // it reversed; eroded (Inside), it is the bore's air and the
         // material already stands right of the stored walk.
-        let pts: Vec<Point2> = super::ring::walked(l.points(), p.climb == inside, inside);
+        let (pts, rounded) = super::tab_round::ring(super::ring::walked(l.points(), p.climb == inside, inside), p, &legal);
+        tally.add(rounded);
         // The ring's start (contour_start::seat): the pick, or an axis start,
         // a comp seam, the lead room's reseat; tabbed levels keep the start
         // their windows are measured from; #3453 starts the untabbed levels

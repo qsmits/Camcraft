@@ -270,6 +270,7 @@ pub fn run_program_with<'a>(
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
                     ));
                 }
+                if name == "Pallet" && let Some(w) = super::pallet::check(&mut s, &base, value)? { warnings.push(w); }
                 // A C-axis live-tool section (issue #33) posted through a
                 // script that cannot voice it would come out as XYZ for
                 // a tool that is not there: refused by name.

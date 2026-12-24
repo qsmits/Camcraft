@@ -1,6 +1,4 @@
-//! B1. Operation places before and after a turn, from our setup frame rules.
-
-mod point_fields;
+//! #8412: Operation places before and after a turn, from our setup frame rules.
 
 use super::{carry_points, holes::Recognised};
 use crate::drilling::{CrossHole, Hole};
@@ -34,7 +32,7 @@ fn through() -> Hole {
 }
 
 #[test]
-fn b1_a_blind_floor_stepped_mouth_or_boss_cannot_turn_into_an_entry() {
+fn a_blind_floor_stepped_mouth_or_boss_cannot_turn_into_an_entry() {
     let flip = turn([180.0, 0.0, 0.0]);
     for (kind, source) in [
         (OpType::Drill, Hole { through: false, ..through() }),
@@ -77,7 +75,7 @@ fn radial_drill() -> (OpParams, CrossHole) {
 }
 
 #[test]
-fn b1_a_radial_drill_carries_the_mouth_and_plunge_direction() {
+fn a_radial_drill_carries_the_mouth_and_plunge_direction() {
     let (mut p, hole) = radial_drill();
     assert!(Recognised(vec![], vec![hole]).carry(&mut p, quarter()));
     let OpParams::Drill { cross, .. } = p else { panic!("drill") };
@@ -91,7 +89,7 @@ fn b1_a_radial_drill_carries_the_mouth_and_plunge_direction() {
 }
 
 #[test]
-fn b1_a_radial_drill_needs_a_known_mouth_and_an_x_or_y_axis() {
+fn a_radial_drill_needs_a_known_mouth_and_an_x_or_y_axis() {
     let (mut p, hole) = radial_drill();
     let found = Recognised(vec![], vec![hole]);
     assert!(!found.carry(&mut p.clone(), turn([0.0, 90.0, 0.0])));
@@ -101,7 +99,7 @@ fn b1_a_radial_drill_needs_a_known_mouth_and_an_x_or_y_axis() {
 }
 
 #[test]
-fn b1_a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
+fn a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
     let mut op = super::Operation {
         tool: "DR-0600".into(),
         src: super::SrcRef::Stock,
@@ -113,7 +111,6 @@ fn b1_a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
         after: Default::default(),
         suppressed: false,
         spindle_rpm: None,
-        origins: Default::default(),
     };
     let OpParams::Drill { holes, .. } = &mut op.params else { panic!("drill") };
     *holes = vec![through()];
@@ -127,7 +124,7 @@ fn b1_a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
 }
 
 #[test]
-fn b1_start_and_exit_follow_the_part_and_keep_their_height_choice() {
+fn start_and_exit_follow_the_part_and_keep_their_height_choice() {
     for kind in [OpType::Contour, OpType::Chamfer2D, OpType::Drill, OpType::Face, OpType::Offset2D] {
         let mut p = seed_params(kind.ordinal());
         let picks = p.path_picks_mut().expect("a path");
@@ -148,7 +145,7 @@ fn b1_start_and_exit_follow_the_part_and_keep_their_height_choice() {
 }
 
 #[test]
-fn b1_tabs_alone_follow_the_plane_and_refuse_a_sideways_plane() {
+fn tabs_alone_follow_the_plane_and_refuse_a_sideways_plane() {
     let mut p = seed_params(OpType::Contour.ordinal());
     p.path_picks_mut().expect("contour").tabs.push(PathPick::xy(Point2::new(3.0, 4.0)));
     carry_points(&mut p, quarter()).expect("turn in plane");
@@ -157,7 +154,7 @@ fn b1_tabs_alone_follow_the_plane_and_refuse_a_sideways_plane() {
 }
 
 #[test]
-fn b1_slot_ends_and_circular_centre_follow_a_quarter_turn() {
+fn slot_ends_and_circular_centre_follow_a_quarter_turn() {
     for kind in [OpType::Slot, OpType::TrochoidalSlot] {
         let mut p = seed_params(kind.ordinal());
         let ends = |p: &OpParams| match p {
@@ -179,7 +176,7 @@ fn b1_slot_ends_and_circular_centre_follow_a_quarter_turn() {
 }
 
 #[test]
-fn b1_a_probe_index_or_typed_entry_needs_a_new_choice() {
+fn a_probe_index_or_typed_entry_needs_a_new_choice() {
     let mut probe = seed_params(OpType::Probe.ordinal());
     assert!(carry_points(&mut probe, quarter()).is_err());
     let mut face = seed_params(OpType::Face.ordinal());
@@ -193,7 +190,7 @@ fn b1_a_probe_index_or_typed_entry_needs_a_new_choice() {
 }
 
 #[test]
-fn b1_a_specific_corner_or_kept_edge_cannot_stay_at_its_old_place() {
+fn a_specific_corner_or_kept_edge_cannot_stay_at_its_old_place() {
     let mut p = seed_params(OpType::Pocket.ordinal());
     let OpParams::Pocket { corner_relief, .. } = &mut p else { panic!("pocket") };
     corner_relief.overrides.push(CornerReliefOverride { at: Point2::new(3.0, 4.0), choice: CornerReliefChoice::Dogbone });
@@ -205,7 +202,7 @@ fn b1_a_specific_corner_or_kept_edge_cannot_stay_at_its_old_place() {
 }
 
 #[test]
-fn b1_sheet_tabs_overrides_and_suppressions_need_new_choices() {
+fn sheet_tabs_overrides_and_suppressions_need_new_choices() {
     for kind in [OpType::WaterjetProfile, OpType::LaserProfile, OpType::PlasmaProfile] {
         for t in [
             JetTabsOp { count: 1, width: 1.0, at: vec![[1.0, 3.0]], ..Default::default() },
@@ -225,7 +222,7 @@ fn b1_sheet_tabs_overrides_and_suppressions_need_new_choices() {
 }
 
 #[test]
-fn b1_wire_exit_follows_a_turn_in_the_plane() {
+fn wire_exit_follows_a_turn_in_the_plane() {
     let mut p = seed_params(OpType::WireContour.ordinal());
     p.path_picks_mut().expect("wire path").exit.push(PathPick::xy(Point2::new(3.0, 4.0)));
     carry_points(&mut p, quarter()).expect("wire exit");
@@ -233,7 +230,7 @@ fn b1_wire_exit_follows_a_turn_in_the_plane() {
 }
 
 #[test]
-fn b1_wire_tabs_and_sync_points_need_new_choices() {
+fn wire_tabs_and_sync_points_need_new_choices() {
     let mut p = seed_params(OpType::WireContour.ordinal());
     let OpParams::WireContour(w) = &mut p else { panic!("wire") };
     w.tabs = Some(WireTabs { at: vec![[1.0, 3.0]], ..Default::default() });
@@ -248,7 +245,7 @@ fn b1_wire_tabs_and_sync_points_need_new_choices() {
 }
 
 #[test]
-fn b1_an_undercut_arc_changes_hand_when_the_part_flips() {
+fn an_undercut_arc_changes_hand_when_the_part_flips() {
     let mut p = seed_params(OpType::SlotUndercut.ordinal());
     let OpParams::SlotUndercut(s) = &mut p else { panic!("undercut") };
     s.a = Point2::new(1.0, 3.0);
@@ -262,7 +259,7 @@ fn b1_an_undercut_arc_changes_hand_when_the_part_flips() {
 }
 
 #[test]
-fn b1_a_sinker_needs_a_new_electrode_place() {
+fn a_sinker_needs_a_new_electrode_place() {
     for kind in [OpType::SinkerBurn, OpType::SinkerSideBurn] {
         let mut p = seed_params(kind.ordinal());
         assert!(carry_points(&mut p, quarter()).is_err());
@@ -270,7 +267,7 @@ fn b1_a_sinker_needs_a_new_electrode_place() {
 }
 
 #[test]
-fn b1_a_turning_pick_keeps_its_radius_and_follows_an_axial_move() {
+fn a_turning_pick_keeps_its_radius_and_follows_an_axial_move() {
     let mut p = seed_params(OpType::Facing.ordinal());
     p.path_picks_mut().expect("lathe path").start.push(PathPick { xy: Point2::new(8.0, 0.0), z: Some(-7.0) });
     let delta = Location { pos: Point3::new(0.0, 0.0, 5.0), ..Default::default() };
@@ -280,10 +277,10 @@ fn b1_a_turning_pick_keeps_its_radius_and_follows_an_axial_move() {
     assert!((start.z.expect("Z follows") + 2.0).abs() < 1e-8);
 }
 
-/// B1. Moving the part without rotating it carries the origin of the
+/// #8412: Moving the part without rotating it carries the origin of the
 /// indexed face. Its tool direction and the coordinates in its plane stay.
 #[test]
-fn b1_a_tilted_face_follows_a_translation_but_refuses_a_turn() {
+fn a_tilted_face_follows_a_translation_but_refuses_a_turn() {
     let mut p = seed_params(OpType::Face.ordinal());
     let tilt = Tilt { a_deg: -90.0, b_deg: 0.0, origin: [0.0, 0.0, 3.0], basis_version: 1 };
     *p.tilt_slot().expect("Face supports a tilted plane") = Some(tilt);
@@ -294,4 +291,43 @@ fn b1_a_tilted_face_follows_a_translation_but_refuses_a_turn() {
     assert_eq!(p, expected);
     assert!(carry_points(&mut p, quarter()).is_err());
     assert_eq!(p, expected, "the refused turn leaves the plane in place");
+}
+
+fn actions(p: &mut OpParams) -> &mut Vec<crate::sheet::rules::ActionPoint> {
+    match p {
+        OpParams::WaterjetProfile(o) => &mut o.rules.actions,
+        OpParams::LaserProfile(o) => &mut o.rules.actions,
+        OpParams::PlasmaProfile(o) => &mut o.rules.actions,
+        _ => panic!("a sheet kind"),
+    }
+}
+
+/// #8412: an action point of each sheet kind follows a turn in the plane
+/// and refuses a flip by name.
+#[test]
+fn sheet_action_points_follow_a_turn_and_refuse_a_flip() {
+    for kind in [OpType::WaterjetProfile, OpType::LaserProfile, OpType::PlasmaProfile] {
+        let mut p = seed_params(kind.ordinal());
+        actions(&mut p).push(crate::sheet::rules::ActionPoint { at: Point2::new(4.0, 2.0), length: 5.0, feed: 0.5, thc_lock: false, signal: None });
+        assert!(carry_points(&mut p.clone(), turn([180.0, 0.0, 0.0])).is_err(), "{kind:?}");
+        carry_points(&mut p, quarter()).expect("a turn in the plane");
+        check(actions(&mut p)[0].at, 8.0, 2.0);
+    }
+}
+
+/// #8412: the axial window of a Rotary Guided is two stations along the axis,
+/// read from the work offset: a turn or a move would cut another stretch.
+#[test]
+fn an_axial_window_needs_setting_again_and_the_whole_length_does_not() {
+    let shift = Location { pos: Point3::new(5.0, 0.0, 0.0), ..Default::default() };
+    for delta in [shift, quarter(), turn([0.0, 0.0, 180.0])] {
+        let mut p = seed_params(OpType::RotaryGuided.ordinal());
+        carry_points(&mut p, delta).expect("the whole length has no station");
+        assert!(!super::stores_places(&p));
+        let OpParams::RotaryGuided { axial_window, .. } = &mut p else { panic!("Rotary Guided") };
+        *axial_window = Some([2.0, 12.0]);
+        let why = carry_points(&mut p, delta).expect_err("the window");
+        assert!(why.contains("axial window"), "{why}");
+        assert!(super::stores_places(&p), "an older turned project waits for a review");
+    }
 }

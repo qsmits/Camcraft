@@ -15,14 +15,17 @@ pub(super) const OUTSIDE_OUTLINE: u32 = 912;
 /// Files combining #4095 or #6374 (v109) with any preview step must be refused by
 /// both main (which lacks the preview keys) and the preview (which lacks them).
 pub const DEEP_PECK_PREVIEW_PROJECT_VERSION: u32 = 913;
+/// #6645 (v110) with any preview step, for the same reason.
+pub const SETUP_PROBE_PREVIEW_PROJECT_VERSION: u32 = 914;
 
 /// The number that a save writes, the number that this line wrote before, and
 /// the key that the step is for.
-pub const PREVIEW_STEPS: [(u32, Option<u32>, &str); 4] = [
+pub const PREVIEW_STEPS: [(u32, Option<u32>, &str); 5] = [
     (PROPOSED_STOCK, Some(107), "stock_proposed"),
     (TOOL_NUMBERS_ON, Some(109), "numbers_on, numbers_moved"),
     (OUTSIDE_OUTLINE, None, "area.outside_outline_only, wall_top"),
     (DEEP_PECK_PREVIEW_PROJECT_VERSION, None, "deep_peck, cached deep or a replaced thread with any preview key"),
+    (SETUP_PROBE_PREVIEW_PROJECT_VERSION, None, "a setup-managed probe with any preview key"),
 ];
 
 pub(super) fn proposed_stock(entities: &[EntityDto]) -> bool {

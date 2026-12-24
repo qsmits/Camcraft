@@ -185,5 +185,5 @@ pub(crate) fn is_incoming(p: &GpuPart) -> bool {
 /// An overlay stock part: drawn in the stock pass but never replaced by
 /// the traced stock (today only the incoming stock, #406).
 pub(crate) fn is_overlay(p: &GpuPart) -> bool {
-    is_incoming(p) || p.classes.first().is_some_and(|c| (*c - crate::fixture_fade::FADED_CLASS).abs() < 0.5)
+    is_incoming(p) || p.classes.first().is_some_and(|c| crate::fixture_fade::is_faded(*c))
 }

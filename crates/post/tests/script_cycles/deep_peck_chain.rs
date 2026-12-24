@@ -39,11 +39,12 @@ const NO_MILL_DRILLING: [&str; 10] = [
 /// The lathe posts. The group is refused on a lathe machine by name (command door and
 /// generator), so a chain should never reach them; the audit below still runs one through
 /// each, so that what they do with it is known and pinned.
-const LATHE_POSTS: [&str; 5] = [
+const LATHE_POSTS: [&str; 6] = [
     "centroid-lathe",
     "doosan-puma-lathe",
     "fanuc-lathe",
     "haas-lathe",
+    "sinumerik-lathe",
     "tormach-lathe",
 ];
 
@@ -121,6 +122,10 @@ fn stream_at(xy: f64) -> String {
 fn mill(stem: &str) -> serde_json::Value {
     if stem.starts_with("heidenhain") {
         let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
+        return camcraft_post::post::machine::mirror(&parsed);
+    }
+    if stem == "sinumerik-lathe" {
+        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/lathe.mch")).expect("the lathe file");
         return camcraft_post::post::machine::mirror(&parsed);
     }
     let file = if LATHE_POSTS.contains(&stem) { "lathe.mch" } else { "3axis-vmc.mch" };
@@ -238,6 +243,12 @@ fn every_lathe_post_is_audited_for_the_chain() {
                 "extendedOffsets": "48",
                 "rigidTapOption": "enabled",
                 "g76Format": "two-block"
+            });
+            engine::run_with(&cps, &mill(stem), &text, &opts)
+        } else if stem == "sinumerik-lathe" {
+            let opts = serde_json::json!({
+                "toolChangeMode": "direct",
+                "toolChangeFixedPoint": "fp1"
             });
             engine::run_with(&cps, &mill(stem), &text, &opts)
         } else {

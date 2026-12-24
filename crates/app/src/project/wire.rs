@@ -133,10 +133,12 @@ pub fn collect(world: &World) -> ProjectFile {
                 });
             let op_meta = model::operation_meta_of(world, &entity);
             let operation = model::operation_of(world, &entity).map(|op| OperationDto {
-                places_follow_part: crate::commands::turn_places::list_alignment(world, &op),
+                places_follow_part: None,
                 label: op_meta.label,
                 order: op_meta.order,
+                places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
                 needs_review: op_meta.needs_review,
+                setup_work_offset_probe: op_meta.setup_work_offset_probe,
                 tool: op.tool,
                 src: match &op.src {
                     SrcRef::Stock => SrcDto::Stock,

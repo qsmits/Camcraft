@@ -71,7 +71,9 @@ pub mod setup_delete;
 pub mod turn_places;
 pub mod setup_align;
 mod align_stock;
-pub mod setup_wcs;
+pub mod setup_wcs; // #196: a setup's picked program offset.
+// #6645: toggle a setup's leading Probe work-offset operation.
+pub mod setup_probe;
 // #343: a setup's own machine and post.
 pub mod setup_mount;
 pub mod setup_post_options;
@@ -206,6 +208,7 @@ pub use stock_material::SetStockMaterial;
 pub use setup::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup};
 pub use setup_align::AlignPartToSetup;
 pub use setup_wcs::SetSetupWorkOffset;
+pub use setup_probe::SetSetupProbeWorkOffset;
 pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;

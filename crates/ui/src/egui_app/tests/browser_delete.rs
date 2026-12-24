@@ -28,24 +28,65 @@ fn exists(harness: &Harness<'static, ShellUi>, name: &str) -> bool {
 #[test]
 fn model_context_delete_uses_clicked_model_and_supports_undo_redo() {
     let mut harness = shell_harness();
+    // #5860: the seeded Block is used, so the menu's delete runs on a model that nothing uses.
+    let mesh = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::ZERO, camcraft_app::geometry::Point3::new(5.0, 5.0, 5.0));
+    harness.state_mut().state.land_import_for_test("spare.step".into(), camcraft_app::commands::ImportModel::from_mesh("spare", mesh));
     harness.state_mut().state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     harness.run_steps(2);
 
-    delete_from_menu(&mut harness, "Block");
-    assert!(exists(&harness, "Block"));
-    assert!(shown(&harness, "1 operation uses it."));
-    answer(&mut harness, "Delete");
-    assert!(!exists(&harness, "Block"));
+    delete_from_menu(&mut harness, "spare");
+    assert!(!exists(&harness, "spare"));
     assert!(exists(&harness, "Contour1"), "the previous selection survives");
     assert!(harness.state().state.tree_menu.is_none());
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(2);
-    assert!(exists(&harness, "Block"));
+    assert!(exists(&harness, "spare"));
     harness.state_mut().state.pending.push_back(CommandKind::Redo);
     harness.run_steps(2);
-    assert!(!exists(&harness, "Block"));
+    assert!(!exists(&harness, "spare"));
     assert!(exists(&harness, "Contour1"));
+
+    // The same menu entry asks for a model that is still used, and says who uses it.
+    delete_from_menu(&mut harness, "Block");
+    assert!(exists(&harness, "Block"), "a used model stays until the answer");
+    assert!(shown(&harness, "1 operation uses it: Contour1."));
+    answer(&mut harness, "Cancel");
+    assert!(exists(&harness, "Block"));
+}
+
+/// The path of an operation whose model was deleted never posts: not after the
+/// delete, and not after a save and an open. Undo brings the model and the path back.
+#[test]
+fn an_operation_without_its_model_does_not_post_and_undo_brings_both_back() {
+    use camcraft_app::{posting::refusal::post_setup_unwritten, project, world::new_world};
+    let mut h = shell_harness();
+    super::post_refusal::make_the_seed_postable(&mut h);
+    h.run_steps(3);
+    let path = |h: &H| {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("the operation");
+        camcraft_app::model::toolpath_of(w, &e).map(|t| t.path.moves.clone())
+    };
+    let posts = |h: &H| post_setup_unwritten(&h.state().state.world).is_ok();
+    let before = path(&h);
+    assert!(before.is_some() && posts(&h), "it posts with its model");
+    delete_from_menu(&mut h, "Block");
+    answer(&mut h, "Delete");
+    assert!(!exists(&h, "Block") && exists(&h, "Contour1"));
+    assert!(!posts(&h), "the path of a part that is gone does not post");
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("the operation");
+    let word = crate::operation_state::OperationState::read(st, &e).word;
+    assert!(!matches!(word, crate::operation_state::Word::UpToDate | crate::operation_state::Word::Review), "{word:?}");
+    let opened = new_world();
+    project::open(&opened, &project::save_text(&st.world).expect("save")).expect("open");
+    assert!(model::find_by_name(&opened, "Contour1").is_some());
+    assert!(post_setup_unwritten(&opened).is_err(), "nor after a save and an open");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(exists(&h, "Block") && posts(&h), "undo: the model is back and it posts");
+    assert_eq!(path(&h), before, "with the same path");
 }
 
 type H = Harness<'static, ShellUi>;
@@ -224,7 +265,7 @@ fn a_fixture_used_by_the_setup_asks_before_deletion() {
     let name = camcraft_app::fixture::tagged(&st.world, None)[0].0.clone();
     st.run(CommandKind::DeleteFixture(name.clone()));
     h.run_steps(3);
-    assert!(shown(&h, "1 operation uses it."));
+    assert!(shown(&h, "1 operation uses it: Contour1."));
     assert!(exists(&h, &name));
     answer(&mut h, "Delete");
     assert!(!exists(&h, &name));

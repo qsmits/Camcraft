@@ -175,6 +175,18 @@ impl EditOperationParams {
         }
         // #6144: a probed rectangle with no size or no room, by name.
         crate::operation::probe_op::rect_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        // #6645: a setup's Probe work-offset op stays bound to its setup's offset.
+        if model::operation_meta_of(world, &entity).setup_work_offset_probe
+            && let OpParams::Probe { set_wcs, .. } = &params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, prev.setup.as_deref())).ok();
+            if *set_wcs != expected {
+                return Err(CommandError::Invalid(
+                    "cannot change set_wcs on the setup's work-offset probe operation - change the setup's work offset or disable 'Probe work offset'"
+                        .to_owned(),
+                ));
+            }
+        }
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.

@@ -19,6 +19,8 @@ mod cards;
 mod convert;
 mod engine;
 mod fonts;
+// #853 Part 2: bundled CJK face on the SolidCraft UI kit.
+pub(crate) mod cjk_fonts;
 pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;

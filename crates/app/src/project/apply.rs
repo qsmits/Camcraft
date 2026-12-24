@@ -6,9 +6,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109 and the preview steps (`preview_versions`) read natively.
+    // and #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109, #6645's v110 and the preview steps (`preview_versions`) read natively.
     file.version = super::preview_versions::read_natively(&file);
-    file.version = super::deep_peck_version::read_natively(file.version);
+    file.version = super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(file.version));
     file.version = super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::thread_callouts_dto::read_natively(super::tip_form_read_version(file.version)))),
     ));
@@ -783,10 +783,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // Opening lands the material too - including None (the units law).
     crate::cutting::material_set(world, material);
     // #1094: a raw-stock-only mark needs its source in this file.
-    let mut list_alignments = std::collections::HashMap::new();
     let model_names: std::collections::HashSet<String> = file.entities.iter()
         .filter(|e| e.kind.unwrap_or(EntityKind::Model) == EntityKind::Model)
         .map(|e| e.name.clone()).collect();
+    let followed = file.entities.iter().filter(|e| e.operation.as_ref().is_some_and(|o| o.places_follow || o.places_follow_part.is_some()) || e.pattern.as_ref().is_some_and(|p| p.direction.is_some())).map(|e| e.name.clone()).collect(); // #8412
     for mut dto in file.entities {
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         let entity = model::spawn(world, &dto.name);
@@ -886,9 +886,6 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             }
             EntityKind::Operation => {
                 let odto = dto.operation.ok_or_else(|| corrupt("operation entity without a definition"))?;
-                if let Some(at) = odto.places_follow_part {
-                    list_alignments.insert(dto.name.clone(), at);
-                }
                 let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
@@ -909,11 +906,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     suppressed: odto.suppressed,
                     spindle_rpm: odto.spindle_rpm, origins: odto.origins,
                 });
-                if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
+                if odto.label.is_some()
+                    || odto.order.is_some()
+                    || !odto.needs_review.is_empty()
+                    || odto.setup_work_offset_probe
+                {
                     entity.entity_view(world).set(OperationMeta {
                         label: odto.label,
                         order: odto.order,
                         needs_review: odto.needs_review,
+                        setup_work_offset_probe: odto.setup_work_offset_probe,
                     });
                 }
                 if let Some(cache) = decoded_cache {
@@ -1045,9 +1047,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             entity.entity_view(world).set(super::fixture_keys::fixture_def(f, &dto.name, &mut notes));
         }
     }
-    // #1056: a legacy model copy takes its source flag before reviewing the holes.
-    crate::model_fidelity::adopt_copies(world);
-    crate::commands::turn_places::check_loaded(world, &list_alignments);
+    crate::model_fidelity::adopt_copies(world); // #1056: a legacy model copy takes its source's flag
+    crate::commands::turn_places::check_loaded(world, &followed);
     // #819: a place on a plate the file does not hold is dropped, never
     // left for the next plate of that name to pick up.
     for name in crate::plate::mount::drop_dangling(world) {

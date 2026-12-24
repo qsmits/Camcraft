@@ -147,6 +147,7 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "Fanuc Lathe" => s(Some(Fanuc), 2, 4),
         "Doosan Puma Lathe" => s(Some(Fanuc), 2, 2),
         "Haas Lathe" => s(Some(Haas), 2, 2),
+        "Siemens Sinumerik Lathe" => s(Some(Sinumerik), 2, 2),
         "Centroid CNC12 Lathe" => s(Some(Centroid), 2, 2),
         "Tormach PathPilot Lathe" => s(Some(PathPilot), 2, 2),
         "Tormach PathPilot Plasma" => s(Some(PathPilot), 2, 3),

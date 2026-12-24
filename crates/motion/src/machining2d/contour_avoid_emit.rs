@@ -12,7 +12,7 @@ use super::arcs::push_segs;
 use super::contour::{ContourParams, Lead, PreparedBand};
 use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_of};
 pub(super) use super::contour_avoid_piece::AvoidSink;
-use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start};
+use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
@@ -64,7 +64,7 @@ pub(super) fn emit_band_avoid(
         .collect();
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
     let mut fits = fit_loops(&band.loops, &tab_levels, pick, p, &legal_base_only);
-    let (sched, stay) = plan_links(p, lad, &band.plan, &mut sink.lead_notes);
+    let (sched, stay) = plan_links(p, lad, &super::tab_round::plan(band, p, &legal_base_only), &mut sink.lead_notes);
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
 
     for (si, &(z, li)) in sched.iter().enumerate() {
@@ -91,7 +91,8 @@ pub(super) fn emit_band_avoid(
         let center_avoid = if ko_entry.is_empty() { band.center.clone() } else { band.center.difference(&ko_entry)? };
         let cert_avoid = Cert::Region(&center_avoid);
 
-        let pts: Vec<Point2> = super::ring::walked(l.points(), p.climb == inside, inside);
+        let (pts, rounded) = super::tab_round::ring(super::ring::walked(l.points(), p.climb == inside, inside), p, &legal_base_only);
+        sink.tally.add(rounded);
         let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
         let exit_q = exit.filter(|&(ei, _)| ei == li).map(|(_, q)| q);
         check_pick_clear(picked, exit_q, &pts, &ko_cut, &ko_entry, avoid)?;
@@ -119,6 +120,13 @@ pub(super) fn emit_band_avoid(
                 }
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
+                let pieces = if tabbed {
+                    let ring = Ring::new(contour_start::seat(pts, picked, true, false, p, &legal_entry, &mut sink.lead_notes));
+                    let keeps = cached(&mut fits, li, || fit_tabs(&ring, p, picked.is_some(), &legal_entry), &mut sink.lead_notes);
+                    tabbed_pieces(&ring, &keeps, &ko_cut)
+                } else {
+                    pieces
+                };
                 for piece in pieces {
                     push_open_piece(
                         b, &piece, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,

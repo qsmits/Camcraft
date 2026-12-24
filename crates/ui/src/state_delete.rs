@@ -30,6 +30,8 @@ pub(crate) struct Question {
     pub revision: u64,
     pub names: Vec<String>,
     pub uses: usize,
+    /// The operations that stay and use one of `names`, as the user reads them.
+    pub users: Vec<String>,
     /// Setups cannot orphan the rows of their program: operations, Pause and
     /// Home, pattern folders. Ask explicitly about these too.
     pub cascade: Vec<String>,
@@ -83,7 +85,7 @@ fn takers(w: &World, gone: &[&String]) -> Vec<(String, usize)> {
 impl State {
     fn delete_question(&self, names: Vec<String>) -> Question {
         let w = &self.world;
-        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, cascade: Vec::new(), takers: Vec::new() };
+        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, users: Vec::new(), cascade: Vec::new(), takers: Vec::new() };
         let setups: Vec<_> = question.names.iter().filter(|n| setup::exists(w, n)).collect();
         question.takers = takers(w, &setups);
         for (key, e) in program_entry::sequence(w) {
@@ -118,7 +120,10 @@ impl State {
                 from_model || uses_geometry(&op, name, part)
                     || (self.op_ui.name == key && uses_geometry(&self.drafted_operation(&key, op.clone()), name, part))
             };
-            question.uses += usize::from(question.names.iter().any(uses));
+            if question.names.iter().any(uses) {
+                question.uses += 1;
+                question.users.push(model::operation_label(w, &key, &e));
+            }
         }
         question
     }

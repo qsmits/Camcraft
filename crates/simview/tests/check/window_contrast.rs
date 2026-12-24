@@ -146,7 +146,7 @@ fn each_text_of_the_window_reads_in_both_themes() {
             "Step forward",
             "not machine time",
             "Material only",
-            "thinner than a cell",
+            "not thicker than a cell",
             "the playhead did not move",
             "No 3D playback of this program",
         ] {

@@ -26,17 +26,22 @@ impl Places {
     /// stored values identical. Return true if a pending choice was lost.
     #[must_use]
     pub fn follow_page(&self, world: &World, op: &Operation, base: &mut OpParams, mine: &mut OpParams) -> bool {
-        let target = pose(world, op, op.setup.as_deref());
+        let to = pose(world, op, op.setup.as_deref());
         let now = &op.params;
-        if target == self.pose || mine.kind() != now.kind() || base.kind() != now.kind() {
+        if to == self.pose || mine.kind() != now.kind() || base.kind() != now.kind() {
             return false;
         }
-        let delta = compose(target, inverse(self.pose));
         if mine == base {
             mine.clone_from(now);
             base.clone_from(now);
             return false;
         }
+        // No face to ride on: the choices of the page cannot follow.
+        let Some(delta) = to.zip(self.pose).map(|(to, from)| compose(to, inverse(from))) else {
+            mine.clone_from(now);
+            base.clone_from(now);
+            return true;
+        };
         let mut dropped = false;
         // Never merge a partially moved list, even if the remaining stale
         // coordinates happen to hit good holes on the other side.
@@ -106,7 +111,6 @@ fn move_points(p: &mut OpParams, now: &OpParams, delta: Location) -> bool {
         _ => {}
     }
     if p.tilt().is_none() && !matches!(p, OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_)) {
-        let wire = matches!(p, OpParams::WireContour(_));
         let picks = p.path_picks_mut().map(std::mem::take);
         trial.clone_from(p);
         if carry_points(&mut trial, delta).is_ok() {
@@ -115,7 +119,7 @@ fn move_points(p: &mut OpParams, now: &OpParams, delta: Location) -> bool {
             restore_shape(p, now);
         }
         if let (Some(from), Some(to)) = (picks, p.path_picks_mut()) {
-            *to = move_picks(from, now.path_picks(), delta, wire);
+            *to = move_picks(from, now.path_picks(), delta);
         }
     } else {
         // Indexed coordinates and electrode picks depend on the plane.
@@ -132,14 +136,14 @@ fn move_points(p: &mut OpParams, now: &OpParams, delta: Location) -> bool {
 
 // A start with a height can follow a sideways turn even when the exit
 // cannot. Keep or revert each list as a whole.
-fn move_picks(from: PathPicks, fallback: PathPicks, delta: Location, wire: bool) -> PathPicks {
+fn move_picks(from: PathPicks, fallback: PathPicks, delta: Location) -> PathPicks {
     let mut start = PathPicks { start: from.start, ..Default::default() };
     let mut exit = PathPicks { exit: from.exit, ..Default::default() };
     let mut tabs = PathPicks { tabs: from.tabs, ..Default::default() };
     PathPicks {
-        start: if carry_picks(&mut start, delta, wire).is_ok() { start.start } else { fallback.start },
-        exit: if carry_picks(&mut exit, delta, wire).is_ok() { exit.exit } else { fallback.exit },
-        tabs: if carry_picks(&mut tabs, delta, wire).is_ok() { tabs.tabs } else { fallback.tabs },
+        start: if carry_picks(&mut start, delta).is_ok() { start.start } else { fallback.start },
+        exit: if carry_picks(&mut exit, delta).is_ok() { exit.exit } else { fallback.exit },
+        tabs: if carry_picks(&mut tabs, delta).is_ok() { tabs.tabs } else { fallback.tabs },
     }
 }
 

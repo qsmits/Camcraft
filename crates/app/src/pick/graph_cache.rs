@@ -8,7 +8,6 @@
 use std::sync::Arc;
 
 use crate::geometry::Triangle;
-use crate::geometry::feature;
 
 use super::feature_graph::{FeatureGraph, feature_graph_in, tiling};
 use super::source_partition::SourcePartition;
@@ -38,7 +37,7 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
         return Arc::new(FeatureGraph::default());
     }
     let part = tiling(part, tris);
-    let key = (feature::ordered_digest_of(tris), part.map(SourcePartition::digest));
+    let key = (crate::model::facet_key(tris), part.map(SourcePartition::digest));
     GRAPH_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {

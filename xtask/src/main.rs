@@ -146,6 +146,9 @@ mod stale_base_tests;
 #[cfg(test)]
 mod step_tests;
 mod suites;
+mod ui_readers;
+#[cfg(test)]
+mod ui_readers_tests;
 mod unit_env;
 mod unit_sweep;
 #[cfg(test)]

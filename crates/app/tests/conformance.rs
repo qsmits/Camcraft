@@ -506,21 +506,7 @@ fn every_builtin_registry_entry_compiles() {
     assert_eq!(sorted, names, "each registry entry is in exactly one family");
 }
 
-/// (.cps stem, file extension) of the posts whose control reads a file
-/// type other than `.nc`; each other shipped post declares `nc`. The
-/// engine never reads `extension`, so nothing else would catch a wrong
-/// one: #52 - a TNC ISO program is a `.I` file (HEIDENHAIN "TNC 640
-/// User's Manual, ISO programming", ID 892909-25, p. 143).
-const NOT_NC: &[(&str, &str)] = &[
-    ("agie-native", "agie"),
-    ("heidenhain", "I"),
-    ("heidenhain-klartext", "H"),
-    ("linuxcnc", "ngc"),
-    // #1907: the program a Laguna Swift's A11 runs is a .mmg file.
-    ("richauto", "mmg"),
-    ("sinumerik-810m", "mpf"),
-    ("tinyg", "gcode"),
-];
+use lathe_opts::NOT_NC;
 
 /// The top-level `extension = "..."` manifest line's value.
 fn declared_extension(script: &str) -> Option<&str> {

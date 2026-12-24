@@ -226,3 +226,6 @@ name = "turning"
 
 [[test]]
 name = "world_init_race"
+
+[[test]]
+name = "i18n_prefs"

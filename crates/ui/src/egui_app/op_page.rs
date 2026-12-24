@@ -308,7 +308,7 @@ fn status(ui: &mut Ui, state: &mut State, target: &str) {
 /// Migration warning banner for un-carriable parameters dropped on open (#1517).
 pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) {
     let notes = model::find_by_name(&state.world, target)
-        .map(|e| model::operation_meta_of(&state.world, &e).needs_review)
+        .map(|e| camcraft_app::commands::turn_places::review_notes(&state.world, &e))
         .unwrap_or_default();
     if notes.is_empty() {
         return;

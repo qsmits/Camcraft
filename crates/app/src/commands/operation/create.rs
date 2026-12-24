@@ -82,7 +82,21 @@ impl CreateOperation {
         params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, tool, src, params, false, named_entry, None)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry, None)
+    }
+
+    /// Create an operation bound to an explicit setup (`None` = implicit first
+    /// setup, #6645).
+    pub(crate) fn for_setup(
+        world: &World,
+        setup: Option<&str>,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        params: OpParams,
+    ) -> Result<Self, CommandError> {
+        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)
     }
 
     /// Create an operation with an optional per-operation spindle speed override (#5172).
@@ -95,7 +109,8 @@ impl CreateOperation {
         spindle_rpm: Option<f64>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, tool, src, params, false, named_entry, spindle_rpm)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, false, named_entry, spindle_rpm)
     }
 
     /// Create a nominal inspection reference. Its empty condition refuses every machining generation.
@@ -135,12 +150,14 @@ impl CreateOperation {
             lead_arc_radius: None,
             compensation: Default::default(),
         });
-        Self::build(world, name, tool, src, params, true, false, None)
+        let setup = crate::setup::active(world);
+        Self::build(world, setup, name, tool, src, params, true, false, None)
     }
 
     #[expect(clippy::too_many_arguments)]
     fn build(
         world: &World,
+        setup: Option<String>,
         name: &str,
         tool: &str,
         src: SrcRef,
@@ -157,11 +174,6 @@ impl CreateOperation {
         if let Some(rpm) = spindle_rpm {
             super::edit::validate_spindle_rpm(world, tool, &params, rpm)?;
         }
-        // The new operation JOINS the active setup (M3.2 A) - declared at
-        // creation, never inferred later, so undo replays membership
-        // exactly. With no setups the name is `None`: the implicit-setup
-        // law makes that the first/legacy context byte-identically.
-        let setup = crate::setup::active(world);
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
@@ -212,7 +224,7 @@ impl CreateOperation {
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
         let mut cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
                 origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref(), setup.as_deref()),
@@ -310,7 +322,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta { order: Some(order), needs_review, ..Default::default() },
             reordered,
         })
     }

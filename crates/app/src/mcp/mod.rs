@@ -185,6 +185,8 @@ mod holder_shape_tools;
 // #4389: holder files.
 mod holder_file_tools;
 mod convert_tools;
+// #6645: toggle a setup's leading Probe work-offset operation.
+mod setup_probe_tools;
 #[cfg(test)]
 mod session_env_tests;
 

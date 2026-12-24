@@ -16,7 +16,8 @@ use crate::schema::{Facets, GeoSig};
 use super::{facets_of, rev_of};
 
 thread_local! {
-    /// Cap-8 MRU of analyzed meshes, keyed by local-facet content digest.
+    /// Cap-8 MRU of analyzed meshes, keyed by the facets as they stand
+    /// (`facet_key`, #8488: a `Features` names facets by position).
     /// Faces resolve in the LOCAL frame, so transforms never invalidate an
     /// entry; correctness is independent of hits - this is pure fuel for
     /// per-frame hover (M1.5).
@@ -115,7 +116,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
         return std::sync::Arc::new(Features::default());
     }
     DIGESTS.with(|n| n.set(n.get().saturating_add(1)));
-    let key = feature::ordered_digest_of(tris);
+    let key = super::facet_key(tris);
     FEATURES_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {

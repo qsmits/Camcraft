@@ -77,6 +77,21 @@ struct StockMove {
     reshape: Option<Reshape>,
 }
 
+impl StockMove {
+    /// What the move does to a DXF profile on this stock (#8412).
+    fn ride(&self, world: &World) -> super::turn_places::Ride {
+        let entity = model::find_by_name(world, &self.name).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let shape = model::stock_def_of(world, &entity).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let mesh = model::facets_of(world, &entity).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let a = aligned_owner(world, &self.name);
+        let (s1, m1) = self.reshape.as_ref().map_or((&shape, &mesh), |(_, (s, m))| (s, m));
+        super::turn_places::ride(
+            crate::sketch::face_of(&shape, self.before, &mesh, a),
+            crate::sketch::face_of(s1, self.after, m1, a),
+        )
+    }
+}
+
 /// Does going from `prev` to `next` turn the part? (q and -q are one turn.)
 fn turns(prev: [f64; 4], next: [f64; 4]) -> bool {
     let d = quat_mul(next, quat_conjugate(prev));
@@ -218,7 +233,9 @@ impl MoveModel {
             let after = check_location(after, &format!("stock '{stock_name}'"))?;
             stock.push(StockMove { name: stock_name, before, after, reshape: None });
         }
-        let places = super::turn_places::Changes::model(world, name, prev, next, |n| stock.iter().any(|m| m.name == n))?;
+        let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
+            stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
+        })?;
         let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None };
         if check {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));

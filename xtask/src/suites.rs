@@ -40,7 +40,7 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
     let declaration = re(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])")?;
     let token = re(r"\bmod\b")?;
     let mut unsure = false;
-    let path_attr = re(r#"^\s*#\[path\s*=\s*"([^"]+)"\s*\]"#)?;
+    let path_attr = re(r#"^\s*#\[\s*path\s*=\s*"([^"]+)"\s*\]"#)?;
     let any_path_attr = re(r"#\s*!?\s*\[\s*path\b")?;
     let mut stack: Vec<(String, i64)> = Vec::new();
     let (mut depth, mut lex) = (0, Lex::default());
@@ -53,13 +53,16 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
         let mut read = false;
         let mut matched_path = false;
         if lex == Lex::Code {
+            let mut rest = line;
             if let Some(c) = path_attr.captures(line) {
                 if path.is_some() {
                     unsure = true;
                 }
                 path = Some(c[1].to_string());
                 matched_path = true;
-            } else if let Some(c) = declaration.captures(line) {
+                rest = &line[c.get(0).map_or(0, |m| m.end())..];
+            }
+            if let Some(c) = declaration.captures(rest) {
                 read = true;
                 let name = c[1].to_string();
                 if &c[2] == ";" {
@@ -74,17 +77,17 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
                         unsure = true;
                     }
                 }
-            } else if !line.trim().is_empty()
-                && !line.trim_start().starts_with('#')
-                && !line.trim_start().starts_with("//")
-                && !line.trim_start().starts_with("/*")
+            } else if !rest.trim().is_empty()
+                && !rest.trim_start().starts_with('#')
+                && !rest.trim_start().starts_with("//")
+                && !rest.trim_start().starts_with("/*")
                 && path.take().is_some()
             {
                 unsure = true;
             }
         }
         let code = braces::code(line, &mut lex);
-        if !matched_path && any_path_attr.is_match(&code) {
+        if any_path_attr.find_iter(&code).count() != usize::from(matched_path) {
             unsure = true;
         }
         if token.find_iter(&code).count() != usize::from(read) {

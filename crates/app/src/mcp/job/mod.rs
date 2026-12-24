@@ -105,7 +105,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     let w = env.session.world();
     let op = model::operation_of(w, e);
     let hold = operation::post_hold(w, e);
-    let needs_review = model::operation_meta_of(w, e).needs_review;
+    let needs_review = crate::commands::turn_places::review_notes(w, e);
     let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,

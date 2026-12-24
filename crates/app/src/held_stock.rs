@@ -219,6 +219,10 @@ impl Held {
     pub fn cell(&self) -> f64 {
         self.kept.body.dex.cell
     }
+
+    pub(crate) fn columns(&self) -> &[Vec<(f64, f64)>] {
+        &self.kept.columns
+    }
 }
 
 fn tol_of(body: &Body) -> f64 {

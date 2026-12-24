@@ -107,6 +107,7 @@ fn filters_by_machine_kind() {
             "Doosan Puma Lathe",
             "Fanuc Lathe",
             "Haas Lathe",
+            "Siemens Sinumerik Lathe",
             "Tormach PathPilot Lathe",
         ]
     );

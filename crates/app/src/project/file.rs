@@ -418,12 +418,12 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
     )));
-    // #7882, #4095 and #6374 (v109) precede the preview steps.
-    let main = super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip)));
+    // #7882, #4095, #6374 (v109) and #6645 (v110) precede the preview steps.
+    let main = super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip))));
     let number = super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(main));
     let outline = super::outside_outline_version::newest_with(number);
-    assert!(DEEP_PECK_PREVIEW_PROJECT_VERSION > outline);
-    DEEP_PECK_PREVIEW_PROJECT_VERSION
+    assert!(SETUP_PROBE_PREVIEW_PROJECT_VERSION > DEEP_PECK_PREVIEW_PROJECT_VERSION && DEEP_PECK_PREVIEW_PROJECT_VERSION > outline);
+    SETUP_PROBE_PREVIEW_PROJECT_VERSION
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

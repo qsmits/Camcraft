@@ -98,6 +98,13 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     }
     let read = match input.klartext {
         Some(k) => parse_klartext_with(input.text, &traverse_end_stated(k)),
+        // The plan matcher still reconstructs modal state in physical line order.
+        // Keep its existing refusal until it can follow calls and returns too.
+        None if input.options.dialect.local_subprograms => {
+            let mut options = input.options.clone();
+            options.dialect.local_subprograms = false;
+            crate::parse_with(input.text, &options)
+        }
         None => crate::parse_with(input.text, input.options),
     };
     let prog = match read {

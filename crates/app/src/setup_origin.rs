@@ -112,35 +112,34 @@ fn off(p: Point3, b: &Aabb) -> String {
 /// written by `len` (mm in, text out). An unplaced WCS is at the world
 /// origin and is read there.
 pub fn origin_words(world: &World, ctx: Option<&str>, len: &dyn Fn(f64) -> String) -> String {
+    let found = crate::stock_corner::read(world, ctx);
+    origin_words_with(world, ctx, &found, len)
+}
+
+/// The same words from a corner read the caller already holds, so a page
+/// that draws every frame does not run the stock sim again (#8438).
+pub fn origin_words_with(world: &World, ctx: Option<&str>, found: &crate::stock_corner::Read, len: &dyn Fn(f64) -> String) -> String {
     let pos = setup::wcs_entity(world, ctx)
         .and_then(|e| model::transform_of(world, &e))
         .map_or(Point3::new(0.0, 0.0, 0.0), |l| l.pos);
-    let stock = match held_stock::reference(world, ctx) {
-        Err(why) => return format!("Stock position unknown. {why}"),
-        Ok(Some(s)) if s.machined.is_some() => {
-            let b = &s.bounds;
-            if on_boundary(pos, b) && !s.touches([pos.x, pos.y, pos.z]) {
-                let corner = [(pos.x, b.min.x, b.max.x), (pos.y, b.min.y, b.max.y)]
-                    .iter().all(|&(v, lo, hi)| (v - lo).abs() <= NEAR || (v - hi).abs() <= NEAR);
-                let what = if corner { "corner" } else { "point" };
-                let from = s.machined.as_ref().map_or("", |h| h.from.as_str());
-                return format!("{what} of the box round what {from} leaves: no steel there to touch");
+    match found {
+        // The sim could not say what is left. Do not name a corner of the raw block.
+        crate::stock_corner::Read::Unknown(why) => why.clone(),
+        crate::stock_corner::Read::Box(b) => {
+            let w = words_on(pos, b, "stock", len);
+            if !w.starts_with("off the ")
+                && !w.starts_with("not known")
+                && !crate::stock_corner::has_material(world, ctx, b, pos)
+            {
+                "off the stock: no material stands at that point".to_owned()
+            } else {
+                w
             }
-            if let Some(why) = review(world, ctx) {
-                return why;
-            }
-            Some((s.bounds, "remaining stock"))
         }
-        Ok(s) => {
-            if let Some(why) = review(world, ctx) {
-                return why;
-            }
-            s.map(|r| (r.bounds, "stock"))
-        }
-    };
-    match stock.or_else(|| setup_align::solid_aabb_in(world, ctx).map(|b| (b, "model"))) {
-        Some((b, what)) => words_on(pos, &b, what, len),
-        None => "no stock or model to place it against".to_owned(),
+        crate::stock_corner::Read::NoStock => match setup_align::solid_aabb_in(world, ctx) {
+            Some(b) => words_on(pos, &b, "model", len),
+            None => "no stock or model to place it against".to_owned(),
+        },
     }
 }
 

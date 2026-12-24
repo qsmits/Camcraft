@@ -87,7 +87,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| op.spindle_rpm.is_some());
     let spindle =
         if holds_op_spindle_rpm { edge.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { edge };
-    // #7127: a tool loaded by hand steps above every other step (v102).
+    // #7127: a tool loaded by hand steps above v101 (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
     // #6137: a tool that states a maximum chip load steps above it (v103).
@@ -98,7 +98,10 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #4095: deep-hole pecking, including the cached cycle (v108).
     let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
     // #6374: a replaced modeled thread steps above it (v109).
-    let main = super::thread_callouts_dto::written(peck, entities);
+    let threaded = super::thread_callouts_dto::written(peck, entities);
+    // #6645: a setup-managed "Probe work offset" operation steps above it (v110).
+    let probe = super::setup_probe_wire::holds_setup_probe(entities);
+    let main = if probe { threaded.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION) } else { threaded };
     // A stock that is only proposed steps above it (v907).
     let proposed = super::proposed_stock_version::written(main, super::preview_versions::proposed_stock(entities));
     // D17: a tool number on one machine steps above every other step (v909).
@@ -106,7 +109,10 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #6367: the outside alone, or a height on a wall, steps above it (v912).
     let outline = super::outside_outline_version::written(number, super::outside_outline_version::holds(entities));
     // The preview reader knows v907, v909 and v912 but would drop the peck
-    // or the replaced thread.
+    // or the replaced thread; the one before v914 would drop the probe mark.
+    if probe && outline > main {
+        return SETUP_PROBE_PREVIEW_PROJECT_VERSION;
+    }
     if main >= super::deep_peck_version::DEEP_PECK_PROJECT_VERSION && outline > main { DEEP_PECK_PREVIEW_PROJECT_VERSION } else { outline }
 }
 
@@ -122,6 +128,7 @@ fn asks_predrilled_only(params: &ParamsDto) -> bool {
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {
+    super::setup_probe_wire::check(file)?;
     for dto in &file.entities {
         let Some(setup) = &dto.setup else { continue };
         let Some(mode) = &setup.part_in_spindle else {

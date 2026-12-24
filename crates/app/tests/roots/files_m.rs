@@ -81,6 +81,8 @@ mod f0_mcp_mod_vise;
 mod f0_mcp_model;
 #[path = "../mcp_model_delete.rs"]
 mod f0_mcp_model_delete;
+#[path = "../mcp_model_delete_refs.rs"]
+mod f0_mcp_model_delete_refs;
 #[path = "../mcp_multiaxis_deburr.rs"]
 mod f0_mcp_multiaxis_deburr;
 #[path = "../mcp_multiaxis_deburr_post.rs"]

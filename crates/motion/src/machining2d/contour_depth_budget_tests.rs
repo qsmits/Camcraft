@@ -90,7 +90,9 @@ fn whole_model_outside_ring_clear_of_a_dense_mesh_reads_a_bounded_number_of_plan
 #[test]
 fn plane_work_budget_refuses_by_name() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
-    let mut sec = Sections::with_budget(&facets, &[], 2 * facets.len());
+    // #8524: only the 8 side-wall triangles reach interior planes (z = 3, 4, 5).
+    let reach = 8;
+    let mut sec = Sections::with_budget(&facets, &[], 2 * reach);
     assert!(sec.read(3.0, true).is_ok());
     assert!(sec.read(4.0, true).is_ok());
     let why = sec.read(5.0, true).err().expect("the third fresh plane is over budget").to_string();
@@ -103,7 +105,9 @@ fn plane_work_budget_refuses_by_name() {
 #[test]
 fn flank_to_tip_reuses_the_section_and_charges_only_the_full_allowance() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
-    let mut sec = Sections::with_budget(&facets, &[], facets.len() + facets.len() / READ_ONLY_DIVISOR);
+    // #8524: only the 8 side-wall triangles reach interior planes (z = 3, 4).
+    let reach = 8;
+    let mut sec = Sections::with_budget(&facets, &[], reach + reach / READ_ONLY_DIVISOR);
     FRESH_READS.with(|c| c.set(0));
     assert!(sec.read(3.0, false).is_ok());
     assert!(sec.read(3.0, true).is_ok());
@@ -112,6 +116,27 @@ fn flank_to_tip_reuses_the_section_and_charges_only_the_full_allowance() {
     assert_eq!(FRESH_READS.with(std::cell::Cell::get), 2);
     let why = sec.read(4.0, true).err().expect("the next upgrade exceeds the budget");
     assert!(why.contains("work budget"), "{why}");
+}
+
+#[test]
+fn planes_only_count_and_read_triangles_that_reach_them() {
+    // A main plate (0..20 mm, 12 facets) plus 400 thin disconnected bands in 10..12 mm
+    // (simulating fine modeled threads that do not touch the lower plane z = 3.0).
+    let mut facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 20.0)).facets.to_vec();
+    for i in 0..400 {
+        let z0 = 10.0 + f64::from(i) * 0.005;
+        let z1 = z0 + 0.002;
+        facets.extend(cube(Point3::new(15.0, 15.0, z0), Point3::new(25.0, 25.0, z1)).facets.iter().copied());
+    }
+    let total = facets.len();
+    assert!(total > 4_800, "fixture carries thousands of thin-band facets: {total}");
+    {
+        let _scope = Scope::enter();
+        // Budget is far below `total`: charging all facets for z = 3.0 would fail.
+        let mut sec = Sections::with_budget(&facets, &[], 100);
+        assert!(sec.read(3.0, true).is_ok(), "plane z = 3.0 only reads the 8 plate wall facets");
+    }
+    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 8);
 }
 
 #[test]
@@ -330,8 +355,8 @@ fn ladders_of_one_generate_read_each_plane_of_the_part_once() {
         Sections::new(&other, &[]).read(3.0, true).expect("another part reads its own plane");
         assert_eq!(FRESH_READS.with(std::cell::Cell::get), 2);
     }
-    // Charged once: the full allowance of the one plane, plus the other part's plane.
-    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 2 * facets.len());
+    // Charged once: the full allowance of the reaching (8 side-wall) facets for each part.
+    assert_eq!(LAST_SCOPE_WORK.with(std::cell::Cell::get), 16);
     let _next = Scope::enter();
     Sections::new(&facets, &[]).read(3.0, true).expect("reads");
     assert_eq!(FRESH_READS.with(std::cell::Cell::get), 3, "the next generate reads its part afresh");

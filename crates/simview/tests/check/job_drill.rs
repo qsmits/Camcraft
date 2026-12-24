@@ -145,6 +145,31 @@ fn the_entry_check_reads_the_cone_that_a_drill_of_a_job_leaves() {
     assert!(!flat.contains("T3 plunges straight into material"), "{flat}");
 }
 
+/// #8570: the entry check cuts pending moves before a second plunge in the same section with
+/// the drill's cone. After T2 feeds out of the first hole and plunges again, the cone of the
+/// first hole must stand for T3.
+#[test]
+fn the_entry_check_cuts_pending_moves_before_a_plunge_with_the_drill_cone() {
+    let two = "G0 X1. Y1.\nG0 X0. Y0.\nG0 Z1.\nG1 Z-6. F100.\nG1 Z1.\nG0 X15.\nG1 Z-6.\nG1 Z1.";
+    let after = "T3 M6\nS8000 M3\nG0 X2. Y0.\nG0 Z1.\nG1 Z-6. F100.\nG0 Z10.\n";
+    let (_, out) = judged(drilled(DRILL), &hole("S3000 M3", two, after));
+    assert!(out.lines().any(|l| l.contains(" entry: ") && l.contains("T3 plunges straight into material")), "{out}");
+}
+
+/// #8570: the entry check cuts pending moves before a steep feed with the bull-nose corner.
+/// After T2 cuts a slot, feeds out, and makes a steep feed, the corner that the bull nose
+/// leaves must stand for T3.
+#[test]
+fn the_entry_check_cuts_pending_moves_before_a_steep_feed_with_the_bull_nose_corner() {
+    let t2 = tool("2", 6.0, 2.0, &format!(r#","kind":"bull_nose","stickout_mm":20,{HOLDER}"#));
+    let t3 = tool("3", 1.0, 0.0, &format!(r#","kind":"end_mill","stickout_mm":20,{HOLDER}"#));
+    let bull = Job { tools: vec![t2, t3], solids: vec![], ..job() };
+    let slot = "G0 X-45. Y0.\nG0 Z-4.\nG1 X0. F100.\nG1 Z1.\nG0 X10. Y0.\nG1 X12. Z-6. F100.\nG0 Z10.";
+    let after = "T3 M6\nS8000 M3\nG0 X-20. Y2.4\nG0 Z1.\nG1 Z-4. F100.\nG0 Z10.\n";
+    let (_, out) = judged(bull, &hole("S3000 M3", slot, after));
+    assert!(out.lines().any(|l| l.contains(" entry: ") && l.contains("T3 plunges straight into material")), "{out}");
+}
+
 #[test]
 fn the_play_seed_cuts_a_drill_with_its_cone() {
     let dir = drilled(DRILL).write();

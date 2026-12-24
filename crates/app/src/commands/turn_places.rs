@@ -1,4 +1,4 @@
-//! Carry operation coordinates in the same command as their part (B1).
+//! Carry operation coordinates in the same command as their part (#8412).
 //! Provenance: our setup alignment law, rigid transforms and hole recognition.
 //! Feature IDs, selected heights and guard faces resolve again at generation.
 
@@ -10,15 +10,23 @@ use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta};
 use crate::setup_align::{alignment, compose, inverse};
-use crate::{model, setup};
+use crate::sketch_model::source_profiles;
+use crate::{model, setup, sketch};
 
-mod holes;
 mod draft;
+mod holes;
 mod page_holes;
 #[cfg(test)]
 mod page_tests;
 pub use holes::{CHECK, REPICK, place_note};
-pub(crate) use holes::{Review, check_loaded, generation_refusal, held, list_alignment};
+mod pattern;
+pub use pattern::{DIRECTION, review_notes};
+pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
+pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+#[cfg(test)]
+mod frame_table_tests;
+#[cfg(test)]
+mod frame_tests;
 #[cfg(test)]
 mod tests;
 
@@ -26,13 +34,52 @@ mod tests;
 /// Reading the source setup at Paste would lose any intervening turn.
 #[derive(Clone, Debug)]
 pub struct Places {
-    pose: Location,
+    /// `None`: a DXF profile with no face to lie on.
+    pose: Option<Location>,
     holes: holes::Recognised,
     page: Option<std::sync::Arc<page_holes::Source>>,
 }
 
-fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Location {
-    let a = alignment(world, setup).unwrap_or_default();
+/// The frame in which the places of an operation are stated. The turn, the
+/// move of the part or of the operation, the paste and the load all ask here.
+#[derive(Clone, Copy, PartialEq)]
+enum Frame {
+    /// An indexed plane is defined only on the part as modelled
+    /// (`setup_align::generation_problem` refuses it under any alignment).
+    /// So its origin is a place of the document, and no alignment moves it.
+    Document,
+    /// The part as the setup holds it.
+    Setup,
+    /// The top face of the stock. A DXF profile rides the stock and does not
+    /// turn with the part (the laws of `sketch`, which takes no tilted plane).
+    Stock,
+}
+
+impl Frame {
+    fn of(world: &World, op: &Operation) -> Self {
+        if op.params.tilt().is_some() {
+            Self::Document
+        } else if source_profiles(world, &op.src).is_empty() {
+            Self::Setup
+        } else {
+            Self::Stock
+        }
+    }
+}
+
+/// Where the source of the operation lies in its [`Frame`].
+fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> {
+    match Frame::of(world, op) {
+        Frame::Document => Some(part_pose(world, op, setup, Location::default())),
+        Frame::Setup => Some(part_pose(world, op, setup, alignment(world, setup).unwrap_or_default())),
+        Frame::Stock => {
+            let profiles = source_profiles(world, &op.src);
+            sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
+        }
+    }
+}
+
+fn part_pose(world: &World, op: &Operation, setup: Option<&str>, a: Location) -> Location {
     let name = match &op.src {
         SrcRef::Entity(n) => n,
         SrcRef::Selection(items) => match items.first() {
@@ -66,7 +113,10 @@ impl Places {
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let target = pose(world, op, op.setup.as_deref());
         if self.pose != target {
-            carry(name, op, notes, compose(target, inverse(self.pose)), self.recognised())?;
+            let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
+            if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
+                carry(name, op, notes, delta, self.recognised())?;
+            }
         }
         Ok(())
     }
@@ -85,62 +135,99 @@ fn carry(name: &str, op: &mut Operation, notes: &mut Vec<String>, delta: Locatio
     Ok(())
 }
 
-/// Only operations whose values change occupy space in undo history.
-pub(super) struct Changes(Vec<(String, State, State)>);
+/// How the top face of a stock moves with a change: what a DXF profile on it
+/// does. An error when the stock has no such face before or after.
+pub(super) type Ride = Result<Location, &'static str>;
+
+/// The [`Ride`] from the face before to the face after.
+pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
+    Ok(compose(after?, inverse(before?)))
+}
+
+const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
+
+fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
+    match ride {
+        Some(Err(_)) if stores_places(&op.params) => Err(NO_FACE),
+        Some(Err(_)) | None => Ok(None),
+        Some(Ok(delta)) => Ok(Some(delta)),
+    }
+}
+
+/// Only operations whose values change occupy space in undo history, with
+/// the pattern folders that remember the turn.
+pub(super) struct Changes(Vec<(String, State, State)>, Folders);
 #[derive(PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>) -> Result<Self, CommandError> {
+    pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
         let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
-        Self::collect(world, |op| {
-            // Indexed planes are defined only on the part as modelled.
-            // setup_align::generation_problem refuses them under *any*
-            // alignment. Keep their document coordinates for the return
-            // to As modelled. MoveModel, below, moves the document itself.
-            (op.params.tilt().is_none() && setup::belongs(world, op.setup.as_deref(), name)).then_some(delta)
+        let folders = pattern::folders(world, Some(name), delta);
+        Self::collect(world, folders, |op| {
+            if !setup::belongs(world, op.setup.as_deref(), name) {
+                return Ok(None);
+            }
+            match Frame::of(world, op) {
+                // A tilted plane stays while its part turns.
+                Frame::Document => Ok(None),
+                Frame::Setup => Ok(Some(delta)),
+                // A turn can put the stock at another place.
+                Frame::Stock => ridden(op, profile),
+            }
         }, false)
     }
 
-    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, stock_moves: impl Fn(&str) -> bool) -> Result<Self, CommandError> {
+    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
         if new == old {
-            return Ok(Self(Vec::new()));
+            return Ok(Self(Vec::new(), Vec::new()));
         }
         let delta = compose(new, inverse(old));
-        Self::collect(world, |op| {
+        let stock_moves = |n: &str| ride(n).is_some();
+        let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
+        let folders = if fixture { Vec::new() } else { pattern::folders(world, None, delta) };
+        Self::collect(world, folders, |op| {
+            // A profile goes where its stock goes. A square stock that is
+            // fitted again moves with no turn, so read its own face.
+            let frame = Frame::of(world, op);
+            if frame == Frame::Stock {
+                return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
+            }
             let follows = match &op.src {
                 SrcRef::Entity(n) => n == name || stock_moves(n),
                 SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
                 SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
             };
-            let a = alignment(world, op.setup.as_deref()).unwrap_or_default();
-            follows.then(|| compose(a, compose(delta, inverse(a))))
+            // The move is stated in the document, as a tilted plane is.
+            let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
+            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
         }, true)
     }
 
-    fn collect(world: &World, change: impl Fn(&Operation) -> Option<Location>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            let Some(delta) = change(&op) else { continue };
-            let found = holes::Recognised::of(world, &op);
+            let Some(delta) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
             let meta = model::operation_meta_of(world, &e);
             let mut next = State(op.clone(), meta.clone());
-            carry(&name, &mut next.0, &mut next.1.needs_review, delta, &found)?;
+            carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
             let prev = State(op, meta);
             if prev != next {
                 if single_move && let SrcRef::Selection(items) = &prev.0.src
                     && items.windows(2).any(|pair| pair[0].entity != pair[1].entity)
+                    && source_profiles(world, &prev.0.src).is_empty()
                 {
                     return Err(CommandError::Invalid(format!("{name}: these places belong to more than one part")));
                 }
                 edits.push((name, prev, next));
             }
         }
-        Ok(Self(edits))
+        Ok(Self(edits, folders))
     }
 
     pub(super) fn write(&self, world: &World, forward: bool) {
+        write_folders(world, &self.1, forward);
         for (name, before, after) in &self.0 {
             if let Some(e) = model::find_by_name(world, name) {
                 let State(op, meta) = if forward { after } else { before };
@@ -151,6 +238,16 @@ impl Changes {
             }
         }
     }
+}
+
+/// Whether the operation holds a coordinate that a turn of the setup can
+/// change: a turn in the plane changes it, or is refused. A tilted plane is
+/// not one here ([`Frame::Document`]). A place on a DXF profile is one: the
+/// turn can move the stock, and the profile rides it.
+fn stores_places(params: &OpParams) -> bool {
+    let quarter = Location { pos: Point3::new(1.0, 2.0, 3.0), rot: [0.0, 0.0, 0.5_f64.sqrt(), 0.5_f64.sqrt()] };
+    let mut moved = params.clone();
+    holes::stated(params) || (params.tilt().is_none() && (carry_points(&mut moved, quarter).is_err() || moved != *params))
 }
 
 fn vertical(delta: Location) -> Option<bool> {
@@ -180,6 +277,7 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         *tilt = moved;
         return Ok(());
     }
+    let at = |xy: Point2, z| transform_point(Point3::new(xy.x, xy.y, z), delta.pos, delta.rot);
     let xy = |point: &mut Point2| carry_xy(point, delta);
     match params {
         OpParams::Circular { center, .. } => xy(center)?,
@@ -195,6 +293,8 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
             }
         }
         OpParams::Probe { .. } => return Err("the probe target and direction need setting again before this move"),
+        // Two stations along the rotation axis, read from the work offset.
+        OpParams::RotaryGuided { axial_window: Some(_), .. } => return Err("clear the axial window before this move, and set it again after"),
         OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => return Err("the electrode position cannot follow this move"),
         OpParams::Trace { edge: Some(e), .. } if e.keep.is_some() => return Err("clear the picked ends of the edge before this move"),
         OpParams::Pocket { corner_relief, .. } | OpParams::Offset2D { corner_relief, .. }
@@ -205,28 +305,47 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
             || w.four_axis.as_ref().is_some_and(|f| !f.sync.is_empty()) => {
             return Err("clear the wire tabs and matching points before this move");
         }
-        _ => {}
+        // No wildcard: a new kind must say here if it stores a place. These
+        // have none, or only the points, tabs and hole lists read below.
+        OpParams::Face { .. } | OpParams::Contour { .. } | OpParams::VCarve { .. } | OpParams::Engrave { .. } | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. } | OpParams::Chamfer2D { .. } | OpParams::Pocket { .. } | OpParams::Offset2D { .. }
+            | OpParams::Adaptive2D { .. } | OpParams::Trace { .. } | OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. }
+            | OpParams::Pocket3D { .. } | OpParams::Finish3D { .. } | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
+            | OpParams::Contour5D { .. } | OpParams::Parallel5D { .. } | OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }
+            | OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. } | OpParams::MultiAxisRough { .. }
+            | OpParams::Flow5D { .. } | OpParams::MultiAxisContour { .. } | OpParams::Facing { .. } | OpParams::ProfileRough { .. }
+            | OpParams::ProfileFinish { .. } | OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. }
+            | OpParams::Threading { .. } | OpParams::Chamfering { .. } | OpParams::TaperTurning { .. } | OpParams::MultiPassTurning { .. }
+            | OpParams::FormTurning { .. } | OpParams::BoringTurning { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_)
+            | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::WireContour(_) => {}
     }
-    let sheet = match params {
-        OpParams::WaterjetProfile(o) => Some((&o.tabs, &mut o.rules)),
-        OpParams::LaserProfile(o) => Some((&o.tabs, &mut o.rules)),
-        OpParams::PlasmaProfile(o) => Some((&o.tabs, &mut o.rules)),
+    let tabs = match params {
+        OpParams::WaterjetProfile(o) => o.tabs.as_ref(),
+        OpParams::LaserProfile(o) => o.tabs.as_ref(),
+        OpParams::PlasmaProfile(o) => o.tabs.as_ref(),
         _ => None,
     };
-    if let Some((tabs, rules)) = sheet {
-        if tabs.as_ref().is_some_and(|t| t.carries_xy()) {
-            return Err("clear the individual tab positions before this move");
-        }
-        // Feed, torch height control and the signal belong to the same
-        // stretch of the cut, even on an exactly symmetric profile.
-        for action in &mut rules.actions {
-            xy(&mut action.at).map_err(|_| "the action point cannot follow this move. Pick it again after moving the part")?;
-        }
+    if tabs.is_some_and(|t| t.carries_xy()) {
+        return Err("clear the individual tab positions before this move");
     }
-    // The wire start belongs to the setup's threading hole.
-    let wire = matches!(params, OpParams::WireContour(_));
+    // #8412: an action point starts a stretch that runs on in the direction
+    // of the cut. A flip turns that direction on the part, so the stretch
+    // would lie on the other side of the point.
+    let actions = match params {
+        OpParams::WaterjetProfile(o) => &mut o.rules.actions,
+        OpParams::LaserProfile(o) => &mut o.rules.actions,
+        OpParams::PlasmaProfile(o) => &mut o.rules.actions,
+        _ => &mut Vec::new(),
+    };
+    if !actions.is_empty() && vertical(delta) == Some(true) {
+        return Err("clear the action points before turning the part over");
+    }
+    for a in actions {
+        xy(&mut a.at)?;
+    }
+    // The start of a wire cut too: its threading hole is in the workpiece.
     if let Some(picks) = params.path_picks_mut() {
-        carry_picks(picks, delta, wire)?;
+        carry_picks(picks, delta)?;
     }
     Ok(())
 }
@@ -243,9 +362,8 @@ fn carry_xy(point: &mut Point2, delta: Location) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn carry_picks(picks: &mut crate::path_picks::PathPicks, delta: Location, wire: bool) -> Result<(), &'static str> {
-    let start = picks.start.iter_mut().filter(|_| !wire);
-    for pick in start.chain(&mut picks.exit).chain(&mut picks.tabs) {
+fn carry_picks(picks: &mut crate::path_picks::PathPicks, delta: Location) -> Result<(), &'static str> {
+    for pick in picks.start.iter_mut().chain(&mut picks.exit).chain(&mut picks.tabs) {
         if let Some(z) = pick.z {
             let p = transform_point(Point3::new(pick.xy.x, pick.xy.y, z), delta.pos, delta.rot);
             pick.xy = Point2::new(p.x, p.y);

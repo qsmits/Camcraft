@@ -230,15 +230,24 @@ const COMPASS: [&str; 9] = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"];
 /// has no stock markers. Only an explicit model choice can still use the part.
 pub(crate) fn anchor_reference(state: &State) -> Option<(Aabb, &'static str)> {
     let active = camcraft_app::setup::active(&state.world);
-    let stock = || camcraft_app::held_stock::reference(&state.world, active.as_deref()).map(|s| s.map(|r| (r.bounds, "stock box")));
     let solid = || {
         // #1538: the parts only - a vise's corner is never G54's.
         camcraft_app::stock_fit::part_bounds(&state.world, active.as_deref()).map(|b| (b, "model bounds"))
     };
+    // #8438: a carried stock is the material that is left. When the sim
+    // cannot say, the page shows no corner rather than the raw block.
+    let stock = crate::stock_corner_cache::read(state, active.as_deref());
     if state.wcs_ui.anchor_source == 1 {
-        solid().or_else(|| stock().ok().flatten())
-    } else {
-        stock().ok()?.or_else(solid)
+        let fallback = match stock {
+            camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+            _ => None,
+        };
+        return solid().or(fallback);
+    }
+    match stock {
+        camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+        camcraft_app::stock_corner::Read::NoStock => solid(),
+        camcraft_app::stock_corner::Read::Unknown(_) => None,
     }
 }
 

@@ -231,8 +231,8 @@ pub fn thick(name: &str, z: f64) -> Model {
 }
 
 #[test]
-fn the_pane_says_when_the_stock_is_thinner_than_a_cell() {
-    const SAYS: &str = "The stock is thinner than a cell: the picture can be empty.";
+fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
+    const SAYS: &str = "The stock is not thicker than a cell: the picture can be empty.";
     let (ctx, mut window) = open(thick("pane-thin.nc", 0.5));
     let at = place(&ctx, &mut window, SAYS);
     // In full: on one line, left of the findings, above the listing.
@@ -241,7 +241,13 @@ fn the_pane_says_when_the_stock_is_thinner_than_a_cell() {
     assert!(at.left() >= 0.0 && at.right() < row.left() && at.bottom() <= first.top(), "{at:?} {row:?} {first:?}");
     assert!(at.height() < 20.0, "{at:?}");
     let (ctx, mut window) = open(thick("pane-normal.nc", 10.0));
-    assert!(!words(&ctx, &mut window).contains("thinner than a cell"));
+    assert!(!words(&ctx, &mut window).contains("not thicker than a cell"));
+    // A stock exactly one cell thick, by the check's cell (#8543).
+    let mut a = args(&tmp("pane-equal.nc", &program("")), TOOLS);
+    a.stock = [-40.0, -20.0, -2.0, 40.0, 20.0, 0.0];
+    a.cell = Some(2.0);
+    let (ctx, mut window) = open(load(&a).expect("the inputs are good"));
+    place(&ctx, &mut window, SAYS);
 }
 
 fn key(key: Key) -> Vec<Event> {

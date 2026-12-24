@@ -67,6 +67,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::document_tools::TOOLS)
         .chain(super::setup_tools::TOOLS)
+        .chain(super::setup_probe_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_clearance_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)

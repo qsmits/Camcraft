@@ -810,7 +810,7 @@ function onParameter(name, value) {
   if (name === "OriginZ" && has(value)) { orgZ = Number(value); return; }
   if (name === "SurfaceSpeed" && has(value)) { sCss = Number(value); return; }
   if (name === "MaxSpindleSpeed" && has(value)) { sMax = Number(value); return; }
-  if (name === "SpindleDirection") { spinRev = String(value || "") === "reverse"; return; }
+  if (name === "SpindleDirection") { setDirection(String(value || "") === "reverse"); return; }
   if (name === "TapHand") { tapLeft = String(value || "").toLowerCase() === "left"; return; }
   if (name === "ThreadStarts" && has(value)) { threadStarts = Math.round(Number(value)); return; }
   if (name === "Dwell" && has(value)) {
@@ -868,6 +868,17 @@ function onParameter(name, value) {
     }
     return;
   }
+}
+
+// #8549: a change while the section's spindle runs would post no M03 / M04,
+// so it is refused and the running direction stands. Before the spindle
+// starts (emitSpindleIfPending), the section can still state its direction.
+function setDirection(rev) {
+  if (sectionOpen && spindleRunning && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M04" : "M03") + " inside an open section - the section's spindle runs " + (spinRev ? "M04" : "M03") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {

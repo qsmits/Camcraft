@@ -30,6 +30,7 @@ workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (
 workOffsetMax = 9;      // LinuxCNC G-code reference: G54-G59.3 select coordinate systems 1-9
 coolantModes = true;    // reads PARAM Coolant (#112/#150)
 afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
+palletChange = true;    // reads PARAM Pallet (#5556); M60 only after a retract, and only between the two named pallets of a shuttle
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
@@ -583,6 +584,14 @@ function onParameter(name, value) {
   else if (name === "OriginY" && has(value)) orgY = Number(value);
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "WcsFlip") wcsFlip = String(value || "");
+  else if (name === "Pallet") {
+    // Stated includes 0 and "0". has() would drop a name: isFinite("P1") is false.
+    // String(value || "") would drop 0.
+    if (value !== null && value !== undefined && String(value) !== "") {
+      curPallet = String(value);
+      curPalletSet = true;
+    }
+  }
 }
 
 function onSpindleSpeed() {
@@ -773,7 +782,42 @@ function unloadManual(lift) {
   loadedTool = null;
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
+var curPallet = "", lastPallet = "";
+var curPalletSet = false, lastPalletSet = false, hadPalletSection = false;
+var shuttleA = "", shuttleB = ""; // the two names a two-pallet shuttle may hold
+function onSection() {
+  // M60 has no pallet number. Write it only after the retract, and only for a
+  // change between the two named pallets. Each other case is refused by name.
+  if (hadPalletSection && curPalletSet !== lastPalletSet) {
+    var from = lastPalletSet ? lastPallet : "(none)";
+    var to = curPalletSet ? curPallet : "(none)";
+    throw new Error("pallet change requested between setups (" + from + " -> " + to + "), but only some sections name a pallet");
+  }
+  if (curPalletSet && lastPalletSet && curPallet !== lastPallet) {
+    if (shuttleA === "") shuttleA = lastPallet;
+    if (curPallet !== shuttleA && curPallet !== shuttleB) {
+      if (shuttleB === "") shuttleB = curPallet;
+      else throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but a two-pallet shuttle already names " + shuttleA + " and " + shuttleB);
+    }
+    if (typeof machine === "undefined" || !machine.palletChanger) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but the machine has no pallet changer");
+    } else if (retractMode() === "none") {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but Retract is set to None");
+    } else if (!liftZ()) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but no safe Z retract is stated");
+    } else {
+      block(["M60"]);
+      loadedTool = null;
+    }
+  }
+  hadPalletSection = true;
+  lastPalletSet = curPalletSet;
+  if (curPalletSet) lastPallet = curPallet;
+  curPallet = "";
+  curPalletSet = false;
+  seatKnown = false;
+  startPreamble();
+}
 function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028: the next section states its own hop
 
 // ------------------------------------------------------- the 4th axis

@@ -36,6 +36,7 @@ pub(crate) mod number_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
+pub(crate) mod stock_corner_row;
 pub(crate) mod rows;
 mod row_card;
 pub(crate) mod same_offset;

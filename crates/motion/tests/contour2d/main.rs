@@ -18,6 +18,7 @@ mod contour_finish_helix;
 mod contour_finish_rings_runs;
 mod contour_finish_whole;
 mod contour_inside_ramp;
+mod contour_keep_down_casting;
 mod contour_later_entry;
 mod contour_ramp_uncut;
 mod contour_outside_floor;

@@ -24,7 +24,7 @@ use serde_json::json;
 
 /// A 4 x 2 rectangle on the `cut` layer, millimetres: the importer's
 /// smallest honest drawing.
-fn write_plate(dir: &std::path::Path) -> String {
+pub(super) fn write_plate(dir: &std::path::Path) -> String {
     let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
         0\nSECTION\n2\nENTITIES\n\
         0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n0\n20\n0\n10\n4\n20\n0\n10\n4\n20\n2\n10\n0\n20\n2\n\

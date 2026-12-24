@@ -198,6 +198,10 @@ mod f0_stage_trace;
 mod f0_stock_axis;
 #[path = "../stock_copy_hole.rs"]
 mod f0_stock_copy_hole;
+#[path = "../stock_corner_left.rs"]
+mod f0_stock_corner_left;
+#[path = "../stock_corner_left_cmd.rs"]
+mod f0_stock_corner_left_cmd;
 #[path = "../stock_engine_agreement.rs"]
 mod f0_stock_engine_agreement;
 #[path = "../stock_export.rs"]

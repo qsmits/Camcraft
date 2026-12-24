@@ -146,6 +146,14 @@ Quick prints its selection before it runs:
   `crates/post/src/` or `crates/motion/src/` runs the app suites that post
   the shipped examples: `example_catalog*`, `first_part_programs` and the
   others in `xtask/src/example_suites.rs` (#3521).
+- A change in `crates/app/src/` runs the UI lib tests that show the state that
+  app computes. A change of a `.cps` file in `assets/posts/`, or of
+  `crates/app/src/posting*`, runs the UI lib tests that read the built-in
+  posts. They run in the one step `ui lib (named readers)`; the list is in
+  `xtask/src/ui_readers.rs` (#8427). When `crates/ui/src/` changes, the step
+  `ui suites: lib` runs them all.
+- A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
+  suite without a `Gate map` line is red there (#8427).
 - A change in geometry, cl or a `Cargo.toml` falls back to batch.
 - A change in `xtask/` runs the unit tests of xtask.
 - `camcraft-kernel` runs in quick only when kernel is touched.

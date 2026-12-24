@@ -37,6 +37,7 @@ impl State {
             suffix = next;
         };
         let mut operation = camcraft_app::schema::Operation { setup: setup.map(str::to_owned), ..clip.operation };
+        // #8412: the part can have turned since the copy.
         if let Err(why) = clip.places.place(&self.world, &name, &mut operation, &mut clip.needs_review) {
             *self.status = format!("paste failed: {why}");
             return;

@@ -97,7 +97,8 @@ fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String
         }
     }
     let meta = model::operation_meta_of(world, entity);
-    if meta.needs_review.is_empty() {
+    let notes = crate::commands::turn_places::review_notes(world, entity);
+    if notes.is_empty() {
         return None;
     }
     let label = meta.label.unwrap_or_else(|| key.to_owned());
@@ -106,7 +107,7 @@ fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String
     }
     Some(format!(
         "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
-        meta.needs_review.join("; ")
+        notes.join("; ")
     ))
 }
 
@@ -141,7 +142,7 @@ pub(crate) fn planner_fields(world: &World, entity: &Entity, row: &mut serde_jso
 }
 
 /// The gate's problems of single operations of the program, each with its
-/// kind: a missing setup (#8206), then migration `needs_review` notes (#1517).
+/// kind: a missing setup (#8206, #8551), then migration `needs_review` notes (#1517).
 pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     let mut out: Vec<(GateProblemKind, String)> = crate::active_program::active(world)
         .into_iter()
@@ -163,7 +164,35 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
             out.push((GateProblemKind::MissingSetup, why));
         }
     }
+    // #8551: every program entry too, as the post's walk of the gaps
+    // (`program_entry::posted_afters`) reads them; that walk stops at the
+    // first one.
+    for (name, e) in crate::program_entry::sequence(world) {
+        let Some(entry) = crate::program_entry::entry_of(world, &e) else { continue };
+        if !entry.suppressed
+            && entry.action != crate::post::AfterOperation::None
+            && let Some(declared) = entry.setup.as_deref()
+            && let Some(why) = declared_setup_problem(world, &name, "entry", declared)
+        {
+            out.push((GateProblemKind::MissingSetup, why));
+        }
+    }
     out
+}
+
+/// #8551: the refusal of the post's own plan (`streams::prepare`: the tool
+/// numbers, the family of each operation, the after-actions of each gap,
+/// the setup changes, the pattern folders and each section's inputs). The
+/// post reads it after the gate, so a gate without it passed a program that
+/// the post then refused. The files are grouped as the mounted posts group
+/// them. Nothing here when the walk of the program refuses: that refusal is
+/// the clauses' above, and a text that the gate has is not added again.
+pub(super) fn judge_plan(world: &World, gate: &mut super::GateReport) {
+    if super::program_ops(world).is_ok()
+        && let Err(why) = super::prepare_streams(world, true)
+    {
+        gate.add_once(GateProblemKind::ProgramPlan, why);
+    }
 }
 
 /// `ops`, or the hold line of the first one whose path is experimental

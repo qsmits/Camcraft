@@ -390,3 +390,7 @@ fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
     }
     problems
 }
+
+#[cfg(test)]
+#[path = "avoid_order_tests.rs"]
+mod order_tests;

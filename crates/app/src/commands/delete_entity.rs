@@ -10,6 +10,9 @@ use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMet
 use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
+mod refs;
+pub use refs::{user_of, ModelUser};
+
 pub struct DeleteEntity {
     name: String,
     location: Location,

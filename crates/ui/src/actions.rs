@@ -307,10 +307,10 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
     state.cam = crate::view_clear::toward(state, d);
 }
 
-/// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
+/// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = crate::view_clear::oriented(state, -0.9, 0.5);
+    state.cam = crate::view_clear::oriented(state, crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection

@@ -117,8 +117,8 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     let coarse = playback.tool_at(at, 0.0).is_some_and(|t| t.radius < cell);
     let coarse = if coarse { ", coarser than the tool" } else { "" };
     ui.colored_label(weak(ui.visuals()), format!("Material only, not a check. Cells of {cell:.2} mm{coarse}. The tool shows through the stock."));
-    if playback.thinner_than_a_cell() {
-        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is thinner than a cell: the picture can be empty.");
+    if playback.at_most_a_cell_thick() {
+        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is not thicker than a cell: the picture can be empty.");
     }
 }
 

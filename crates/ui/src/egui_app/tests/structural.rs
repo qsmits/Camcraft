@@ -228,6 +228,29 @@ fn shell_structure_light() {
     }
 }
 
+/// The release-lane goldens `settings_appearance_en.png` /
+/// `settings_appearance_zh.png`'s intent (cut lane, #255): the Settings window
+/// opens on Appearance with the language row, reading `English` in the source
+/// language and `简体中文` (the CJK face's glyphs) once the language is
+/// switched - a text swap, not a second window.
+#[test]
+fn settings_appearance_language_structure() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::settings_drop::SETTINGS).click();
+    harness.run_steps(4);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "English"), "the row reads English: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "简体中文"), "the row reads 简体中文: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    harness.run_steps(1);
+}
+
 /// #2397: `egui_tool_editor.png`'s intent, split in two. Properties keeps
 /// the tool (#3930: as a read-only summary); one floating window over the
 /// dock is the tool shape editor - titled by the tool, the Body / Profile

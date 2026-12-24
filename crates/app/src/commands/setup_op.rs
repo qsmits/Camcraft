@@ -59,6 +59,13 @@ impl SetOperationSetup {
             ..prev.clone()
         };
         let prev_meta = model::operation_meta_of(world, &entity);
+        if prev_meta.setup_work_offset_probe
+            && setup::effective(world, prev.setup.as_deref()) != setup::effective(world, target)
+        {
+            return Err(CommandError::Invalid(format!(
+                "'{op_name}' is the setup's work-offset probe operation - disable 'Probe work offset' instead of moving it"
+            )));
+        }
         let mut next_meta = prev_meta.clone();
         crate::commands::turn_places::Places::copy(world, &prev).place(world, op_name, &mut next, &mut next_meta.needs_review)?;
         // #3022: the program order is the user's. A move that keeps the

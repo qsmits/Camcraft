@@ -127,7 +127,7 @@ pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 // #6367: the outside of a model alone, and a height on a wall (v912).
 mod outside_outline_version;
 mod preview_versions;
-pub use preview_versions::{DEEP_PECK_PREVIEW_PROJECT_VERSION, PREVIEW_STEPS};
+pub use preview_versions::{DEEP_PECK_PREVIEW_PROJECT_VERSION, PREVIEW_STEPS, SETUP_PROBE_PREVIEW_PROJECT_VERSION};
 pub use outside_outline_version::OUTSIDE_OUTLINE_PROJECT_VERSION;
 // D17: a tool number on one machine (v909).
 mod tool_numbers_on_version;
@@ -200,9 +200,12 @@ pub use thread_dto::{
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
-// #6509: the Trace's edge-follow record and its v98 step.
+// #6509: the Trace's edge-follow record and its v100 step.
 mod edge_follow_dto;
 pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
+// #6645: setup-managed Probe work offset conditional v110 step.
+mod setup_probe_wire;
+pub use setup_probe_wire::SETUP_PROBE_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;

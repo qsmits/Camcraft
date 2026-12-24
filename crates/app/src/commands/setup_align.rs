@@ -91,6 +91,12 @@ struct Step {
     stock: Option<(String, StockState, StockState)>,
 }
 
+/// What the change does to a DXF profile on the setup's stock (#8412).
+fn ride_of(stock: &Option<(String, StockState, StockState)>, prev: Option<Location>, next: Option<Location>) -> Option<super::turn_places::Ride> {
+    let (_, (s0, at0, m0), (s1, at1, m1)) = stock.as_ref()?;
+    Some(super::turn_places::ride(crate::sketch::face_of(s0, *at0, m0, prev), crate::sketch::face_of(s1, *at1, m1, next)))
+}
+
 /// Write (or clear) a setup's part alignment.
 pub struct AlignPartToSetup {
     main: Step,
@@ -128,10 +134,10 @@ impl AlignPartToSetup {
             };
             let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(follow)?;
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(follow)?;
-            let places = super::turn_places::Changes::setup(world, &child, c_prev, c_next).map_err(follow)?;
+            let places = super::turn_places::Changes::setup(world, &child, c_prev, c_next, ride_of(&stock, c_prev, c_next)).map_err(follow)?;
             carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        let places = super::turn_places::Changes::setup(world, setup, prev, next)?;
+        let places = super::turn_places::Changes::setup(world, setup, prev, next, ride_of(&stock, prev, next))?;
         Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
     }
 

@@ -1,15 +1,15 @@
-//! B1. Tracking the two holes of the analytic plate in the parent suite
+//! #8412: Tracking the two holes of the analytic plate in the parent suite
 //! through a change in how the part lies.
 use super::*;
 
-fn upright_drill() -> (World, History) {
+pub(super) fn upright_drill() -> (World, History) {
     let (p, tool) = params(OpType::Drill);
     let (world, mut h) = document(Case::Baked, tool);
     detected(&world, &mut h, "Cut", tool, &SrcRef::Entity("part".into()), p).expect("two upright holes");
     (world, h)
 }
 
-fn drill_holes(world: &World) -> Vec<camcraft_app::drilling::Hole> {
+pub(super) fn drill_holes(world: &World) -> Vec<camcraft_app::drilling::Hole> {
     let entity = model::find_by_name(world, "Cut").unwrap();
     let op = model::operation_of(world, &entity).unwrap();
     let OpParams::Drill { holes, .. } = op.params else { panic!("expected Drill") };
@@ -17,7 +17,7 @@ fn drill_holes(world: &World) -> Vec<camcraft_app::drilling::Hole> {
 }
 
 #[test]
-fn b1_flip_or_setup_move_keeps_each_hole_even_when_centres_swap() {
+fn flip_or_setup_move_keeps_each_hole_even_when_centres_swap() {
     use camcraft_app::commands::{CreateSetup, SetOperationSetup};
     for across in [false, true] {
         let (world, mut h) = upright_drill();
@@ -48,7 +48,7 @@ fn b1_flip_or_setup_move_keeps_each_hole_even_when_centres_swap() {
 }
 
 #[test]
-fn b1_model_translation_carries_the_drill_and_both_heights() {
+fn model_translation_carries_the_drill_and_both_heights() {
     let (world, mut h) = upright_drill();
     let before = drill_holes(&world);
     let at = Location { pos: Point3::new(1.0, 3.0, -2.0), ..Default::default() };
@@ -71,7 +71,7 @@ fn requires_new_picks(world: &World) {
 }
 
 #[test]
-fn b1_a_sideways_hole_is_refused_by_name() {
+fn a_sideways_hole_is_refused_by_name() {
     let (world, mut h) = upright_drill();
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]).unwrap());
     requires_new_picks(&world);
@@ -86,7 +86,7 @@ fn b1_a_sideways_hole_is_refused_by_name() {
 }
 
 #[test]
-fn b1_an_unrecognised_place_needs_a_new_pick_after_turning() {
+fn an_unrecognised_place_needs_a_new_pick_after_turning() {
     let (world, mut h) = upright_drill();
     let entity = model::find_by_name(&world, "Cut").unwrap();
     let mut op = model::operation_of(&world, &entity).unwrap();
@@ -104,7 +104,7 @@ fn b1_an_unrecognised_place_needs_a_new_pick_after_turning() {
 }
 
 #[test]
-fn b1_bore_and_thread_keep_the_selected_hole_after_a_quarter_turn() {
+fn bore_and_thread_keep_the_selected_hole_after_a_quarter_turn() {
     for kind in [OpType::Bore, OpType::Thread] {
         let (p, tool) = params(kind);
         let (world, mut h) = document(Case::Baked, tool);
@@ -134,34 +134,7 @@ fn b1_bore_and_thread_keep_the_selected_hole_after_a_quarter_turn() {
 }
 
 #[test]
-fn b1_the_vise_turn_carries_the_drill_in_one_step() {
-    use camcraft_app::{commands::vise_turn_place, fixture, vise};
-
-    let (world, mut h) = upright_drill();
-    let stock = StockShape::Box { dx: 100.0, dy: 180.0, dz: 30.0 };
-    let at = Location { pos: Point3::new(0.0, 0.0, -15.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, stock, at).unwrap());
-    let before = drill_holes(&world);
-    let vise = vise::size("125 mm").unwrap().half_open();
-    let batch = vise_turn_place::plan(&world, "Setup1", &vise, 0.0).unwrap();
-    assert_eq!(drill_holes(&world), before, "the preview leaves the drill alone");
-    h.execute(&world, batch);
-    let after = drill_holes(&world);
-    assert_eq!(after.len(), 2);
-    for (old, new) in before.iter().zip(&after) {
-        assert!((new.xy.x + old.xy.y).hypot(new.xy.y - old.xy.x) < 1e-6);
-    }
-    assert!(!fixture::tagged(&world, Some("Setup1")).is_empty());
-    assert!(h.undo(&world));
-    assert_eq!(drill_holes(&world), before);
-    assert!(fixture::tagged(&world, Some("Setup1")).is_empty());
-    assert!(h.redo(&world));
-    assert_eq!(drill_holes(&world), after);
-}
-
-#[test]
-fn b1_a_cached_legacy_drill_stays_held_until_the_page_applies_new_places() {
-    use camcraft_app::commands::{EditOperationPage, PageEdit};
+fn a_cached_legacy_drill_stays_held_until_an_edit_gives_new_places() {
     use camcraft_app::operation::OpStatus;
     use camcraft_app::project;
 
@@ -176,7 +149,7 @@ fn b1_a_cached_legacy_drill_stays_held_until_the_page_applies_new_places() {
     h.execute(&world, GenerateOperation::new(&world, "Cut").unwrap());
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
     let reopened = new_world();
-    project::open(&reopened, &project::save_text(&world).unwrap()).unwrap();
+    project::open(&reopened, &older(&project::save_text(&world).unwrap())).unwrap();
     let cut = model::find_by_name(&reopened, "Cut").unwrap();
     let review = || operation::post_hold(&reopened, &cut).review;
     assert!(model::toolpath_of(&reopened, &cut).is_some());
@@ -185,12 +158,11 @@ fn b1_a_cached_legacy_drill_stays_held_until_the_page_applies_new_places() {
 
     let op = model::operation_of(&reopened, &cut).unwrap();
     let found = operation::detect_holes(&reopened, "Cut", &op.params, op.setup.as_deref(), &op.src).unwrap();
-    let edit = PageEdit { params: Some(found.params), ..Default::default() };
-    let page = EditOperationPage::new(&reopened, "Cut", &edit).unwrap();
+    let edit = EditOperationParams::new(&reopened, "Cut", found.params).unwrap();
     assert!(review() > 0, "preview must leave the hold in place");
     assert_eq!(model::operation_of(&reopened, &cut).unwrap(), op);
     let mut edits = History::default();
-    edits.execute(&reopened, page);
+    edits.execute(&reopened, edit);
     assert_eq!(review(), 0);
     let fresh = drill_holes(&reopened);
     assert_eq!(fresh.len(), 2);
@@ -200,54 +172,67 @@ fn b1_a_cached_legacy_drill_stays_held_until_the_page_applies_new_places() {
     assert_eq!(model::operation_of(&reopened, &cut).unwrap(), op);
 }
 
+/// The file as a version before #8412 wrote it: without the statement that
+/// the stored places follow the part.
+fn older(text: &str) -> String {
+    let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
+    let mut found = 0;
+    for e in file["entities"].as_array_mut().unwrap() {
+        if let Some(op) = e.get_mut("operation").and_then(|o| o.as_object_mut()) {
+            found += usize::from(op.remove("places_follow").is_some());
+        }
+    }
+    assert_eq!(found, 1, "the save states it once");
+    file.to_string()
+}
+
+fn reviews(world: &World) -> usize {
+    operation::post_hold(world, &model::find_by_name(world, "Cut").unwrap()).review
+}
+
+/// #8412: the two holes are symmetric about the turn axis. After a half turn
+/// in an older version each saved place is on the OTHER hole, so a check
+/// against the model finds nothing. The operation waits for one review.
 #[test]
-fn part_turn_2_legacy_subset_of_identical_holes_needs_review_only_when_turned() {
-    use camcraft_app::project;
-    use serde_json::{Value, json};
-
-    let world = new_world();
-    let mut h = History::default();
-    let mesh = Mesh::from_facets(plate([3.4; 2]));
-    h.execute(&world, ImportModel::from_mesh("part", mesh));
-    h.execute(&world, camcraft_app::commands::CreateSetup::new(&world, None, None).unwrap());
-    let (mut p, tool) = params(OpType::Drill);
-    let cutter = catalog().into_iter().find(|(n, _)| *n == tool).unwrap().1;
-    h.execute(&world, AddTool::new(&world, tool, cutter).unwrap());
-    let src = SrcRef::Entity("part".into());
-    let OpParams::Drill { holes, .. } = &mut p else { panic!("Drill") };
-    *holes = operation::holes_of(&world, Some("Setup1"), &src).unwrap();
-    assert_eq!(holes.len(), 2);
-    holes.retain(|hole| hole.xy.x > 0.0);
-    assert_eq!(holes.len(), 1);
-    h.execute(&world, CreateOperation::new(&world, "Cut", tool, src, p).unwrap());
-    let mut file: Value = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
-    let forget_pose = |file: &mut Value| {
-        let cut = file["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == "Cut").unwrap();
-        cut["operation"].as_object_mut().unwrap().remove("places_follow_part")
-    };
-    forget_pose(&mut file);
-    let review = |file: &Value| {
-        let w = new_world();
-        project::open(&w, &file.to_string()).unwrap();
-        let cut = model::find_by_name(&w, "Cut").unwrap();
-        assert_eq!(drill_holes(&w).len(), 1);
-        operation::post_hold(&w, &cut).review
-    };
-    assert_eq!(review(&file), 0, "an unturned old file needs no confirmation");
-    let setup = file["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == "Setup1").unwrap();
-    setup["setup"]["part_alignment"] = json!({"translation":[0,0,0], "rotation":[0,0,1,0]});
-    assert!(review(&file) > 0, "the old +X place now hits the other identical hole");
-
+fn an_older_turned_project_is_held_also_when_each_place_is_on_a_hole() {
+    use camcraft_app::{commands::MarkOperationReviewed, project};
+    let (world, mut h) = upright_drill();
+    let before = drill_holes(&world);
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 180.0]).unwrap());
-    assert!(drill_holes(&world)[0].xy.x < 0.0);
-    let mut current = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
-    assert_eq!(review(&current), 0, "a carried subset has a known pose");
-    assert!(forget_pose(&mut current).is_some());
-    assert!(review(&current) > 0, "without that pose both holes are possible");
-    let opened = new_world();
-    project::open(&opened, &current.to_string()).unwrap();
-    let mut edits = History::default();
-    edits.execute(&opened, camcraft_app::commands::MarkOperationReviewed::new(&opened, "Cut").unwrap());
-    let saved = serde_json::from_str(&project::save_text(&opened).unwrap()).unwrap();
-    assert_eq!(review(&saved), 0, "save the operator's confirmation with the current pose");
+    let after = drill_holes(&world);
+    let near = |a: &camcraft_app::drilling::Hole, b: &camcraft_app::drilling::Hole| (a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) < 1e-6;
+    assert!(near(&before[0], &after[1]) && near(&before[1], &after[0]), "the fixture is symmetric: {before:?} {after:?}");
+    let text = project::save_text(&world).unwrap();
+
+    let own = new_world();
+    project::open(&own, &text).unwrap();
+    assert_eq!(reviews(&own), 0, "a save of this version needs no review");
+    assert_eq!(drill_holes(&own), after);
+
+    let old = new_world();
+    project::open(&old, &older(&text)).unwrap();
+    assert_eq!(reviews(&old), 1);
+    assert!(posting::post_setup_unwritten(&old).is_err(), "it does not post in silence");
+    // Still held after a save and a load without a review.
+    let again = new_world();
+    project::open(&again, &project::save_text(&old).unwrap()).unwrap();
+    assert_eq!(reviews(&again), 1);
+    // One review is enough, also after the next load.
+    History::default().execute(&old, MarkOperationReviewed::new(&old, "Cut").unwrap());
+    let done = new_world();
+    project::open(&done, &project::save_text(&old).unwrap()).unwrap();
+    assert_eq!(reviews(&done), 0);
+}
+
+/// #8412: a project whose part lies as modelled is not asked, and its file
+/// has no new key.
+#[test]
+fn a_project_with_no_turn_is_not_held_and_keeps_its_file() {
+    use camcraft_app::project;
+    let (world, _) = upright_drill();
+    let text = project::save_text(&world).unwrap();
+    assert!(!text.contains("places_follow"));
+    let reopened = new_world();
+    project::open(&reopened, &text).unwrap();
+    assert_eq!(reviews(&reopened), 0);
 }

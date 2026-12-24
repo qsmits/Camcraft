@@ -128,12 +128,13 @@ impl Playback {
         self.inputs.cell
     }
 
-    /// Whether the smallest side of the stock is less than a cell: the
-    /// picture can then miss all of it.
+    /// Whether the smallest side of the stock is not more than a cell: the
+    /// picture can then miss all of it. At one cell, both cell centres can
+    /// lie on its faces.
     #[must_use]
-    pub fn thinner_than_a_cell(&self) -> bool {
+    pub fn at_most_a_cell_thick(&self) -> bool {
         let (lo, hi) = self.bounds();
-        thinnest(lo, hi) < self.cell()
+        thinnest(lo, hi) <= self.cell() * (1.0 + 1e-9)
     }
 
     /// The NC line of each move.

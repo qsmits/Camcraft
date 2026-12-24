@@ -15,8 +15,15 @@ use crate::state::State;
 use crate::viewport::GpuPart;
 
 /// The vertex class of a faded fixture: read by `fs_stock` (translucent
-/// cool grey) and, like the incoming stock, drawn after the stock.
+/// cool grey) and, like the incoming stock, drawn after the stock. The same
+/// fill reads darker on a light ground, so that ground has its own class.
 pub(crate) const FADED_CLASS: f32 = 5.0;
+pub(crate) const FADED_CLASS_LIGHT: f32 = 6.0;
+
+/// Whether a vertex class is a faded fixture's.
+pub(crate) fn is_faded(class: f32) -> bool {
+    (FADED_CLASS - 0.5..FADED_CLASS_LIGHT + 0.5).contains(&class)
+}
 
 type Sources = Vec<(usize, Arc<Vec<[f32; 3]>>)>;
 
@@ -27,6 +34,8 @@ pub(crate) fn faded(state: &State, (mut parts, mut bodies, sources): (Vec<GpuPar
     if crate::stock_as_left::operation(state).is_none() {
         return (parts, bodies, sources);
     }
+    let light = crate::egui_app::ground_ink::light_ground(crate::egui_app::theme::current().viewport);
+    let class = if light { FADED_CLASS_LIGHT } else { FADED_CLASS };
     let struck = state.fixture_highlight();
     let shown = model::model_entities(&state.world).into_iter().filter(|(name, _)| !state.hidden_in_view(name));
     for (at, (name, entity)) in shown.enumerate() {
@@ -35,7 +44,7 @@ pub(crate) fn faded(state: &State, (mut parts, mut bodies, sources): (Vec<GpuPar
         }
         let Some(part) = parts.get_mut(at).filter(|p| !p.stock && !p.verts.is_empty()) else { continue };
         part.stock = true;
-        part.classes = vec![FADED_CLASS; part.verts.len()];
+        part.classes = vec![class; part.verts.len()];
         if let Some((_, verts)) = sources.iter().find(|(i, _)| *i == at) {
             bodies.retain(|b| !Arc::ptr_eq(&b.verts, verts));
         }

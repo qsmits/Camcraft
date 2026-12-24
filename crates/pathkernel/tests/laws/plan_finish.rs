@@ -109,13 +109,51 @@ fn a_run_needs_arcs_that_run_along_its_points_from_end_to_end() {
 
 #[test]
 fn the_arcs_of_a_run_meet_end_to_start() {
-    // The lap is more than one arc (a full turn is at most half turns each).
-    let [_, b, _] = parts();
-    let arcs = fit(&b);
-    assert!(arcs.len() >= 2);
-    let mut gap = arcs.clone();
-    gap.remove(1);
-    assert_eq!(FinishRun::new(b, gap).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
+    let origin = Point2::new(0.0, 0.0);
+    let q1 = circle(origin, 20.0, 0.0, PI / 2.0, 0.0);
+    let q2 = circle(origin, 20.0, PI / 2.0, PI / 2.0, 0.0);
+    let q3 = circle(origin, 20.0, PI, PI / 2.0, 0.0);
+    let a1 = fit(&q1);
+    let a2 = fit(&q2);
+    let a3 = fit(&q3);
+    assert_eq!(a1.len(), 1);
+    assert_eq!(a2.len(), 1);
+    assert_eq!(a3.len(), 1);
+
+    // Control: two consecutive arcs that meet end-to-start are accepted.
+    let joined_pts = vec![q1[0], *q2.last().unwrap()];
+    assert!(FinishRun::new(joined_pts, vec![a1[0], a2[0]]).is_ok());
+
+    // XY gap at the joint: first arc starts at pts.first() and last arc ends at pts.last(),
+    // so only the arcs.windows(2) joint check refuses.
+    let gapped_pts = vec![q1[0], *q3.last().unwrap()];
+    let gapped_arcs = vec![a1[0], a3[0]];
+    assert!(gapped_pts[0].near(&PlanePoint::new(gapped_arcs[0].from(), gapped_arcs[0].start_depth()).unwrap()));
+    assert!(gapped_pts[1].near(&PlanePoint::new(gapped_arcs[1].to(), gapped_arcs[1].end_depth()).unwrap()));
+    assert!(
+        !PlanePoint::new(gapped_arcs[0].to(), gapped_arcs[0].end_depth())
+            .unwrap()
+            .near(&PlanePoint::new(gapped_arcs[1].from(), gapped_arcs[1].start_depth()).unwrap())
+    );
+    assert_eq!(
+        FinishRun::new(gapped_pts, gapped_arcs).map(|_| ()).map_err(|e| e.reason()).unwrap_err(),
+        BAD_FINISH_RUN,
+        "XY gap between consecutive arcs"
+    );
+
+    // Depth-only gap at the joint: XY endpoints coincide, outer endpoints match, only joint depth differs.
+    let q1_rise = circle(origin, 20.0, 0.0, PI / 2.0, 0.5);
+    let a1_rise = fit(&q1_rise);
+    assert_eq!(a1_rise.len(), 1);
+    let depth_gap_pts = vec![q1_rise[0], *q2.last().unwrap()];
+    let depth_gap_arcs = vec![a1_rise[0], a2[0]];
+    assert!(depth_gap_pts[0].near(&PlanePoint::new(depth_gap_arcs[0].from(), depth_gap_arcs[0].start_depth()).unwrap()));
+    assert!(depth_gap_pts[1].near(&PlanePoint::new(depth_gap_arcs[1].to(), depth_gap_arcs[1].end_depth()).unwrap()));
+    assert_eq!(
+        FinishRun::new(depth_gap_pts, depth_gap_arcs).map(|_| ()).map_err(|e| e.reason()).unwrap_err(),
+        BAD_FINISH_RUN,
+        "depth gap between consecutive arcs"
+    );
 }
 
 #[test]

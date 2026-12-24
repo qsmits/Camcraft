@@ -184,6 +184,7 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
     subs::settle(&mut p);
     describe(&p, heavy, xtask, &unmapped, &mut plan.notes);
     plan.steps = steps(p, heavy, xtask);
+    crate::ui_readers::add(root, &mut plan, diff.changed);
     if plan.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")) {
         plan.notes.push(
             "clippy: -D warnings for the crates the diff touches, so a green quick record covers them (#7702)".into(),

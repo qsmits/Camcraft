@@ -135,17 +135,24 @@ fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<u
     if all <= available {
         return ((0..widths.len()).collect(), Vec::new());
     }
-    // The active document always has its tab, cut to the room there is: a shorter
-    // neighbour never takes its place.
-    let Some(own) = widths.get(active) else { return (Vec::new(), (0..widths.len()).collect()) };
+    let Some(&active_width) = widths.get(active) else {
+        return (Vec::new(), (0..widths.len()).collect());
+    };
+    // The active document always keeps its tab (#8630): it is planned
+    // first, and when even its box does not fit the room the strip draws
+    // it shortened. A neighbour with a shorter name never takes its
+    // place in the strip.
     let mut shown = vec![active];
-    let mut used = own.min(available);
+    let mut used = active_width.min(available);
     for distance in 1..widths.len() {
-        let before = active.checked_sub(distance);
+        let before = active.checked_sub(distance).filter(|index| *index < widths.len());
         let after = active
             .checked_add(distance)
             .filter(|index| *index < widths.len());
         for index in [after, before].into_iter().flatten() {
+            if shown.contains(&index) {
+                continue;
+            }
             let needed = widths[index] + TAB_GAP;
             if used + needed > available {
                 continue;

@@ -69,6 +69,10 @@ const STAR_FILLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 /// Flow slice 10: the menu button of a Browser row, three dots of our own.
 const DOTS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="14" cy="32" r="5" fill="currentColor"/><circle cx="32" cy="32" r="5" fill="currentColor"/><circle cx="50" cy="32" r="5" fill="currentColor"/></svg>"#;
 
+/// #7556: the view compass's turn-around button: two arrows round a circle, a half turn. Our own
+/// strokes on the 64 grid.
+const TURN_AROUND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 30A20 20 0 0 1 52 30M45 23L52 31L59 23M52 36A20 20 0 0 1 12 36M5 41L12 33L19 41" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
 /// show where a caller paints without an ink; the kit's controls pass one.
@@ -105,6 +109,7 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[22], "flat", STAR_FILLED),
         (KIT_GLYPHS[23], "flat", DOTS),
         (KIT_GLYPHS[24], "flat", PLUS),
+        (KIT_GLYPHS[25], "flat", TURN_AROUND),
     ],
     aliases: &[],
     icon_accents: &[],

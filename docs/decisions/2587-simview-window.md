@@ -79,8 +79,9 @@ and virtual scroll area.
   | 1 thick | 0.98 mm, 24 s | 1.00 mm, 22 s |
   | 0.5 thick | 0.98 mm, 23 s | 0.98 mm, 23 s |
 
-- **A stock thinner than a cell** (by the check's or the volume's rule) can
-  be missing from the picture. The pane says so.
+- **A stock not thicker than a cell** (by the check's or the volume's rule)
+  can be missing from the picture. The pane says so (#8543: at exactly one
+  cell too).
 - **A focused picture has an outline** (#8484) in the text colour, over
   the image; without one the arrow keys have no visible target.
 - **Closing does not wait** (#8484). The worker's drop joins its thread, and

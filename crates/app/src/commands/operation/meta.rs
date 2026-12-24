@@ -4,6 +4,7 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::turn_places::{self, Folders, review_notes, reviewed, write_folders};
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::pattern_folder::{folder_of_member, gather};
@@ -189,10 +190,12 @@ impl Command for ReorderOperation {
 }
 
 /// Clear migration `needs_review` notes once an operation has been reviewed (#1517).
+/// Its pattern folder stores the state that the user looked at (#8412).
 pub struct MarkOperationReviewed {
     key: String,
     before: OperationMeta,
     after: OperationMeta,
+    folder: Folders,
 }
 
 impl MarkOperationReviewed {
@@ -203,10 +206,10 @@ impl MarkOperationReviewed {
             return Err(CommandError::Invalid(format!("'{key}' is not an operation")));
         }
         let before = model::operation_meta_of(world, &entity);
-        if crate::commands::turn_places::held(&before.needs_review) {
-            return Err(CommandError::Invalid(format!("{key}: {}", crate::commands::turn_places::REPICK)));
+        if turn_places::held(&before.needs_review) {
+            return Err(CommandError::Invalid(format!("{key}: {}", turn_places::REPICK)));
         }
-        if before.needs_review.is_empty() {
+        if review_notes(world, &entity).is_empty() {
             return Err(CommandError::Invalid(format!(
                 "operation '{key}' is not marked as needing review"
             )));
@@ -215,7 +218,8 @@ impl MarkOperationReviewed {
             needs_review: Vec::new(),
             ..before.clone()
         };
-        Ok(Self { key: key.to_owned(), before, after })
+        let folder = reviewed(world, &entity);
+        Ok(Self { key: key.to_owned(), before, after, folder })
     }
 }
 
@@ -224,11 +228,13 @@ impl Command for MarkOperationReviewed {
         if let Some(e) = model::find_by_name(world, &self.key) {
             e.entity_view(world).set(self.after.clone());
         }
+        write_folders(world, &self.folder, true);
     }
 
     fn invert(&self, world: &World) {
         if let Some(e) = model::find_by_name(world, &self.key) {
             e.entity_view(world).set(self.before.clone());
         }
+        write_folders(world, &self.folder, false);
     }
 }

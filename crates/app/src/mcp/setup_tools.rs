@@ -157,8 +157,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
             if let Some(k) = sp.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
                 return Err(format!("\"stock_point\" has no axis \"{k}\" - give x, y and z"));
             }
-            let b = crate::held_stock::reference(w, active.as_deref())?.map(|s| s.bounds)
-                .ok_or("the active setup has no stock to measure from - set_stock first")?;
+            let b = crate::stock_corner::measure(w, active.as_deref(), "the active setup has no stock to measure from - set_stock first")?;
             let word = |k: &str| sp.get(k).and_then(Value::as_str);
             let d = offset.unwrap_or([0.0; 3]);
             Point3::new(
@@ -186,6 +185,11 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     out["index"] = json!(crate::setup_offsets::index(w, active.as_deref()));
     out["name"] = json!(setup::wcs_name(w, active.as_deref()));
     out["word"] = json!(setup::wcs_name(w, active.as_deref()));
+    if let Some(s) = active.as_deref()
+        && let Some(note) = crate::stock_corner::off_line(w, s, &crate::stock_corner::read(w, Some(s)))
+    {
+        out["note"] = json!(note);
+    }
     Ok(out)
 }
 

@@ -3,7 +3,7 @@
 use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State, ToolUse};
-use super::super::fields::combo_owned;
+use super::super::fields::{combo_owned, combo_with_missing};
 use super::super::issues_card::causes::TOOL_FIELD;
 use super::super::layout::{self, field_find, field_mark, list_row, named_by, prop_grid};
 
@@ -158,9 +158,10 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         return;
     }
     let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
-    let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
+    let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(setups.len());
     let before = s_idx;
-    labelled(ui, "Setup", |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
+    let refs: Vec<&str> = setups.iter().map(String::as_str).collect();
+    labelled(ui, "Setup", |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
     if s_idx != before
         && let Some(n) = setups.get(s_idx)
     {

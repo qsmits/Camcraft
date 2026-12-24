@@ -48,6 +48,15 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8499() {
         h.write(b"camcraft-contour-open-do-not-touch-stepdown-8499");
     }
+    if tabs_beside_an_item(op) {
+        h.write(b"camcraft-contour-tabs-beside-item-8472");
+    }
+}
+
+/// #8472: a "Do not touch" item that trims a tabbed 2D Contour no longer
+/// takes its tabs away. A path cached before can cut through all of them.
+fn tabs_beside_an_item(op: &Operation) -> bool {
+    matches!(op.params, OpParams::Contour { tab_count, .. } if tab_count > 0) && !op.area.do_not_touch.picks.is_empty()
 }
 
 #[cfg(test)]
@@ -85,3 +94,45 @@ mod contour_items_8397_tests;
 #[cfg(test)]
 #[path = "stamp_8499_tests.rs"]
 mod contour_open_items_8499_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::operation::{FeatureSel, GeoSel, OpType, seed_params};
+
+    #[test]
+    fn only_a_tabbed_contour_beside_an_item_takes_the_8472_salt() {
+        let case = |kind: OpType, tabs: u32, item: bool| {
+            let mut op = Operation {
+                tool: "EM".into(),
+                src: SrcRef::Entity("part".into()),
+                params: seed_params(kind.ordinal()),
+                stamp: None,
+                setup: None,
+                area: Default::default(),
+                coolant: Default::default(),
+                after: Default::default(),
+                suppressed: false,
+                spindle_rpm: None,
+            };
+            if let OpParams::Contour { tab_count, .. } = &mut op.params {
+                *tab_count = tabs;
+            }
+            if item {
+                op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });
+            }
+            // The #8397 and #8499 salts take every contour with an item.
+            SKIP_8397.set(true);
+            SKIP_8499.set(true);
+            let mut h = std::hash::DefaultHasher::new();
+            write(&op, true, true, true, &mut h);
+            SKIP_8397.set(false);
+            SKIP_8499.set(false);
+            h.finish() != std::hash::DefaultHasher::new().finish()
+        };
+        assert!(case(OpType::Contour, 3, true), "the cache without its tabs reads stale");
+        assert!(!case(OpType::Contour, 3, false), "no item: the stamp is the one it had");
+        assert!(!case(OpType::Contour, 0, true), "no tabs: the stamp is the one it had");
+        assert!(!case(OpType::Pocket, 0, true), "another kind keeps its stamp");
+    }
+}

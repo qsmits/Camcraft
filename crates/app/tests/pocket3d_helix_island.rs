@@ -17,9 +17,11 @@
 //! mount the default machine (VMC 3-AXIS, 12000 max) blocks the post
 //! on the tool speed - a fixture artefact, not the issue.
 //!
-//! Gate map (#8419): covers app::operation (generate), app::mcp (job,
-//! stock_fit, setup, tools), motion::machining2d (microlift, approach),
-//! motion::machining3d (hsm, ladder, pocket3d).
+//! Gate map (#8419, #8563): covers app::operation (generate), app::mcp
+//! (job, stock_fit, setup, tools), motion::machining2d (microlift,
+//! approach), motion::machining3d (hsm, ladder, pocket3d).
+//! Issue #8563 pins the 3-D microlift fallback descent feed on the
+//! posted NC file: straight-down G1 plunges must not exceed F300.
 //! Provenance: our own fixture from the issue #8419 reproduction; no
 //! vendor material consulted.
 
@@ -148,5 +150,143 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
     );
     assert!(!err, "the posted program writes its NC file: {body}");
     assert!(out.exists(), "the NC file exists at {}", out.display());
+
+    // Issue #8563: pin the 3-D microlift fallback descent feed in the
+    // posted NC file. Every straight-down G1 (same X and Y, lower Z)
+    // must run at or below the operation's plunge_feed (300).
+    let nc = std::fs::read_to_string(&out).expect("read posted NC file");
+    let (descents, fast_plunges) = audit_straight_down_g1_feeds(&nc, 300.0);
+    assert!(
+        descents > 0,
+        "expected at least one straight-down G1 descent in the posted NC"
+    );
+    assert!(
+        fast_plunges.is_empty(),
+        "straight-down G1 plunge exceeded F300 ({} of {} descents): {fast_plunges:#?}",
+        fast_plunges.len(),
+        descents,
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Strip `(...)` and `;...` comments from one G-code line and yield
+/// `(letter, value)` pairs.
+fn gcode_words(line: &str) -> Vec<(char, f64)> {
+    let mut cleaned = String::with_capacity(line.len());
+    let mut in_paren = false;
+    for ch in line.chars() {
+        match ch {
+            '(' => in_paren = true,
+            ')' => in_paren = false,
+            ';' if !in_paren => break,
+            _ if !in_paren => cleaned.push(ch),
+            _ => {}
+        }
+    }
+    let bytes = cleaned.as_bytes();
+    let mut words = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() {
+            let letter = (b as char).to_ascii_uppercase();
+            i += 1;
+            let start = i;
+            if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+                i += 1;
+            }
+            while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+                i += 1;
+            }
+            if i > start
+                && let Ok(v) = cleaned[start..i].parse::<f64>()
+            {
+                words.push((letter, v));
+            }
+        } else {
+            i += 1;
+        }
+    }
+    words
+}
+
+/// Scan a posted NC program tracking modal motion (`G0`/`G1`/`G2`/`G3`),
+/// modal distance mode (`G90`/`G91`), modal feed (`F`), and XYZ position.
+/// Returns `(straight_down_g1_count, offending_lines)` where offending
+/// lines are straight-down `G1` descents whose modal feed exceeds
+/// `max_plunge_feed` (or is unset).
+fn audit_straight_down_g1_feeds(nc: &str, max_plunge_feed: f64) -> (usize, Vec<String>) {
+    const EPS: f64 = 1e-6;
+    let mut motion: Option<u32> = None;
+    let mut absolute = true;
+    let mut feed: Option<f64> = None;
+    let mut pos: [Option<f64>; 3] = [None, None, None];
+    let mut descents = 0usize;
+    let mut fast_plunges = Vec::new();
+
+    for (idx, raw) in nc.lines().enumerate() {
+        let mut axis: [Option<f64>; 3] = [None, None, None];
+        for (letter, val) in gcode_words(raw) {
+            match letter {
+                'G' => {
+                    let code = val.round() as u32;
+                    if (val - f64::from(code)).abs() < EPS {
+                        match code {
+                            0..=3 => motion = Some(code),
+                            90 => absolute = true,
+                            91 => absolute = false,
+                            _ => {}
+                        }
+                    }
+                }
+                'F' => feed = Some(val),
+                'X' => axis[0] = Some(val),
+                'Y' => axis[1] = Some(val),
+                'Z' => axis[2] = Some(val),
+                _ => {}
+            }
+        }
+        if axis.iter().all(Option::is_none) {
+            continue;
+        }
+        let next = [
+            match (absolute, pos[0], axis[0]) {
+                (true, _, Some(v)) => Some(v),
+                (false, Some(p), Some(d)) => Some(p + d),
+                (_, p, None) => p,
+                _ => None,
+            },
+            match (absolute, pos[1], axis[1]) {
+                (true, _, Some(v)) => Some(v),
+                (false, Some(p), Some(d)) => Some(p + d),
+                (_, p, None) => p,
+                _ => None,
+            },
+            match (absolute, pos[2], axis[2]) {
+                (true, _, Some(v)) => Some(v),
+                (false, Some(p), Some(d)) => Some(p + d),
+                (_, p, None) => p,
+                _ => None,
+            },
+        ];
+        if motion == Some(1)
+            && let (Some(px), Some(py), Some(pz), Some(nx), Some(ny), Some(nz)) =
+                (pos[0], pos[1], pos[2], next[0], next[1], next[2])
+            && (nx - px).abs() <= EPS
+            && (ny - py).abs() <= EPS
+            && nz < pz - EPS
+        {
+            descents += 1;
+            if feed.is_none_or(|f| f > max_plunge_feed + EPS) {
+                fast_plunges.push(format!(
+                    "line {}: ({nx:.3}, {ny:.3}) Z {pz:.3}->{nz:.3} F={feed:?} :: {}",
+                    idx + 1,
+                    raw.trim()
+                ));
+            }
+        }
+        pos = next;
+    }
+    (descents, fast_plunges)
 }

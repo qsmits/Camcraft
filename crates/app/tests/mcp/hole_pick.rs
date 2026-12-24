@@ -307,10 +307,10 @@ fn a_pick_on_a_fixture_hole_on_a_stock_source_is_refused_and_keeps_stock() {
     assert_eq!(op["params"]["drill"]["holes"].as_array().map_or(0, Vec::len), 0, "no hole is added");
 }
 
-/// B1. The two far holes of the interface plate sit outside its blank
+/// #8412: The two far holes of the interface plate sit outside its blank
 /// after a quarter turn if the old list is used. Keep the chosen subset.
 #[test]
-fn b1_picked_holes_follow_a_turn_in_the_same_undo_step() {
+fn picked_holes_follow_a_turn_in_the_same_undo_step() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/plate/interface_plate_y.step");
     let mut c = Client::new();
     c.ok("import_model", json!({ "path": path, "name": "plate" }));
@@ -318,7 +318,7 @@ fn b1_picked_holes_follow_a_turn_in_the_same_undo_step() {
     c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
     c.ok("fit_stock", json!({ "margin": 2 }));
     c.ok("add_tool", json!({ "catalog": "DR-0800" }));
-    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1", "params": { "holes": [] } }));
+    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1" }));
     for x in [6.0, 38.0] {
         c.ok("add_picked_hole", json!({ "name": "H1", "at": [x + 4.0, 151.0, 7.5] }));
     }
@@ -346,6 +346,3 @@ fn b1_picked_holes_follow_a_turn_in_the_same_undo_step() {
     }
     assert!(!program.contains("Y+151"), "stale place: {program}");
 }
-
-#[path = "owner_holes.rs"]
-mod owner_holes;

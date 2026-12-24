@@ -335,8 +335,7 @@ fn op_row(
         }
         s
     }).unwrap_or_default();
-    let meta = model::operation_meta_of(w, entity);
-    let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
+    let review = if camcraft_app::commands::turn_places::review_notes(w, entity).is_empty() { "" } else { "  needs review" };
     // #8179: the V2 planner made this path - the one test of the post hold.
     let v2_path = camcraft_app::operation::planner_choice::is_v2_path(w, entity);
     let v2 = if v2_path { EXPERIMENTAL_SUFFIX } else { "" };
