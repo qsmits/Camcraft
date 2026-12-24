@@ -215,7 +215,7 @@ impl State {
         };
         let face = view.editor.as_ref().map(|e| e.face).unwrap_or_default();
         view.source = ToolSource::Document;
-        (view.page, view.shelf.whole) = (LibraryPage::Tools, None);
+        view.page = LibraryPage::Tools;
         view.rename = None;
         view.leave = None;
         // Flow v2 slice 36: the list shows its row on the way back.

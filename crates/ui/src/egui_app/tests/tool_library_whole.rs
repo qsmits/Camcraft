@@ -136,7 +136,8 @@ fn a_shipped_holder_opens_read_only_and_duplicate_opens_the_copy() {
         assert!(has(&h, frame::BACK) && steps(&h) == done, "a key changes nothing");
         if back { click_window_button(&mut h, frame::BACK) } else { press(&mut h, Key::Escape) }
         assert!(on_list(&h));
-        assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.holders.open.as_deref()), Some(HOLDER));
+        let v = h.state().state.tool_library.as_ref().expect("the window");
+        assert_eq!((v.holders.open.as_deref(), v.shelf.note.as_deref()), (Some(HOLDER), None), "Delete of before does not act on the list");
     }
     // Enter on the selected row opens it too.
     library_window(&h).query_all_by_role_and_label(Role::Button, HOLDER).next().expect("the row").focus();
@@ -238,4 +239,48 @@ fn the_drawing_takes_the_room_that_the_fields_leave() {
             assert!((300.0..=720.0).contains(&fields) && drawing >= 320.0 && fields + drawing <= room, "{room}, {table}: {fields} and {drawing}");
         }
     }
+}
+
+/// A door to another page shows its list, not an item that was open before.
+#[test]
+fn another_door_starts_with_the_list() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    holders_open(&mut h);
+    click_window_button(&mut h, item_actions::OPEN);
+    assert!(!on_list(&h));
+    h.state_mut().state.open_holder_in_library(Some(HOLDER));
+    h.run_steps(4);
+    assert!(on_list(&h), "the list, with the holder selected");
+}
+
+/// A chuck on a straight shank states no shank size, so it has no copy.
+#[test]
+fn a_holder_without_a_taper_has_no_duplicate() {
+    use crate::egui_app::tool_library_dialog::holders;
+    let name = holders::rows().iter().find(|r| r.entry.taper.is_none()).expect("a straight-shank chuck").name.clone();
+    let mut h = shell_harness();
+    h.run_steps(2);
+    open_holders(&mut h);
+    h.state_mut().state.open_holder_in_library(Some(&name));
+    h.run_steps(4);
+    click_window_button(&mut h, item_actions::OPEN);
+    assert!(has(&h, holder_view::SHIPPED) && !has(&h, whole::COPY_HOLDER));
+    assert!(library_window(&h).get_by_role_and_label(Role::Button, item_actions::DUPLICATE).accesskit_node().is_disabled());
+}
+
+/// The table of a component stack has its width on a small screen too: its
+/// buttons stand in the column of the fields.
+#[test]
+fn the_stack_table_fits_beside_the_drawing_on_a_small_screen() {
+    use super::tool_library_components as parts;
+    use crate::egui_app::tool_library_dialog::stack;
+    let mut h = Harness::builder().with_size(Vec2::new(1100.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    parts::shop(&mut h, true);
+    open_in_window(&mut h, parts::A);
+    library_window(&h).get_by_role_and_label(Role::Button, "Go to Holder").click();
+    h.run_steps(40);
+    let (swap, side) = (library_window(&h).get_by_label(&stack::swap_label("fly-25")).rect(), library_window(&h).get_by_label("Side").rect());
+    assert!(swap.right() < side.left(), "{swap:?} left of the drawing {side:?}");
 }
