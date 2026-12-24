@@ -350,13 +350,13 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
     }
 }
 
-/// What a greyed kind needs, in shop words: "Chamfer needs a chamfer mill or spot drill;
-/// add one in Tools". A click on it gives the whole reason (`follow_gate`).
+/// What a kind without its tool needs, in shop words: "Chamfer needs a chamfer mill or spot
+/// drill; click to choose one". A click on it gives the whole reason (`follow_gate`).
 fn needs_tool(i: usize) -> String {
     let Some(k) = operation::KindInfo::ALL.get(i) else { return String::new() };
     let tools = operation::tool_gate::kinds_phrase(k.tool_kinds);
     let a = if tools.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-    format!("{} needs {a} {tools}; add one in Tools", k.caption)
+    format!("{} needs {a} {tools}; click to choose one", k.caption)
 }
 
 /// A tip with the command's shortcut hint from the table after a tab.

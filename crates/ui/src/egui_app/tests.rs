@@ -2925,9 +2925,9 @@ fn tips_match_the_imgui_table() {
         let k = &camcraft_app::operation::KindInfo::ALL[i];
         let tools = camcraft_app::operation::tool_gate::kinds_phrase(k.tool_kinds);
         let a = if "aeiou".contains(&tools[..1]) { "an" } else { "a" };
-        format!("{} needs {a} {tools}; add one in Tools", k.caption)
+        format!("{} needs {a} {tools}; click to choose one", k.caption)
     };
-    assert_eq!(needs(camcraft_app::operation::OpType::Chamfer2D as usize), "Chamfer needs a chamfer mill or spot drill; add one in Tools");
+    assert_eq!(needs(camcraft_app::operation::OpType::Chamfer2D as usize), "Chamfer needs a chamfer mill or spot drill; click to choose one");
     let with_tool = ShellUi::seeded().state;
     let empty = State::new();
     use camcraft_app::operation::Section;
@@ -3354,13 +3354,11 @@ fn ribbon_drill_cell_creates_a_drill_operation() {
     assert_eq!(*cycle, camcraft_app::drilling::CycleChoice::Auto);
 }
 
-/// M10.1 B/D, the ribbon half of the tool law: the seeded demo racks
-/// one flat end mill, so the Drill cell DARKENS - it stays on the bar
-/// (darken, not hide: the fix is one library click away), its tip says
-/// which tool kind the setup lacks, and a click anyway creates nothing
-/// and says why. Racking a drill lights it again.
+/// The ribbon half of the tool law: the seeded demo racks one flat end mill
+/// and no drill. The Drill cell is live all the same: its tip says which tool
+/// it needs, and a click makes no operation and leads to the tool.
 #[test]
-fn a_create_cell_darkens_with_the_tool_laws_reason() {
+fn a_kind_without_its_tool_is_live_and_leads_to_the_tool() {
     let mut harness = shell_harness();
     let kind = camcraft_app::operation::OpType::Drill as usize;
     camcraft_app::ribbon::pinned_set(&harness.state().state.world, &[kind]);
@@ -3368,22 +3366,22 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     {
         let st = &harness.state().state;
-        assert!(!st.tool_names().is_empty(), "the darkening is the tool law, not an empty rack");
-        assert!(!panes::enabled(Cmd::Create(kind), st), "no fitting tool: the cell is dark");
+        assert!(!st.tool_names().is_empty(), "it is the tool law, not an empty rack");
+        assert!(panes::enabled(Cmd::Create(kind), st), "no fitting tool: the click leads to one");
         let tip = panes::tip_of(Cmd::Create(kind), st);
-        assert!(tip.starts_with("Drill needs a drill, tap") && tip.ends_with("; add one in Tools"), "the tip names the missing tool: {tip}");
+        assert!(tip.starts_with("Drill needs a drill, tap") && tip.ends_with("; click to choose one"), "the tip names the missing tool: {tip}");
     }
     use egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
     harness
         .get_all_by_role_and_label(Role::Button, "Drill")
-        .find(|n| n.accesskit_node().is_disabled())
-        .expect("darkened, not hidden: the Drill cell still stands on the bar")
+        .find(|n| !n.accesskit_node().is_disabled())
+        .expect("the Drill cell is live")
         .click();
     harness.run_steps(2);
     {
         let st = &harness.state().state;
-        assert!(model::find_by_name(&st.world, "Drill1").is_none(), "a dark cell creates nothing");
+        assert!(model::find_by_name(&st.world, "Drill1").is_none(), "no operation without a tool");
         assert!(st.status.starts_with(&format!("Choose a tool for the new {label}")), "the click says what to do: {}", st.status);
         // #191: and takes the user to the fix - the tool library.
         // #3892: the tool library is its own window.
@@ -3393,7 +3391,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     rack(&mut harness.state_mut().state, &["DR-0400"]);
     harness.run();
     let st = &harness.state().state;
-    assert!(panes::enabled(Cmd::Create(kind), st), "a racked drill lights the cell");
+    assert!(panes::enabled(Cmd::Create(kind), st), "a racked drill makes the operation");
     assert_eq!(
         panes::tip_of(Cmd::Create(kind), st),
         format!("Add a {label} operation\tRight-click to pin/unpin")

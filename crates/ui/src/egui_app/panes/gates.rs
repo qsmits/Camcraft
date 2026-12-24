@@ -53,7 +53,9 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
             // #216: every ribbon-made op machines the active setup's stock
             // (`SrcRef::Stock`) - without one the door refuses, so the
             // cell darkens and says so instead of failing on the click.
-            kind_admits && !no_tool_for(i, state) && has_stock(state) && tool_law_note(i, state).is_none()
+            // A kind that lacks only its tool is not grey: the click leads to
+            // the tool (`wants_tool`, `follow_gate`).
+            kind_admits && has_stock(state)
         }
         // A dropdown button is live whenever it is on the ribbon; the
         // kinds behind it carry their own gates.
@@ -101,7 +103,7 @@ pub(in crate::egui_app) fn disabled_reason(c: Cmd, state: &State) -> Option<&'st
 /// enabled command already owns.
 fn gate_note(c: Cmd, state: &State) -> Option<String> {
     let Cmd::Create(i) = c else { return None };
-    if enabled(c, state) {
+    if enabled(c, state) && !wants_tool(i, state) {
         return None;
     }
     if no_tool_for(i, state) {
@@ -162,7 +164,7 @@ pub(super) fn has_stock(state: &State) -> bool {
 /// cases, in its order).
 pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute> {
     let Cmd::Create(i) = c else { return None };
-    if enabled(c, state) {
+    if enabled(c, state) && !wants_tool(i, state) {
         return None;
     }
     if no_tool_for(i, state) {
@@ -227,6 +229,12 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
 pub(super) fn no_tool_for(i: usize, state: &State) -> bool {
     let needs = camcraft_app::operation::KindInfo::ALL.get(i).is_none_or(|k| k.mounts_tool());
     needs && state.tool_names().is_empty()
+}
+
+/// The kind `i` can run here and lacks only a tool that fits it: its button
+/// is live, and a click leads to the tool instead of the operation.
+pub(super) fn wants_tool(i: usize, state: &State) -> bool {
+    no_tool_for(i, state) || tool_law_note(i, state).is_some()
 }
 
 pub(super) fn tool_law_note(i: usize, state: &State) -> Option<String> {

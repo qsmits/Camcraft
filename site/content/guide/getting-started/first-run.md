@@ -212,9 +212,11 @@ and menus have a hairline border, rounder corners and a shadow, and the
 form controls (check boxes, buttons, drop-downs, number fields) are the kit's;
 a number field that you leave without typing keeps its exact value.
 
-Hover any ribbon button to read what it does. A greyed-out operation says
-why in its tooltip, for example "Chamfer needs a chamfer mill or spot
-drill; add one in Tools" or "No stock yet - set up stock first (Setup > Stock)".
+Hover any ribbon button to read what it does. An operation that has no tool yet
+is not grey: its tooltip says what it needs, for example "Chamfer needs a chamfer
+mill or spot drill; click to choose one", and a click opens the tool library.
+A greyed-out operation says why, for example "No stock yet - set up stock first
+(Setup > Stock)".
 
 Every keyboard shortcut and mouse gesture, for Windows, Linux and macOS, is
 on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.

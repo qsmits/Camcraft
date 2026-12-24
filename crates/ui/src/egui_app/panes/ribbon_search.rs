@@ -128,10 +128,11 @@ fn elsewhere(c: Cmd, state: &State) -> Option<usize> {
     op_elsewhere::need(state, i).map(|_| i)
 }
 
-/// [`follow_gate`] of the Create cell `i`. `true` when the cell is dark, so
+/// [`follow_gate`] of the Create cell `i`. `true` when the kind has no way to
+/// start here yet (no tool, no stock, another machine), so
 /// that the caller adds nothing.
 pub(crate) fn follow_create_gate(state: &mut State, i: usize) -> bool {
-    let dark = !enabled(Cmd::Create(i), state);
+    let dark = !enabled(Cmd::Create(i), state) || super::gates::wants_tool(i, state);
     if dark {
         follow_gate(Cmd::Create(i), state);
     }
