@@ -147,10 +147,11 @@ fn a_feed_per_tooth_that_the_new_tool_cannot_take_gives_way_to_its_own() {
     assert_eq!(camcraft_app::chip_pair::problem(&w, "Op", &op, &small, got.0), None);
 }
 
-/// A Face's stepover is a share of the cutter: typed or not, it keeps the share.
+/// A typed stepover of a Face is a share of the cutter and keeps it. One that
+/// nobody typed is the start value of the kind, the same with each cutter.
 #[test]
 fn the_stepover_of_a_face_keeps_its_share_of_the_diameter() {
-    for (typed, want) in [(None, 37.5), (Some(4.0), 20.0)] {
+    for (typed, want) in [(None, 3.0), (Some(4.0), 20.0)] {
         let (op, ..) = change("Face", &mill(10.0, 4, 5000.0, 1000.0), &mill(50.0, 5, 1200.0, 900.0), None, None, |op| {
             if let (OpParams::Face { stepover, .. }, Some(v)) = (&mut op.params, typed) {
                 *stepover = v;
