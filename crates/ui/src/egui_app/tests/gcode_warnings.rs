@@ -17,7 +17,7 @@ fn a_posted_file_keeps_the_warnings_of_its_script_after_an_edit() {
     posted.warnings = vec!["[script message] careful".to_owned()];
     posted.not_judged = None;
     let setups = st.program_setups();
-    st.append_post_warnings(["[script message] careful"].into_iter());
+    st.append_post_warnings(["[script message] careful"]);
     st.take_programs(vec![crate::programs::Written::new("careful.nc".into(), posted, setups)], true);
     st.post_view.as_mut().expect("the file is shown").open = true;
     h.run_steps(3);
