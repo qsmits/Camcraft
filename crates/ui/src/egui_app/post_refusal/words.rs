@@ -42,7 +42,9 @@ pub(crate) fn shop_text(why: &str) -> String {
 /// the reason has the mark when a script wrote it.
 pub(super) fn finding_text(reason: &str, text: &str) -> String {
     let marked = format_script_text(text);
-    shop_text(if reason.contains(&marked) { &marked } else { text })
+    // CamCraft's own finding has no words of the gate; an operation can have
+    // them in its name.
+    if reason.contains(&marked) { shop_text(&marked) } else { text.to_owned() }
 }
 
 /// `text` without each "3 warning(s): " and "813 warning(s) in 6 group(s), ...: "
