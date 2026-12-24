@@ -134,6 +134,8 @@ fn the_fixtures_page_keeps_the_machine_table_line() {
     let machine = rect(&h, "Machine group");
     let t = rect(&h, "Table top");
     assert!(t.top() > machine.top() && t.top() < rect(&h, "Workholding group").top(), "the table sits in Machine: {t:?}");
+    assert!(h.query_by_label(crate::egui_app::fixtures_page::TABLE_ONLY).is_some(), "the checks see the table");
+    assert!(h.query_by_label(EMPTY).is_none());
     assert!(h.query_by_label_contains("from the machine file").is_some(), "says where it comes from");
 }
 

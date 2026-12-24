@@ -48,6 +48,8 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
 
 /// The status line of a setup that holds nothing yet.
 pub(crate) const NONE_YET: &str = "No workholding: the collision checks see stock and part only.";
+/// The same with a machine whose file states a table: the checks see it too.
+pub(crate) const TABLE_ONLY: &str = "No workholding: the collision checks see stock, part and the machine table.";
 /// The group's one action button (G6); its menu holds the ways to add.
 pub(crate) const ADD: &str = "Add workholding";
 /// The adds, in the menu's order (walk 4: the built-in vise first).
@@ -60,7 +62,8 @@ pub(crate) const FROM_LIBRARY: &str = "From the library\u{2026}";
 /// the checks see stock and part only.
 fn grip_status(ui: &mut Ui, state: &State, ctx: Option<&str>, empty: bool) {
     if empty {
-        solidcraft_ui_kit::status_line(ui, NONE_YET, solidcraft_ui_kit::StatusTone::Dim);
+        let words = if fixture::table_box(&state.world, ctx).is_some() { TABLE_ONLY } else { NONE_YET };
+        solidcraft_ui_kit::status_line(ui, words, solidcraft_ui_kit::StatusTone::Dim);
         return;
     }
     let u = state.units();
