@@ -122,8 +122,8 @@ pub struct ToolLibraryView {
     pub shelf: ShelfView,
     /// #3897: the holder list and the open holder.
     pub holders: HoldersView,
-    /// #3893: the tool open in the editor, which stands in the place of the
-    /// detail card.
+    /// #3893: the tool open in the editor, which takes the whole window: the
+    /// list comes back with "‹ List".
     pub editor: Option<ToolEditorView>,
     /// Flow v2 slice 36: where the user goes when the draft has landed, and
     /// the `doc_version` at which it was asked (`tool_library_dialog::leave`).
@@ -215,10 +215,10 @@ impl State {
         };
         let face = view.editor.as_ref().map(|e| e.face).unwrap_or_default();
         view.source = ToolSource::Document;
-        view.page = LibraryPage::Tools;
+        (view.page, view.shelf.whole) = (LibraryPage::Tools, None);
         view.rename = None;
         view.leave = None;
-        // Flow v2 slice 36: the list beside the editor shows its row.
+        // Flow v2 slice 36: the list shows its row on the way back.
         view.shelf.document.selected = Some(name.to_owned());
         view.shelf.document.reveal = Some(name.to_owned());
         // #7697: a question about another tool drops with its subject.
@@ -264,7 +264,7 @@ impl State {
     pub(crate) fn show_library_page(&mut self, page: LibraryPage) {
         self.open_tool_library();
         if let Some(view) = self.tool_library.as_mut() {
-            view.page = page;
+            (view.page, view.shelf.whole) = (page, None);
         }
     }
 

@@ -23,6 +23,8 @@ use camcraft_app::commands::ImportMode;
 pub(crate) const NEW: &str = "New...";
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const EDIT: &str = "Edit...";
+/// The same for a shipped item: it opens read-only.
+pub(crate) const OPEN: &str = "Open";
 pub(crate) const IMPORT: &str = "Import...";
 pub(crate) const MORE: &str = "More";
 /// The entries of New....
@@ -36,13 +38,12 @@ pub(crate) const SAVE_MINE: &str = "Save to My tools";
 pub(crate) const CHOOSE_FILE: &str = "Choose a library file…";
 /// Why an action waits.
 const PICK_FIRST: &str = "Select a tool first";
-pub(crate) const READ_ONLY: &str = "A shipped tool is read-only: add it to the document, then edit it there";
 pub(crate) const CLOSE_FIRST: &str = "Close the editor first";
-const EDIT_THERE: &str = "Add it to the document, edit it there, then save it to My tools";
 const SHIPPED: &str = "A shipped tool is part of CamCraft";
 const ON_DOCUMENT: &str = "Select a tool on the page \"This document\"";
 
-/// The footer's left slot on a list page.
+/// The footer's left slot on a list page, and (`editing`) of an open tool: there
+/// Duplicate and More only.
 pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: bool) {
     let picked = super::list::selected(state);
     let document = source == ToolSource::Document;
@@ -52,38 +53,33 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
     let no_folder = super::my_tools::no_folder(state);
     // While the editor is open, the actions that would replace it wait.
     let busy = editing.then_some(CLOSE_FIRST);
-    ui.add_enabled_ui(!editing, |ui| kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
-        if entry(ui, NEW_TOOL, None) {
-            actions::begin_new_tool(state);
-        }
-        if entry(ui, super::indexable_mill::OPEN, None) {
-            state.open_indexable_mill();
-        }
-    })
-    .on_hover_text("Make a new tool in this document")
-    .on_disabled_hover_text(CLOSE_FIRST));
-    // A copy in the document, or (Library) in the user's own library.
-    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
-    let dirty = (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts));
-    let shut = first.or(no_folder.filter(|_| !document)).or(dirty.as_deref());
-    let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };
-    if button_enabled(ui, shut.is_none(), DUPLICATE).on_hover_text(words).on_disabled_hover_text(shut.unwrap_or_default()).clicked()
-        && let Some(r) = &picked
-    {
-        if document {
-            state.pending.push_back(CommandKind::DuplicateTool(r.name.clone()));
-        } else {
-            super::my_tools::copy(state, r, false);
-        }
+    if !editing {
+        kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
+            if entry(ui, NEW_TOOL, None) {
+                actions::begin_new_tool(state);
+            }
+            if entry(ui, super::indexable_mill::OPEN, None) {
+                state.open_indexable_mill();
+            }
+        })
+        .on_hover_text("Make a new tool in this document");
     }
-    let why = busy.or(first).unwrap_or(if own { EDIT_THERE } else { READ_ONLY });
-    if button_enabled(ui, mine.is_some() && !editing, EDIT).on_hover_text("Edit the selected tool of this document").on_disabled_hover_text(why).clicked()
-        && let Some(name) = &mine
-    {
-        state.open_tool_in_library(name);
-    }
-    if ui.add_enabled_ui(!editing, |ui| import_menu(ui, state)).inner {
-        state.import_tool_library_dialog();
+    duplicate(ui, state, source, editing);
+    if !editing {
+        let (words, tip) = if document { (EDIT, "Edit the selected tool of this document") } else { (OPEN, "Show the selected tool with its drawing over the whole window. To edit it, add it to the document") };
+        if button_enabled(ui, picked.is_some(), words).on_hover_text(tip).on_disabled_hover_text(PICK_FIRST).clicked() {
+            match &mine {
+                Some(name) => super::list::open_row(state, name),
+                None => {
+                    if let Some(v) = state.tool_library.as_mut() {
+                        v.shelf.whole = Some(Default::default());
+                    }
+                }
+            }
+        }
+        if import_menu(ui, state) {
+            state.import_tool_library_dialog();
+        }
     }
     let mut remove = crate::egui_app::panes::input_owner::remove(ui);
     let editor = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
@@ -137,6 +133,26 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
             && let Some(v) = state.tool_library.as_mut()
         {
             v.shelf.remove = Some((path, std::rc::Rc::new(tool.clone())));
+        }
+    }
+}
+
+/// Duplicate: a copy in the document, or (Library) in the user's own library.
+pub(super) fn duplicate(ui: &mut Ui, state: &mut State, source: ToolSource, editing: bool) {
+    let picked = super::list::selected(state);
+    let document = source == ToolSource::Document;
+    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
+    let dirty = (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts));
+    let first = picked.is_none().then_some(PICK_FIRST);
+    let shut = first.or(super::my_tools::no_folder(state).filter(|_| !document)).or(dirty.as_deref());
+    let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };
+    if button_enabled(ui, shut.is_none(), DUPLICATE).on_hover_text(words).on_disabled_hover_text(shut.unwrap_or_default()).clicked()
+        && let Some(r) = &picked
+    {
+        if document {
+            state.pending.push_back(CommandKind::DuplicateTool(r.name.clone()));
+        } else {
+            super::my_tools::copy(state, r, false);
         }
     }
 }

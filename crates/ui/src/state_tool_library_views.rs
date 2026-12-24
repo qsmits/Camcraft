@@ -107,6 +107,9 @@ pub struct ShelfView {
     pub fits: bool,
     /// The check "Group by machine" of the page "This document".
     pub by_machine: bool,
+    /// The selected shipped item is open, read-only, over the whole window: a
+    /// holder of the Holders page, or a tool of the Library page.
+    pub whole: Option<EditorFace>,
     /// The outcome of the last file action, in words.
     pub note: Option<String>,
     /// Flow v2 slice 35: the user's tool that the Remove question asks about.
@@ -131,7 +134,7 @@ impl ShelfView {
 /// Flow v2 slice 36: where the user goes from the tool editor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToolLeave {
-    /// Back to the detail card.
+    /// Back to the list.
     Editor,
     /// This tool, in the editor.
     Tool(String),

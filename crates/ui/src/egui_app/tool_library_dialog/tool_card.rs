@@ -27,6 +27,8 @@ pub(crate) const NOTHING: &str = "Select a tool to see its sizes.";
 pub(crate) const TO_SCALE: &str = "Side view, to scale";
 /// What "In this document" says for a tool that the document lacks.
 pub(crate) const NOT_YET: &str = "Not in the document yet";
+/// What stands in the place of a drawing that cannot be made.
+pub(super) const NO_DRAWING: &str = "Tool drawing unavailable. Refresh the list.";
 /// The width of the drawing, and the least card that has room for it.
 const DRAWING_W: f32 = 170.0;
 const WITH_DRAWING: f32 = 400.0;
@@ -59,25 +61,14 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     let bottom = ui
         .allocate_ui(vec2(facts_w, 0.0), |ui| {
             ui.set_width(facts_w);
-            geometry(ui, r, u);
-            holder(ui, source, r, u);
-            // A fact, not a mark (D33): such a tool can be used.
-            if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
-                text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
-            }
-            cutting(ui, r, u);
-            if source == ToolSource::Catalog && r.differs {
-                text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
-            } else {
-                in_document(ui, state, r);
-            }
+            sizes(ui, state, source, r);
         })
         .response
         .rect
         .bottom();
     if drawing {
         let Some(m) = model::stored(state, r, source) else {
-            text(ui, "Tool drawing unavailable. Refresh the list.", Text::Note("tool-drawing-missing"));
+            text(ui, NO_DRAWING, Text::Note("tool-drawing-missing"));
             return;
         };
         let height = (ui.clip_rect().bottom() - room.top() - t.space_24).clamp(160.0, 300.0);
@@ -91,6 +82,28 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     }
 }
 
+/// The verdict and the sizes, without the name and the drawing.
+pub(super) fn facts(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    verdict(ui, state, r);
+    sizes(ui, state, source, r);
+}
+
+fn sizes(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    let u = state.units();
+    geometry(ui, r, u);
+    holder(ui, source, r, u);
+    // A fact, not a mark (D33): such a tool can be used.
+    if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
+        text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
+    }
+    cutting(ui, r, u);
+    if source == ToolSource::Catalog && r.differs {
+        text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
+    } else {
+        in_document(ui, state, r);
+    }
+}
+
 /// The quiet line for a cut that is deeper than the flutes (flow v2 2.6, D33).
 #[must_use]
 pub(crate) fn flute_line(flutes: f64, depth: f64, u: Unit) -> String {
@@ -98,7 +111,7 @@ pub(crate) fn flute_line(flutes: f64, depth: f64, u: Unit) -> String {
 }
 
 /// "source · kind · unit · vendor".
-fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
+pub(super) fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
     let from = match (source, r.mine) {
         (ToolSource::Document, _) => "In project",
         (_, true) => "My tools",

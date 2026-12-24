@@ -21,7 +21,7 @@ use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label
 use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
 use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
 use crate::egui_app::library_view::{self, Head};
-use crate::state::{State, ToolHits, ToolLeave, ToolRow, ToolSource};
+use crate::state::{State, ToolHits, ToolRow, ToolSource};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search tools";
@@ -36,9 +36,6 @@ pub(crate) const GROUP: &str = "Group by machine";
 /// The primary action of the Library page.
 pub(crate) const ADD: &str = "Add to document";
 const PICK_FIRST: &str = "Select a tool first";
-/// The list's share of the page beside the editor: the cutting data table
-/// needs about 700 pt.
-const BESIDE_EDITOR: f32 = 0.38;
 const HOST: &str = "tool-library";
 
 #[path = "list_holder.rs"]
@@ -137,21 +134,13 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     });
     let top = ui.cursor().top() + Tokens::get().space_4;
     let room = ui.available_rect_before_wrap();
-    let editing = state.tool_library.as_ref().is_some_and(|v| v.editor.is_some());
     let page = Rect::from_min_max(pos2(room.left(), top), pos2(room.right(), room.bottom().max(top)));
-    let mut parts = if editing { library_view::split_at(ui, page, BESIDE_EDITOR) } else { library_view::split(ui, page) };
-    parts.wide &= !editing;
+    let parts = library_view::split(ui, page);
     let Some((_, hits, view)) = shown(state) else { return };
     drop_hidden(state, source, &view);
     library_view::place(ui, "tools-list", parts.list, |ui| scope(ui, |ui| table(ui, state, source, &view, &parts)));
     library_view::place(ui, "tools-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
-    if editing {
-        library_view::place(ui, "tools-editor", parts.detail, |ui| scope(ui, |ui| super::tool_editor::draw(ui, state)));
-    }
     library_view::place(ui, "tools-detail", parts.detail, |ui| {
-        if editing {
-            return;
-        }
         scope(ui, |ui| {
             let name = state.tool_library.as_ref().and_then(|v| v.shelf.of(source).selected.clone());
             let row = name.and_then(|n| view.row(&n)).and_then(|(_, r)| hits.rows.get(r.index)).cloned();
@@ -244,13 +233,6 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
     }
     let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
     if let Some(row) = hit.chose.or(hit.assign).and_then(row_at) {
-        // Beside an open editor a row opens its tool there (slice 36).
-        if let Some(open) = state.tool_library.as_ref().and_then(|v| v.open_tool()) {
-            if open != row.name {
-                super::leave::ask(state, ToolLeave::Tool(row.name.clone()));
-            }
-            return;
-        }
         let Some(page) = state.tool_library.as_mut().map(|v| v.shelf.of_mut(source)) else { return };
         page.selected = Some(row.pick.clone());
         if let Some(v) = state.tool_library.as_mut() {
@@ -258,10 +240,19 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document if state.tool_use().is_none() => state.open_tool_in_library(&row.name),
+                ToolSource::Document if state.tool_use().is_none() => open_row(state, &row.name),
                 _ => add(state),
             }
         }
+    }
+}
+
+/// Open the tool of a row that the user sees. The list comes back at the scroll
+/// place that it has now, so nothing is to be scrolled into view.
+pub(super) fn open_row(state: &mut State, name: &str) {
+    state.open_tool_in_library(name);
+    if let Some(v) = state.tool_library.as_mut() {
+        v.shelf.document.reveal = None;
     }
 }
 

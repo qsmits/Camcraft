@@ -33,6 +33,7 @@ use std::sync::Arc;
 use egui::{Rect, Sense, Shape, Ui, Vec2};
 
 use camcraft_app::geometry::Triangle;
+use camcraft_app::units::Unit;
 
 use super::model::{self, ToolModel};
 use super::side_view;
@@ -58,8 +59,13 @@ pub(super) fn caption(m: &ToolModel) -> String {
 /// The view toggle, the display toggles, the caption and the chosen view
 /// in a `size` area (the drawing takes the size less [`HEAD_H`]).
 pub(super) fn draw(ui: &mut Ui, state: &State, face: &mut EditorFace, size: Vec2) {
-    let _s = crate::frame_cost::span("ui/tool_library.preview");
     let m = model::of(state);
+    draw_model(ui, &m, state.units(), face, size);
+}
+
+/// The same for a model that is no draft: a tool of the library.
+pub(super) fn draw_model(ui: &mut Ui, m: &ToolModel, u: Unit, face: &mut EditorFace, size: Vec2) {
+    let _s = crate::frame_cost::span("ui/tool_library.preview");
     let top = ui.cursor().top();
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(&mut face.preview, PreviewMode::Side, "Side")
@@ -73,7 +79,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, face: &mut EditorFace, size: Vec2
             .on_hover_text("show the flutes on the side view and the 3D model; for display only, the checks use the plain tool");
     });
     if face.preview == PreviewMode::Model {
-        ui.small(caption(&m));
+        ui.small(caption(m));
     }
     let head = (ui.cursor().top() - top).max(HEAD_H);
     let size = Vec2::new(size.x.max(160.0), (size.y - head).max(100.0));
@@ -84,7 +90,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, face: &mut EditorFace, size: Vec2
         }
         PreviewMode::Side => {
             let show = side_view::Show { dims: face.dims, holder: face.holder, flutes: face.flutes };
-            side_view::draw(ui, &m, state.units(), size, show);
+            side_view::draw(ui, m, u, size, show);
         }
     }
 }

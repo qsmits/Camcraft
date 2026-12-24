@@ -90,6 +90,7 @@ pub(crate) mod stack;
 pub(crate) mod thread_form;
 pub(crate) mod tool_editor;
 pub(crate) mod tool_tab;
+pub(crate) mod whole;
 /// #5958: the frame on the kit `Window`.
 mod window;
 pub(crate) use window::tool_library_window;
@@ -98,7 +99,7 @@ pub(crate) use window::PAGES;
 
 use egui::Ui;
 
-use crate::state::{LibraryPage, State, ToolLeave};
+use crate::state::{LibraryPage, State, ToolLeave, ToolSource};
 
 /// The window's title, and its AccessKit name.
 pub(crate) const TITLE: &str = "Tool library";
@@ -131,6 +132,9 @@ fn page(ui: &mut Ui, state: &mut State) {
 fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
+        // The Holders page was opened from the tool editor: its draft stands.
+        (Ask::Source(ToolSource::Document), Face::List(LibraryPage::Holders, _)) if open_tool(state) => state.show_library_page(LibraryPage::Tools),
+        (Ask::Source(source), Face::List(LibraryPage::Holders, _)) if open_tool(state) => leave::ask(state, ToolLeave::Source(source)),
         (Ask::Page(p), Face::Tool { .. }) => leave::ask(state, ToolLeave::Page(p)),
         (Ask::Source(source), Face::Tool { .. }) => leave::ask(state, ToolLeave::Source(source)),
         (Ask::Page(p), _) => {
@@ -150,13 +154,18 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         }
         (Ask::Close, _) => leave::ask(state, ToolLeave::Window),
         (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
+        (Ask::Back | Ask::Cancel, Face::Whole(_)) => {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.whole = None;
+            }
+        }
         // Cancel on a new tool drops its draft: that is what it says.
         (Ask::Back | Ask::Cancel, Face::Tool { .. }) if state.library_draft_is_new() => state.close_tool_in_library(),
         (Ask::Back | Ask::Cancel, Face::Tool { .. }) => leave::ask(state, ToolLeave::Editor),
         // The component list: back to the tools that can be added.
         (Ask::Back, Face::List(..)) => {
             if let Some(v) = state.tool_library.as_mut() {
-                v.source = crate::state::ToolSource::Catalog;
+                v.source = ToolSource::Catalog;
             }
         }
         (Ask::Cancel, Face::List(..)) => {}
@@ -169,6 +178,10 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Revert, Face::Tool { .. }) => leave::revert(state),
         (Ask::Apply | Ask::Revert, _) => {}
     }
+}
+
+fn open_tool(state: &State) -> bool {
+    state.tool_library.as_ref().is_some_and(|v| v.open_tool().is_some())
 }
 
 /// #7697: ask before deleting the tool the editor shows. The question names

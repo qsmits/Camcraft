@@ -30,7 +30,9 @@ pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
 /// Flow v2 slice 36: the tool editor's own footer words (the kit's buttons).
-pub(crate) const CLOSE_EDITOR: &str = "Close editor";
+/// The way out of the tool editor is the way back to its list.
+#[cfg(test)]
+pub(crate) const CLOSE_EDITOR: &str = BACK;
 pub(crate) const REVERT: &str = "Revert";
 /// Slice 36b: the primary of a new tool's draft.
 pub(crate) const ADD_TOOL: &str = "Add tool";
@@ -64,6 +66,8 @@ pub(crate) enum Face {
     /// #4338: a user holder in the holder form: the draft's name and the
     /// count of the tools that use the holder.
     UserHolder { name: String, users: usize },
+    /// A shipped holder, or a tool of the Library page, open read-only.
+    Whole(LibraryPage),
 }
 
 impl Face {
@@ -97,6 +101,13 @@ pub(crate) fn face(state: &State) -> Option<Face> {
         // The count of users is the window's to fill (`body`).
         return Some(if d.shape.is_some() { Face::UserHolder { name: d.name.clone(), users: 0 } } else { Face::Component(d.name.clone()) });
     }
+    let picked = match v.page {
+        LibraryPage::Holders => v.holders.open.is_some(),
+        LibraryPage::Tools => v.editor.is_none() && v.source == ToolSource::Catalog && v.shelf.library.selected.is_some(),
+    };
+    if picked && v.shelf.whole.is_some() {
+        return Some(Face::Whole(v.page));
+    }
     Some(match v.page {
         LibraryPage::Tools => match &v.editor {
             Some(e) => Face::Tool { name: e.draft.name.clone() },
@@ -122,8 +133,8 @@ pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
                 }
                 ui.label(title(ui, super::item_actions::COMPONENTS.trim_end_matches('…')));
             }
-            // The tool editor has its own heading (`tool_editor`).
-            Face::Tool { .. } => {}
+            // These have a heading of their own (`whole::head`).
+            Face::Tool { .. } | Face::Whole(_) => {}
             Face::Component(name) => {
                 ui.label(title(ui, name));
                 ui.weak("component");
@@ -162,7 +173,7 @@ pub(crate) fn footer(ui: &mut Ui, face: &Face, draft: &Draft) -> Option<Ask> {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| match face {
             // The kit's own buttons stand at the right of these pages.
-            Face::List(..) | Face::Tool { .. } => {}
+            Face::List(..) | Face::Tool { .. } | Face::Whole(_) => {}
             Face::Component(_) => {
                 if primary(ui, super::component_edit::APPLY, component_changed)
                     .on_hover_text("write this draft to the component and each tool built from it (one undo step)")
@@ -201,7 +212,7 @@ pub(crate) fn footer(ui: &mut Ui, face: &Face, draft: &Draft) -> Option<Ask> {
 pub(crate) fn hint(face: &Face) -> &'static str {
     match face {
         Face::List(..) => HINT_LIBRARY,
-        Face::Tool { .. } => "",
+        Face::Tool { .. } | Face::Whole(_) => "",
         Face::Component(_) => HINT_COMPONENT,
         Face::UserHolder { .. } => HINT_USER_HOLDER,
     }
