@@ -48,24 +48,44 @@ pub fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Option<f64
 pub fn contour_advice(
     world: &World, setup: Option<&str>, src: &crate::operation::SrcRef, bottom: crate::operation::Height,
 ) -> Option<String> {
-    let jaws = jaw_top_z(world, setup)?;
-    // A tilted vise can have a corner higher than its centreline.
-    for (_, e) in fixture::tagged(world, setup) {
-        if fixture::def_of(world, &e).is_some_and(|f| f.vise.is_some()) {
-            let pose = model::transform_of(world, &e).unwrap_or_default();
-            let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, pose.rot);
-            if !axis.is_finite() || (axis.z - 1.0).abs() > 1e-12 {
-                return None;
-            }
-        }
-    }
     let cut = crate::operation::resolve_height(world, setup, Some(src), bottom)?;
-    if !cut.is_finite() || cut > jaws + 1e-6 {
+    if !cut.is_finite() {
         return None;
     }
-    let z = program_z(world, setup, jaws)?;
+    let mut high = f64::NEG_INFINITY;
+    let mut obstacle = "jaws";
+    let mut other = Vec::new();
+    for (name, e) in fixture::tagged(world, setup) {
+        let Some(vise) = fixture::def_of(world, &e).and_then(|f| f.vise) else {
+            // No tool sweep is available in the editor. Do not promise
+            // that a fixed height clears another clamp or imported fixture.
+            other.push(name);
+            continue;
+        };
+        let pose = model::transform_of(world, &e).unwrap_or_default();
+        let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, pose.rot);
+        if !axis.is_finite() || (axis.z - 1.0).abs() > 1e-12 {
+            other.push(name);
+            continue;
+        }
+        let top = pose.pos.z + vise.jaw_height.max(vise.housing_height);
+        if !top.is_finite() {
+            other.push(name);
+        } else if top > high {
+            high = top;
+            obstacle = if vise.housing_height > vise.jaw_height { "housing" } else { "jaws" };
+        }
+    }
+    if !other.is_empty() {
+        return Some(format!("Check tool clearance at {} before setting Bottom.", other.join(", ")));
+    }
+    if cut > high + 1e-6 {
+        return None;
+    }
+    let z = program_z(world, setup, high)?;
     let unit = crate::units::of(world);
     let at = crate::units::len(z, unit, 3);
     let bottom = crate::units::len(z + 0.5, unit, 3);
-    Some(format!("The jaws reach to Z {at}. Set Bottom to {bottom} {} or higher (fixed value).", unit.suffix()))
+    let what = if obstacle == "housing" { "The vise housing reaches" } else { "The jaws reach" };
+    Some(format!("{what} to Z {at}. Set Bottom to {bottom} {} or higher (fixed value).", unit.suffix()))
 }

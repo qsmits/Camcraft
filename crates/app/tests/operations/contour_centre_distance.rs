@@ -394,4 +394,5 @@ fn a_full_depth_centreline_trace_on_a_box_is_blocked_by_the_post_gouge_gate() {
 }
 
 #[path = "contour_scope.rs"] mod contour_scope;
+#[path = "contour_advice.rs"] mod contour_advice;
 #[path = "contour_neck.rs"] mod contour_neck;
