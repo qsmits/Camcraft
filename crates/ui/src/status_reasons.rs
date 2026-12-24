@@ -217,6 +217,13 @@ impl State {
         })
     }
 
+    /// The warning was of the document at `was`, which `now` is still.
+    pub(crate) fn restamp_post_warning(&mut self, was: crate::post_job::Stamp, now: crate::post_job::Stamp) {
+        if let Some((stamp, _)) = self.issues_view.reasons.post_warning.as_mut().filter(|(stamp, _)| *stamp == was) {
+            *stamp = now;
+        }
+    }
+
     /// Associate the warning with the file just selected by the post.
     pub(crate) fn bind_post_warning(&mut self) {
         if let Some((_, path)) = self.issues_view.reasons.post_warning.as_mut() {

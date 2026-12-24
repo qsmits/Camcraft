@@ -130,8 +130,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let draft = state.machines_pane.editor.as_ref().filter(|_| on_library).map(|ed| ed.reasons.is_empty());
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     let frame = match draft {
-        Some(ready) => Frame { id: window_id(), icon: "settings", title: &title, primary: file_editor::SAVE, ready, close: CLOSE_EDITOR, third: ready.then_some(file_editor::SAVE_AS) },
-        None => Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", third: None },
+        Some(ready) => Frame { id: window_id(), icon: "settings", title: &title, primary: file_editor::SAVE, ready, close: CLOSE_EDITOR, third: ready.then_some(file_editor::SAVE_AS), large: false },
+        None => Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", third: None, large: false },
     };
     let (closed, action) = frame::window(
         ctx,
@@ -176,7 +176,7 @@ fn edit_window(ctx: &egui::Context, state: &mut State) {
     use super::machine_editor as editor;
     let title = state.machine_editor.as_ref().map(editor::title).unwrap_or_default();
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: "Apply", ready: true, close: CLOSE_EDITOR, third: Some(editor::REVERT) };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: "Apply", ready: true, close: CLOSE_EDITOR, third: Some(editor::REVERT), large: false };
     let (closed, action) = frame::window(
         ctx,
         &frame,

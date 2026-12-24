@@ -130,10 +130,15 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
     let Some(f) = facts(state) else { return false };
     header(ui, state, &f.name);
     band(ui, &f);
+    let was = state.post_view.as_ref().map(|v| v.line);
     find_row(ui, state);
     let max_h = (ui.available_height() - super::layout::band_reserve(ui, FOOTER, 40.0)).max(80.0);
     if let Some(view) = state.post_view.as_mut() {
         listing(ui, &view.program, &mut view.line, max_h);
+    }
+    // A line of another setup is chosen: its setup is the one in the view.
+    if state.post_view.as_ref().map(|v| v.line) != was {
+        state.follow_shown_program();
     }
     footer(ui, state);
     // The band's "12 min ago" moves on while the page is open.

@@ -304,7 +304,7 @@ pub(super) fn open_stock(state: &mut State, setup: &str) {
     click(state, Leaf::Prop(setup.to_owned(), Prop::Stock));
 }
 
-pub(super) fn click(state: &mut State, leaf: Leaf) {
+pub(crate) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
@@ -361,6 +361,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         // Flow slice 28: the program is no entity; the selection clears.
         Leaf::Program(path) => {
             state.show_program(&path);
+            state.follow_shown_program();
             actions::target(state, UiTarget::Program);
             state.pending.push_back(CommandKind::Select(None));
         }

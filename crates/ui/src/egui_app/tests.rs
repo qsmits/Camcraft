@@ -246,7 +246,7 @@ mod tool_library_component_copies;
 // #6120: the visible "New indexable mill…" path in the tool library.
 mod tool_library_indexable;
 // #3897 (U6 of #3663): the Holders page and the mock-up gaps.
-mod tool_library_holders_ui;
+mod tool_library_holders_ui; mod tool_library_whole;
 // #4338 (U12 of #3663): the holder search and the holder form.
 mod tool_library_holder_form;
 mod tool_library_holder_rail;

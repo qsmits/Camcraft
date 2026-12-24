@@ -2,9 +2,9 @@
 //! library frame (`library_view::frame`), with three pages: "This document",
 //! "Library" and "Holders". A list page has its item actions and Close in
 //! the footer, and the Library page the primary "Add to document". While an
-//! editor is open (a tool, a holder, a component) it stands under the page
-//! switch with a header of its own and its own buttons in the footer's left
-//! slot (`frame`).
+//! editor or a shipped item is open (a tool, a holder, a component) it takes
+//! the whole window: the page switch and the list come back with "‹ List"
+//! (`whole`, `frame`).
 //! An editor keeps CamCraft's style: it is a dense form with columns and
 //! scroll areas of a fixed height, made for that row height.
 //! Provenance: our own window over the shared library frame (flow v2 design
@@ -32,18 +32,17 @@ fn on_shelf(face: &frame::Face, state: &State) -> bool {
     let plain = state.tool_library.as_ref().is_some_and(|v| v.convert.is_none());
     match face {
         frame::Face::List(LibraryPage::Holders, _) => true,
-        frame::Face::Tool { .. } => true,
+        frame::Face::Tool { .. } | frame::Face::Whole(_) => true,
         frame::Face::List(LibraryPage::Tools, source) => plain && *source != ToolSource::Library,
         _ => false,
     }
 }
 
 /// Draw the window when it is open (`state.tool_library` is `Some`). Escape
-/// and Close end a list page. Flow v2 slice 36: the tool editor has Close
-/// editor, Revert and Apply in the footer; leaving it applies the draft
-/// (`leave`), and Escape does not leave it. The other editors hold a draft
-/// with buttons of their own. Closing is view state, nothing
-/// is queued.
+/// and Close end a list page. An open item goes back to its list with "‹ List",
+/// and with Escape while it holds no draft: leaving the tool editor applies the
+/// draft (`leave`), and a press of Escape must not write. Closing is view state,
+/// nothing is queued.
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     crate::egui_app::layout::shelf_popup::sync(ctx, state);
     if state.tool_library.is_none() {
@@ -72,11 +71,12 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
 fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let shelf = on_shelf(face, state);
     let editing = matches!(face, frame::Face::Tool { .. });
-    let ends = !face.has_back();
-    let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
+    let whole = if let frame::Face::Whole(page) = face { Some(*page) } else { None };
+    let ends = !face.has_back() || whole.is_some();
+    let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _) | frame::Face::Whole(LibraryPage::Holders));
     let source = state.tool_library.as_ref().map(|v| v.source).unwrap_or_default();
-    // An editor's Escape answers nothing: a press must not write the draft.
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let leaves = face.has_back() && clean(state, face) && !typed(ctx);
     let fresh = editing && state.library_draft_is_new();
     let (primary, why) = if fresh {
         (frame::ADD_TOOL.to_owned(), super::leave::new_refusal(state))
@@ -92,8 +92,9 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         title: &title,
         primary: &primary,
         ready: why.is_none(),
-        close: if fresh { frame::CANCEL } else if editing { frame::CLOSE_EDITOR } else if ends { "Close" } else { "" },
+        close: if fresh { frame::CANCEL } else if editing { "" } else if ends { "Close" } else { "" },
         third: (editing && !fresh).then_some(frame::REVERT),
+        large: true,
     };
     let (mut head, mut foot) = (None, None);
     let (closed, action) = library_frame::window(
@@ -102,7 +103,12 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         state,
         |ui, s, height| head = body(ui, s, height),
         |ui, s| {
-            if holders {
+            if let Some(page) = whole {
+                super::whole::actions(ui, s, page);
+                if !primary.is_empty() {
+                    item_menu::reason(ui, why.as_deref());
+                }
+            } else if holders {
                 holder_shelf::item_actions(ui, s);
             } else if shelf {
                 if !primary.is_empty() {
@@ -119,7 +125,8 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     );
     let ask = match action {
         _ if closed => Some(frame::Ask::Close),
-        Action::Cancel if editing && !escape => Some(frame::Ask::Cancel),
+        Action::Cancel if escape && face.has_back() => leaves.then_some(frame::Ask::Back),
+        Action::Cancel if editing => Some(frame::Ask::Cancel),
         Action::Cancel if ends => Some(frame::Ask::Close),
         Action::Apply if editing => Some(frame::Ask::Revert),
         Action::Ok if editing => Some(frame::Ask::Apply),
@@ -131,6 +138,23 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     if let Some(ask) = ask {
         act(state, face, ask);
     }
+}
+
+/// Whether leaving `face` loses and writes nothing.
+fn clean(state: &mut State, face: &frame::Face) -> bool {
+    match face {
+        frame::Face::Tool { .. } => !state.library_draft_is_new() && state.unapplied_drafts().is_empty(),
+        frame::Face::Component(_) | frame::Face::UserHolder { .. } => !super::component_edit::changed(state),
+        frame::Face::Whole(_) | frame::Face::List(..) => true,
+    }
+}
+
+/// Whether a text field had the keyboard in the last frame: Escape ends the
+/// typing first (egui takes the focus away before the frame draws).
+fn typed(ctx: &egui::Context) -> bool {
+    let id = Id::unique("tool-library-typing");
+    let now = ctx.memory(|m| m.focused()).is_some_and(|f| egui::TextEdit::load_state(ctx, f).is_some());
+    ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id), now))
 }
 
 /// The kit window draws its body and footer in the kit's control style
@@ -159,6 +183,19 @@ fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
     // A new frame: the pages below post the reasons that they draw (#6300).
     let v = state.tool_library.as_mut()?;
     v.begin_reasons();
+    let face = frame::face(state)?;
+    if face.has_back() {
+        let (room, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+        return place(ui, "tool-library-open", room, |ui| match &face {
+            frame::Face::Tool { .. } => super::tool_editor::page(ui, state).then_some(frame::Ask::Back),
+            frame::Face::Whole(page) => super::whole::draw(ui, state, *page).then_some(frame::Ask::Back),
+            _ => {
+                host_style(ui);
+                editor(ui, state, &face)
+            }
+        });
+    }
+    let v = state.tool_library.as_ref()?;
     let mut at = match (v.page, v.source) {
         (LibraryPage::Holders, _) => HOLDERS,
         (LibraryPage::Tools, ToolSource::Document) => DOCUMENT,
@@ -170,7 +207,6 @@ fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
         LIBRARY => frame::Ask::Source(ToolSource::Catalog),
         _ => frame::Ask::Source(ToolSource::Document),
     });
-    let face = frame::face(state)?;
     let below = Rect::from_min_max(pos2(under.left(), under.top() + Tokens::get().space_12), under.max);
     if on_shelf(&face, state) {
         let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));

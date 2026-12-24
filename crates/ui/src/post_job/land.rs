@@ -37,6 +37,7 @@ impl State {
             }
             Ok(files) => {
                 let Some(first) = files.into_iter().next() else { return false };
+                self.follow_program_setup(first.mount.setups.first().cloned());
                 let (path, posted) = (first.path, first.posted);
                 self.post_last_dir = path
                     .parent()
@@ -105,6 +106,7 @@ impl State {
             Err(why) => return self.show_program_post(path, Err(why)),
         };
         let Some(posting::PostedMount { path: file, mount, posted }) = file else { return false };
+        self.follow_program_setup(mount.setups.first().cloned());
         self.post_refusal = None;
         self.clear_reason("Post warning");
         *self.status = format!("posted only {}: {} op(s), {} lines to {}", mount.setups.join(" + "), posted.ops, posted.lines, file.display());

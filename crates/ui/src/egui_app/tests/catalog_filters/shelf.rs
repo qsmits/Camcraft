@@ -84,7 +84,7 @@ fn layout_window_tool_library_list_pages() {
         let head = row(&[(Role::TextInput, list::SEARCH), (Role::Button, "All"), (Role::Button, "Shipped"), (Role::Button, "My tools"), (Role::Button, "In project"), (Role::Button, "Favourites"), (Role::CheckBox, "Fits Setup1"), (Role::Button, "Refresh")]);
         let heads = row(&["Name", "Ø mm", "Flute mm", "Fl.", "Material", "Doc T", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
-            (Role::ComboBox, item_actions::NEW), (Role::Button, item_actions::DUPLICATE), (Role::Button, item_actions::EDIT),
+            (Role::ComboBox, item_actions::NEW), (Role::Button, item_actions::DUPLICATE), (Role::Button, item_actions::OPEN),
             (Role::Button, item_actions::IMPORT), (Role::ComboBox, item_actions::MORE), (Role::Button, "Close"), (Role::Button, list::ADD),
         ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
@@ -200,7 +200,8 @@ fn the_sources_and_the_state_words_follow_the_document() {
 fn a_shipped_tool_is_read_only_and_a_document_tool_is_edited_and_removed() {
     let mut h = library(Vec2::new(1366.0, 768.0));
     click_row(&mut h, "EM-0800-4FL");
-    assert!(off(&h, item_actions::EDIT) && off(&h, item_actions::DUPLICATE));
+    assert!(!off(&h, item_actions::OPEN) && off(&h, item_actions::DUPLICATE));
+    assert!(library_window(&h).query_by_role_and_label(Role::Button, item_actions::EDIT).is_none(), "it opens read-only");
     h.key_press(Key::Delete);
     h.run_steps(3);
     let v = h.state().state.tool_library.as_ref().expect("library");

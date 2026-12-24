@@ -102,6 +102,7 @@ impl State {
             Ok(posted) => {
                 self.post_refusal = None;
                 self.clear_reason("Post warning");
+                self.follow_program_setup(self.program_setups().into_iter().next());
                 *self.status = format!(
                     "posted {} op(s), {} lines in {} as {name} (downloaded)",
                     posted.ops,

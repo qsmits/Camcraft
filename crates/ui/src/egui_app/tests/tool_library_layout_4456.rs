@@ -25,10 +25,10 @@ fn click(h: &mut H, label: &str) {
     h.run_steps(3);
 }
 
-/// The body has its own Apply: a row click never drops an unapplied draft.
-/// The edits that Apply lands are applied when another row opens (V13).
+/// Another tool never drops an unapplied draft: the edits that Apply lands are
+/// applied when a door opens another one (V13).
 #[test]
-fn another_row_applies_the_draft_and_opens_its_tool() {
+fn another_door_applies_the_draft_and_opens_its_tool() {
     let mut h = shell_harness();
     h.run_steps(2);
     let (a, b) = two_tools(&mut h);
@@ -37,9 +37,9 @@ fn another_row_applies_the_draft_and_opens_its_tool() {
     draft(&mut h).diameter = typed;
     let done = h.state().state.history.done_len();
     h.run_steps(2);
-    click(&mut h, &b);
-    h.run_steps(3);
-    assert_eq!(draft(&mut h).name, b, "the row opens its tool");
+    crate::egui_app::tool_library_dialog::leave::open_tool(&mut h.state_mut().state, &b);
+    h.run_steps(6);
+    assert_eq!(draft(&mut h).name, b, "another door opens its tool");
     assert_eq!(h.state().state.history.done_len(), done + 1, "one undo step");
     assert!((super::tool_library_editor::tool(&h, &a).diameter - typed).abs() < 1e-9, "the typed diameter landed");
 }
@@ -54,9 +54,10 @@ fn a_refused_edit_keeps_the_editor_open() {
     draft(&mut h).diameter = -1.0;
     let done = h.state().state.history.done_len();
     h.run_steps(2);
-    for to in [b.as_str(), crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR] {
-        click(&mut h, to);
-        h.run_steps(3);
+    use crate::egui_app::tool_library_dialog::{frame, leave};
+    for to in [b.as_str(), frame::BACK] {
+        if to == frame::BACK { click(&mut h, to) } else { leave::open_tool(&mut h.state_mut().state, to) }
+        h.run_steps(6);
         assert_eq!(draft(&mut h).name, a, "{to}: the editor stays on {a}");
         assert!((draft(&mut h).diameter + 1.0).abs() < 1e-9, "{to}: the typed diameter stays");
         assert!(h.state().state.error_for(crate::state::ErrorScope::Tool).is_some(), "{to}: the refusal is said");
@@ -185,12 +186,12 @@ fn an_edit_says_that_operations_need_regeneration() {
 /// the drawing stays in view beside it.
 #[test]
 fn a_jump_shows_the_holder_with_the_drawing_beside_it() {
-    use crate::egui_app::tool_library_dialog::{assembly_group, preview, tool_editor};
+    use crate::egui_app::tool_library_dialog::{assembly_group, frame, preview, tool_editor};
     use crate::state::ToolSection;
     let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     open_in_window(&mut h, "EM-0600-4FL");
-    let foot = |h: &H| library_window(h).get_by_role_and_label(Role::Button, "Close editor").rect().top();
+    let foot = |h: &H| library_window(h).get_by_role_and_label(Role::Button, frame::APPLY).rect().top();
     let combo = |h: &H| library_window(h).get_by_role_and_label(Role::ComboBox, assembly_group::HEADING).rect();
     assert!(combo(&h).bottom() > foot(&h), "it starts below the fold");
     let jump = tool_editor::go_to(ToolSection::Holder);
@@ -199,20 +200,20 @@ fn a_jump_shows_the_holder_with_the_drawing_beside_it() {
     library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
     h.run_steps(40);
     let (picker, view) = (combo(&h), library_window(&h).get_by_label(preview::DIMS).rect());
-    // The card starts under the search row, and its content under a margin.
-    let top = library_window(&h).get_by_role_and_label(Role::TextInput, "Search tools").rect().bottom() + 20.0;
+    // The card starts under the row with the way back.
+    let top = library_window(&h).get_by_role_and_label(Role::Button, frame::BACK).rect().bottom();
     assert!(picker.top() > top && picker.bottom() < foot(&h), "the holder is in view: {picker:?}");
     assert!(view.top() > top && view.bottom() < foot(&h), "the drawing went along: {view:?}");
     assert!(picker.right() < view.left(), "beside each other: {picker:?} {view:?}");
     assert!(h.state().state.pending.is_empty(), "a jump queues no command");
 }
 
-/// A tool with a component stack: its table takes the whole width, and after
-/// the jump the drawing stands over it, both in view at 1366 x 768.
+/// A tool with a component stack: after the jump its table and the
+/// drawing beside it are both in view at 1366 x 768.
 #[test]
-fn a_jump_shows_the_stack_table_with_the_drawing_over_it() {
+fn a_jump_shows_the_stack_table_with_the_drawing_beside_it() {
     use super::tool_library_components as parts;
-    use crate::egui_app::tool_library_dialog::{preview, stack, tool_editor};
+    use crate::egui_app::tool_library_dialog::{frame, preview, stack, tool_editor};
     use crate::state::ToolSection;
     let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
@@ -221,12 +222,12 @@ fn a_jump_shows_the_stack_table_with_the_drawing_over_it() {
     let jump = tool_editor::go_to(ToolSection::Holder);
     library_window(&h).get_by_role_and_label(Role::Button, &jump).click();
     h.run_steps(40);
-    // The card starts under the search row, and its content under a margin.
-    let top = library_window(&h).get_by_role_and_label(Role::TextInput, "Search tools").rect().bottom() + 20.0;
-    let foot = library_window(&h).get_by_role_and_label(Role::Button, "Close editor").rect().top();
+    // The card starts under the row with the way back.
+    let top = library_window(&h).get_by_role_and_label(Role::Button, frame::BACK).rect().bottom();
+    let foot = library_window(&h).get_by_role_and_label(Role::Button, frame::APPLY).rect().top();
     let view = library_window(&h).get_by_label(preview::DIMS).rect();
     let swap = library_window(&h).get_by_label(&stack::swap_label("fly-25")).rect();
-    assert!(view.top() > top && view.bottom() < swap.top(), "the drawing is over the table: {view:?} {swap:?}");
+    assert!(view.top() > top && swap.right() < view.left(), "the drawing is beside the table: {view:?} {swap:?}");
     assert!(swap.bottom() < foot, "the table is in view: {swap:?}, footer {foot}");
 }
 

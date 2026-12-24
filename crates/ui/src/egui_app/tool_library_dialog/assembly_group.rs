@@ -33,9 +33,9 @@ pub(crate) const REFUSED: &str = "Refused by";
 /// #3930: the folded body section's heading, and its AccessKit name.
 pub(crate) const BODY: &str = "Body";
 
-/// The section: the holder pick with its notes, then, unless `split`, the parts
-/// ([`parts`]). With `split` the caller draws them in a wider room.
-pub(super) fn draw(ui: &mut Ui, state: &mut State, split: bool) {
+/// The section: the holder pick with its notes, then #3898: the tool's
+/// component stack (the document's shared parts), then its body.
+pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     super::help::show(ui, super::help::ASSEMBLY_HELP);
     if !state.tool_ui.exists {
         if let Some(name) = &super::model::of(state).holder_name {
@@ -52,18 +52,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, split: bool) {
     } else {
         ui.label("A turning tool takes no library holder: import its holder in the Body section, or build the tool from linked parts in the Component stack.");
     }
-    if !split {
-        parts(ui, state);
-    }
-}
-
-/// #3898: the tool's component stack (the document's shared parts), then its
-/// body. Gives the height on the screen where the table of the stack ends.
-pub(super) fn parts(ui: &mut Ui, state: &mut State) -> f32 {
-    let u = state.units();
-    let end = super::stack::draw(ui, state);
+    super::stack::draw(ui, state);
     body(ui, state, u);
-    end
 }
 
 /// #3930: the folded Body section - the stand-in holder cylinder, then

@@ -127,7 +127,7 @@ pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // and the one shared transform.
 pub(crate) mod program_check;
 pub(crate) mod program_files;
-pub(crate) mod programs;
+pub(crate) mod programs; mod program_setup;
 pub(crate) mod work_turn;
 mod setup_display;
 mod off_stock_memo;

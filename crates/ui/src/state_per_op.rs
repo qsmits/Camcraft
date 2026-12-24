@@ -103,6 +103,7 @@ impl State {
                 self.post_refusal = None;
                 self.clear_reason("Post warning");
                 self.post_last_dir = Some(dir.clone());
+                self.follow_program_setup(self.program_setups().into_iter().next());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
                 *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
@@ -143,6 +144,7 @@ impl State {
     /// the file that the viewer shows (the first).
     pub(crate) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
         self.clear_reason("Post warning");
+        self.follow_program_setup(files.first().and_then(|f| f.mount.setups.first().cloned()));
         let kind = posting::split_kind(&self.world);
         *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {

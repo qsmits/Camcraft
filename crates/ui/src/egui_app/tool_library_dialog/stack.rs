@@ -70,14 +70,14 @@ pub(crate) fn swap_label(name: &str) -> String {
 }
 const HEADS: [&str; 6] = ["#", "Component", "Port", "Turn (°)", "Stick-out (mm)", "Library"];
 
-/// Draw the stack. Gives the height on the screen where its table ends.
-pub(super) fn draw(ui: &mut Ui, state: &mut State) -> f32 {
+/// Draw the stack.
+pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.add_space(6.0);
     ui.separator();
     ui.strong(HEADING);
     let name = state.tool_ui.name.clone();
     let Some(entity) = model::find_by_name(&state.world, &name) else {
-        return ui.cursor().top();
+        return;
     };
     let stored = ta::assembly_of(&state.world, &entity).map(|a| a.0);
     let doc = state.doc_version;
@@ -99,7 +99,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> f32 {
         let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps, copy: state.copy_target(&name).is_some() };
         table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
     }
-    let end = ui.cursor().top();
     // The warnings and the resolver's refusal are the hover text of a state
     // word (#6300): a draft stack is no issue of the document.
     let (failed, warned) = values_row(ui, state, view.values.as_ref(), applied);
@@ -148,7 +147,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> f32 {
     if let Some(id) = edit {
         super::component_edit::open(state, &id);
     }
-    end
 }
 
 /// The words drawn on a row's two buttons; the AccessKit name is longer.

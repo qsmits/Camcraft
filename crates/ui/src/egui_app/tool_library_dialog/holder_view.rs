@@ -33,8 +33,9 @@ pub(crate) const DIMS: &str = "Dimensions";
 /// What the card says with no holder picked, and of a shipped one.
 pub(crate) const NOTHING: &str = "Select a holder to see its sizes.";
 pub(crate) const SHIPPED: &str = "Shipped with CamCraft: read-only";
-/// The height of the drawing.
+/// The height of the drawing in the card, and of the check over it.
 const DRAWING_H: f32 = 210.0;
+const HEAD_H: f32 = 32.0;
 
 /// The detail card of the Holders page: the selected holder's facts, the
 /// tools that use it and, for a shipped holder, its outline to scale.
@@ -52,34 +53,50 @@ pub(super) fn card(ui: &mut Ui, state: &mut State, picked: Option<&Picked>) {
     }
 }
 
-/// A shipped holder. Gives the tool that the user opened.
-fn shipped(ui: &mut Ui, state: &mut State, name: &str) -> Option<String> {
-    let rows = holders::rows();
-    let e = rows.iter().find(|r| r.name == name)?.entry;
-    let u = state.units();
-    let machine = holders::machine_taper(state);
-    text(ui, name, Text::Heading("holder-name"));
-    let taper = e.taper.map_or(holders::STRAIGHT, |t| t.name);
-    text(ui, &format!("Shipped · {taper} · {}", u.suffix()), Text::Note("holder-about"));
-    check_status_line(ui, "holder-verdict", SHIPPED, CheckStatus::Ok);
-    ui.add_space(Tokens::get().space_4);
-    // Keep the entire stepped chuck visible even on a short display.
-    let jaws = matches!(e.clamp, Clamp::DrillChuck { .. });
-    if !jaws {
-        facts(ui, &e, machine.as_deref(), u);
-    }
-    drawing(ui, state, &e, u);
-    if jaws {
-        facts(ui, &e, machine.as_deref(), u);
-    }
+/// The shipped holder `name`.
+pub(super) fn entry(name: &str) -> Option<HolderEntry> {
+    holders::rows().iter().find(|r| r.name == name).map(|r| r.entry)
+}
+
+/// "source · taper · unit".
+pub(super) fn about(e: &HolderEntry, u: Unit) -> String {
+    format!("Shipped · {} · {}", e.taper.map_or(holders::STRAIGHT, |t| t.name), u.suffix())
+}
+
+/// The sizes of the shipped holder `name` and the tools that use it. Gives the
+/// tool that the user opened.
+pub(super) fn sizes(ui: &mut Ui, state: &State, name: &str, e: &HolderEntry) -> Option<String> {
+    facts(ui, e, holders::machine_taper(state).as_deref(), state.units());
     used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
 }
 
-fn drawing(ui: &mut Ui, state: &mut State, e: &HolderEntry, u: Unit) {
+/// A shipped holder. Gives the tool that the user opened.
+fn shipped(ui: &mut Ui, state: &mut State, name: &str) -> Option<String> {
+    let e = entry(name)?;
+    let u = state.units();
+    text(ui, name, Text::Heading("holder-name"));
+    text(ui, &about(&e, u), Text::Note("holder-about"));
+    check_status_line(ui, "holder-verdict", SHIPPED, CheckStatus::Ok);
+    ui.add_space(Tokens::get().space_4);
+    // Keep the entire stepped chuck visible even on a short display.
+    let small = |ui: &Ui| Vec2::new(ui.available_width(), DRAWING_H + HEAD_H);
+    if matches!(e.clamp, Clamp::DrillChuck { .. }) {
+        drawing(ui, state, &e, small(ui));
+        return sizes(ui, state, name, &e);
+    }
+    facts(ui, &e, holders::machine_taper(state).as_deref(), u);
+    drawing(ui, state, &e, small(ui));
+    used_by(ui, state, &tool_body::tools_using_holder(&state.world, name))
+}
+
+/// The outline to scale in `size`, with the check of its dimension lines.
+pub(super) fn drawing(ui: &mut Ui, state: &mut State, e: &HolderEntry, size: Vec2) {
     let mut dims = !state.tool_library.as_ref().is_some_and(|v| v.holders.hide_dims);
+    let top = ui.cursor().top();
     checkbox(ui, DIMS, &mut dims).on_hover_text("Show the dimension lines of the drawing");
-    let size = Vec2::new(ui.available_width().max(160.0), DRAWING_H);
-    super::holder_drawing::outline(ui, e, clamps(e), size, u, dims);
+    let head = ui.cursor().top() - top;
+    let size = Vec2::new(size.x.max(160.0), (size.y - head).max(100.0));
+    super::holder_drawing::outline(ui, e, clamps(e), size, state.units(), dims);
     if let Some(v) = state.tool_library.as_mut() {
         v.holders.hide_dims = !dims;
     }
@@ -97,8 +114,8 @@ fn mine(ui: &mut Ui, state: &mut State, id: &str) -> Option<String> {
         && matches!(shape.clamp, camcraft_app::holder_library::ShapeClamp::DrillChuck { .. })
         && let Ok(entry) = shape.entry()
     {
-        let u = state.units();
-        drawing(ui, state, &entry, u);
+        let size = Vec2::new(ui.available_width(), DRAWING_H + HEAD_H);
+        drawing(ui, state, &entry, size);
     }
     section(ui, ("holder-sides", id), "Sides", true, |ui| {
         value_row(ui, "Machine side", &machine);

@@ -73,7 +73,8 @@ fn a_new_tool_with_a_taken_name_stays_a_draft() {
     assert!(win.query_by_label("That name is already in the document.").is_some(), "the reason stands beside it");
     assert!(win.query_by_label("Edit tool shape").is_none(), "a draft has no shape window");
     // Another way out than Cancel does not drop the typed draft silently.
-    win.get_by_role_and_label(egui::accesskit::Role::Tab, "Library").click();
+    assert!(win.query_by_role_and_label(egui::accesskit::Role::Tab, "Library").is_none(), "the pages come back with the list");
+    crate::egui_app::tool_library_dialog::leave::open_tool(&mut h.state_mut().state, "EM-0800-4FL");
     h.run_steps(3);
     assert!(h.state().state.library_draft_is_new(), "the draft stays");
     assert!(h.state().state.error_for(crate::state::ErrorScope::Tool).is_some_and(|m| m.contains("Add tool or Cancel")));

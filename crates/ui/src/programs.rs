@@ -168,6 +168,14 @@ impl State {
         }
     }
 
+    /// What was read at the stamp `was` holds at `now` too (`program_setup`).
+    pub(crate) fn restamp_programs(&mut self, was: crate::post_job::Stamp, now: crate::post_job::Stamp) {
+        let Some(shown) = self.post_view.as_mut().and_then(|v| v.record.as_mut()) else { return };
+        let mut again = |r: &mut PostRecord| if r.stamp == was { r.stamp = now };
+        shown.others.iter_mut().filter_map(|v| v.record.as_mut()).for_each(&mut again);
+        again(shown);
+    }
+
     /// Every posted program, in the order of the setups.
     #[must_use]
     pub(crate) fn programs(&self) -> Vec<&PostView> {

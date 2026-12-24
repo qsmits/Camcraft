@@ -1,37 +1,26 @@
-//! Flow v2 slice 36 (after #3893 and #3897): the one tool editor. It stands
-//! in the place of the detail card, beside the list, as fold sections: Tool
-//! (name, type, number), Geometry, Holder, Cutting data and Details, with the
-//! drawing at the right of the first three, where it stays in view while they
-//! scroll. Small buttons under the heading go to the sections below the fold.
+//! Flow v2 slice 36 (after #3893 and #3897): the one tool editor. It takes the
+//! whole window (`whole`; the user, 24 Dec), as fold sections in one column:
+//! Tool (name, type, number), Geometry, Holder, Cutting data and Details, with
+//! the drawing at the right, where it stays in view while they scroll. Small
+//! buttons at the top go to the sections below the fold.
 //! It has no tabs. The draft is the
-//! window's own (`ToolLibraryView::editor`); the footer has Close editor,
-//! Revert and Apply (`window`), and `leave` says what happens to a draft when
-//! the user leaves.
+//! window's own (`ToolLibraryView::editor`); the footer has Revert and Apply
+//! (`window`), and `leave` says what happens to a draft when the user leaves.
 //! Provenance: our own layout over the SolidCraft kit's sections (flow v2
 //! design 2.4); no HSMWorks material involved.
 
-use egui::{Align, Ui, vec2};
+use egui::{Align, Ui};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Button, CheckStatus, Text, check_status_line, section_count, text};
+use solidcraft_ui_kit::{Button, CheckStatus, StatusTone, check_status_line, scope, section_count, status_line};
 
-use super::{assembly_group, details_tab, help, preview, recipes_tab, tool_tab};
+use super::{assembly_group, details_tab, help, preview, recipes_tab, tool_tab, whole};
 use crate::actions;
 use crate::egui_app::browser_tree::kind_name;
 use crate::egui_app::layout::field_find;
-use crate::egui_app::library_view;
 use crate::state::{EditorFace, State, ToolSection, UiTarget};
 
-/// The width of the drawing beside the rows, and the least editor that has
-/// room for it there (else it stands under Geometry).
-const PREVIEW_W: f32 = 320.0;
-/// The height of the drawing with its row of switches.
-const PREVIEW_H: f32 = 330.0;
-/// The drawing of a tool with a component stack: it stands over the table of
-/// the stack, and both are in view on a small screen.
-const PREVIEW_LOW: f32 = 230.0;
 /// The sections that start below the fold: each has a button to go there.
 const JUMPS: [ToolSection; 3] = [ToolSection::Holder, ToolSection::Cutting, ToolSection::Details];
-pub(crate) const BESIDE: f32 = 640.0;
 /// The choice of a shared tool, and the operation that gets the copy.
 const GOES_TO: &str = "This edit goes to";
 pub(crate) const COPY: &str = "A copy for one";
@@ -40,16 +29,6 @@ pub(crate) const COPY_FOR: &str = "Operation for the copy";
 const COPY_FOR_W: f32 = 240.0;
 /// The heading over the draft of a new tool.
 pub(crate) const NEW: &str = "New tool";
-/// The gap between the rows and the drawing.
-const COL_GAP: f32 = 16.0;
-
-/// The rows' and the drawing's widths in an editor `room` wide, or `None`
-/// when the drawing stands under the rows.
-#[must_use]
-pub(crate) fn columns(room: f32) -> Option<(f32, f32)> {
-    (room >= BESIDE).then_some((room - PREVIEW_W - COL_GAP, PREVIEW_W))
-}
-
 /// The heading of a section.
 #[must_use]
 pub(crate) const fn title(of: ToolSection) -> &'static str {
@@ -78,9 +57,30 @@ enum After {
     Shape(String),
 }
 
-/// Draw the editor in the room of the detail card. The draft is swapped into
-/// `tool_ui` only while it is drawn (`with_library_draft`).
-pub(super) fn draw(ui: &mut Ui, state: &mut State) {
+/// The open tool over the whole window. Gives whether the way back was clicked.
+pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
+    let Some(d) = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| &e.draft) else { return true };
+    let kind = kind_name(d.tool_kind());
+    let about = match (d.exists, d.number) {
+        (false, _) => format!("{kind} · {}", super::tool_card::NOT_YET),
+        (true, 0) => format!("In project · {kind} · T?"),
+        (true, n) => format!("In project · {kind} · T{n}"),
+    };
+    let heading = if d.exists { d.name.clone() } else { NEW.to_owned() };
+    let back = whole::head(ui, &heading, &about);
+    scope(ui, |ui| {
+        crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
+        if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
+            status_line(ui, note, StatusTone::Dim);
+        }
+        draw(ui, state);
+    });
+    back
+}
+
+/// Draw the editor's two sides. The draft is swapped into `tool_ui` only while
+/// it is drawn (`with_library_draft`).
+fn draw(ui: &mut Ui, state: &mut State) {
     // #7414: a door asked for one row: the section focuses it as it draws.
     // The request belongs to this tool's editor (#7202's owner model).
     if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
@@ -111,7 +111,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             let mut shape = false;
             // Another tool, or a new one, starts at the top of the scroll.
             let salt = if fresh { "tool-editor-new".to_owned() } else { format!("tool-editor-{name}") };
-            library_view::card::detail(ui, &salt, None, |ui| shape = content(ui, state, face, (&note, &users, &mut copy_for)));
+            // The table of a component stack needs the width.
+            let table = state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == name && !s.links.is_empty());
+            whole::sides(
+                ui,
+                (&salt, table),
+                &mut (state, face),
+                |ui, (state, face)| shape = content(ui, state, face, (&note, &users, &mut copy_for)),
+                |ui, (state, face), size| {
+                    super::window::host_style(ui);
+                    preview::draw(ui, state, face, size);
+                },
+            );
             if shape { After::Shape(name) } else { After::None }
         })
         .unwrap_or(After::None);
@@ -132,15 +143,6 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
     // egui 0.37's scroll bar takes clicks over the right edge of the
     // content: keep the flush-right check boxes clear of it (#3384).
     crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
-    let kind = kind_name(state.tool_ui.tool_kind());
-    let about = match (state.tool_ui.exists, state.tool_ui.number) {
-        (false, _) => format!("{kind} · {}", super::tool_card::NOT_YET),
-        (true, 0) => format!("In project · {kind} · T?"),
-        (true, n) => format!("In project · {kind} · T{n}"),
-    };
-    let heading = if state.tool_ui.exists { state.tool_ui.name.as_str() } else { NEW };
-    text(ui, heading, Text::Heading("tool-editor-name"));
-    text(ui, &about, Text::Note("tool-editor-about"));
     let wire = tool_tab::is_wire(state);
     let jump = jumps(ui, wire);
     goes_to(ui, users, copy_for);
@@ -150,55 +152,12 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
         *state.status = format!("Field search: {field} did not take the focus");
     }
     let mut shape = false;
-    let room = ui.available_width();
-    // The table of a component stack needs the whole width: it stands under the
-    // rows and the drawing.
-    let split = columns(room).is_some() && state.tool_ui.exists && state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == state.tool_ui.name && !s.links.is_empty());
-    let mut rows = |ui: &mut Ui, state: &mut State, face: &mut EditorFace| {
-        fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| tool_tab::tool(ui, state));
-        fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| shape = tool_tab::geometry(ui, state));
-        // Flow slice 52g: an EDM wire has no holder, and no clamp check.
-        if !wire {
-            holder(ui, state, (face, jump), split);
-        }
-    };
-    if let Some((rows_w, side)) = columns(room) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = COL_GAP;
-            let left = ui.vertical(|ui| {
-                ui.set_width(rows_w);
-                rows(ui, state, face);
-            });
-            let height = left.response.rect.height();
-            ui.vertical(|ui| {
-                // The drawing goes along with the scroll as far as the rows
-                // beside it reach.
-                let hidden = ui.clip_rect().top() + Tokens::get().space_4 - ui.cursor().top();
-                let high = if split { PREVIEW_LOW } else { PREVIEW_H };
-                ui.add_space(hidden.min(height - high).max(0.0).round());
-                drawing(ui, state, face, vec2(side, high));
-            });
-        });
-    } else {
-        rows(ui, state, face);
-        drawing(ui, state, face, vec2(room, PREVIEW_H));
-    }
-    if split && face.is_open(ToolSection::Holder) {
-        let top = ui.cursor().top();
-        let table_end = ui
-            .scope(|ui| {
-                super::window::host_style(ui);
-                assembly_group::parts(ui, state)
-            })
-            .inner;
-        // The jump of such a tool ends on the table, with the drawing over it;
-        // a table that has no room under it starts at the top of the view.
-        if jump == Some(ToolSection::Holder) {
-            let tall = table_end - top + PREVIEW_LOW > ui.clip_rect().height();
-            let end = if tall { top } else { table_end + Tokens::get().space_12 };
-            let at = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), end..=end);
-            ui.scroll_to_rect(at, Some(if tall { Align::TOP } else { Align::BOTTOM }));
-        }
+    fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| tool_tab::tool(ui, state));
+    fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| shape = tool_tab::geometry(ui, state));
+    // Flow slice 52g: an EDM wire has no holder, and no clamp check.
+    if !wire {
+        let picked = state.tool_profile_ui.library.clone();
+        fold(ui, (&mut *face, jump), ToolSection::Holder, picked, |ui| assembly_group::draw(ui, state));
     }
     let records = Some(state.tool_ui.cutting.len()).filter(|n| *n > 0).map(|n| n.to_string());
     fold(ui, (&mut *face, jump), ToolSection::Cutting, records, |ui| recipes_tab::draw(ui, state));
@@ -219,16 +178,6 @@ fn jumps(ui: &mut Ui, wire: bool) -> Option<ToolSection> {
         }
     });
     to
-}
-
-fn holder(ui: &mut Ui, state: &mut State, (face, jump): (&mut EditorFace, Option<ToolSection>), split: bool) {
-    let picked = state.tool_profile_ui.library.clone();
-    // The jump to a split section goes to its table, which `content` draws.
-    let here = jump.filter(|to| !(split && *to == ToolSection::Holder));
-    if jump == Some(ToolSection::Holder) {
-        face.set_open(ToolSection::Holder, true);
-    }
-    fold(ui, (face, here), ToolSection::Holder, picked, |ui| assembly_group::draw(ui, state, split));
 }
 
 /// Where the edit of a shared tool goes (flow v2 2.5): every operation that
@@ -278,12 +227,6 @@ fn fold(ui: &mut Ui, (face, jump): (&mut EditorFace, Option<ToolSection>), of: T
         body(ui);
     });
     face.set_open(of, ui.ctx().data_mut(|d| d.get_persisted::<bool>(key)).unwrap_or(true));
-}
-
-fn drawing(ui: &mut Ui, state: &State, face: &mut EditorFace, size: egui::Vec2) {
-    super::window::host_style(ui);
-    ui.set_width(size.x);
-    preview::draw(ui, state, face, size);
 }
 
 /// The field search's page key of `tool`'s editor: apart from the operation
