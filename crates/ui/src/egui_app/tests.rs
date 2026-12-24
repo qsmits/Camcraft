@@ -4167,7 +4167,7 @@ fn detect_holes_refuses_recognizes_and_undo_empties_again() {
         );
     }
     harness.run_steps(2);
-    harness.get_by_label("Detect holes").click();
+    harness.get_by_label("All holes").click();
     harness.run_steps(2);
     let op_params = {
         let st = &harness.state().state;

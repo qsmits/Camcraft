@@ -8,7 +8,7 @@ use camcraft_app::cutting::feed_of;
 use camcraft_app::cutting_law::{self, At};
 use camcraft_app::cutting_hole::hole_feed;
 use camcraft_app::{model, units};
-use camcraft_app::operation::OpParams;
+use camcraft_app::operation::{OpParams, hole_proposal};
 use camcraft_app::operation::origins::NumberOrigins;
 use camcraft_app::schema::Operation;
 use camcraft_app::tools::{Tool, WorkMaterial};
@@ -76,7 +76,7 @@ impl State {
 
     /// Keep a pending source change consistent with EditOperationLinks.
     pub(crate) fn follow_hole_source(&mut self) {
-        use camcraft_app::operation::hole_proposal;
+        self.op_page.hole_message = None;
         let Some(op) = op_of(self, &self.op_ui.name) else { return };
         let mut draft = self.drafted_operation(&self.op_ui.name, op);
         if !hole_proposal::automatic(&draft) { return; }
@@ -100,7 +100,21 @@ impl State {
         let Fields { tool: was, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
         let mut draft = Operation { tool: was, src, params, stamp: None, setup, area, coolant, after: Default::default(), suppressed: false, spindle_rpm, origins };
         if draft.tool != tool {
-            camcraft_app::operation::hole_proposal::follow(&self.world, &self.op_ui.name, &mut draft, &new);
+            self.op_page.hole_message = None;
+            if hole_proposal::automatic(&draft) && matches!(draft.src, camcraft_app::operation::SrcRef::Entity(_)) && draft.params.path_picks().is_empty() {
+                hole_proposal::follow(&self.world, &self.op_ui.name, &mut draft, &new);
+                if let Some(holes) = hole_proposal::list(&draft.params) {
+                    let sizes = crate::frame_cache::hole_marks::read(self);
+                    let line = if !sizes.pending && sizes.sizes.matching(&new).is_empty() {
+                        sizes.sizes.miss(&new)
+                    } else if holes.is_empty() {
+                        format!("No free holes for {tool}.")
+                    } else {
+                        format!("{} holes proposed for {tool}", holes.len())
+                    };
+                    self.note_holes(&self.op_ui.name.clone(), tool, line);
+                }
+            }
         }
         let changed = camcraft_app::tool_change::on_tool_change(&self.world, &draft, old.as_ref(), tool, &new);
         self.op_ui.tool = tool.to_owned();
@@ -179,5 +193,63 @@ impl State {
             (op_of(self, &ui.name).and_then(|op| self.material_of(&op)) == m.material).then_some(&m.kept)
         };
         of_tool.or_else(of_material).map(|k| k.words.as_str())
+    }
+}
+
+/// A transient explanation of a creation, proposal or failed search.
+/// It leaves with that document revision, tool or source.
+pub(crate) struct HoleMessage {
+    document: u64,
+    revision: u64,
+    name: String,
+    tool: String,
+    words: String,
+}
+
+impl State {
+    pub(crate) fn note_holes(&mut self, name: &str, tool: &str, words: String) {
+        self.op_page.hole_message = Some(HoleMessage {
+            document: self.history.identity(),
+            revision: self.doc_version,
+            name: name.to_owned(),
+            tool: tool.to_owned(),
+            words,
+        });
+    }
+
+    pub(crate) fn hole_message(&self) -> Option<&str> {
+        let msg = self.op_page.hole_message.as_ref()?;
+        (msg.document == self.history.identity() && msg.revision == self.doc_version
+            && msg.name == self.op_ui.name && msg.tool == self.op_ui.tool)
+            .then_some(msg.words.as_str())
+    }
+
+    /// Keep a pending source or tool and its numbers together with the
+    /// selection in a single page edit. Do not infer ownership by equality.
+    pub(crate) fn queue_hole_selection(&mut self, op: &Operation, params: OpParams, explicit: bool, notes: Vec<String>) {
+        use camcraft_app::commands::EditOperationPage;
+        use crate::state::CommandKind;
+        let mut origins = origins_of(&self.op_ui, op);
+        if explicit {
+            origins.own_holes();
+        }
+        let mut draft = self.op_ui.clone();
+        draft.params = params.clone();
+        draft.followed = Some(Box::new((params, origins)));
+        let mut edit = Fields::of_draft(&draft).edit_of(&Fields::of(op));
+        if edit.is_empty() && origins == op.origins {
+            *self.status = if notes.is_empty() { "The hole list is unchanged.".to_owned() } else { notes.join("; ") };
+            return;
+        }
+        edit.origins = Some(origins);
+        let name = draft.name.clone();
+        if let Err(why) = EditOperationPage::new(&self.world, &name, &edit) {
+            self.refuse_page("holes not changed", draft, &edit, &why);
+            return;
+        }
+        self.op_ui = draft.clone();
+        self.pending.push_back(CommandKind::EditOperationPage {
+            name, edit: Box::new(edit), draft: Box::new(draft), count: 1, notes,
+        });
     }
 }

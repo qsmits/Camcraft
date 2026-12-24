@@ -7,24 +7,36 @@ use super::{
     BREP_HOLE_MATCH_MM, OpParams, SrcRef,
     origins::{Number, Origin},
 };
-use crate::drilling::{CycleChoice, DIAMETER_GROUP_TOL, Hole, THROUGH_CLEAR, spots};
+use crate::drilling::{CycleChoice, Hole, THROUGH_CLEAR, spots};
 use crate::machining2d::BoreStrategy;
 use crate::schema::Operation;
 use crate::tools::{Tool, ToolKind};
 use crate::{model, setup};
 
+#[path = "hole_sizes.rs"]
+mod hole_sizes;
+pub use hole_sizes::{Size, Sizes};
+
 pub const ALL_MADE: &str = "All holes have an operation. Pick holes in the view.";
 
 pub fn list(params: &OpParams) -> Option<&[Hole]> {
     match params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, external: false, .. } => Some(holes),
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread {
+            holes, external: false, ..
+        } => Some(holes),
         _ => None,
     }
 }
 
 fn replace(params: &mut OpParams, selected: Vec<Hole>) {
     match params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, external: false, .. } => *holes = selected,
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread {
+            holes, external: false, ..
+        } => *holes = selected,
         _ => {}
     }
 }
@@ -42,29 +54,30 @@ pub fn automatic(op: &Operation) -> bool {
 }
 
 pub fn matches_size(a: f64, b: f64) -> bool {
-    (a - b).abs() <= DIAMETER_GROUP_TOL
+    (a - b).abs() <= 0.02 + 1e-9
 }
 
-fn same(a: &Hole, b: &Hole) -> bool {
+pub fn same(a: &Hole, b: &Hole) -> bool {
     (a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) <= BREP_HOLE_MATCH_MM
         && (a.entry_z - b.entry_z).abs() <= BREP_HOLE_MATCH_MM
         && matches_size(2.0 * a.radius, 2.0 * b.radius)
 }
 
-fn makes(params: &OpParams, tool: &Tool, h: &Hole) -> bool {
+fn makes(sizes: &Sizes, params: &OpParams, tool: &Tool, h: &Hole) -> bool {
     let OpParams::Drill { cycle, .. } = params else { return true };
     if spots(*cycle, tool.kind) || matches!(tool.kind, ToolKind::SpotDrill | ToolKind::CenterDrill) {
         return false;
     }
-    let d = 2.0 * h.radius;
     if tool.kind == ToolKind::Tap {
-        return matches!(cycle, CycleChoice::Auto | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
-            && super::seed_model::hole_fits(tool, d);
+        return matches!(
+            cycle,
+            CycleChoice::Auto | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap
+        ) && sizes.fits(tool, h);
     }
-    matches_size(tool.diameter, d)
+    sizes.fits(tool, h)
 }
 
-fn assigned(world: &World, context: Option<&str>, src: &SrcRef, except: Option<&str>) -> Vec<Hole> {
+fn assigned(sizes: &Sizes, world: &World, context: Option<&str>, src: &SrcRef, except: Option<&str>) -> Vec<Hole> {
     let here = setup::effective(world, context);
     let mut made = Vec::new();
     for (name, e) in setup::operation_order(world) {
@@ -76,10 +89,26 @@ fn assigned(world: &World, context: Option<&str>, src: &SrcRef, except: Option<&
             continue;
         }
         let Some(holes) = list(&op.params) else { continue };
-        let Some(tool) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else { continue };
-        made.extend(holes.iter().copied().filter(|h| h.is_usable() && makes(&op.params, &tool, h)));
+        let Some(tool) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else {
+            continue;
+        };
+        made.extend(
+            holes
+                .iter()
+                .copied()
+                .filter(|h| h.is_usable() && makes(sizes, &op.params, &tool, h)),
+        );
     }
     made
+}
+
+fn recognized(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams) -> Vec<Hole> {
+    if matches!(params, OpParams::Bore { .. }) {
+        super::material_holes::bore_mouths(world, context, src)
+    } else {
+        super::holes_of(world, context, src)
+    }
+    .unwrap_or_default()
 }
 
 /// A read of the source in its own setup. Only recognized holes can be
@@ -87,7 +116,8 @@ fn assigned(world: &World, context: Option<&str>, src: &SrcRef, except: Option<&
 #[derive(Default)]
 pub struct Remaining {
     pub covered: Vec<Hole>,
-    free: Vec<Hole>,
+    free: Vec<Size>,
+    pub sizes: Sizes,
 }
 
 impl Remaining {
@@ -99,69 +129,103 @@ impl Remaining {
         if !matches!(src, SrcRef::Entity(_)) || list(params).is_none() {
             return Self::default();
         }
-        let recognized = if matches!(params, OpParams::Bore { .. }) {
-            super::material_holes::bore_mouths(world, context, src)
-        } else {
-            super::holes_of(world, context, src)
-        };
-        let Ok(holes) = recognized else { return Self::default() };
-        let made = assigned(world, context, src, except);
-        let (covered, free) =
-            holes.into_iter().filter(|h| h.is_usable() && (2.0 * h.radius).is_finite()).partition(|h| made.iter().any(|m| same(h, m)));
-        Self { covered, free }
+        let holes = recognized(world, context, src, params);
+        let sizes = Sizes::new(world, context, src, &holes).for_params(params);
+        let made = assigned(&sizes, world, context, src, except);
+        let mut covered = Vec::new();
+        let mut free = sizes.rows.clone();
+        for row in &mut free {
+            row.holes.retain(|h| {
+                let taken = made.iter().any(|m| same(h, m));
+                if taken {
+                    covered.push(*h);
+                }
+                !taken
+            });
+        }
+        free.retain(|row| !row.holes.is_empty());
+        Self { covered, free, sizes }
     }
 
     // One size across blind and through holes. Keep the recognizer's order
     // inside the group and prefer the smaller diameter in a tie.
-    fn largest(mut self, params: &OpParams, tool: Option<&Tool>, swap: bool) -> Vec<Hole> {
+    fn largest_row(self) -> Option<Size> {
+        self.free.into_iter().rev().max_by_key(|row| row.holes.len())
+    }
+
+    fn proposal(mut self, params: &OpParams, tool: Option<&Tool>, swap: bool) -> Vec<Hole> {
         if let Some(t) = tool {
-            match params {
-                OpParams::Drill { .. } if swap || t.kind == ToolKind::Tap => {
-                    self.free.retain(|h| super::seed_model::hole_fits(t, 2.0 * h.radius));
+            for row in &mut self.free {
+                match params {
+                    OpParams::Bore {
+                        stock_to_leave,
+                        break_through,
+                        strategy,
+                        ..
+                    } => {
+                        row.holes.retain(|h| h.radius > t.diameter * 0.5 + stock_to_leave);
+                        super::bore_reach::keep_borable(
+                            &mut row.holes,
+                            t.diameter,
+                            t.corner_r,
+                            *stock_to_leave,
+                            break_through.unwrap_or(THROUGH_CLEAR),
+                            *strategy != BoreStrategy::Rings,
+                        );
+                    }
+                    _ if swap
+                        || matches!(
+                            t.kind,
+                            ToolKind::Tap | ToolKind::Reamer | ToolKind::Bore | ToolKind::ThreadMill | ToolKind::ThreadMillSingle
+                        ) =>
+                    {
+                        row.holes.retain(|h| self.sizes.fits(t, h));
+                    }
+                    _ => {}
                 }
-                OpParams::Thread { .. } => self.free.retain(|h| 2.0 * h.radius > t.diameter),
-                OpParams::Bore { stock_to_leave, break_through, strategy, .. } => {
-                    self.free.retain(|h| h.radius > t.diameter * 0.5 + stock_to_leave);
-                    super::bore_reach::keep_borable(
-                        &mut self.free,
-                        t.diameter,
-                        t.corner_r,
-                        *stock_to_leave,
-                        break_through.unwrap_or(THROUGH_CLEAR),
-                        *strategy != BoreStrategy::Rings,
-                    );
-                }
-                _ => {}
             }
         }
-        let mut sizes: Vec<_> = self.free.iter().map(|h| 2.0 * h.radius).collect();
-        sizes.sort_by(f64::total_cmp);
-        let mut best = (0, 0.0);
-        let mut rest = sizes.as_slice();
-        while let Some(&d) = rest.first() {
-            let count = 1 + rest[1..].partition_point(|&v| matches_size(v, d));
-            if count > best.0 {
-                best = (count, d);
-            }
-            rest = &rest[count..];
+        if swap && !matches!(params, OpParams::Bore { .. }) {
+            return self.free.into_iter().flat_map(|row| row.holes).collect();
         }
-        self.free.retain(|h| 2.0 * h.radius >= best.1 && matches_size(2.0 * h.radius, best.1));
-        self.free
+        self.largest_row().map(|row| row.holes).unwrap_or_default()
     }
 }
 
 pub(super) fn drill_for(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams, fitting: &[String]) -> Option<String> {
-    let group = Remaining::read(world, context, src, None, params).largest(params, None, false);
-    let d = 2.0 * group.first()?.radius;
-    fitting
-        .iter()
-        .rev()
-        .find(|name| {
-            model::find_by_name(world, name)
-                .and_then(|e| model::tool_of(world, &e))
-                .is_some_and(|t| t.kind == ToolKind::Drill && matches_size(t.diameter, d))
-        })
-        .cloned()
+    let row = Remaining::read(world, context, src, None, params).largest_row()?;
+    let mut candidates = fitting.iter().rev().filter(|name| {
+        model::find_by_name(world, name)
+            .and_then(|e| model::tool_of(world, &e))
+            .is_some_and(|t| row.accepts_drill(&t))
+    });
+    let first = candidates.next()?;
+    (candidates.next().is_none() || Some(first) == fitting.last()).then(|| first.clone())
+}
+
+/// The shipped catalog is considered only when no document drill fits.
+pub(crate) fn new_drill(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(String, Tool)> {
+    let row = Remaining::read(world, context, src, None, params).largest_row()?;
+    let mut document = super::tool_gate::fitting_tools(world, params.kind().info())
+        .into_iter()
+        .filter_map(|name| {
+            let entity = model::find_by_name(world, &name)?;
+            model::tool_of(world, &entity).filter(|t| row.accepts_drill(t)).map(|t| (name, t))
+        });
+    if let Some(first) = document.next() {
+        return document.next().is_none().then_some(first);
+    }
+    // The catalog pairs a standard DR drill with a longer DRJ jobber of
+    // the same size. Leave the reach variant to an explicit tool choice.
+    let mut catalog = crate::tools::catalog()
+        .into_iter()
+        .filter(|(name, t)| name.starts_with("DR-") && row.accepts_drill(t));
+    let (name, tool) = catalog.next()?;
+    (catalog.next().is_none() && model::name_is_free(world, name)).then(|| (name.to_owned(), tool))
+}
+
+pub fn can_take_drill(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
+    matches!(params, OpParams::Drill { .. }) && new_drill(world, context, src, params).is_some()
 }
 
 /// What the creation command actually put in the new operation.
@@ -169,13 +233,21 @@ pub struct Summary {
     pub count: usize,
     pub diameter: Option<f64>,
     pub all_made: bool,
+    pub tool_taken: Option<String>,
+    pub tool_note: Option<String>,
 }
 
 pub(crate) fn propose(world: &World, context: Option<&str>, src: &SrcRef, tool: Option<&Tool>, params: &mut OpParams) -> Summary {
     let remaining = Remaining::read(world, context, src, None, params);
     let done = remaining.all_made();
-    let holes = remaining.largest(params, tool, false);
-    let summary = Summary { count: holes.len(), diameter: holes.first().map(|h| 2.0 * h.radius), all_made: done };
+    let holes = remaining.proposal(params, tool, false);
+    let summary = Summary {
+        count: holes.len(),
+        diameter: holes.first().map(|h| 2.0 * h.radius),
+        all_made: done,
+        tool_taken: None,
+        tool_note: None,
+    };
     replace(params, holes);
     summary
 }
@@ -198,6 +270,11 @@ pub fn follow(world: &World, name: &str, op: &mut Operation, new: &Tool) {
         return;
     }
     let remaining = Remaining::read(world, op.setup.as_deref(), &op.src, Some(name), &op.params);
-    let holes = remaining.largest(&op.params, Some(new), true);
-    replace(&mut op.params, holes);
+    let covered = remaining.covered.iter().any(|h| remaining.sizes.fits(new, h));
+    let holes = remaining.proposal(&op.params, Some(new), true);
+    // A missing size leaves the list alone. A recognized size already
+    // assigned to another operation must not be offered twice.
+    if covered || !holes.is_empty() {
+        replace(&mut op.params, holes);
+    }
 }

@@ -11,7 +11,7 @@ use camcraft_app::operation::OpType;
 
 use super::*;
 use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO};
-use crate::frame_cache::hole_marks;
+use crate::frame_cache::{hole_choices, hole_marks};
 
 type H = Harness<'static, ShellUi>;
 const TAKE: &str = "Take DR-0800 from the library";
@@ -68,6 +68,13 @@ fn check(h: &H, n: usize, dia: f64) {
     assert!(holes.iter().all(|hole| (hole.radius * 2.0 - dia).abs() < 0.02), "{holes:?}");
 }
 
+fn choices(h: &mut H) -> Arc<hole_choices::Choices> {
+    let st = &mut h.state_mut().state;
+    let marks = hole_marks::read(st);
+    let tool = model::find_by_name(&st.world, &st.op_ui.tool).and_then(|e| model::tool_of(&st.world, &e));
+    hole_choices::read(st, &marks, tool.as_ref())
+}
+
 #[test]
 fn tool_changes_follow_the_proposal_only_until_the_first_removal() {
     let mut h = plate(&["DR-0550", "DR-0800"]);
@@ -75,6 +82,7 @@ fn tool_changes_follow_the_proposal_only_until_the_first_removal() {
     check(&h, 8, 5.5);
     assert_eq!(h.state().state.op_ui.tool, "DR-0550");
     let name = h.state().state.op_ui.name.clone();
+    let scans = camcraft_app::operation::hole_scan_count(&h.state().state.world);
     h.state_mut().state.op_groups.show_only(OpType::Drill, SEC_FEEDS);
     h.run_steps(4);
     for (tool, n, diameter) in [("DR-0800", 4, 8.0), ("DR-0550", 8, 5.5)] {
@@ -83,6 +91,7 @@ fn tool_changes_follow_the_proposal_only_until_the_first_removal() {
         h.get_by_role_and_label(Role::Button, tool).click();
         h.run_steps(3);
         check(&h, n, diameter);
+        assert_eq!(camcraft_app::operation::hole_scan_count(&h.state().state.world), scans);
         assert_eq!(drill(&stored(&h, &name).params).len(), 8, "before Apply");
     }
     h.state_mut().state.op_groups.show_only(OpType::Drill, SEC_GEO);
@@ -93,13 +102,65 @@ fn tool_changes_follow_the_proposal_only_until_the_first_removal() {
     h.run_steps(5);
     check(&h, 7, 5.5);
     let own = page(&h).to_vec();
+    let before = choices(&mut h);
+    h.run_steps(3);
+    assert!(Arc::ptr_eq(&before, &choices(&mut h)));
     h.state_mut().state.put_tool_in_draft("DR-0800");
     h.run_steps(3);
     assert_eq!(page(&h), own);
+    assert!(!Arc::ptr_eq(&before, &choices(&mut h)));
+    assert_eq!(camcraft_app::operation::hole_scan_count(&h.state().state.world), scans);
 }
 
 #[test]
-fn second_drill_keeps_the_tool_and_offers_the_missing_size() {
+fn an_empty_rack_takes_the_standard_drill_and_undo_removes_both() {
+    let mut h = plate(&[]);
+    assert!(h.state().state.tool_names().is_empty());
+    new_op(&mut h, OpType::Drill);
+    check(&h, 8, 5.5);
+    let st = &mut h.state_mut().state;
+    let name = st.op_ui.name.clone();
+    assert_eq!(st.op_ui.tool, "DR-0550");
+    assert!(st.history.undo(&st.world));
+    assert!(model::find_by_name(&st.world, &name).is_none());
+    assert!(model::find_by_name(&st.world, "DR-0550").is_none());
+}
+
+#[test]
+fn a_size_pick_owns_the_list_on_either_side_of_a_tool_edit() {
+    let mut h = plate(&["DR-0550", "DR-0800"]);
+    for tool_first in [true, false] {
+        new_op(&mut h, OpType::Drill);
+        let name = h.state().state.op_ui.name.clone();
+        let initial = h.state().state.op_ui.tool.clone();
+        let (tool, label, n, diameter) = if initial == "DR-0550" {
+            ("DR-0800", "Ø5.500 (8)", 8, 5.5)
+        } else {
+            ("DR-0550", "Ø8.000 (4)", 4, 8.0)
+        };
+        if tool_first {
+            h.state_mut().state.put_tool_in_draft(tool);
+            h.run_steps(4);
+        }
+        click(&mut h, label);
+        if !tool_first {
+            h.state_mut().state.put_tool_in_draft(tool);
+            h.run_steps(4);
+        }
+        check(&h, n, diameter);
+        assert_eq!(h.state().state.op_ui.tool, tool);
+        let st = &mut h.state_mut().state;
+        st.apply_operation_params(&name);
+        st.drain_actions();
+        let saved = stored(&h, &name);
+        assert_eq!(saved.tool, tool);
+        assert_eq!(drill(&saved.params).len(), n);
+        assert!(!camcraft_app::operation::hole_proposal::automatic(&saved));
+    }
+}
+
+#[test]
+fn second_drill_takes_the_unique_standard_library_drill_in_the_creation_step() {
     let mut h = plate(&["DR-0550"]);
     new_op(&mut h, OpType::Drill);
     check(&h, 8, 5.5);
@@ -107,27 +168,88 @@ fn second_drill_keeps_the_tool_and_offers_the_missing_size() {
     let original = stored(&h, &first);
     let before = hole_marks::read(&h.state().state);
     new_op(&mut h, OpType::Drill);
-    shot(&mut h, "holes-1");
+    shot(&mut h, "holes-3");
     check(&h, 4, 8.0);
     let second = hole_marks::read(&h.state().state);
     assert!(!Arc::ptr_eq(&before, &second));
     assert!(!second.lines.is_empty() && !second.all_made);
+    // The full region has every hole. Neither its outline nor its fill
+    // should compete with the operation marks while editing this list.
+    assert!(crate::region_plane::region_lines(&h.state().state).is_empty());
+    assert!(crate::region_plane::shown_regions(&h.state().state).is_empty());
     h.run_steps(3);
     assert!(Arc::ptr_eq(&second, &hole_marks::read(&h.state().state)), "a still view uses the same marks");
-    assert_eq!(h.state().state.op_ui.tool, "DR-0550");
-    if !h.state().state.section_shown(SEC_FEEDS) {
-        h.get_by_label("Tool group").click();
-        h.run_steps(5);
+    let name = h.state().state.op_ui.name.clone();
+    assert_eq!(h.state().state.op_ui.tool, "DR-0800");
+    let rows = choices(&mut h);
+    assert_eq!(rows.labels[rows.taken.expect("marked size")], "Ø8.000 (4)");
+    assert!(h.query_by_label("tool DR-0800 taken for these holes").is_some(), "{:?}", structural::painted(&h));
+    assert_eq!(stored(&h, &first), original);
+    for label in ["Ø5.500 (8)", "Ø8.000 (4)", "M8 (2)", "All holes"] {
+        assert!(h.query_by_label(label).is_some(), "{label}: {:?}", structural::painted(&h));
     }
-    h.get_by_label(TAKE).scroll_to_me();
-    h.run_steps(4);
-    h.get_by_label(TAKE).click();
+    let st = &mut h.state_mut().state;
+    assert!(st.history.undo(&st.world));
+    assert!(model::find_by_name(&st.world, &name).is_none());
+    assert!(model::find_by_name(&st.world, "DR-0800").is_none());
+    assert!(st.history.redo(&st.world));
+    assert_eq!(stored(&h, &first), original);
+    assert_eq!(drill(&stored(&h, &name).params).len(), 4);
+    assert!(h.state().state.tool_names().iter().any(|t| t == "DR-0800"));
+}
+
+fn click(h: &mut H, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label(label).click();
     h.run_steps(5);
+}
+
+#[test]
+fn explicit_size_offers_the_drill_in_geometry_from_the_library_then_the_document() {
+    let mut h = plate(&["DR-0550"]);
+    new_op(&mut h, OpType::Drill);
+    click(&mut h, "Ø8.000 (4)");
+    check(&h, 4, 8.0);
+    assert!(h.query_by_label_contains("DR-0550 does not make Ø8.000").is_some(), "{:?}", structural::painted(&h));
+    click(&mut h, TAKE);
     let st = &h.state().state;
     assert_eq!(st.op_ui.tool, "DR-0800", "{}", st.status);
     assert!(st.tool_names().iter().any(|t| t == "DR-0800"));
-    assert_eq!(stored(&h, &first), original);
     check(&h, 4, 8.0);
+    click(&mut h, "Ø5.500 (8)");
+    click(&mut h, "Take DR-0550");
+    assert_eq!(h.state().state.op_ui.tool, "DR-0550");
+    check(&h, 8, 5.5);
+}
+
+#[test]
+fn detect_with_no_match_keeps_the_list_and_names_the_available_sizes() {
+    let mut h = plate(&["DR-0550", "DR-0400"]);
+    new_op(&mut h, OpType::Drill);
+    click(&mut h, "Ø8.000 (4)");
+    let name = h.state().state.op_ui.name.clone();
+    let before = stored(&h, &name);
+    h.state_mut().state.put_tool_in_draft("DR-0400");
+    h.run_steps(4);
+    click(&mut h, "Detect holes");
+    shot(&mut h, "holes-4");
+    check(&h, 4, 8.0);
+    assert_eq!(stored(&h, &name), before);
+    assert!(h.query_by_label("No Ø4.000 holes in this part. There are: Ø5.500 (8), M8 (2), Ø8.000 (4).").is_some(), "{:?}", structural::painted(&h));
+}
+
+#[test]
+fn all_holes_fold_after_eight_and_detect_returns_to_the_drill_size() {
+    let mut h = plate(&["DR-0550"]);
+    new_op(&mut h, OpType::Drill);
+    click(&mut h, "All holes");
+    assert_eq!(page(&h).len(), 14);
+    assert!(h.query_by_label("Remove 9").is_none());
+    click(&mut h, "Show all");
+    assert!(h.query_by_label("Remove 9").is_some());
+    click(&mut h, "Detect holes");
+    check(&h, 8, 5.5);
 }
 
 #[test]

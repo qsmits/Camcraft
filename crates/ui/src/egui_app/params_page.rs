@@ -13,8 +13,7 @@ use super::fields::*;
 mod sheet_tab_pick_row;
 
 /// What every family's arms read besides the draft: the unit lens, the
-/// open tab, the op's setup context, the Auto notes, and the one
-/// deferred action (Detect holes) the arms may ask for.
+/// open tab, the op's setup context and the Auto notes.
 pub(super) struct Cx<'a> {
     pub u: Unit,
     pub tab: usize,
@@ -23,10 +22,6 @@ pub(super) struct Cx<'a> {
     pub auto_note: &'a Option<String>,
     pub cycle_note: &'a Option<String>,
     pub engrave: bool,
-    pub detect_holes: bool,
-    pub empty_holes: &'static str,
-    /// #6099: one hole row's Remove button was clicked (0-based index).
-    pub remove_hole: Option<usize>,
     /// #1171: the Wire Contour sync pick is armed (in), and the page
     /// asks to arm or disarm it (out; applied after the arms ran).
     pub sync_armed: bool,
@@ -44,8 +39,6 @@ pub(super) struct Cx<'a> {
     /// #2528: the selected tool itself - Drill's Break-through from asks
     /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
     pub tool: Option<&'a camcraft_app::tools::Tool>,
-    /// #6370: the Drill depth summary lines (cached on the draft's inputs).
-    pub drill_tip: Option<std::sync::Arc<crate::frame_cache::drill_tip_cache::TipLines>>,
     /// #6520: the selected tool's name, for a refusal that names it.
     pub tool_name: &'a str,
     /// #1864: current operation source for per-chain sketch overrides.
@@ -255,7 +248,9 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let spacing_note = super::finish3d_spacing_row::cached(state, u, tool.as_ref());
-    let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
+    if tab == SEC_GEO && crate::hole_pick::takes(&state.op_ui.params) {
+        super::holes_page::picker::geometry(ui, state, op_ctx.as_deref(), tool.as_ref());
+    }
     let mut cx = Cx {
         u,
         tab,
@@ -264,16 +259,6 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         auto_note: &auto_note,
         cycle_note: &cycle_note,
         engrave,
-        detect_holes: false,
-        empty_holes: if tab == SEC_GEO
-            && camcraft_app::operation::hole_proposal::list(&state.op_ui.params).is_some_and(<[_]>::is_empty)
-            && crate::frame_cache::hole_marks::read(state).all_made
-        {
-            camcraft_app::operation::hole_proposal::ALL_MADE
-        } else {
-            "none yet - Detect holes reads them from the model"
-        },
-        remove_hole: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,
         circle_fit: &circle_fit,
@@ -281,7 +266,6 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         tool_diameter,
         rest_sources,
         tool: tool.as_ref(),
-        drill_tip,
         tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
@@ -322,8 +306,6 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     super::hole_pick_row::row(ui, state, tab);
     sheet_tab_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;
-    let detect_holes = cx.detect_holes;
-    let remove_hole = cx.remove_hole;
     if tab == super::op_tabs::SEC_HEIGHTS
         && let Some(note) = crate::height_memo::clearance_advice(
             &state.world,
@@ -342,12 +324,6 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         } else {
             crate::wire_sync_pick::arm(state);
         }
-    }
-    if detect_holes {
-        state.detect_holes(&nm);
-    }
-    if let Some(idx) = remove_hole {
-        crate::hole_pick::remove_at(state, &nm, idx);
     }
 }
 

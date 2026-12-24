@@ -33,7 +33,7 @@ impl Watch {
                 // Link changes already proposed before the command's tool
                 // checks. A resize of the same document tool (including a
                 // library update) still needs to follow in this undo step.
-                let size = |t: &crate::tools::Tool| (t.kind, t.diameter, t.pitch, t.corner_r);
+                let size = |t: &crate::tools::Tool| (t.kind, t.diameter, t.pitch, t.pitch_min, t.thread_hand, t.corner_r);
                 let resize = op.tool == *tool && hole_proposal::automatic(&op) && size(&was.tool) != size(&at.tool);
                 if !resize && at.same_as(was) && op.spindle_rpm == *rpm {
                     return None;

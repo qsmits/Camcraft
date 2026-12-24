@@ -207,7 +207,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             what: HOLE_LIST,
             new_source: None,
         }));
-    } else {
-        let _ = remove_from(&mut state.op_ui.params);
+    } else if remove_from(&mut state.op_ui.params).is_some() {
+        state.op_page.hole_message = None;
     }
 }

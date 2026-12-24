@@ -22,6 +22,8 @@ mod turning_diameter_cache;
 
 #[path = "hole_marks.rs"]
 pub(crate) mod hole_marks;
+#[path = "hole_choices.rs"]
+pub(crate) mod hole_choices;
 
 const WORLD_VERTS_CAP: usize = 32;
 
@@ -72,6 +74,7 @@ pub(crate) struct FrameCache {
     pub(crate) drill_regions: drill_regions::DrillRegions,
     pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
     pub(crate) program: crate::egui_app::browser_tree::program::Program,
+    pub(crate) hole_choices: hole_choices::Cache,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.

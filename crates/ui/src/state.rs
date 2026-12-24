@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError,
     ClearToolpath,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -610,6 +610,7 @@ pub enum CommandKind {
         edit: Box<camcraft_app::commands::PageEdit>,
         count: usize,
         draft: Box<OpUi>,
+        notes: Vec<String>,
     },
     EditOperationParams {
         name: String,
@@ -2254,19 +2255,7 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::proposing(&self.world, &name, &tool, src, params, None).map(|(cmd, _)| cmd) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("operation {name} created");
-                }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not created: {err}"),
-                    );
-                }
-            },
+            } => self.create_proposed_operation(&name, &tool, src, params),
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
             }
@@ -2283,7 +2272,12 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
-            CommandKind::EditOperationPage { draft, edit, count, .. } => self.run_page_edit(*draft, &edit, count),
+            CommandKind::EditOperationPage { name, draft, edit, count, notes } => {
+                self.run_page_edit(*draft, &edit, count);
+                if self.feedback.is_none() && !notes.is_empty() {
+                    *self.status = format!("holes detected for {name}; {}", notes.join("; "));
+                }
+            }
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {

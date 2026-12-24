@@ -12,9 +12,9 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 use super::fields::split_spindle_rpm;
-use crate::commands::{CommandError, CreateOperation, EditOperationParams};
+use crate::commands::{AddTool, BatchCommand, Command, CommandError, CreateOperation, EditOperationParams, HolderPick};
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{self, OpParams, SrcRef, hole_proposal};
 
 /// Does the patch name an entry (#3863)?
 fn names_entry(patch: &Value) -> bool {
@@ -45,11 +45,59 @@ fn read_patch(
 }
 
 impl CreateOperation {
-    /// Quick add and MCP share this door. Ordinary CreateOperation::new
-    /// callers supply complete parameters (including an intentional empty list).
+    /// Quick add proposes one size. Only a new Drill may take the unique
+    /// matching drill. Reamers, taps and boring bars retain their cycles.
     pub fn proposing(
+        world: &World, name: &str, tool: &str, src: SrcRef, mut seed: OpParams, patch: Option<&Value>,
+    ) -> Result<(BatchCommand, Option<hole_proposal::Summary>), CommandError> {
+        let setup = crate::setup::active(world);
+        let active = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
+        let take = if matches!(seed, OpParams::Drill { cycle: crate::drilling::CycleChoice::Auto, .. })
+            && patch.is_none()
+            && (tool.is_empty() || active.is_some_and(|t| t.kind == crate::tools::ToolKind::Drill))
+        {
+            hole_proposal::new_drill(world, setup.as_deref(), &src, &seed)
+        } else {
+            None
+        };
+        let mut steps: Vec<Box<dyn Command>> = Vec::new();
+        let mut notes = Vec::new();
+        let mut add = None;
+        let selected = match &take {
+            Some((key, cutter)) => {
+                if model::name_is_free(world, key) {
+                    let mut cmd = AddTool::with_holder(world, key, cutter.clone(), HolderPick::MachineDefault)?;
+                    notes.extend(cmd.clamp_to_spindle(world));
+                    notes.extend(cmd.warning());
+                    notes.extend(cmd.note());
+                    // Validate against the seeded library definition, then
+                    // undo the preview even on refusal (as in FaceToSize).
+                    cmd.apply(world);
+                    add = Some(cmd);
+                }
+                operation::seed_for_tool(world, &mut seed, add.as_ref().map_or(cutter, AddTool::definition));
+                key.as_str()
+            }
+            None => tool,
+        };
+        let proposed = Self::proposing_with_tool(world, name, selected, src, seed, patch);
+        if let Some(cmd) = add {
+            cmd.invert(world);
+            steps.push(Box::new(cmd));
+        }
+        let (cmd, mut report) = proposed?;
+        if let Some(summary) = &mut report {
+            summary.tool_taken = take.map(|(key, _)| key);
+            summary.tool_note = (!notes.is_empty()).then(|| notes.join(". "));
+        }
+        steps.push(Box::new(cmd));
+        Ok((BatchCommand::new(format!("Add {name}"), steps), report))
+    }
+
+    /// The same proposal for MCP, which explicitly names its tool.
+    pub(crate) fn proposing_with_tool(
         world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>,
-    ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
+    ) -> Result<(Self, Option<hole_proposal::Summary>), CommandError> {
         Self::patched(world, name, tool, src, seed, patch, true)
     }
 

@@ -283,7 +283,7 @@ fn add(
     if let Some(holes) = holes_mut(&mut alone) {
         *holes = vec![hole];
     }
-    let skipped = super::bore_reach::skip_unborable(world, name, &mut alone)?;
+    let skipped = super::bore_reach::skip_unborable(world, name, &mut alone, None)?;
     if !skipped.is_empty() {
         return Err(format!("{label}: {}", skipped.join("; ")));
     }

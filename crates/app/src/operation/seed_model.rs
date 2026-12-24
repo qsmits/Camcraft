@@ -19,13 +19,12 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::drilling::DIAMETER_GROUP_TOL;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::model;
 use crate::recognize::{self, Pocket, PocketKind};
-use crate::tools::{Tool, ToolKind};
+use crate::tools::Tool;
 
-use super::{detect_hole_groups, matches_tap_diameter, resolve_height, unpicked_source, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
+use super::{hole_proposal::Sizes, resolve_height, unpicked_source, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
 
 /// How far apart (mm) two heights may stand and still be one.
 const Z_TOL: f64 = 1e-6;
@@ -276,28 +275,17 @@ fn stock_top(world: &World, setup: Option<&str>, params: &mut OpParams) {
     }
 }
 
-/// Does the hole group of diameter `hole` fit `tool`?
-pub(super) fn hole_fits(tool: &Tool, hole: f64) -> bool {
-    match tool.kind {
-        ToolKind::Drill | ToolKind::Reamer => (tool.diameter - hole).abs() <= DIAMETER_GROUP_TOL,
-        ToolKind::Tap => super::hole_groups::tap_match_distance(tool, hole) <= crate::drilling::TAP_MATCH_TOL
-            || matches_tap_diameter(hole, tool.diameter),
-        ToolKind::SpotDrill | ToolKind::CenterDrill => true,
-        _ => false,
-    }
-}
-
 /// Walk 4 (c): which tools of the job fit a hole of the part, or which
 /// drill sizes would, so the user knows what to choose.
-fn fitting_words(world: &World, groups: &[crate::drilling::HoleGroup]) -> String {
+fn fitting_words(world: &World, groups: &Sizes) -> String {
     let fit: Vec<String> = model::named_entities(world)
         .into_iter()
         .filter_map(|(n, e)| model::tool_of(world, &e).map(|t| (n, t)))
-        .filter(|(_, t)| groups.iter().any(|g| hole_fits(t, g.diameter)))
+        .filter(|(_, t)| groups.any_drill_cycle(t))
         .map(|(n, _)| n)
         .collect();
     if fit.is_empty() {
-        let sizes: Vec<String> = groups.iter().map(|g| format!("Ø{:.3}", g.diameter)).collect();
+        let sizes: Vec<String> = groups.rows.iter().map(|g| format!("Ø{:.3}", g.drill)).collect();
         format!("no tool of the job fits them: a drill of {} would", sizes.join(" or "))
     } else {
         format!("{} of the job fit{}", fit.join(", "), if fit.len() == 1 { "s" } else { "" })
@@ -325,17 +313,20 @@ pub(super) fn holes_wait(world: &World, op: &crate::schema::Operation) -> Option
         return None;
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
-    if super::hole_proposal::Remaining::read(world, op.setup.as_deref(), &op.src, None, &op.params).all_made() {
+    let remaining = super::hole_proposal::Remaining::read(world, op.setup.as_deref(), &op.src, None, &op.params);
+    if remaining.all_made() {
         return Some(crate::machining2d::GenError::invalid_field(super::hole_proposal::ALL_MADE.to_owned(), "Source"));
     }
-    let groups = the_part(world)
-        .and_then(|part| detect_hole_groups(world, op.setup.as_deref(), &SrcRef::Entity(part)).ok())
-        .unwrap_or_default();
-    let has = match groups.as_slice() {
+    let groups = if matches!(op.src, SrcRef::Entity(_)) {
+        remaining.sizes
+    } else {
+        the_part(world).map(|part| Sizes::read(world, op.setup.as_deref(), &SrcRef::Entity(part), &op.params)).unwrap_or_default()
+    };
+    let has = match groups.rows.as_slice() {
         [] => "the part has no hole".to_owned(),
         gs => {
             let n: usize = gs.iter().map(|g| g.holes.len()).sum();
-            let sizes: Vec<String> = gs.iter().map(|g| format!("Ø{:.3}", g.diameter)).collect();
+            let sizes: Vec<String> = gs.iter().map(|g| g.label.clone()).collect();
             format!("the part has {n} hole{} {}", if n == 1 { "" } else { "s" }, sizes.join(", "))
         }
     };
@@ -347,11 +338,11 @@ pub(super) fn holes_wait(world: &World, op: &crate::schema::Operation) -> Option
     let msg = match &tool {
         // Which hole a Bore or a Thread fits is the user's choice.
         _ if verb != "drill" => format!("no holes to {verb} yet: {has}. Detect holes, or pick them"),
-        Some(t) if groups.iter().any(|g| hole_fits(t, g.diameter)) => {
+        Some(t) if groups.any_drill_cycle(t) => {
             format!("no holes to drill yet: {has}, and {} fits. Detect holes, or pick them", op.tool)
         }
         Some(t) => {
-            let fits = if groups.is_empty() { String::new() } else { format!(" {}.", fitting_words(world, &groups)) };
+            let fits = if groups.rows.is_empty() { String::new() } else { format!(" {}.", fitting_words(world, &groups)) };
             format!(
                 "no holes to drill yet: no hole of the part fits {} (Ø{:.3}); {has}.{fits} Pick holes, or choose a tool that fits",
                 op.tool, t.diameter
