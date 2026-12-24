@@ -110,6 +110,7 @@ fn recorded(world: &World, setup: Option<&str>, src: &SrcRef) -> Vec<(thread_hol
     let modeled_threads::Read::Record {
         record,
         ranges_valid: true,
+        ..
     } = modeled_threads::read(world, &e)
     else {
         return Vec::new();

@@ -141,7 +141,7 @@ fn other_opening(world: &World, op: &crate::schema::Operation, w: &crate::operat
         return false;
     };
     let Ok(hs) = super::super::resolve_params(world, setup, Some(&op.src), &op.params) else { return false };
-    let Ok(sections) = super::model_sections(world, op, &hs, None) else { return false };
+    let Ok(sections) = super::drawn_sections(world, op, &hs, crate::setup_stock::effective_stock_facets(world, setup).filter(|f| !f.is_empty()).as_deref()) else { return false };
     let at = Point2::new(pick[0], pick[1]);
     let this_cut = |o: &Region| {
         let both = o.intersect(&profile).map_or(0.0, |r| r.area());

@@ -128,11 +128,10 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // cuts out of the stock before this one runs.
             let earlier = earlier_cuts(world, e)?;
             let closed = !matches!(side, CutSide::Open | CutSide::Centre);
-            let sections = model_sections(world, e, &op, &hs, earlier.taken.as_ref(), closed)?;
+            let (whole, sections) = model_sections(world, e, &op, &hs, earlier.taken.as_ref(), closed)?;
             if earlier.taken.is_some() {
-                drawn = Some(sections.drawn);
+                drawn = Some(whole);
             }
-            let sections = sections.cut;
             earlier_cut = earlier.taken.map(|t| (t, earlier.read.join(", ")));
             unplaced = earlier.unplaced;
             sections
@@ -257,15 +256,30 @@ fn slice_at(f: &[Triangle], z: f64, what: &str) -> Result<crate::geo2d::Region, 
     slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
 }
 
-/// The part and the stock at each judged height, the stock as the setup holds
-/// it (`drawn`), and with the earlier cuts taken out (`cut`): each earlier wire
-/// cut at its own heights (#8360), and `taken`, what the drilled holes and the
-/// cuts of this plate take out (#8347).
-struct Sections {
-    drawn: Vec<WireSection>,
-    cut: Vec<WireSection>,
+/// The part and the stock at each judged height, the stock as the setup holds it.
+fn drawn_sections(
+    world: &World,
+    op: &crate::schema::Operation,
+    hs: &super::ResolvedHeights,
+    stock: Option<&[Triangle]>,
+) -> Result<Vec<WireSection>, String> {
+    let setup = op.setup.as_deref();
+    let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
+    // The vertical wire cuts everything between its guides: the op's
+    // planes, the part and the stock, whichever reaches farther.
+    let (lo, hi) = op_z_span(hs, &material.facets, stock, None)?;
+    check_guide_span(world, setup, lo, hi)?;
+    let at = |z: f64| {
+        let part = slice_at(&material.facets, z, "part")?;
+        let stock = stock.map(|f| slice_at(f, z, "stock")).transpose()?;
+        Ok(WireSection { z, part, stock })
+    };
+    planes(lo, hi).into_iter().map(at).collect()
 }
 
+/// The sections as the setup holds them, and with the earlier cuts taken out of
+/// the stock: each earlier wire cut at its own heights (#8360), and `taken`, what
+/// the drilled holes and the cuts of this plate take out (#8347).
 fn model_sections(
     world: &World,
     e: &Entity,
@@ -273,37 +287,27 @@ fn model_sections(
     hs: &super::ResolvedHeights,
     taken: Option<&crate::geo2d::Region>,
     closed_follower: bool,
-) -> Result<Sections, String> {
+) -> Result<(Vec<WireSection>, Vec<WireSection>), String> {
     let setup = op.setup.as_deref();
     if crate::setup_stock::uses_carried_stock(world, setup)
         && let Some(why) = crate::setup_stock::carry_refusal_for(world, setup)
     {
         return Err(why);
     }
-    let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
     let stock = crate::setup_stock::effective_stock_facets(world, setup).filter(|f| !f.is_empty());
     let priors = prior_cuts(world, e, setup, stock.as_deref())?;
-    // The vertical wire cuts everything between its guides: the op's
-    // planes, the part and the stock, whichever reaches farther.
-    let (lo, hi) = op_z_span(hs, &material.facets, stock.as_deref(), None)?;
-    check_guide_span(world, setup, lo, hi)?;
-    let mut out = Sections { drawn: Vec::new(), cut: Vec::new() };
-    for z in planes(lo, hi) {
-        let part = slice_at(&material.facets, z, "part")?;
-        let whole = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
-        let mut left = whole.clone();
-        if let Some(st) = left.as_mut() {
-            for prior in &priors {
-                *st = cut_stock(st, z, &prior.as_ref(), closed_follower)?;
-            }
-            if let Some(t) = taken {
-                *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{z:.3}: {e}"))?;
-            }
+    let drawn = drawn_sections(world, op, hs, stock.as_deref())?;
+    let mut cut = drawn.clone();
+    for s in &mut cut {
+        let Some(st) = s.stock.as_mut() else { continue };
+        for prior in &priors {
+            *st = cut_stock(st, s.z, &prior.as_ref(), closed_follower)?;
         }
-        out.drawn.push(WireSection { z, part: part.clone(), stock: whole });
-        out.cut.push(WireSection { z, part, stock: left });
+        if let Some(t) = taken {
+            *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{:.3}: {e}", s.z))?;
+        }
     }
-    Ok(out)
+    Ok((drawn, cut))
 }
 
 /// Where a tabbed cut's passes lie in its path (#539, #538 flow 53b):
