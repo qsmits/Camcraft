@@ -88,7 +88,7 @@ fn finish(pattern: FinishPattern, leave: f64) -> OpParams {
 }
 
 fn op(tool: &str, params: OpParams) -> Operation {
-    Operation { tool: tool.into(), src: SrcRef::Entity("PART".into()), params, stamp: None, setup: None, area: Default::default(), coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None }
+    Operation { tool: tool.into(), src: SrcRef::Entity("PART".into()), params, origins: Default::default(), origins: Default::default(), stamp: None, setup: None, area: Default::default(), coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None }
 }
 
 fn generate(world: &World, tool: &str, params: OpParams) -> (Toolpath, Vec<Warning>) {
