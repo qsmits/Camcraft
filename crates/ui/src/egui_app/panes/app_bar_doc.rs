@@ -135,27 +135,24 @@ fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<u
     if all <= available {
         return ((0..widths.len()).collect(), Vec::new());
     }
-    let mut shown = Vec::new();
-    let mut used = 0.0;
-    for distance in 0..widths.len() {
-        let before = active.checked_sub(distance).filter(|index| distance > 0 && *index < widths.len());
+    // The active document always has its tab, cut to the room there is: a shorter
+    // neighbour never takes its place.
+    let Some(own) = widths.get(active) else { return (Vec::new(), (0..widths.len()).collect()) };
+    let mut shown = vec![active];
+    let mut used = own.min(available);
+    for distance in 1..widths.len() {
+        let before = active.checked_sub(distance);
         let after = active
             .checked_add(distance)
             .filter(|index| *index < widths.len());
         for index in [after, before].into_iter().flatten() {
-            if shown.contains(&index) {
-                continue;
-            }
-            let needed = widths[index] + if shown.is_empty() { 0.0 } else { TAB_GAP };
+            let needed = widths[index] + TAB_GAP;
             if used + needed > available {
                 continue;
             }
             shown.push(index);
             used += needed;
         }
-    }
-    if shown.is_empty() && widths.get(active).is_some() {
-        shown.push(active);
     }
     shown.sort_unstable();
     let hidden = (0..widths.len()).filter(|index| !shown.contains(index)).collect();

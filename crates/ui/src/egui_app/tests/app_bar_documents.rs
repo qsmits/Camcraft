@@ -122,9 +122,11 @@ fn the_tab_strip_moves_hidden_documents_to_its_own_menu() {
     );
 }
 
+/// The active document has its tab at each width, also when a neighbour with a shorter
+/// name would fit better (#8630: at 720 to 760 it had none).
 #[test]
 fn the_narrow_tab_strip_keeps_plus_before_the_right_controls() {
-    for width in [700.0, 900.0] {
+    for width in [700.0, 740.0, 900.0] {
         let mut h = shell_harness();
         h.set_size(egui::Vec2::new(width, 768.0));
         h.run_steps(3);
