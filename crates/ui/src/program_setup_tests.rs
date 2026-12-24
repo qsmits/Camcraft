@@ -135,7 +135,8 @@ fn every_way_to_post_brings_the_setup_of_the_shown_program() {
     state.post_jobs.background = false;
     let both = state.program_setups();
     assert_eq!(both, ["Setup1", "Setup2"]);
-    let doors: [(&str, Box<dyn Fn(&mut State)>); 4] = [
+    type Door<'a> = Box<dyn Fn(&mut State) + 'a>;
+    let doors: [(&str, Door<'_>); 4] = [
         ("one file", Box::new(|s| run(s, CommandKind::PostProgramFile(dir.join("all.nc"))))),
         ("only this file", Box::new(|s| run(s, CommandKind::PostOneProgram(dir.join("all.nc"), both.clone())))),
         ("one file for each operation", Box::new(|s| run(s, CommandKind::PostProgramFolder(dir.clone())))),
