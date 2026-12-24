@@ -340,3 +340,20 @@ fn sketch_pick_placement_and_path_reopen_and_post_without_a_part() {
         common::write_golden("sketch_engrave_trace.cl", &common::gen_to_cltext(&before.path));
     }
 }
+
+/// The drawing stands for the part only when there never was one: a stock made
+/// from a model that is gone says that nothing checks the cuts.
+#[test]
+fn a_drawing_does_not_stand_for_a_deleted_part() {
+    use camcraft_app::commands::{DeleteEntity, ImportModel, SetStock};
+    use camcraft_app::stock_source::{NO_PART, no_part};
+    let (world, mut history) = job(TOP);
+    assert_eq!(no_part(&world), None, "the drawing is the model of its setup");
+    let block = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::ZERO, camcraft_app::geometry::Point3::new(40.0, 40.0, 5.0));
+    history.execute(&world, ImportModel::from_mesh("part", block));
+    let shape = camcraft_app::stock::StockShape::FromModel { source: "part".into() };
+    history.execute(&world, SetStock::new(&world, shape, Default::default()).expect("stock"));
+    assert_eq!(no_part(&world), None);
+    history.execute(&world, DeleteEntity::new(&world, "part").expect("delete"));
+    assert_eq!(no_part(&world), Some(NO_PART));
+}

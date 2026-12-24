@@ -217,8 +217,14 @@ pub const NO_PART: &str = "No part to check against: the gouge check did not run
 /// that cuts from a drawing has the drawing for its model (`sketch_model`).
 #[must_use]
 pub fn no_part(world: &World) -> Option<&'static str> {
-    let bare = || program_contexts(world, &all_ops(world)).iter().any(|c| crate::sketch_model::of(world, c.as_deref()).is_none());
-    (!has_part(world, &[]) && bare()).then_some(NO_PART)
+    if has_part(world, &[]) {
+        return None;
+    }
+    let ops = all_ops(world);
+    let bare = program_contexts(world, &ops).iter().any(|c| crate::sketch_model::of(world, c.as_deref()).is_none());
+    // The drawing never stood for a part that was there.
+    let lost = || program_stocks(world, &ops).iter().any(|e| source_of(world, e).is_some_and(|(name, _)| model::find_by_name(world, &name).is_none()));
+    (bare || lost()).then_some(NO_PART)
 }
 
 /// Whether the document holds a part with a body beside the models `gone`.
