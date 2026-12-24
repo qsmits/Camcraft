@@ -162,9 +162,9 @@ fn what_is_kept_follows_the_workholding_the_stock_and_the_zero() {
         run(st, cmd);
     });
     change(&mut st, v, "a work zero in the stock", |st| {
-        let e = camcraft_app::setup::wcs_entity(&st.world, Some(SETUP)).expect("zero");
-        let mut at = model::transform_of(&st.world, &e).expect("place");
-        at.pos.z -= 3.0;
+        // Nobody placed it before: the step makes it, and its undo takes it away.
+        let mut at = camcraft_app::schema::Location::default();
+        at.pos.z = 7.0;
         let cmd = SetWcsOrigin::for_setup(&st.world, Some(SETUP), at).expect("zero").with_stock_source(&st.world, Some(SETUP));
         run(st, cmd);
     });
@@ -193,7 +193,7 @@ fn what_is_kept_follows_the_tools_the_holes_and_another_project() {
         run(st, cmd);
     });
     change(&mut st, v, "a drill chuck", |st| {
-        let cmd = SetToolBody::library(&st.world, "DR-0800", CHUCK, None, Some(60.0)).expect("chuck");
+        let cmd = SetToolBody::library(&st.world, "DR-0800", CHUCK, None, Some(90.0)).expect("chuck");
         run(st, cmd);
     });
     change(&mut st, v, "an operation deleted", |st| {
