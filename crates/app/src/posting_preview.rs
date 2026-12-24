@@ -77,6 +77,7 @@ pub(super) fn gate(
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
+    camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: 1, of: 1 })?; // #7054
     // #5769: the live first-traverse recheck reads the order of THIS script.
     let records = prepared.build_joined(world, &|_| Some(cps.to_owned()))?;
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })

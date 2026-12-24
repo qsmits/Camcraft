@@ -337,8 +337,10 @@ fn post_each(
     let program = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
     let explicit_post = explicit.and_then(|(p, _)| p);
     // #258: each mount's file is a whole program of its own; #7049: its number is `mount_program_index`'s.
-    let mut files = Vec::with_capacity(mounts.len());
+    let of = mounts.len();
+    let mut files = Vec::with_capacity(of);
     for (k, (mount, (_, cps))) in mounts.into_iter().zip(scripts).enumerate() {
+        camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: k + 1, of })?; // #7054
         // #5769: an explicit script's own first-traverse order, not the mounts'.
         let (own_names, records) = prepared.build_joined_where(
             world,

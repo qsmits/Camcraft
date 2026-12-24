@@ -14,7 +14,7 @@ use post_verdict::Verdict;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
-pub(super) mod post_verdict;
+pub(crate) mod post_verdict;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).
@@ -90,13 +90,18 @@ fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
 
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
-        prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
+        let default_name = posting::posted_program_name(&dlg.post, &Default::default(), 1).ok().flatten();
+        let number_hint = match &default_name {
+            Some(name) => format!("{name} when blank (1 to 9999)."),
+            None => "The post uses its own default when blank (1 to 9999).".to_owned(),
+        };
+        prop_row_hint(ui, "Program number", &number_hint, |ui| {
             fields::named(
                 text_field(
                     ui,
                     TextEdit::singleline(&mut dlg.program_number)
                         .desired_width(90.0)
-                        .hint_text("1"),
+                        .hint_text(default_name.as_deref().unwrap_or("Post default")),
                 ),
                 "Program number",
             );
@@ -122,6 +127,18 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 );
             },
         );
+        if default_name.is_some() {
+            let info = camcraft_app::schema::ProgramInfo {
+                number: None,
+                comment: Some(dlg.program_comment.clone()),
+            };
+            if let Ok(Some(comment)) = posting::klartext_program_comment(&info) {
+                let shown = if comment.is_empty() { "(empty comment)" } else { &comment };
+                prop_row(ui, "Program comment on control", |ui| {
+                    super::layout::list_row_wrapped(ui, format!("Will post: {shown}"));
+                });
+            }
+        }
         prop_row(ui, "Output", |ui| {
             let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
             kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);
@@ -245,5 +262,40 @@ pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, sup
         Word::Blocked => "Blocked",
         Word::Incomplete => "Incomplete",
         _ => status_word(false, operation::status_of(&state.world, e), program_passed),
+    }
+}
+
+#[cfg(test)]
+mod program_group_tests {
+    use super::{draw_program_section, PostDialogState};
+    use crate::{egui_app::test_harness::Harness, state::State};
+    use camcraft_app::schema::PostRef;
+    use egui::{Vec2, accesskit::Role};
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    fn klartext_program(comment: &str) -> Harness<'static, PostDialogState> {
+        let mut dlg = PostDialogState::open(&State::new());
+        dlg.post = PostRef::Named("Heidenhain Klartext".to_owned());
+        dlg.program_number.clear();
+        dlg.program_comment = comment.to_owned();
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(700.0, 900.0))
+            .build_ui_state(draw_program_section, dlg);
+        h.run();
+        h
+    }
+
+    #[test]
+    fn fix_page_n1_blank_klartext_number_names_the_actual_default() {
+        let h = klartext_program("");
+        let number = h.get_by_role_and_label(Role::TextInput, "Program number");
+        assert_eq!(number.accesskit_node().placeholder(), Some("CAMCRAFT"));
+    }
+
+    #[test]
+    fn fix_page_s5_klartext_comment_previews_the_written_text() {
+        let h = klartext_program("ALLOWANCE 0,5 MM");
+        assert!(h.query_by_label_contains("Will post: ALLOWANCE 0 5 MM").is_some());
+        assert_eq!(h.state().program_comment, "ALLOWANCE 0,5 MM");
     }
 }

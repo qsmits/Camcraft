@@ -15,6 +15,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let mut out: Vec<IssueRow> = state
         .issues_view.reasons
         .iter()
+        .filter(|(area, _)| *area != "Post warning" || state.post_warning_current())
         .map(|(area, reason)| {
             let reason = reason.trim_end_matches('.');
             let (level, cause) = if area == "Post warning" {

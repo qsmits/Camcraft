@@ -122,6 +122,7 @@ impl State {
                     trace: false,
                     not_judged: posted.not_judged,
                 });
+                self.bind_post_warning();
             }
             Err(reason) => {
                 *self.status = camcraft_app::post_refusal_note::status_line(&reason);
