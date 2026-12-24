@@ -53,7 +53,8 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str, more: impl FnOnce(&mut 
             scope(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = Tokens::get().space_12;
                 text(ui, name, Text::Heading("whole-name"));
-                text(ui, about, Text::Note("whole-about"));
+                // The kit's note takes the whole row: nothing could follow it.
+                ui.weak(about);
                 more(ui);
             });
             back
