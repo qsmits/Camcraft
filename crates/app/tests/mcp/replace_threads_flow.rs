@@ -41,7 +41,7 @@ fn a_replacement_survives_undo_redo_save_and_open_and_goes_with_a_second_import(
     }
     c.ok("set_stock", json!({ "box": { "dx": 52.0, "dy": 24.0, "dz": 5.0 }, "origin": [26.0, 12.0, 0.0] }));
     for (tool, name) in [("DR-0680", "Open"), ("TAP-M8", "Tap")] {
-        c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name }));
+        c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         c.ok("add_picked_hole", json!({ "name": name, "at": [29.4, 12.0, 2.5] }));
     }
     c.ok("generate", json!({}));

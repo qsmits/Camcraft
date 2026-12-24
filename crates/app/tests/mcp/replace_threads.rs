@@ -49,7 +49,7 @@ fn the_steps_of_the_tool_text_lead_to_a_posted_thread() {
         c.ok("add_tool", json!({ "catalog": tool }));
     }
     for (tool, name) in [("DR-0680", "Open"), ("TAP-M8", "Tap")] {
-        c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name }));
+        c.ok("add_operation", json!({ "kind": "Drill", "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         c.ok("add_picked_hole", json!({ "name": name, "at": [29.4, 12.0, 2.5] }));
     }
     let open = c.ok("list_threads", json!({ "model": "part" }));
