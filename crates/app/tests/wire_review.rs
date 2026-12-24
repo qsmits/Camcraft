@@ -195,13 +195,10 @@ fn a_hole_on_its_side_is_no_start() {
     assert_eq!(wire_defaults::holes_on_their_side(&w, Some("Setup2")), vec![1]);
 }
 
-/// B4, the old silent road: the hole taken in a setup that does not turn
-/// the part, then the setup turned and the cut generated again. The start
-/// stands on the hole's part numbers, not where the hole stands now: it
-/// never posts, and Generate's verify and the post say the Start row's
-/// words.
+/// A start taken before the turn goes with the part, as each stated place
+/// does (#8412): it stands on its hole again, where a typed start would stand.
 #[test]
-fn a_start_taken_before_the_turn_cannot_post() {
+fn a_start_taken_before_the_turn_stays_on_its_hole() {
     use camcraft_app::operation::wire_defaults;
     let (w, mut h) = doc(&[[10.0, 5.0]], None);
     let mut params = die();
@@ -210,12 +207,15 @@ fn a_start_taken_before_the_turn_cannot_post() {
     h.execute(&w, GenerateOperation::new(&w, "Die1").expect("generates"));
     assert!(gate(&w).is_empty(), "unturned, the start stands on the hole: {:?}", gate(&w));
     h.execute(&w, AlignPartToSetup::angles(&w, "Setup2", [0.0, 0.0, 180.0]).expect("turn"));
-    h.execute(&w, camcraft_app::commands::SetSetupStockSource::new(&w, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
+    let e = camcraft_app::model::find_by_name(&w, "Die1").expect("op");
+    let mut op = camcraft_app::model::operation_of(&w, &e).expect("die");
+    let start = op.params.path_picks_mut().expect("picks").start[0].xy;
+    assert!(near([start.x, start.y], [-10.0, -5.0]), "{start:?}");
     h.execute(&w, GenerateOperation::new(&w, "Die1").expect("generates again"));
-    let said = posting::wire_clause(&w).problems.join("\n");
-    assert!(said.contains("Die1") && said.contains("start hole 1, Drill1 of Setup1:") && said.contains("cannot yet place a drilled start hole") && said.contains("X-10.000 Y-5.000"), "{said}");
-    let held = gate(&w).join("\n");
-    assert!(held.contains("Die1") && held.contains("cannot yet place a drilled start hole"), "the post gate holds it: {held}");
+    let first = camcraft_app::model::toolpath_of(&w, &e).expect("path").path.moves[0].from;
+    assert!(near([first.x, first.y], [-10.0, -5.0]), "threads at {first:?}");
+    let found = camcraft_app::start_hole_tie::threading_problem(&w, Some("Setup2"), [-10.0, -5.0], 9.0).unwrap_or_default();
+    assert!(found.contains("8.000 mm"), "the drilled hole is under it: {found}");
 }
 
 /// B4, a tie lost in a setup that does not turn the part: the drilling
