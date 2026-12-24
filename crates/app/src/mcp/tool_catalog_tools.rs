@@ -81,7 +81,7 @@ fn compact_row(name: &str, def: &Value) -> Value {
 pub(super) fn list_tool_catalog(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let filter = Filter::read(a)?;
     let compact = super::compact::flag(a, "compact")?;
-    let catalog: Vec<(&str, Value)> = crate::tools::catalog().iter().map(|(n, t)| (*n, project::tool_to_json(t))).collect();
+    let catalog: Vec<(&str, Value)> = crate::tools::offered().iter().map(|(n, t)| (*n, project::tool_to_json(t))).collect();
     if let Some(k) = &filter.kind
         && !catalog.iter().any(|(_, d)| d["kind"] == json!(k))
     {

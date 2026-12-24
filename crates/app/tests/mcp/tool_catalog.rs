@@ -97,3 +97,24 @@ fn a_bad_filter_is_refused_by_name() {
     let flag = refused(json!({ "compact": "yes" }));
     assert!(flag.contains("\"compact\" must be true or false"), "{flag}");
 }
+
+/// A DRJ- drill leaves the holder no shank to grip: no list offers it, and who
+/// has its name still gets the row, as a saved job has it.
+#[test]
+fn a_withdrawn_drill_is_not_listed_and_still_answers_to_its_name() {
+    for args in [json!({}), json!({ "kind": "drill" }), json!({ "kind": "drill", "compact": true })] {
+        let listed = names(&ok(args));
+        assert!(listed.iter().any(|n| n == "DR-0800") && !listed.iter().any(|n| n.starts_with("DRJ-")), "{listed:?}");
+    }
+    let row = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DRJ-0800").expect("still readable").1;
+    assert!(camcraft_app::cutting_law::shipped(&row, None), "a saved one is still a shipped tool");
+    let world = camcraft_app::world::new_world();
+    let add = camcraft_app::commands::AddTool::new(&world, "DRJ-0800", row.clone()).expect("add");
+    camcraft_app::commands::History::default().execute(&world, add);
+    let text = camcraft_app::project::save_text(&world).expect("save");
+    let opened = camcraft_app::world::new_world();
+    camcraft_app::project::open(&opened, &text).expect("open");
+    let e = camcraft_app::model::find_by_name(&opened, "DRJ-0800").expect("kept");
+    assert_eq!(camcraft_app::model::tool_of(&opened, &e), camcraft_app::model::find_by_name(&world, "DRJ-0800").and_then(|e| camcraft_app::model::tool_of(&world, &e)));
+    assert_eq!(camcraft_app::project::save_text(&opened).expect("save"), text, "byte for byte");
+}
