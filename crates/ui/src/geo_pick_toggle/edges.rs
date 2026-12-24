@@ -72,6 +72,8 @@ pub(crate) struct EdgeJob {
     doc: u64,
     selection: u64,
     mode: GeoPick,
+    params: OpParams,
+    source: operation::SrcRef,
     cancel: Arc<AtomicBool>,
     result: mpsc::Receiver<Batch>,
 }
@@ -263,6 +265,8 @@ fn request(state: &mut State, name: String, all: bool, face: Option<(GeoSel, [f6
         doc: state.doc_version,
         selection: state.selection_version,
         mode: state.geo_pick,
+        params: state.op_ui.params.clone(),
+        source: state.op_ui.src(),
         result,
         cancel: cancel.clone(),
     };
@@ -287,6 +291,9 @@ pub(crate) fn poll(state: &mut State, cancel: bool) {
         || state.selection_version != job.selection
         || state.op_ui.name != job.name
         || state.geo_pick != job.mode
+        || state.op_ui.params != job.params
+        || state.op_ui.src() != job.source
+        || state.boundary_pick.is_some() && outline::takes_outline(&job.params)
     {
         *state.status = "Edge selection cancelled".into();
         return;
