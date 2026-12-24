@@ -28,7 +28,7 @@ use crate::state::State;
 
 /// Unselected operations under "Show all toolpaths" draw behind the
 /// selected one.
-const OTHERS_DIM: f32 = 0.45;
+pub(crate) const OTHERS_DIM: f32 = 0.45;
 
 /// The display inputs of one path's lines, apart from the path itself.
 #[derive(Clone, Copy, PartialEq)]

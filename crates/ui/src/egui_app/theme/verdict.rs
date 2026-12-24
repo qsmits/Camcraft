@@ -1,5 +1,5 @@
 //! The verdict palette table (#1120): the colours that carry meaning -
-//! the Deviate verdict classes, the move kinds, the selection lift, the
+//! the Deviate verdict classes, the move kinds, the selection inks, the
 //! boundary roles and the warning / error / missing text inks - for each
 //! colour-vision mode, on a dark and on a light viewport. They are part
 //! of the token table, but they stay ours: no theme-file key sets them,
@@ -11,7 +11,28 @@
 
 use egui::Color32;
 
-use crate::egui_app::colorvision::{Semantic, TextInks};
+use crate::egui_app::colorvision::{self, Semantic, TextInks};
+
+/// #7557: the selection inks are SolidCraft's tokens `sel_face` and
+/// `sel_edge` of the built-in table, so a selected face and edge look the
+/// same in both apps. The tokens do not move with the colour-vision mode;
+/// `colorvision::selection_inks` reads the live ones (a theme file or an
+/// accent can change them), and these rows are only the built-in default.
+const SEL_FACE: [f32; 3] = colorvision::ink3(solidcraft_theme::Tokens::dark().sel_face);
+const SEL_EDGE: [f32; 3] = colorvision::ink3(solidcraft_theme::Tokens::dark().sel_edge);
+
+/// #7557: the rapid ink lies over faces too, and the old blues
+/// (0.30, 0.50, 0.95) and (0.01, 0.31, 0.90) sat 4 to 16 units from the
+/// selection blue. Near-white on the dark ground and near-black on the
+/// light one keep it 20 or more apart from `sel_face` and `sel_edge` in
+/// every mode; a rapid is the line without a hue (feed is green, plunge
+/// red, the cut ink is orange).
+const RAPID_DARK: [f32; 3] = [0.95, 0.95, 0.95];
+const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
+
+/// #7557: `rapid_others` on the dark ground, the blue that all rapids had. A
+/// faded white is the grey of the part; this fades to a dark line on it.
+const RAPID_OTHERS_DARK: [f32; 3] = [0.30, 0.50, 0.95];
 
 impl TextInks {
     /// The house inks, exactly what the pages drew before: egui's own
@@ -46,11 +67,12 @@ impl Semantic {
         gouge: [0.90, 0.18, 0.14],
         unjudged: [0.45, 0.46, 0.48],
         feed: [0.20, 0.85, 0.35],
-        rapid: [0.30, 0.50, 0.95],
+        rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: [0.92, 0.30, 0.25],
         arrow: [0.10, 0.78, 0.82],
-        select_hot: [0.98, 0.72, 0.20],
-        select_warm: [0.55, 0.35, 0.05],
+        select_hot: SEL_FACE,
+        select_warm: SEL_EDGE,
         bound_include: [0.20, 0.75, 0.95],
         bound_exclude: [0.92, 0.25, 0.60],
         bound_open: [0.98, 0.62, 0.12],
@@ -70,11 +92,12 @@ impl Semantic {
         gouge: [0.75, 0.10, 0.10],
         unjudged: [0.80, 0.80, 0.80],
         feed: [0.95, 0.85, 0.25],
-        rapid: [0.30, 0.50, 0.95],
+        rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: [0.75, 0.30, 0.00],
         arrow: [0.10, 0.78, 0.82],
-        select_hot: [0.98, 0.85, 0.20],
-        select_warm: [0.55, 0.48, 0.10],
+        select_hot: SEL_FACE,
+        select_warm: SEL_EDGE,
         bound_include: [0.25, 0.45, 1.00],
         bound_exclude: [0.95, 0.90, 0.30],
         bound_open: [0.95, 0.95, 0.95],
@@ -101,11 +124,12 @@ impl Semantic {
         gouge: [0.80, 0.05, 0.05],
         unjudged: [0.80, 0.80, 0.80],
         feed: Semantic::OFF.feed,
-        rapid: [0.20, 0.40, 0.60],
+        rapid: RAPID_DARK,
+        rapid_others: RAPID_OTHERS_DARK,
         plunge: Semantic::OFF.plunge,
         arrow: [0.95, 0.95, 0.95],
-        select_hot: [1.00, 0.45, 0.70],
-        select_warm: [0.56, 0.25, 0.40],
+        select_hot: SEL_FACE,
+        select_warm: SEL_EDGE,
         bound_include: [0.10, 0.70, 0.75],
         bound_exclude: [0.90, 0.15, 0.20],
         bound_open: [0.95, 0.95, 0.95],
@@ -128,7 +152,8 @@ impl Semantic {
     /// not lines on the ground.
     pub const OFF_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.08, 0.36, 0.12],
-        rapid: [0.01, 0.31, 0.90],
+        rapid: RAPID_LIGHT,
+        rapid_others: RAPID_LIGHT,
         plunge: [0.90, 0.13, 0.13],
         arrow: [0.00, 0.42, 0.47],
         bound_include: [0.10, 0.80, 1.00],
@@ -143,7 +168,9 @@ impl Semantic {
     /// lightness end the dark ground's white open and pale inks held.
     pub const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.55, 0.42, 0.00],
-        rapid: [0.01, 0.31, 0.90],
+        rapid: [0.35, 0.36, 0.38],
+        // The selected rapid is a grey here, so the others are a blue (#7557).
+        rapid_others: [0.00, 0.22, 0.89],
         plunge: [0.22, 0.08, 0.00],
         arrow: [0.00, 0.42, 0.47],
         bound_include: [0.00, 0.30, 0.85],
@@ -158,6 +185,7 @@ impl Semantic {
     pub const TRITAN_LIGHT_GROUND: Semantic = Semantic {
         feed: [0.08, 0.36, 0.12],
         rapid: [0.05, 0.05, 0.12],
+        rapid_others: RAPID_LIGHT,
         plunge: [0.90, 0.13, 0.13],
         arrow: [0.10, 0.10, 0.10],
         bound_include: [0.00, 0.40, 0.45],
