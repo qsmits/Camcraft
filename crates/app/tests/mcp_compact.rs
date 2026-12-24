@@ -122,13 +122,19 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
     assert_eq!(short["machine"]["definition_omitted"], json!(true));
     assert_eq!(short["summary"], json!(true));
 
-    // F2 changed its stepover: the summary keeps that field and drops the rest.
+    // F2 changed its stepover: the summary keeps that and what its tool gave, not the rest.
     let ops = short["operations"].as_array().expect("operations");
     assert_eq!(ops.len(), 3);
     let f2 = ops.iter().find(|o| o["name"] == json!("F2")).expect("F2");
     let changed = f2["params"]["face"].as_object().expect("face params");
-    assert_eq!(changed.get("stepover"), Some(&json!(2.5)), "{f2}");
-    assert!(changed.len() < 4, "only the changed fields remain: {f2}");
+    // Exactly these: what F2 states, and the pair of its tool.
+    let want = json!({
+        "cut_z": { "offset": 0.0, "reference": "top_of_stock" },
+        "feed": 1800.0,
+        "plunge_feed": 450.0,
+        "stepover": 2.5,
+    });
+    assert_eq!(f2["params"]["face"], want, "only the changed fields remain: {f2}");
     let full_f2 = full["operations"]
         .as_array()
         .and_then(|o| o.iter().find(|o| o["name"] == json!("F2")))
