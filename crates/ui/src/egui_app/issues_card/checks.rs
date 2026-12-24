@@ -206,14 +206,14 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
     }
 }
 
-/// #7058: a passing collision row names the housing gaps the source
+/// #7058: a collision row with no hit names the housing gaps the source
 /// reports. The Checks tab read no `fixture_housing` line, so a pass could
 /// sit beside an unchecked spindle housing without saying so. The note is
 /// the source's own coverage line (`fixture_housing::housing_not_judged`,
 /// the same line the post verdict shows), appended as a note; the verdict
 /// stays the row's own.
 fn with_housing(state: &State, row: CheckRow) -> CheckRow {
-    if row.verdict != Verdict::Passed {
+    if !matches!(row.verdict, Verdict::Passed | Verdict::Partial) {
         return row;
     }
     match camcraft_app::fixture_housing::housing_not_judged(&state.world) {

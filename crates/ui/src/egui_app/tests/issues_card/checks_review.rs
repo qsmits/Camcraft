@@ -73,6 +73,9 @@ const TOOL: &str = "EM-0400-2FL";
 fn two_setups(split: bool) -> State {
     let mut state = State::new();
     let (w, hist) = (&state.world, &mut state.history);
+    // The part under both faces: the cuts are checked against it.
+    let part = camcraft_app::geometry::cube(Point3::new(5.0, 5.0, 0.0), Point3::new(55.0, 55.0, 19.0));
+    hist.execute(w, camcraft_app::commands::ImportModel::from_mesh("part", part));
     let stock = || SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock");
     hist.execute(w, stock());
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");

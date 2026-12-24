@@ -12,6 +12,9 @@ fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
     let (w, hist) = (&state.world, &mut state.history);
     let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
     hist.execute(w, SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
+    // The part under the face: the cuts are checked against it.
+    let part = cube(Point3::new(45.0, 25.0, 0.0), Point3::new(75.0, 55.0, 8.0));
+    hist.execute(w, camcraft_app::commands::ImportModel::from_mesh("part", part));
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
     // A mill, so the Fixture check runs (without a machine it does not).
