@@ -155,7 +155,7 @@ impl State {
             .all
             .iter()
             .enumerate()
-            .filter(|(_, l)| !(l.is_builtin() && tools::withdrawn(l.component.name())))
+            .filter(|(_, l)| l.offered())
             .filter(|(_, l)| {
                 if q.is_empty() {
                     return true;

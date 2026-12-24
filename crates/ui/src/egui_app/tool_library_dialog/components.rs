@@ -186,7 +186,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 
 fn group_column(ui: &mut Ui, lib: &LoadedLibrary, group: &mut Option<ComponentGroup>) {
     ui.label(RichText::new("COMPONENTS").small().weak());
-    let count = |g: Option<ComponentGroup>| lib.all.iter().filter(|c| g.is_none_or(|g| group_of(&c.component) == g)).count();
+    let count = |g: Option<ComponentGroup>| lib.all.iter().filter(|c| c.offered() && g.is_none_or(|g| group_of(&c.component) == g)).count();
     let mut item = |ui: &mut Ui, g: Option<ComponentGroup>, text: &str| {
         ui.horizontal(|ui| {
             if ui.selectable_label(*group == g, text).clicked() {
@@ -267,7 +267,7 @@ fn library_rows(ui: &mut Ui, lib: &LoadedLibrary, d: &Derived, hits: &[usize], v
     if view.selected.as_ref().is_some_and(|id| !shown.iter().any(|c| c.component.id() == id)) {
         view.selected = None;
     }
-    ui.weak(count_text(shown.len(), lib.all.len()));
+    ui.weak(count_text(shown.len(), lib.all.iter().filter(|c| c.offered()).count()));
     // #5960: the kit rows; a pick selects the row (view state).
     let rows = shown
         .into_iter()
