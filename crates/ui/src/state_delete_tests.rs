@@ -141,6 +141,9 @@ fn a_program_that_lost_its_part_is_partly_checked() {
     run(&mut state, CommandKind::DeleteByName("part".into()));
     face(&mut state, SrcRef::Stock);
     run(&mut state, CommandKind::GenerateOperation("Face1".into()));
+    state.settle();
+    let op = model::find_by_name(&state.world, "Face1").expect("the face");
+    assert_eq!(operation::status_of(&state.world, &op), operation::OpStatus::Ok, "{}", *state.status);
     let row = collect(&state).into_iter().find(|r| r.check == Check::Collision).expect("the row");
     assert_eq!((row.verdict, row.cause.as_str()), (Verdict::Partial, "No part to check against: the gouge check did not run."));
 }
