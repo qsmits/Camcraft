@@ -97,10 +97,12 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         primary: &primary,
         ready: why.is_none(),
         close: if fresh { frame::CANCEL } else if editing || form { "" } else if ends { "Close" } else { "" },
-        third: (form || (editing && !fresh)).then_some(frame::REVERT),
+        // The kit shuts its third button with the primary: Revert must stay open
+        // over refused values, so it is drawn beside it (below).
+        third: None,
         large: true,
     };
-    let (mut head, mut foot) = (None, None);
+    let (mut head, mut foot, mut revert) = (None, None, false);
     let (closed, action) = library_frame::window(
         ctx,
         &window,
@@ -128,6 +130,11 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                 foot = frame::footer(ui, &face, &draft);
             }
+            if form || (editing && !fresh) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    revert = crate::egui_app::layout::button(ui, frame::REVERT).on_hover_text("Drop the draft; the page stays").clicked();
+                });
+            }
         },
     );
     let ask = match action {
@@ -135,7 +142,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         Action::Cancel if escape && face.has_back() => leaves.then_some(frame::Ask::Back),
         Action::Cancel if editing => Some(frame::Ask::Cancel),
         Action::Cancel if ends => Some(frame::Ask::Close),
-        Action::Apply if editing || form => Some(frame::Ask::Revert),
+        _ if revert => Some(frame::Ask::Revert),
         Action::Ok if editing || form => Some(frame::Ask::Apply),
         _ => head.or(foot),
     };

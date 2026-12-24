@@ -169,6 +169,10 @@ fn a_holder_and_a_body_are_refused_together() {
     assert_eq!(done(&h), before, "nothing landed");
     assert!(landed(&h, TOOL).is_none(), "the tool has no body");
     assert_eq!(body(&mut h).source, "holder.stl", "the import is kept");
+    // The refusal says "Revert": the button is open.
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
+    h.run_steps(3);
+    assert!(drafts(&h).is_empty() && done(&h) == before, "{:?}", drafts(&h));
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
 }
 
