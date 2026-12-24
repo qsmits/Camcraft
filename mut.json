@@ -1,0 +1,135 @@
+[
+ {
+  "name": "a setup that is gone is made active",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "name.filter(|n| setup::exists(&self.world, n))",
+  "new": "name",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "the active setup is switched again",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "if setup::active(&self.world).as_ref() == Some(&name) {",
+  "new": "if false {",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "programs read as changed after the switch",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "        self.restamp_programs(was, now);\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "the warning goes with the switch",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "        self.restamp_post_warning(was, now);\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "a suppressed operation counts",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "!of.suppressed && ",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "operations of other setups count",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "of_setup.as_ref().is_some_and(|s| setups.contains(s))",
+  "new": "true",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "another count of sections is guessed",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "(sections.len() == ops.len()).then",
+  "new": "true.then",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "the line is not read",
+  "file": "crates/ui/src/program_setup.rs",
+  "old": "if setups.len() > 1 {",
+  "new": "if false {",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "an old program reads as posted",
+  "file": "crates/ui/src/programs.rs",
+  "old": "if r.stamp == was { r.stamp = now }",
+  "new": "r.stamp = now",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "the other files keep the old stamp",
+  "file": "crates/ui/src/programs.rs",
+  "old": "        shown.others.iter_mut().filter_map(|v| v.record.as_mut()).for_each(&mut again);\n",
+  "new": "        let _ = &shown.others;\n",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "an old warning reads as current",
+  "file": "crates/ui/src/status_reasons.rs",
+  "old": ".filter(|(stamp, _)| *stamp == was)",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "one file: no switch",
+  "file": "crates/ui/src/post_job/land.rs",
+  "old": "                self.follow_program_setup(first.mount.setups.first().cloned());\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "only this file: no switch",
+  "file": "crates/ui/src/post_job/land.rs",
+  "old": "        self.follow_program_setup(mount.setups.first().cloned());\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "one file for each operation: no switch",
+  "file": "crates/ui/src/state_per_op.rs",
+  "old": "                self.follow_program_setup(self.program_setups().into_iter().next());\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "one file for each setup: no switch",
+  "file": "crates/ui/src/state_per_op.rs",
+  "old": "        self.follow_program_setup(files.first().and_then(|f| f.mount.setups.first().cloned()));\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "download: no switch",
+  "file": "crates/ui/src/state_browser.rs",
+  "old": "                self.follow_program_setup(self.program_setups().into_iter().next());\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "a click on the row: no switch",
+  "file": "crates/ui/src/egui_app/browser_pane.rs",
+  "old": "            state.follow_shown_program();\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "a line of the page: no switch",
+  "file": "crates/ui/src/egui_app/program_page.rs",
+  "old": "        state.follow_shown_program();\n",
+  "new": "",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ },
+ {
+  "name": "the table is not named",
+  "file": "crates/ui/src/egui_app/fixtures_page.rs",
+  "old": "if fixture::table_box(&state.world, ctx).is_some() { TABLE_ONLY } else { NONE_YET }",
+  "new": "NONE_YET",
+  "test": "cargo test -p camcraft-ui --lib -- program_setup programs program_page fixtures_page"
+ }
+]
