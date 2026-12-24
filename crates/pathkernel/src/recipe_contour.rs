@@ -76,8 +76,9 @@ pub struct ContourRecipe<'a> {
     pub plane: WorkPlane,
     pub tool: ToolShape,
     /// Which side of the walls the tool cuts. [`MaterialSide::Outside`]
-    /// (#7775) laps the part walls only, clockwise (climb with M3, as an
-    /// island), never the stock outline; it needs the stock in `bounds`.
+    /// (#7775) laps the part walls only, clockwise for climb (with M3, as an
+    /// island; the other way for conventional), never the stock outline; it
+    /// needs the stock in `bounds`.
     pub side: MaterialSide,
     /// Climb (a lap with the material on its right, M3), or conventional
     /// (#7775: each lap the other way round, its leads on its right).

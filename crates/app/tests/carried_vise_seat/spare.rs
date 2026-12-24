@@ -155,6 +155,31 @@ fn a_carrier_counts_only_when_it_touches() {
     }
 }
 
+/// #8581: a step block carries only from below (`Below`) and a strap clamp presses
+/// only from above (`Above`). Touching a vertical side of the stock at X 32 leaves
+/// the parked vise held and stops the post.
+#[test]
+fn steel_that_touches_only_a_side_does_not_excuse_the_vise() {
+    type Placed<'a> = (&'a Accessory, f64, f64);
+    let step = Accessory::StepBlock { steps: 1, rise: 20.0, run: 40.0, width: 40.0 };
+    let clamp = Accessory::default_of("strap_clamp").expect("kind");
+    let cases: [(&str, &[Placed<'_>]); 3] = [
+        ("a step block on the side", &[(&step, 52.0, -20.0)]),
+        ("a strap clamp on the side", &[(&clamp, 32.0, 0.0)]),
+        ("a step block and a strap clamp on the side", &[(&step, 52.0, -20.0), (&clamp, 32.0, 0.0)]),
+    ];
+    for (what, placed) in cases {
+        let (world, mut h, low) = law::turned_over(RAW);
+        for &(a, x, y) in placed {
+            put(&world, &mut h, a, at(x, y, low));
+        }
+        let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+        assert!(held(&world, &vise), "{what}: {:?}", seat_check::findings(&world));
+        assert!(!spare(&world, &vise), "{what}: treated as spare");
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{what}: it posts");
+    }
+}
+
 #[test]
 fn a_chuck_counts_only_with_the_bar_in_it() {
     let bar = StockShape::Cylinder { diameter: 80.0, height: 29.0 };

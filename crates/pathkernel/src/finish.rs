@@ -157,7 +157,7 @@ pub struct FinishLap {
 }
 
 impl FinishLap {
-    /// True for the lap of an island (clockwise).
+    /// True for the lap of an island (clockwise for climb; the other way for conventional, #7775).
     #[must_use]
     pub fn island(&self) -> bool {
         self.island

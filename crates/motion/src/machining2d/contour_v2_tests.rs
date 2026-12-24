@@ -213,6 +213,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (ContourParams { side: Side::Outside, ..approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }) }, "compensation on an outside contour"),
         (ContourParams { side: Side::Outside, ..approach(Approach { compensation: crate::approach::Compensation::Wear, ..Approach::DEFAULT }) }, "compensation on an outside contour"),
         (ContourParams { climb: false, ..approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }) }, "compensation with conventional"),
+        (ContourParams { climb: false, ..approach(Approach { compensation: crate::approach::Compensation::Wear, ..Approach::DEFAULT }) }, "compensation with conventional"),
         (ContourParams { stock_to_leave: 0.1, ..base.clone() }, "stock to leave"),
         (ContourParams { tab_count: 2, ..base.clone() }, "tabs"),
         (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry yet: no kernel stage proves an arc ramp"),

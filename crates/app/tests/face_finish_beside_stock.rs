@@ -297,3 +297,19 @@ fn a_finish_on_the_floor_whose_flute_is_shorter_than_the_wall_beside_it_does_not
     let msg = posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("the shank meets the wall: it must not post");
     assert!(msg.contains("Finish: shank/holder") && msg.contains("collides with the uncut stock"), "{msg}");
 }
+
+/// The floor holds the part, but a wider finish tool runs past its ends into
+/// the raw wall of a longer stock: the final path is not proved, so the
+/// refusal stands.
+#[test]
+fn a_wider_finish_tool_that_runs_past_the_floor_of_the_rough_is_still_refused() {
+    let world = new_world();
+    let models = [("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP)];
+    let part = || SrcRef::Entity("part".into());
+    let rough = (part(), face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3));
+    one_level_at_cut_z(&faces_in(&world, (160.0, 63.5), &models, rough, (part(), face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2))));
+    let mill = model::tool_of(&world, &model::find_by_name(&world, "Mill").expect("tool")).expect("mill");
+    History::default().execute(&world, ReshapeTool::new(&world, "Mill", Tool { diameter: 20.0, ..mill }, None).expect("reshape"));
+    let msg = GenerateOperation::new(&world, "Finish").map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("its end meets the raw wall");
+    assert!(msg.contains("exceeds the first stepdown"), "{msg}");
+}
