@@ -235,22 +235,32 @@ fn a_work_zero_off_the_stock_top_asks_for_the_work_zero_and_other_refusals_keep_
 }
 
 /// The reason that a post script wrote, without the engine's own words: the
-/// prefix "post engine: post script: Error: ", the script's place and its call
-/// stack say nothing to the user of the window (the report keeps them).
+/// prefix "post engine: post script: [script message] Error: ", the script's
+/// place and its call stack say nothing to the user of the window (the report
+/// keeps them). The engine writes the stack behind the words, on one line since
+/// #8341.
 fn shop_reason(why: &str) -> &str {
     let Some((_, said)) = why.split_once("post script: ") else { return why };
-    let said = said.strip_prefix("Error: ").unwrap_or(said).lines().next().unwrap_or(said).trim_end();
-    match said.rsplit_once(" (") {
-        Some((words, place)) if place.contains(".cps:") => words,
-        _ => said,
-    }
+    let said = said.strip_prefix(camcraft_app::post::engine::SCRIPT_MESSAGE_PREFIX).unwrap_or(said);
+    let said = said.strip_prefix("Error: ").unwrap_or(said);
+    let place = said.match_indices(" (").find(|(i, _)| {
+        let open = &said[i + 2..];
+        open.split(')').next().is_some_and(|inside| inside.contains(".cps:"))
+    });
+    let end = [place.map(|(i, _)| i), said.find('\n'), said.find("    at ")].into_iter().flatten().min();
+    said[..end.unwrap_or(said.len())].trim_end()
 }
 
+/// The refusal comes from the engine itself, so a new form of its text is red here.
 #[cfg(test)]
 #[test]
 fn a_script_refusal_reads_without_its_call_stack() {
-    let why = "post engine: post script: Error: Klartext: one setup (and one preset) - choose One file per setup (user.cps:31:9)\n    at refuse (user.cps:31:9)";
-    assert_eq!(shop_reason(why), "Klartext: one setup (and one preset) - choose One file per setup");
+    use camcraft_app::post::engine::extension_of;
+    let said = "Klartext: one setup (and one preset) - choose One file per setup";
+    let script = format!("function refuse(why) {{\n  throw new Error(why);\n}}\nfunction check() {{\n  refuse(\"{said}\");\n}}\ncheck();\n");
+    let why = format!("post engine: {}", extension_of(&script).expect_err("the script refuses").shown());
+    assert!(why.contains(said) && why.len() > said.len() + 40, "the engine adds its own words: {why}");
+    assert_eq!(shop_reason(&why), said, "{why}");
     assert_eq!(shop_reason("post blocked - 2 warning(s): a (b)"), "post blocked - 2 warning(s): a (b)");
 }
 
