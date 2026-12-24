@@ -155,13 +155,13 @@ fn replay(fixture: &str, deny_deletes: bool) {
             let began = Instant::now();
             while h.query_by_role_and_label(Role::Button, "Allow").is_none() {
                 // Two causes, two messages: a turn that ended, or a machine
-                // too busy to verify the geometry inside the guard.
+                // too busy to verify the geometry (a minute on a free machine).
                 assert!(
                     h.state().state.ai_chat.is_running(),
                     "replay stopped before confirmation: {:?}",
                     h.state().state.ai_chat.last_error()
                 );
-                assert!(began.elapsed() < super::HANG_GUARD, "the turn still runs after {:?}", began.elapsed());
+                assert!(began.elapsed() < 5 * super::HANG_GUARD, "the turn still runs after {:?}", began.elapsed());
                 std::thread::sleep(Duration::from_millis(5));
                 h.step();
             }

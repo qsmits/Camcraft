@@ -43,8 +43,9 @@ fn face(top: Option<f64>, cut: f64, floor_stock: f64, step: f64) -> OpParams {
         cut_z: Height::fixed(cut),
         top_z: top.map(Height::fixed),
         stepdown: Some(step),
-        feed: 1200.0,
-        plunge_feed: 300.0,
+        // Stated numbers: the start values of the kind would follow an edit of the tool.
+        feed: 1150.0,
+        plunge_feed: 290.0,
         climb: true,
         picks: Default::default(),
     }

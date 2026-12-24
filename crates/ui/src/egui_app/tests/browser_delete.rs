@@ -28,13 +28,15 @@ fn exists(harness: &Harness<'static, ShellUi>, name: &str) -> bool {
 #[test]
 fn model_context_delete_uses_clicked_model_and_supports_undo_redo() {
     let mut harness = shell_harness();
-    // #5860: the seeded Block is used, so the menu's delete runs on a model that nothing uses.
     let mesh = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::ZERO, camcraft_app::geometry::Point3::new(5.0, 5.0, 5.0));
     harness.state_mut().state.land_import_for_test("spare.step".into(), camcraft_app::commands::ImportModel::from_mesh("spare", mesh));
     harness.state_mut().state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     harness.run_steps(2);
 
     delete_from_menu(&mut harness, "spare");
+    // The contour's heights are read from the parts, so the menu asks here too.
+    assert!(shown(&harness, "1 operation uses it: Contour1."));
+    answer(&mut harness, "Delete");
     assert!(!exists(&harness, "spare"));
     assert!(exists(&harness, "Contour1"), "the previous selection survives");
     assert!(harness.state().state.tree_menu.is_none());
