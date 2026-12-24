@@ -222,3 +222,40 @@ fn the_release_frame_can_be_the_first_frame_that_moves() {
         assert_eq!(picks(&h), before);
     }
 }
+
+/// The pointer rests on a face. What a click takes changes without a move of the
+/// pointer: the light of before is gone in the next frame, or it is the new one.
+#[test]
+fn no_old_light_stays_when_the_pick_changes_under_a_resting_pointer() {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let (mut h, p, face) = open_with_other_face();
+    h.state_mut().state.nav_tool = Some(DragMode::Orbit);
+    set_pos(&mut h, p);
+    let lit = |h: &Harness<'static, ShellUi>| h.state().state.hover.as_ref().map(|hit| (hit.entity.clone(), hit.feature.clone()));
+    let on_face = Some((face.entity.clone(), Some(face.feature.clone())));
+    assert_eq!(lit(&h), on_face);
+
+    // Another pick is armed: a vertex wanted, a face under the pointer.
+    crate::origin_pick::arm(&mut h.state_mut().state, "Setup1");
+    h.run_steps(1);
+    assert_ne!(lit(&h), on_face, "a face is no origin");
+    assert!(crate::interact::cancel_armed_pick(&mut h.state_mut().state));
+    h.run_steps(1);
+    assert_ne!(lit(&h), on_face, "the pick mode ended: a click takes the model");
+
+    h.state_mut().state.geo_pick = GeoPick::Face;
+    h.run_steps(1);
+    assert_eq!(lit(&h), on_face, "armed again");
+    // A new mesh is indexed: no light, and a click still takes the face.
+    h.state_mut().state.frame_cache.preparing_picks.store(true, Relaxed);
+    h.run_steps(1);
+    assert_eq!(lit(&h), None);
+    h.state_mut().state.frame_cache.preparing_picks.store(false, Relaxed);
+    h.run_steps(1);
+    assert_eq!(lit(&h), on_face);
+    // The view tool ends: the pick goes on.
+    h.state_mut().state.nav_tool = None;
+    h.run_steps(1);
+    assert_eq!(lit(&h), on_face);
+}
