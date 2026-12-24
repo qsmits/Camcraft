@@ -127,6 +127,37 @@ fn every_shortcut_in_dialogs_settings_and_post() {
     ]);
 }
 
+/// The Post window writes the unit at once. Undo and Redo act on that step while the
+/// window is open, and never on a step from before, which the window covers.
+#[test]
+fn a_window_undoes_its_own_steps_only() {
+    use camcraft_app::units::Unit;
+    let key = |cmd| panes::TABLE.iter().find(|r| r.cmd == cmd).and_then(|r| r.key).expect("a key");
+    let mut h = shell_harness();
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::SetUnits(Unit::Inches));
+    st.drain_actions();
+    st.open_post_window("");
+    h.run_steps(3);
+    let before = h.state().state.history.done_len();
+    press(&mut h, key(Cmd::Undo));
+    h.run_steps(2);
+    assert_eq!((h.state().state.units(), h.state().state.history.done_len()), (Unit::Inches, before), "a step from before the window stays");
+    h.get_by_role_and_label(Role::Button, "Millimeters").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.units(), Unit::Millimeters);
+    press(&mut h, key(Cmd::Undo));
+    h.run_steps(2);
+    assert_eq!((h.state().state.units(), h.state().state.history.done_len()), (Unit::Inches, before), "the window's own step");
+    press(&mut h, key(Cmd::Undo));
+    h.run_steps(2);
+    assert_eq!(h.state().state.history.done_len(), before, "and no further");
+    press(&mut h, key(Cmd::Redo));
+    h.run_steps(2);
+    assert_eq!(h.state().state.units(), Unit::Millimeters, "Redo brings it back");
+    assert!(h.state().state.post_dialog.is_some(), "the window stays open");
+}
+
 #[test]
 fn every_shortcut_in_questions_and_menus() {
     let mut h = shell();

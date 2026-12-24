@@ -87,6 +87,32 @@ fn owner_id() -> Id {
     Id::unique("camcraft-input-owner")
 }
 
+/// The history as it was when a window came over the document.
+#[derive(Clone, Copy)]
+struct Floor {
+    done: usize,
+    revision: u64,
+}
+
+/// Whether Undo and Redo act for the window on top: on the steps that were made
+/// while it is open, for example the unit or the post that the Post window
+/// writes at once. A step from before stays: it is a change that the window
+/// covers. While a text field has the keyboard they belong to that field.
+pub(super) fn window_history(ctx: &Context, state: &State, who: Owner) -> (bool, bool) {
+    let id = owner_id().with("history");
+    let now = Floor { done: state.history.done_len(), revision: state.history.revision().get() };
+    if who == Owner::Document {
+        ctx.data_mut(|d| d.remove::<Floor>(id));
+        return (false, false);
+    }
+    let floor = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+    let field = ctx.memory(|m| m.focused()).is_some_and(|f| egui::TextEdit::load_state(ctx, f).is_some());
+    if !matches!(who, Owner::Window(_)) || field {
+        return (false, false);
+    }
+    (now.done > floor.done, now.done >= floor.done && now.revision != floor.revision)
+}
+
 /// Menus are drawn along with their invoking widgets. Leave their events
 /// available to them, but keep the document's own key readers off.
 pub(in crate::egui_app) fn document(ctx: &Context) -> bool {

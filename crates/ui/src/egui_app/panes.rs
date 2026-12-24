@@ -135,15 +135,21 @@ pub(super) fn shortcuts(ui: &mut Ui, state: &mut State) -> input_owner::Owner {
     // A number that is typed on the operation page is part of what is saved,
     // posted or generated: these keys end the field and then run (`op_draft`).
     let in_page = state.op_page.typing;
+    let (undo, redo) = input_owner::window_history(ui.ctx(), state, owner);
+    let own_step = |c: Cmd| (undo && c == Cmd::Undo) || (redo && c == Cmd::Redo);
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| owner.allows(r.cmd))
+            .filter(|r| owner.allows(r.cmd) || own_step(r.cmd))
             .filter(|r| r.keys().any(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .map(|r| r.cmd)
             .collect()
     });
     for c in fired {
+        if own_step(c) {
+            // The Post window's draft follows the document.
+            super::post_dialog_tabs::process::expect_change(state);
+        }
         run::run_cmd(c, state);
     }
     // Flow slice 30a: F2, Cmd/Ctrl+D, Alt+Up and Alt+Down on the selected operation.
