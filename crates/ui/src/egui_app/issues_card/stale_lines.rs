@@ -2,7 +2,7 @@
 //! change (#6185; the #2201 per-frame rule in `crates/ui/AGENTS.md`). The
 //! lines come from `op_page::status_text`, which clones the toolpath's
 //! warnings, so a frame with no edit must not build them again. The key is
-//! the document's edit revision plus the stored generation stamp and the
+//! the Checks key (including mounted scripts) plus the stored generation stamp and the
 //! counts that a generation changes without an edit. `State` owns the cache
 //! (inside `ChecksCache`, never a widget).
 //! Provenance: our own code; no HSMWorks material.
@@ -17,7 +17,7 @@ use crate::state::State;
 /// What the lines read of one operation.
 #[derive(Clone, Debug, PartialEq)]
 struct Key {
-    docs: u64,
+    checks: super::checks_cache::Key,
     stamp: Option<GenStamp>,
     warnings: usize,
     moves: usize,
@@ -58,7 +58,7 @@ impl StaleLines {
 
 /// The lines of operation `name`, from the cache while the key is unchanged.
 pub(crate) fn lines_of(state: &State, name: &str, stamp: Option<GenStamp>, warnings: usize, moves: usize) -> Arc<Vec<String>> {
-    let key = Key { docs: state.doc_version, stamp, warnings, moves };
+    let key = Key { checks: super::checks_cache::Key::of(state), stamp, warnings, moves };
     let cache = &state.checks_cache.stale_lines;
     if let Ok(map) = cache.by_op.lock()
         && let Some((k, v)) = map.get(name)

@@ -59,18 +59,18 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
 
 /// What a hold is computed from, read in place (no clone of the path or
 /// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
-/// count and cached warnings, and the modified time of the post file its
+/// count and cached warnings, and the exact text of the post file its
 /// setup mounts (the live recheck reads that file's rotary order, and an
 /// edit outside the app bumps no revision). The first-traverse revision
 /// also tracks changes made directly to its world inputs (#5886).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HoldInputs {
     pub stamp: Option<GenStamp>,
     pub suppressed: bool,
     pub review: usize,
     pub moves: usize,
     pub cached: usize,
-    pub post_file: Option<PostFileInput>,
+    pub post_file: Option<crate::posting::job::MountedScripts>,
     pub first_traverse_revision: u64,
 }
 
@@ -83,26 +83,20 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
     HoldInputs {
         stamp, suppressed, review, moves, cached,
-        post_file: post_file_time(world, setup.as_deref()),
+        post_file: matches!(crate::setup_mount::post_of(world, setup.as_deref()), crate::schema::PostRef::File(_))
+            .then(|| crate::posting::job::MountedScripts::display(world)),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
     }
 }
 
-/// A mounted post's external inputs. Session files are immutable by name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PostFileInput {
-    session: bool,
-    disk: Option<(u64, u64, u32)>,
-}
-
-fn post_file_time(world: &World, setup: Option<&str>) -> Option<PostFileInput> {
-    let crate::schema::PostRef::File(path) = crate::setup_mount::post_of(world, setup) else { return None };
-    let session = crate::session_files::post_names().contains(&path);
-    let disk = std::fs::metadata(path).ok().and_then(|meta| {
-        let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
-        Some((meta.len(), at.as_secs(), at.subsec_nanos()))
-    });
-    Some(PostFileInput { session, disk })
+impl HoldInputs {
+    /// Compute the display value with exactly the sources in its key.
+    pub fn with_scripts<T>(&self, read: impl FnOnce() -> T) -> T {
+        match &self.post_file {
+            Some(scripts) => scripts.with_snapshot(read),
+            None => read(),
+        }
+    }
 }
 
 /// The status word of an operation row: the generation status, except

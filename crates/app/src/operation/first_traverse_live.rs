@@ -380,7 +380,7 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
             return std::sync::Arc::clone(hit);
         }
     }
-    let computed = std::sync::Arc::new(entity_warnings(world, entity));
+    let computed = std::sync::Arc::new(inputs.with_scripts(|| entity_warnings(world, entity)));
     let mut slots = match cache.slots.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),

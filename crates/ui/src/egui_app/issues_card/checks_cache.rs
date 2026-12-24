@@ -37,7 +37,7 @@ impl Revision {
 }
 
 /// The mounted files for a revision. Enumerate setups only when their inputs
-/// change. File metadata is read in place on every lookup, like HoldInputs.
+/// change. Machine metadata and mounted post contents enter the key.
 #[derive(Default)]
 struct FileInputs(RefCell<Option<(Revision, Vec<PathBuf>)>>);
 
@@ -65,6 +65,7 @@ impl FileInputs {
 pub(crate) struct Key {
     revision: Revision,
     files: Vec<FileMeta>,
+    pub(crate) scripts: camcraft_app::posting::job::MountedScripts,
     session_posts: Vec<String>,
     session_machines: Vec<String>,
 }
@@ -75,6 +76,7 @@ impl Key {
         Self {
             revision,
             files: state.checks_cache.files.read(state, revision),
+            scripts: camcraft_app::posting::job::MountedScripts::display(&state.world),
             session_posts: camcraft_app::session_files::post_names(),
             session_machines: camcraft_app::session_files::machine_names(),
         }
@@ -165,7 +167,7 @@ impl State {
         let key = Key::of(self);
         if self.checks_cache.key.as_ref() != Some(&key) {
             let _span = crate::frame_cost::span("issues_checks");
-            let (rows, cover) = checks::collect_covered(self);
+            let (rows, cover) = key.scripts.with_snapshot(|| checks::collect_covered(self));
             self.checks_cache.rows = rows;
             self.checks_cache.cover = std::sync::Arc::new(cover);
             self.checks_cache.fixture =
