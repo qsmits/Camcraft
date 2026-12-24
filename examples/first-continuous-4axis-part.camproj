@@ -38852,8 +38852,12 @@
         },
         "setup": "Setup1",
         "origins": {
-          "feed": "tool",
-          "plunge_feed": "typed"
+          "tool": [
+            "feed"
+          ],
+          "typed": [
+            "plunge_feed"
+          ]
         }
       }
     },

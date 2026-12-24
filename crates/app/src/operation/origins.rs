@@ -58,29 +58,35 @@ pub enum Origin {
 
 /// The origin of each number of one operation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "BTreeMap<String, String>", into = "BTreeMap<String, String>")]
+#[serde(from = "BTreeMap<String, Vec<String>>", into = "BTreeMap<String, Vec<String>>")]
 pub struct NumberOrigins([Origin; NUMBERS.len()]);
 
-impl From<NumberOrigins> for BTreeMap<String, String> {
+/// In the file: the names under the word, `{"tool": ["feed"], "typed": ["stepdown"]}`.
+impl From<NumberOrigins> for BTreeMap<String, Vec<String>> {
     fn from(o: NumberOrigins) -> Self {
-        let word = |n| match o.of(n) {
-            Origin::Unknown => None,
-            Origin::Typed => Some("typed"),
-            Origin::Given => Some("tool"),
-        };
-        NUMBERS.iter().filter_map(|(n, name)| word(*n).map(|w| ((*name).to_owned(), w.to_owned()))).collect()
+        let mut out = Self::new();
+        for (n, name) in NUMBERS {
+            let word = match o.of(n) {
+                Origin::Unknown => continue,
+                Origin::Typed => "typed",
+                Origin::Given => "tool",
+            };
+            out.entry(word.to_owned()).or_default().push(name.to_owned());
+        }
+        out
     }
 }
 
-/// A name or a word that this build does not know is not remembered.
-impl From<BTreeMap<String, String>> for NumberOrigins {
-    fn from(map: BTreeMap<String, String>) -> Self {
+/// A name or a word that this build does not know is not remembered. A name
+/// under both words is typed: it stays.
+impl From<BTreeMap<String, Vec<String>>> for NumberOrigins {
+    fn from(map: BTreeMap<String, Vec<String>>) -> Self {
         let mut out = Self::default();
-        for (n, name) in NUMBERS {
-            match map.get(name).map(String::as_str) {
-                Some("typed") => out.set(n, Origin::Typed),
-                Some("tool") => out.set(n, Origin::Given),
-                _ => {}
+        for (word, origin) in [("tool", Origin::Given), ("typed", Origin::Typed)] {
+            for (n, name) in NUMBERS {
+                if map.get(word).is_some_and(|names| names.iter().any(|x| x == name)) {
+                    out.set(n, origin);
+                }
             }
         }
         out
