@@ -18,7 +18,7 @@ pub(super) fn axial_hole_rows(
 ) {
     let _span = crate::frame_cost::span("op/axial");
     let grammar = super::super::layout::grammar::label_column().is_some();
-    visible_rows::draw(ui, holes.len(), if grammar { 2 } else { 1 }, |ui, i| {
+    let row = |ui: &mut Ui, i: usize| {
         let Some(h) = holes.get(i) else { return };
         let _row = crate::frame_cost::span("op/hole_row");
         let floor = if h.through {
@@ -56,7 +56,13 @@ pub(super) fn axial_hole_rows(
         if grammar {
             super::super::layout::grammar::line(ui, &format!("entry {} \u{b7} {floor}", units::len(h.entry_z, u, 3)));
         }
-    });
+    };
+    if grammar {
+        let depths = holes.iter().map(|h| (h.entry_z.to_bits(), (!h.through).then_some(h.floor_z.to_bits())));
+        visible_rows::wrapped(ui, depths, row);
+    } else {
+        visible_rows::draw(ui, holes.len(), 1, row);
+    }
 }
 
 #[cfg(test)]

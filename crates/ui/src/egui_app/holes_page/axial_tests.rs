@@ -66,3 +66,16 @@ fn visible_rows_tab_walks_all_holes_both_ways_and_removes_the_last() {
         }
     }
 }
+
+#[test]
+fn visible_rows_wrapped_depths_keep_the_full_scroll_extent() {
+    let expected = holes(250.0, 8000.0, true).state().height;
+    let mut h = holes(250.0, 204.0, true);
+    for fraction in [0.0, 0.5, 1.0] {
+        h.state_mut().offset = Some((expected - 190.0) * fraction);
+        h.run_steps(4);
+        assert!((h.state().height - expected).abs() < 1.0,
+            "at {fraction}, expected the full list height {expected}, got {}", h.state().height);
+    }
+    assert!(h.query_by_label("Remove 14").is_some());
+}
