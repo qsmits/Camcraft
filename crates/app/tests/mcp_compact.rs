@@ -126,7 +126,6 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
     let ops = short["operations"].as_array().expect("operations");
     assert_eq!(ops.len(), 3);
     let f2 = ops.iter().find(|o| o["name"] == json!("F2")).expect("F2");
-    let changed = f2["params"]["face"].as_object().expect("face params");
     // Exactly these: what F2 states, and the pair of its tool.
     let want = json!({ "cut_z": { "offset": 0.0, "reference": "top_of_stock" }, "feed": 1800.0, "plunge_feed": 450.0, "stepover": 2.5 });
     assert_eq!(f2["params"]["face"], want, "only the changed fields remain: {f2}");
@@ -134,7 +133,7 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
         .as_array()
         .and_then(|o| o.iter().find(|o| o["name"] == json!("F2")))
         .expect("F2");
-    assert!(full_f2["params"]["face"].as_object().map_or(0, |m| m.len()) > changed.len());
+    assert!(full_f2["params"]["face"].as_object().map_or(0, |m| m.len()) > 4);
 
     // No null rows outside params: a summary says only what is set.
     assert!(
