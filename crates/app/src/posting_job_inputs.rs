@@ -41,7 +41,8 @@ impl Inputs {
         let mut scripts = Scripts::new();
         for post in mounts.iter().map(|mount| mount.post.clone()).chain(mounts.is_empty().then(|| posting::post_of(world))) {
             if let PostRef::File(path) = post {
-                scripts.entry(path).or_insert_with_key(|path| read_script(path));
+                // Dialog dispatch has already checked these exact bytes.
+                scripts.entry(path).or_insert_with_key(|path| snapshot_script(path).unwrap_or_else(|| read_script(path)));
             }
         }
         let split = crate::posting::setup_change::split(world, mounts).len() > 1;
@@ -70,7 +71,7 @@ impl Inputs {
             }
         }
         let _restore = Restore(WINDOW_DESTINATION.with(|slot| slot.replace(Some(Arc::clone(&self.destination)))));
-        post()
+        self.with_scripts(post)
     }
 
     fn destination(&self) -> Result<&Destination, String> {
@@ -181,6 +182,11 @@ impl MountedScripts {
             }
             *files = active;
             *last = Some(revision);
+        }
+        if force {
+            // Posting always starts with independent reads, even if a
+            // previous display happens to have exactly the same bytes.
+            *sources = Self::default();
         }
         if !files.is_empty() {
             let session = crate::session_files::post_names();

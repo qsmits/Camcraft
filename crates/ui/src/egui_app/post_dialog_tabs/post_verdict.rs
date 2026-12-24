@@ -113,6 +113,7 @@ fn unjudged(state: &State) -> usize {
 pub(crate) struct Inputs {
     setup: Option<String>,
     post: PostRef,
+    scripts: camcraft_app::posting::job::MountedScripts,
     options: PostOptions,
     values: BTreeMap<String, OptionValue>,
     reset_script: bool,
@@ -125,6 +126,7 @@ impl Inputs {
         Self {
             setup: d.setup_target.clone(),
             post: d.post.clone(),
+            scripts: d.scripts.clone(),
             options: d.options,
             values: d.values.clone(),
             reset_script: d.reset_script,
@@ -137,6 +139,7 @@ impl Inputs {
     pub(crate) fn same(&self, d: &PostDialogState) -> bool {
         self.setup == d.setup_target
             && self.post == d.post
+            && self.scripts == d.scripts
             && self.options == d.options
             && self.values == d.values
             && self.reset_script == d.reset_script

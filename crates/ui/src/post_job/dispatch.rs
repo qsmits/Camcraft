@@ -13,9 +13,37 @@ use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
 
 impl State {
+    /// Guard both Apply and every Post door, including "Post only this".
+    /// A queued press must still refer to the displayed declarations after
+    /// the folder chooser closes. Keep the destination when reloading.
+    pub(crate) fn reviewed_scripts(&mut self) -> Option<job::MountedScripts> {
+        let scripts = job::MountedScripts::refresh(&self.world);
+        if let Some(dialog) = &self.post_dialog
+            && (dialog.scripts != scripts || dialog.post != posting::post_of(&self.world)
+                || dialog.setup_target != self.post_options_target())
+        {
+            let mut fresh = PostDialogState::from_scripts(self, &scripts);
+            fresh.file_name.clone_from(&dialog.file_name);
+            fresh.target_dir.clone_from(&dialog.target_dir);
+            let line = "Post script or setup changed. Review the reloaded settings before posting.";
+            fresh.error = Some(line.to_owned());
+            self.post_jobs.hold.forget();
+            self.post_dialog = Some(fresh);
+            *self.status = line.to_owned();
+            return None;
+        }
+        Some(scripts)
+    }
+
+    pub(crate) fn post(&mut self, request: PostRequest) {
+        if let Some(scripts) = self.reviewed_scripts() {
+            scripts.with_snapshot(|| self.dispatch_post(request));
+        }
+    }
+
     /// A new press drops the previous result. A fallback has the same place
     /// in the queue as a worker post when the previous worker is stopping.
-    pub(crate) fn post(&mut self, request: PostRequest) {
+    pub(crate) fn dispatch_post(&mut self, request: PostRequest) {
         if self.request_quit {
             return;
         }

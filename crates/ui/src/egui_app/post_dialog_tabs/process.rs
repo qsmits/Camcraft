@@ -77,6 +77,7 @@ pub(crate) fn merge(dlg: &mut PostDialogState, base: &PostDialogState, fresh: Po
     // The post and its own options travel together: a new post has a new schema.
     if dlg.post == base.post && dlg.values == base.values && !dlg.reset_script {
         dlg.post = fresh.post;
+        dlg.scripts = fresh.scripts;
         dlg.end_units_words = fresh.end_units_words;
         dlg.schema = fresh.schema;
         dlg.baseline = fresh.baseline;

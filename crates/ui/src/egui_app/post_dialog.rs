@@ -35,6 +35,7 @@ pub struct PostDialogState {
     pub tab: PostDialogTab,
     pub setup_target: Option<String>,
     pub post: PostRef,
+    pub(crate) scripts: MountedScripts,
     pub end_units_words: Option<(String, String)>,
     pub target_dir: String,
     pub file_name: String,
@@ -57,10 +58,10 @@ impl PostDialogState {
     }
 
     pub(crate) fn from_scripts(state: &State, scripts: &MountedScripts) -> Self {
-        scripts.with_snapshot(|| Self::load(state))
+        scripts.with_snapshot(|| Self::load(state, scripts.clone()))
     }
 
-    fn load(state: &State) -> Self {
+    fn load(state: &State, scripts: MountedScripts) -> Self {
         let setup_target = state.post_options_target();
         // Options can follow the document while the active setup owns its post.
         // Keep the write target separate from the post whose schema is edited.
@@ -103,6 +104,7 @@ impl PostDialogState {
             tab: PostDialogTab::Settings,
             setup_target,
             post,
+            scripts,
             end_units_words,
             target_dir: target.dir.map(|p| p.display().to_string()).unwrap_or_default(),
             file_name: target.file_name,
