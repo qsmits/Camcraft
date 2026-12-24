@@ -11,17 +11,17 @@ fn numbers(w: &flecs_ecs::prelude::World) -> String {
     let e = model::find_by_name(w, "Op").expect("op");
     let op = model::operation_of(w, &e).expect("op");
     let t = model::find_by_name(w, &op.tool).and_then(|t| model::tool_of(w, &t)).expect("tool");
-    let v = serde_json::to_value(&op.params).expect("json");
+    let text = format!("{:?}", op.params);
     let mut s = format!("S{:.0}", camcraft_app::posting::posted_rpm_in(w, &op, &t));
-    fn walk(v: &serde_json::Value, s: &mut String) {
-        if let serde_json::Value::Object(m) = v {
-            for k in ["feed", "plunge_feed", "stepover", "stepdown", "peck", "helix_radius"] {
-                if let Some(n) = m.get(k).and_then(serde_json::Value::as_f64) { s.push_str(&format!(" {k}={n:.3}")); }
+    for k in ["feed", "plunge_feed", "stepover", "stepdown", "peck", "helix_radius"] {
+        for lead in [" ", "("] {
+            if let Some(i) = text.find(&format!("{lead}{k}: ")) {
+                let v: String = text[i + k.len() + 3..].chars().take_while(|c| !",}) ".contains(*c)).collect();
+                s.push_str(&format!(" {k}={v}"));
+                break;
             }
-            for x in m.values() { if x.is_object() { walk(x, s); } }
         }
     }
-    walk(&v, &mut s);
     s
 }
 
@@ -44,16 +44,9 @@ fn zz_feed_table() {
                 h.execute(&w, c);
                 if typed {
                     let e = model::find_by_name(&w, "Op").expect("op");
-                    let mut v = serde_json::to_value(&model::operation_of(&w, &e).expect("op").params).expect("json");
-                    fn put(v: &mut serde_json::Value) -> bool {
-                        if let serde_json::Value::Object(m) = v {
-                            if m.contains_key("feed") { m.insert("feed".into(), serde_json::json!(777.0)); return true; }
-                            return m.values_mut().any(put);
-                        }
-                        false
-                    }
-                    if !put(&mut v) { continue; }
-                    let Ok(p) = serde_json::from_value(v) else { continue };
+                    let mut p = model::operation_of(&w, &e).expect("op").params;
+                    let Some(f) = camcraft_app::cutting::feed_mut(&mut p) else { continue };
+                    *f = 777.0;
                     let Ok(c) = EditOperationParams::new(&w, "Op", p) else { continue };
                     h.execute(&w, c);
                 }
