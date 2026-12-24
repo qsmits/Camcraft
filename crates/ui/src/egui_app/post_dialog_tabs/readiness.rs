@@ -261,11 +261,18 @@ pub(crate) fn footer_line(lines: &[Line], v: &Verdict) -> (CheckStatus, String) 
         Verdict::Checking => (CheckStatus::Warning, "Checking the program\u{2026}".to_owned()),
         Verdict::Unapplied => (CheckStatus::Warning, "Post applies your changes, then checks the program.".to_owned()),
         // The footer counts what the list shows: each line with a "!" is named
-        // while the names fit its two lines.
-        _ if look.len() > 2 => (CheckStatus::Warning, format!("Ready to post. {} lines above to look at.", look.len())),
-        _ if !look.is_empty() => (CheckStatus::Warning, format!("Ready to post. To look at: {}.", look.join(", "))),
-        Verdict::Partial { checks } => {
-            (CheckStatus::Warning, format!("Ready to post: {checks} {} not run.", if *checks == 1 { "check did" } else { "checks did" }))
+        // while the names fit its two lines. A partial check is always said.
+        _ if !look.is_empty() || matches!(v, Verdict::Partial { .. }) => {
+            let missed = match v {
+                Verdict::Partial { checks } => format!(": {checks} {} not run", if *checks == 1 { "check did" } else { "checks did" }),
+                _ => String::new(),
+            };
+            let look = match look.len() {
+                0 => String::new(),
+                n if n > 2 => format!(" {n} lines above to look at."),
+                _ => format!(" To look at: {}.", look.join(", ")),
+            };
+            (CheckStatus::Warning, format!("Ready to post{missed}.{look}"))
         }
         _ => (CheckStatus::Ok, "Ready to post.".to_owned()),
     }

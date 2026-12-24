@@ -126,10 +126,11 @@ fn the_footer_line_follows_the_hold() {
     let look = [line(CHECKS, CheckStatus::Warning), line(WORK_ZERO, CheckStatus::Warning), line(MACHINE, CheckStatus::Ok)];
     assert_eq!(
         readiness::footer_line(&look, &Verdict::Partial { checks: 1 }),
-        (CheckStatus::Warning, "Ready to post. To look at: Checks, Work zero and tools.".to_owned()),
+        (CheckStatus::Warning, "Ready to post: 1 check did not run. To look at: Checks, Work zero and tools.".to_owned()),
         "the footer counts what the list shows"
     );
     let three = [line(CHECKS, CheckStatus::Warning), line(WORK_ZERO, CheckStatus::Warning), line(MACHINE, CheckStatus::Warning)];
+    assert_eq!(readiness::footer_line(&three, &Verdict::Partial { checks: 2 }).1, "Ready to post: 2 checks did not run. 3 lines above to look at.");
     assert_eq!(readiness::footer_line(&three, &Verdict::Passed).1, "Ready to post. 3 lines above to look at.", "it fits the footer");
 }
 

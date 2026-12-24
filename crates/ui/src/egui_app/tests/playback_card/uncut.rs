@@ -125,3 +125,19 @@ fn a_setup_on_its_own_stock_is_not_said_to_use_a_carried_one() {
     assert!(says(&h, CARD) && says(&h, LINE), "the block is uncut");
     assert!(!says(&h, "leaves behind"), "Setup2 starts from its own stock");
 }
+
+/// Setup3 on its own blank takes nothing over: no line names another setup's stock.
+#[test]
+fn a_setup_on_its_own_blank_names_no_source() {
+    use camcraft_app::commands::{CreateSetup, SetSetupStockSource};
+    let mut state = turned_over();
+    let added = CreateSetup::new(&state.world, None, Some("Setup2")).expect("Setup3");
+    state.history.execute(&state.world, added);
+    if setup_stock::effective(&state.world, "Setup3") != Some(StockSource::Own) {
+        let own = SetSetupStockSource::new(&state.world, "Setup3", StockSource::Own).expect("own");
+        state.history.execute(&state.world, own);
+    }
+    state.doc_version += 1;
+    assert_eq!(crate::stock_as_left::carried_note(&state, Some("Setup3")), None);
+    assert!(crate::stock_as_left::carried_note(&state, Some("Setup2")).is_some_and(|n| n.contains("left by Setup1")));
+}

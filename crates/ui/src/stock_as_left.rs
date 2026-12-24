@@ -66,8 +66,8 @@ pub(crate) fn carried_setup(state: &State) -> Option<String> {
 }
 
 /// The words for a program whose toolpaths stand in several setups while a
-/// setup takes the stock the one before it leaves; during a playback, what the
-/// view does not show (`play_setup::uncut_note`). `None` when neither applies.
+/// setup takes the stock the one before it leaves (`None`: any setup of the
+/// program); during a playback, what the view does not show (`play_setup::uncut_note`). `None` when neither applies.
 #[must_use]
 pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String> {
     if crate::play_setup::playing(state).is_some() {
@@ -75,7 +75,11 @@ pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String>
     }
     let w = &state.world;
     let carried = |s: &str| camcraft_app::setup_stock::effective(w, s) == Some(camcraft_app::setup_stock::StockSource::FromPrevious);
-    let setup = setup.map(str::to_owned).filter(|s| carried(s)).or_else(|| camcraft_app::setup::names(w).into_iter().find(|s| carried(s)))?;
+    // A setup on its own blank takes nothing over, whatever the others do.
+    let setup = match setup {
+        Some(s) => Some(s.to_owned()).filter(|s| carried(s)),
+        None => camcraft_app::setup::names(w).into_iter().find(|s| carried(s)),
+    }?;
     let mut with_paths: Vec<Option<String>> = Vec::new();
     for (_, e) in model::named_entities(w) {
         if model::is_operation(w, &e) && model::has_toolpath(w, &e) {
@@ -97,7 +101,7 @@ pub(crate) fn carried_note(state: &State, setup: Option<&str>) -> Option<String>
 #[must_use]
 pub(crate) fn sim_words(state: &State, err: &str) -> String {
     let active = camcraft_app::setup::active(&state.world);
-    carried_note(state, active.as_deref()).unwrap_or_else(|| format!("simulation shows the uncut stock: {err}"))
+    carried_note(state, active.as_deref()).or_else(|| carried_note(state, None)).unwrap_or_else(|| format!("simulation shows the uncut stock: {err}"))
 }
 
 /// `src` (world vertices of the stock) with every vertex over [`plane`]
