@@ -19,7 +19,7 @@ fn run(state: &mut State, k: CommandKind) {
 }
 
 /// Contour1 in Setup1 and Contour2 in Setup2, both with a path. Setup2 is active.
-fn job() -> State {
+pub(crate) fn job() -> State {
     let mut state = State::new();
     crate::egui_app::world::seed(&mut state);
     let e = model::find_by_name(&state.world, "Contour1").expect("the seed's operation");
@@ -124,4 +124,30 @@ fn a_program_over_two_setups_follows_the_chosen_line_else_its_first() {
     }
     state.follow_shown_program();
     assert_eq!(active(&state), "Setup1");
+}
+
+/// Each way to post shows a program, so each one brings its setup.
+#[test]
+fn every_way_to_post_brings_the_setup_of_the_shown_program() {
+    let dir = std::env::temp_dir().join(format!("camcraft-program-setup-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let mut state = job();
+    state.post_jobs.background = false;
+    let both = state.program_setups();
+    assert_eq!(both, ["Setup1", "Setup2"]);
+    let doors: [(&str, Box<dyn Fn(&mut State)>); 4] = [
+        ("one file", Box::new(|s| run(s, CommandKind::PostProgramFile(dir.join("all.nc"))))),
+        ("only this file", Box::new(|s| run(s, CommandKind::PostOneProgram(dir.join("all.nc"), both.clone())))),
+        ("one file for each operation", Box::new(|s| run(s, CommandKind::PostProgramFolder(dir.clone())))),
+        ("a download", Box::new(State::download_program)),
+    ];
+    for (name, post) in &doors {
+        run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
+        assert_eq!(active(&state), "Setup2");
+        post(&mut state);
+        assert!(state.status.starts_with("posted "), "{name}: {}", *state.status);
+        assert_eq!(active(&state), "Setup1", "{name}");
+    }
+    drop(doors);
+    let _ = std::fs::remove_dir_all(&dir);
 }

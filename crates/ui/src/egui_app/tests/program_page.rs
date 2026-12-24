@@ -191,6 +191,27 @@ fn a_click_on_a_line_marks_its_move_in_the_view() {
     assert_eq!(segment, Some(pos), "the view marks the move of that line, with the window closed");
 }
 
+/// A program over two setups: the line that the user goes to names the setup.
+#[test]
+fn a_line_of_the_other_setup_makes_that_setup_active() {
+    let (mut h, dir) = posted("two-setups");
+    let st = &mut h.state_mut().state;
+    *st = crate::program_setup::tests::job();
+    st.post_jobs.background = false;
+    st.pending.push_back(CommandKind::PostProgramFile(dir.0.join("part.nc")));
+    st.drain_actions();
+    window_closed(&mut h);
+    open_page(&mut h);
+    let active = |h: &Shell| camcraft_app::setup::active(&h.state().state.world);
+    assert_eq!(active(&h).as_deref(), Some("Setup1"));
+    let view = h.state().state.post_view.clone().expect("the program");
+    let second = view.blocks.iter().filter(|b| b.label.starts_with("section")).nth(1).expect("two sections").first;
+    find_enter(&mut h, &(second + 2).to_string());
+    assert_eq!((cursor(&h), active(&h).as_deref()), (second + 1, Some("Setup2")));
+    find_enter(&mut h, "2");
+    assert_eq!(active(&h).as_deref(), Some("Setup1"));
+}
+
 #[test]
 fn close_returns_to_the_setup_home_and_new_drops_the_row() {
     let (mut h, _dir) = posted("close");

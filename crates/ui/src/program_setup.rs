@@ -54,4 +54,4 @@ impl State {
 
 #[cfg(test)]
 #[path = "program_setup_tests.rs"]
-mod tests;
+pub(crate) mod tests;
