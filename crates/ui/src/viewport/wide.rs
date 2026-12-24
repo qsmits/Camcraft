@@ -165,7 +165,7 @@ pub fn segment_bytes(lines: &[[f32; 6]]) -> Vec<u8> {
         // `as u8` saturates and maps NaN to 0.
         let c = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
         // A dashed ink carries `DASH_FLAG` on red; the start alpha says it to the shader.
-        if v[3] >= DASH_FLAG {
+        if (DASH_FLAG..=DASH_FLAG + 1.0).contains(&v[3]) {
             [c(v[3] - DASH_FLAG), c(v[4]), c(v[5]), 254]
         } else {
             [c(v[3]), c(v[4]), c(v[5]), 255]

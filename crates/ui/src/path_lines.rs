@@ -308,6 +308,23 @@ mod tests {
         assert_eq!(bytes[24], 242, "the ink is the rapid ink once the flag is taken off");
     }
 
+    /// Frame cost (crates/ui/AGENTS.md): the dash is cut by the shader, so a path of 20,000 rapids is
+    /// 40,000 line vertices as before, built once with the cache and read again on each still frame;
+    /// the flag is one add on the red channel of each move at build time and costs nothing after.
+    #[test]
+    fn twenty_thousand_rapids_are_twenty_thousand_segments() {
+        let moves: Vec<Move> = (0..20_000)
+            .map(|k| {
+                let x = f64::from(k % 500);
+                Move::new(MoveKind::Rapid, p(x, 0.0, 10.0), p(x + 1.0, 0.0, 10.0), None)
+            })
+            .collect();
+        let mut d = PathDraw::default();
+        assert!(cache_lines(&mut d, &Toolpath::new(ClPath { moves, ..ClPath::default() }, Vec::new()), &Semantic::OFF, 1.0, 0.6));
+        assert_eq!(d.lines.len(), 40_000, "one segment for each move, no dash is made on the CPU");
+        assert!(d.lines.iter().all(|v| v[3] >= crate::viewport::DASH_FLAG), "all flagged");
+    }
+
     #[test]
     fn warned_moves_wear_the_gouge_colour_and_the_first_gets_a_cross() {
         let pal = &Semantic::OFF;
