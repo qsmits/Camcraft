@@ -5,7 +5,7 @@
 //! (crates/ui/AGENTS.md "Frame cost"): the path's content signature and
 //! its warnings, the palette, the viewport ground, the dim and the
 //! chevron arm. The chevron arm keys on each model's facet allocation
-//! and pose. The display revision guards warning comparisons. The direction arrows
+//! and pose. The live warnings supply the marks and colours. The direction arrows
 //! and the warning marks (#2261) are built with the lines, in the same
 //! shared list, so a work turn holds one entry for each path.
 //! Provenance: our own display cache over our own path display; split
@@ -47,10 +47,7 @@ struct LineEntry {
     entity: Entity,
     sig: u64,
     moves: usize,
-    warnings: Vec<Warning>,
-    // Toolpath OnSet and OnRemove move the display revision, including
-    // warning replacements with an unchanged path signature.
-    revision: (u64, u64),
+    warnings: Arc<Vec<Warning>>,
     kinds: [bool; 3],
     look: Look,
     built: Built,
@@ -168,8 +165,9 @@ impl PathLineCache {
 
     /// The lines of `entity`'s cached path under `look`, built when an
     /// input changed. `None` when the operation has no path.
-    fn lines_of(&self, world: &World, entity: Entity, look: Look, history: u64) -> Option<Built> {
-        let revision = (history, camcraft_app::operation::display_revision(world));
+    fn lines_of(&self, world: &World, entity: Entity, look: Look) -> Option<Built> {
+        // The live first traverse can change even when no path was regenerated.
+        let warnings = camcraft_app::operation::first_traverse_entity_warnings_cached(world, &entity);
         model::with_toolpath(world, &entity, |tp: &Toolpath| {
             let mut inner = lock(self);
             let hit = inner.lines.iter_mut().find(|e| {
@@ -177,16 +175,16 @@ impl PathLineCache {
                     && e.sig == tp.path_sig()
                     && e.moves == tp.path.moves.len()
                     && e.look == look
-                    && (e.revision == revision || e.warnings == tp.warnings)
+                    && (Arc::ptr_eq(&e.warnings, &warnings) || e.warnings == warnings)
             });
             if let Some(e) = hit {
-                e.revision = revision;
+                e.warnings = warnings;
                 return e.built.clone();
             }
             let mut d = crate::path_lines::PathDraw::default();
             let pal = look.pal;
             let (dim, arm) = (f32::from_bits(look.dim), f64::from_bits(look.arm));
-            let whole = crate::path_lines::cache_lines(&mut d, tp, &pal, dim, arm);
+            let whole = crate::path_lines::lines_with_warnings(&mut d, tp, &warnings, &pal, dim, arm);
             let (lines, arrows) = (d.lines.len(), d.arrows.len());
             let mut verts = d.lines;
             verts.append(&mut d.arrows);
@@ -198,8 +196,7 @@ impl PathLineCache {
                 entity,
                 sig: tp.path_sig(),
                 moves: tp.path.moves.len(),
-                warnings: tp.warnings.clone(),
-                revision,
+                warnings,
                 kinds: move_kinds(tp),
                 look,
                 built: built.clone(),
@@ -306,7 +303,7 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
         let selected = state.selection.is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
-        let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {
+        let Some(built) = cache.lines_of(&state.world, entity, look) else {
             continue;
         };
         // The lines, arrows and marks ride one work turn: one entry.

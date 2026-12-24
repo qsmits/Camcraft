@@ -19,7 +19,7 @@ use camcraft_app::model;
 use camcraft_app::schema::Operation;
 use crate::operation_state::{OperationState, Word};
 
-use crate::operations::{fold_warnings, unresolved_note};
+use crate::operations::{fold_warnings_located, unresolved_note};
 use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::{CommandKind, State};
 
@@ -226,10 +226,11 @@ pub(super) fn details_of(state: &State, target: &str) -> Arc<Details> {
         let _span = crate::frame_cost::span("op/details.build");
         let Some(e) = model::find_by_name(&state.world, target) else { return Details::default() };
         let warnings = camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, &e);
-        let mut lines = fold_warnings(&warnings);
+        let groups = fold_warnings_located(&warnings);
+        let focus = model::with_toolpath(&state.world, &e, |tp| crate::path_lines::group_focus(tp, &groups)).unwrap_or_default();
+        let mut lines: Vec<_> = groups.into_iter().map(|(line, _)| line).collect();
         lines.extend(crate::path_notes::page_lines(&state.world, &e));
         lines.extend(state.struck_lines(target));
-        let focus = model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus).unwrap_or_default();
         let links = focus.iter().map(Option::is_some).collect();
         Details { operation: model::operation_of(&state.world, &e), lines: Arc::new(lines), links, focus }
     })

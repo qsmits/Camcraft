@@ -10,6 +10,7 @@
 use camcraft_app::cl::MoveKind;
 use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Toolpath;
+use camcraft_app::verify::Warning;
 use camcraft_app::warned_moves::{move_focus, warned_mask};
 
 use crate::egui_app::colorvision::Semantic;
@@ -68,15 +69,20 @@ pub(crate) struct PathDraw {
     pub(crate) marks: Vec<[f32; 6]>,
 }
 
+#[cfg(test)]
+pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, dim: f32, arm: f64) -> bool {
+    lines_with_warnings(d, cache, &cache.warnings, pal, dim, arm)
+}
+
 /// Append `cache`'s lines, direction arrows (#2261, `crate::path_arrows`)
 /// and warning marks to `d`. Returns false once the vertex budget, which
 /// the lines and the marks share, is spent (the caller stops drawing
 /// further paths); the truncation is logged, never silent. A full arrow
 /// list only stops the arrows.
-pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, dim: f32, arm: f64) -> bool {
+pub(crate) fn lines_with_warnings(d: &mut PathDraw, cache: &Toolpath, warnings: &[Warning], pal: &Semantic, dim: f32, arm: f64) -> bool {
     let out = &mut d.lines;
     let moves = &cache.path.moves;
-    let warned = warned_mask(&cache.warnings, moves.len());
+    let warned = warned_mask(warnings, moves.len());
     let ink = arrow_colour(pal, dim);
     let mut walk = ArrowWalk::new(arm);
     let mut walking = true;
@@ -116,7 +122,7 @@ pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, di
     }
     let c = move_colour(pal, MoveKind::Feed, true, dim);
     let r = arm * MARK_ARMS;
-    for at in fold_warnings_located(&cache.warnings).into_iter().filter_map(|(_, at)| at) {
+    for at in fold_warnings_located(warnings).into_iter().filter_map(|(_, at)| at) {
         let Some(q) = move_focus(moves, at) else { continue };
         if !push_cross(&mut d.marks, d.lines.len(), q, r, c) {
             return false;
@@ -170,8 +176,12 @@ pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], p
 /// past the path's end.
 #[must_use]
 pub fn warning_focus(cache: &Toolpath) -> Vec<Option<[f64; 3]>> {
-    fold_warnings_located(&cache.warnings)
-        .into_iter()
+    group_focus(cache, &fold_warnings_located(&cache.warnings))
+}
+
+/// Use the same groups that supplied the displayed warning text.
+pub(crate) fn group_focus(cache: &Toolpath, groups: &[(String, Option<usize>)]) -> Vec<Option<[f64; 3]>> {
+    groups.iter()
         .map(|(_, at)| at.and_then(|i| move_focus(&cache.path.moves, i)).map(|q| [q.x, q.y, q.z]))
         .collect()
 }

@@ -87,6 +87,29 @@ fn a_kept_answer_is_walked_once_per_input() {
     assert_eq!(super::memo::entity_walks(), e0 + 2, "entity_aabb_in re-walks when pose changes");
 }
 
+#[test]
+fn validated_part_top_checks_each_pose_and_mesh_once() {
+    let world = crate::world::new_world();
+    let part = model::spawn(&world, "part");
+    let mesh = |z| cube(Point3::ZERO, Point3::new(1.0, 1.0, z)).facets.to_vec().into();
+    let mut calls = 0;
+    let mut check = |top, count| {
+        for _ in 0..2 {
+            let kept = super::validated_part_top(&world, "part", None, || {
+                calls += 1;
+                super::entity_aabb_in(&world, &part, None).map(|b| b.max.z)
+            });
+            assert_eq!((kept, calls), (Some(top), count));
+        }
+    };
+    model::set_facets(&world, &part, mesh(5.0));
+    check(5.0, 1);
+    model::set_location(&world, &part, Point3::new(0.0, 0.0, 2.0));
+    check(7.0, 2);
+    model::set_facets(&world, &part, mesh(6.0));
+    check(8.0, 3);
+}
+
 /// A tilted, moved part alignment and a mesh with non-finite vertices:
 /// the kept answers equal the copy's, bit for bit, for the parts and for
 /// every model, in the aligned setup and with no setup named.
