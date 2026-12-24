@@ -21,23 +21,21 @@ use super::first_traverse::{
 use super::tilted_top::{exact_stock, tilted_stock_top};
 use super::{OpFrame, OpParams, Operation, SrcRef};
 
+#[derive(Clone, Copy)]
+enum Read<'a> {
+    Display,
+    Fresh(Option<&'a str>),
+}
+
 /// Live first-traverse clearance verdicts for one generated operation
 /// against the setup's current workholding and geometry (#5769).
 ///
 /// Returns `None` when live evaluation cannot complete cleanly so callers
 /// preserve the cached verdicts instead of failing open.
 ///
-/// `script` is the text of the post script that writes the program, when
-/// the caller posts through a given script: the rotary order and the entry
-/// order of the first traverse (`first_traverse_entry`) are then that
-/// script's, not the mount's (`None`: the setup's mounted post).
-fn live_warnings(
-    world: &World,
-    op_name: &str,
-    op: &Operation,
-    path: &Toolpath,
-    script: Option<&str>,
-) -> Option<Live> {
+/// A fresh read can supply the actual post script for rotary and entry order.
+fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath, read: Read<'_>) -> Option<Live> {
+    let script = match read { Read::Fresh(text) => text, Read::Display => None };
     if path.moves.is_empty() {
         return Some(Live::default());
     }
@@ -64,7 +62,18 @@ fn live_warnings(
     }
     let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
     let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
-    let material = opframe.material_of(world, &op.src).ok()?;
+    // Only the top enters a plain axial Drill's live traverse. Recheck
+    // stock, workholding, machine and script even when the top is kept.
+    let material = || opframe.material_of(world, &op.src).ok();
+    let (top, part) = if matches!(read, Read::Display) && frame.is_none()
+        && matches!(&op.params, OpParams::Drill { cross, .. } if cross.is_empty())
+        && let SrcRef::Entity(name) = &op.src
+    {
+        (crate::setup_align::validated_part_top(world, name, setup, || material().map(|m| m.top))?, None)
+    } else {
+        let m = material()?;
+        (m.top, Some(m.facets))
+    };
     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
     let mut stock_facets = (!matches!(op.src, SrcRef::Stock))
         .then(|| crate::setup_stock::effective_stock_facets(world, setup))
@@ -78,10 +87,11 @@ fn live_warnings(
         Some(f) => {
             let is_stock = matches!(op.src, SrcRef::Stock);
             let known = crate::model_fidelity::stock_fidelity_known(world, setup);
-            let own = exact_stock(known, stock_facets.as_deref(), is_stock, &material.facets);
-            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
+            let facets = part.as_deref()?;
+            let own = exact_stock(known, stock_facets.as_deref(), is_stock, facets);
+            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), facets)
         }
-        None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
+        None => top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
     };
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
         crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
@@ -99,7 +109,7 @@ fn live_warnings(
         .map(|(lo, hi)| (hi - lo).abs())
         .filter(|s| s.is_finite());
     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
-    let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
+    let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, part.as_deref().unwrap_or_default()).ok()?;
     let post_order = match script {
         Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
         None => super::first_traverse_posed::post_order(world, setup, &op.params),
@@ -111,7 +121,7 @@ fn live_warnings(
         super::first_traverse_posed::turn_of(&op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)
+        rides_of(stock_facets.as_deref(), stock_aabb, part.as_deref()?)
     } else {
         Vec::new()
     };
@@ -121,14 +131,8 @@ fn live_warnings(
         turning: &workholding.0,
         fixed: &workholding.1,
     });
-    let local;
-    let judged_path = match frame.as_ref() {
-        Some(f) => {
-            local = local_start_path(path, f);
-            &local
-        }
-        None => path,
-    };
+    let local = frame.as_ref().map(|f| local_start_path(path, f));
+    let judged_path = local.as_ref().unwrap_or(path);
     // The entry order of the script that writes the program: where it
     // makes the first X/Y traverse at the top of the tool axis, the
     // clearance height governs only the descent onto the start point, so
@@ -204,8 +208,8 @@ struct Merged {
 /// it: the cached table verdicts then stand ([`of_table`]), so a refusal
 /// never clears on a machine that states less. An incomplete live read
 /// keeps `cached` unchanged.
-fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
-    let Some(live) = live_warnings(world, op_name, op, path, script) else {
+fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], read: Read<'_>) -> Merged {
+    let Some(live) = live_warnings(world, op_name, op, path, read) else {
         return Merged { warnings: cached.to_vec(), held: None };
     };
     let unjudged = live.table_unjudged.is_some();
@@ -241,7 +245,7 @@ pub fn effective_warnings(
     path: &Toolpath,
     cached: &[Warning],
 ) -> Vec<Warning> {
-    merged(world, op_name, op, path, cached, None).warnings
+    merged(world, op_name, op, path, cached, Read::Fresh(None)).warnings
 }
 
 /// The lines that hold the post of one operation: the blocking verdicts of
@@ -259,7 +263,7 @@ pub fn post_warnings(
     cached: &[Warning],
     script: Option<&str>,
 ) -> Vec<PostWarning> {
-    let m = merged(world, op_name, op, path, cached, script);
+    let m = merged(world, op_name, op, path, cached, Read::Fresh(script));
     m.warnings
         .iter()
         .filter(|w| w.blocks_post())
@@ -292,16 +296,14 @@ pub fn finding_of(w: &PostWarning) -> Option<(&str, Warning)> {
 /// [`effective_warnings`] for an operation entity in `world` (#5769).
 #[must_use]
 pub fn entity_warnings(world: &World, entity: &Entity) -> Vec<Warning> {
-    let Some(cache) = model::toolpath_of(world, entity) else {
-        return Vec::new();
-    };
-    let Some(op) = model::operation_of(world, entity) else {
-        return cache.warnings;
-    };
-    let Some(op_name) = model::name_of(world, entity) else {
-        return cache.warnings;
-    };
-    effective_warnings(world, &op_name, &op, &cache.path, &cache.warnings)
+    read_entity(world, entity, Read::Fresh(None))
+}
+
+fn read_entity(world: &World, entity: &Entity, read: Read<'_>) -> Vec<Warning> {
+    let Some(cache) = model::toolpath_of(world, entity) else { return Vec::new() };
+    let Some(op) = model::operation_of(world, entity) else { return cache.warnings };
+    let Some(op_name) = model::name_of(world, entity) else { return cache.warnings };
+    merged(world, &op_name, &op, &cache.path, &cache.warnings, read).warnings
 }
 
 fn observe_rev<T: flecs_ecs::prelude::ComponentId + flecs_ecs::core::DataComponent>(
@@ -380,7 +382,7 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
             return std::sync::Arc::clone(hit);
         }
     }
-    let computed = std::sync::Arc::new(entity_warnings(world, entity));
+    let computed = std::sync::Arc::new(inputs.with_scripts(|| read_entity(world, entity, Read::Display)));
     let mut slots = match cache.slots.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),

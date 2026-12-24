@@ -77,11 +77,17 @@ pub(crate) fn visit(state: &mut State, p: [f32; 2], click: bool) -> bool {
         if click { *state.status = "no part under the cursor - click a hole's edge or wall, or a flat face".into(); }
         return false;
     };
-    let Some(ray) = crate::interact::ray_at(state, p) else { return false };
-    let input = crate::interact::Probe::StartHole(found.entity.clone(), sel.clone(), found.at, ray);
+    // An edge can stay under the pointer while the visible face behind
+    // it changes. Key the preview on the actual fallback hit as well.
+    let face = if matches!(found.target, PickTarget::Face { .. }) { None } else { feature_at(state, p, FACES) };
+    let key = |pick: &FeaturePick, feature: &Option<FeatureSel>| {
+        let hit = crate::feature_click::hover_of(pick, feature.clone());
+        (hit.entity, hit.feature, hit.facet, pick.at)
+    };
+    let input = crate::interact::Probe::StartHole(key(&found, &sel), face.as_ref().map(|(f, s)| key(f, s)));
     let resolve = |st: &State| {
-        let (hit, feature) = if !matches!(found.target, PickTarget::Face { .. }) && point_of(st, &found, sel.clone()).is_err() {
-            feature_at(st, p, FACES).unwrap_or((found, sel))
+        let (hit, feature) = if let Some(face) = face && point_of(st, &found, sel.clone()).is_err() {
+            face
         } else {
             (found, sel)
         };

@@ -48,13 +48,13 @@ pub(in crate::egui_app) fn cached(
 /// the one that clears it. Returns whether each was clicked. A long list has
 /// its count on the line that folds it.
 pub(super) fn head(ui: &mut Ui, count: usize, bosses: bool) -> (bool, bool) {
-    use super::super::layout::pick_list;
+    use super::super::layout::{pick_list, visible_rows::reveal};
     field(ui, if bosses { "Bosses" } else { "Holes" });
     ui.horizontal(|ui| {
         if !bosses && count <= pick_list::INLINE {
             list_row(ui, count_text(count));
         }
-        let detect = button(ui, if bosses { "Detect bosses" } else { "Detect holes" }).clicked();
+        let detect = reveal(button(ui, if bosses { "Detect bosses" } else { "Detect holes" })).clicked();
         (detect, pick_list::clear(ui, count, "Remove every item from this list"))
     })
     .inner

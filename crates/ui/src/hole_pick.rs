@@ -138,10 +138,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     };
     let u = state.units();
     let h = done.hole;
-    let count = match &done.params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
-        _ => 0,
-    };
+    let count = hole_count(&done.params);
     let mut said = format!(
         "{label}: hole {} {} (X {} Y {} Ø{} {}) - {count} in the list",
         done.number,
@@ -170,23 +167,38 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     }));
 }
 
-/// Remove one axial hole by 0-based index from the open Drill, Bore or Thread
-/// operation (#6099: keyboard and AccessKit equal path to modifier-click).
+fn hole_count(params: &OpParams) -> usize {
+    match params {
+        OpParams::Drill { holes, cross, .. } => holes.len() + cross.len(),
+        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
+        _ => 0,
+    }
+}
+
+/// Remove one hole by list index (axial first, then radial) from the open
+/// Drill, Bore or Thread operation (#6099: keyboard and AccessKit).
 /// When the page draft matches the stored operation, commits immediately as
 /// one undoable `EditOperationParams`; when unapplied draft edits exist,
 /// removes from the draft so those edits are neither dropped nor prematurely
 /// committed.
 pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
-    let remove_from = |params: &mut OpParams| -> Option<(camcraft_app::drilling::Hole, usize)> {
-        let holes = match params {
-            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
-            _ => return None,
-        };
-        if index >= holes.len() {
-            return None;
+    let u = state.units();
+    let remove_from = |params: &mut OpParams| -> Option<String> {
+        let len = |v| units::len(v, u, 3);
+        match params {
+            OpParams::Drill { holes, cross, .. } if index >= holes.len() => {
+                let i = index - holes.len();
+                cross.get(i)?;
+                let h = cross.remove(i);
+                Some(format!("X {} Y {} Z {} Ø{}", len(h.origin.x), len(h.origin.y), len(h.origin.z), len(2.0 * h.radius)))
+            }
+            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
+                holes.get(index)?;
+                let h = holes.remove(index);
+                Some(format!("X {} Y {} Ø{}", len(h.xy.x), len(h.xy.y), len(2.0 * h.radius)))
+            }
+            _ => None,
         }
-        let removed = holes.remove(index);
-        Some((removed, holes.len()))
     };
     let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
     let clean = stored.as_ref().is_some_and(|op| {
@@ -194,17 +206,10 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
     });
     if clean && let Some(op) = stored {
         let mut next = op.params.clone();
-        let Some((h, count)) = remove_from(&mut next) else { return };
-        let u = state.units();
+        let Some(place) = remove_from(&mut next) else { return };
+        let count = hole_count(&next);
         let label = op.params.kind().info().label;
-        let said = format!(
-            "{label}: hole {} removed (X {} Y {} Ø{} {}) - {count} in the list",
-            index + 1,
-            units::len(h.xy.x, u, 3),
-            units::len(h.xy.y, u, 3),
-            units::len(2.0 * h.radius, u, 3),
-            u.as_str(),
-        );
+        let said = format!("{label}: hole {} removed ({place} {}) - {count} in the list", index + 1, u.as_str());
         state.op_ui.queued_params(next.clone());
         state.pending.push_back(CommandKind::PickedHole(Picked {
             name: name.to_owned(),

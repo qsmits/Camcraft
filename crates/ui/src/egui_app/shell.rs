@@ -659,7 +659,6 @@ fn viewport_panel(
     // No light outlives its frame: it is found again for what a click takes now.
     // While a new mesh is indexed there is none; a click still picks exactly.
     state.clear_pick_highlight();
-    let indexed = super::world_verts::hover_ready(ui.ctx(), state);
 
     // Screen-space overlays on the image: axis/anchor/gizmo labels and the
     // hovered feature's outline, projected through the same camera math.
@@ -695,6 +694,7 @@ fn viewport_panel(
         let handle = hover.filter(|_| super::nav_input::handles_live(state, false)).map(parr);
         let ball = super::move_handles::draw(ui, state, handle, resp.rect, &font);
         let ring = super::turn_handles::draw(ui, state, handle.filter(|_| !ball), resp.rect, &font);
+        let indexed = super::world_verts::hover_ready(ui.ctx(), state);
         if indexed && !ball && !ring && let Some(p) = hover {
             let held = left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some();
             crate::frame_cost::time("ui/viewport.hover", || interact::update_hover_with_mods(state, parr(p), held, mods));

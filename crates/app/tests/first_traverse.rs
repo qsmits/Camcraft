@@ -325,6 +325,44 @@ fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
     assert_eq!(effective, cached.warnings);
 }
 
+/// Keep the same first rapid while the named Drill source moves or is replaced.
+#[test]
+fn first_traverse_kept_drill_top_follows_the_part_and_rejects_bad_vertices() {
+    use camcraft_app::cl::{Move, MoveKind};
+    use camcraft_app::operation::{self, OpType};
+    let (w, mut h) = world();
+    let part = model::spawn(&w, "Part");
+    let block = |z| cube(Point3::ZERO, Point3::new(10.0, 10.0, z)).facets.to_vec();
+    model::set_facets(&w, &part, block(5.0).into());
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").expect("drill").1;
+    h.execute(&w, AddTool::new(&w, "DR-0680", drill).expect("tool"));
+    let params = operation::seed_params(OpType::Drill.ordinal());
+    h.execute(&w, CreateOperation::new(&w, "Drill1", "DR-0680", SrcRef::Entity("Part".into()), params).expect("Drill"));
+    let e = model::find_by_name(&w, "Drill1").expect("Drill");
+    let path = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, CLEAR), Point3::new(5.0, 5.0, CLEAR), None)]);
+    let low = |top_mm| Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm, fixture: false, tilted: false };
+    e.entity_view(&w).set(camcraft_app::schema::Toolpath::new(path, vec![low(70.0)]));
+    let check = |expected: &[Warning]| {
+        let kept = operation::first_traverse_entity_warnings_cached(&w, &e);
+        assert_eq!(*kept, operation::first_traverse_entity_warnings(&w, &e));
+        assert_eq!(kept.as_slice(), expected);
+    };
+    check(&[]);
+    model::set_location(&w, &part, Point3::new(0.0, 0.0, 35.0));
+    check(&[low(40.0)]);
+    model::set_facets(&w, &part, block(10.0).into());
+    check(&[low(45.0)]);
+    // A new display revision with identical pose and mesh can reuse the top.
+    model::set_location(&w, &part, Point3::new(0.0, 0.0, 35.0));
+    check(&[low(45.0)]);
+    let mut broken = block(10.0);
+    broken[0].a.x = f64::NAN;
+    model::set_facets(&w, &part, broken.into());
+    check(&[low(70.0)]); // Finite bounds alone cannot clear the stored refusal.
+    model::set_facets(&w, &part, block(10.0).into());
+    check(&[low(45.0)]);
+}
+
 /// #6648: the probe left Drilling for its own Probing section and keeps
 /// the mill's first-traverse reading - a far clamp over its clearance
 /// plane holds the post by name, as for every hole kind.

@@ -115,6 +115,7 @@ impl State {
         per_op_dir: Option<PathBuf>,
         program_prefix: Option<String>,
     ) {
+        let Some(scripts) = self.reviewed_scripts() else { return };
         match SetPostSettings::new(&self.world, edit) {
             Ok(cmd) => {
                 if !cmd.is_empty() {
@@ -129,7 +130,7 @@ impl State {
                 }
                 if let Some(dir) = per_op_dir {
                     let program = program_prefix.unwrap_or_else(|| self.program_name());
-                    self.post(PostRequest::PerOp { dir, program });
+                    scripts.with_snapshot(|| self.dispatch_post(PostRequest::PerOp { dir, program }));
                     if self.hold_post_dialog() {
                         // #7054: on the job; its result comes later.
                     } else if self.status.starts_with("Post refused") {
@@ -140,7 +141,7 @@ impl State {
                         self.post_dialog = None;
                     }
                 } else if let Some(path) = post_path {
-                    self.post(PostRequest::Program(path));
+                    scripts.with_snapshot(|| self.dispatch_post(PostRequest::Program(path)));
                     if self.hold_post_dialog() {
                         // #7054: on the job; its result comes later.
                     } else if self.post_refusal.is_some() {

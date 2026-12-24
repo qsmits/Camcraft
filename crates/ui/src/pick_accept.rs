@@ -22,7 +22,7 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
             }
             state.hover = Some(hit);
         } else if crate::hole_pick::clean(state) {
-            let input = Probe::Hole(found.entity.clone(), sel, found.at);
+            let input = Probe::Hole((found.entity.clone(), sel, hit.facet, found.at));
             cached(state, input, |s| {
                 crate::hole_pick::prepare(s, found).ok().map(|_| Light::Feature(hit))
             });
@@ -121,13 +121,13 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
                         Ok(None)
                     };
                     match wall {
-                        Ok(Some(wall)) => cached(state, Probe::Outline(pick, wall.picks().to_vec()), |s| {
+                        Ok(Some(wall)) => cached(state, Probe::Outline(pick, hit.facet, wall.picks().to_vec()), |s| {
                             SetOperationGeometry::on_wall(&s.world, &s.op_ui.name, &wall)
                                 .is_ok()
                                 .then(|| Light::Outline(hit, wall.highlights().to_vec()))
                         }),
                         Ok(None) => {
-                            let input = Probe::Geometry(pick.clone(), mods.command || mods.shift);
+                            let input = Probe::Geometry(pick.clone(), hit.facet, mods.command || mods.shift);
                             cached(state, input, |s| geometry(s, pick, mods).then_some(Light::Feature(hit)));
                         }
                         Err(_) => {}

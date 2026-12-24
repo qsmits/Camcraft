@@ -89,6 +89,26 @@ mod tests {
     use crate::geometry::{Point3, cube};
 
     #[test]
+    fn reordered_facets_get_one_fresh_index_for_graph_and_resolver() {
+        let tris = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(13.0, 11.0, 7.0)).facets;
+        let first = crate::pick::feature_graph_cached(&tris);
+        assert!(!first.chains().is_empty());
+        let mut next = tris.to_vec();
+        next.reverse();
+        let fresh = features_of_facets(&next);
+        let before = chain_walks();
+        let graph = crate::pick::feature_graph_cached(&next);
+        assert_eq!(graph.features.facet_patch, fresh.facet_patch);
+        let expected = feature::chains(&fresh);
+        assert_eq!(graph.chains().len(), expected.len());
+        for chain in expected {
+            let resolved = resolve_chain(&graph.features, chain.id).expect("reordered chain");
+            assert_eq!(resolved.edges, chain.edges);
+        }
+        assert_eq!(chain_walks() - before, 1, "the new order needs its own shared index");
+    }
+
+    #[test]
     fn owner_contour_one_walk_answers_all_ids_and_misses() {
         let tris = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets;
         let f = Arc::new(features_of_facets(&tris));

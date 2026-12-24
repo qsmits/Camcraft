@@ -5,7 +5,7 @@
 //! answer is kept only if the document stamp and the Checks key are still
 //! the ones of the copy; any other answer is dropped. Until an answer, the
 //! verdict is `Checking`, which is never a pass. A dialog that opens starts
-//! with no answer: the text of the user's post file is in no key. What the job cannot take
+//! with no answer and reads any external post again. What the job cannot take
 //! (background off, an Agie job, a document that does not copy) holds in
 //! the window, as before. A press of Post, a new document and Quit drop
 //! the hold (`PostJobs::stop`); its worker ends at its next stop point.
@@ -162,16 +162,16 @@ impl State {
         // While an identical request waits or runs, there is still no
         // verdict. Do not reopen the whole dialog to ask for it again.
         let hold = &self.post_jobs.hold;
-        if self.post_jobs.background && matches!(dlg.post, camcraft_app::schema::PostRef::Builtin | camcraft_app::schema::PostRef::Named(_))
+        if self.post_jobs.background
             && (hold.waiting.as_ref().is_some_and(|w| w.key == key && w.inputs.same(dlg))
             || hold.running.as_ref().is_some_and(|r| r.stamp == stamp && r.key == key && r.inputs.same(dlg)))
         {
             return Verdict::Checking;
         }
-        let reading = if !crate::frame_cost::time("post/input", || Inputs::of(&PostDialogState::open(self))).same(dlg) {
+        let reading = if !crate::frame_cost::time("post/input", || Inputs::of(&PostDialogState::from_scripts(self, &key.scripts))).same(dlg) {
             Reading::unapplied(self, key, dlg)
         } else if self.in_window_hold() {
-            let hold = self.hold_here(dlg.options.per_op);
+            let hold = key.scripts.with_snapshot(|| self.hold_here(dlg.options.per_op));
             Reading::new(self, key, dlg, hold)
         } else {
             self.post_jobs.hold.ask(key, dlg);
@@ -215,7 +215,7 @@ impl State {
         };
         let Some(run) = self.post_jobs.hold.running.take() else { return false };
         // A hold of an older document or of other inputs is dropped, not shown.
-        if run.stamp != self.post_stamp() || run.key != Key::of(self) {
+        if run.stamp != self.post_stamp() || run.key.scripts != job::MountedScripts::refresh(&self.world) || run.key != Key::of(self) {
             return true;
         }
         match checked {
@@ -258,7 +258,8 @@ impl State {
         let watch = Arc::new(Watch::default());
         let shown = Arc::clone(&watch);
         // A send with no listener (a dropped hold) is dropped, by design.
-        let work = move || drop(tx.send(job::check_hold(staged, per_op, before, shown)));
+        let scripts = key.scripts.clone();
+        let work = move || scripts.with_snapshot(|| drop(tx.send(job::check_hold(staged, per_op, before, shown))));
         match std::thread::Builder::new().name("post-hold".into()).spawn(work) {
             Ok(worker) => {
                 #[cfg(test)]
@@ -276,7 +277,7 @@ impl State {
     }
 
     fn hold_in_window_now(&mut self, key: Key, inputs: Inputs, per_op: bool) {
-        let hold = self.hold_here(per_op);
+        let hold = key.scripts.with_snapshot(|| self.hold_here(per_op));
         let verdict = crate::egui_app::post_dialog_tabs::post_verdict::of_hold(self, &hold);
         let reading = Reading { key, stamp: self.post_stamp(), inputs, verdict, hold };
         self.post_jobs.hold.reading = Some(reading);

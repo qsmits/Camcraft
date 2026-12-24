@@ -1,5 +1,5 @@
 //! Shared pick-list controls from the interface plate walk and Drill's hole list.
-use super::{grammar, list_row, small_button};
+use super::{grammar, list_row, small_button, visible_rows::reveal};
 use egui::Ui;
 
 pub(crate) const INLINE: usize = 8;
@@ -14,7 +14,7 @@ pub(crate) fn expanded(ui: &mut Ui, name: &str, count: usize, noun: &str) -> boo
     ui.horizontal(|ui| {
         list_row(ui, format!("{count} {noun}"));
         let action = if shown { "Fold list" } else { "Show all" };
-        if grammar::fold_row_as(ui, shown, action, action).clicked() {
+        if reveal(grammar::fold_row_as(ui, shown, action, action)).clicked() {
             shown = !shown;
             ui.data_mut(|d| d.insert_temp(id, shown));
         }
@@ -23,7 +23,7 @@ pub(crate) fn expanded(ui: &mut Ui, name: &str, count: usize, noun: &str) -> boo
 }
 
 pub(crate) fn clear(ui: &mut Ui, count: usize, tip: &str) -> bool {
-    count != 0 && small_button(ui, "Clear").on_hover_text(tip).clicked()
+    count != 0 && reveal(small_button(ui, "Clear").on_hover_text(tip)).clicked()
 }
 
 /// Fixed-height rows in long lists are resolved only for the visible window.

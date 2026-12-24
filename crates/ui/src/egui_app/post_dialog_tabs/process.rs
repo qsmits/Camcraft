@@ -30,7 +30,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState) {
     follow(state, dlg);
     let setup = setup_of(state, dlg);
     let queued = state.pending.len();
-    crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref());
+    let scripts = camcraft_app::posting::job::MountedScripts::display(&state.world);
+    scripts.with_snapshot(|| crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref()));
     if state.post_pane.ask {
         state.post_pane.ask = false;
         to_library(state, dlg); // "Change..." of the post in use
@@ -76,6 +77,7 @@ pub(crate) fn merge(dlg: &mut PostDialogState, base: &PostDialogState, fresh: Po
     // The post and its own options travel together: a new post has a new schema.
     if dlg.post == base.post && dlg.values == base.values && !dlg.reset_script {
         dlg.post = fresh.post;
+        dlg.scripts = fresh.scripts;
         dlg.end_units_words = fresh.end_units_words;
         dlg.schema = fresh.schema;
         dlg.baseline = fresh.baseline;

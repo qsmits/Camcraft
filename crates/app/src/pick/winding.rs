@@ -19,7 +19,6 @@
 //! Our own code, no vendor material.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use crate::geometry::{Point3, Triangle, shared_edge};
@@ -67,7 +66,7 @@ thread_local! {
 /// tell an inverted mesh from its twin). Pure fuel: a miss recomputes.
 #[must_use]
 pub fn winding_of(tris: &[Triangle]) -> Arc<Winding> {
-    let key = content_key(tris);
+    let key = crate::geometry::feature::ordered_digest_of(tris);
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
@@ -135,19 +134,6 @@ fn rank(v: BodyWinding) -> u8 {
         BodyWinding::NonManifold => 4,
         BodyWinding::InsideOut => 5,
     }
-}
-
-fn content_key(tris: &[Triangle]) -> u64 {
-    let mut h = DefaultHasher::new();
-    tris.len().hash(&mut h);
-    for t in tris {
-        for p in [t.a, t.b, t.c] {
-            p.x.to_bits().hash(&mut h);
-            p.y.to_bits().hash(&mut h);
-            p.z.to_bits().hash(&mut h);
-        }
-    }
-    h.finish()
 }
 
 /// Edge use across the mesh: facets running low->high and high->low, and

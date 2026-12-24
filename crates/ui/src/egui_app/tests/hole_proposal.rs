@@ -253,6 +253,46 @@ fn all_holes_fold_after_eight_and_detect_returns_to_the_drill_size() {
 }
 
 #[test]
+fn tab_reaches_clear_each_size_and_every_unfolded_hole() {
+    let mut h = plate(&["DR-0550"]);
+    new_op(&mut h, OpType::Drill);
+    let tab = |h: &mut H, label: &str| {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        assert!(h.query_all_by_label(label).any(|n| n.is_focused()), "Tab must reach {label}");
+    };
+    let sizes = choices(&mut h);
+    assert_eq!(sizes.labels.len(), 3);
+    h.get_by_label("Detect holes").focus();
+    h.run_steps(2);
+    tab(&mut h, "Clear");
+    for label in &sizes.labels {
+        tab(&mut h, label);
+    }
+    tab(&mut h, "All holes");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    let all = page(&h).to_vec();
+    assert_eq!(all.len(), 14);
+    assert!(h.query_by_label("Remove 1").is_none());
+    tab(&mut h, "Show all");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    for i in 1..=all.len() {
+        tab(&mut h, &format!("Remove {i}"));
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    assert_eq!(page(&h), &all[..13]);
+    h.get_by_label("Detect holes").focus();
+    h.run_steps(2);
+    tab(&mut h, "Clear");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    assert!(page(&h).is_empty());
+}
+
+#[test]
 fn all_holes_have_an_operation_the_next_drill_waits_for_a_pick() {
     let mut h = plate(&["DR-0550", "DR-0800", "TM-0600-P125"]);
     new_op(&mut h, OpType::Drill);

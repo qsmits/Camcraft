@@ -185,6 +185,30 @@ fn hover_and_click_agree_across_pick_modes() {
 }
 
 #[test]
+fn hover_tracks_the_live_triangle_across_one_planar_wall() {
+    use crate::egui_app::tests::wire_sync_viewport::pixel;
+    use crate::feature_click::{ask, feature_at, hover_of};
+
+    let (mut h, p, wall) = open_with_other_face();
+    let st = &h.state().state;
+    let (centre, _) = feature_at(st, [p.x, p.y], ask(st, Mods::default())).expect("wall centre");
+    let [x, y, _] = centre.at;
+    // Both points are inside the same face, on opposite sides of its diagonal.
+    let facets = [7.5, 22.5].map(|z| {
+        let p = pixel(h.state(), [x, y, z]);
+        set_pos(&mut h, p);
+        let st = &h.state().state;
+        let (found, sel) = feature_at(st, [p.x, p.y], ask(st, Mods::default())).expect("wall hit");
+        assert_eq!(sel.as_ref(), Some(&wall.feature));
+        let expected = hover_of(&found, sel);
+        let actual = st.hover.as_ref().expect("lit wall");
+        assert_eq!(actual.facet, expected.facet, "a move must refresh the triangle");
+        actual.facet
+    });
+    assert_ne!(facets[0], facets[1], "the pointer crossed the diagonal");
+}
+
+#[test]
 fn a_stationary_hover_reuses_validation_until_the_geometry_changes() {
     let (mut h, p, face) = open_with_other_face();
     set_pos(&mut h, p);

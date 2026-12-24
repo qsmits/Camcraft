@@ -34,6 +34,9 @@ impl Prepared {
         if current.is_some_and(|g| !Arc::ptr_eq(&g, &self.graph)) {
             return;
         }
+        // The resolver memo is thread-local. Mount the worker's index on
+        // the document thread only for the graph that won the landing.
+        self.graph.share_chains();
         for (tree, cache) in self.features.into_iter().zip([&POINTS, &ARCS, &EDGES]) {
             if let Some(tree) = tree {
                 cache.with(|entries| index(entries, &self.graph, || tree));
@@ -100,4 +103,23 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
         });
         true
     })
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn landing_a_prepared_graph_shares_its_chain_index_with_the_document() {
+    use crate::geometry::{Point3, cube};
+    use crate::model;
+
+    let tris = cube(Point3::ZERO, Point3::new(13.0, 11.0, 7.0)).facets;
+    let input = Arc::clone(&tris);
+    let prepared = std::thread::spawn(move || Prepared::build(&input, None, None)).join().expect("worker");
+    let graph = Arc::clone(&prepared.graph);
+    let run = graph.runs().first().expect("edge run");
+    let before = model::chain_walks();
+    prepared.land(&tris, None);
+    let features = model::features_of_shared(&tris);
+    let resolved = model::resolve_chain(&features, run.id).expect("prepared run");
+    assert_eq!(resolved.edges, run.edges);
+    assert_eq!(model::chain_walks(), before, "the document must reuse the worker's index");
 }

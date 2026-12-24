@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use camcraft_app::commands::PostSettingsEdit;
+use camcraft_app::posting::job::MountedScripts;
 use camcraft_app::post::options::{DeclaredOption, OptionValue};
 use camcraft_app::schema::{PostOptions, PostRef, ProgramInfo};
 use camcraft_app::{posting, setup_post_options};
@@ -34,6 +35,7 @@ pub struct PostDialogState {
     pub tab: PostDialogTab,
     pub setup_target: Option<String>,
     pub post: PostRef,
+    pub(crate) scripts: MountedScripts,
     pub end_units_words: Option<(String, String)>,
     pub target_dir: String,
     pub file_name: String,
@@ -52,6 +54,14 @@ pub struct PostDialogState {
 
 impl PostDialogState {
     pub fn open(state: &State) -> Self {
+        Self::from_scripts(state, &MountedScripts::refresh(&state.world))
+    }
+
+    pub(crate) fn from_scripts(state: &State, scripts: &MountedScripts) -> Self {
+        scripts.with_snapshot(|| Self::load(state, scripts.clone()))
+    }
+
+    fn load(state: &State, scripts: MountedScripts) -> Self {
         let setup_target = state.post_options_target();
         // Options can follow the document while the active setup owns its post.
         // Keep the write target separate from the post whose schema is edited.
@@ -76,11 +86,7 @@ impl PostDialogState {
             for s in &mount.setups {
                 let ctx = (!s.is_empty()).then_some(s.as_str());
                 if let Some(msg) = posting::bake_yaw_setup_warning(
-                    &state.world,
-                    ctx,
-                    None,
-                    Some(&mount.post),
-                    None,
+                    &state.world, ctx, None, Some(&mount.post), None,
                 ) && !wcs_bake_warnings.contains(&msg)
                 {
                     wcs_bake_warnings.push(msg);
@@ -89,11 +95,7 @@ impl PostDialogState {
         }
         if mounts.is_empty()
             && let Some(msg) = posting::bake_yaw_setup_warning(
-                &state.world,
-                setup_target.as_deref(),
-                Some(options.wcs_rotation),
-                Some(&post),
-                None,
+                &state.world, setup_target.as_deref(), Some(options.wcs_rotation), Some(&post), None,
             )
         {
             wcs_bake_warnings.push(msg);
@@ -102,11 +104,9 @@ impl PostDialogState {
             tab: PostDialogTab::Settings,
             setup_target,
             post,
+            scripts,
             end_units_words,
-            target_dir: target
-                .dir
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
+            target_dir: target.dir.map(|p| p.display().to_string()).unwrap_or_default(),
             file_name: target.file_name,
             program_number: info.number.map_or_else(String::new, |n| n.to_string()),
             program_comment: info.comment.unwrap_or_default(),

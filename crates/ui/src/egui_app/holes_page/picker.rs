@@ -130,7 +130,7 @@ pub(in crate::egui_app) fn geometry(ui: &mut Ui, state: &mut State, setup: Optio
 
 fn choice(ui: &mut Ui, label: &str, taken: bool) -> bool {
     let words = if taken { format!("• {label}") } else { label.to_owned() };
-    let r = small_button(ui, words);
+    let r = layout::visible_rows::reveal(small_button(ui, words));
     ui.ctx().accesskit_node_builder(r.id, |b| {
         b.set_label(label.to_owned());
         b.set_selected(taken);

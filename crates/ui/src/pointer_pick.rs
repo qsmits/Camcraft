@@ -30,14 +30,18 @@ pub(crate) enum Light {
 
 #[derive(PartialEq)]
 pub(crate) enum Probe {
-    /// A pick, and whether it adds or removes.
-    Geometry(operation::GeoSel, bool),
+    /// A pick, the facet under the pointer, and whether it adds or removes.
+    Geometry(operation::GeoSel, usize, bool),
     /// The wall under the pointer and the rim that its contact point gives.
-    Outline(operation::GeoSel, Vec<operation::GeoSel>),
-    Hole(String, Option<operation::FeatureSel>, [f64; 3]),
-    StartHole(String, Option<operation::FeatureSel>, [f64; 3], ([f64; 3], [f64; 3])),
+    Outline(operation::GeoSel, usize, Vec<operation::GeoSel>),
+    Hole(HoleHit),
+    StartHole(HoleHit, Option<HoleHit>),
     Sheet([f64; 2], f64, f64),
 }
+
+// A feature may span several facets. Retain the actual hit within the
+// current ordered mesh as well as the stable feature name.
+type HoleHit = (String, Option<operation::FeatureSel>, usize, [f64; 3]);
 
 #[derive(PartialEq)]
 struct Key {
