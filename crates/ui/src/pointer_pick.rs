@@ -31,11 +31,15 @@ pub(crate) enum Light {
 #[derive(PartialEq)]
 pub(crate) enum Probe {
     /// A pick, whether it adds or removes, and whether a wall means its outline.
-    Geometry(operation::GeoSel, bool, bool),
-    Hole(String, Option<operation::FeatureSel>, [f64; 3]),
-    StartHole(String, Option<operation::FeatureSel>, [f64; 3], ([f64; 3], [f64; 3])),
+    Geometry(operation::GeoSel, usize, bool, bool),
+    Hole(HoleHit),
+    StartHole(HoleHit, Option<HoleHit>),
     Sheet([f64; 2], f64, f64),
 }
+
+// A feature may span several facets. Retain the actual hit within the
+// current ordered mesh as well as the stable feature name.
+type HoleHit = (String, Option<operation::FeatureSel>, usize, [f64; 3]);
 
 #[derive(PartialEq)]
 struct Key {
