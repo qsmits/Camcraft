@@ -10,7 +10,7 @@ use flecs_ecs::prelude::*;
 
 use crate::geometry::{slice, Triangle};
 use crate::model;
-use crate::verify::wire::{judge, TabbedCut, WireFinding, WireJob, WireSection, WireVerdict};
+use crate::verify::wire::{judge, CutSide, TabbedCut, WireFinding, WireJob, WireSection, WireVerdict};
 
 use super::types::OpParams;
 use super::SrcRef;
@@ -174,15 +174,16 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             earlier: earlier_cut,
         };
         let mut v = judge(&job);
-        // #8347 A: a cut that frees nothing only because an earlier cut
-        // already took its piece out (a finish after the rough) is no
-        // fault: the line says so (`posting_wire`). Freeing nothing for
-        // any other reason stays refused.
-        let nothing = |v: &WireVerdict| v.findings.iter().any(|f| matches!(f, WireFinding::NothingFreed { .. }));
-        if let Some(drawn) = drawn.filter(|_| nothing(&v))
-            && !nothing(&judge(&WireJob { sections: drawn, ..job.clone() }))
-        {
-            v.findings.retain(|f| !matches!(f, WireFinding::NothingFreed { .. }));
+        // #8347: subtracting earlier cuts must never clear a refusal on
+        // the plate as drawn. A second die pass is a note only when the
+        // drawn plate passes every check and the slug is already gone.
+        if let Some(sections) = drawn {
+            let original = judge(&WireJob { sections, earlier: None, ..job });
+            if original.findings.is_empty() && side == CutSide::Die {
+                v.findings.retain(|f| !matches!(f, WireFinding::NothingFreed { .. }));
+            } else if v.findings.is_empty() && !original.findings.is_empty() {
+                return Ok(original);
+            }
         }
         Ok(v)
     })())

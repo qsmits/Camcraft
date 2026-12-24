@@ -2,8 +2,7 @@
 //! at the tab. The tab then joins the punch only to a sliver that the
 //! kerf parts from the plate, so the punch drops before the stop: the
 //! post refuses it by name. A plate edge 5 mm off holds and posts, and
-//! a punch with no stock stated posts and says the plate edge was not
-//! judged.
+//! the punch alone gives no evidence that the tabs reach a plate.
 //! The fixture's conditions are SYNTHETIC (invented numbers, #290 D10);
 //! not exercised on a real EDM control.
 //!
@@ -134,16 +133,13 @@ fn a_tab_on_a_sliver_at_the_plate_edge_is_refused_by_name() {
     assert!(text.contains("FX-COND C120") && text.contains("M00"), "{text}");
 }
 
-/// No stock stated: the hold is judged against the cut alone, as
-/// before, and the line says the plate edge was not judged.
+/// No stock stated: the punch alone cannot prove a link to the plate.
 #[test]
-fn with_no_stock_the_plate_edge_is_said_not_judged() {
+fn the_punch_alone_has_no_plate_to_hold_the_tabs() {
     let world = generated(None);
     let c = posting::wire_clause(&world);
-    assert!(c.problems.is_empty(), "{:?}", c.problems);
-    let line = c.line.expect("judged");
-    assert!(line.contains("holds its slug by tabs through the main cut (the plate edge not judged: no stock stated)"), "{line}");
-    assert!(post(&world, "nostock").is_ok(), "today's behaviour");
+    assert!(c.problems.iter().any(|p| p.contains("the tabs do not hold it")), "{:?}", c.problems);
+    assert!(post(&world, "nostock").expect_err("no plate").contains("the tabs do not hold it"));
 }
 
 /// P1 of the review: two punches in one plate 120 x 100. A1 (no tabs,

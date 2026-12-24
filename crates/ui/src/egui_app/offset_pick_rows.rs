@@ -38,33 +38,17 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
 /// pick is a ray from the circle's centre: only its X and Y are read.
 pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
     let OpParams::Circular { picks, .. } = params else { return };
-    let start = ["Start point stated", "Start X", "Start Y", "Clear start"];
-    let exit = ["Exit point stated", "Exit X", "Exit Y", "Clear exit"];
-    let help = "click inside the circle; the ray from the circle's centre through the click is read";
-    typed_group(
-        ui,
-        u,
-        START_GROUP,
-        start,
-        PickGroup {
-            says: "the first ring starts on the ray from the circle's centre through this point; a point at the centre or outside the circle is refused by name",
-            seed: None,
-            automatic: None,
-        },
-        Some((StartExitRole::Start, help)),
-        &mut picks.start,
+    let help = Some("click inside the circle; the ray from the circle's centre through the click is read");
+    let s = start(
+        "the planner places the entry",
+        "the first ring starts on the ray from the circle's centre through this point; a point at the centre or outside the circle is refused by name",
+        help,
     );
-    typed_group(
-        ui,
-        u,
-        EXIT_GROUP,
-        exit,
-        PickGroup {
-            says: "the last ring cuts a full turn, then runs on to the ray through this point; a point at the centre or outside the circle is refused by name",
-            seed: None,
-            automatic: None,
-        },
-        Some((StartExitRole::Exit, help)),
-        &mut picks.exit,
+    let e = exit(
+        "the last ring ends where its lap ends",
+        "the last ring cuts a full turn, then runs on to the ray through this point; a point at the centre or outside the circle is refused by name",
+        help,
     );
+    typed_group(ui, u, &s, &mut picks.start);
+    typed_group(ui, u, &e, &mut picks.exit);
 }

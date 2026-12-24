@@ -206,7 +206,7 @@ pub(super) fn add(state: &mut State) {
 
 /// Why the tool editor's draft cannot be applied: a torch that states a
 /// spindle speed, or two drafts that each give the tool its holder.
-pub(super) fn tool_refusal(state: &State) -> Option<String> {
+pub(in crate::egui_app) fn tool_refusal(state: &State) -> Option<String> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
     if let Some(why) = (d.tool_kind() == ToolKind::Waterjet).then(|| d.to_tool().torch_refusal()).flatten() {
         return Some(why);

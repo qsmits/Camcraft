@@ -177,6 +177,7 @@ fn the_estimate_follows_a_new_dwell_even_with_identical_moves() {
     let put = |dwell| {
         let moves = vec![Move::new(MoveKind::Plunge, Point3::new(5.0, 5.0, 2.0), Point3::new(5.0, 5.0, -4.0), Some(120.0))];
         let cycles = vec![Cycle {
+            deep: None,
             kind: CycleKind::Spot,
             xy: Point2::new(5.0, 5.0),
             r_z: 2.0,

@@ -134,7 +134,7 @@ impl WireFinding {
                 at.y
             ),
             WireFinding::TabsDoNotHold { z, at, scrap: true, .. } => format!(
-                "slug: the main cut frees a loose scrap piece near X{:.3} Y{:.3} at Z{z:.3} - steel the kerf and the plate edge cut off from the clamped plate; the tabs hold the part but this piece drops loose, so the post is refused",
+                "slug: the main cut frees a loose scrap piece near X{:.3} Y{:.3} at Z{z:.3} - steel the kerf and the plate edge cut off from the clamped plate; this piece drops loose, so the post is refused",
                 at.x, at.y
             ),
             WireFinding::TabsDoNotHold { z, at, scrap: false, edge, link, by } => tabs_said(*z, *at, *edge, *link, by.as_deref()),
@@ -203,7 +203,7 @@ fn tabs_said(z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>, by
     }
     if edge.is_some() {
         format!(
-            "slug: the main cut runs off the plate {side}: the tabs do not hold it. The tab holds only a loose strip near X{:.3} Y{:.3} at Z{z:.3}. Put the tab on a side with more plate behind it, or use a bigger plate",
+            "slug: the main cut runs off the plate {side}: the tab holds only a loose strip near X{:.3} Y{:.3} at Z{z:.3}, so the tabs do not hold it. Put the tab on a side with more plate behind it, or use a bigger plate",
             at.x, at.y
         )
     } else {

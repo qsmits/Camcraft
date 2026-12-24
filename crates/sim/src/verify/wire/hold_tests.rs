@@ -219,23 +219,23 @@ fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
     assert_held(&dented_punch_by_edge(15.0), "plate edge at Y15");
 }
 
-/// A punch across a strip of plate: the kerf runs off the strip's top
-/// and bottom edges and splits the plate in two halves, both past the
-/// cut, both clamped. The tab on the left side joins the punch to the
-/// left half, which is plate: held. Both edges also hold a tab on the
-/// top side only through a sliver: loose.
+/// #8347: only the piece keeping most of the outline counts as the
+/// clamped plate. The lead also splits the left half, so keep a control
+/// with enough continuous plate to the left of the lead.
 #[test]
-fn a_tab_on_either_half_of_a_split_plate_holds() {
+fn a_tab_must_reach_the_clamped_side_of_a_split_plate() {
     let strip = rect(-15.0, -5.1, 15.0, 5.1);
     let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
-    assert_held(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &strip), "tab on the left half");
+    assert_loose(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &strip), "left half not proved clamped");
+    let left = rect(-35.0, -5.1, 15.0, 5.1);
+    assert_held(&tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &left), "tab on the clamped left half");
     let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
     assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }
 
 /// #8347 (pre-review N1): a tab on the left of a plate whose left edge is
 /// at X-5.45 and whose top and bottom edges run inside the kerf band. The
-/// punch is held through its tab, but the kerf and the plate edges cut a
+/// kerf and the plate edges cut a
 /// thin strip off the plate beside it: that strip drops loose. The finding
 /// names a loose scrap piece and still refuses; with the plate edges at
 /// Y5.1 the punch itself is freed, and the finding says the tabs do not

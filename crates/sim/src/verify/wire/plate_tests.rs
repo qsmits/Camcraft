@@ -210,15 +210,15 @@ fn a_tab_at_a_plate_corner_holds_nothing() {
 }
 
 #[test]
-fn an_untabbed_punch_and_a_cut_with_no_stock_read_as_before() {
+fn an_untabbed_punch_can_be_captured_but_a_tab_needs_plate() {
     let v = run(&untabbed(), None, Some(plate(0.1)), true);
     assert!(v.findings.is_empty() && v.captured && v.plate, "{v:?}");
     assert_eq!(v.slugs.len(), 1, "the punch alone drops: {:?}", v.slugs);
     assert!((v.slugs[0].area - 800.0).abs() < 0.01, "{:?}", v.slugs);
-    // No stock stated: the hold is judged against the cut alone and says so.
+    // No stock stated: the punch alone cannot prove a link to the plate.
     let (tp, m) = punch_path(0.0);
     let v = run(&tp, Some(m), None, false);
-    assert!(v.held && !v.plate && v.findings.is_empty(), "{v:?}");
+    assert!(refused(&v) && !v.plate, "{v:?}");
 }
 
 /// The law itself: the clamped plate keeps the outline, a piece parted

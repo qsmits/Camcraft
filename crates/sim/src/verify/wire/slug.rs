@@ -97,6 +97,7 @@ struct Freed {
     said: Vec<Said>,
     scrap: Vec<Slug>,
     judged: bool,
+    loose_scrap: Option<Point2>,
 }
 
 /// The pieces freed at one height, or why they cannot be read.
@@ -105,6 +106,7 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let rest = material.difference(&cut.kerf).map_err(e)?;
     let mut pieces = Vec::new();
+    let mut loose_scrap = None;
     let mut detached = Vec::new();
     for piece in components(&rest)? {
         // #8347: a tab joining only a plug inside the kerf hull holds
@@ -113,7 +115,11 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
             && piece.area() > SLUG_AREA_TOL
             && piece.intersect(plate).map_err(e)?.area() <= SLUG_AREA_TOL
         {
-            detached.push(piece.clone());
+            if piece.intersect(product).map_err(e)?.area() <= SLUG_AREA_TOL {
+                loose_scrap.get_or_insert_with(|| centre(&piece));
+            } else {
+                detached.push(piece.clone());
+            }
         }
         if piece.area() > SLUG_AREA_TOL && piece.difference(&cut.fill).map_err(e)?.area() <= SLUG_AREA_TOL {
             pieces.push((piece, None, None, None));
@@ -175,7 +181,7 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
     for (piece, edge, link, by) in pieces {
         said.push((slug(&piece)?, edge, link, by));
     }
-    Ok(Freed { said, scrap, judged })
+    Ok(Freed { said, scrap, judged, loose_scrap })
 }
 
 /// The kerf at one height: the wire's own section there (#536 - a
@@ -208,6 +214,7 @@ struct Scan {
     flag: Option<WireFinding>,
     any: Option<First>,
     any_product: bool,
+    loose_scrap: Option<(f64, Point2)>,
     /// The plate edge was judged at some height (#8347).
     plate: bool,
     /// The scrap parted at the first height that holds material.
@@ -216,7 +223,7 @@ struct Scan {
 
 fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
     let unreadable = |why: String| WireFinding::Unreadable(format!("the slug cannot be judged - {why}"));
-    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false, plate: false, scrap: Vec::new() };
+    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false, loose_scrap: None, plate: false, scrap: Vec::new() };
     let mut reported = false;
     for s in &job.sections {
         let material = match &s.stock {
@@ -250,12 +257,15 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
             Some(st) => Some((st, link_min(job.wire_diameter).map_err(unreadable)?)),
             None => None,
         };
-        let Freed { said, scrap, judged } = match (material, product) {
+        let Freed { said, scrap, judged, loose_scrap } = match (material, product) {
             (Ok(m), Ok(p)) => freed_at(&m, &p, &cut, stock, s.z),
             (Err(e), _) | (_, Err(e)) => Err(e.to_string()),
         }
         .map_err(unreadable)?;
         out.plate |= judged;
+        if out.loose_scrap.is_none() {
+            out.loose_scrap = loose_scrap.map(|at| (s.z, at));
+        }
         let any = said.first().map(|(f, edge, link, by)| (s.z, f.at, *edge, *link, by.clone()));
         let freed: Vec<Slug> = said.into_iter().map(|(f, ..)| f).collect();
         if !reported {
@@ -305,6 +315,16 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 v.plate = s.plate;
+                // A separated strip inside the kerf hull refuses even
+                // when another check already found a broken link.
+                if let Some((z, at)) = s.loose_scrap
+                    && (s.any.is_none() || (job.side == CutSide::Punch && s.any_product))
+                {
+                    v.findings.push(WireFinding::TabsDoNotHold { z, at, edge: None, link: None, by: None, scrap: job.side == CutSide::Punch });
+                    if s.any.is_none() {
+                        return;
+                    }
+                }
                 if let Some((z, at, edge, link, by)) = s.any {
                     return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge, link, by, scrap: job.side == CutSide::Punch && !s.any_product });
                 }

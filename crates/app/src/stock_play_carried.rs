@@ -78,6 +78,7 @@ impl PlaySeed {
                 _ if from.is_none() => None,
                 Ok(Entry::Carry(CarryTurn::Lattice(turn))) => Some(turn),
                 Ok(Entry::Carry(CarryTurn::Side(_))) => return refuse(setup, "the part is put on its side"),
+                Ok(Entry::Carry(CarryTurn::Tilted(_))) => return refuse(setup, "the part is tilted between setups"),
                 // A block of its own: nothing of the setups before is in it.
                 Ok(Entry::NewBlock) => None,
                 Ok(Entry::Clip) => return refuse(setup, &format!("{name} cuts the rest down to a block of its own")),
