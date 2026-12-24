@@ -56,10 +56,15 @@ impl DrillPreview {
     /// A discarded request need not even project its mesh. The receiver
     /// is scoped to the snapshot and cannot write back to the world.
     pub fn prepare(self: &Arc<Self>, done: impl FnOnce(Option<Region>) + Send + 'static) {
+        self.prepare_with_projection(None, done);
+    }
+
+    /// A fill retry may supply the projection of a matching `same` snapshot.
+    pub fn prepare_with_projection(self: &Arc<Self>, projected: Option<Region>, done: impl FnOnce(Option<Region>) + Send + 'static) {
         let weak = Arc::downgrade(self);
         rayon::spawn(move || {
             if let Some(input) = weak.upgrade() && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                done(input.build());
+                done(projected.or_else(|| input.build()));
             })).is_err() {
                 tracing::warn!("Drill preview stopped while building the region");
             }
