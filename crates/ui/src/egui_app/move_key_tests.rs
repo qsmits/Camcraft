@@ -78,7 +78,7 @@ fn each_row_has_the_colour_of_its_move_kind() {
     // The drawn lines carry the same ink, move by move.
     let lines = crate::path_overlay::toolpath_lines(&state);
     for r in &rows {
-        assert!(lines.iter().any(|v| v[3..6] == r.rgb), "a drawn line has the {} ink", r.name);
+        assert!(lines.iter().any(|v| crate::viewport::ink_of(v) == r.rgb), "a drawn line has the {} ink", r.name);
     }
 }
 

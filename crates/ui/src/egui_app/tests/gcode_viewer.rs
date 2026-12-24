@@ -404,7 +404,7 @@ fn the_script_warnings_of_the_shown_file_stay_after_an_edit() {
     assert!(harness.query_by_label("WARNING - see Issues").is_some(), "the warning is current");
     harness.state_mut().state.doc_version += 1;
     harness.run_steps(3);
-    assert!(harness.state().state.issues_view.reasons.get("Post warning").is_none(), "the Issues row goes with the edit");
+    assert!(!harness.state().state.post_warning_current(), "the Issues row goes with the edit");
     assert!(harness.query_by_label("WARNING - posted file").is_some(), "the header keeps the word for the file it shows");
     let note = harness.state().state.post_view.as_ref().and_then(|v| v.not_judged.clone());
     assert_eq!(note.as_deref(), Some(WARN), "the hover text is the warning, once");

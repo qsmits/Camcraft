@@ -45,5 +45,5 @@ fn the_frame_pass_draws_a_selected_part_in_the_live_theme_selection_ink() {
     let themed = selected_middle();
     solidcraft_theme::set_custom(None);
     let themed = themed.expect("an adapter, as a moment ago");
-    assert!(themed[0] > 2 * themed[2] && themed[0] > themed[1], "the live theme's selection ink is drawn, not the built-in one: {themed:?}");
+    assert!(themed[0] > themed[2] && themed[0] > 3 * themed[1], "the live theme's selection ink is drawn, not the built-in one: {themed:?}");
 }

@@ -98,7 +98,8 @@ fn render_ink_evidence_8695() {
         for (mode, word) in [(ColorVision::Off, "normal"), (ColorVision::Protan, "protan"), (ColorVision::Deutan, "deutan"), (ColorVision::Tritan, "tritan")] {
             camcraft_app::commands::color_vision_set(&mut state.session_prefs, mode);
             let paths = interact::toolpath_overlay(&state);
-            let mut view = View3D::new(&device, FORMAT, DOC_W, DOC_H);
+            // The app's own target format (not sRGB), so the ground is the theme's ground.
+            let mut view = View3D::new(&device, egui_wgpu::wgpu::TextureFormat::Rgba8Unorm, DOC_W, DOC_H);
             view.set_document(&device, &queue, &doc_parts(&state));
             view.set_overlay(&device, &queue, &paths.lines.flat());
             view.set_arrows(&device, &queue, &paths.arrows.flat());

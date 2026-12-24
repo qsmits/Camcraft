@@ -156,6 +156,13 @@ pub fn dashed(ink: [f32; 3]) -> [f32; 3] {
     [ink[0].clamp(0.0, 1.0) + DASH_FLAG, ink[1], ink[2]]
 }
 
+/// The ink of an overlay vertex, with the dash flag taken off.
+#[must_use]
+pub fn ink_of(v: &[f32; 6]) -> [f32; 3] {
+    let red = if (DASH_FLAG..=DASH_FLAG + 1.0).contains(&v[3]) { v[3] - DASH_FLAG } else { v[3] };
+    [red, v[4], v[5]]
+}
+
 /// The overlay vertex pairs (`[x, y, z, r, g, b]`, two per segment) as
 /// instance bytes: the points as f32, each end's colour as RGBA8. A
 /// trailing odd vertex is dropped (never half a line).
