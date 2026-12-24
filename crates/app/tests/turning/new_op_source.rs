@@ -169,6 +169,8 @@ fn every_new_turning_kind_takes_the_one_part_but_a_lathe_drill_keeps_the_stock()
     d.ok("add_tool", json!({ "catalog": "DR-0600" }));
     d.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "name": "D1" }));
     assert_eq!(d.src_of("D1"), SrcRef::Stock, "a Drill keeps the stock");
+    d.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "name": "D2", "source": "bar" }));
+    assert_eq!(d.src_of("D2"), SrcRef::Entity("bar".into()), "a named drill source wins over the lathe default");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

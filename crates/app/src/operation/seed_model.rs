@@ -66,7 +66,11 @@ pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
     if kind == OpType::Face {
         return SrcRef::Stock;
     }
-    if kind.info().section == super::Section::Turning {
+    // #8332: a lathe Drill keeps the stock. Only turning kinds take the
+    // lone part there. Milling drills still propose the part's holes.
+    if kind.info().section == super::Section::Turning
+        || (kind == OpType::Drill && crate::part_in_spindle::work_kind(world, setup) == crate::machine::Kind::Lathe)
+    {
         return super::seed_source(world, kind);
     }
     let Some(part) = the_part(world) else { return before };
@@ -126,10 +130,10 @@ fn r_plane(world: &World, setup: Option<&str>, params: &mut OpParams) {
 /// surfacing cutter added later, and a new Drill the drill of the holes.
 #[must_use]
 pub fn proposed_tool(world: &World, setup: Option<&str>, kind: usize, fitting: &[String]) -> Option<String> {
-    let base = super::seed_params(kind);
+    let mut base = super::seed_params(kind);
     if base.kind() == OpType::Drill {
-        return the_part(world)
-            .and_then(|part| super::hole_proposal::drill_for(world, setup, &SrcRef::Entity(part), &base, fitting))
+        let src = source_for_new(world, setup, None, &mut base);
+        return super::hole_proposal::drill_for(world, setup, &src, &base, fitting)
             .or_else(|| fitting.last().cloned());
     }
     if matches!(base.kind(), OpType::Bore | OpType::Thread) {
