@@ -189,6 +189,9 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             match c {
                 // The library is the answer, not an error: say what to do in it.
                 Cmd::Create(i) if has_stock(state) => {
+                    if state.take_new_drill(i) {
+                        return;
+                    }
                     state.choose_tool_for(crate::state::ToolUse::New(i));
                     let kind = camcraft_app::operation::KindInfo::ALL.get(i).map_or("operation", |k| k.label);
                     *state.status = format!("Choose a tool for the new {kind} - opened the tool library");

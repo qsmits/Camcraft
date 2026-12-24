@@ -69,6 +69,11 @@ const BAND: &str = "op_page";
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     let pane = ui.available_rect_before_wrap();
     state.sync_ops_ui();
+    if camcraft_app::operation::hole_proposal::list(&state.op_ui.params).is_some()
+        && crate::frame_cache::hole_marks::read(state).pending
+    {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+    }
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     keys::mark(ui.ctx(), state, name);
     state.settle_draft_speed();

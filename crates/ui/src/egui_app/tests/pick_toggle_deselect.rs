@@ -238,19 +238,19 @@ fn stored_holes(st: &State) -> Vec<Hole> {
     }
 }
 
-/// Holes (Drill, Bore, Thread): Detect holes (select all), then modifier-click
+/// Holes (Drill, Bore, Thread): All holes, then modifier-click
 /// on one hole removes it in one undo step, Undo restores it, and modifier-click
 /// adds it back.
 #[test]
 fn holes_detect_all_and_command_click_removes_one_with_undo() {
     for label in ["Drill", "Bore", "Thread"] {
         let mut h = hole_op_harness(label);
-        h.get_by_label("Detect holes").scroll_to_me();
+        h.get_by_label("All holes").scroll_to_me();
         h.run_steps(2);
-        h.get_by_label("Detect holes").click();
+        h.get_by_label("All holes").click();
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Detect holes finds all holes: {all:?}");
+        assert!(all.len() > 1, "{label}: All holes finds all holes: {all:?}");
 
         h.get_by_label(PICK_HOLES).scroll_to_me();
         h.run_steps(2);
@@ -282,19 +282,19 @@ fn holes_detect_all_and_command_click_removes_one_with_undo() {
 }
 
 /// Keyboard / AccessKit equal path for holes (Drill, Bore, Thread): focus +
-/// Enter on "Detect holes", then focus + Enter on "Remove 1" removes that one
+/// Enter on "All holes", then focus + Enter on "Remove 1" removes that one
 /// hole in one undo step, and Undo restores it.
 #[test]
 fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
     for label in ["Drill", "Bore", "Thread"] {
         let mut h = hole_op_harness(label);
-        h.get_by_label("Detect holes").scroll_to_me();
+        h.get_by_label("All holes").scroll_to_me();
         h.run_steps(2);
-        h.get_by_label("Detect holes").focus();
+        h.get_by_label("All holes").focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Enter on Detect holes lists all holes: {all:?}");
+        assert!(all.len() > 1, "{label}: Enter on All holes lists all holes: {all:?}");
 
         h.get_by_label("Remove 1").scroll_to_me();
         h.run_steps(2);

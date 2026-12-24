@@ -55,7 +55,12 @@ fn page_of(mut st: State, kind: &str, tool: &str) -> Harness<'static, State> {
     }
     let op = CreateOperation::new(&st.world, "Op", tool, SrcRef::Entity("hole_on_pocket_wall".into()), params).expect("operation");
     st.history.execute(&st.world, op);
-    st.detect_holes("Op");
+    // The test intentionally threads a plain Ø6 opening.
+    if kind == "Thread" || tool == "TAP-M6" {
+        st.detect_all_holes("Op");
+    } else {
+        st.detect_holes("Op");
+    }
     st.drain_actions();
     st.pending.push_back(CommandKind::Select(Some("Op".into())));
     st.drain_actions();

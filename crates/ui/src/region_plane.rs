@@ -166,6 +166,9 @@ pub(crate) fn visit_region_outlines(
         let Some(op) = model::operation_of(&state.world, &entity) else {
             continue;
         };
+        if operation::hole_proposal::list(&op.params).is_some() && crate::frame_cache::hole_marks::editing(state) {
+            continue;
+        }
         let Some(z) = operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params) else {
             continue; // the region plane's source is gone - draw nothing
                       // rather than an outline at a guessed level
@@ -219,6 +222,9 @@ pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
         let Some(op) = model::operation_of(&state.world, &entity) else {
             continue;
         };
+        if operation::hole_proposal::list(&op.params).is_some() && crate::frame_cache::hole_marks::editing(state) {
+            continue;
+        }
         // A per-frame display read: a sketch Z span may come from the frame memo.
         let ((region, fill_id), z, plane) = operation::display_heights(|| {
             (

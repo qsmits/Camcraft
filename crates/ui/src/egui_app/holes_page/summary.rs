@@ -45,15 +45,13 @@ pub(in crate::egui_app) fn cached(
 }
 
 /// The Holes field head: the count of listed holes, with Detect holes beside
-/// it. Sets `detect` when the button is clicked (one recognize pass per click).
-pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool) {
+/// it. The click selects from the setup's cached sizes.
+pub(super) fn head(ui: &mut Ui, count: usize) -> bool {
     field(ui, "Holes");
     ui.horizontal(|ui| {
         list_row(ui, count_text(count));
-        if button(ui, "Detect holes").clicked() {
-            *detect = true;
-        }
-    });
+        button(ui, "Detect holes").clicked()
+    }).inner
 }
 
 /// "Selected holes: N".

@@ -6,7 +6,7 @@
 //! question is help, never the only guard.
 //! Provenance: our own design notes (flow v2 4.1, 4.2a).
 
-use camcraft_app::commands::{CreateOperation, SetOperationSetup};
+use camcraft_app::commands::SetOperationSetup;
 use camcraft_app::commands::setup::next::{NextSetup, add_next};
 use camcraft_app::machine::library::{MachineSource, read_for_assign};
 use camcraft_app::machine::Kind;
@@ -161,13 +161,7 @@ fn add_now(state: &mut State, i: usize) {
             state.pending.push_back(action);
             continue;
         };
-        match CreateOperation::proposing(&state.world, &name, &tool, src, params, None).map(|(cmd, _)| cmd) {
-            Ok(command) => {
-                state.execute_edit(command);
-                *state.status = format!("operation {name} created");
-            }
-            Err(err) => state.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
-        }
+        state.create_proposed_operation(&name, &tool, src, params);
     }
 }
 
