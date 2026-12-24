@@ -150,7 +150,7 @@ impl State {
     }
 
     /// The label of the operation `name`, as the Browser shows it.
-    fn op_label(&self, name: &str) -> String {
+    pub(crate) fn op_label(&self, name: &str) -> String {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
