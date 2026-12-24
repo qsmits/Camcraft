@@ -94,9 +94,7 @@ fn home_shows_the_recent_projects_in_place_of_the_dock_and_back_returns() {
     assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
     press_home(&mut h);
     press_home(&mut h);
-    // The current bar's Home control still toggles; the later application-bar
-    // integration owns the always-open Home/plus control.
-    assert!(!page_up(&h), "a second press on the current Home control closes the page");
+    assert!(page_up(&h), "the Home button opens the page and never closes it");
 }
 
 #[test]
