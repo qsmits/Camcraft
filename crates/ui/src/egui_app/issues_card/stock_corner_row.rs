@@ -8,6 +8,10 @@ use crate::state::State;
 
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     for name in setup::names(&state.world) {
+        // The review of the same zero (`setup_refusals`) says what changed: one row.
+        if out.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if *n == name)) {
+            continue;
+        }
         let Some(cause) = crate::stock_corner_cache::off_line(state, &name) else {
             continue;
         };
