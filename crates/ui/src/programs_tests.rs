@@ -15,7 +15,7 @@ fn run(state: &mut State, k: CommandKind) {
 
 fn file(name: &str, setup: &str) -> Written {
     let program = format!("{name}\nM30\n");
-    Written { path: PathBuf::from(name), program, line_pos: vec![None, None], blocks: Vec::new(), not_judged: None, setups: vec![setup.to_owned()] }
+    Written { path: PathBuf::from(name), program, line_pos: vec![None, None], blocks: Vec::new(), not_judged: None, warnings: Vec::new(), setups: vec![setup.to_owned()] }
 }
 
 /// The seed in Setup1, a Setup2, and a posted file for each.
