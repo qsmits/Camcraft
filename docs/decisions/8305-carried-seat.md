@@ -135,3 +135,8 @@
 29. **A convex body is judged by its own planes, and the kept answer goes with its document** (#8461). A wedge has four
    corners in plan and is no block: it was held where it stood clear. Up to 64 planes are cut exactly; other bodies go to
    the scan. A new and an opened document drop the kept findings, so the meshes of the closed one are let go.
+30. **A small step in the jaws is a full grip** (#8461). 5-axis jaws press their teeth into straight sides over a few mm. A
+   jaw that is itself low asks for half of its own height, not for 1 mm. A jaw with a dovetail lip has sloped flanks
+   behind its edge: the seat check says that it does not judge them, and "I checked the seat" answers it. **Limit:** a
+   dovetail cutter takes nothing off the stock that the next setup takes over, so the foot stays straight there. The hold
+   of a parked vise names its ways out: seat it, delete it, or model what holds the part.

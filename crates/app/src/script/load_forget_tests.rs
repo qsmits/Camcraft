@@ -27,6 +27,17 @@ fn kept_run(name: &str) -> (Env, Weak<[Triangle]>) {
     (env, weak)
 }
 
+/// A new document lets the findings of the closed one go, on the thread that asked
+/// for them.
+#[test]
+fn a_new_document_frees_the_closed_documents_kept_findings() {
+    let (env, weak) = kept_run("new8461");
+    drop(env);
+    assert!(crate::seat_check::keeps(&weak), "kept until the next document");
+    let _blank = crate::world::blank_document();
+    assert!(!crate::seat_check::keeps(&weak) && weak.strong_count() == 0, "the mesh of the closed document is let go");
+}
+
 #[test]
 fn loading_a_project_frees_the_replaced_documents_kept_meshes() {
     let path = std::env::temp_dir().join(format!("camcraft-6629-load-{}.camproj", std::process::id()));
