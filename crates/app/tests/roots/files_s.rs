@@ -236,3 +236,5 @@ mod f0_stock_view;
 mod f0_strategy_fallback;
 #[path = "../suppressed_rest.rs"]
 mod f0_suppressed_rest;
+#[path = "../zz_feeds.rs"]
+mod zz_feeds;
