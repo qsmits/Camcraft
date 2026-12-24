@@ -212,9 +212,9 @@ fn ring_edges(map: &HashMap<(u32, u32), u32>, verts: &[u32]) -> Option<Vec<u32>>
 
 /// The feature edges a pick covers: a chain's edges, a face's closed
 /// rings; a patch is not broken up (`None`).
-fn pick_edges(f: &feature::Features, sides: Option<&[feature::SourceSides]>, sel: &FeatureSel) -> Option<Vec<Vec<u32>>> {
+fn pick_edges(f: &std::sync::Arc<feature::Features>, sides: Option<&std::sync::Arc<[feature::SourceSides]>>, sel: &FeatureSel) -> Option<Vec<Vec<u32>>> {
     match sel {
-        FeatureSel::Chain(id) => feature::resolve_chain_in(f, sides, *id).map(|c| vec![c.edges]),
+        FeatureSel::Chain(id) => model::resolve_chain_in(f, sides, *id).map(|c| vec![c.edges]),
         FeatureSel::Face(id) => {
             let face = f.faces.iter().find(|x| x.id == *id)?;
             let map = edge_map(f);
@@ -259,7 +259,8 @@ pub fn run_pick(world: &World, entity: &str, edge: u32) -> Option<GeoSel> {
     let f = model::features_of(world, &e)?;
     // The runs of the pick graph's chains (#6930), as every resolver reads them.
     let sides = crate::pick::chain_sides(world, &e, &f);
-    let r = feature::edge_runs_in(&f, sides.as_deref()).into_iter().find(|r| r.edges.contains(&edge))?;
+    let index = model::chain_memo::chain_index(&f, sides.as_ref());
+    let r = index.runs.iter().find(|r| r.edges.contains(&edge))?;
     Some(GeoSel { entity: entity.to_owned(), feature: FeatureSel::Chain(r.id) })
 }
 
@@ -283,15 +284,15 @@ pub fn toggle_run(world: &World, picks: &[GeoSel], hit: &GeoSel) -> (Vec<GeoSel>
     let Some(hit_edges) = crate::model::resolve_chain_in(&f, sides.as_ref(), *hid).map(|c| c.edges) else {
         return (with(picks, hit), false);
     };
-    let runs = feature::edge_runs_in(&f, sides.as_deref());
+    let index = model::chain_memo::chain_index(&f, sides.as_ref());
     let mut out = Vec::with_capacity(picks.len() + 8);
     let mut removed = false;
     for g in picks {
-        let rings = (g.entity == hit.entity && !removed).then(|| pick_edges(&f, sides.as_deref(), &g.feature)).flatten();
+        let rings = (g.entity == hit.entity && !removed).then(|| pick_edges(&f, sides.as_ref(), &g.feature)).flatten();
         match rings {
             Some(rings) if rings.iter().flatten().any(|e| hit_edges.contains(e)) => {
                 for ring in &rings {
-                    for (r, edges) in as_runs(&f, &runs, ring, &g.entity) {
+                    for (r, edges) in as_runs(&f, &index.runs, ring, &g.entity) {
                         let covered = edges.iter().any(|e| hit_edges.contains(e));
                         if !covered && !out.contains(&r) {
                             out.push(r);
@@ -364,9 +365,9 @@ pub fn extend_to_loop_in(world: &World, setup: Option<&str>, picks: &[GeoSel]) -
     let Some((_, _, ring)) = best else {
         return Err("no face loop runs through every picked edge - pick edges of one face's boundary, or pick the face".into());
     };
-    let runs = feature::edge_runs_in(&f, crate::pick::chain_sides(world, &e, &f).as_deref());
+    let index = model::chain_memo::chain_index(&f, crate::pick::chain_sides(world, &e, &f).as_ref());
     let mut out: Vec<GeoSel> = picks.iter().filter(|g| !matches!(g.feature, FeatureSel::Chain(_))).cloned().collect();
-    for (r, _) in as_runs(&f, &runs, &ring, &entity) {
+    for (r, _) in as_runs(&f, &index.runs, &ring, &entity) {
         if !out.contains(&r) {
             out.push(r);
         }

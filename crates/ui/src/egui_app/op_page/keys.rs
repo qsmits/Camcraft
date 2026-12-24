@@ -68,6 +68,10 @@ pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
         Some("closes the open window first")
     } else if crate::measure_pick::collecting(state) {
         Some("stops measuring")
+    } else if state.viewport_hot && !state.op_page.typing && crate::interact::pick_armed(state) {
+        Some("stops picking")
+    } else if state.viewport_hot && !state.op_page.typing && state.nav_tool.is_some() {
+        Some("ends the view tool")
     } else {
         None
     };

@@ -155,7 +155,7 @@ fn a_selection_change_or_a_landing_is_a_new_answer() {
     assert_eq!(outline.len(), 4, "the outline rim is four runs");
     select(&mut h, &name, outline);
     let after = counts();
-    assert!(after.walks > before.walks, "a new selection walks its chains");
+    assert_eq!(after.walks, before.walks, "a new selection reuses the same model index");
     assert!(after.slices > before.slices, "a new selection slices the part");
     assert_ne!(drawn_is_fresh(&h.state().state, &name), cavity, "the region follows the selection");
 
@@ -206,7 +206,11 @@ fn grid(n: usize) -> Vec<Triangle> {
 /// The seeded document plus that grid, with `kind`'s operation open (the
 /// seed's own kind for `None`) and no picks yet.
 fn grid_doc(n: usize, kind: Option<OpType>) -> (Harness<'static, ShellUi>, String) {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    grid_doc_sized(n, kind, egui::vec2(1600.0, 1000.0))
+}
+
+fn grid_doc_sized(n: usize, kind: Option<OpType>, size: Vec2) -> (Harness<'static, ShellUi>, String) {
+    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     let name = "Grid1".to_owned();
     {
@@ -370,3 +374,5 @@ fn the_chip_list_is_built_on_a_change_and_read_on_a_still_frame() {
     assert!(builds(&h) > after_selection, "a landing changes what a row describes");
     assert_eq!(h.state().state.doc_version, version, "no edit revision moved");
 }
+
+mod owner_contour;

@@ -17,9 +17,9 @@ struct EntityIds {
     features: Arc<Features>,
     /// The source sides of the entity's pick graph (#6930): its chain ids.
     sides: Option<Arc<[feature::SourceSides]>>,
+    chains: Option<Arc<feature::ChainIndex>>,
     faces: Option<Vec<u64>>,
     patches: Option<Vec<u64>>,
-    chains: Option<Vec<u64>>,
     vertices: Option<Vec<u64>>,
 }
 
@@ -28,9 +28,9 @@ impl EntityIds {
         Self {
             features,
             sides,
+            chains: None,
             faces: None,
             patches: None,
-            chains: None,
             vertices: None,
         }
     }
@@ -46,14 +46,10 @@ impl EntityIds {
                 (ids.binary_search(&id).is_ok(), "welded face")
             }
             FeatureSel::Chain(id) => {
-                let ids = self.chains.get_or_insert_with(|| revision::chain_ids_in(&self.features, self.sides.as_deref()));
-                // A tangent chain id is in the sorted list. A Run pick or
-                // an Alt (segment) pick is not: ask the resolver the
-                // generator asks (#6962), memoized per feature set, with
-                // the pick graph's source sides (#6930).
-                let present = ids.binary_search(&id).is_ok()
-                    || crate::model::resolve_chain_in(&self.features, self.sides.as_ref(), id).is_some();
-                (present, "edge chain")
+                let index = self.chains.get_or_insert_with(|| {
+                    model::chain_memo::chain_index(&self.features, self.sides.as_ref())
+                });
+                (index.contains(id), "edge chain")
             }
             FeatureSel::Vertex(id) => {
                 let ids = self.vertices.get_or_insert_with(|| feature::vertex_ids(&self.features));
@@ -89,8 +85,9 @@ pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcR
 /// shared `model::features_of` cache and per-entity sorted ID lists.
 pub(super) fn selection_stale_reason(world: &World, items: &[GeoSel]) -> Option<String> {
     let mut cache: HashMap<Entity, EntityIds> = HashMap::new();
+    let mut resolved = HashMap::new();
     for g in items {
-        let Some(e) = model::find_by_name(world, &g.entity) else {
+        let Some(e) = *resolved.entry(g.entity.as_str()).or_insert_with(|| model::find_by_name(world, &g.entity)) else {
             return Some(format!("'{}' was deleted", g.entity));
         };
         if let Some(sketch) = crate::sketch::sketch_of(world, &e) {

@@ -124,8 +124,8 @@ fn refusal_names_the_fix(r: Result<impl Sized, CommandError>) {
         panic!("a vertical wall pick must be refused at the door");
     };
     let msg = err.to_string();
-    assert!(msg.contains("projects to a line from above"), "{msg}");
-    assert!(msg.contains("select a horizontal face or a closed edge chain"), "{msg}");
+    assert!(msg.contains("has no closed outline from above"), "{msg}");
+    assert!(msg.contains("pick a horizontal face or a closed edge chain"), "{msg}");
 }
 
 /// A generated pocket on the part's top face.
@@ -251,7 +251,7 @@ fn the_door_is_the_pocket_familys_and_the_horizontal_pick_passes() {
     let wall = SrcRef::Selection(vec![pick(face_id(&world, true))]);
     assert!(
         operation::selection_refusal(&world, None, &wall, &pocket())
-            .is_some_and(|m| m.contains("projects to a line")),
+            .is_some_and(|m| m.contains("has no closed outline from above")),
     );
     assert_eq!(operation::selection_refusal(&world, None, &SrcRef::Stock, &pocket()), None);
     let top = SrcRef::Selection(vec![pick(face_id(&world, false))]);
@@ -266,7 +266,7 @@ fn the_door_is_the_pocket_familys_and_the_horizontal_pick_passes() {
     // The page's account carries the same sentence beside its notes.
     let SrcRef::Selection(items) = &wall else { return };
     let (_, refusal) = operation::selection_account(&world, None, items, &pocket());
-    assert!(refusal.is_some_and(|m| m.contains("select a horizontal face")));
+    assert!(refusal.is_some_and(|m| m.contains("pick a horizontal face or a closed edge chain")));
 }
 
 #[test]
@@ -330,9 +330,9 @@ fn edge_picks_that_meet_only_from_above_pass_the_pick_door() {
         assert_eq!(op.src, SrcRef::Selection(items.clone()), "the picks are stored");
         // The page still says what Generate will say, and Generate refuses.
         let (_, said) = operation::selection_account(&world, None, &items, &pocket());
-        assert!(said.is_some_and(|m| m.contains("projects to a line from above")));
+        assert!(said.is_some_and(|m| m.contains("has no closed outline from above")));
         let refused = GenerateOperation::new(&world, "P1").err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(refused.contains("projects to a line from above"), "Generate is the backstop: {refused:?}");
+        assert!(refused.contains("has no closed outline from above"), "Generate is the backstop: {refused:?}");
     }
     // A wall FACE, and a closed chain, still meet the door (pinned above).
     refusal_names_the_fix(SetOperationGeometry::new(&world, "P1", vec![pick(face_id(&world, true))]));

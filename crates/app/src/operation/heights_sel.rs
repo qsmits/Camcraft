@@ -26,10 +26,11 @@
 //! other reference. A selection that yields no finite Z refuses by name
 //! - never a silent 0.
 
+#[cfg(test)]
 use std::sync::Arc;
 
 use super::*;
-use crate::schema::Location;
+use crate::pick::sided_chain::PickBody;
 
 /// The empty-pick-list refusal, quoted by the command door and by
 /// generation alike.
@@ -101,21 +102,20 @@ fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result
 fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
-    let mut per_entity: std::collections::HashMap<&str, (Arc<crate::geometry::feature::Features>, Location)> =
+    let mut per_entity: std::collections::HashMap<&str, PickBody> =
         std::collections::HashMap::new();
     for g in items {
-        let (features_arc, loc) = match per_entity.entry(g.entity.as_str()) {
+        let body = match per_entity.entry(g.entity.as_str()) {
             std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
             std::collections::hash_map::Entry::Vacant(v) => {
                 let entity = model::find_by_name(world, &g.entity)
                     .ok_or("a picked entity is gone - re-pick the selection")?;
-                let features = model::features_of(world, &entity)
-                    .ok_or("a picked entity carries no geometry - re-pick the selection")?;
                 let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default(); // #326
-                v.insert((features, loc))
+                v.insert(PickBody::at(world, entity, loc)
+                    .ok_or("a picked entity carries no geometry - re-pick the selection")?)
             }
         };
-        let (features, loc) = (features_arc.as_ref(), *loc);
+        let (features, loc) = (body.features.as_ref(), body.pose);
         let mut take = |vi: u32| {
             if let Some(p) = features.verts.get(vi as usize) {
                 let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
@@ -142,7 +142,7 @@ fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> 
                 take(feature::resolve_vertex(features, vid).ok_or(gone)?);
             }
             FeatureSel::Chain(cid) => {
-                let c = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features_arc, cid)).ok_or(gone)?;
+                let c = body.chain(world, cid).ok_or(gone)?;
                 for p in feature::chain_points(features, &c) {
                     let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
                     lo = lo.min(w.z);
@@ -165,6 +165,16 @@ pub(super) fn selection_base(
     src: Option<&SrcRef>,
     r: HeightReference,
 ) -> Option<f64> {
+    if let HeightReference::WallTop { id, patch, chain } = r {
+        let SrcRef::Selection(items) = src? else { return None };
+        let first = items.first()?;
+        if first.feature != FeatureSel::Chain(chain) {
+            return None;
+        }
+        let feature = if patch { FeatureSel::Patch(id) } else { FeatureSel::Face(id) };
+        let wall = GeoSel { entity: first.entity.clone(), feature };
+        return Some(selection_z_range(world, setup, &SrcRef::Selection(vec![wall])).ok()?.1);
+    }
     let (lo, hi) = selection_z_range(world, setup, src?).ok()?;
     match r {
         HeightReference::BottomOfSelection => Some(lo),
@@ -183,7 +193,14 @@ pub fn selection_heights_sane(
     params: &OpParams,
 ) -> Option<String> {
     let mut uses = false;
-    params.for_each_height(|h| uses |= h.reference.is_selection());
+    let mut reason = None;
+    params.for_each_height(|h| {
+        uses |= h.reference.is_selection();
+        if matches!(h.reference, HeightReference::WallTop { .. }) && reason.is_none() {
+            reason = missing_source(world, setup, Some(src), h.reference);
+        }
+    });
+    if let Some(reason) = reason { return Some(reason.into()); }
     if !uses {
         return None;
     }

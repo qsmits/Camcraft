@@ -181,7 +181,7 @@ pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(Featur
     })
 }
 
-fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
+pub(crate) fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
     let facet = match pick.target {
         PickTarget::Face { facet, .. } => facet,
         _ => usize::MAX, // no facet drives an edge or point highlight
@@ -189,30 +189,13 @@ fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
     HoverHit { entity: pick.entity.clone(), facet, feature: sel }
 }
 
-/// Hover in a feature mode: what a click here would take, or nothing.
-pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
-    let ask = ask(state, Mods::default());
-    state.hover = feature_at(state, p, ask).map(|(pick, sel)| hover_of(&pick, sel));
-}
+#[path = "pick_accept.rs"]
+mod accept;
 
 /// Is a setup-page or one-shot picker armed, so a click belongs to it?
 fn drafts_collecting(state: &State) -> bool {
-    state.text_pick_collecting()
-        || crate::start_exit_pick::collecting(state)
-        // #6098: the first click toggled the hole; the second keeps it.
-        || crate::hole_pick::collecting(state)
-        // #5319: the first click placed or suppressed the tab.
-        || crate::sheet_tab_pick::collecting(state)
-        || state.locate_pick.is_some()
-        || state.wire_sync.armed
-        || state.points_pick.is_some()
-        || crate::wcs_pick::collecting(state)
-        || crate::axis_pick::collecting(state)
-        || crate::plane_pick::collecting(state)
-        || crate::cylinder_pick::collecting(state)
-        || crate::model_align_pick::collecting(state)
-        || crate::tilt_face_pick::collecting(state)
-        || crate::origin_pick::collecting(state)
+    use crate::pick_collectors::{current, Collector};
+    !matches!(current(state), None | Some(Collector::Boundary | Collector::Measure | Collector::WcsAnchor))
 }
 
 /// The feature a click named, or `None` with the body-only words on the
@@ -231,29 +214,33 @@ pub(crate) fn named_or_body_only(state: &mut State, entity: &str, sel: Option<Fe
 /// stray-click hint, a boundary, or the open operation's geometry (edges
 /// through the edge pick's click law, faces and points straight into
 /// the list).
+#[cfg(test)]
 pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
+    visit(state, p, mods, true);
+}
+
+pub(crate) fn visit(state: &mut State, p: [f32; 2], mods: Mods, click: bool) -> bool {
     // #5890: the second click of a double-click upgrades an operation's
     // pick to the tangent faces. Every other picker (plane, locate, axis,
     // ...) took its face on the first click; the second leaves it, and its
     // status line, alone.
     if mods.double && drafts_collecting(state) {
-        return;
+        return true;
     }
-    // #5319: the tab pick reads the sheet plane under the click, not a
-    // feature - a DXF profile has no faces to pick.
+    state.clear_pick_highlight();
     if crate::sheet_tab_pick::collecting(state) {
-        crate::sheet_tab_pick::click(state, p);
-        return;
+        return crate::sheet_tab_pick::visit(state, p, click);
     }
     let ask = ask(state, mods);
     let Some((found, mut sel)) = feature_at(state, p, ask) else {
-        state.hover = None;
-        *state.status = if state.text_pick_collecting() {
-            "Click the top face of the stock".into()
-        } else {
-            format!("no {} under the cursor", ask.noun())
-        };
-        return;
+        if click {
+            *state.status = if state.text_pick_collecting() {
+                "Click the top face of the stock".into()
+            } else {
+                format!("no {} under the cursor", ask.noun())
+            };
+        }
+        return false;
     };
     // #5890: a plain click took the one face; the second click of a
     // double-click takes the tangent faces round it instead.
@@ -262,74 +249,23 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     {
         sel = Some(band);
     }
-    // Mirror the pick in the hover so highlight and click agree.
-    state.hover = Some(hover_of(&found, sel.clone()));
-    if state.text_pick_collecting() {
-        state.take_text_pick(found.at);
-        return;
-    }
-    if crate::start_exit_pick::collecting(state) {
-        crate::start_exit_pick::take(state, &found);
-        return;
-    }
-    // #6098: a plain click toggles the one hole under it.
-    if crate::hole_pick::collecting(state) {
-        crate::hole_pick::take(state, &found);
-        return;
-    }
-    let Some(feature) = named_or_body_only(state, &found.entity, sel, ask.noun()) else {
-        return;
-    };
-    let pick = GeoSel { entity: found.entity, feature };
-    if crate::measure_pick::collecting(state) {
-        crate::measure_pick::take(state, pick); // #5176: read only, never the selection
-        return;
-    }
-    if state.locate_pick.is_some() {
-        crate::locate_pick::take(state, pick); // #561: the locate mates; refuses an edge by name
-        return;
-    }
-    if state.wire_sync.armed {
-        crate::wire_sync_pick::take(state, pick); // #1171: refuses a face or an edge by name
-        return;
-    }
-    if state.points_pick.is_some() {
-        crate::points_pick::take(state, pick); // #555: refuses a face or an edge by name
-        return;
-    }
-    if crate::wcs_pick::collecting(state) {
-        crate::wcs_pick::take(state, pick); // #701: the Setups page's role draft
-        return;
-    }
-    if crate::axis_pick::collecting(state) {
-        crate::axis_pick::take(state, pick); // #557
-        return;
-    }
-    if crate::plane_pick::collecting(state) {
-        crate::plane_pick::take(state, pick); // #330 / #554
-        return;
-    }
-    if crate::cylinder_pick::collecting(state) {
-        crate::cylinder_pick::take(state, pick); // #771
-        return;
-    }
-    if crate::model_align_pick::collecting(state) {
-        crate::model_align_pick::take(state, pick); // #4565: the Model page's face
-        return;
-    }
-    if crate::tilt_face_pick::collecting(state) {
-        crate::tilt_face_pick::take(state, pick); // #6918: the Tilted plane's face
-        return;
-    }
-    if crate::origin_pick::collecting(state) {
-        crate::origin_pick::take(state, pick); // #771
-        return;
-    }
+    accept::route(state, &found, sel, ask, mods, click)
+}
+
+/// A plain click on a face takes the outline when the face is a wall.
+fn takes_outline(state: &State, target: &PickTarget, mods: Mods) -> bool {
+    matches!(target, PickTarget::Face { .. })
+        && !(mods.command || mods.shift || mods.double)
+        && state.geo_pick == GeoPick::Face
+        && crate::geo_pick_toggle::outline_button(state)
+}
+
+fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, at: [f64; 3], mods: Mods) {
     if crate::axis_pick::hint_stray(state) {
         return; // #557: the axes rows are open, nothing armed
     }
     let append = mods.command || mods.shift;
-    match (&found.target, state.boundary_pick.is_some()) {
+    match (target, state.boundary_pick.is_some()) {
         (PickTarget::Point(_), true) => {
             // A point bounds nothing: refused by name, never drafted.
             let what = camcraft_app::pick::geo_label(&state.world, &pick);
@@ -339,6 +275,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
+        (_, false) if takes_outline(state, target, mods) => crate::geo_pick_toggle::face_click(state, pick, at),
         // #7559: Shift adds and removes as the command key does, as in SolidCraft.
         _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),

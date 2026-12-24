@@ -418,8 +418,12 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
     )));
-    // #7882's v104, #4095’s v108, then the proposed stock's v110, then D17's v111 last.
-    super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip))))
+    // #7882 and #4095 precede the preview steps.
+    let peck = super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip));
+    let number = super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(peck));
+    let outline = super::outside_outline_version::newest_with(number);
+    assert!(DEEP_PECK_PREVIEW_PROJECT_VERSION > outline);
+    DEEP_PECK_PREVIEW_PROJECT_VERSION
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -716,7 +720,7 @@ pub struct ToolDto {
     /// Legacy files without it freeze to their name-sorted list position on load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v111)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v909)
     /// #368 (v58): the tool's modelled body. Absent is none - the
     /// holder cylinder, what every older tool judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]

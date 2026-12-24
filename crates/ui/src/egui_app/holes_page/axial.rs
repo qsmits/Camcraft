@@ -1,6 +1,7 @@
 //! Provenance: our own UI over the hole list model; no vendor material or text.
 
-use super::super::fields::{Ui, Unit, list_row, small_button, units};
+use super::super::fields::{Ui, Unit, small_button, units};
+use super::super::layout::{list_row_truncated, visible_rows};
 
 /// Keep the mouth Z available on hover and to screen readers while
 /// showing one line for a hole. The x has a unique accessible name.
@@ -13,7 +14,7 @@ pub(super) fn rows(
 ) -> Option<usize> {
     let mut removed = None;
     let span = crate::frame_cost::span("op/axial");
-    super::super::layout::visible_rows::draw(ui, holes.len(), 1, |ui, i| {
+    visible_rows::draw(ui, holes.len(), 1, |ui, i| {
         let Some(h) = holes.get(i) else { return };
         let _row = crate::frame_cost::span("op/hole_row");
         let floor = if external {
@@ -32,20 +33,9 @@ pub(super) fn rows(
         );
         let z = if external { "top" } else { "entry" };
         let whole = format!("{place}  {z} {}  {floor}", units::len(h.entry_z, u, 3));
-        ui.horizontal(|ui| {
-            let text = egui::RichText::new(format!("{place}  {floor}")).size(solidcraft_theme::Tokens::get().font_small);
-            let r = list_row(ui, text).on_hover_text(&whole);
-            r.ctx.accesskit_node_builder(r.id, |b| {
-                b.set_label(whole.clone());
-                b.set_value(whole);
-            });
-            let label = format!("Remove {n}");
-            let remove = small_button(ui, "×").on_hover_text(&label);
-            remove.ctx.accesskit_node_builder(remove.id, |b| b.set_label(label));
-            if remove.clicked() {
-                removed = Some(i);
-            }
-        });
+        if row(ui, n, format!("{place}  {floor}"), whole) {
+            removed = Some(i);
+        }
     });
     drop(span);
     // The radial half of the list (M5.2 F2): a cross hole
@@ -60,17 +50,39 @@ pub(super) fn rows(
         } else {
             format!("depth {}", units::len(-h.floor_d, u, 3))
         };
-        list_row(
-            ui,
-            format!(
-                "R{}  ({}, {}, {})  Ø{}  plunge {station}  {floor}",
-                holes.len() + i + 1,
-                units::len(h.origin.x, u, 3),
-                units::len(h.origin.y, u, 3),
-                units::len(h.origin.z, u, 3),
-                units::len(2.0 * h.radius, u, 3),
-            ),
+        let index = holes.len() + i;
+        let n = index + 1;
+        let whole = format!(
+            "R{n}  ({}, {}, {})  Ø{}  plunge {station}  {floor}",
+            units::len(h.origin.x, u, 3),
+            units::len(h.origin.y, u, 3),
+            units::len(h.origin.z, u, 3),
+            units::len(2.0 * h.radius, u, 3),
         );
+        if row(ui, n, whole.clone(), whole) {
+            removed = Some(index);
+        }
     }
     removed
 }
+
+/// Reserve the action before laying out long coordinates in a narrow pane.
+fn row(ui: &mut Ui, n: usize, text: String, whole: String) -> bool {
+    ui.horizontal(|ui| {
+        let label = format!("Remove {n}");
+        let remove = small_button(ui, "×").on_hover_text(&label);
+        remove.ctx.accesskit_node_builder(remove.id, |b| b.set_label(label));
+        let text = egui::RichText::new(text).size(solidcraft_theme::Tokens::get().font_small);
+        let r = list_row_truncated(ui, text).on_hover_text(&whole);
+        r.ctx.accesskit_node_builder(r.id, |b| {
+            b.set_label(whole.clone());
+            b.set_value(whole);
+        });
+        visible_rows::reveal(remove).clicked()
+    })
+    .inner
+}
+
+#[cfg(test)]
+#[path = "axial_tests.rs"]
+mod tests;

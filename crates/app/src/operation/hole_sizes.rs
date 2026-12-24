@@ -25,6 +25,20 @@ impl Size {
     pub fn accepts_drill(&self, tool: &Tool) -> bool {
         tool.kind == ToolKind::Drill && self.holes.iter().all(|h| fits(tool, 2.0 * h.radius, self.thread, None, None))
     }
+
+    /// The same size with other holes behind it.
+    pub(super) fn with(&self, holes: Vec<Hole>) -> Self {
+        Self { holes, ..self.clone() }
+    }
+
+    /// The table row of the thread that is drawn in these holes.
+    pub(super) fn drawn(&self) -> Option<StdName> {
+        self.thread.and_then(|t| t.name)
+    }
+
+    pub(super) fn left_hand(&self) -> bool {
+        self.thread.is_some_and(|t| !t.hand.is_right())
+    }
 }
 
 #[derive(Clone, Debug, Default)]

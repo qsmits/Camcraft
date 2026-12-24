@@ -100,7 +100,11 @@ fn the_same_click_on_the_geometry_tab_changes_the_picks_and_undo_restores_them()
     assert_eq!(h.state().state.op_tab, 0, "the Geometry tab shows");
     assert!(!interact::op_pick_locked(&h.state().state));
     click_viewport(&mut h, p);
-    assert_eq!(picks(&h), vec![face], "the click replaced the pick");
+    let after = picks(&h);
+    assert_ne!(after, before, "the click replaced the pick");
+    assert_eq!(after.len(), 4, "a side wall on the block gives a four-edge outline");
+    assert!(after.iter().all(|g| g.entity == face.entity && matches!(g.feature, FeatureSel::Chain(_))));
+    assert!(interact::shown_picks(&h.state().state).contains(&face), "the clicked wall is lit");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(2);
     assert_eq!(picks(&h), before, "undo restores the earlier selection");
@@ -381,3 +385,6 @@ fn render_pick_routing_evidence_5866() {
         h.render().expect("render").save(out.join(format!("{tag}_{theme}_1366.png"))).expect("save image");
     }
 }
+
+#[path = "pick_navigation.rs"]
+mod pick_navigation;

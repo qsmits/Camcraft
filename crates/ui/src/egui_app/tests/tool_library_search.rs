@@ -144,7 +144,7 @@ fn my_library_search_by_name_two_terms_no_match_and_esc() {
     let Some((name, kind)) = lib.all.first().map(|c| (c.component.name().to_owned(), components::kind_text(&c.component).to_lowercase())) else {
         panic!("the built-in component library is not empty");
     };
-    let total = lib.all.len();
+    let total = lib.all.iter().filter(|c| c.offered()).count();
     assert!(has(&h, &components::count_text(total, total)), "the count shows all {total} components");
     let word = name.split_whitespace().next().unwrap_or_default().to_lowercase();
     search(&mut h, &word);

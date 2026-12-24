@@ -31,6 +31,16 @@ leaves the list alone. Picking a size or All holes, adding or removing a
 hole, and supplying a list explicitly claim the list. Tool changes may
 replace only an automatic proposal. Older files keep their own lists.
 
+A hole with a drawn thread whose wall the drill would cut into is not
+proposed to a Drill, and Detect by tool leaves it out. The judge is the
+solid law of Generate with its rule for a tap drill under a Tap or Thread
+on the same hole (#6125), read for one stroke down the hole. The size stays
+as a button, and when nothing else is left the page says what to do: add a
+Tap, then the drill is allowed, or use Thread. With a Tap there, a new
+Drill in the window takes the tap drill and stands before the Tap, in the
+same history step. Over MCP a new operation goes to the end of the
+program, so a tapped size stays with its Tap there.
+
 **Why.** Repeating every hole can put the wrong tool into a smaller hole.
 Diameter alone misses threads whose modeled minor differs from the tap
 drill. Silently falling back to every size would hide both errors. Keep

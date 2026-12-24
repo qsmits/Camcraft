@@ -105,7 +105,10 @@ impl State {
                 hole_proposal::follow(&self.world, &self.op_ui.name, &mut draft, &new);
                 if let Some(holes) = hole_proposal::list(&draft.params) {
                     let sizes = crate::frame_cache::hole_marks::read(self);
-                    let line = if !sizes.pending && sizes.sizes.matching(&new).is_empty() {
+                    let drawn = hole_proposal::drawn_threads_line(&self.world, &self.op_ui.name, draft.setup.as_deref(), &draft.src, &draft.params, &new);
+                    let line = if let Some(line) = drawn.filter(|_| !sizes.pending) {
+                        line
+                    } else if !sizes.pending && sizes.sizes.matching(&new).is_empty() {
                         sizes.sizes.miss(&new)
                     } else if holes.is_empty() {
                         format!("No free holes for {tool}.")

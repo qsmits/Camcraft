@@ -38,7 +38,7 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
         return Arc::new(FeatureGraph::default());
     }
     let part = tiling(part, tris);
-    let key = (feature::digest_of(tris), part.map(SourcePartition::digest));
+    let key = (feature::ordered_digest_of(tris), part.map(SourcePartition::digest));
     GRAPH_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
@@ -124,4 +124,110 @@ pub(super) fn install(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>, g:
         }
         cache.push((key, part.cloned(), g.clone()));
     });
+}
+
+/// Immutable input to a bulk edge pick. Only capture and install touch
+/// the document thread. A cold graph and its index can be built elsewhere.
+pub struct EdgeInput {
+    name: String,
+    tris: Arc<[Triangle]>,
+    part: Option<SourcePartition>,
+    features: Option<Arc<feature::Features>>,
+    graph: Option<Arc<FeatureGraph>>,
+    pose: crate::schema::Location,
+}
+
+impl EdgeInput {
+    #[must_use]
+    pub fn visible(world: &flecs_ecs::prelude::World, setup: Option<&str>, skip: impl Fn(&str) -> bool) -> Vec<Self> {
+        use crate::model;
+        model::named_entities(world).into_iter().filter_map(|(name, e)| {
+            if skip(&name) || !model::is_model(world, &e) || model::is_fixture(world, &e) || model::is_stock(world, &e) {
+                return None;
+            }
+            let tris = model::facets_of(world, &e)?;
+            let part = super::source_partition(world, &e);
+            let graph = shared(&tris, part.as_ref());
+            let features = model::geometry::mounted_features(&tris);
+            let pose = crate::setup_align::pose_in(world, &e, setup).unwrap_or_default();
+            Some(Self { name, tris, part, graph, features, pose })
+        }).collect()
+    }
+
+    #[must_use]
+    pub fn facets(&self) -> usize {
+        self.tris.len()
+    }
+
+    #[must_use]
+    pub fn prepare(self) -> PreparedEdges {
+        let graph = self.graph.clone().unwrap_or_else(|| {
+            let f = self.features.clone().unwrap_or_else(|| crate::model::features_of_local(&self.tris));
+            Arc::new(super::feature_graph::graph_of(f, &self.tris, self.part.as_ref()))
+        });
+        let _ = super::names::names_for(&graph, &self.tris);
+        PreparedEdges(self, graph)
+    }
+}
+
+/// A graph can only be installed against its own immutable inputs.
+pub struct PreparedEdges(EdgeInput, Arc<FeatureGraph>);
+
+impl PreparedEdges {
+    #[must_use]
+    pub fn parts(&self) -> (&str, &FeatureGraph, crate::schema::Location) {
+        (&self.0.name, &self.1, self.0.pose)
+    }
+
+    /// Match flat rims to the exterior of the complete posed part.
+    /// The planar union fills blind recesses. Through openings remain
+    /// clockwise and cannot supply an exterior. Never infer the exterior
+    /// from a single face or from a sample of section heights.
+    pub fn exterior_rings(&self) -> Vec<super::outline::Ring> {
+        use crate::geo2d::{Loop, Region};
+        let (name, graph, pose) = self.parts();
+        let at = |p| crate::geometry::transform_point(p, pose.pos, pose.rot);
+        let facets: Vec<_> = self.0.tris.iter()
+            .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect();
+        let Some(plan) = crate::operation::facet_shadow(&facets) else { return Vec::new() };
+        // Equivalent polygons necessarily share their quantized bounds.
+        let bounds = |l: &Loop| {
+            let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+            for p in l.points() {
+                b[0] = b[0].min(p.x);
+                b[1] = b[1].min(p.y);
+                b[2] = b[2].max(p.x);
+                b[3] = b[3].max(p.y);
+            }
+            b.map(|x| (x + 0.0).to_bits())
+        };
+        let mut outer = std::collections::HashMap::new();
+        for l in plan.loops().iter().filter(|l| l.is_ccw()) {
+            if let Ok(part) = Region::new(vec![l.clone()]) {
+                outer.entry(bounds(l)).or_insert_with(Vec::new).push(part);
+            }
+        }
+        super::outline::rings(name, graph, pose).into_iter().filter(|r| {
+            if !r.outer { return false; }
+            let Ok(rim) = Loop::new(r.points.clone()).and_then(|l| Region::new(vec![l])) else {
+                return false;
+            };
+            let [l] = rim.loops() else { return false };
+            outer.get(&bounds(l)).into_iter().flatten().any(|part| {
+                rim.difference(part).is_ok_and(|d| d.is_empty())
+                    && part.difference(&rim).is_ok_and(|d| d.is_empty())
+            })
+        }).collect()
+    }
+
+    pub fn install(self) {
+        let Self(input, graph) = self;
+        if shared(&input.tris, input.part.as_ref()).is_none() {
+            install(&input.tris, input.part.as_ref(), &graph);
+        }
+        if crate::model::geometry::mounted_features(&input.tris).is_none() {
+            crate::model::geometry::remember_features(&input.tris, &graph.features);
+        }
+        graph.share_chains();
+    }
 }

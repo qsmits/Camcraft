@@ -1174,10 +1174,9 @@ pub struct State {
     /// #979: the live box-select rubber band (press point, current point),
     /// logical px. View state like `drag` - its release queues one command.
     pub pick_box: Option<[[f32; 2]; 2]>,
-    /// Facet currently under the cursor (`interact` refreshes it from the
-    /// shell's pointer events with a filtered raycast; it clears when the
-    /// pointer leaves the viewport). View state like the camera and the
-    /// drag - not undoable, not saved.
+    /// Preview only. A click always asks again against the live document.
+    pub(crate) pick_preview: crate::interact::Preview,
+    /// The feature or body under the pointer. Neither saved nor undoable.
     pub hover: Option<HoverHit>,
     /// The machined mesh's facet under the pointer (#25), world space:
     /// set with `hover` when the mesh answers a stock hover, cleared on
@@ -1577,12 +1576,10 @@ pub struct State {
     pub struck_cache: camcraft_app::fixture_view::StruckCache,
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
     pub op_ui: OpUi,
-    /// Viewport click routing: whole models vs feature faces vs edge
-    /// chains. Ephemeral view state like the drafts above - the mode is
-    /// set from the Operations page radio row, never saved or undone.
+    pub(crate) edge_job: Option<crate::geo_pick_toggle::EdgeJob>,
+    pub(crate) pick_note: Option<crate::geo_pick_toggle::PickNote>,
     pub geo_pick: GeoPick,
-    /// The Boundary group's pick target (M11.5); `None` routes picks to
-    /// the selection as always.
+    /// Boundary pick target, or the normal operation selection.
     pub boundary_pick: Option<BoundaryPick>,
     /// The Setups page's lay-on-a-plane draft (#330); `Some` routes
     /// Face picks into it ahead of the boundary and the selection.

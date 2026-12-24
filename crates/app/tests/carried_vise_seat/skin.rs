@@ -12,7 +12,7 @@ use camcraft_app::stock_sim::{Backend, FIELD_BAND, with_carry_engine};
 
 /// The part 90 x 50 x 18 in a block of 100 x 60 x 20, faced, and its sides milled
 /// down to Z `bottom`; Setup2 takes it over.
-fn milled(bottom: f64, preset: Option<AlignPreset>) -> (World, History) {
+pub(super) fn milled(bottom: f64, preset: Option<AlignPreset>) -> (World, History) {
     let block = cube(Point3::new(-45.0, -25.0, 0.0), Point3::new(45.0, 25.0, 18.0));
     let (world, mut h) = bare(Some(block), preset, StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 });
     activate(&world, &mut h, "Setup1");
@@ -90,6 +90,22 @@ fn a_thin_floor_counts_and_jaws_on_it_are_named() {
     let (world, mut h) = milled(0.2, Some(AlignPreset::FlipX));
     vise(&world, &mut h, 50.0);
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+}
+
+/// Jaws that are low themselves: a floor that fills more than half of them is still a
+/// floor, and a straight side is a side.
+#[test]
+fn a_floor_that_ends_in_low_jaws_is_named_and_a_side_is_not() {
+    for (jaw, floor, open, said) in [(1.8, 0.95, 60.0, true), (1.5, 0.8, 60.0, true), (1.8, 2.5, 60.0, false), (1.8, -0.5, 50.0, false), (0.8, -0.5, 50.0, false)] {
+        let (world, mut h) = milled(floor, None);
+        let all = held_stock::held(&world, Some("Setup2")).expect("known").expect("carried").whole().expect("box");
+        let to = at(0.0, 0.5 * (all.min.y + all.max.y + open), all.min.z);
+        h.execute(&world, InsertVise::new(&world, &low_vise(jaw).with_opening(open), Some("Setup2"), VisePlacement::At(to)).expect("vise"));
+        let found = seat_check::findings(&world);
+        let numbers = format!("the jaws hold {floor:.3} mm of steel");
+        let named = found.len() == 1 && found[0].level == Level::Unchecked && found[0].what.contains(&numbers) && found[0].what.contains("5.000 mm off them");
+        assert!(if said { named } else { found.is_empty() }, "jaw {jaw}, floor {floor}: {found:?}");
+    }
 }
 
 #[test]

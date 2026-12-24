@@ -9,7 +9,6 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
-use super::contour::prepare_band;
 use super::contour_avoid::{contour_on_bodies_avoid, finish_avoid_contour};
 use super::contour_avoid_emit::{AvoidSink, emit_band_avoid};
 use super::contour_comp;
@@ -51,8 +50,20 @@ pub fn contour_whole_bodies_with_avoid(
     avoid: &AvoidSpec,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
+    contour_whole_bodies_with_avoid_scoped(top_region, part, bodies, p, avoid, area_at, false)
+}
+
+pub fn contour_whole_bodies_with_avoid_scoped(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+    avoid: &AvoidSpec,
+    area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+    outside: bool,
+) -> Result<(Toolpath, Vec<Region>), GenError> {
     if avoid.is_empty() {
-        return super::contour_whole::contour_whole_bodies_with(top_region, part, bodies, p, area_at);
+        return super::contour_whole::contour_whole_scoped(top_region, part, bodies, p, area_at, outside);
     }
     super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     if p.side == Side::Inside {
@@ -86,7 +97,7 @@ pub fn contour_whole_bodies_with_avoid(
     let mut band_idx = 0usize;
     while !remaining.is_empty() && band_idx <= max_bands {
         let last_z = remaining[remaining.len() - 1];
-        let band = prepare_band(&current_region, p)?;
+        let band = super::contour_band::whole_band(&current_region, p, outside, &mut sink.lead_notes)?;
         let refs: Vec<&crate::geo2d::Loop> = band.loops.iter().collect();
         let pick = match_pick(contour_start::pick_ring(&refs, p), &mut pick_matched, &mut deferred_pick)?;
         let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;

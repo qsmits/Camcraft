@@ -70,21 +70,42 @@ pub fn collecting(state: &State) -> bool {
         && state.setup_groups.is_open(crate::setup_groups::HomeGroup::Stock)
 }
 
-/// A view click while the pick collects; `false` leaves it to the others.
-pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
-    if !collecting(state) {
+/// A straight edge defers to the underlying level face, for both hover
+/// and release. A preview never queues the edit or changes the status.
+pub(crate) fn visit(state: &mut State, p: [f32; 2], click: bool) -> bool {
+    let Some((found, sel)) = feature_at(state, p, ASK) else {
+        if click { *state.status = "no part under the cursor - click a hole's edge or wall, or a flat face".into(); }
         return false;
-    }
-    // A click near a straight edge of a flat face takes the face.
-    let hit = match feature_at(state, p, ASK) {
-        Some((f, s)) if !matches!(f.target, PickTarget::Face { .. }) && point_of(state, &f, s.clone()).is_err() => feature_at(state, p, FACES).or(Some((f, s))),
-        hit => hit,
     };
-    match hit {
-        Some((found, sel)) => take(state, &found, sel),
-        None => *state.status = "no part under the cursor - click a hole's edge or wall, or a flat face".into(),
+    // An edge can stay under the pointer while the visible face behind
+    // it changes. Key the preview on the actual fallback hit as well.
+    let face = if matches!(found.target, PickTarget::Face { .. }) { None } else { feature_at(state, p, FACES) };
+    let key = |pick: &FeaturePick, feature: &Option<FeatureSel>| {
+        let hit = crate::feature_click::hover_of(pick, feature.clone());
+        (hit.entity, hit.feature, hit.facet, pick.at)
+    };
+    let input = crate::interact::Probe::StartHole(key(&found, &sel), face.as_ref().map(|(f, s)| key(f, s)));
+    let resolve = |st: &State| {
+        let (hit, feature) = if let Some(face) = face && point_of(st, &found, sel.clone()).is_err() {
+            face
+        } else {
+            (found, sel)
+        };
+        let command = prepare(st, &hit, feature.clone())?;
+        Ok::<_, String>((crate::feature_click::hover_of(&hit, feature), command))
+    };
+    if !click {
+        crate::interact::cached(state, input, |st| resolve(st).ok().map(|(hit, _)| crate::interact::Light::Feature(hit)));
+        return state.hover.is_some();
     }
-    true
+    match resolve(state) {
+        Ok((hit, command)) => {
+            state.hover = Some(hit);
+            state.pending.push_back(command);
+            true
+        }
+        Err(why) => { *state.status = why; false }
+    }
 }
 
 /// Where a pick puts a start hole: the x, y and, for a hole, its diameter.
@@ -128,26 +149,22 @@ fn point_of(state: &State, found: &FeaturePick, sel: Option<FeatureSel>) -> Resu
 
 /// One view hit: a start hole at its centre or point, one undo step.
 pub fn take(state: &mut State, found: &FeaturePick, sel: Option<FeatureSel>) {
-    let Some(name) = setup::active(&state.world) else {
-        *state.status = "start holes belong to a setup - add one first".into();
-        return;
-    };
-    let (at, d) = match point_of(state, found, sel) {
-        Ok(p) => p,
-        Err(why) => {
-            *state.status = format!("no start hole: {why}");
-            return;
-        }
-    };
+    match prepare(state, found, sel) {
+        Ok(command) => state.pending.push_back(command),
+        Err(why) => *state.status = why,
+    }
+}
+
+fn prepare(state: &State, found: &FeaturePick, sel: Option<FeatureSel>) -> Result<CommandKind, String> {
+    let name = setup::active(&state.world).ok_or("start holes belong to a setup - add one first")?;
+    let (at, d) = point_of(state, found, sel).map_err(|why| format!("no start hole: {why}"))?;
     // B4: the click is in the setup's frame; a start hole is stored in the part's.
     let Some(part) = camcraft_app::start_hole_tie::in_part(&state.world, Some(&name), at) else {
-        *state.status = format!("no start hole: the part stands on its side in {name} - its top face's holes are no start there");
-        return;
+        return Err(format!("no start hole: the part stands on its side in {name} - its top face's holes are no start there"));
     };
     let mut holes = store::of(&state.world, &name);
     if let Some(i) = holes.iter().position(|h| (h.at[0] - part[0]).hypot(h.at[1] - part[1]) <= SAME_MM) {
-        *state.status = format!("start hole {} is already there", i + 1);
-        return;
+        return Err(format!("start hole {} is already there", i + 1));
     }
     holes.push(StartHole { at: part, made_by: None, legacy: false });
     let u = state.units();
@@ -160,5 +177,5 @@ pub fn take(state: &mut State, found: &FeaturePick, sel: Option<FeatureSel>) {
         u.as_str(),
         holes.len()
     );
-    state.pending.push_back(CommandKind::SetupWire(SetupWireEdit::StartHoles { setup: name, holes, said }));
+    Ok(CommandKind::SetupWire(SetupWireEdit::StartHoles { setup: name, holes, said }))
 }

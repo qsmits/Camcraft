@@ -383,3 +383,5 @@ fn astra22_unjudged_stock_simulation_is_not_a_collision_pass() {
     assert_eq!(collision.verdict, Verdict::DidNotRun, "{collision:?}");
     assert!(collision.cause.contains("posed moves"), "{collision:?}");
 }
+
+mod script;

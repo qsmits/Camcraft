@@ -194,26 +194,21 @@ pub(crate) fn sketch_polylines(
     out
 }
 
-fn append_feature(
+fn append_feature<'a>(
     state: &State,
-    item: &GeoSel,
+    bodies: &mut std::collections::HashMap<&'a str, Option<camcraft_app::pick::sided_chain::PickBody>>,
+    item: &'a GeoSel,
     polylines: &mut Vec<WorldPolyline>,
     vertices: &mut Vec<[f64; 3]>,
 ) {
-    if state.hidden_in_view(&item.entity) {
-        return;
-    }
     if matches!(item.feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
         polylines.extend(sketch_polylines(&state.world, &item.entity, &item.feature));
         return;
     }
-    let Some(entity) = model::find_by_name(&state.world, &item.entity) else {
-        return;
-    };
-    let Some(features) = model::features_of(&state.world, &entity) else {
-        return;
-    };
-    let loc = camcraft_app::setup_align::view_pose(&state.world, &entity).unwrap_or_default();
+    let Some(body) = bodies.entry(item.entity.as_str())
+        .or_insert_with(|| camcraft_app::pick::sided_chain::PickBody::new(&state.world, &item.entity))
+    else { return };
+    let (features, loc) = (&body.features, body.pose);
     let world_pts = |pts: &[[f64; 3]]| -> Vec<[f64; 3]> {
         pts.iter()
             .map(|p| {
@@ -240,17 +235,17 @@ fn append_feature(
             }
         }
         FeatureSel::Chain(cid) => {
-            let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
+            let Some(chain) = body.chain(&state.world, *cid) else {
                 return;
             };
-            let local = feature::chain_points(&features, &chain);
+            let local = feature::chain_points(features, &chain);
             polylines.push(WorldPolyline {
                 pts: world_pts(&local),
                 closed: chain.closed,
             });
         }
         FeatureSel::Patch(pid) => {
-            let Some(rings) = model::patch_rings(&features, *pid) else {
+            let Some(rings) = model::patch_rings(features, *pid) else {
                 return;
             };
             for r in rings.iter() {
@@ -266,7 +261,7 @@ fn append_feature(
             }
         }
         FeatureSel::Vertex(vid) => {
-            let Some(v) = feature::resolve_vertex(&features, *vid)
+            let Some(v) = feature::resolve_vertex(features, *vid)
                 .and_then(|vi| features.verts.get(vi as usize))
             else {
                 return;
@@ -310,9 +305,13 @@ fn resolve_cached(
     }
     let mut polylines = Vec::new();
     let mut vertices = Vec::new();
+    let mut bodies = std::collections::HashMap::new();
     for item in &key.picks {
+        if key.bodies.iter().any(|b| b.name == item.entity && b.hidden) {
+            continue;
+        }
         let (p0, v0) = (polylines.len(), vertices.len());
-        append_feature(state, item, &mut polylines, &mut vertices);
+        append_feature(state, &mut bodies, item, &mut polylines, &mut vertices);
         let (p, v) = (&mut polylines[p0..], &mut vertices[v0..]);
         crate::work_turn::turn_pick_outline(state, view.as_ref(), &item.entity, p, v);
     }
@@ -345,7 +344,9 @@ pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
             feature: feature.clone(),
         })
     });
-    let key = Key::of(state, pick.into_iter().collect());
+    let walls = &state.pick_preview.walls;
+    let lit = if walls.is_empty() { pick.into_iter().collect() } else { walls.clone() };
+    let key = Key::of(state, lit);
     resolve_cached(state, key, None, |i| &mut i.hover, |i| &mut i.hover_builds)
 }
 

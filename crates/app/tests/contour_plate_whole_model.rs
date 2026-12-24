@@ -1,7 +1,8 @@
-//! #6534: a whole-model outside 2D Contour of the public plate (about 117k facets, 15k distinct
-//! vertex heights from its modelled threads) used to spin for over half an hour in the depth
+//! #6534: a whole-model outside 2D Contour of the public plate (about 117k facets, with
+//! modelled threads) used to spin for over half an hour in the depth
 //! ladder. It now generates; the plane-read bound itself is pinned in camcraft-motion
-//! (`contour_depth_budget_tests`). The wall-clock limit here is a loose backstop only.
+//! (`contour_depth_budget_tests`). Debug timings are loose backstops. The release run
+//! pins the three-second budget on each first contour.
 //!
 //! Gate map: covers app::commands (GenerateOperation) over camcraft_motion::machining2d::contour_whole.
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
@@ -17,8 +18,7 @@ use camcraft_app::world::new_world;
 
 const TOOL: &str = "EM-1200-2FL";
 
-#[test]
-fn plate_outside_contour_whole_model_generates() {
+fn plate_world() -> (flecs_ecs::prelude::World, History, String) {
     let world = new_world();
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
@@ -29,7 +29,26 @@ fn plate_outside_contour_whole_model_generates() {
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let p = OpParams::Contour {
+    (world, h, name)
+}
+
+#[test]
+fn plate_outside_contour_whole_model_generates() {
+    let (world, mut h, name) = plate_world();
+    let p = plate_params();
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
+    let t = std::time::Instant::now();
+    let g = GenerateOperation::new(&world, "Op1").expect("the whole-model outside contour of the plate generates");
+    h.execute(&world, g);
+    eprintln!("plate generate: {:?}", t.elapsed());
+    let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
+    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("a cached path: a named refusal fails here").path;
+    assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the contour cuts");
+    assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
+}
+
+fn plate_params() -> OpParams {
+    OpParams::Contour {
         stock_to_leave: 0.0,
         floor_stock: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
@@ -56,16 +75,75 @@ fn plate_outside_contour_whole_model_generates() {
         picks: Default::default(),
         finish: None,
         finish_feed: None,
+    }
+}
+
+// The three roads on the public STEP. Start with the unpicked proposal as the
+// page does, then apply real face / rim picks. A path at Z 15 alone is a failure.
+#[test]
+fn owner_contour_plate_from_whole_top_face_and_either_rim() {
+    use camcraft_app::commands::SetOperationGeometry;
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+    use camcraft_app::{model, pick};
+
+    let (world, mut h, name) = plate_world();
+
+    let part = model::find_by_name(&world, &name).expect("imported plate");
+    let facets = model::facets_of(&world, &part).expect("plate facets");
+    let mut heights: Vec<_> = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).collect();
+    heights.sort_unstable_by(f64::total_cmp);
+    heights.dedup();
+    eprintln!("plate STEP: {} facets, {} distinct vertex heights", facets.len(), heights.len());
+    assert!(facets.len() > 100_000, "keep the detailed plate for this timing test");
+
+    let graph = pick::graph_of(&world, &name).expect("features");
+    let top = graph.features.faces.iter().filter(|face| {
+        face.normal[2].abs() > 0.99999 && face.loops.iter().flat_map(|rim| &rim.verts)
+            .all(|&v| (graph.features.verts[v as usize][2] - 15.0).abs() < 1e-6)
+    })
+        .max_by_key(|face| face.loops.len()).expect("flat face with holes");
+    let face = vec![GeoSel { entity: name.clone(), feature: FeatureSel::Face(top.id) }];
+    let rings = pick::outline::rings(&name, &graph, Default::default());
+    let rim = |z: f64| {
+        rings.iter().find(|ring| ring.outer && (ring.z - z).abs() < 1e-6 && ring.edges.iter().any(|&edge| {
+            let v = graph.features.edges[edge as usize].a;
+            graph.features.verts[v as usize][0].abs() < 1e-6
+        })).unwrap_or_else(|| panic!("no outside rim at Z {z}")).picks.clone()
     };
-    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
-    let t = std::time::Instant::now();
-    let g = GenerateOperation::new(&world, "Op1").expect("the whole-model outside contour of the plate generates");
-    h.execute(&world, g);
-    eprintln!("plate generate: {:?}", t.elapsed());
-    let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
-    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("a cached path: a named refusal fails here").path;
-    assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the contour cuts");
-    assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
+    let mut params = plate_params();
+    if let OpParams::Contour { bottom_z, stepdown, lead, entry, .. } = &mut params {
+        *bottom_z = Height::of(HeightReference::BottomOfModel, 0.0);
+        *stepdown = 6.0;
+        *lead = Lead::None;
+        *entry = Entry3D::Plunge;
+    }
+    for (op, picks) in [("Whole", vec![]), ("Face", face.clone()), ("Top", rim(15.0)), ("Bottom", rim(0.0)), ("Auto", face)] {
+        if op == "Auto" && let OpParams::Contour { side, .. } = &mut params {
+            *side = Side::Auto;
+        }
+        let create = CreateOperation::new(&world, op, TOOL, SrcRef::Entity(name.clone()), params.clone())
+            .expect("create").with_proposed_source(&world);
+        h.execute(&world, create);
+        if !picks.is_empty() {
+            h.execute(&world, SetOperationGeometry::new(&world, op, picks).expect("pick"));
+        }
+        let start = std::time::Instant::now();
+        h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+        let elapsed = start.elapsed();
+        eprintln!("plate {op} generation and verification {elapsed:?}");
+        let e = model::find_by_name(&world, op).expect("op");
+        let tp = model::toolpath_of(&world, &e).unwrap_or_else(|| panic!("{op} has no path"));
+        assert!(!tp.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. })), "{op} gouges");
+        for z in [9.0, 3.0, 0.0] {
+            assert!(tp.path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed
+                && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6 && m.from.x < -5.9),
+                "{op}: no outside lap at Z {z}, {:?}", tp.path.notes);
+        }
+        assert!(tp.path.moves.iter().filter(|m| m.to.z < 15.0).all(|m| {
+            !(0.0..=44.0).contains(&m.to.x) || !(0.0..=179.0).contains(&m.to.y)
+        }), "{op}: stay out of the holes");
+        assert!(elapsed.as_secs() < if cfg!(debug_assertions) { 120 } else { 3 }, "{op} took {elapsed:?}");
+    }
 }
 
 /// #7026: the issue's outside contour (2 mm steps from the model top to 8 mm below it,

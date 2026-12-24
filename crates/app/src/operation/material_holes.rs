@@ -10,7 +10,7 @@ use super::hole_proposal::{Size, Sizes};
 use crate::tools::Tool;
 
 #[path = "hole_scan.rs"]
-mod hole_scan;
+pub(super) mod hole_scan;
 pub use hole_scan::{hole_scan_count, hole_scan_pending};
 
 #[path = "hole_brep.rs"]
@@ -299,6 +299,13 @@ fn detect_holes_inner(
         let sizes = Sizes::read(world, setup, src, &params);
         if !sizes.filter(&mut params, tool, size) {
             return Ok(None);
+        }
+        // A size taken by hand stays: Generate says what is wrong with it.
+        if size.is_none() {
+            super::hole_proposal::keep_openable(world, name, setup, src, &mut params, tool);
+            if super::seed_model::no_holes(&params) {
+                return Ok(None);
+            }
         }
     }
     // #1556: a Bore op's ride is one ring; a hole wider than that ring

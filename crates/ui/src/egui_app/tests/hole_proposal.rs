@@ -253,6 +253,46 @@ fn all_holes_fold_after_eight_and_detect_returns_to_the_drill_size() {
 }
 
 #[test]
+fn tab_reaches_clear_each_size_and_every_unfolded_hole() {
+    let mut h = plate(&["DR-0550"]);
+    new_op(&mut h, OpType::Drill);
+    let tab = |h: &mut H, label: &str| {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        assert!(h.query_all_by_label(label).any(|n| n.is_focused()), "Tab must reach {label}");
+    };
+    let sizes = choices(&mut h);
+    assert_eq!(sizes.labels.len(), 3);
+    h.get_by_label("Detect holes").focus();
+    h.run_steps(2);
+    tab(&mut h, "Clear");
+    for label in &sizes.labels {
+        tab(&mut h, label);
+    }
+    tab(&mut h, "All holes");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    let all = page(&h).to_vec();
+    assert_eq!(all.len(), 14);
+    assert!(h.query_by_label("Remove 1").is_none());
+    tab(&mut h, "Show all");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    for i in 1..=all.len() {
+        tab(&mut h, &format!("Remove {i}"));
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    assert_eq!(page(&h), &all[..13]);
+    h.get_by_label("Detect holes").focus();
+    h.run_steps(2);
+    tab(&mut h, "Clear");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    assert!(page(&h).is_empty());
+}
+
+#[test]
 fn all_holes_have_an_operation_the_next_drill_waits_for_a_pick() {
     let mut h = plate(&["DR-0550", "DR-0800", "TM-0600-P125"]);
     new_op(&mut h, OpType::Drill);
@@ -264,6 +304,47 @@ fn all_holes_have_an_operation_the_next_drill_waits_for_a_pick() {
     assert!(hole_marks::read(&h.state().state).all_made);
     assert!(page(&h).is_empty(), "{:?}", page(&h));
     assert!(h.query_by_label(DONE).is_some(), "{:?}", structural::painted(&h));
+}
+
+/// The drawn M8 of the plate: a Drill cuts into it until a Tap is there.
+#[test]
+fn a_third_drill_starts_empty_and_a_tap_brings_its_drill_before_it() {
+    const M8: &str = "2 holes have a modeled M8x1.25 thread: add a Tap for them, then a Drill Ø6.8 is allowed, or use Thread.";
+    let mut h = plate(&[]);
+    for (n, d) in [(8, 5.5), (4, 8.0)] {
+        new_op(&mut h, OpType::Drill);
+        check(&h, n, d);
+    }
+    new_op(&mut h, OpType::Drill);
+    let third = h.state().state.op_ui.name.clone();
+    assert!(page(&h).is_empty(), "{:?}", page(&h));
+    assert!(h.query_by_label(M8).is_some(), "{:?}", structural::painted(&h));
+    assert!(h.query_by_label(DONE).is_none());
+    click(&mut h, "M8 (2)");
+    assert_eq!(page(&h).len(), 2, "by hand they are taken");
+    let st = &mut h.state_mut().state;
+    while model::find_by_name(&st.world, &third).is_some() {
+        assert!(st.history.undo(&st.world));
+    }
+
+    // What the line says: a Tap in the document, then Drill twice.
+    rack(st, &["TAP-M8"]);
+    new_op(&mut h, OpType::Drill);
+    let tap = h.state().state.op_ui.name.clone();
+    assert_eq!(h.state().state.op_ui.tool, "TAP-M8", "{}", h.state().state.status);
+    assert_eq!(page(&h).len(), 2);
+    new_op(&mut h, OpType::Drill);
+    let st = &h.state().state;
+    assert_eq!(st.op_ui.tool, "DR-0680", "{}", st.status);
+    assert_eq!(page(&h).len(), 2);
+    let order: Vec<String> = camcraft_app::setup::operation_order(&st.world).into_iter().map(|(n, _)| n).collect();
+    let place = |n: &str| order.iter().position(|o| o == n).expect("in the program");
+    assert_eq!(place(&st.op_ui.name) + 1, place(&tap), "{order:?}");
+    let name = st.op_ui.name.clone();
+    let st = &mut h.state_mut().state;
+    assert!(st.history.undo(&st.world), "one step");
+    assert!(model::find_by_name(&st.world, &name).is_none());
+    assert!(model::find_by_name(&st.world, "DR-0680").is_none());
 }
 
 /// Optional evidence. Replace the harness's placeholder with the actual

@@ -229,7 +229,7 @@ pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
 }
 
 use memo::{Kept, models_aabb_in};
-pub(crate) use memo::{holds as bounds_memo_holds, prune as prune_bounds_memo};
+pub(crate) use memo::{holds as bounds_memo_holds, prune as prune_bounds_memo, validated_part_top};
 
 #[path = "setup_align_memo.rs"]
 mod memo;

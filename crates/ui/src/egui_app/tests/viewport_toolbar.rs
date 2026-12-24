@@ -187,6 +187,8 @@ fn each_button_runs_its_command() {
         let mut state = State::new();
         bar::press(&mut state, kind);
         assert_eq!(state.nav_tool, Some(mode), "{kind:?}");
+        bar::press(&mut state, kind);
+        assert_eq!(state.nav_tool, None, "{kind:?} toggles off");
     }
 
     let (mut a, mut b) = (State::new(), State::new());

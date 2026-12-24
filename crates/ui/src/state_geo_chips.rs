@@ -116,7 +116,13 @@ impl State {
     /// six-hundred-pick list walks the world once per pick, which a still
     /// frame must not pay.
     pub fn geo_chips(&self) -> Vec<GeoChip> {
+        self.geo_chip_range(0..self.op_ui.geo.len())
+    }
+
+    pub(crate) fn geo_chip_range(&self, range: std::ops::Range<usize>) -> Vec<GeoChip> {
         let key = crate::geo_chip_cache::ChipKey {
+            start: range.start,
+            count: range.len(),
             geo: &self.op_ui.geo,
             kind: std::mem::discriminant(&self.op_ui.params),
             unit: self.units(),
@@ -124,26 +130,33 @@ impl State {
             model: model::model_revision(),
             doc: self.doc_version,
         };
-        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh())
+        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh(range))
     }
 
     /// The chip rows read from the world as it stands: the cache's build
     /// half, never called for a frame that changed nothing.
-    fn geo_chips_fresh(&self) -> Vec<GeoChip> {
+    fn geo_chips_fresh(&self, range: std::ops::Range<usize>) -> Vec<GeoChip> {
         // Open runs are pieces of one loop the user watches get
         // completed: the "2 of 3" in a run's label counts chain picks
         // of the same entity, in pick order.
-        let mut run_totals: HashMap<String, usize> = HashMap::new();
-        for g in &self.op_ui.geo {
+        let mut run_totals: HashMap<&str, usize> = HashMap::new();
+        let mut run_seq: HashMap<&str, usize> = HashMap::new();
+        for (i, g) in self.op_ui.geo.iter().enumerate() {
             if matches!(g.feature, FeatureSel::Chain(_)) {
-                *run_totals.entry(g.entity.clone()).or_default() += 1;
+                *run_totals.entry(g.entity.as_str()).or_default() += 1;
+                if i < range.start {
+                    *run_seq.entry(g.entity.as_str()).or_default() += 1;
+                }
             }
         }
-        let mut run_seq: HashMap<String, usize> = HashMap::new();
         // Which stitched ring each pick took part in, from the stitcher's
         // own walk - the same one the region geometry is built through,
         // so a row's `· → ring k` cannot disagree with the preview.
-        let stitched = operation::stitched_rings(&self.world, &self.op_ui.geo);
+        let stitched = if range.len() < self.op_ui.geo.len() && crate::frame_memo::bulk_edges(&self.op_ui.geo) {
+            Vec::new()
+        } else {
+            operation::stitched_rings(&self.world, &self.op_ui.geo)
+        };
         // #6076: the Rotary Flow's guides read as the grouped sides -
         // the same walk generation joins the picks through, so a
         // chip's side name is the side the program cuts with.
@@ -160,6 +173,8 @@ impl State {
             .geo
             .iter()
             .enumerate()
+            .take(range.end)
+            .skip(range.start)
             .map(|(gi, g)| {
                 let pick_name = camcraft_app::pick::geo_label(&self.world, g);
                 let (mut label, missing) = match &g.feature {
@@ -197,6 +212,8 @@ impl State {
                         }
                     }
                     FeatureSel::Chain(id) => {
+                        let i = run_seq.entry(g.entity.as_str()).or_default();
+                        *i += 1;
                         let found = model::find_by_name(&self.world, &g.entity)
                             .and_then(|e| Some((model::features_of(&self.world, &e)?, e)))
                             .map(|(f, e)| {
@@ -237,14 +254,12 @@ impl State {
                                         units::len(hi[1] - lo[1], unit, 1)
                                     )
                                 } else {
-                                    let i = run_seq.entry(g.entity.clone()).or_default();
-                                    *i += 1;
                                     format!(
                                         "{pick_name} · open · {} {} · {} of {}",
                                         units::len(len, unit, 1),
                                         unit.suffix(),
                                         i,
-                                        run_totals.get(&g.entity).copied().unwrap_or(1)
+                                        run_totals.get(g.entity.as_str()).copied().unwrap_or(1)
                                     )
                                 };
                                 (label, false)

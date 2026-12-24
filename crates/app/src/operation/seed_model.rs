@@ -50,7 +50,7 @@ fn diameter(tool: Option<&Tool>) -> Option<f64> {
 pub fn propose_source(world: &World, setup: Option<&str>, tool: Option<&Tool>, params: &mut OpParams) -> SrcRef {
     let src = source_for_new(world, setup, tool, params);
     if super::hole_proposal::list(params).is_some() {
-        super::hole_proposal::propose(world, setup, &src, tool, params);
+        super::hole_proposal::propose(world, setup, &src, tool, params, false);
     }
     src
 }
@@ -87,7 +87,9 @@ pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
             Some(SrcRef::Entity(part))
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
-        OpType::Contour => super::seed_contour::from_outline(world, &part).inspect(|_| stock_top(world, setup, params)),
+        OpType::Contour => super::seed_contour::from_outline(world, &part)
+            .inspect(|_| stock_top(world, setup, params))
+            .or(Some(SrcRef::Entity(part))),
         _ => Some(SrcRef::Stock),
     };
     src.unwrap_or(unpicked)
@@ -134,6 +136,7 @@ pub fn proposed_tool(world: &World, setup: Option<&str>, kind: usize, fitting: &
     if base.kind() == OpType::Drill {
         let src = source_for_new(world, setup, None, &mut base);
         return super::hole_proposal::drill_for(world, setup, &src, &base, fitting)
+            .or_else(|| super::hole_proposal::thread_tool(world, setup, &src, &base, fitting))
             .or_else(|| fitting.last().cloned());
     }
     if matches!(base.kind(), OpType::Bore | OpType::Thread) {
@@ -301,7 +304,11 @@ fn fitting_words(world: &World, groups: &Sizes) -> String {
 
 /// A Drill, a Bore or an inside Thread without one hole in its lists.
 pub(super) fn holes_are_empty(op: &crate::schema::Operation) -> bool {
-    match &op.params {
+    no_holes(&op.params)
+}
+
+pub(super) fn no_holes(params: &OpParams) -> bool {
+    match params {
         OpParams::Drill { holes, cross, .. } => holes.is_empty() && cross.is_empty(),
         OpParams::Bore { holes, .. } | OpParams::Thread { external: false, holes, .. } => holes.is_empty(),
         _ => false,
@@ -321,6 +328,10 @@ pub(super) fn holes_wait(world: &World, op: &crate::schema::Operation) -> Option
     }
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
     let remaining = super::hole_proposal::Remaining::read(world, op.setup.as_deref(), &op.src, None, &op.params);
+    let remaining = remaining.openable(world, "", op.setup.as_deref(), &op.src, &op.params, tool.as_ref(), false);
+    if let Some(line) = remaining.threads_line() {
+        return Some(crate::machining2d::GenError::invalid_field(line, "Source"));
+    }
     if remaining.all_made() {
         return Some(crate::machining2d::GenError::invalid_field(super::hole_proposal::ALL_MADE.to_owned(), "Source"));
     }

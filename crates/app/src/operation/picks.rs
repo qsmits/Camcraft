@@ -59,12 +59,12 @@ pub(super) const STITCHED_RIM: &str = "the stitched rim of";
 /// The stable core of the "collapses to a line seen from above" refusal
 /// (`push_loop`): what [`selection_refusal`] keys on, so the pick and
 /// Apply doors and the page say the sentence generation would.
-pub(super) const LINE_FROM_ABOVE: &str = "projects to a line from above and bounds no area";
+pub(super) const LINE_FROM_ABOVE: &str = "has no closed outline from above";
 
 /// `push_loop`'s refusal for one boundary named by `label`.
 pub(super) fn line_from_above(label: &str) -> GenError {
     GenError::Invalid(format!(
-        "{label} {LINE_FROM_ABOVE}; select a horizontal face or a closed edge chain around the part"
+        "{label} {LINE_FROM_ABOVE} - pick a horizontal face or a closed edge chain around the part"
     ))
 }
 
@@ -190,7 +190,7 @@ pub(super) fn silhouette(facets: &[Triangle]) -> Option<Region> {
 /// The planar union of every facet's XY shadow, each one material
 /// (oriented CCW for [`Region::union_all`]); `None` when nothing casts
 /// one. Shared by [`silhouette`]'s fallback and pinned on its own.
-pub(super) fn facet_shadow(facets: &[Triangle]) -> Option<Region> {
+pub(crate) fn facet_shadow(facets: &[Triangle]) -> Option<Region> {
     let loops: Vec<Loop> = facets
         .iter()
         .filter_map(|t| {

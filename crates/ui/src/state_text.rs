@@ -77,13 +77,17 @@ impl State {
         self.sketch_ui.text.as_ref().is_some_and(|draft| draft.picking)
     }
 
-    pub(crate) fn take_text_pick(&mut self, [x, y, z]: [f64; 3]) {
-        let Some(draft) = self.sketch_ui.text.as_mut() else {
-            return;
-        };
-        let local = sketch::face_frame(&self.world, draft.setup.as_deref())
-            .map(|face| transform_inverse_point(Point3::new(x, y, z), face.pos, face.rot));
-        let Some(local) = local.filter(|p| p.is_finite() && p.z.abs() < 1e-5) else {
+    pub(crate) fn text_pick_point(&self, [x, y, z]: [f64; 3]) -> Option<Point3> {
+        let draft = self.sketch_ui.text.as_ref()?;
+        sketch::face_frame(&self.world, draft.setup.as_deref())
+            .map(|face| transform_inverse_point(Point3::new(x, y, z), face.pos, face.rot))
+            .filter(|p| p.is_finite() && p.z.abs() < 1e-5)
+    }
+
+    pub(crate) fn take_text_pick(&mut self, at: [f64; 3]) {
+        let local = self.text_pick_point(at);
+        let Some(draft) = self.sketch_ui.text.as_mut() else { return };
+        let Some(local) = local else {
             *self.status = "Click the top face of the stock".into();
             return;
         };

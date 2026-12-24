@@ -154,27 +154,36 @@ fn on_plane(state: &State, p: [f32; 2], z: f64) -> Option<[f64; 2]> {
     (t.is_finite() && t >= 0.0 && xy[0].is_finite() && xy[1].is_finite()).then_some(xy)
 }
 
-/// One viewport click while the pick is armed: cast it onto the sheet
-/// plane and take it there.
-pub fn click(state: &mut State, p: [f32; 2]) {
-    if !state.op_ui.picks.sheet_tabs {
-        return;
-    }
-    let label = state.op_ui.params.kind().info().label;
-    let view = match view(state) {
-        Some(Ok(view)) => view,
-        Some(Err(why)) => {
-            state.refuse_drop(why);
-            return;
-        }
-        None => return,
+pub(crate) fn visit(state: &mut State, p: [f32; 2], click: bool) -> bool {
+    let Some(Ok(view)) = view(state) else {
+        if click { state.refuse_drop(view(state).and_then(Result::err).unwrap_or_else(|| "Open a sheet profile to pick tabs".into())); }
+        return false;
     };
     let Some(at) = on_plane(state, p, view.z) else {
-        state.refuse_drop(format!("{label}: that click does not meet the sheet - look at the sheet from above to pick its tabs"));
-        return;
+        if click {
+            let label = state.op_ui.params.kind().info().label;
+            state.refuse_drop(format!("{label}: that click does not meet the sheet - look at the sheet from above to pick its tabs"));
+        }
+        return false;
     };
     let reach = on_plane(state, [p[0] + PICK_PX, p[1]], view.z).map_or(0.0, |q| (q[0] - at[0]).hypot(q[1] - at[1]));
+    if !click {
+        if crate::hole_pick::clean(state) {
+            let input = crate::interact::Probe::Sheet(at, view.z, reach);
+            crate::interact::cached(state, input, |s| {
+                let done = prepare(s, at, reach).ok()?;
+                Some(crate::interact::Light::Point([done.xy[0], done.xy[1], view.z]))
+            });
+        }
+        return state.pick_preview.mark.is_some();
+    }
+    let count = state.pending.len();
     take(state, at, reach);
+    state.pending.len() > count
+}
+
+pub fn click(state: &mut State, p: [f32; 2]) {
+    if state.op_ui.picks.sheet_tabs { visit(state, p, true); }
 }
 
 /// One tab pick at world `at` (reach `reach` mm, at least half a gap):
@@ -184,23 +193,27 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
     if !state.op_ui.picks.sheet_tabs {
         return;
     }
+    match prepare(state, at, reach) {
+        Ok(done) => queue(state, done),
+        Err(why) => state.refuse_drop(why),
+    }
+}
+
+fn prepare(state: &State, at: [f64; 2], reach: f64) -> Result<operation::PickedTab, String> {
     let name = state.op_ui.name.clone();
     let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
-        state.refuse_drop(format!("no operation named '{name}'"));
-        return;
+        return Err(format!("no operation named '{name}'"));
     };
     let label = op.params.kind().info().label;
     if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick tabs"));
-        return;
+        return Err(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick tabs"));
     }
-    let done = match operation::pick_sheet_tab(&state.world, &name, &op.params, at, reach) {
-        Ok(done) => done,
-        Err(why) => {
-            state.refuse_drop(why);
-            return;
-        }
-    };
+    operation::pick_sheet_tab(&state.world, &name, &op.params, at, reach)
+}
+
+fn queue(state: &mut State, done: operation::PickedTab) {
+    let name = state.op_ui.name.clone();
+    let label = state.op_ui.params.kind().info().label;
     let u = state.units();
     let place = format!("X {} Y {} {}", units::len(done.xy[0], u, 3), units::len(done.xy[1], u, 3), u.as_str());
     let said = match (done.action, done.contour) {

@@ -130,6 +130,9 @@ pub struct OpenBoundary {
 /// stamp byte and every saved word is exactly what it was before M11.5.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AreaControls {
+    /// A new whole-model contour and its flat top face follow the
+    /// outside. Absent on older contours, which use all their rings.
+    pub outside_outline_only: bool,
     pub containment: Option<Containment>,
     /// Grow (+) or shrink (-) the boundary, mm: the selection's area, or
     /// the line the user picked for an open boundary.

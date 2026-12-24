@@ -10,11 +10,35 @@
 //! `EditOperationLinks`, conforming to SolidCraft's command-modifier toggle;
 //! no vendor material consulted.
 
+mod edges;
+pub(crate) use edges::{EdgeJob, PickNote, face_click, outline_button, poll, select_outlines};
+
 use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
 use camcraft_app::pick::{self, PickKinds};
 
 use crate::state::{CommandKind, GeoPick, State};
+
+pub(crate) const FIRST_CONTOUR: &str =
+    "Nothing picked: the outside of the part. Or click a flat face, a wall or an edge.";
+
+/// A single-ring part can use its bottom face as the proposed outline.
+/// The first click still replaces that proposal just like the whole part.
+pub(crate) fn proposed_contour(state: &mut State, name: &str, params: &camcraft_app::operation::OpParams, src: &SrcRef) {
+    use camcraft_app::operation::{FeatureSel, OpParams};
+    if matches!(params, OpParams::Contour { tilt: None, .. })
+        && let SrcRef::Selection(items) = src
+        && matches!(items.as_slice(), [GeoSel { feature: FeatureSel::Face(_), .. }])
+    {
+        state.pick_note = Some(PickNote {
+            name: name.into(),
+            items: items.clone(),
+            text: FIRST_CONTOUR.into(),
+            walls: Vec::new(),
+            proposed: true,
+        });
+    }
+}
 
 /// Toggle one face or vertex pick in or out of the open operation's geometry
 /// selection (`mods.command` without double-click, #6099). Each change queues
@@ -63,11 +87,15 @@ pub(crate) fn select_all(state: &mut State) {
     }
     let (kinds, what) = match state.geo_pick {
         GeoPick::Face => (PickKinds::FACES, "face"),
-        GeoPick::Edge => (PickKinds::EDGES, "edge"),
+        GeoPick::Edge => return edges::start(state, name, false),
         GeoPick::Vertex => (PickKinds::POINTS, "vertex"),
         GeoPick::Model => return,
     };
-    let mut found = pick::all_pickable(&state.world, kinds, |entity| state.hidden_in_view(entity));
+    let found = pick::all_pickable(&state.world, kinds, |entity| state.hidden_in_view(entity));
+    apply(state, name, what, found);
+}
+
+fn apply(state: &mut State, name: String, what: &str, mut found: Vec<GeoSel>) {
     if found.is_empty() {
         *state.status = format!("no {what}s to select");
         return;

@@ -46,3 +46,38 @@ pub fn resolve_chain_of(world: &World, entity: &Entity, features: &Arc<Features>
     let sides = chain_sides(world, entity, features);
     model::resolve_chain_in(features, sides.as_ref(), id)
 }
+
+/// Pin the geometry and its chain table for one operation or overlay, even
+/// when interleaved picks would evict the interactive memo.
+pub struct PickBody {
+    pub features: Arc<Features>,
+    pub pose: crate::schema::Location,
+    entity: Entity,
+    index: std::cell::OnceCell<Arc<crate::geometry::feature::ChainIndex>>,
+}
+
+impl PickBody {
+    #[must_use]
+    pub fn new(world: &World, name: &str) -> Option<Self> {
+        let entity = model::find_by_name(world, name)?;
+        let pose = crate::setup_align::view_pose(world, &entity).unwrap_or_default();
+        Self::at(world, entity, pose)
+    }
+
+    pub(crate) fn at(world: &World, entity: Entity, pose: crate::schema::Location) -> Option<Self> {
+        Some(Self {
+            features: model::features_of(world, &entity)?,
+            pose,
+            entity,
+            index: std::cell::OnceCell::new(),
+        })
+    }
+
+    #[must_use]
+    pub fn chain(&self, world: &World, id: ChainId) -> Option<Chain> {
+        self.index.get_or_init(|| {
+            let sides = chain_sides(world, &self.entity, &self.features);
+            model::chain_memo::chain_index(&self.features, sides.as_ref())
+        }).get(id)
+    }
+}

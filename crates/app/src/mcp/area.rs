@@ -127,6 +127,7 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
         Some(other) => return Err(format!("\"open\" must be an object, got {other}")),
     };
     Ok(AreaControls {
+        outside_outline_only: false,
         containment,
         offset: number(m, "offset")?,
         outer_offset: number(m, "outer_offset")?,
@@ -147,6 +148,7 @@ pub(super) fn set_operation_area(env: &mut Env, a: &Map<String, Value>) -> Resul
     let mut area = controls_of(env, a.get("area").ok_or("\"area\" is required")?)?;
     let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    area.outside_outline_only = op.area.outside_outline_only;
     area.do_not_touch = op.area.do_not_touch;
     let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area).map_err(|e| e.to_string())?;
     env.session.execute(cmd);

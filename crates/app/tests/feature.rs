@@ -238,7 +238,7 @@ fn face_ids_survive_facet_reordering() {
     ids_a.sort_unstable();
     ids_b.sort_unstable();
     assert_eq!(ids_a, ids_b);
-    // The content digest is order-free too - that's what keys the cache.
+    // The geometric digest stays stable even when indexed maps must be rebuilt.
     assert_eq!(digest_of(&tris(&rows)), digest_of(&tris(&back)));
 }
 

@@ -90,10 +90,13 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::MAX_CHIP_LOAD_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
     const { assert!(project::CONTOUR_TAB_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
     const { assert!(project::DEEP_PECK_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
-    // Flow slice 6: the proposed stock step (v110) stands above it, then D17's v111, the newest.
+    // Flow slice 6: the proposed stock step (v907) stands above it, then D17's v909.
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::DEEP_PECK_PROJECT_VERSION) };
     const { assert!(project::TOOL_NUMBERS_ON_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::TOOL_NUMBERS_ON_PROJECT_VERSION);
+    // #6367: the outside outline step (v912) stands above it, followed by previews with deep peck.
+    const { assert!(project::OUTSIDE_OUTLINE_PROJECT_VERSION > project::TOOL_NUMBERS_ON_PROJECT_VERSION) };
+    const { assert!(project::DEEP_PECK_PREVIEW_PROJECT_VERSION > project::OUTSIDE_OUTLINE_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::DEEP_PECK_PREVIEW_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

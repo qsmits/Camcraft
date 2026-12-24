@@ -146,7 +146,7 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     for e in user.iter().flatten() {
         rows.push(Row { scope: "user", json: row_json("user", &library_dto(e), &e.component), component: e.component.clone() });
     }
-    for e in component_library::builtins().into_iter().filter(|e| !crate::tools::withdrawn(e.component.name())) {
+    for e in component_library::builtins().into_iter().filter(crate::component_library::LibraryComponent::offered) {
         rows.push(Row { scope: "builtin", json: row_json("builtin", &library_dto(&e), &e.component), component: e.component });
     }
 

@@ -60,6 +60,12 @@ pub(super) fn paint(ui: &Ui, free: Rect, state: &mut State) -> Vec<Rect> {
     let mut free = free;
     let shown = refusal(ui, free, state);
     stack(shown, &mut rects, &mut free);
+    if let Some(name) = state.frame_cache.drill_regions.failed_operation() {
+        let text = format!("Drill preview failed for {name}. Edit the operation to retry.");
+        let shown = toast::show(ui, free, Place::Corner, text.clone(), Lead::Dot(true), &[], Extras::default());
+        announce(ui, shown.as_ref(), &text, "drill-preview");
+        stack(shown, &mut rects, &mut free);
+    }
     let shown = status(ui, free, state);
     stack(shown, &mut rects, &mut free);
     let shown = update(ui, free, state);

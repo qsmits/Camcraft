@@ -126,6 +126,7 @@ fn native_inside(state: &State, fam: Family) -> Option<bool> {
     match (&state.op_ui.params, fam) {
         (OpParams::Contour { side: Side::Inside, .. }, _) => Some(true),
         (OpParams::Contour { side: Side::Outside, .. }, _) => Some(false),
+        (OpParams::Contour { .. }, _) if crate::frame_memo::bulk_edges(&state.op_ui.geo) => None,
         (OpParams::Contour { .. }, _) => {
             let setup = model::find_by_name(&state.world, &state.op_ui.name)
                 .and_then(|e| model::operation_of(&state.world, &e))

@@ -333,3 +333,62 @@ fn the_strip_says_the_last_command_and_holds_the_meter_while_work_runs() {
     assert!(h.get_by_label(CANCEL).rect().center().y > y1, "the meter is in the strip");
     assert!(!shows(&h, "Last: saved part.camproj"), "the meter takes the line's place while work runs");
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+mod drill_preview {
+    use super::*;
+    use camcraft_app::operation::{self, DrillPreview, OpType};
+    use camcraft_app::schema::Operation;
+
+    const NAME: &str = "Drill1";
+
+    fn failed() -> (ShellUi, Operation, u64) {
+        let mut sh = ShellUi::seeded();
+        let st = &mut sh.state;
+        st.gen_jobs.background = true;
+        let e = model::find_by_name(&st.world, "Contour1").expect("seed operation");
+        let mut op = model::operation_of(&st.world, &e).expect("definition");
+        op.params = operation::seed_params(OpType::Drill.ordinal());
+        op.src = SrcRef::Entity("Block".into());
+        let block = model::find_by_name(&st.world, "Block").expect("part");
+        camcraft_app::testkit::land_facets(&st.world, &block, std::sync::Arc::default());
+        assert!(DrillPreview::capture(&st.world, &op).expect("request").build().is_none());
+        let cache = &st.frame_cache.drill_regions;
+        let (_, id) = cache.read(st, NAME, &op).expect("snapshot");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while cache.pending() {
+            cache.begin();
+            assert_eq!(cache.read(st, NAME, &op), Some((None, id)));
+            assert!(std::time::Instant::now() < deadline, "preview worker did not finish");
+            std::thread::yield_now();
+        }
+        (sh, op, id.expect("request id"))
+    }
+
+    #[test]
+    fn failed_drill_projection_is_visible() {
+        let (sh, _, _) = failed();
+        let draw = |ui: &mut egui::Ui, sh: &mut ShellUi| {
+            let view = ui.max_rect();
+            super::super::super::view_notices::paint(ui, view, None, 1, &mut sh.state);
+        };
+        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(draw, sh);
+        h.run_steps(2);
+        assert!(painted(&h).iter().any(|(t, _)| t.contains("Drill preview") && t.contains("failed")));
+        assert!(h.query_all_by_label_contains("Drill preview").next().is_some());
+    }
+
+    #[test]
+    fn failed_drill_projection_retries_after_a_change() {
+        let (mut sh, op, id) = failed();
+        let st = &mut sh.state;
+        let cache = &st.frame_cache.drill_regions;
+        cache.begin();
+        assert_eq!(cache.read(st, NAME, &op), Some((None, Some(id))));
+        assert!(!cache.pending(), "no busy retry on unchanged frames");
+        st.history.clear();
+        let (_, next) = cache.read(st, NAME, &op).expect("snapshot");
+        assert_ne!(next, Some(id), "same geometry but a new document revision must retry");
+        assert!(cache.pending());
+    }
+}

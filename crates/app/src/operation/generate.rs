@@ -93,7 +93,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut keep_parts,
         keep_bodies,
         mut neighbour_parts,
-        mut area,
+        mut area, outside_only,
         avoid,
         wcs_origin,
         planner,
@@ -426,9 +426,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let (mut finish_scope, mut include_only) = (None::<Region>, false);
     // #3316: an Outside band's holes are the part (the pass start names them).
     let around_band = area.as_ref().and_then(|c| c.outside_clearing_stock()) == Some(true);
-    if !contour_sel_arm && !contour_open && let Some(ctx) = area.take() {
+    if !contour_sel_arm && !contour_open && (area.is_some() || outside_only) {
         let base = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
-        let applied = apply_area_full(base, Some(&ctx))?;
+        let applied = apply_area_full(machining2d::contour_source_region(base, outside_only)?, area.take().as_ref())?;
         (face_band, include_only) = (Some((applied.forbidden, applied.turn)), applied.include_only);
         picked_region = Some(Ok(applied.region));
     }
@@ -980,12 +980,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
                 _ => {
                     let region = region_for_job(
-                            &mut picked_region,
-                            &mut section_z,
-                            &src,
-                            &params,
-                        m_gen,
-                        frame.as_ref(),
+                        &mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref(),
                     )?;
                     let mut cp = cp;
                     cp.stock_solid = super::contour_stock::whole_model_solid(stock_facets.as_deref(), stock_cover_allowance, stock_cover_carried.is_some(), frame.as_ref());
@@ -997,12 +992,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let run = |cp: &ContourParams| -> Result<(Toolpath, Region), GenError> {
                         let avoid = avoid_spec.as_ref().filter(|s| !s.is_empty());
                         if part_solid {
-                            let mut area_at = |r: Region| apply_area_full(r, whole_contour_area.as_ref()).map(|a| a.region);
+                            let mut area_at = |r: Region| apply_area_full(machining2d::contour_source_region(r, outside_only)?, whole_contour_area.as_ref()).map(|a| a.region);
                             let (facets, bodies) = (&m_gen.facets[..], &m_gen.bodies[..]);
                             let (path, bands) = match (avoid, finish) {
-                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid(&region, facets, bodies, cp, spec, &mut area_at)?,
-                                (None, Some(f)) => machining2d::contour_finish_whole(&region, facets, bodies, cp, f, *finish_feed, &mut area_at)?,
-                                (None, None) => machining2d::contour_whole_bodies_with(&region, facets, bodies, cp, &mut area_at)?,
+                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid_scoped(&region, facets, bodies, cp, spec, &mut area_at, outside_only)?,
+                                (None, Some(f)) => machining2d::contour_finish_whole_scoped(&region, facets, bodies, cp, (f, *finish_feed), &mut area_at, outside_only)?,
+                                (None, None) => machining2d::contour_whole_scoped(&region, facets, bodies, cp, &mut area_at, outside_only)?,
                             };
                             let inside = cp.side == Side::Inside;
                             let mut reach = Region::empty();

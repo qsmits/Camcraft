@@ -294,3 +294,36 @@ fn the_display_hold_matches_a_fresh_check_after_same_length_warning_edits() {
     put(vec![]);
     assert_eq!(check(), plain);
 }
+
+/// The fixture can move without regenerating the path. Only the live
+/// finding locates move zero, while the path retains a gouge on move one.
+#[test]
+fn live_warning_links_and_marks_follow_the_same_clamp_as_the_text() {
+    use camcraft_app::commands::{MoveFixture, TagFixture};
+    use camcraft_app::geometry::IDENTITY_Q;
+    use camcraft_app::schema::Location;
+    let mut state = document();
+    let w = &state.world;
+    let e = model::find_by_name(w, OP).unwrap();
+    let path = model::toolpath_of(w, &e).unwrap().path;
+    e.entity_view(w).set(Toolpath::new(path.clone(), vec![Warning::Gouge { at: 1 }]));
+
+    let block = cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 100.0));
+    let clamp = testkit::model_with(w, "Clamp1", block.facets.to_vec().into());
+    testkit::pin_rev(w, &clamp, 1);
+    state.history.execute(w, TagFixture::new(w, "Clamp1", None).unwrap());
+    let check = |state: &State, count: usize| {
+        let warnings = camcraft_app::operation::first_traverse_entity_warnings(&state.world, &e);
+        let lines = crate::operations::fold_warnings(&warnings);
+        assert_eq!(lines.len(), count, "{lines:?}");
+        let expected = crate::path_lines::warning_focus(&Toolpath::new(path.clone(), warnings));
+        let details = details_of(state, OP);
+        assert!(details.lines.starts_with(&lines));
+        let marks = crate::path_overlay::toolpath_overlay(state).marks.len();
+        assert_eq!((&details.focus, details.links.as_slice(), marks), (&expected, vec![true; count].as_slice(), 6 * count));
+    };
+    check(&state, 2);
+    let low = Location { pos: Point3::new(0.0, 0.0, -90.0), rot: IDENTITY_Q };
+    state.history.execute(w, MoveFixture::new(w, "Clamp1", low).unwrap());
+    check(&state, 1);
+}

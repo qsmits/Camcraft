@@ -261,6 +261,9 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write_u64(base.0);
     h.write(b"camcraft-area-v1");
+    if a.outside_outline_only {
+        h.write(b"outside-outline-only");
+    }
     h.write_u8(match a.containment {
         None => 0,
         Some(Containment::Inside) => 1,

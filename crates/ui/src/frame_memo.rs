@@ -19,6 +19,17 @@ use camcraft_app::operation::{self, GenStamp};
 use camcraft_app::schema::Operation;
 use flecs_ecs::prelude::World;
 
+/// For bulk selections draw the picked edges themselves. The filled
+/// region and Auto side require the full per-ring material test, which
+/// belongs to cancellable generation, never a window paint.
+pub(crate) fn bulk_edges(items: &[operation::GeoSel]) -> bool {
+    items.len() > 256 && items.iter().all(|g| matches!(g.feature, operation::FeatureSel::Chain(_)))
+}
+
+fn bulk(op: &Operation) -> bool {
+    matches!(&op.src, operation::SrcRef::Selection(items) if bulk_edges(items))
+}
+
 /// Kept answers past this many operations drop the oldest first.
 const KEPT_CAP: usize = 16;
 
@@ -92,6 +103,7 @@ pub fn region_of(world: &World, name: &str, op: &Operation) -> Option<Region> {
 /// answer's own id, never a document counter).
 #[must_use]
 pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Region>, Option<u64>) {
+    if bulk(op) { return (None, None); }
     let hit = SCOPE.with(|s| s.borrow().as_ref().and_then(|m| m.get(name).cloned()));
     if let Some(hit) = hit {
         return hit;
@@ -131,6 +143,7 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
 /// A sided sketch ride depends on tool radius; never rebuild its offset on a still frame.
 #[must_use]
 pub fn chains_of(world: &World, name: &str, op: &Operation) -> Vec<Vec<Point2>> {
+    if bulk(op) { return Vec::new(); }
     let (_, fill_id) = region_with_id(world, name, op);
     let hit = fill_id.and_then(|fill_id| KEPT.with(|kept| {
         let mut kept = kept.borrow_mut();

@@ -65,8 +65,17 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
     if tris.is_empty() {
         return std::sync::Arc::new(Features::default());
     }
+    if let Some(f) = mounted_features(tris) {
+        return f;
+    }
+    let f = features_of_local(tris);
+    remember_features(tris, &f);
+    f
+}
+
+pub(crate) fn mounted_features(tris: &std::sync::Arc<[Triangle]>) -> Option<std::sync::Arc<Features>> {
     let key = std::sync::Arc::downgrade(tris);
-    let hit = SHARED_FEATURES.with(|cache| {
+    SHARED_FEATURES.with(|cache| {
         let mut cache = cache.borrow_mut();
         cache.retain(|(w, _)| w.strong_count() > 0);
         let i = cache.iter().position(|(w, _)| w.ptr_eq(&key))?;
@@ -74,13 +83,7 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
         let f = entry.1.clone();
         cache.push(entry); // MRU bump
         Some(f)
-    });
-    if let Some(f) = hit {
-        return f;
-    }
-    let f = features_of_local(tris);
-    remember_features(tris, &f);
-    f
+    })
 }
 
 /// A worker may already have built the topology for this exact mesh.
@@ -112,7 +115,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
         return std::sync::Arc::new(Features::default());
     }
     DIGESTS.with(|n| n.set(n.get().saturating_add(1)));
-    let key = feature::digest_of(tris);
+    let key = feature::ordered_digest_of(tris);
     FEATURES_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {

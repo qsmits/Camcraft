@@ -39,6 +39,18 @@ pub fn contour_finish_whole(
     finish_feed: Option<f64>,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
+    contour_finish_whole_scoped(top_region, part, bodies, p, (finish, finish_feed), area_at, false)
+}
+
+pub fn contour_finish_whole_scoped(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+    (finish, finish_feed): (&ContourFinish, Option<f64>),
+    area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+    outside: bool,
+) -> Result<(Toolpath, Vec<Region>), GenError> {
     let _plane_budget = PlaneScope::enter(); // the radial bands share one plane budget (#6534)
     p.validate()?;
     if p.side == Side::Inside {
@@ -63,7 +75,9 @@ pub fn contour_finish_whole(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at)
+        use super::contour_whole::Scope;
+        let scope = if outside { Scope::Outside } else { Scope::All };
+        let plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at, scope)
             .map_err(|e| in_band(e, k + 1, count, band))?;
         plans.push(plan);
         params.push(bp);

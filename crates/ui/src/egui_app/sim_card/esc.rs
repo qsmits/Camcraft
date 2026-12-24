@@ -31,18 +31,32 @@ fn focus_id() -> Id {
 }
 
 /// Before the panes draw: the operation page's Esc, and the simulation's.
-pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Esc {
+pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State, press: &mut Option<[f32; 2]>) -> Esc {
     let page = keys::before(ctx, state);
     let focused = ctx.data(|d| d.get_temp::<bool>(focus_id())).unwrap_or(false);
-    let sim = page.is_some()
-        && state.sim.is_some()
+    let free = page.is_some()
         && !focused
         && !kit_window::any_open(ctx)
         && state.body_drag.is_none()
         && state.body_turn.is_none()
         && crate::model_align_pick::live(state).is_none()
         && !crate::measure_pick::collecting(state);
-    Esc { page, sim }
+    // A pick stops before a camera tool, and both precede page
+    // dismissal. A field, menu or window keeps its own Escape.
+    if free && page != Some(NextEsc::Field) {
+        let over_view = state.viewport_hot || press.is_some() || state.drag.is_some();
+        let picking = over_view || crate::pick_collectors::current(state).is_some()
+            || state.look_at_armed || state.look_at_plane_armed;
+        if (picking && crate::interact::cancel_armed_pick(state))
+            || (over_view && super::super::viewport_bar::stop_tool(state))
+        {
+            super::super::nav_input::cancel(state, press);
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            ctx.request_repaint();
+            return Esc { page: None, sim: false };
+        }
+    }
+    Esc { page, sim: free && state.sim.is_some() }
 }
 
 /// After everything drew: the operation page's Esc, then the simulation's

@@ -126,7 +126,7 @@ pub(super) fn params(top: f64, bottom: f64, stepdown: f64) -> ContourParams {
     }
 }
 
-fn depth_verify(path: &camcraft_motion::cl::Toolpath, region: &Region, f: &[Triangle], top: f64) -> Vec<Warning> {
+pub(super) fn depth_verify(path: &camcraft_motion::cl::Toolpath, region: &Region, f: &[Triangle], top: f64) -> Vec<Warning> {
     let tool = ToolGeom {
         radius: 3.0,
         nose_radius: 0.0,

@@ -54,9 +54,11 @@ use band::smooth_band;
 mod g1_seam;
 pub use g1_seam::{SourceSides, source_sides};
 mod contact;
+mod digest;
+pub use digest::{digest_of, ordered_digest_of};
 mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
+pub use runs::{ChainIndex, RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
@@ -569,30 +571,6 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         facet_patch,
         edges,
     }
-}
-
-/// Content digest for the `model::features_of` cache: sorted per-facet
-/// corner keys (order-free), so a STEP re-import of the same geometry
-/// keeps its cache entry and its face ids.
-#[must_use]
-pub fn digest_of(facets: &[Triangle]) -> u64 {
-    let mut digs: Vec<u64> = Vec::with_capacity(facets.len());
-    for tri in facets {
-        let mut corners: [Option<Pos>; 3] = [
-            weld_pos(&[tri.a.x, tri.a.y, tri.a.z]),
-            weld_pos(&[tri.b.x, tri.b.y, tri.b.z]),
-            weld_pos(&[tri.c.x, tri.c.y, tri.c.z]),
-        ];
-        corners.sort_unstable(); // None first, then lattice order
-        let mut h = DefaultHasher::new();
-        corners.as_slice().hash(&mut h);
-        digs.push(h.finish());
-    }
-    digs.sort_unstable();
-    let mut h = DefaultHasher::new();
-    facets.len().hash(&mut h);
-    digs.hash(&mut h);
-    h.finish()
 }
 
 // ---------------- clustering internals ----------------

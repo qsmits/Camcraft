@@ -52,6 +52,9 @@ struct Entry {
     kept: Kept,
     key: Key,
     aabb: Option<Aabb>,
+    // Bounds skip nonfinite coordinates. Only a successful material read
+    // certifies that *all* transformed vertices are usable.
+    validated_top: Option<f64>,
 }
 
 static MEMO: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
@@ -104,16 +107,48 @@ pub(super) fn models_aabb_in(world: &World, declared: Option<&str>, kept: Kept, 
 
 /// One entity's bounds in a setup's frame, memoized under the `#5933` pointer + pose law.
 pub(super) fn entity_aabb_in(world: &World, entity: &Entity, declared: Option<&str>) -> Option<Aabb> {
+    aabb_memo(Kept::One(*entity), &[body(world, entity, declared)?])
+}
+
+fn body(world: &World, entity: &Entity, declared: Option<&str>) -> Option<(Arc<[Triangle]>, Location)> {
     let tris = model::facets_of(world, entity)?;
     let loc = model::transform_of(world, entity).unwrap_or_default();
     let loc = alignment(world, declared)
         .filter(|_| is_part(world, entity))
         .map_or(loc, |a| compose(a, loc));
-    aabb_memo(Kept::One(*entity), &[(tris, loc)])
+    Some((tris, loc))
+}
+
+fn inputs(bodies: &[(Arc<[Triangle]>, Location)]) -> Key {
+    bodies.iter().map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc))).collect()
+}
+
+/// Only for a display read that needs the part's top alone. Resolve its
+/// name and role again: stock, sketches and fixtures always read fresh.
+pub(crate) fn validated_part_top(
+    world: &World, name: &str, declared: Option<&str>, validate: impl FnOnce() -> Option<f64>,
+) -> Option<f64> {
+    let Some(entity) = model::find_by_name(world, name).filter(|e| is_part(world, e)) else {
+        return validate();
+    };
+    let Some(part) = body(world, &entity, declared) else { return validate() };
+    let key = inputs(&[part]);
+    let thread = std::thread::current().id();
+    let matches = |e: &Entry| e.thread == thread && e.kept == Kept::One(entity) && same(&e.key, &key);
+    if let Some(top) = lock().iter().find(|e| matches(e)).and_then(|e| e.validated_top) {
+        return Some(top);
+    }
+    // The normal material builder also installs the bounds entry. Run
+    // outside the lock and only attach its successful result to that key.
+    let top = validate()?;
+    if let Some(entry) = lock().iter_mut().find(|e| matches(e)) {
+        entry.validated_top = Some(top);
+    }
+    Some(top)
 }
 
 fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb> {
-    let key: Key = bodies.iter().map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc))).collect();
+    let key = inputs(bodies);
     let thread = std::thread::current().id();
     {
         let mut m = lock();
@@ -132,7 +167,7 @@ fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb>
     }
     let mut m = lock();
     m.retain(|e| !(e.thread == thread && e.kept == kept) && live(e));
-    m.push(Entry { thread, kept, key, aabb });
+    m.push(Entry { thread, kept, key, aabb, validated_top: None });
     aabb
 }
 

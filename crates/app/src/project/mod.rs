@@ -124,7 +124,12 @@ pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
 mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
-// D17: a tool number on one machine (v111).
+// #6367: the outside of a model alone, and a height on a wall (v912).
+mod outside_outline_version;
+mod preview_versions;
+pub use preview_versions::{DEEP_PECK_PREVIEW_PROJECT_VERSION, PREVIEW_STEPS};
+pub use outside_outline_version::OUTSIDE_OUTLINE_PROJECT_VERSION;
+// D17: a tool number on one machine (v909).
 mod tool_numbers_on_version;
 pub use tool_numbers_on_version::{NumberMovedDto, NumberOnDto, TOOL_NUMBERS_ON_PROJECT_VERSION};
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;

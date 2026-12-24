@@ -23,12 +23,15 @@ fn state_with_kinds(kinds: &[MoveKind]) -> State {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let tp = model::toolpath_of(&state.world, &e).expect("path");
     let mut path = tp.path.clone();
+    // Use Face1's clearance above the Z20 stock so a live first-traverse
+    // warning does not replace the first move's normal colour.
+    let z = 25.0;
     path.moves = kinds
         .iter()
         .enumerate()
         .map(|(i, k)| {
             let x = i as f64 * 5.0;
-            Move::new(*k, p(x, 0.0, -1.0), p(x + 5.0, 0.0, -1.0), (*k != MoveKind::Rapid).then_some(500.0))
+            Move::new(*k, p(x, 0.0, z), p(x + 5.0, 0.0, z), (*k != MoveKind::Rapid).then_some(500.0))
         })
         .collect();
     e.entity_view(&state.world).set(Toolpath::new(path, Vec::new()));

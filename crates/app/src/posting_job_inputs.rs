@@ -41,7 +41,8 @@ impl Inputs {
         let mut scripts = Scripts::new();
         for post in mounts.iter().map(|mount| mount.post.clone()).chain(mounts.is_empty().then(|| posting::post_of(world))) {
             if let PostRef::File(path) = post {
-                scripts.entry(path).or_insert_with_key(|path| read_script(path));
+                // Dialog dispatch has already checked these exact bytes.
+                scripts.entry(path).or_insert_with_key(|path| snapshot_script(path).unwrap_or_else(|| read_script(path)));
             }
         }
         let split = crate::posting::setup_change::split(world, mounts).len() > 1;
@@ -70,7 +71,7 @@ impl Inputs {
             }
         }
         let _restore = Restore(WINDOW_DESTINATION.with(|slot| slot.replace(Some(Arc::clone(&self.destination)))));
-        post()
+        self.with_scripts(post)
     }
 
     fn destination(&self) -> Result<&Destination, String> {
@@ -88,14 +89,7 @@ impl Inputs {
     }
 
     pub(super) fn with_scripts<T>(&self, check: impl FnOnce() -> T) -> T {
-        struct Restore(Option<Arc<Scripts>>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                SNAPSHOT.with(|slot| slot.replace(self.0.take()));
-            }
-        }
-        let _restore = Restore(SNAPSHOT.with(|slot| slot.replace(Some(Arc::clone(&self.scripts)))));
-        check()
+        MountedScripts(Arc::clone(&self.scripts)).with_snapshot(check)
     }
 }
 
@@ -126,4 +120,104 @@ pub(in crate::posting) fn window_target(path: &Path) -> Option<Result<PathBuf, S
             destination.checked_target(path)
         })
     })
+}
+
+/// Exact external sources for all setup mounts. A built-in is fixed for
+/// the session and its choice is covered by the world revision. Do not
+/// include the user's scripts in diagnostics.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MountedScripts(Arc<Scripts>);
+
+impl std::fmt::Debug for MountedScripts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MountedScripts").field("count", &self.0.len()).finish()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stamp {
+    Session,
+    Disk(Option<(u64, Option<std::time::SystemTime>)>),
+}
+
+/// Only paths still mounted in this world remain in the display cache.
+#[derive(Default)]
+pub(crate) struct ScriptCache {
+    revision: Option<u64>,
+    files: BTreeMap<String, Option<Stamp>>,
+    sources: MountedScripts,
+}
+
+impl MountedScripts {
+    /// Check metadata on ordinary display reads. File bytes, including
+    /// read failures, are the identity shared with the warning caches.
+    #[must_use]
+    pub fn display(world: &World) -> Self {
+        Self::read(world, false)
+    }
+
+    /// Reopen even an apparently unchanged file at the dialog boundary,
+    /// when a verdict lands, and before applying or posting.
+    #[must_use]
+    pub fn refresh(world: &World) -> Self {
+        Self::read(world, true)
+    }
+
+    fn read(world: &World, force: bool) -> Self {
+        use flecs_ecs::core::WorldGet;
+        let revision = crate::operation::display_revision(world);
+        let shared = world.try_get::<&crate::schema::FirstTraverseCache>(|c| Arc::clone(&c.scripts)).unwrap_or_default();
+        let mut cache = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let ScriptCache { revision: last, files, sources } = &mut *cache;
+        if *last != Some(revision) || force {
+            let names = crate::setup::names(world);
+            let mut active = BTreeMap::new();
+            for name in names.iter().map(|n| Some(n.as_str())).chain(names.is_empty().then_some(None)) {
+                if let PostRef::File(path) = crate::setup_mount::post_of(world, name) {
+                    active.entry(path).or_insert_with_key(|path| files.get(path).copied().flatten());
+                }
+            }
+            if sources.0.keys().any(|path| !active.contains_key(path)) {
+                Arc::make_mut(&mut sources.0).retain(|path, _| active.contains_key(path));
+            }
+            *files = active;
+            *last = Some(revision);
+        }
+        if force {
+            // Posting always starts with independent reads, even if a
+            // previous display happens to have exactly the same bytes.
+            *sources = Self::default();
+        }
+        if !files.is_empty() {
+            let session = crate::session_files::post_names();
+            for (path, old) in files {
+                let stamp = if session.contains(path) {
+                    Stamp::Session
+                } else {
+                    Stamp::Disk(std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok())))
+                };
+                if force || *old != Some(stamp) {
+                    let fresh = read_script(path);
+                    if sources.0.get(path) != Some(&fresh) {
+                        Arc::make_mut(&mut sources.0).insert(path.clone(), fresh);
+                    }
+                    *old = Some(stamp);
+                }
+            }
+        }
+        sources.clone()
+    }
+
+    /// Scope every script lookup, including rotary order and offset
+    /// declarations, to the exact sources of the enclosing computation.
+    pub fn with_snapshot<T>(&self, check: impl FnOnce() -> T) -> T {
+        struct Restore(Option<Arc<Scripts>>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SNAPSHOT.with(|slot| slot.replace(self.0.take()));
+            }
+        }
+        let _restore = Restore(SNAPSHOT.with(|slot| slot.replace(Some(Arc::clone(&self.0)))));
+        check()
+    }
 }

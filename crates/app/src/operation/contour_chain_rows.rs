@@ -100,6 +100,7 @@ pub(super) fn generation_check(world: &World, src: &SrcRef, params: &OpParams) -
 /// Reconcile inherited rows in the same operation swap as the new picks/source.
 pub(crate) fn reconcile_chain_rows(world: &World, src: &SrcRef, params: &mut OpParams) {
     let Some(chain_overrides) = params.chain_overrides_mut() else { return };
+    if chain_overrides.is_empty() { return; }
     let picked = match selected(world, src) {
         Ok(keys) => keys,
         Err(_) if has_profile(world, src) => return,

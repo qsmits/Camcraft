@@ -129,7 +129,12 @@ fn build_split(
     items: &[GeoSel],
     mut build: impl FnMut(&[GeoSel]) -> Vec<[f32; 6]>,
 ) -> (Vec<[f32; 6]>, usize) {
-    let (moving, fixed): (Vec<GeoSel>, Vec<GeoSel>) = items.iter().cloned().partition(|g| crate::work_turn::pick_turns(state, &g.entity));
+    let mut turns = std::collections::HashMap::new();
+    let (mut moving, mut fixed) = (Vec::new(), Vec::new());
+    for g in items {
+        let turn = *turns.entry(g.entity.as_str()).or_insert_with(|| crate::work_turn::pick_turns(state, &g.entity));
+        if turn { moving.push(g.clone()); } else { fixed.push(g.clone()); }
+    }
     let mut lines = if fixed.is_empty() { Vec::new() } else { build(&fixed) };
     let split = lines.len();
     lines.extend(build(&moving));

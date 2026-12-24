@@ -187,3 +187,21 @@ fn after_stop_picking_a_click_in_models_mode_selects_the_model() {
     assert!(stored(st).is_empty(), "no hole is added: {}", st.status);
     assert!(st.status.contains(&format!("selected {PART}")), "the click selects the model: {}", st.status);
 }
+
+pub(in crate::egui_app::tests) fn hover_and_click() {
+    let mut h = armed("Drill");
+    let hole = recognised(&h.state().state)[0];
+    let top = [hole.xy.x, hole.xy.y + hole.radius + 3.0, hole.entry_z];
+    for (q, valid) in [(far_wall(&hole), true), (top, false)] {
+        look_at(&mut h, q, 2.0 * hole.radius + 10.0);
+        let p = super::px_of(h.state(), q);
+        let st = &mut h.state_mut().state;
+        st.viewport_hot = true;
+        interact::update_hover(st, [p.x, p.y], false);
+        assert_eq!(st.hover.is_some(), valid);
+        click_at(&mut h, q, Mods::default());
+        let list = stored(&h.state().state);
+        assert_eq!(list.len(), 1);
+        assert!(same(&list[0], &hole));
+    }
+}

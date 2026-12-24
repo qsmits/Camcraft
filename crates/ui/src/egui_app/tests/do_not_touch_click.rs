@@ -147,7 +147,7 @@ fn contour_takes_a_protected_face_and_edge_by_viewport_click() {
 // #6098: Pick holes takes the same real viewport clicks in Models mode
 // (declared here: tests.rs is past its size limit).
 #[path = "hole_pick_click.rs"]
-mod hole_pick_click;
+pub(super) mod hole_pick_click;
 
 // #5370: the Slot's protected rows sit under its Boundary note.
 #[path = "do_not_touch_slot.rs"]

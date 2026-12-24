@@ -235,7 +235,7 @@ fn a_boundary_edge_on_to_the_tool_axis_refuses_by_name_at_the_door_and_at_genera
         let params = tilted_pocket(t);
         let edge = include(face_of(&world, t, "mark", false));
         let err = run(&world, &op(SrcRef::Entity("part".into()), params.clone(), edge.clone())).expect_err(label);
-        assert!(err.contains("bounds no area"), "{label}: {err}");
+        assert!(err.contains("has no closed outline from above"), "{label}: {err}");
         let mut h = History::default();
         h.execute(&world, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Entity("part".into()), params.clone()).expect("create"));
         let door = EditOperationParams::with_area(&world, "Cut", params.clone(), edge).err().map(|e| e.to_string()).unwrap_or_default();

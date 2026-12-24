@@ -97,6 +97,12 @@ impl LibraryComponent {
     pub fn is_builtin(&self) -> bool {
         is_builtin_id(self.component.id())
     }
+
+    /// Does a list offer it for a new tool ([`crate::tools::withdrawn`])?
+    #[must_use]
+    pub fn offered(&self) -> bool {
+        !(self.is_builtin() && crate::tools::withdrawn(self.component.name()))
+    }
 }
 
 /// Is `id` in the built-in id space?

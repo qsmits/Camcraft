@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::file::PROJECT_VERSION;
 use super::proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 use crate::tool_numbers_moved::{self, Moved};
 use crate::tool_numbers_on;
@@ -42,37 +41,27 @@ pub(super) fn land(world: &World, entity: &Entity, tool: &super::ToolDto) {
     tool_numbers_moved::land(world, entity, moved.collect());
 }
 
-/// v111, conditional: a tool has another number on a machine (`numbers_on`),
+/// v909, conditional: a tool has another number on a machine (`numbers_on`),
 /// or a change of its number that nobody confirmed (`numbers_moved`).
 /// An older reader ignores the unknown key and would post the tool's own
 /// number there, which can load another tool. It must refuse the file by its
 /// version instead. A file without such a number keeps the version it had.
-pub const TOOL_NUMBERS_ON_PROJECT_VERSION: u32 = 111;
+pub const TOOL_NUMBERS_ON_PROJECT_VERSION: u32 = super::preview_versions::TOOL_NUMBERS_ON;
 const _: () = assert!(
     TOOL_NUMBERS_ON_PROJECT_VERSION > PROPOSED_STOCK_PROJECT_VERSION,
     "the step of a tool number on a machine must stand above every other conditional step"
 );
 
-/// The newer of `prev` and the v111 step: the last link of
+/// The newer of `prev` and the v909 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if TOOL_NUMBERS_ON_PROJECT_VERSION > prev { TOOL_NUMBERS_ON_PROJECT_VERSION } else { prev }
 }
 
 /// The version a save writes: `below` (the version of every other step), or
-/// v111 when a tool states a number on a machine.
+/// v909 when a tool states a number on a machine.
 pub(super) fn written(below: u32, holds_number: bool) -> u32 {
     if holds_number { below.max(TOOL_NUMBERS_ON_PROJECT_VERSION) } else { below }
-}
-
-/// The version a loaded file reads as: the v111 step adds one key to the
-/// current project shape, so it reads natively.
-pub(super) fn read_natively(version: u32) -> u32 {
-    if version == TOOL_NUMBERS_ON_PROJECT_VERSION && TOOL_NUMBERS_ON_PROJECT_VERSION > PROJECT_VERSION {
-        PROJECT_VERSION
-    } else {
-        version
-    }
 }
 
 /// Why the stated numbers of a file cannot be meant: a number that no tool can
@@ -90,9 +79,3 @@ pub(super) fn refusal(tool: &super::ToolDto) -> Option<String> {
         twice.then(|| format!("two tool numbers on '{}'", n.machine))
     })
 }
-
-// v111 is not the next ladder number (see `max_chip_load_version.rs`).
-const _: () = assert!(
-    PROJECT_VERSION == 88,
-    "v111 reads as the v88 shape: map the step of a tool number on a machine again when PROJECT_VERSION moves"
-);

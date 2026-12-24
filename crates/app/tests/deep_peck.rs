@@ -225,6 +225,29 @@ fn the_file_steps_only_when_the_group_is_on_and_reads_back_byte_for_byte() {
     assert!(matches!(project::open(&camcraft_app::world::new_world(), &doc.to_string()), Err(project::ProjectError::UnsupportedVersion(_))));
 }
 
+/// A preview reader that knows the proposal alone would lose the deep pecks.
+#[test]
+fn a_proposed_stock_and_deep_pecking_round_trip_together_as_v913() {
+    use camcraft_app::{commands::DeleteEntity, setup, stock_proposal};
+
+    let (world, mut h) = fresh();
+    let stock = setup::stock_entity_name(&world, None);
+    h.execute(&world, DeleteEntity::new(&world, &stock).expect("remove the stated stock"));
+    h.execute(&world, stock_proposal::propose(&world, 0.5).expect("a proposal"));
+    h.execute(&world, create(&world, "D1", drill(CycleChoice::Deep, 4.0, Some(group()))).expect("create"));
+
+    let text = project::save_text(&world).expect("save");
+    assert_eq!(version(&text), 913);
+    let back = camcraft_app::world::new_world();
+    project::open(&back, &text).expect("open");
+    let op = model::operation_of(&back, &model::find_by_name(&back, "D1").expect("op")).expect("operation");
+    assert!(matches!(op.params, OpParams::Drill { deep_peck: Some(d), .. } if d == group()));
+    let why = stock_proposal::problem(&back, None).expect("still proposed");
+    let err = GenerateOperation::new(&back, "D1").err().expect("a proposal still blocks generation");
+    assert!(err.to_string().contains(&why), "{err}");
+    assert_eq!(project::save_text(&back).expect("save again"), text);
+}
+
 #[test]
 fn a_stale_cached_cycle_that_carries_the_numbers_steps_the_file_too() {
     let (world, mut h) = fresh();

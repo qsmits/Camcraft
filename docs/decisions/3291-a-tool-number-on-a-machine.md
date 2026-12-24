@@ -36,7 +36,7 @@ active machine. A tool that runs on other machines only gives way to the tool
 that has its number there, and the export names it. Two tools that stand on that
 machine with one number refuse the table by name.
 
-**File.** The keys `numbers_on` and `numbers_moved` on a tool step the project version to 109. An
+**File.** The keys `numbers_on` and `numbers_moved` on a tool step the project version to 909. An
 older build ignores an unknown key and would post the tool's own number, which
 can load another tool, so it must refuse the file.
 

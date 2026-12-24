@@ -155,6 +155,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // #6883: the patch is read and checked by the command's own door.
     let (cmd, proposal) = CreateOperation::proposing_with_tool(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    let cmd = if auto { cmd.with_proposed_source(env.session.world()) } else { cmd };
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     let made = model::find_by_name(env.session.world(), &name).and_then(|e| model::operation_of(env.session.world(), &e));
@@ -162,7 +163,9 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         out["values_from"] = from;
     }
     if let Some(report) = proposal {
-        let message = if report.all_made {
+        let message = if let Some(line) = report.threads {
+            line
+        } else if report.all_made {
             operation::hole_proposal::ALL_MADE.to_owned()
         } else if let Some(d) = report.diameter {
             format!("Proposed {} holes of diameter {d:.3} mm.", report.count)

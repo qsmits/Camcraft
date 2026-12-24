@@ -27,7 +27,7 @@ pub struct SetOperationGeometry {
 
 impl SetOperationGeometry {
     pub fn new(world: &World, name: &str, items: Vec<GeoSel>) -> Result<Self, CommandError> {
-        Self::build(world, name, items, None)
+        Self::build(world, name, items, None, None)
     }
 
     /// #1864: atomically replace geometry picks and Contour per-chain overrides
@@ -38,7 +38,14 @@ impl SetOperationGeometry {
         items: Vec<GeoSel>,
         overrides: Vec<ChainOverride>,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, items, Some(overrides))
+        Self::build(world, name, items, Some(overrides), None)
+    }
+
+    /// One viewport wall click sets its rim and both levels together.
+    pub fn on_wall(
+        world: &World, name: &str, wall: &crate::pick::outline::Wall,
+    ) -> Result<Self, CommandError> {
+        Self::build(world, name, wall.items.clone(), None, Some(wall))
     }
 
     fn build(
@@ -46,6 +53,7 @@ impl SetOperationGeometry {
         name: &str,
         items: Vec<GeoSel>,
         overrides: Option<Vec<ChainOverride>>,
+        wall: Option<&crate::pick::outline::Wall>,
     ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
@@ -78,10 +86,26 @@ impl SetOperationGeometry {
         // `valid_pick` against the same entity, resolved once.
         {
             let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
+            let mut indices = HashMap::new();
             for g in &deduped {
                 let entity = *resolved
                     .entry(g.entity.as_str())
                     .or_insert_with(|| model::find_by_name(world, &g.entity));
+                // Pin each index for the whole command, including an
+                // interleaved selection larger than the interactive memo.
+                if let (Some(e), FeatureSel::Chain(id)) = (entity, &g.feature) {
+                    let index = indices.entry(e).or_insert_with(|| {
+                        if model::is_wcs(world, &e) || crate::sketch::sketch_of(world, &e).is_some() {
+                            return None;
+                        }
+                        let f = model::features_of(world, &e)?;
+                        let sides = crate::pick::chain_sides(world, &e, &f);
+                        Some(model::chain_memo::chain_index(&f, sides.as_ref()))
+                    });
+                    if index.as_ref().is_some_and(|i| i.contains(*id)) {
+                        continue;
+                    }
+                }
                 valid_pick_on(world, entity, g)?;
             }
         }
@@ -92,13 +116,38 @@ impl SetOperationGeometry {
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
+        let mut picked = prev.params.clone();
+        if let Some(wall) = wall {
+            use crate::operation::{Height, HeightReference, OpParams};
+            let Some(first) = wall.items.first() else {
+                return Err(CommandError::Invalid("The wall has no rim.".into()));
+            };
+            let top = Height::of(HeightReference::WallTop {
+                id: wall.face.id(),
+                patch: matches!(wall.face, FeatureSel::Patch(_)),
+                chain: first.feature.id(),
+            }, 0.0);
+            match &mut picked {
+                OpParams::Contour { top_z, bottom_z, tilt: None, .. }
+                | OpParams::Trace { top_z, bottom_z, edge: None, tilt: None, .. } => {
+                    *top_z = top;
+                    *bottom_z = Height::of(HeightReference::BottomOfSelection, 0.0);
+                }
+                // A chamfer starts at the lip. Width and angle still set its depth.
+                OpParams::Chamfer2D { top_z, tilt: None, .. } => *top_z = top,
+                _ => return Err(CommandError::Invalid("This operation needs a different pick.".into())),
+            }
+            if !picked.is_sane() {
+                return Err(CommandError::Invalid("Check the wall heights and cutting levels.".into()));
+            }
+        }
         // A re-pick moves every From: Selection height (M11.3 A): the
         // new picks must answer them, in order, before the swap lands.
         // Params that never read the selection pass exactly as before.
         let mut reads_sel = false;
-        prev.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
+        picked.for_each_height(|h| reads_sel |= h.reference.is_selection());
         if reads_sel {
-            super::gates::heights_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
+            super::gates::heights_gate(world, prev.setup.as_deref(), &src, &picked)?;
         }
         // A pocket-family pick that bounds no area from above is refused
         // here, at the pick, with the fix - Generate stays the backstop.
@@ -108,7 +157,7 @@ impl SetOperationGeometry {
         // probe cannot touch is refused here, by name.
         let mut params = match crate::operation::probe_from_picks(world, prev.setup.as_deref(), &prev.params, src_items(&src)) {
             Some(seeded) => seeded.map_err(CommandError::Invalid)?,
-            None => prev.params.clone(),
+            None => picked,
         };
         // #1504: a Slot's picks seed the slot that fills them, in this
         // same command - one undo takes back the pick and the seed.
