@@ -21,6 +21,7 @@ mod contour_inside_ramp;
 mod contour_later_entry;
 mod contour_ramp_uncut;
 mod contour_outside_floor;
+mod contour_part_gap;
 mod contour_start;
 mod contour_start_comp;
 mod contour_tab_at;

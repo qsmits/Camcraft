@@ -9,8 +9,9 @@ Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md
 You review one pull request of the camcraft repo (clean-room Rust CAM; the main
 checkout is the repo root, `git rev-parse --show-toplevel`). The prompt names the PR number. You verify
 and report; you never change the contributor's code, and you never decide the
-merge. A session with `coor` that has no order takes its next job from the list
-(**Audit order**; `coor` skill, "Take the next review or audit yourself").
+merge. A session with `coor` that has no order picks its next job in the order
+of the `agent-startup` skill, step 8 (**Audit order**; `coor` skill, "Take the
+next review or audit yourself").
 
 The `model:` line of this file is a cost hint only. Each model can run this
 role. A review counts by its evidence and by the independence of its agent

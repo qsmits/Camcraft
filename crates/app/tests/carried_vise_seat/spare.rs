@@ -109,16 +109,34 @@ fn a_strap_clamp_excuses_a_vise_at_the_right_height_only() {
     }
 }
 
-/// A lying bar that was cut is judged on its exact round side (#8363): steel that
-/// touches it leaves the vise spare, steel 1 mm off it does not.
+/// #8363, #8626: a lying bar that was cut is judged exactly. Steel that touches its
+/// side can hold the part, so the empty vise is only named; steel that stands off it
+/// by less than a grid cell holds nothing.
 #[test]
-fn a_clamp_at_the_side_of_a_lying_bar_excuses_the_vise_only_when_it_touches() {
+fn steel_beside_a_cut_lying_bar_excuses_the_vise_only_when_it_touches() {
     let p = Point3::new;
-    for (off, holds_it) in [(0.0, false), (1.0, true)] {
+    for (off, holds) in [(0.0, false), (0.05, true), (1.0, true)] {
         let (world, mut h, vise) = seen::flat_on_a_bar(-11.5, 60.0);
         h.execute(&world, MoveFixture::new(&world, &vise, at(300.0, 30.0, -11.5)).expect("away"));
         solid(&world, &mut h, p(-10.0, 30.0 + off, 5.0), p(10.0, 50.0, 20.0));
-        assert_eq!(held(&world, &vise), holds_it, "{off} off: {:?}", seat_check::findings(&world));
+        assert_eq!(held(&world, &vise), holds, "{off} off: {:?}", seat_check::findings(&world));
+        assert_eq!(spare(&world, &vise), !holds, "{off} off: {:?}", seat_check::findings(&world));
+    }
+}
+
+/// A block that was cut and then tilted is read to a grid cell. Steel beside it can
+/// stand off it by that much, and nothing asks for a look at it: it excuses no vise.
+#[test]
+fn a_clamp_at_a_stock_that_is_read_to_a_cell_does_not_excuse_the_vise() {
+    let p = Point3::new;
+    // The side edge of the block: 26.86 and 13.5 from its middle, turned by 30 degrees.
+    let side = 26.86 * 0.75_f64.sqrt() + 13.5 * 0.5;
+    for off in [0.0, 1.0] {
+        let (world, mut h, low) = alone::tilted();
+        solid(&world, &mut h, p(-10.0, side + off, low), p(10.0, side + 20.0, low + 40.0));
+        let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+        let found = holds(&world);
+        assert!(found.len() == 1 && found[0].fixture == vise && found[0].what.contains("read to"), "{off} off: {found:?}");
     }
 }
 

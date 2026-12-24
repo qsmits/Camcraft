@@ -254,7 +254,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         self.sliced.set(self.sliced.get().saturating_add(1));
         let exact = crate::geometry::slice::material_above_of(facets, self.bodies, z)
             .ok()
-            .map(|r| Rc::new(IndexedSlice::new(r)));
+            .map(|r| Rc::new(IndexedSlice::unindexed(r)));
         if exact.is_none() { self.note_failed(at, z); }
         exact
     }

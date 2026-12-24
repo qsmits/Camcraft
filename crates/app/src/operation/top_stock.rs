@@ -15,6 +15,9 @@ use crate::stock_sim::Dexel;
 // #6549: the stock top of a staged Face, read over its final path.
 mod face_top;
 pub(super) use face_top::{face_seed, settle as settle_face_top};
+// #8152: the floors the cuts ahead cleared, read when the grid refuses a staged Face.
+mod face_floor;
+pub(super) use face_floor::Floors;
 
 /// Stored in existing path notes, not a new persisted verifier variant. This is
 /// advisory: the move-level collision laws still decide whether posting is safe.

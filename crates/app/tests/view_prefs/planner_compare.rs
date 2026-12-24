@@ -3,7 +3,8 @@
 //! or the refusal text. A kind with no v2 path is refused by name and gives
 //! no path - never the v1 path in its place. #7774: 2D Contour has one, read
 //! here on a roughed round pocket against its wall. #7786: 2D Pocket has one,
-//! read in `planner_compare_pocket`.
+//! read in `planner_compare::pocket`. #7798: so has 2D Adaptive, read in
+//! `planner_compare::adaptive`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
 //! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182): covers app::operation (generate/v2,
@@ -53,15 +54,11 @@ fn job(kind: OpType) -> (World, History) {
     let mut params = operation::seed_params(kind.ordinal());
     if let OpParams::Contour { top_z, bottom_z, .. }
     | OpParams::Pocket { top_z, bottom_z, .. }
-    | OpParams::Adaptive2D { top_z, bottom_z, .. } = &mut params
+    | OpParams::Offset2D { top_z, bottom_z, .. } = &mut params
     {
         *top_z = Height::fixed(10.0);
         // One shallow level keeps the debug run short.
         *bottom_z = Height::fixed(9.0);
-    }
-    // 50% of D keeps the Adaptive plan fast in debug.
-    if let OpParams::Adaptive2D { optimal_load, .. } = &mut params {
-        *optimal_load = 0.5;
     }
     let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("part".into()), params).expect("create");
     h.execute(&world, create);
@@ -97,7 +94,7 @@ fn both(kind: OpType) -> (Planned, Planned) {
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let kind = OpType::Adaptive2D;
+    let kind = OpType::Offset2D;
     let (old, new) = both(kind);
     let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
     assert!(!old.moves.is_empty(), "{kind}: v1 cuts");
@@ -112,11 +109,9 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
 }
 
-#[path = "planner_compare_frames.rs"]
-mod frames;
+#[path = "planner_compare_frames.rs"] mod frames;
 
-#[path = "planner_compare_square.rs"]
-mod square;
+#[path = "planner_compare_square.rs"] mod square;
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
 #[path = "planner_compare_stamp.rs"] mod stamp;
 #[path = "planner_compare_parity.rs"] mod parity;
@@ -187,10 +182,11 @@ fn pocket_job(rough: Option<&str>, block: Mesh) -> (World, History) {
             h.execute(&world, AddTool::new(&world, rough, t).expect("rough tool"));
         }
         let mut p = operation::seed_params(OpType::Pocket.ordinal());
-        if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
+        if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
             (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
             *retract_z = Some(Height::fixed(10.0));
-            (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
+            // Conventional: V2 refuses it (#7795), so its v1 path stays current beside a V2 Contour.
+            (*stepdown, *stock_to_leave, *stepover, *climb) = (5.0, 0.2, 2.0, false);
         }
         h.execute(&world, CreateOperation::new(&world, "Op0", rough, src.clone(), p).expect("rough"));
         h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate the roughing"));
@@ -398,5 +394,7 @@ fn v2_contour_under_control_and_wear_programs_the_span_of_the_old_planner_form()
 }
 
 /// #7786: 2D Pocket under both planners.
-#[path = "planner_compare_pocket.rs"]
-mod pocket;
+#[path = "planner_compare_pocket.rs"] mod pocket;
+
+/// #7798: 2D Adaptive under both planners.
+#[path = "planner_compare_adaptive.rs"] mod adaptive;

@@ -16,7 +16,7 @@ fn run(moves: &[Move]) -> RapidStockOut {
     let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
     let geom = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 30.0 };
     let op = SimOp { moves, radius: R, ball: false, cone: None, corner: None };
-    let section = StockRapidSection { op, cutter: Cutter::flat(&geom), watch_spindle: true };
+    let section = StockRapidSection { op, cutter: Cutter::flat(&geom), plunge: None, watch_spindle: true, continue_plunge: false };
     simulate_stock_and_spindle(&mut dex, &[section], 0.02, 1e-6).expect("sim")
 }
 
@@ -60,4 +60,30 @@ fn the_watched_feeds_of_a_program_share_one_station_budget() {
     assert!(out.spindle_hits.is_empty());
     assert!(out.spindle_near.iter().all(|&(_, i)| i < first), "{:?}", out.spindle_near);
     assert!(out.spindle_near.len() >= first - 1, "{:?} before {first}", out.spindle_near);
+}
+
+#[test]
+fn a_stopped_spindle_plunge_that_the_tool_cannot_make_has_both_findings() {
+    use super::super::PlungeTool;
+    use crate::verify::Warning;
+    let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
+    let geom = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 12.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 30.0 };
+    let moves = [
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 21.0), None),
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 21.0), Point3::new(0.0, 0.0, 2.0), Some(300.0)),
+    ];
+    let op = SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None };
+    let section = StockRapidSection {
+        op,
+        cutter: Cutter::flat(&geom),
+        plunge: Some(PlungeTool { center_cutting: false, flute: Some(12.0), center_only: false }),
+        watch_spindle: true,
+        continue_plunge: false,
+    };
+    let out = simulate_stock_and_spindle(&mut dex, &[section], 0.02, 1e-6).expect("sim");
+    assert_eq!(out.spindle_hits, vec![(0, 1)]);
+    assert_eq!(
+        out.warnings,
+        vec![(0, vec![Warning::CenterCutPlunge { at: 1 }, Warning::PlungeTooDeep { at: 1, mm: 18.0, limit_mm: 12.0 }])]
+    );
 }

@@ -268,6 +268,10 @@ mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
 #[cfg(test)]
+mod reach_letter_tests;
+#[cfg(test)]
+mod reach_letter_probe;
+#[cfg(test)]
 mod failed_slice_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
@@ -349,7 +353,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
-pub use nc_rapids::{RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
+pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};

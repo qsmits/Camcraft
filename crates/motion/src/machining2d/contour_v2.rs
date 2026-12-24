@@ -1,9 +1,8 @@
 //! 2D Contour of inside walls (and outside, #7775) on the path kernel (#7774): the level ladder,
 //! the passes that earlier operations cut as the recipe's `cleared` input,
-//! `contour_recipe` for each level, and the arcs as moves. Provenance: our
-//! own design record `docs/decisions/7774-v2-contour.md`; the offset and
-//! dilation-erosion of polygon geometry (Minkowski operations, de Berg et
-//! al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
+//! `contour_recipe` for each level, and the arcs as moves. Provenance: our own design record
+//! `docs/decisions/7774-v2-contour.md`; the offset and dilation-erosion of polygon geometry (Minkowski
+//! operations, de Berg et al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
@@ -15,7 +14,7 @@ use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED};
 use camcraft_pathkernel::fit::{FitArc, FitPart};
 use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourEntry, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
-use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane, region};
+use camcraft_pathkernel::{Bounds, MaterialSide, Note, PlannerEngine, Selection, Stage, ToolShape, Verdict, WorkPlane, region};
 
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
@@ -209,11 +208,11 @@ fn flush(cuts: &mut Vec<Vec<Point2>>, run: &mut Vec<Point2>) {
     run.clear();
 }
 
-/// The recipe's output, or its refusal by name. An incomplete plan is
-/// refused: no lap is cut in part.
-fn done(v: Verdict<ContourPlan>) -> Result<ContourPlan, GenError> {
+/// The recipe's output and its notes (#8495), or its refusal by name. An
+/// incomplete plan is refused: no lap is cut in part.
+fn done(v: Verdict<ContourPlan>) -> Result<(ContourPlan, Vec<Note>), GenError> {
     match v {
-        Verdict::Done { out, fallbacks, .. } if fallbacks.is_empty() => Ok(out),
+        Verdict::Done { out, fallbacks, notes } if fallbacks.is_empty() => Ok((out, notes)),
         Verdict::Done { .. } | Verdict::Incomplete { .. } => Err(refuse("could plan only part of the contour, or only by a fallback")),
         Verdict::Refused(r) => Err(refuse(&format!("is refused: {r}"))),
     }
@@ -224,8 +223,8 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
 }
 
 /// The plan of one level at `z`: `cleared` comes from the earlier passes,
-/// whose cutter-centre paths at the level it returns with the plan.
-fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: comp::LapLead, (z, asked): (f64, Option<&entry::Asked>)) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
+/// whose cutter-centre paths at the level it returns with the plan and its notes.
+fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: comp::LapLead, (z, asked): (f64, Option<&entry::Asked>)) -> Result<(ContourPlan, Vec<Note>, links::Cuts), GenError> {
     let ContourJob { walls, stock, passes } = job;
     let inside = cp.side == Side::Inside;
     let on_side = |q: Point2| if inside { walls.contains(q) } else { !walls.contains(q) && stock.is_some_and(|s| s.contains(q)) };
@@ -273,7 +272,7 @@ fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, lead: c
         entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
     };
     match contour_recipe(&recipe) {
-        Ok(v) => entry::verdict(v, z).and_then(done).map(|p| (p, cuts)),
+        Ok(v) => entry::verdict(v, z).and_then(done).map(|(p, notes)| (p, notes, cuts)),
         Err(e) => {
             let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) { V2_NOT_ROUGHED } else { V2_CONTOUR };
             Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} {V2_OFF}", e.text())))
@@ -330,7 +329,7 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
     for (n, z) in cp.levels()?.into_iter().enumerate() {
         crate::cancel::check_inner()?;
         let asked = entry::asked(cp, n == 0, std::mem::replace(&mut above, z), z)?;
-        let (plan, mut cleared) = level(cp, &selection, job, lead, (z, asked.as_ref()))?;
+        let (plan, notes, mut cleared) = level(cp, &selection, job, lead, (z, asked.as_ref()))?;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
@@ -368,6 +367,7 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
             cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
             last = Some(links::End { at: b.at(), cleared: cleared.clone() });
         }
+        path.iter_mut().for_each(|b| notes.iter().filter(|n| n.stage() == Stage::Recipe).for_each(|n| b.note_once(n.text())));
     }
     let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
     let end = path.at();

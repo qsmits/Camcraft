@@ -1,11 +1,10 @@
 //! The stock check of `camcraft-sim check` (#2586): the program cuts a
 //! stock box move by move, and before each move is cut it is judged
-//! against the material that is left: a rapid through material, and
-//! the holder law (the shank and holder
-//! bands over the flute must not meet material). A drill is cut with its point cone, and a
-//! rapid that goes straight up reads it with that cone too (`cutter`). A section cut at an A
-//! index (#5120) is cut and judged in the part frame, with the disc and the
-//! bands square to its tool axis (`posed`).
+//! against the material that is left: a rapid through material, and the holder law (the
+//! shank and holder bands over the flute must not meet material). A drill is cut with its
+//! point cone, and a rapid that goes straight up reads it with that cone too (`cutter`). A
+//! section cut at an A index (#5120) is cut and judged in the part frame, with the disc and
+//! the bands square to its tool axis (`posed`).
 //! Provenance: height-field and distance-field stock removal is general
 //! CAM verification practice from published literature (the `stock_sim`
 //! module states its sources); the band stack over the flute is the
@@ -20,6 +19,7 @@ use camcraft_sim::stock_sim::{auto_cell, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
 use super::cutter::{bands, cut, point_in_material, straight_up, Cutter};
+use super::{entry::Entry, entry_feed::Feed};
 use super::frames::{shifted, span};
 use super::job::{round_stock, Shapes};
 use super::posed::{ring_disc, Column};
@@ -65,7 +65,7 @@ pub fn samples(mv: &Move, step: f64) -> (Vec<Point3>, bool) {
 
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
 /// material deeper than `thr`: the ring disc in the X-Y plane.
-fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
+pub(super) fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
     ring_disc(stock, p, ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), r, thr, reads)
 }
 
@@ -200,8 +200,17 @@ pub fn check(
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
     let mut posed_cut = false;
+    let mut entry = Entry::default();
     for s in &program.sections {
-        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
+        // #7967: also the moves that this check skips, and the sections that it leaves out.
+        s.lines.iter().zip(&s.blind).filter(|(_, blind)| **blind).for_each(|(line, _)| entry.blind(*line));
+        let Some((first, last)) = span(&s.lines, &s.skip) else {
+            if !s.moves.is_empty() {
+                entry.unread();
+            }
+            continue;
+        };
+        entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
             let why = format!("lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)", 53 + s.offset);
             report.not_judged(CHECK, &why);
@@ -255,8 +264,10 @@ pub fn check(
             holder_unstated.push(t_no);
         }
         let mut pending: Vec<Move> = Vec::new();
-        for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
+        entry.section(t_no, &tool, s.offset, s.origin, s.index_a);
+        for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
             if *skip {
+                entry.unread();
                 continue;
             }
             let mv = shifted(mv, shift);
@@ -293,6 +304,12 @@ pub fn check(
                     return spindle_gap(report, &why);
                 }
                 hit = probe(&stock);
+            }
+            // #7967: the entry check reads the move on the stock before it is cut (`entry_feed`).
+            let posed = mv.axis.is_some() || posed_cut;
+            let feed = Feed { mv: &mv, pts: (&pts, whole), line: *line, blind: *blind, posed, t_no, tool: &tool, shape, z: [z0, z1], cell };
+            if let Err(e) = entry.visit(&feed, &mut stock, &mut pending, report) {
+                return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;
@@ -379,4 +396,5 @@ pub fn check(
     if holder_found == 0 && judged > 0 && holder_unstated.is_empty() && holder_part.is_none() {
         report.pass(HOLDER, "no shank or holder band meets material");
     }
+    entry.close(cell, report);
 }

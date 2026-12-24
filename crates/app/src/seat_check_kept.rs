@@ -38,9 +38,7 @@ pub fn forget() {
 }
 
 /// Does the kept answer hold the mesh that `w` points at?
-#[doc(hidden)]
-#[must_use]
-pub fn keeps(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
+pub(crate) fn keeps(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
     LAST.with(|l| l.borrow().as_ref().is_some_and(|(_, meshes, _)| meshes.has(w)))
 }
 

@@ -369,6 +369,33 @@ axis, such as a clamp or a door: each one is kept and moves nothing. A
 code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
 M99 are refused.
 
+**Straight plunges.** The `entry` check reads each straight feed down into
+the stock. It fails, by NC line, when the tool has no edge at its centre or
+when the hole is deeper than the flute. State the tool with `center-cut` or
+`no-center-cut` and with `flute=` in `--tools`, for example
+`T1=10:flute=20:no-center-cut`; a `ball` tool needs no word. A plunge by a
+tool that does not state them is named as not judged. So is a plunge at a
+thin floor, a rim or a wall that the stock grid cannot tell from air, when
+the tool could not make it; a smaller `--cell` reads closer. A plunge at an
+indexed A, or after a cut at one, is not judged either.
+
+A feed down that is not straight is read in one case only: it is steeper
+than 30 degrees from level, and its tool states `no-center-cut` or neither
+word. That is no ramp for such a tool, and it is no straight plunge. Where
+it goes into material, or too near to it for the stock grid, it is named as
+not judged, by NC line. A ramp of a few degrees and a G2 or G3 helix are
+not read, and the PASS line of the check says so.
+
+The check must know the position that a feed along Z starts from: X, Y and
+Z. It knows none of the three before the first move without `--start`, and
+after a G28, G30 or G53 move in a work offset with no `--wcs`. An axis is
+known again after a G0 or G1 line in G90 that states it, and the position
+is known when all three are. A feed along Z before that is named as not
+judged, by NC line; give `--wcs` and `--start`, or state X, Y and Z in
+rapids before the plunge. A touch probe (`probe`) that feeds straight into
+material is named as not judged also, and needs no `center-cut` or `flute=`
+word.
+
 ### Check against a sim job
 
 ```sh
@@ -396,6 +423,10 @@ its tip, so it can report material that the point would miss, for example a
 rapid back down into a drilled hole. A stopped spindle that only touches a
 drilled hole is not judged. A tool with no stated kind in `tools.json` is
 judged as an end, ball or bull mill, and a note names it.
+
+The `entry` check runs on a job too. A drill of the job cuts at its centre. The
+job does not state this for a tool of another kind, so its straight plunge into
+material is named as not judged.
 
 A pass does **not** say that the program matches the planned toolpaths of the
 job, or that it spares the part: neither is compared.

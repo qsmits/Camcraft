@@ -46,7 +46,8 @@
 
 use flecs_ecs::prelude::World;
 
-pub use self::kept::{forget, judgements, keeps};
+pub(crate) use self::kept::keeps;
+pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};
@@ -273,7 +274,6 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
     f.level = Level::Note;
     f
 }
-
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
 /// The kind of a seat that cannot be judged.
 const NOT_KNOWN: &str = "fixture_seat_not_known";

@@ -37,6 +37,7 @@ mod cmd;
 mod gates;
 pub(super) mod import_model;
 pub(super) mod input_owner;
+mod key_owner;
 mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;
@@ -130,9 +131,15 @@ pub(crate) const TYPES: [&str; camcraft_app::operation::KIND_COUNT] =
 /// keys only while no text field owns focus (imgui's io.WantTextInput
 /// guard - a dialog must never spawn mid-type). The keys are declared once,
 /// in the command table (#4484), and fire the menu bar's path, the same
-/// `crate::actions` entry the ribbon uses.
+/// `crate::actions` entry the ribbon uses. The window on top has the keys
+/// (`input_owner`); one that it has no use for is said (#8476, `key_owner`).
 pub(super) fn shortcuts(ui: &mut Ui, state: &mut State) -> input_owner::Owner {
+    let lost = input_owner::untaken(ui.ctx());
     let owner = input_owner::capture(ui.ctx(), state);
+    if matches!(owner, input_owner::Owner::Window(_)) {
+        let field = ui.memory(|m| m.focused().is_some());
+        ui.input(|i| key_owner::say_held(i, state, field, lost));
+    }
     let typing = owner == input_owner::Owner::Document && ui.memory(|m| m.focused().is_some());
     // A number that is typed on the operation page is part of what is saved,
     // posted or generated: these keys end the field and then run (`op_draft`).

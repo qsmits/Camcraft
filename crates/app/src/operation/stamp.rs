@@ -238,10 +238,17 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    super::stamp_8118::write(params, &mut h); traverse::write(world, setup, params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
+    super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
+    traverse::write(world, setup, params, &mut h);
     super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
-    super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
-    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_8369::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #8369: tab leads; #7342: lean and shift; #7346: contour travel reach
+    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
+    super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
+    super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
+    super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
+    super::stamp_7117::write(params, &mut h); // #7117: tab rides
+    super::stamp_8369::write(params, &mut h); // #8369: tab leads
+    super::stamp_7342::write(params, &mut h); // #7342: lean and shift
+    super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });
     #[cfg(test)]
     let stamp_face = stamp_face && !face_feed_tests::skip_salt();
@@ -250,8 +257,10 @@ fn stamp_full(
     }
     face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
     super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
-    super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
-    super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
+    super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
+    super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
+    super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
+    super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
@@ -265,12 +274,13 @@ fn stamp_full(
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
-    ring_feed::write(params, &mut h); // B16: corrected 3D roughing feeds
+    ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
     sinker::write(world, op_name, setup, params, &mut h);
-    params.stamp_with(world, setup, Some(src), &mut h); super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
+    params.stamp_with(world, setup, Some(src), &mut h);
+    super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
@@ -379,30 +389,9 @@ mod traverse;
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
 
-#[cfg(test)]
-#[path = "stamp_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "stamp_skin_tests.rs"]
-mod skin_tests;
-
-#[cfg(test)]
-#[path = "stamp_5681_tests.rs"]
-mod thin_stock_tests;
-#[cfg(test)]
-#[path = "stamp_5617_tests.rs"]
-mod hidden_rest_5617_tests;
-#[cfg(test)]
-#[path = "stamp_upright_reach_tests.rs"]
-mod upright_reach_tests;
-#[cfg(test)]
-#[path = "stamp_7262_tests.rs"]
-mod finish_scope_7262_tests;
-
 #[path = "stamp_ring_feed.rs"]
 mod ring_feed;
 
 #[cfg(test)]
-#[path = "stamp_ring_feed_tests.rs"]
-mod ring_feed_tests;
+#[path = "stamp_test_modules.rs"]
+mod test_modules;

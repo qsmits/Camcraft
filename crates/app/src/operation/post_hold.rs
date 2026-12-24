@@ -71,9 +71,9 @@ fn count(world: &World, entity: &Entity, warns: &[crate::verify::Warning]) -> Po
 
 /// What a hold is computed from, read in place (no clone of the path or
 /// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
-/// count and cached warnings, and the exact text of the post file its
-/// setup mounts (the live recheck reads that file's rotary order, and an
-/// edit outside the app bumps no revision). The first-traverse revision
+/// count and cached warnings, and the content digest of the post script its
+/// setup mounts (#8490: the live recheck reads that file's text, and an edit
+/// outside the app can keep its modified time). The first-traverse revision
 /// also tracks changes made directly to its world inputs (#5886).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HoldInputs {
@@ -82,7 +82,7 @@ pub struct HoldInputs {
     pub review: usize,
     pub moves: usize,
     pub cached: usize,
-    pub post_file: Option<crate::posting::job::MountedScripts>,
+    pub post_digest: Option<[u8; 32]>,
     pub first_traverse_revision: u64,
 }
 
@@ -95,19 +95,8 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
     HoldInputs {
         stamp, suppressed, review, moves, cached,
-        post_file: matches!(crate::setup_mount::post_of(world, setup.as_deref()), crate::schema::PostRef::File(_))
-            .then(|| crate::posting::job::MountedScripts::display(world)),
+        post_digest: super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
-    }
-}
-
-impl HoldInputs {
-    /// Compute the display value with exactly the sources in its key.
-    pub fn with_scripts<T>(&self, read: impl FnOnce() -> T) -> T {
-        match &self.post_file {
-            Some(scripts) => scripts.with_snapshot(read),
-            None => read(),
-        }
     }
 }
 

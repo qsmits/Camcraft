@@ -77,10 +77,11 @@ fn square_job() -> Harness<'static, ShellUi> {
         .expect("the floor face");
     let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(floor) }]);
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, .. } = &mut p {
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
+        *climb = false; // conventional, which V2 refuses (#7795): its v1 path stays current beside a V2 Contour
     }
     st.history.execute(&st.world, CreateOperation::new(&st.world, ROUGH, TOOL, src.clone(), p).expect("rough"));
     let mut p = operation::seed_params(OpType::Contour.ordinal());

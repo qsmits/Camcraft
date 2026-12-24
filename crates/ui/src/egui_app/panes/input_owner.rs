@@ -176,6 +176,11 @@ pub(in crate::egui_app) fn begin(ui: &mut Ui, state: &mut State) -> Held {
     }
 }
 
+/// Did no window take the Delete of the last frame? Nothing in it could be removed.
+pub(super) fn untaken(ctx: &Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<Option<Id>>(owner_id().with("remove"))).flatten().is_some()
+}
+
 /// Take a single fresh press for the top library only. Focus and the
 /// selected layer were captured before any field could surrender focus.
 pub(in crate::egui_app) fn remove(ui: &Ui) -> bool {

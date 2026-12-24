@@ -4,7 +4,9 @@
 
 use super::*;
 
+use camcraft_app::commands::SetSetupStockSource;
 use camcraft_app::geometry::Aabb;
+use camcraft_app::setup_stock::{self, StockSource};
 
 pub(super) fn vise_at(world: &World, h: &mut History, x: f64, y: f64, z: f64) -> String {
     let cmd = InsertVise::new(world, &low_vise(12.0).with_opening(53.72), Some("Setup2"), VisePlacement::At(at(x, y, z))).expect("vise");
@@ -63,6 +65,45 @@ fn two_vises_that_hold_nothing_are_held_until_one_has_the_part() {
     h.execute(&world, cmd);
     let found = seat_check::findings(&world);
     assert!(found.len() == 1 && found[0].fixture == two && found[0].level == Level::Note, "{found:?}");
+}
+
+/// The faced block turned by 30 degrees in Setup2, and the lowest Z of it there.
+pub(super) fn tilted() -> (World, History, f64) {
+    let (world, mut h) = job(false, None);
+    h.execute(&world, AlignPartToSetup::turn_by(&world, "Setup2", [30.0, 0.0, 0.0], TurnPivot::PartCentre).expect("30 degrees"));
+    if setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("takes it over"));
+    }
+    // 53.72 x 27 about the middle of the part, 13.5 up. Its sides are read to a cell. The part ends at Z 37.19.
+    let half = 26.86 * 0.5 + 13.5 * 0.75_f64.sqrt();
+    op(&world, &mut h, "Next", SrcRef::Stock, face(37.5));
+    (world, h, 13.5 - half)
+}
+
+/// #5435 carries a stock through any turn: tilted, it stands on an edge.
+#[test]
+fn a_tilted_setup_with_a_vise_beside_the_part_does_not_post() {
+    let (world, mut h, low) = tilted();
+    assert!(posting::post_setup_unwritten(&world).is_ok(), "without a vise: {:?}", posting::verification_gate(&world));
+    for (x, z) in [(300.0, low), (-300.0, low - 5.0)] {
+        let name = vise_at(&world, &mut h, x, 26.86, z);
+        assert!(holds(&world).iter().any(|f| f.fixture == name), "{x} {z}: {:?}", seat_check::findings(&world));
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{x} {z}");
+        assert!(h.undo(&world) && holds(&world).is_empty());
+    }
+}
+
+#[test]
+fn a_tilted_setup_over_a_plate_without_jaws_does_not_post_without_a_word() {
+    for under in [0.0, 2.0] {
+        let (world, mut h, low) = tilted();
+        let params = plate::preset("12 x 12 in").expect("preset").params();
+        h.execute(&world, InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(at(-150.0, -150.0, low - under))).expect("plate"));
+        let found = seat_check::findings(&world);
+        assert!(found.iter().any(|f| f.level != Level::Note), "{under} mm under it: {found:?}");
+        let report = posting::verification_report(&world);
+        assert!(!report.problems.is_empty() || !report.warnings.is_empty(), "{under} mm under it");
+    }
 }
 
 /// Corners in Y and Z, and the triangles that close the ends over them.

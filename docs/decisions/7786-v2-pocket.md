@@ -38,30 +38,30 @@
 | `stepover`, `optimal_load` | supported (the ring step) |
 | `stepdown`, `feed`, `plunge_feed` | supported; the helix runs at the plunge feed |
 | `clearance_z`, `top_z`, `bottom_z` | supported |
-| `retract_z` | not read: V2 makes no hop between cuts |
+| `retract_z` | the plane of the retract link (#7796, `7796-v2-pocket-links.md`) |
 | `climb` | true supported; false refused |
 | `entry` | Helix only; else refused |
 | `helix_radius`, `links.ramp_angle` | supported |
-| `stock_to_leave`, `floor_stock` | 0 only; else refused |
+| `stock_to_leave`, `floor_stock` | planned (#7793, `7793-v2-pocket-stock.md`) |
 | `blend_turns` | false only; else refused |
 | `blend_radius` | irrelevant without blends |
 | `corner_relief` | off only; else refused |
 | `rest` | off only; else refused |
-| `tilt`, rotated WCS | refused |
+| `tilt`, rotated WCS | a rotated WCS planned (#7796); a tilt refused (#7945) |
 | `pass_start` | Auto only; else refused |
 | `picks` | refused when not empty |
-| `links.level` | Clearance, Auto; else refused |
-| `links.pass` | Clearance, Retract (no lift is made); else refused |
-| `links.transition` | none only; else refused |
+| `links.level` | Clearance, Auto, Retract, Keep down, each link proved (#7796) |
+| `links.pass` | Clearance, Auto, Retract, Keep down, each link proved (#7796) |
+| `links.transition` | none or Helix; Plunge, Ramp and the others refused (#7796) |
 | `links.helix_pitch` | 0 only; else refused |
-| `links.max_stay_down` | irrelevant: the recipe's link proof decides |
+| `links.max_stay_down` | read by the keep-down link (#7796, `7796-v2-pocket-links.md`) |
 | `links.approach.compensation` | In computer only; else refused |
 | `links.approach.equal_steps` | supported (the level ladder) |
 | `links.approach.*` set by the app | irrelevant |
 | each other `links.approach.*` (pre-drilled entry too) | default only; else refused |
 | Boundary settings, open boundary, 'Do not touch', DXF sketch | refused (the sketch and Boundary refusals read at the source, see below) |
 | tool | flat end mill only |
-| stock above Top of Part | refused |
+| stock above Top of Part | planned: the ladder starts at the stock top (#7793) |
 | two or more pocket outlines, islands | refused |
 
 **Refused by the kernel stages**, by their own names: a sharp inside corner

@@ -15,19 +15,15 @@
 
 mod common;
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
-#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
-#[path = "operations/finish_entry_refusal.rs"]
-mod finish_entry_refusal;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
+#[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
+#[path = "operations/finish_entry_refusal.rs"] mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
-#[path = "operations/hole_over_opening.rs"]
-mod hole_over_opening;
-#[path = "operations/coaxial_hole.rs"]
-mod coaxial_hole;
+#[path = "operations/hole_over_opening.rs"] mod hole_over_opening;
+#[path = "operations/coaxial_hole.rs"] mod coaxial_hole;
 // #4855: the swarf kinds' tolerance has a stated upper bound.
-#[path = "operations/swarf_tolerance_bound.rs"]
-mod swarf_tolerance_bound;
-#[path = "operations/chord_tolerance.rs"]
-mod chord_tolerance;
+#[path = "operations/swarf_tolerance_bound.rs"] mod swarf_tolerance_bound;
+#[path = "operations/chord_tolerance.rs"] mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
@@ -40,7 +36,8 @@ mod rotary_flow_spiral;
 #[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
-mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
+mod rotary_guided;
+#[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
@@ -56,7 +53,10 @@ mod contour_tab_depth;
 mod contour_whole_real_tip;
 // #2658: a new outline's ring starts where the stock stands in its reach.
 #[path = "operations/contour_whole_stock_start.rs"]
-mod contour_whole_stock_start; #[path = "operations/waterline_stepover.rs"] mod waterline_stepover; #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover; #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+mod contour_whole_stock_start;
+#[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
+#[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
+#[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
@@ -5529,12 +5529,11 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisContour,
         OpType::RotaryContour,
         OpType::RotaryOffset,
-        OpType::RotaryFlow,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && [OpType::RotaryParallel, OpType::RotaryFlow].iter().all(|t| t.info().accepts(flat)), "#7523 slices 1, 2");
     assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
     assert!(OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#8210: the bull nose again");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
@@ -7492,25 +7491,27 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
 }
 
 #[test]
-fn rotary_flow_refuses_a_flat_tool_and_nonsense_numbers_by_name() {
-    // The flow band's doors (#2826): a flat tool has no ball to ride
-    // the band's radial poses (generation), a zero tolerance is no
+fn rotary_flow_refuses_a_drill_and_nonsense_numbers_by_name() {
+    // The flow band's doors (#2826): a drill has no side to ride the
+    // band (generation; a flat end mill is let in since #7523, seated on
+    // its real shape - `rotary_flow_flat_tool`), a zero tolerance is no
     // verify budget, a lead past 90 degrees is no lean the pose law
     // admits, and a zero cone allows no tilt at all (creation - the
     // sane door, the twins' law minus the station window).
     let (world, mut history) = box_part_world();
     add_tool(&world, &mut history, "BN-0600");
+    add_tool(&world, &mut history, "DR-0600");
     let src = mac_top_edges(&world);
     common::create_past_the_tool_law(
         &world,
         &mut history,
         "RF1",
-        "EM-0600-4FL",
+        "DR-0600",
         src.clone(),
         rotary_flow_params(25.0),
     );
     let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, "RF1")
-        .expect_err("a flat tool cannot ride the band")
+        .expect_err("a drill cannot ride the band")
     else {
         panic!("expected a machining refusal");
     };

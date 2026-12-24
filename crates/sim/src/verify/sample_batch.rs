@@ -6,10 +6,11 @@ use super::laws::{boundary_samples, dist2_seg};
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
+use super::slice_index::IndexedSlice;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::Point2;
 
 /// One band's upright or leaning column, after the skip the law names.
 pub(super) struct Column {
@@ -72,13 +73,17 @@ pub(super) fn judge(
     // single grid used).
     let cell = (narrow / 2.0).max(wide / 8.0) + grow + 1e-9;
     let step = reach_step(r, &bands, chord_tol);
-    let deepest_island: Option<Option<Region>> =
-        z_deepest.is_finite().then(|| cx.model.map(|f| rest.islands_at(f, z_deepest, deepest_move))).flatten();
+    let deepest_island: Option<Option<std::rc::Rc<IndexedSlice>>> =
+        z_deepest.is_finite().then(|| cx.model.map(|f| rest.island_slice(f, z_deepest, deepest_move))).flatten();
     if rest.law_failed() {
         return;
     }
+    // #7121: each walked column asks the part test once. Both regions answer
+    // through the exact edge index (`IndexedSlice::contains` is
+    // `Region::contains`, bit for bit): a query reads the edges near its Y.
+    let region = IndexedSlice::new(cx.region.clone());
     let part_at = |q: Point2| -> bool {
-        !cx.region.contains(q)
+        !region.contains(q)
             || deepest_island
                 .as_ref()
                 .and_then(|o| o.as_ref())

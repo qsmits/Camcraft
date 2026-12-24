@@ -117,6 +117,15 @@ jobs:
           else
             echo "no step timings of an earlier run at $history: plan order"
           fi
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Batch gate tier
         id: gate
         if: ${{ steps.yield.outputs.skip != 'true' }}
@@ -242,6 +251,15 @@ jobs:
         with:
           pattern: gate-logs-post-merge-${{ github.run_id }}-lane-*
           path: lanes
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Lane verdict
         id: join
         shell: bash
@@ -312,6 +330,15 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Install the wasm32 Rust target
         if: ${{ steps.decide.outputs.run == 'true' }}
         shell: bash

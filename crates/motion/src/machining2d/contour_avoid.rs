@@ -122,6 +122,7 @@ fn contour_impl_avoid(
             sink.lead_notes.join("; ")
         )));
     }
+    super::contour_part_gap::say_part_gaps(&mut sink.lead_notes, std::slice::from_ref(region), p);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     emit_band_avoid(&mut b, &band, p, &lad, pick, exit, avoid, &mut sink)?;
     let cur = b.at();

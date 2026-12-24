@@ -94,7 +94,8 @@ fn contour_impl(region: &Region, p: &ContourParams, part: Option<PartRef<'_>>) -
     p.validate()?;
     // Control-side compensation (M13.11): its parameter door first.
     contour_comp::door(p)?;
-    let (planned, lead_notes) = plan_ring_band(region, p, part, p.stock_to_leave)?;
+    let (planned, mut lead_notes) = plan_ring_band(region, p, part, p.stock_to_leave)?;
+    super::contour_part_gap::say_part_gaps(&mut lead_notes, std::slice::from_ref(region), p);
     emit_planned(&planned, p, lead_notes)
 }
 

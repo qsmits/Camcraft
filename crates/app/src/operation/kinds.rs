@@ -2346,7 +2346,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_flow,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_FLOW,
         },
         KindInfo {
             ty: OpType::LaserProfile,

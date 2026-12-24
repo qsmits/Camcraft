@@ -116,6 +116,35 @@ fn a_stopped_spindle_while_drilling_is_found_and_a_return_down_the_hole_is_not_a
     assert!(out.contains("NOT JUDGED  spindle: ") && !out.contains("FAIL        spindle"), "{out}");
 }
 
+/// #7967 with #2588: the entry check reads a job's tools. A drill cuts at its centre; the job
+/// does not state that of an end mill or of a tool with no kind, so their plunge is no pass.
+#[test]
+fn the_entry_check_passes_a_drill_of_a_job_and_does_not_judge_its_end_mill() {
+    for cycle in CYCLES {
+        // With no `--start`, X and Y are known only after a move that states them.
+        let cycle = &format!("G0 X1. Y1.\nG0 X0. Y0.\n{cycle}");
+        let (_, out) = judged(drilled(DRILL), &hole("S3000 M3", cycle, ""));
+        assert!(out.contains("PASS        entry: each straight plunge into material (1)"), "{cycle}: {out}");
+        for kind in [r#""kind":"end_mill","#, ""] {
+            let (code, out) = judged(drilled(kind), &hole("S3000 M3", cycle, ""));
+            assert_eq!(code, Some(3), "{cycle}: {out}");
+            assert!(out.contains("NOT JUDGED  entry: line 9: T2 plunges straight into material"), "{cycle}: {out}");
+            assert!(!out.contains("PASS        entry"), "{cycle}: {out}");
+        }
+    }
+}
+
+/// The entry check cuts the moves before a plunge with the shape of the drill: the 118 degree
+/// cone stands under X2 from Z-4.8 down, and a flat end of T2 would have removed it.
+#[test]
+fn the_entry_check_reads_the_cone_that_a_drill_of_a_job_leaves() {
+    let after = "T3 M6\nS8000 M3\nG0 X2. Y0.\nG0 Z1.\nG1 Z-6. F100.\nG0 Z10.\n";
+    let (_, cone) = judged(drilled(DRILL), &hole("S3000 M3", G81, after));
+    assert!(cone.contains("entry: line 14: T3 plunges straight into material"), "{cone}");
+    let (_, flat) = judged(drilled(""), &hole("S3000 M3", G81, after));
+    assert!(!flat.contains("T3 plunges straight into material"), "{flat}");
+}
+
 #[test]
 fn the_play_seed_cuts_a_drill_with_its_cone() {
     let dir = drilled(DRILL).write();

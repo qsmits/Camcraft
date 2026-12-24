@@ -14,9 +14,12 @@
 
 mod carry;
 mod entry;
+mod loop_gap;
+mod part_gap;
 
 pub use carry::ContourRefusal;
 pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTRY_UNCLEARED};
+pub use part_gap::part_gap_text;
 
 use carry::Carry;
 
@@ -24,7 +27,7 @@ use crate::boundary::CornerPlace;
 use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::order::Direction;
-use crate::region_build::wall_on_stock;
+use crate::region_build::{enclosed, wall_on_stock};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
 
@@ -154,6 +157,12 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_NARROW).at(at).fix("use a smaller tool or a larger stock").into());
     }
     let mut c = Carry::default();
+    // #8495: the lap goes round two parts that the tool cannot pass between.
+    if rc.side == MaterialSide::Outside
+        && let Some(text) = part_gap_text(&enclosed(rc.selection)?, 2.0 * rc.tool.radius(), 0.0)
+    {
+        c.say(text)?;
+    }
     let c_in = rc.cleared;
     let fin = c.take(Stage::Finish, finish(&laps, c_in.swept, c_in.cuts, c_in.places, &input)?)?;
     let entry = match rc.entry {

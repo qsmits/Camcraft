@@ -135,3 +135,5 @@ pub(crate) mod predrilled_page_tests;
 pub(crate) mod carried_zero_tests;
 #[path = "rest_adaptive_tests.rs"]
 pub(crate) mod rest_adaptive_tests;
+#[path = "key_owner_tests.rs"]
+pub(crate) mod key_owner_tests;

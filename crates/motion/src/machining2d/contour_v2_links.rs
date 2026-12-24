@@ -18,11 +18,14 @@ use super::super::contour_params::ContourParams;
 /// The longest piece of a keep-down line outside the cleared area (mm).
 const OUTSIDE: f64 = 1e-3;
 
+/// Cutter-centre paths, one polyline for each cut.
+pub(super) type Cuts = Vec<Vec<Point2>>;
+
 /// Where a lap ended, and the cutter-centre paths that cleared its level:
 /// the earlier passes and the laps of the level so far.
 pub(super) struct End {
     pub at: Point3,
-    pub cleared: Vec<Vec<Point2>>,
+    pub cleared: Cuts,
 }
 
 /// The link of kind `kind` from `end` to the plunge point `to` of the next

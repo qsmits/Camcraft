@@ -1,0 +1,152 @@
+//! Issue #8419: a 3D Pocket Adaptive with a helix entry over a single
+//! rectangular island must post. On the baseline the operation is
+//! refused - "entry refused: a crossing microlift has no proved rapid
+//! landing; use another entry or pocket strategy", after a partial
+//! path. The issue's expected behaviour: the generator falls back to a
+//! full retract for that one crossing return instead of refusing the
+//! operation. The part is the issue's own reproduction: a 24 x 20 x 2
+//! base with one rectangular island (x 4..19, y 3..17) standing to
+//! z 3.25, a D3.175 flat end mill, adaptive strategy, helix entry,
+//! leave 0.5, stepdown 1.5, optimal load 0.3 - the issue's script
+//! parameters verbatim, through the same MCP doors the issue's script
+//! used (the machine mount, the post, the work material, import,
+//! setup, fit stock, WCS, tool, operation, generate, post). The
+//! machine matters: the issue's script mounts
+//! `assets/machines/grbl-3axis.mch`, whose spindle takes 1000..24000
+//! and holds the tool's 24000 rpm inside range; judged without a
+//! mount the default machine (VMC 3-AXIS, 12000 max) blocks the post
+//! on the tool speed - a fixture artefact, not the issue.
+//!
+//! Gate map (#8419): covers app::operation (generate), app::mcp (job,
+//! stock_fit, setup, tools), motion::machining2d (microlift, approach),
+//! motion::machining3d (hsm, ladder, pocket3d).
+//! Provenance: our own fixture from the issue #8419 reproduction; no
+//! vendor material consulted.
+
+mod common;
+mod pocket_support;
+
+use common::solid_part::{cap, rect, walls};
+use pocket_support::write_stl;
+use serde_json::{json, Value};
+
+use camcraft_app::geometry::{Mesh, Triangle};
+use camcraft_app::mcp::Server;
+
+/// The issue's part: a 24 x 20 x 2 base (z 0..2) with one rectangular
+/// island (x 4..19, y 3..17) standing to z 3.25. Watertight, wound
+/// outward - the same solid as the issue's 1 mm-grid heightfield.
+fn island_base() -> Mesh {
+    let plate = rect(0.0, 0.0, 24.0, 20.0);
+    let island = rect(4.0, 3.0, 19.0, 17.0);
+    let mut f: Vec<Triangle> = Vec::new();
+    cap(&plate, None, 0.0, false, &mut f);
+    walls(&plate, 0.0, 2.0, true, &mut f);
+    cap(&plate, Some(&island), 2.0, true, &mut f);
+    walls(&island, 2.0, 3.25, true, &mut f);
+    cap(&island, None, 3.25, true, &mut f);
+    Mesh::from_facets(f)
+}
+
+/// One tools/call: (isError, body). The body is the structured content
+/// on success and the refusal text on an error - the refusal text is
+/// what the baseline record must show.
+fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> (bool, Value) {
+    *id += 1;
+    let reply = s
+        .handle(&json!({ "jsonrpc": "2.0", "id": *id, "method": "tools/call",
+            "params": { "name": name, "arguments": args } }))
+        .expect("request gets response");
+    let res = &reply["result"];
+    let is_err = res["isError"] == json!(true);
+    let body = if is_err {
+        res["content"][0]["text"].clone()
+    } else {
+        res["structuredContent"].clone()
+    };
+    (is_err, body)
+}
+
+#[test]
+fn helix_entry_over_a_single_rectangular_island_posts() {
+    let dir = std::env::temp_dir().join(format!("camcraft-8419-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("part.stl");
+    write_stl(&island_base(), &stl);
+
+    // The issue's script, door by door: the part, a declared setup, the
+    // stock fitted to the part, the WCS at the stock's min/min/max, the
+    // D3.175 flat mill, the operation with the issue's parameters
+    // verbatim, and the generate that must post.
+    let mut s = Server::new();
+    let mut id = 0;
+    let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
+    // The issue's script mounts its machine and post first, verbatim:
+    // grbl-3axis.mch (spindle 1000..24000, the tool's rpm inside
+    // range), the Grbl 1.1 post, hardwood as the work material.
+    let mch =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grbl-3axis.mch");
+    let steps: [(&str, Value); 10] = [
+        ("load_machine", json!({ "path": mch.display().to_string() })),
+        ("select_post", json!({ "post": "Grbl 1.1" })),
+        ("set_work_material", json!({ "material": "hardwood" })),
+        ("import_model", json!({ "name": "part", "path": stl.display().to_string() })),
+        ("add_setup", json!({ "name": "Top" })),
+        ("fit_stock", json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })),
+        (
+            "set_wcs",
+            json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
+        ),
+        (
+            "add_tool",
+            json!({ "name": "cutter", "definition": {
+                "kind": "end_mill", "diameter": 3.175, "corner_r": 0.0, "flutes": 2,
+                "flute_len": 17.0, "shank_d": 3.175, "shank_len": 10.0, "rpm": 24000.0,
+                "feed": 1500.0, "material_group": "wood", "tool_material": "carbide",
+                "holder_d": 20.0, "holder_len": 25.0
+            } }),
+        ),
+        (
+            "add_operation",
+            json!({
+                "kind": "pocket3d", "tool": "cutter", "source": "part", "name": "Op",
+                "params": { "strategy": "adaptive", "stock_to_leave": 0.5, "stepdown": 1.5,
+                            "optimal_load": 0.3, "entry": "helix", "feed": 1500.0,
+                            "plunge_feed": 300.0 }
+            }),
+        ),
+        ("generate", json!({ "name": "Op" })),
+    ];
+    for (name, args) in steps {
+        let (err, body) = call(&mut s, &mut id, name, args);
+        assert!(
+            !err,
+            "{name} must succeed - the helix job posts instead of refusing: {body}"
+        );
+    }
+
+    // The posted path verifies clean: no finding blocks the post.
+    let (err, ver) = call(&mut s, &mut id, "verify", json!({}));
+    assert!(!err, "verify: {ver}");
+    let blocking: Vec<&Value> = ver["findings"]
+        .as_array()
+        .expect("verify lists its findings")
+        .iter()
+        .filter(|x| x["blocks_post"] == json!(true))
+        .collect();
+    assert!(blocking.is_empty(), "the fallback path verifies clean: {blocking:?}");
+
+    // The issue's own outcome: the program posts on the issue's post
+    // and writes its NC file.
+    let out = dir.join("out.nc");
+    let (err, body) = call(
+        &mut s,
+        &mut id,
+        "post",
+        json!({ "output": out.display().to_string(), "post": "Grbl 1.1" }),
+    );
+    assert!(!err, "the posted program writes its NC file: {body}");
+    assert!(out.exists(), "the NC file exists at {}", out.display());
+    let _ = std::fs::remove_dir_all(&dir);
+}

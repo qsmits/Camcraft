@@ -68,6 +68,8 @@ mod f0_plunge_rest_rough;
 mod f0_pocket3d_air_band;
 #[path = "../pocket3d_air_thin_stock.rs"]
 mod f0_pocket3d_air_thin_stock;
+#[path = "../pocket3d_helix_island.rs"]
+mod f0_pocket3d_helix_island;
 #[path = "../pocket3d_open_side.rs"]
 mod f0_pocket3d_open_side;
 #[path = "../pocket3d_pass_start.rs"]

@@ -122,67 +122,72 @@ that it plans.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
-| `floor_stock` | yes | refused by name | 0 only | app v2/contour.rs:150, app v2/pocket.rs:122-124 | #7793 |
+| `floor_stock` | yes | planned | left on the floor by the resolved bottom | `planner_compare_pocket_stock::v2_pocket_leaves_the_stock_to_leave_and_the_floor_stock` | #7793 |
 | `stepover` | yes | planned | the ring step of the Waterline, and of Auto that resolves to it; Offset rings step by `optimal_load` | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
-| `stock_to_leave` | yes | refused by name | 0 only | motion pocket_v2.rs:91-93 | #7793 |
-| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion pocket_v2.rs:240-245, 276 | #7786 |
-| `retract_z` | yes | ignored | V2 makes no retract hop between passes: each link stays where it is proved | motion pocket_v2.rs:79-80 | #7792 |
+| `stock_to_leave` | yes | planned | left on the wall: the walls move in by it; a pocket that it fills or splits is refused by name | `planner_compare_pocket_stock::v2_pocket_leaves_the_stock_to_leave_and_the_floor_stock` | #7793 |
+| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion pocket_v2.rs:221, 257 | #7786 |
+| `retract_z` | yes | planned | the hop plane of the Retract level and pass links (#7796) | `planner_compare_pocket_frames::v2_pocket_plans_the_retract_and_keep_down_links` | #7796 |
 | `top_z` | yes | planned | the first level | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
 | `bottom_z` | yes | planned | the last level | `planner_compare_pocket::v2_pocket_of_a_round_pocket_neither_gouges_nor_leaves_stock` | #7786 |
-| `stepdown` | yes | planned | the level ladder | motion pocket_v2.rs:243 | #7786 |
-| `feed` | yes | planned | the feed of the rings and the lap | motion pocket_v2.rs:277 | #7786 |
-| `plunge_feed` | yes | planned | the feed of the helix | motion pocket_v2.rs:277 | #7786 |
-| `climb` | yes | partly planned | climb; conventional is refused | motion pocket_v2.rs:88-90 | #7795 |
-| `strategy` | yes | partly planned | Offset rings, Waterline, and Auto that resolves to them; Zigzag (also by Auto) and Adaptive are refused | motion pocket_v2.rs:110-123, app v2/pocket.rs:53-55 | #7790 |
-| `entry` | yes | partly planned | Helix; Plunge and Ramp are refused | motion pocket_v2.rs:94-96 | #7794 |
-| `helix_radius` | yes | planned | the radius of the helix entry | motion pocket_v2.rs:237 | #7794 |
-| `links` | yes | partly planned | the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; cutter compensation, a level transition, the retract-plane and keep-down links, a helix pitch and each Lead in / Lead out approach setting that is not its default are refused | motion pocket_v2.rs:103-106, motion v2_links.rs:15-40, `planner_compare_pocket::v2_pocket_refuses_each_feature_it_does_not_plan_by_name` | #7792, #7796 |
-| `optimal_load` | yes | planned | the ring step of the Offset rings (`PocketStrategy::steps_by_load`) | motion pocket_v2.rs:255 | #7786 |
-| `blend_turns` | yes | refused by name | off only | motion pocket_v2.rs:97-99 | #7794 |
-| `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:85, 97-99 | #7794 |
-| `rest` | yes | refused by name | none only | app v2/pocket.rs:125-127 | #7795 |
-| `corner_relief` | yes | refused by name | the default only | motion pocket_v2.rs:100-102 | #7795 |
-| `tilt` | yes | refused by name | none only | app v2/contour.rs:151, app v2/pocket.rs:122-124 | #7796, #7945 |
-| `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:128-130 | #7794 |
-| `picks` | no | refused by name | no start pick and no exit pick (the old planner takes none either, `PICK_OWED`) | app v2/pocket.rs:131-133 | #3325, #7794 |
+| `stepdown` | yes | planned | the level ladder | motion pocket_v2.rs:224 | #7786 |
+| `feed` | yes | planned | the feed of the rings and the lap | motion pocket_v2.rs:258 | #7786 |
+| `plunge_feed` | yes | planned | the feed of the helix | motion pocket_v2.rs:258 | #7786 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion pocket_v2.rs:67-69 | #7795 |
+| `strategy` | yes | partly planned | Offset rings, Waterline, and Auto that resolves to them; Zigzag (also by Auto) and Adaptive are refused | motion pocket_v2.rs:102-116, app v2/pocket.rs:97-99 | #7790 |
+| `entry` | yes | partly planned | Helix; Plunge and Ramp are refused | motion pocket_v2.rs:70-72 | #7794 |
+| `helix_radius` | yes | planned | the radius of the helix entry | motion pocket_v2.rs:218 | #7794 |
+| `links` | yes | partly planned | the ramp angle of the helix, each level and pass link (#7796), the Helix transition; cutter compensation, each other level transition, a helix pitch and each Lead in / Lead out approach setting that is not its default are refused | motion pocket_v2.rs:79-83, motion v2_links.rs:32-52, motion pocket_v2_links.rs:29-36, `planner_compare_pocket::v2_pocket_refuses_each_feature_it_does_not_plan_by_name` | #7792, #7796 |
+| `optimal_load` | yes | planned | the ring step of the Offset rings (`PocketStrategy::steps_by_load`) | motion pocket_v2.rs:236 | #7786 |
+| `blend_turns` | yes | refused by name | off only | motion pocket_v2.rs:73-75 | #7794 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion pocket_v2.rs:64, 73-75 | #7794 |
+| `rest` | yes | refused by name | none only | app v2/pocket.rs:158-160 | #7795 |
+| `corner_relief` | yes | refused by name | the default only | motion pocket_v2.rs:76-78 | #7795 |
+| `tilt` | yes | refused by name | none only | app v2/contour.rs:151, app v2/pocket.rs:155-157 | #7796, #7945 |
+| `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:161-163 | #7794 |
+| `picks` | no | refused by name | no start pick and no exit pick (the old planner takes none either, `PICK_OWED`) | app v2/pocket.rs:164-166 | #3325, #7794 |
 
 Inputs of the job that are not fields, each refused by name: islands and
-several outlines (motion pocket_v2.rs:226-231, #7791), a rotated WCS (app
-v2/pocket.rs:119-121, `planner_compare_pocket::v2_pocket_refuses_a_rotated_wcs_by_name`,
-#7796), stock above Top of Part (app v2/pocket.rs:136-138, #7795), a DXF
+several outlines (motion pocket_v2.rs:265-273, #7791), a DXF
 sketch source, Boundary settings, 'Do not touch' items and a tool that is
 not a flat end mill (app v2/contour.rs:152-155, #7945). Sharp inside
 corners: #7792. The entry arcs as G2/G3: #7438.
+A rotated WCS is planned (#7796,
+`planner_compare_pocket_frames::v2_pocket_under_a_rotated_wcs_neither_gouges_nor_leaves_stock`).
+Stock above Top of Part is planned: the levels start at the stock top (#7793,
+`planner_compare_pocket_stock::v2_pocket_plans_its_levels_from_the_true_stock_top`).
 
 ## 2D Adaptive
 
-No V2 planner of 2D Adaptive is on `main`. The wiring is #7798 (PR #7894).
+V2 plans one closed, star-shaped pocket outline of arcs without islands with
+the Spiral method, a helix entry and a finish lap (#7798). Each option that it
+does not plan is refused by name. Each gap issue names the parameters that it
+plans.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
-| `stepover` | no | not wired | the old planner steps by `optimal_load`; `stepover` must be above 0 and changes no path (`PocketStrategy::steps_by_load`) | - | #7798 |
-| `stock_to_leave` | yes | not wired | - | - | #7801 |
-| `clearance_z` | yes | not wired | - | - | #7798 |
-| `retract_z` | yes | not wired | - | - | #7798 |
-| `top_z` | yes | not wired | - | - | #7798, #7801 |
-| `bottom_z` | yes | not wired | - | - | #7798 |
-| `stepdown` | yes | not wired | - | - | #7798 |
-| `feed` | yes | not wired | - | - | #7798 |
-| `plunge_feed` | yes | not wired | - | - | #7798 |
-| `climb` | yes | not wired | - | - | #7801 |
-| `entry` | yes | not wired | - | - | #7801 |
-| `helix_radius` | yes | not wired | - | - | #7801 |
-| `links` | yes | not wired | - | - | #7802 |
-| `optimal_load` | yes | not wired | - | - | #7798 |
-| `method` | yes | not wired | - | - | #7799 |
-| `troch` | yes | not wired | - | - | #7799 |
-| `blend_turns` | yes | not wired | - | - | #7801 |
-| `blend_radius` | yes | not wired | - | - | #7801 |
-| `rest` | yes | not wired | - | - | #7801 |
-| `corner_relief` | yes | not wired | - | - | #7801 |
-| `tilt` | yes | not wired | - | - | #7802 |
-| `pass_start` | yes | not wired | - | - | #7801 |
-| `picks` | yes | not wired | the old planner takes a start pick; an exit pick is refused by name (#3327) | - | #7801 |
+| `stepover` | no | ignored | 2D Adaptive steps by `optimal_load` on either planner; `stepover` changes no path (`PocketStrategy::steps_by_load`) | motion adaptive_v2.rs:63 | #7798 |
+| `stock_to_leave` | yes | refused by name | 0 only | motion adaptive_v2.rs:86-88 | #7801 |
+| `clearance_z` | yes | planned | the rapid plane, and the air above each level for the helix | motion adaptive_v2.rs:255 | #7798 |
+| `retract_z` | yes | ignored | V2 makes no retract hop between passes | motion adaptive_v2.rs:75 | #7802 |
+| `top_z` | yes | planned | the first level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798, #7801 |
+| `bottom_z` | yes | planned | the last level | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
+| `stepdown` | yes | planned | the level ladder | motion adaptive_v2.rs:260 | #7798 |
+| `feed` | yes | planned | the feed of the spiral and the lap | motion adaptive_v2.rs:311 | #7798 |
+| `plunge_feed` | yes | planned | the feed of the helix | motion adaptive_v2.rs:311 | #7798 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion adaptive_v2.rs:83-85 | #7801 |
+| `entry` | yes | partly planned | Helix; the other entries are refused | motion adaptive_v2.rs:89-91 | #7801 |
+| `helix_radius` | yes | planned | the radius of the helix entry | motion adaptive_v2.rs:251 | #7801 |
+| `links` | yes | partly planned | as for 2D Pocket: the ramp angle of the helix, the Clearance and Auto level link, the Clearance and Retract pass link; each other setting is refused | motion v2_links.rs:15-52, motion adaptive_v2.rs:98-100 | #7802 |
+| `optimal_load` | yes | planned | the load that the spiral holds; the measured load of the moves is checked against it | `planner_compare_adaptive::v2_adaptive_of_a_round_pocket_neither_gouges_nor_leaves_stock_nor_overloads` | #7798 |
+| `method` | yes | partly planned | Spiral; Trochoidal is refused | motion adaptive_v2.rs:229-232 | #7799 |
+| `troch` | yes | ignored | read only with Trochoidal, which is refused | app v2/pocket.rs:52-53 | #7799 |
+| `blend_turns` | yes | refused by name | off only | motion adaptive_v2.rs:92-94 | #7801 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion adaptive_v2.rs:80 | #7801 |
+| `rest` | yes | refused by name | none only | app v2/pocket.rs:158-160 | #7801 |
+| `corner_relief` | yes | refused by name | the default only | motion adaptive_v2.rs:95-97 | #7801 |
+| `tilt` | yes | refused by name | none only | app v2/pocket.rs:155-157 | #7802 |
+| `pass_start` | yes | refused by name | Auto only | app v2/pocket.rs:161-163 | #7801 |
+| `picks` | yes | refused by name | no start pick and no exit pick | app v2/pocket.rs:164-166 | #7801 |
 
 Inputs of the job that are not fields: straight walls, outlines that are
 not star-shaped, islands and several outlines (#7800), and a rotated WCS,

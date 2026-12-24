@@ -53,6 +53,8 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::RestUnjudged { .. }
         | Warning::EnvelopeUnjudged { .. }
         | Warning::RapidNotJudged { .. }
+        // #7967: a plunge at a rim that the stock probe cannot read.
+        | Warning::PlungeNotJudged { .. }
         // #7133: a bore touch that cannot trip - the measurement cannot
         // happen, so no check may pass for its operation.
         | Warning::ProbeReach { .. }
@@ -124,6 +126,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
         Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
+        Warning::PlungeNotJudged { at: 0 },
     ]
 }
 
@@ -178,6 +181,9 @@ mod tests {
             Warning::SectionUnjudged { .. } => 36,
             Warning::BeyondReach { .. } => 37,
             Warning::GrooveThreadPattern { .. } => 38,
+            // #7977 refresh: main took 37 (BeyondReach) and 38
+            // (GrooveThreadPattern), so PlungeNotJudged takes the next free 39.
+            Warning::PlungeNotJudged { .. } => 39,
         }
     }
 

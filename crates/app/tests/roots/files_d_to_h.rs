@@ -139,6 +139,8 @@ mod f0_first_traverse;
 mod f0_first_traverse_mill_turn;
 #[path = "../first_traverse_posed.rs"]
 mod f0_first_traverse_posed;
+#[path = "../first_traverse_post_edit.rs"]
+mod f0_first_traverse_post_edit;
 #[path = "../first_traverse_rotary.rs"]
 mod f0_first_traverse_rotary;
 #[path = "../first_traverse_rotary_mill_turn.rs"]

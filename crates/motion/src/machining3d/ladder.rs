@@ -7,7 +7,7 @@ use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 use super::descent::{self, Ask};
 use super::{developed_entry, level_exit};
 use super::hsm;
-use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
+use super::level_ctx::{LevelCtx, feed_leg, rest_top, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
 use super::predrilled;
 use super::reentry;
@@ -26,7 +26,7 @@ use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::links::{Link, LinkTally, NOT_PROVED, TOO_LONG};
-use crate::machining2d::{chord_clears, in_air, AdaptiveMethod, GenError, PocketStrategy, PreHole};
+use crate::machining2d::{chord_clears, in_air, AdaptiveMethod, GenError, PocketStrategy, PlungeLaw, PreHole};
 use crate::stock_sim::Columns;
 
 /// Said once per path where a ring is entered from the side (#5445).
@@ -403,8 +403,34 @@ pub(super) fn ladder(
             };
             // The HSM plan's microlift return (M11.4): proved by the plan
             // over the stock it cleared, posted as feeds over the floor.
+            // Its fallback descends as the plain join below does (the
+            // review of #8527): the landing proved with the level's own
+            // stock top - the full tool disc at the lead against the
+            // moves posted - and the dive as the plain join's dive, at
+            // the plunge feed. The landing test precedes any post, so
+            // where the disc is proved `feed_down` alone is the plain
+            // join's descent; its substitute arms stand down there.
             if let Some(Some(ret)) = lp.joins.get(pi) {
-                hsm::microlift(&mut b, ret, z, hop_z, p.feed);
+                let micro_ask = |e: Point2| Ask {
+                    arm: Entry3D::Plunge,
+                    transition: false,
+                    rest: false,
+                    entry: e,
+                    first_pass: pass,
+                    prev_z: prev_state.as_ref().map_or(hop_z, |(q, _)| *q),
+                    prev_cut: prev_state.as_ref().map(|(q, _)| *q),
+                    air: false,
+                    restart: true,
+                };
+                let land = |pb: &PathBuilder, e: Point2| {
+                    let top = rest_top(&lvl, e, lvl.tip(e, 0.0), descent::mat_top(&lvl, &micro_ask(e)));
+                    crate::plunge_law::disc_into_solid(pb, e, lvl.tip(e, 0.0), top, p.tool_diameter * 0.5)
+                };
+                let descend = |pb: &mut PathBuilder, e: Point2| {
+                    descent::feed_down(pb, &lvl, &micro_ask(e), e, lvl.tip(e, 0.0), p.plunge_feed);
+                };
+                let law = PlungeLaw { land: &land, descend: &descend };
+                hsm::microlift(&mut b, ret, z, hop_z, p.feed, &law);
                 walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
                 continue;
             }

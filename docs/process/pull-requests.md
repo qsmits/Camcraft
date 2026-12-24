@@ -92,7 +92,9 @@ skill and this layer disagree, this layer is correct.
     line of the PR body).
   - The agent read the review at GitHub. It confirmed conditions 1 to 4 of
     **Only collaborators' reviews count** and each evidence row of the level
-    of the review (**Review tier**).
+    of the review (**Review tier**). For condition 3, it checked the holder
+    of the review slot or the review owner record on the PR (**Each record
+    names its agent**).
   - The review is not a record of the PR author account when that account
     is an outside author (no write access): GitHub shows both accounts, and
     a record of an outside author account is not a review of the PR, also

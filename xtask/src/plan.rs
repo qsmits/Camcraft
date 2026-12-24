@@ -224,7 +224,7 @@ pub fn batch(root: &Path) -> Plan {
 }
 
 /// Crate dirs whose `#[ignore]`d tests run in release (the heavy lanes).
-pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "motion", "app"];
+pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "pathkernel", "post", "sim", "motion", "app"];
 
 /// True when the integration binary `b` can hold an `#[ignore]`d test. The entry file and each module
 /// file it declares (including resolved single-line `#[path = "..."] mod ...;` files) are read

@@ -61,8 +61,9 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at } => (K::RapidInStock, *at),
         Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
-        Warning::CenterCutPlunge { at }
-        | Warning::FirstTraverseLow { at, .. }
+        Warning::PlungeNotJudged { at } => (K::PlungeNotJudged, *at),
+        Warning::CenterCutPlunge { at } | Warning::PlungeTooDeep { at, .. } => (K::Plunge, *at),
+        Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
@@ -79,7 +80,6 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::UndercutLift { at }
         | Warning::StrategyFallback { at, .. }
         | Warning::FluteShort { at, .. }
-        | Warning::PlungeTooDeep { at, .. }
         | Warning::EntryNotRecommended { at, .. }
         | Warning::EntryStandIn { at, .. }
         | Warning::PlungeIntoStock { at }
@@ -99,7 +99,7 @@ fn line_of(s: &Resolved<'_>, at: usize) -> usize {
 pub(super) fn push_warnings(s: &Resolved<'_>, warns: Vec<Warning>, out: &mut Vec<NcFinding>) {
     for w in warns {
         let (kind, at) = kind_at(&w);
-        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
+        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: super::entry::text(&w).unwrap_or_else(|| w.to_string()) });
     }
 }
 

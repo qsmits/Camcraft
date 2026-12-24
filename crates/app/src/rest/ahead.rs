@@ -268,7 +268,7 @@ mod tests;
 
 #[path = "prior_cuts.rs"]
 mod prior_cuts;
-pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub use prior_cuts::{prior_cuts, stepdown_digest, FACE_FLOOR_NOTE};
 pub(crate) use prior_cuts::posted;
 
 /// #7774: the passes of earlier operations that the V2 path planner reads as

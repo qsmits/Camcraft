@@ -32,6 +32,8 @@ mod union_all;
 // #2771: the loop type, and the display triangulation (hole bridge, ear clipper).
 mod ear_clip;
 mod ring;
+#[cfg(test)]
+mod ring_tests;
 
 pub use arc::{MAX_ARC_CHORDS, arc_points};
 pub use clip_line::RingClip;
@@ -200,7 +202,7 @@ impl Region {
                         .iter()
                         .enumerate()
                         .filter(|(j, o)| {
-                            *j != i && l.points().iter().all(|p| o.contains_xy(*p))
+                            *j != i && o.holds_all(l.points())
                         })
                         .count();
                     if (depth % 2 == 0) == l.is_ccw() {

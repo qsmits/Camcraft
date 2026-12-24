@@ -317,6 +317,38 @@ fn contour_recipe_a_part_too_near_the_stock_edge_is_refused_by_name() {
     }
 }
 
+/// #8495: two parts nearer to each other than the tool (D8) get one lap round
+/// the pair, and a note that names the place and the width of the gap. At
+/// 12 mm each part gets its own lap and there is no note.
+#[test]
+fn contour_recipe_two_parts_nearer_than_the_tool_are_named() {
+    for (gap, laps) in [(1.0, 1), (4.0, 1), (7.9, 1), (12.0, 2)] {
+        let mut s = setup(circle(p(0.0, 0.0), OUTER_R), vec![]);
+        let half = 10.0 + 0.5 * gap;
+        s.sel = Selection::face(circle(p(-half, 0.0), 10.0), vec![circle(p(half, 0.0), 10.0)]).unwrap();
+        // The passes ran right on the wall: the stock left 0.
+        s.leave = 0.0;
+        let rough: KernelRegion = region(&s.sel, MaterialSide::Outside, &s.bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), 0.0).unwrap();
+        s.clearing = Clearing { cuts: loops_of(center(&rough)), swept: center(&rough).clone(), places: vec![] };
+        let mut rc = recipe(&s, &s.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0));
+        rc.side = MaterialSide::Outside;
+        let (out, notes) = match contour_recipe(&rc) {
+            Ok(Verdict::Done { out, notes, .. }) => (out, notes),
+            Ok(v) => panic!("gap {gap}: {v:?}"),
+            Err(e) => panic!("gap {gap}: {}", e.text()),
+        };
+        assert_eq!(out.finish.laps.len(), laps, "gap {gap}");
+        if laps == 2 {
+            assert!(notes.is_empty(), "gap {gap}: {notes:?}");
+            continue;
+        }
+        assert_eq!(notes.len(), 1, "gap {gap}: {notes:?}");
+        let t = notes[0].text();
+        assert_eq!(notes[0].stage(), Stage::Recipe);
+        assert!(t.contains("stock stays between two parts") && t.contains("(0.000, 0.000)") && t.contains(&format!("{gap:.3} mm wide")), "gap {gap}: {t}");
+    }
+}
+
 type Edit = fn(&mut ContourRecipe<'_>);
 
 #[test]

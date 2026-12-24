@@ -54,7 +54,10 @@ pub(super) fn collect(listed: &[BundleTool], shapes: &mut Shapes, notes: &mut Ve
             (Some(BundleToolKind::Drill), None) => return Err(format!("tools.json: the drill T{n} states no point angle")),
             _ => {}
         }
-        let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None };
+        // #7967: a drill cuts at its centre. The job states it of no other kind (a ball or an
+        // end mill can have no centre edge), so the entry check names their plunge as not judged.
+        let center_cut = matches!(t.kind, Some(BundleToolKind::Drill)).then_some(true);
+        let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None, center_cut };
         match stack(t, &mut spec) {
             Ok((bands, tapered)) => {
                 if tapered {

@@ -211,6 +211,7 @@ impl Job {
                 r.not_judged("stock", why);
                 r.not_judged("holder law", why);
                 r.not_judged("spindle", &format!("{why}: the spindle state is not judged"));
+                r.not_judged(super::entry::CHECK, &format!("{why}: a straight plunge is not judged"));
             }
         }
         fixtures::check(self, program, r);

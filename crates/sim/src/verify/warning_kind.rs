@@ -19,6 +19,7 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
         Warning::RapidNotJudged { at } => ("rapid_not_judged", *at),
+        Warning::PlungeNotJudged { at } => ("plunge_not_judged", *at),
         Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),

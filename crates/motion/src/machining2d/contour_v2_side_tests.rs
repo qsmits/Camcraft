@@ -115,6 +115,42 @@ fn a_helix_and_a_ramp_enter_an_outside_contour_in_the_cleared_rings() {
     }
 }
 
+/// #8495: two round parts R10 nearer to each other than the D6 tool: the lap
+/// goes round the pair, and one note (not one for each level) names the gap.
+/// At 12 mm each part gets its lap and nothing is said.
+#[test]
+fn two_parts_nearer_than_the_tool_are_named_one_time() {
+    for (gap, narrow) in [(1.0, true), (4.0, true), (5.9, true), (12.0, false)] {
+        let half = 10.0 + 0.5 * gap;
+        let round = |cx: f64| Loop::new(circle(10.0).iter().map(|q| Point2::new(q.x + cx, q.y)).collect()).expect("round");
+        let walls = Region::new(vec![round(-half), round(half)]).expect("two parts");
+        let square = [(-36.0, -20.0), (36.0, -20.0), (36.0, 20.0), (-36.0, 20.0)].map(|(x, y)| Point2::new(x, y));
+        let stock = Region::new(vec![Loop::new(square.to_vec()).expect("loop")]).expect("stock");
+        let area = stock.difference(&walls.offset(R_TOOL).expect("offset")).expect("area");
+        let mut moves = Vec::new();
+        for z in [-2.5, -5.0] {
+            for d in std::iter::once(0.0001).chain((1..=8).map(|k| 2.0 * f64::from(k))) {
+                let Ok(at) = area.offset(-d) else { continue };
+                for l in at.loops() {
+                    let q = |p: &Point2| Point3::new(p.x, p.y, z);
+                    let mut b = PathBuilder::new(q(&l.points()[0]));
+                    for p in l.points().iter().skip(1).chain(l.points().first()) {
+                        b.push(MoveKind::Feed, q(p), Some(500.0));
+                    }
+                    moves.extend(b.finish().moves);
+                }
+            }
+        }
+        let cp = ContourParams { stepdown: 2.5, side: Side::Outside, lead: Lead::Perpendicular { length: 1.0 }, ..params() };
+        let job = ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0 }] };
+        let path = contour_v2(&cp, job).unwrap_or_else(|e| panic!("gap {gap}: {e}"));
+        let notes: Vec<&String> = path.notes.iter().filter(|n| n.contains("stock stays between two parts")).collect();
+        assert_eq!(notes.len(), usize::from(narrow), "gap {gap}: {:?}", path.notes);
+        let place = format!("(0.000, 0.000), {gap:.3} mm wide");
+        assert!(notes.iter().all(|n| n.contains(&place)), "gap {gap}: {notes:?}");
+    }
+}
+
 /// #7775: only a cut between the part and the stock outline proves the wall
 /// roughed: a pass inside the part and a pass past the stock do not count.
 #[test]

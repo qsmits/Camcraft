@@ -359,6 +359,9 @@ pub fn cache_revision(world: &World) -> u64 {
 
 /// Revision-keyed cached [`entity_warnings`] for UI state and banners (#5886).
 /// Unchanged frames hit the cache without cloning meshes or re-evaluating `OpFrame::material_of`.
+/// The key also carries the digest of the mounted post script (#8490): the
+/// axis-top trust reads that text, and an edit outside the app moves no
+/// observed component, revision included.
 #[must_use]
 pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<Vec<Warning>> {
     use flecs_ecs::core::EntityViewGet;
@@ -368,21 +371,20 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         .entity_view(world)
         .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
         .unwrap_or(0);
-    let key = (entity.0, sig);
-    let inputs = super::hold_inputs(world, entity);
+    let setup = entity.entity_view(world).try_get::<&crate::schema::Operation>(|o| o.setup.clone()).flatten();
+    let key = (entity.0, sig, super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()));
     {
         let slots = match cache.slots.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
         if slots.0 == rev
-            && let Some((was, hit)) = slots.1.get(&key)
-            && *was == inputs
+            && let Some(hit) = slots.1.get(&key)
         {
             return std::sync::Arc::clone(hit);
         }
     }
-    let computed = std::sync::Arc::new(inputs.with_scripts(|| read_entity(world, entity, Read::Display)));
+    let computed = std::sync::Arc::new(read_entity(world, entity, Read::Display));
     let mut slots = match cache.slots.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
@@ -391,7 +393,7 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         slots.0 = rev;
         slots.1.clear();
     }
-    slots.1.insert(key, (inputs, std::sync::Arc::clone(&computed)));
+    slots.1.insert(key, std::sync::Arc::clone(&computed));
     computed
 }
 

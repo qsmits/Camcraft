@@ -29,7 +29,10 @@ USAGE:
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
                the diameter in mm, then optional words: `ball`, `probe`, `flute=<length>`,
-               `shank=<diameter>x<length>`, `holder=<diameter>x<length>`
+               `shank=<diameter>x<length>`, `holder=<diameter>x<length>`,
+               `center-cut` or `no-center-cut` (the tool has an edge at its centre, or has
+               none; a `ball` tool has one). A straight plunge into material by a tool
+               that states neither is not judged
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
@@ -73,6 +76,8 @@ pub struct ToolSpec {
     pub shank: Option<(f64, f64)>,
     /// (diameter, length)
     pub holder: Option<(f64, f64)>,
+    /// The tool has an edge at its centre (#7967); `None`: not stated.
+    pub center_cut: Option<bool>,
 }
 
 /// The parsed command line.
@@ -276,16 +281,24 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
             .ok_or_else(|| format!("--tools: {t:?} is not a tool number such as T1"))?;
         let mut words = rest.split(':');
         let d = length(&format!("T{n} diameter"), words.next().unwrap_or_default())?;
-        let mut spec = ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None };
+        let mut spec = ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None, center_cut: None };
         for w in words {
             match w.split_once('=') {
                 None if w == "ball" => spec.ball = true,
                 None if w == "probe" => spec.probe = true,
+                None if w == "center-cut" || w == "no-center-cut" => {
+                    if spec.center_cut.replace(w == "center-cut").is_some() {
+                        return Err(format!("--tools: T{n} states center-cut or no-center-cut two times"));
+                    }
+                }
                 Some(("flute", v)) => spec.flute = Some(length("flute", v)?),
                 Some(("shank", v)) => spec.shank = Some(band("shank", v)?),
                 Some(("holder", v)) => spec.holder = Some(band("holder", v)?),
-                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, probe, flute=, shank=, holder=)")),
+                _ => return Err(format!("--tools: T{n}: unknown word {w:?} (ball, probe, flute=, shank=, holder=, center-cut, no-center-cut)")),
             }
+        }
+        if spec.ball {
+            spec.center_cut.get_or_insert(true);
         }
         if out.insert(n, spec).is_some() {
             return Err(format!("--tools states T{n} two times"));

@@ -24,6 +24,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
         | Warning::RapidNotJudged { at }
+        | Warning::PlungeNotJudged { at }
         | Warning::CenterCutPlunge { at }
         | Warning::RapidInPart { at }
         | Warning::UndercutLift { at }
@@ -173,6 +174,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
+            // #7967: a plunge at a rim that the stock probe cannot read. It
+            // holds the post, and it is not a conviction.
+            Warning::PlungeNotJudged { .. } => (233, false),
             // #3696: rest material held back where no pass holds the load.
             Warning::RestMaterialLeft { .. } => (234, false),
             // #1531: rest a flat or bull-nose cannot form, its own line.
@@ -196,6 +200,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
             | Warning::RapidNotJudged { at }
+            | Warning::PlungeNotJudged { at }
             | Warning::CenterCutPlunge { at }
             | Warning::RapidInPart { at }
             | Warning::UndercutLift { at }
