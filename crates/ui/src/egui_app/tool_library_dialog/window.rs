@@ -23,6 +23,7 @@ use crate::state::{LibraryPage, State, ToolSource};
 pub(crate) const PAGES: [&str; 3] = ["This document", "Library", HOLDERS_PAGE];
 const ADD_HOVER: &str = "Put this tool into the document (one undo step)";
 const APPLY_HOVER: &str = "Write the draft to the tool; the editor stays open";
+const APPLY_HOLDER: &str = "Write the draft to the holder and derive each tool that uses it again (one undo step)";
 const DOCUMENT: usize = 0;
 const LIBRARY: usize = 1;
 const HOLDERS: usize = 2;
@@ -32,7 +33,7 @@ fn on_shelf(face: &frame::Face, state: &State) -> bool {
     let plain = state.tool_library.as_ref().is_some_and(|v| v.convert.is_none());
     match face {
         frame::Face::List(LibraryPage::Holders, _) => true,
-        frame::Face::Tool { .. } | frame::Face::Whole(_) => true,
+        frame::Face::Tool { .. } | frame::Face::Whole(_) | frame::Face::UserHolder => true,
         frame::Face::List(LibraryPage::Tools, source) => plain && *source != ToolSource::Library,
         _ => false,
     }
@@ -71,6 +72,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
 fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let shelf = on_shelf(face, state);
     let editing = matches!(face, frame::Face::Tool { .. });
+    let form = matches!(face, frame::Face::UserHolder);
     let whole = if let frame::Face::Whole(page) = face { Some(*page) } else { None };
     let ends = !face.has_back() || whole.is_some();
     let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _) | frame::Face::Whole(LibraryPage::Holders));
@@ -80,6 +82,8 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let fresh = editing && state.library_draft_is_new();
     let (primary, why) = if fresh {
         (frame::ADD_TOOL.to_owned(), super::leave::new_refusal(state))
+    } else if form {
+        (frame::APPLY.to_owned(), super::holder_form::gate(state))
     } else if editing {
         (frame::APPLY.to_owned(), super::leave::tool_refusal(state))
     } else if shelf && !holders && (source == ToolSource::Catalog || state.tool_use().is_some()) { list::gate(state) } else { (String::new(), None) };
@@ -92,8 +96,8 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         title: &title,
         primary: &primary,
         ready: why.is_none(),
-        close: if fresh { frame::CANCEL } else if editing { "" } else if ends { "Close" } else { "" },
-        third: (editing && !fresh).then_some(frame::REVERT),
+        close: if fresh { frame::CANCEL } else if editing || form { "" } else if ends { "Close" } else { "" },
+        third: (form || (editing && !fresh)).then_some(frame::REVERT),
         large: true,
     };
     let (mut head, mut foot) = (None, None);
@@ -108,6 +112,9 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
                 if !primary.is_empty() {
                     item_menu::reason(ui, why.as_deref());
                 }
+            } else if form {
+                crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| APPLY_HOLDER.to_owned()));
+                super::holder_form::actions(ui, s);
             } else if holders {
                 holder_shelf::item_actions(ui, s);
             } else if shelf {
@@ -128,11 +135,11 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         Action::Cancel if escape && face.has_back() => leaves.then_some(frame::Ask::Back),
         Action::Cancel if editing => Some(frame::Ask::Cancel),
         Action::Cancel if ends => Some(frame::Ask::Close),
-        Action::Apply if editing => Some(frame::Ask::Revert),
-        Action::Ok if editing => Some(frame::Ask::Apply),
+        Action::Apply if editing || form => Some(frame::Ask::Revert),
+        Action::Ok if editing || form => Some(frame::Ask::Apply),
         _ => head.or(foot),
     };
-    if action == Action::Ok && shelf && !editing {
+    if action == Action::Ok && shelf && !editing && !form {
         list::add(state);
     }
     if let Some(ask) = ask {
@@ -144,7 +151,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
 fn clean(state: &mut State, face: &frame::Face) -> bool {
     match face {
         frame::Face::Tool { .. } => !state.library_draft_is_new() && state.unapplied_drafts().is_empty(),
-        frame::Face::Component(_) | frame::Face::UserHolder { .. } => !super::component_edit::changed(state),
+        frame::Face::Component(_) | frame::Face::UserHolder => !super::component_edit::changed(state),
         frame::Face::Whole(_) | frame::Face::List(..) => true,
     }
 }
@@ -169,12 +176,8 @@ pub(super) fn host_style(ui: &mut Ui) {
 
 /// The face and the draft facts that the footer reads.
 fn footer_face(state: &mut State) -> Option<(frame::Face, frame::Draft)> {
-    let mut face = frame::face(state)?;
-    let draft = frame::Draft { changed: super::component_edit::changed(state), holder_refusal: super::holder_form::refusal(state) };
-    if let frame::Face::UserHolder { users, .. } = &mut face {
-        *users = super::holder_form::users(state).len();
-    }
-    Some((face, draft))
+    let face = frame::face(state)?;
+    Some((face, frame::Draft { changed: super::component_edit::changed(state) }))
 }
 
 /// The page switch, then the page, in a block `height` tall. Gives what the
@@ -188,6 +191,7 @@ fn body(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
         let (room, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
         return place(ui, "tool-library-open", room, |ui| match &face {
             frame::Face::Tool { .. } => super::tool_editor::page(ui, state).then_some(frame::Ask::Back),
+            frame::Face::UserHolder => super::holder_form::page(ui, state).then_some(frame::Ask::Back),
             frame::Face::Whole(page) => super::whole::draw(ui, state, *page).then_some(frame::Ask::Back),
             _ => {
                 host_style(ui);

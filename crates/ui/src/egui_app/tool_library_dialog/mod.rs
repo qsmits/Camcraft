@@ -113,9 +113,8 @@ fn page(ui: &mut Ui, state: &mut State) {
         return;
     };
     if let Some(d) = state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()) {
-        if d.shape.is_some() {
-            holder_form::draw(ui, state);
-        } else {
+        // The holder form has a page of its own (`holder_form::page`).
+        if d.shape.is_none() {
             component_edit::draw(ui, state);
         }
         return;
@@ -152,8 +151,13 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.source = source;
             }
         }
+        // A draft of a holder is neither lost nor written on the way out.
+        (Ask::Back | Ask::Close, Face::UserHolder) if component_edit::changed(state) => {
+            state.refuse(crate::state::ErrorScope::Tool, "the holder has changes that are not applied: Apply or Revert first".to_owned());
+        }
+        (Ask::Revert, Face::UserHolder) => holder_form::revert(state),
         (Ask::Close, _) => leave::ask(state, ToolLeave::Window),
-        (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
+        (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder) => component_edit::close(state),
         (Ask::Back | Ask::Cancel, Face::Whole(_)) => {
             if let Some(v) = state.tool_library.as_mut() {
                 v.shelf.whole = None;
@@ -170,9 +174,7 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         }
         (Ask::Cancel, Face::List(..)) => {}
         (Ask::Apply, Face::Component(_)) => component_edit::apply(state),
-        (Ask::Apply, Face::UserHolder { .. }) => holder_form::apply(state),
-        (Ask::Duplicate, Face::UserHolder { .. }) => holder_form::duplicate(state),
-        (Ask::Duplicate, _) => {}
+        (Ask::Apply, Face::UserHolder) => holder_form::apply(state),
         (Ask::Apply, Face::Tool { .. }) if state.library_draft_is_new() => leave::add(state),
         (Ask::Apply, Face::Tool { .. }) => leave::apply(state),
         (Ask::Revert, Face::Tool { .. }) => leave::revert(state),

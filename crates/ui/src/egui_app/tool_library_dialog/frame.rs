@@ -63,9 +63,8 @@ pub(crate) enum Face {
     Tool { name: String },
     /// The component editor, by the draft's name.
     Component(String),
-    /// #4338: a user holder in the holder form: the draft's name and the
-    /// count of the tools that use the holder.
-    UserHolder { name: String, users: usize },
+    /// #4338: a user holder in the holder form.
+    UserHolder,
     /// A shipped holder, or a tool of the Library page, open read-only.
     Whole(LibraryPage),
 }
@@ -87,8 +86,6 @@ pub(crate) enum Ask {
     Close,
     Cancel,
     Apply,
-    /// #4338: copy the open user holder as a new user holder.
-    Duplicate,
     /// Flow v2 slice 36: drop each draft of the open tool; the editor stays.
     Revert,
 }
@@ -98,8 +95,7 @@ pub(crate) enum Ask {
 pub(crate) fn face(state: &State) -> Option<Face> {
     let v = state.tool_library.as_ref()?;
     if let Some(d) = &v.component_edit {
-        // The count of users is the window's to fill (`body`).
-        return Some(if d.shape.is_some() { Face::UserHolder { name: d.name.clone(), users: 0 } } else { Face::Component(d.name.clone()) });
+        return Some(if d.shape.is_some() { Face::UserHolder } else { Face::Component(d.name.clone()) });
     }
     let picked = match v.page {
         LibraryPage::Holders => v.holders.open.is_some(),
@@ -134,26 +130,21 @@ pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
                 ui.label(title(ui, super::item_actions::COMPONENTS.trim_end_matches('…')));
             }
             // These have a heading of their own (`whole::head`).
-            Face::Tool { .. } | Face::Whole(_) => {}
+            Face::Tool { .. } | Face::Whole(_) | Face::UserHolder => {}
             Face::Component(name) => {
                 ui.label(title(ui, name));
                 ui.weak("component");
-            }
-            Face::UserHolder { name, users } => {
-                ui.label(title(ui, name));
-                ui.weak(format!("holder · used by {}", super::holder_view::count(*users)));
             }
         }
     });
     ask
 }
 
-/// What the footer reads that the frame cannot: whether the component or
-/// holder draft differs, and why the holder draft cannot be applied.
+/// What the footer reads that the frame cannot: whether the component
+/// draft differs.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Draft {
     pub changed: bool,
-    pub holder_refusal: Option<String>,
 }
 
 /// The footer row in the kit's footer band: the hint on the left and the
@@ -163,17 +154,10 @@ pub(crate) fn footer(ui: &mut Ui, face: &Face, draft: &Draft) -> Option<Ask> {
     let _s = crate::frame_cost::span(FOOTER_SPAN);
     let mut ask = None;
     ui.horizontal(|ui| {
-        match face {
-            Face::UserHolder { users, .. } if *users > 0 => {
-                ui.weak(format!("Apply updates {}. It is one undo step.", super::holder_view::count(*users)));
-            }
-            _ => {
-                ui.weak(hint(face));
-            }
-        }
+        ui.weak(hint(face));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| match face {
             // The kit's own buttons stand at the right of these pages.
-            Face::List(..) | Face::Tool { .. } | Face::Whole(_) => {}
+            Face::List(..) | Face::Tool { .. } | Face::Whole(_) | Face::UserHolder => {}
             Face::Component(_) => {
                 if primary(ui, super::component_edit::APPLY, component_changed)
                     .on_hover_text("write this draft to the component and each tool built from it (one undo step)")
@@ -184,22 +168,6 @@ pub(crate) fn footer(ui: &mut Ui, face: &Face, draft: &Draft) -> Option<Ask> {
                 }
                 if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
-                }
-            }
-            Face::UserHolder { .. } => {
-                let why = draft.holder_refusal.clone().unwrap_or_else(|| "the draft does not differ from the holder".to_owned());
-                if primary(ui, APPLY, component_changed && draft.holder_refusal.is_none())
-                    .on_hover_text("write this draft to the holder and derive each tool that uses it again (one undo step)")
-                    .on_disabled_hover_text(why)
-                    .clicked()
-                {
-                    ask = Some(Ask::Apply);
-                }
-                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
-                    ask = Some(Ask::Cancel);
-                }
-                if button(ui, DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
-                    ask = Some(Ask::Duplicate);
                 }
             }
         });
@@ -214,7 +182,7 @@ pub(crate) fn hint(face: &Face) -> &'static str {
         Face::List(..) => HINT_LIBRARY,
         Face::Tool { .. } | Face::Whole(_) => "",
         Face::Component(_) => HINT_COMPONENT,
-        Face::UserHolder { .. } => HINT_USER_HOLDER,
+        Face::UserHolder => HINT_USER_HOLDER,
     }
 }
 

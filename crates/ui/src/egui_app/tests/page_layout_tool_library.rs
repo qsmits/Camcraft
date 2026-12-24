@@ -215,7 +215,7 @@ fn layout_window_holders() {
 
 /// #4338 (U12): the holder form of a user holder. The way back and the
 /// name head it; the fields stand left of the drawing, the taper above
-/// the clamp above the shape; the footer has Apply, Cancel and Duplicate
+/// the clamp above the shape; the footer has Apply, Revert and Duplicate
 /// below the fields, in the window.
 #[test]
 fn layout_window_holder_form() {
@@ -234,16 +234,11 @@ fn layout_window_holder_form() {
     assert!(back.top() < taper.top() && taper.top() < clamp.top() && clamp.top() < nose.top(), "back, taper, clamp, shape from the top");
     let scale = rect("to scale · mm");
     assert!(scale.left() > nose.right(), "the drawing {scale:?} stands right of the fields {nose:?}");
-    let (apply, cancel, dup) = (rect(frame::APPLY), rect(frame::CANCEL), rect(frame::DUPLICATE));
-    assert!(dup.right() <= cancel.left() && cancel.right() <= apply.left(), "Duplicate, Cancel, Apply from the left");
+    let (apply, revert, dup) = (rect(frame::APPLY), rect(frame::REVERT), rect(frame::DUPLICATE));
+    assert!(dup.right() <= revert.left() && revert.right() <= apply.left(), "Duplicate, Revert, Apply from the left");
     assert!(apply.top() > nose.bottom(), "the footer stands below the fields");
-    // #4457: the rail of holders by taper stands left of the fields and under the way back.
-    let rail = rect(holder_form::rail::HEADING);
-    assert!(rail.right() < taper.left() && rail.top() > back.bottom(), "the rail {rail:?} stands left of the fields {taper:?}");
-    for r in [scale, rail] {
-        assert!(win.expand(1.0).contains_rect(r), "{r:?} stays in the window {win:?}");
-    }
-    super::fit_rule::assert_reachable(&mut h, "Holder form", win, &[frame::APPLY, frame::CANCEL, frame::DUPLICATE, holder_form::NOSE]);
+    assert!(win.expand(1.0).contains_rect(scale), "{scale:?} stays in the window {win:?}");
+    super::fit_rule::assert_reachable(&mut h, "Holder form", win, &[frame::APPLY, frame::REVERT, frame::DUPLICATE, holder_form::NOSE]);
 }
 
 /// #3898 (U7): the "My library" source. The component groups stand left

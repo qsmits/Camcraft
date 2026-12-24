@@ -216,7 +216,7 @@ fn each_face_has_its_hint() {
         (Face::List(LibraryPage::Tools, ToolSource::Library), frame::HINT_LIBRARY, false),
         (Face::Tool { name: "EM".into() }, "", true),
         (Face::Component("holder".into()), frame::HINT_COMPONENT, true),
-        (Face::UserHolder { name: "BT40 ER32".into(), users: 0 }, frame::HINT_USER_HOLDER, true),
+        (Face::UserHolder, frame::HINT_USER_HOLDER, true),
     ];
     for (face, hint, back) in faces {
         assert_eq!(frame::hint(&face), hint, "{face:?}");

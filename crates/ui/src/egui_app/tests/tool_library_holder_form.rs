@@ -35,8 +35,6 @@ mod outline;
 mod kit;
 
 const ID: &str = "user:holder:Shrink 20";
-pub(super) const OTHER_ID: &str = "user:holder:Second holder";
-pub(super) const BUILTIN_ROW: &str = "BT40 ER32 (built-in)";
 
 /// #4455: a gauge length at which the outline shows the Ø44 body (at 80
 /// mm the flange envelope covers it, and the form does not edit it).
@@ -171,19 +169,17 @@ fn a_still_frame_searches_reads_and_checks_nothing() {
     assert!(crate::state::holder_searches() > s, "a new text searches again");
     super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::NOSE), "the user holder opens in the form");
-    let (r, c, b, groups) = (crate::state::shape_reads(), holder_form::checks(), holder_drawing::builds(), State::holder_group_builds());
+    let (r, c, b) = (crate::state::shape_reads(), holder_form::checks(), holder_drawing::builds());
     h.run_steps(4);
     assert_eq!(crate::state::shape_reads(), r, "a still frame reads no shape");
     assert_eq!(holder_form::checks(), c, "a still frame checks nothing");
     assert_eq!(holder_drawing::builds(), b, "a still frame builds no drawing");
-    assert_eq!(State::holder_group_builds(), groups, "a still frame does not group the holders again");
     draft(&mut h, |d| {
         if let Some(s) = d.shape.as_mut() {
             s.gauge_len = 130.0;
         }
     });
     assert!(holder_form::checks() > c && holder_drawing::builds() > b, "a new value checks and draws again");
-    assert_eq!(State::holder_group_builds(), groups, "the rail reads the applied holders");
 }
 
 /// Each field of the form, on its own: lands on Apply as one undo step,
@@ -330,4 +326,35 @@ fn a_built_in_holder_is_read_only_and_copies_and_duplicates() {
     click_window_button(&mut h, frame::DUPLICATE);
     assert_eq!(done(&h), n0 + 2, "Duplicate is one undo step");
     assert!(ta::component(&h.state().state.world, "user:holder:BT40 ER32 (2)").is_some(), "the duplicate has its own id");
+}
+
+/// The form has the whole window, as an open tool: no list beside it. A draft is
+/// neither lost nor written by the way back, Escape or the window's close.
+#[test]
+fn the_form_has_no_list_and_keeps_its_draft_until_apply_or_revert() {
+    let mut h = shell(&lib_dir("whole-form"));
+    open_a_user_holder(&mut h);
+    let win = |h: &H| library_window(h).rect();
+    assert!(shows(&h, frame::BACK) && !shows(&h, "BT40 ER32 (built-in)") && !shows(&h, holders::SEARCH));
+    let before = done(&h);
+    draft(&mut h, |d| d.name = "Shrink 20 revised".to_owned());
+    let kept = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).map(|d| d.name.clone());
+    assert!(shows(&h, holder_form::SWITCH_DIRTY));
+    click_window_button(&mut h, frame::BACK);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let top = win(&h).top();
+    library_window(&h).get_all_by_label(frame::CLOSE_WINDOW).find(|n| n.rect().top() < top + 40.0).expect("the title row").click();
+    h.run_steps(3);
+    assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20 revised"), before), "nothing lost, nothing written");
+    assert!(h.state().state.error_for(ErrorScope::Tool).is_some_and(|m| m.contains("Apply or Revert")));
+    click_window_button(&mut h, frame::REVERT);
+    assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20"), before));
+    draft(&mut h, |d| d.name = "Shrink 20 revised".to_owned());
+    click_window_button(&mut h, frame::APPLY);
+    assert_eq!(done(&h), before + 1);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(kept(&h), None, "a clean form goes back");
+    assert!(shows(&h, holders::SEARCH));
 }
