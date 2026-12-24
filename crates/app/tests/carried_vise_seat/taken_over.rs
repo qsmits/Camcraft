@@ -89,7 +89,7 @@ fn a_program_must_pass_the_simulation_with_the_old_copy_too() {
         activate(&world, &mut h, "Setup1");
         h.execute(&world, SetStock::new(&world, boxed(now), Location::default()).expect("the source"));
         activate(&world, &mut h, "Setup2");
-        op(&world, &mut h, "Slot", SrcRef::Stock, contour(16.0, 12.0));
+        op(&world, &mut h, "Low", SrcRef::Stock, face(12.0));
         let gate = camcraft_app::posting::verification_gate(&world);
         assert_eq!(!deep(&world).is_empty(), held, "source {now}: {gate:?}");
     }
