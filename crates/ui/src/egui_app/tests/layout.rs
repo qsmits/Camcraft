@@ -102,17 +102,15 @@ fn reset_layout_restores_all_three_panes() {
     assert_no_commands(&h);
 }
 
-/// The viewport row is greyed: the view is always open.
+/// The panels list has no row for the view: it is always open.
 #[test]
-fn the_viewport_row_is_inert() {
+fn the_view_has_no_row_in_the_panels_list() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::NodeT;
     let mut h = blank_harness();
     h.run();
     super::menu_acts::in_panel_setups(&mut h, |h| {
-        let row = h.get_by_role_and_label(Role::CheckBox, "Viewport");
-        assert!(row.accesskit_node().is_disabled());
-        row.click();
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Browser").is_some());
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Viewport").is_none());
     });
     assert!(h.state().dock.is_open(&Tab::Viewport));
     assert_no_commands(&h);
