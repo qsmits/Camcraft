@@ -25,7 +25,7 @@ use super::tool_library_components::{A, B, INSERT, done, fly, insert, lib_dir, s
 use super::tool_library_editor::{H, click_window_button, library_window};
 use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_drawing, holder_form, holder_shelf, holder_view, holders, item_actions};
-use crate::state::{ComponentDraft, ErrorScope, State};
+use crate::state::{ComponentDraft, ErrorScope};
 
 // #4390: Edit outline… and Import model (STEP)… of the holder form.
 #[path = "tool_library_holder_outline.rs"]
