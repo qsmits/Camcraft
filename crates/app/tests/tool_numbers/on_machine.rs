@@ -77,8 +77,8 @@ fn a_number_on_a_machine_moves_that_program_only_and_undoes() {
     let back = new_world();
     project::open(&back, &older(&text)).expect("open the older number");
     assert_eq!(project::save_text(&back).expect("save again"), text);
-    // Without the key, a number above main's newest step (v109, #6374) is refused.
-    let next = project::THREAD_CALLOUT_PROJECT_VERSION + 1;
+    // Without the key, a number above main's newest step (v110, #6645) is refused.
+    let next = project::SETUP_PROBE_PROJECT_VERSION + 1;
     let other = before.replacen(&format!("\"version\": {}", project::PROJECT_VERSION), &format!("\"version\": {next}"), 1);
     assert_ne!(other, before);
     let why = project::open(&new_world(), &other).expect_err("another step").to_string();

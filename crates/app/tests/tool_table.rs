@@ -348,7 +348,7 @@ fn script_verbs_roundtrip_pathpilot_csv_and_hurco_tcm() {
     assert_eq!(out.result["imp"]["added"].as_array().map(Vec::len), Some(2));
     let mut keys: Vec<&str> = out.result["exp"].as_object().expect("exportTools object").keys().map(String::as_str).collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["format", "path", "tools"]);
+    assert_eq!(keys, ["format", "path", "tools", "warnings"]);
     assert_eq!(out.result["exp"]["format"], json!("hurco"));
     assert_eq!(out.result["exp"]["tools"], json!(2));
     let written = std::fs::read_to_string(&tcm).expect("tcm written");
