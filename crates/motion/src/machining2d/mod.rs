@@ -257,12 +257,12 @@ pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_
 pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
-pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_avoid_whole::{contour_whole_bodies_with_avoid, contour_whole_bodies_with_avoid_scoped};
 pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_tab_at::{door as tab_positions_refusal, not_here as tab_positions_not_here};
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
-pub use contour_whole::{contour_whole_bands, contour_whole_bodies, contour_whole_bodies_with};
-pub use contour_whole_finish::contour_finish_whole;
+pub use contour_whole::{contour_whole_bands, contour_whole_bodies, contour_whole_bodies_with, contour_whole_scoped};
+pub use contour_whole_finish::{contour_finish_whole, contour_finish_whole_scoped};
 pub use contour_whole_gap::contour_source_region;
 pub use contour_finish::{
     BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each, contour_finish_rings_runs,
