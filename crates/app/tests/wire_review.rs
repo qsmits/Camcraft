@@ -211,6 +211,7 @@ fn a_start_taken_before_the_turn_stays_on_its_hole() {
     let mut op = camcraft_app::model::operation_of(&w, &e).expect("die");
     let start = op.params.path_picks_mut().expect("picks").start[0].xy;
     assert!(near([start.x, start.y], [-10.0, -5.0]), "{start:?}");
+    h.execute(&w, camcraft_app::commands::SetSetupStockSource::new(&w, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
     h.execute(&w, GenerateOperation::new(&w, "Die1").expect("generates again"));
     let first = camcraft_app::model::toolpath_of(&w, &e).expect("path").path.moves[0].from;
     assert!(near([first.x, first.y], [-10.0, -5.0]), "threads at {first:?}");
