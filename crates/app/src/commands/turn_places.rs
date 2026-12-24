@@ -277,7 +277,6 @@ fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static s
         *tilt = moved;
         return Ok(());
     }
-    let at = |xy: Point2, z| transform_point(Point3::new(xy.x, xy.y, z), delta.pos, delta.rot);
     let xy = |point: &mut Point2| carry_xy(point, delta);
     match params {
         OpParams::Circular { center, .. } => xy(center)?,

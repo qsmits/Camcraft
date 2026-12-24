@@ -152,13 +152,16 @@ fn replay(fixture: &str, deny_deletes: bool) {
         for _ in 0..confirmations {
             // The recorded edit turn verifies geometry between its two deletes.
             // Reuse the suite hang guard, not the short scripted-confirmation deadline.
-            let deadline = Instant::now() + super::HANG_GUARD;
+            let began = Instant::now();
             while h.query_by_role_and_label(Role::Button, "Allow").is_none() {
+                // Two causes, two messages: a turn that ended, or a machine
+                // too busy to verify the geometry inside the guard.
                 assert!(
-                    Instant::now() < deadline && h.state().state.ai_chat.is_running(),
+                    h.state().state.ai_chat.is_running(),
                     "replay stopped before confirmation: {:?}",
                     h.state().state.ai_chat.last_error()
                 );
+                assert!(began.elapsed() < super::HANG_GUARD, "the turn still runs after {:?}", began.elapsed());
                 std::thread::sleep(Duration::from_millis(5));
                 h.step();
             }

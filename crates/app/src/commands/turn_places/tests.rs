@@ -110,7 +110,7 @@ fn a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     let OpParams::Drill { holes, .. } = &mut op.params else { panic!("drill") };
     *holes = vec![through()];

@@ -113,7 +113,7 @@ mod tests {
                 coolant: Default::default(),
                 after: Default::default(),
                 suppressed: false,
-                spindle_rpm: None,
+                spindle_rpm: None, origins: Default::default(),
             };
             if let OpParams::Contour { tab_count, .. } = &mut op.params {
                 *tab_count = tabs;
