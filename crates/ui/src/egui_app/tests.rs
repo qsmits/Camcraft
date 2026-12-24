@@ -3032,8 +3032,10 @@ fn tips_match_the_imgui_table() {
 /// it - the world's numbers stay exactly as they were.
 #[test]
 fn units_radio_flips_the_lens_and_undo_puts_it_back() {
-    // #7696: the unit is not a stock setting; its one place is the Post page.
-    let mut harness = page_layout::page(UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post));
+    let mut harness = shell_harness();
+    harness.state_mut().state.ui_target = UiTarget::Stock;
+    harness.run();
+    harness.run();
     assert_eq!(harness.state().state.units(), Unit::Millimeters);
 
     harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
