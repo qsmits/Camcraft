@@ -131,6 +131,40 @@ fn the_last_part_says_that_nothing_checks_the_cuts_without_it() {
     assert!(!has(&state, "part") && state.deletion.ask.is_none(), "no operation, no check to lose");
 }
 
+/// "Face1" with typed heights: it reads no height of a model.
+fn fixed_face(state: &mut State, src: SrcRef) {
+    let mut params = operation::seed_params(OpType::Face.ordinal());
+    if let operation::OpParams::Face { clearance_z, cut_z, .. } = &mut params {
+        (*clearance_z, *cut_z) = (operation::Height::fixed(25.0), operation::Height::fixed(19.5));
+    }
+    run(state, CommandKind::CreateOperation { name: "Face1".into(), tool: TOOL.into(), src, params });
+}
+
+/// No operation and no stock uses the part, and it is the last one: the
+/// question comes for the lost check alone.
+#[test]
+fn an_unused_last_part_asks_too() {
+    let mut state = document();
+    fixed_face(&mut state, SrcRef::Entity("spare".into()));
+    run(&mut state, CommandKind::TagFixture { name: "spare".into(), setup: None });
+    assert_eq!(both_deletes_ask(&mut state, "part"), (vec![], vec![], true));
+}
+
+/// A setup that goes with the model takes its stock along: only a stock that
+/// stays is named.
+#[test]
+fn the_stock_of_a_setup_that_goes_too_is_not_named() {
+    let mut state = document();
+    for _ in 0..2 {
+        run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+        run(&mut state, CommandKind::SetStock { shape: StockShape::FromModel { source: "part".into() }, pos: [0.0; 3], yaw_deg: 0.0 });
+    }
+    state.request_delete(vec!["part".into()]);
+    assert_eq!(state.deletion.ask.take().map(|q| q.stocks), Some(vec!["Setup1".to_owned(), "Setup2".to_owned()]));
+    state.request_delete(vec!["Setup2".into(), "part".into()]);
+    assert_eq!(state.deletion.ask.take().map(|q| q.stocks), Some(vec!["Setup1".to_owned()]));
+}
+
 /// After the delete the program is not called checked: the Issues note and the
 /// Collision row say what did not run.
 #[test]
@@ -139,11 +173,7 @@ fn a_program_that_lost_its_part_is_partly_checked() {
     let mut state = document();
     run(&mut state, CommandKind::DeleteByName("spare".into()));
     run(&mut state, CommandKind::DeleteByName("part".into()));
-    let mut params = operation::seed_params(OpType::Face.ordinal());
-    if let operation::OpParams::Face { clearance_z, cut_z, .. } = &mut params {
-        (*clearance_z, *cut_z) = (operation::Height::fixed(25.0), operation::Height::fixed(19.5));
-    }
-    run(&mut state, CommandKind::CreateOperation { name: "Face1".into(), tool: TOOL.into(), src: SrcRef::Stock, params });
+    fixed_face(&mut state, SrcRef::Stock);
     run(&mut state, CommandKind::GenerateOperation("Face1".into()));
     state.settle();
     let op = model::find_by_name(&state.world, "Face1").expect("the face");
