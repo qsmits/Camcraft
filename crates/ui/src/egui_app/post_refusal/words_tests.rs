@@ -58,7 +58,7 @@ fn no_place_shows_the_words_of_the_gate_or_the_engine() {
         clean("the toast", &raw, &toast, &[]);
         let row = rows::collect(&state).into_iter().find(|r| r.fix == rows::Fix::ShowRefusal).expect("the Issues row");
         clean("the Issues card", &raw, &row.cause, &keep);
-        clean("the title of the Issues row", &raw, &row.title(), &[]);
+        clean("the title of the Issues row", &raw, row.title(), &[]);
         state.post_refusal = None;
         state.warn_post(&raw);
         let rows = rows::collect(&state);
