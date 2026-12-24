@@ -61,10 +61,11 @@ fn existing_whole_model_never_trades_its_bore_for_the_outer_lap() {
 
 #[test]
 fn reloaded_all_rings_refuses_the_exhausted_budget_and_cannot_post() {
-    // At 4,024 facets the ordinary reader visits the whole part on each
-    // of 2,500 distinct tips. It must exhaust the real 8M work allowance.
-    let plate = plate_with_bore::<4, 500>();
-    assert_eq!(plate.facets.len(), 4024);
+    // The reader visits the facets that reach a plane (#8524): here 4,000
+    // full-height wall facets on each of 2,500 distinct tips. That must
+    // exhaust the real 8M work allowance.
+    let plate = plate_with_bore::<1000, 1>();
+    assert_eq!(plate.facets.len(), 8000);
     let (world, mut h) = world_with(plate, 60., 10., Point3::ZERO);
     let mut params = contour_params(10., 0., Side::Outside);
     if let OpParams::Contour { stepdown, .. } = &mut params {
