@@ -348,8 +348,19 @@ fn the_form_has_no_list_and_keeps_its_draft_until_apply_or_revert() {
     h.run_steps(3);
     assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20 revised"), before), "nothing lost, nothing written");
     assert!(h.state().state.error_for(ErrorScope::Tool).is_some_and(|m| m.contains("Apply or Revert")));
+    // A tool that uses the holder does not open over the draft either.
+    library_window(&h).get_by_role_and_label(Role::Link, A).click();
+    h.run_steps(3);
+    assert_eq!(kept(&h).as_deref(), Some("Shrink 20 revised"));
     click_window_button(&mut h, frame::REVERT);
     assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20"), before));
+    // Values that are refused have no Apply.
+    use egui_kittest::kittest::NodeT;
+    let apply_off = |h: &H| library_window(h).get_by_role_and_label(Role::Button, frame::APPLY).accesskit_node().is_disabled();
+    assert!(apply_off(&h), "nothing is changed");
+    draft(&mut h, |d| d.shape.iter_mut().for_each(|s| s.largest_d = 10.0));
+    assert!(apply_off(&h), "a body narrower than its nose");
+    click_window_button(&mut h, frame::REVERT);
     draft(&mut h, |d| d.name = "Shrink 20 revised".to_owned());
     click_window_button(&mut h, frame::APPLY);
     assert_eq!(done(&h), before + 1);
@@ -357,4 +368,20 @@ fn the_form_has_no_list_and_keeps_its_draft_until_apply_or_revert() {
     h.run_steps(3);
     assert_eq!(kept(&h), None, "a clean form goes back");
     assert!(shows(&h, holders::SEARCH));
+}
+
+/// The editor of another component drops its draft with Cancel, never with a key.
+#[test]
+fn escape_keeps_the_draft_of_a_component() {
+    let mut h = shell(&lib_dir("escape-component"));
+    open_a_user_holder(&mut h);
+    crate::egui_app::tool_library_dialog::component_edit::open(&mut h.state_mut().state, "fly-25");
+    h.run_steps(3);
+    draft(&mut h, |d| d.name = "fly 25 long".to_owned());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let name = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).map(|d| d.name.clone());
+    assert_eq!(name(&h).as_deref(), Some("fly 25 long"));
+    click_window_button(&mut h, frame::CANCEL);
+    assert_eq!(name(&h), None);
 }
