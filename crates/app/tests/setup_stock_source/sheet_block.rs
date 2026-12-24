@@ -6,6 +6,9 @@ use super::*;
 
 use camcraft_app::geometry::quat_from_euler;
 
+#[path = "sheet_oracle.rs"]
+mod sheet_oracle;
+
 const PLATE: StockShape = StockShape::Box { dx: 90.0, dy: 70.0, dz: 20.0 };
 const BAR: StockShape = StockShape::Cylinder { diameter: 90.0, height: 20.0 };
 
