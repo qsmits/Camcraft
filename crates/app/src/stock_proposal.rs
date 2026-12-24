@@ -48,13 +48,15 @@ pub(crate) fn land_entity(world: &World, e: &Entity, proposed: bool) {
     }
 }
 
-/// Why an operation of the declared setup cannot generate: its stock is a
-/// proposal. `None` when the stock is stated, or there is none (the heights
+/// Why an operation of the declared setup can neither generate nor post: the
+/// stock that it cuts is a proposal, its own or that of the setup its stock is
+/// carried from. `None` when that stock is stated, or there is none (the heights
 /// then say what is missing).
 #[must_use]
 pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
-    of_setup(world, declared).then(|| {
-        let whose = setup::effective(world, declared).unwrap_or_else(|| "the setup".to_owned());
+    let from = crate::setup_stock::effective_stock_setup(world, declared).or_else(|| setup::effective(world, declared));
+    of_setup(world, from.as_deref()).then(|| {
+        let whose = from.unwrap_or_else(|| "the setup".to_owned());
         format!("the stock of {whose} is only proposed - check its size, then use it or set it")
     })
 }

@@ -132,7 +132,7 @@ pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &Co
     // verdict on the operation: nothing is recorded on it.
     let proposed = model::find_by_name(world, name)
         .and_then(|e| model::operation_of(world, &e))
-        .is_some_and(|op| crate::stock_proposal::of_setup(world, op.setup.as_deref()));
+        .is_some_and(|op| crate::stock_proposal::problem(world, op.setup.as_deref()).is_some());
     if proposed {
         return false;
     }

@@ -56,10 +56,32 @@ pub(crate) fn profile_source_problem(world: &World, op: &Operation) -> Option<St
     declared_setup_problem(world, name, "profile", declared)
 }
 
+/// Why the operation does not generate, before its generator runs. The one list of
+/// both doors: a path that was made before the reason came does not post either
+/// ([`review_problem_of`]).
+/// - #8206: its setup, or the setup of its profile, is not in the document.
+/// - M10.1 C: its tool is gone or of the wrong family. The generators' own shape
+///   doors stay the backstop behind this one.
+/// - Nobody confirmed the stock that it cuts (`stock_proposal`).
+///
+/// A refusal of the generator's own inputs is not here: those are in the stamp, so
+/// the old path is stale and the post refuses it for that.
+pub(crate) fn generation_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
+    let op = model::operation_of(world, entity)?;
+    missing_setup_problem(world, key, entity)
+        .or_else(|| profile_source_problem(world, &op))
+        .or_else(|| crate::operation::tool_gate::tool_problem(world, key, &op))
+        .or_else(|| unconfirmed_stock_problem(world, key, &op))
+}
+
+fn unconfirmed_stock_problem(world: &World, key: &str, op: &Operation) -> Option<String> {
+    crate::stock_proposal::problem(world, op.setup.as_deref()).map(|why| format!("{key}: {why}"))
+}
+
 /// What the program walk (`posting::gated_ops`) refuses an operation for
-/// before it reads the path: its setup reference, then its review notes.
+/// before it reads the path: what generation refuses it for, then its review notes.
 pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
-    missing_setup_problem(world, key, entity).or_else(|| migration_problem(world, key, entity))
+    generation_problem(world, key, entity).or_else(|| migration_problem(world, key, entity))
 }
 
 /// Review refusal for an operation saved with parameters that need repair.
@@ -126,7 +148,8 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
         .filter_map(|(name, e)| {
             let missing = missing_setup_problem(world, &name, &e).map(|why| (GateProblemKind::MissingSetup, why));
             missing.or_else(|| {
-                let why = migration_problem(world, &name, &e).or_else(|| experimental_problem(world, &name, &e))?;
+                let stock = || unconfirmed_stock_problem(world, &name, &model::operation_of(world, &e)?);
+                let why = migration_problem(world, &name, &e).or_else(stock).or_else(|| experimental_problem(world, &name, &e))?;
                 Some((GateProblemKind::MigrationReview, why))
             })
         })

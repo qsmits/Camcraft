@@ -151,3 +151,80 @@ fn a_project_keeps_the_proposal_and_steps_its_version() {
     assert_eq!(version(&text), Some(u64::from(project::PROJECT_VERSION)));
     assert!(!text.contains("stock_proposed"));
 }
+
+/// Generated on the confirmed block, then marked as in a file that says "proposed":
+/// what Generate refuses, the post refuses in the same words, for each reason.
+#[test]
+fn the_post_refuses_what_generate_refuses() {
+    use camcraft_app::posting;
+    let made = || {
+        let (world, mut h) = proposed();
+        with_face(&world, &mut h, SrcRef::Stock);
+        let same = stated(&world);
+        h.execute(&world, same);
+        h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generates"));
+        assert!(posting::post_setup_unwritten(&world).is_ok(), "{:?}", posting::post_setup_unwritten(&world).err());
+        world
+    };
+    let change = |world: &World, f: &dyn Fn(&mut camcraft_app::schema::Operation)| {
+        let e = model::find_by_name(world, "Face1").expect("Face1");
+        let mut op = model::operation_of(world, &e).expect("an operation");
+        f(&mut op);
+        e.entity_view(world).set(op);
+    };
+    let proposed_again = |world: &World| {
+        let text = project::save_text(world).expect("text");
+        let mut json: serde_json::Value = serde_json::from_str(&text).expect("json");
+        json["version"] = project::PROPOSED_STOCK_PROJECT_VERSION.into();
+        for e in json["entities"].as_array_mut().expect("entities") {
+            if !e["stock"].is_null() {
+                e["stock_proposed"] = true.into();
+            }
+        }
+        let back = new_world();
+        project::open_noted(&back, &json.to_string()).expect("opens");
+        assert!(of_setup(&back, None), "the file says so");
+        back
+    };
+    let gone_tool = made();
+    change(&gone_tool, &|op| op.tool = "Gone".into());
+    let gone_setup = made();
+    change(&gone_setup, &|op| op.setup = Some("Gone".into()));
+    for (what, world, says) in [
+        ("stock", proposed_again(&made()), "is only proposed"),
+        ("tool", gone_tool, "'Gone'"),
+        ("setup", gone_setup, "\"Gone\" is not in this document"),
+    ] {
+        let generate = GenerateOperation::new(&world, "Face1").err().map(|e| e.to_string()).unwrap_or_default();
+        let post = posting::post_setup_unwritten(&world).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(generate.contains(says) && post.contains(says), "{what}: {generate:?} / {post:?}");
+    }
+}
+
+/// The setup that takes over the block of Setup1 cuts a block that nobody confirmed.
+#[test]
+fn a_setup_on_the_carried_proposal_starts_no_cut_either() {
+    let (world, mut h) = proposed();
+    let second = camcraft_app::commands::setup::next::add_next(&world, &mut h, None).expect("Setup2");
+    assert_eq!(setup_stock::effective(&world, &second.name), Some(StockSource::FromPrevious));
+    let why = problem(&world, Some(&second.name)).expect("the block of Setup1 is a proposal");
+    assert!(why.contains("the stock of Setup1 is only proposed"), "{why}");
+    with_face(&world, &mut h, SrcRef::Stock);
+    let refused = GenerateOperation::new(&world, "Face1").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(refused.contains(&why), "{refused:?}");
+}
+
+/// Undo while the generation runs takes the confirmation back. The stamp of the
+/// inputs is the same, but the finished path does not land.
+#[test]
+fn a_path_does_not_land_on_a_stock_that_an_undo_made_a_proposal_again() {
+    use camcraft_app::commands::StagedGeneration;
+    let (world, mut h) = proposed();
+    with_face(&world, &mut h, SrcRef::Stock);
+    let same = stated(&world);
+    h.execute(&world, same);
+    let run = StagedGeneration::new(&world, "Face1").expect("the stock is stated");
+    assert!(h.undo(&world));
+    let done = run.finish().expect("the run had what it needs");
+    assert!(of_setup(&world, None) && !done.still_current(&world), "nobody confirmed the block any more");
+}
