@@ -197,6 +197,24 @@ impl Semantic {
         ]
     }
 
+    /// The lines that must be seen against the viewport ground (#8695): the faded rapid of the
+    /// other operations, and the include boundary, the open boundary and the arrow. The gate reads
+    /// them as the ratio of WCAG 2.1 (3:1 for a graphic) of the two colours as the eye sees them;
+    /// the house inks of `Off` keep their old values on the light ground, so only the first holds
+    /// there.
+    #[must_use]
+    pub fn must_stand_off_ground(&self, light: bool) -> [(&'static str, [f32; 3], [f32; 3]); 4] {
+        let ground = if light { super::theme::Tokens::LIGHT.viewport } else { super::theme::Tokens::DARK.viewport };
+        let other = super::ground_ink::other_rapid(self.rapid_others, crate::path_overlay::OTHERS_DIM, ground);
+        let g = ink3(ground);
+        [
+            ("other rapid/ground", other, g),
+            ("include boundary/ground", self.bound_include, g),
+            ("open boundary/ground", self.bound_open, g),
+            ("direction arrow/ground", self.arrow, g),
+        ]
+    }
+
     /// The stock fill as `fs_stock` draws it over the dark ground, lit at
     /// full key: the tint at its alpha (0.30 plain, 0.70 selected) over
     /// the ground. The selection tokens are blues like the steel tint, so

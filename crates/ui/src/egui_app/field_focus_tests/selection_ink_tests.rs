@@ -119,6 +119,14 @@ fn every_pair_of_the_ink_table_clears_the_floor() {
                 eprintln!("TABLE ink {mode:?} light {light} {name}: {d:.1}");
                 assert!(d >= MIN_DE00, "{mode:?} light {light}: {name} {d:.1}");
             }
+            // The faded rapid is seen against the ground under every eye; the other three lines are
+            // held for the remaps (the house inks of `Off` are not changed by this issue).
+            let ground = p.must_stand_off_ground(light);
+            for (i, (name, a, g)) in ground.into_iter().enumerate() {
+                let r = crate::egui_app::contrast::ratio(colorvision::seen_ink(colorvision::ink(a), mode), colorvision::seen_ink(colorvision::ink(g), mode));
+                eprintln!("TABLE ink {mode:?} light {light} {name}: {r:.2}:1");
+                assert!(i > 0 && mode == ColorVision::Off || r >= 3.0, "{mode:?} light {light}: {name} reads {r:.2}:1");
+            }
             for (name, a, b) in p.must_distinguish_on_ground(light) {
                 let d = seen(mode, a, b);
                 eprintln!("TABLE ink {mode:?} light {light} {name}: {d:.1}");

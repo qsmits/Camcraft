@@ -31,16 +31,17 @@ const RAPID_DARK: [f32; 3] = [0.95, 0.95, 0.95];
 const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
 
 /// #7557: `rapid_others` on the dark ground. A faded white is the grey of the part, and
-/// the blue that the rapids had is the blue of a selected part (14 apart); a dim mauve
-/// is 20 or more from a plain part, a selected part, both selection blues and the
-/// selected rapid in all four modes (#8695). It is drawn dashed, as every rapid is.
-const RAPID_OTHERS_DARK: [f32; 3] = [0.60, 0.45, 0.60];
+/// the blue that the rapids had is the blue of a selected part (14 apart). A pale sand, at the
+/// 0.45 fade, reads 3:1 or more against the dark ground as each eye sees it and is 20 or more
+/// from a plain part, a selected part, both selection blues and the selected rapid in all four
+/// modes (#8695). It is drawn dashed, as every rapid is.
+const RAPID_OTHERS_DARK: [f32; 3] = [1.00, 0.90, 0.60];
 
-/// #8695: `rapid_others` on the light ground, in every mode: a dark olive that, faded
-/// to 0.7 of itself, is 20 or more from a plain part, a selected part, both selection
+/// #8695: `rapid_others` on the light ground, in every mode: a brown that, faded
+/// to 0.7 of itself, reads 3:1 or more against the light ground and is 20 or more from a plain part, a selected part, both selection
 /// blues and the selected rapid in all four modes (the near-black was 19.7 from the
 /// near-black rapid; the blue of protan and deutan was 5 to 8 from the selection).
-const RAPID_OTHERS_LIGHT: [f32; 3] = [0.30, 0.25, 0.00];
+const RAPID_OTHERS_LIGHT: [f32; 3] = [0.45, 0.30, 0.00];
 
 impl TextInks {
     /// The house inks, exactly what the pages drew before: egui's own
@@ -103,12 +104,12 @@ impl Semantic {
         rapid: RAPID_DARK,
         rapid_others: RAPID_OTHERS_DARK,
         plunge: [0.75, 0.30, 0.00],
-        arrow: [0.00, 0.70, 0.80],
+        arrow: [0.00, 0.70, 0.85],
         select_hot: SEL_FACE,
         select_warm: SEL_EDGE,
-        bound_include: [0.55, 0.40, 0.45],
+        bound_include: [0.60, 0.50, 0.50],
         bound_exclude: [0.95, 0.90, 0.30],
-        bound_open: [0.70, 0.65, 0.55],
+        bound_open: [0.70, 0.55, 0.20],
         // Warning on the yellow end, refusal on the violet end of the
         // surviving blue-yellow axis; the missing chip reads as a warning.
         text_dark: TextInks {
@@ -179,10 +180,10 @@ impl Semantic {
         rapid: [0.35, 0.36, 0.38],
         rapid_others: RAPID_OTHERS_LIGHT,
         plunge: [0.22, 0.08, 0.00],
-        arrow: [0.00, 0.50, 0.75],
+        arrow: [0.00, 0.45, 0.75],
         bound_include: [0.05, 0.00, 0.50],
         bound_exclude: [0.55, 0.42, 0.00],
-        bound_open: [0.12, 0.12, 0.12],
+        bound_open: [0.10, 0.10, 0.10],
         ..Semantic::RED_GREEN
     };
 

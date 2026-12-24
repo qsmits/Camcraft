@@ -41,6 +41,9 @@ mod path_arrows;
 #[path = "gpu_render/shade_msaa.rs"]
 mod shade_msaa;
 
+/// #8695: the dashed rapid line, cut by the wide-line shader in pixels.
+#[path = "gpu_render/dashed_rapid.rs"]
+mod dashed_rapid;
 /// #8694: what the 3D view draws for a selected part and a selected stock.
 #[path = "gpu_render/selection_ink.rs"]
 mod selection_ink;

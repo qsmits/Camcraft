@@ -39,8 +39,8 @@ const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
 
 /// #8695: the faded rapids of the operations that are not selected, off the selection blue
 /// and the grey of the part.
-const OTHERS_DARK: [f32; 3] = [0.60, 0.45, 0.60];
-const OTHERS_LIGHT: [f32; 3] = [0.30, 0.25, 0.00];
+const OTHERS_DARK: [f32; 3] = [1.00, 0.90, 0.60];
+const OTHERS_LIGHT: [f32; 3] = [0.45, 0.30, 0.00];
 
 const OFF: Semantic = Semantic {
     clean: [0.42, 0.50, 0.62],
@@ -70,12 +70,12 @@ const RED_GREEN: Semantic = Semantic {
     rapid: RAPID_DARK,
     rapid_others: OTHERS_DARK,
     plunge: [0.75, 0.30, 0.00],
-    arrow: [0.00, 0.70, 0.80],
+    arrow: [0.00, 0.70, 0.85],
     select_hot: SEL_FACE,
     select_warm: SEL_EDGE,
-    bound_include: [0.55, 0.40, 0.45],
+    bound_include: [0.60, 0.50, 0.50],
     bound_exclude: [0.95, 0.90, 0.30],
-    bound_open: [0.70, 0.65, 0.55],
+    bound_open: [0.70, 0.55, 0.20],
     text_dark: TextInks {
         warn: Color32::from_rgb(255, 230, 51),
         error: Color32::from_rgb(204, 140, 255),
@@ -132,10 +132,10 @@ const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
     rapid: [0.35, 0.36, 0.38],
     rapid_others: OTHERS_LIGHT,
     plunge: [0.22, 0.08, 0.00],
-    arrow: [0.00, 0.50, 0.75],
+    arrow: [0.00, 0.45, 0.75],
     bound_include: [0.05, 0.00, 0.50],
     bound_exclude: [0.55, 0.42, 0.00],
-    bound_open: [0.12, 0.12, 0.12],
+    bound_open: [0.10, 0.10, 0.10],
     ..RED_GREEN
 };
 

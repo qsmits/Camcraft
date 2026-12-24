@@ -45,6 +45,7 @@ struct WideOut {
     @location(1) @interpolate(linear) dist: f32,
     @location(2) @interpolate(linear) along: f32,
     @location(3) @interpolate(flat) len: f32,
+    @location(4) @interpolate(flat) dash: f32,
 };
 
 // The world distance one pixel spans at clip depth w: the y row of the
@@ -96,6 +97,7 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
         out.dist = 0.0;
         out.along = 0.0;
         out.len = 0.0;
+        out.dash = 0.0;
         return out;
     }
     if (qa.z < 0.0) { qa = mix(qa, qb, qa.z / (qa.z - qb.z)); }
@@ -116,6 +118,8 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
     out.dist = side * ext;
     out.along = select(-ext, len + ext, at_b);
     out.len = len;
+    // A start alpha under 1 marks a dashed line (`dashed`).
+    out.dash = select(0.0, 1.0, rgb_a.a < 0.999);
     return out;
 }
 
@@ -127,9 +131,30 @@ fn fs_wide(in: WideOut) -> @location(0) vec4<f32> {
     let side = clamp(hw + 0.5 - abs(in.dist), 0.0, 1.0);
     let beyond = max(-in.along, in.along - in.len);
     let cap = clamp(hw + 0.5 - beyond, 0.0, 1.0);
+    if (in.dash > 0.5) {
+        // #8695: a dash is 4 line widths and a gap 3, in pixels from the start of the
+        // segment; the start cap is part of the first dash, so a short segment keeps
+        // at least one dash and a segment seen end-on stays a dot.
+        let lw = max(2.0 * hw, 2.0);
+        let period = 7.0 * lw;
+        let t = max(in.along, 0.0);
+        let ph = t - period * floor(t / period);
+        let on = clamp(4.0 * lw + 0.5 - ph, 0.0, 1.0);
+        return vec4<f32>(in.rgb, side * cap * on);
+    }
     return vec4<f32>(in.rgb, side * cap);
 }
 ";
+
+/// #8695: an ink with this added to its red channel is drawn dashed (the wide-line shader
+/// cuts the dashes, in pixels, so the CPU lists and the vertex budget stay as they were).
+pub const DASH_FLAG: f32 = 2.0;
+
+/// `ink` as a dashed line's ink.
+#[must_use]
+pub fn dashed(ink: [f32; 3]) -> [f32; 3] {
+    [ink[0].clamp(0.0, 1.0) + DASH_FLAG, ink[1], ink[2]]
+}
 
 /// The overlay vertex pairs (`[x, y, z, r, g, b]`, two per segment) as
 /// instance bytes: the points as f32, each end's colour as RGBA8. A
@@ -139,7 +164,12 @@ pub fn segment_bytes(lines: &[[f32; 6]]) -> Vec<u8> {
     let rgba = |v: &[f32; 6]| -> [u8; 4] {
         // `as u8` saturates and maps NaN to 0.
         let c = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-        [c(v[3]), c(v[4]), c(v[5]), 255]
+        // A dashed ink carries `DASH_FLAG` on red; the start alpha says it to the shader.
+        if v[3] >= DASH_FLAG {
+            [c(v[3] - DASH_FLAG), c(v[4]), c(v[5]), 254]
+        } else {
+            [c(v[3]), c(v[4]), c(v[5]), 255]
+        }
     };
     let mut out = Vec::with_capacity(lines.len() / 2 * SEGMENT_BYTES as usize);
     let (segments, _odd) = lines.as_chunks::<2>();

@@ -93,3 +93,16 @@ fn the_lift_scale_does_not_follow_the_view_lens_shift() {
         "the shader takes the w row's share out of the y row"
     );
 }
+
+/// #8695: a dashed ink carries the flag on red, and the bytes say it by the start alpha (254), with
+/// the red taken back off; a plain ink keeps 255. A saturated red is no flag.
+#[test]
+fn the_dash_flag_goes_to_the_alpha_and_comes_off_the_red() {
+    let plain = [[0.0, 0.0, 0.0, 1.0, 0.5, 0.0], [1.0, 0.0, 0.0, 1.0, 0.5, 0.0]];
+    let dash = [[0.0, 0.0, 0.0, 1.0 + DASH_FLAG, 0.5, 0.0], [1.0, 0.0, 0.0, 1.0 + DASH_FLAG, 0.5, 0.0]];
+    let (p, d) = (segment_bytes(&plain), segment_bytes(&dash));
+    assert_eq!(p[24..28], [255, 128, 0, 255], "a full red is no flag");
+    assert_eq!(d[24..28], [255, 128, 0, 254], "the flag becomes the alpha, the red is the red");
+    assert_eq!(d[28..32], [255, 128, 0, 254], "both ends");
+    assert_eq!(dashed([0.5, 0.5, 0.5]), [0.5 + DASH_FLAG, 0.5, 0.5]);
+}
