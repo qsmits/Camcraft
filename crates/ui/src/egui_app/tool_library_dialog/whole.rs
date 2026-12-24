@@ -46,6 +46,7 @@ pub(crate) fn columns(room: f32, table: bool) -> Option<(f32, f32)> {
 /// page: it stays in view while the fields scroll. Gives whether the way back
 /// was clicked.
 pub(super) fn head(ui: &mut Ui, name: &str, about: &str, more: impl FnOnce(&mut Ui)) -> bool {
+    let _s = crate::frame_cost::span(super::frame::HEADER_SPAN);
     let size = vec2(ui.available_width(), Tokens::get().control_height);
     let back = ui
         .allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {

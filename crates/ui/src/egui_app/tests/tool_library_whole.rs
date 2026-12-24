@@ -284,3 +284,30 @@ fn the_stack_table_fits_beside_the_drawing_on_a_small_screen() {
     let (swap, side) = (library_window(&h).get_by_label(&stack::swap_label("fly-25")).rect(), library_window(&h).get_by_label("Side").rect());
     assert!(swap.right() < side.left(), "{swap:?} left of the drawing {side:?}");
 }
+
+/// A list of more rows than the window: the row of the tool that was open stands
+/// where it stood, not in the middle.
+#[test]
+fn a_long_list_does_not_scroll_on_the_way_back() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let st = &mut h.state_mut().state;
+    let more: Vec<_> = camcraft_app::tools::catalog().into_iter().filter(|(n, _)| n.starts_with("EM-") || n.starts_with("DR-")).take(40).collect();
+    for (name, tool) in more {
+        st.pending.push_back(CommandKind::AddCatalogTool { name: name.into(), tool });
+    }
+    h.run_steps(6);
+    let names = h.state().state.tool_names();
+    assert!(names.len() > 30, "{}", names.len());
+    h.get_by_role_and_label(Role::Button, "Tools").click();
+    h.run_steps(3);
+    click_window_button(&mut h, PAGES[0]);
+    let name = &names[names.len() - 8];
+    click_window_button(&mut h, name);
+    let at = row(&h, name);
+    click_window_button(&mut h, item_actions::EDIT);
+    assert_eq!(open(&h).as_deref(), Some(name.as_str()));
+    click_window_button(&mut h, frame::BACK);
+    h.run_steps(20);
+    assert!((row(&h, name).top() - at.top()).abs() < 1.0, "{at:?} and {:?}", row(&h, name));
+}

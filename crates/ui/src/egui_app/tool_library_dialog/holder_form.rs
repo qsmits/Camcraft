@@ -49,11 +49,9 @@ pub(crate) const BODY: &str = "Body diameter";
 pub(crate) const NOSE: &str = "Nose diameter";
 pub(crate) const EDIT_OUTLINE: &str = "Edit outline…";
 pub(crate) const IMPORT_STEP: &str = "Import model (STEP)…";
-/// Why the outline buttons wait (#4390): a field draft and an outline
-/// edit never mix.
+/// Why the outline buttons wait (#4390): a field draft and an outline edit never mix.
 pub(crate) const OUTLINE_DIRTY: &str = "Apply or Revert the changes before editing the outline.";
-/// The state word of an unapplied holder draft (#6300); Apply or Revert is
-/// the way on.
+/// The word of an unapplied holder draft (#6300): Apply or Revert is the way on.
 pub(crate) const SWITCH_DIRTY: &str = "Unapplied changes";
 const WELDON: &str = "Weldon side lock";
 const SHRINK: &str = "shrink fit";
@@ -277,8 +275,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
 
 /// Drop the draft; the form stays on the holder as it is.
 pub(super) fn revert(state: &mut State) {
-    let id = draft(state).map(|(d, _)| d.id.clone());
-    id.iter().for_each(|id| open(state, id));
+    if let Some(id) = draft(state).map(|(d, _)| d.id.clone()) {
+        open(state, &id);
+    }
 }
 
 /// Why Apply is shut, or `None`.
@@ -288,6 +287,7 @@ pub(super) fn gate(state: &mut State) -> Option<String> {
 
 /// The footer's left slot: Duplicate, and what Apply does.
 pub(super) fn actions(ui: &mut Ui, state: &mut State) {
+    let _s = crate::frame_cost::span(super::frame::FOOTER_SPAN);
     let n = users(state).len();
     if crate::egui_app::layout::button(ui, super::frame::DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
         duplicate(state);
