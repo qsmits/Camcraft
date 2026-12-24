@@ -45,6 +45,19 @@ fn another_fixture_precludes_a_jaws_only_recommendation() {
     );
 }
 
+/// The owner's vise stands with parallels under the part: they cannot limit
+/// a Bottom over the jaws, so the number stays.
+#[test]
+fn parallels_under_the_jaws_leave_the_number() {
+    let (world, mut h) = with_vise();
+    let bar = cube(Point3::new(-20., -18., -10.), Point3::new(20., -14., 0.));
+    h.execute(&world, ImportModel::from_mesh("Parallels", bar));
+    h.execute(&world, TagFixture::new(&world, "Parallels", None).expect("support"));
+    let line = contour_advice(&world, None, &SrcRef::Entity("part".into()), Height::fixed(0.)).expect("housing");
+    assert!(line.contains("12.500") && !line.contains("Parallels"), "{line}");
+    assert_eq!(contour_advice(&world, None, &SrcRef::Entity("part".into()), Height::fixed(12.6)), None, "over all of them");
+}
+
 #[test]
 fn tilted_vise_requires_a_clearance_check_instead_of_a_fixed_bottom() {
     use camcraft_app::commands::MoveFixture;
