@@ -25,10 +25,10 @@
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Aabb, Point3, transform_point};
 use camcraft_app::operation::{FeatureSel, GeoSel};
-use camcraft_app::{model, operation, pick};
+use camcraft_app::{model, operation};
 use winit::keyboard::ModifiersState;
 
-use crate::state::{CommandKind, GeoPick, HoverHit, State};
+use crate::state::{CommandKind, GeoPick, State};
 use crate::egui_app::ground_ink::{Overlay, light_ground, overlay};
 
 /// Keyboard modifiers as the pick law reads them - the winit state or the
@@ -109,82 +109,18 @@ pub fn op_pick_locked(state: &State) -> bool {
         && owner_accepts(state, Gesture::Click) != Some(true)
 }
 
-/// A click inside the viewport, routed by the pick mode: models,
-/// feature faces, or edge chains.
-pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: Mods) {
-    // The WCS page's picks win over entity picking while armed: anchor
-    // markers (a click beside one still picks normally) and the #739
-    // circle-centre edge pick.
-    if crate::start_hole_pick::take_click(state, p) || crate::wcs_circle_pick::take_click(state, p) {
-        return;
-    }
-    // #1514: off the Geometry tab the click is swallowed whole - no
-    // geometry change, and no model select that would swap the dialog.
-    if op_pick_locked(state) {
-        *state.status = String::from("picking is off - open the Geometry tab to change the selection");
-        return;
-    }
-    // #692: every feature click resolves through the one pick rule.
-    if feature_routed(state) {
-        crate::feature_click::click(state, p, mods);
-    } else {
-        pick_model(state, p);
-    }
-}
+#[path = "pointer_pick.rs"]
+mod pointer;
+pub(crate) use pointer::{Light, Probe, cached, cancel_armed_pick, pick_armed, pick_at, update_hover_with_mods, Preview, Mark};
+#[cfg(test)]
+pub(crate) use pointer::update_hover;
 
-/// Does a viewport click (and the hover) go through the feature pick
-/// rule rather than the whole-model pick? In a Face, Edge or Vertex mode,
-/// and (#1562) while the Setups page's WCS role draft collects: that row
-/// keeps the toolbar's mode on purpose, so in the default Model mode its
-/// clicks must still reach `feature_click`, or the draft never receives a
-/// pick. Disarmed or paused, the mode's own click behaviour is back.
-/// #3335 / #6098: an armed Boundary row ("Do not touch" included) or Pick
-/// holes is the same: it takes faces and edges whatever the toolbar's mode
-/// (`feature_click::ask`), so with "Click selects" on Models its clicks
-/// must reach the row or the hole list, not select the whole model.
+/// The collector owns its feature picks even when the toolbar says Models.
+/// Marker, wire-start and circle picks get first refusal in `pointer`.
 pub(crate) fn feature_routed(state: &State) -> bool {
+    use crate::pick_collectors::{current, Collector};
     state.geo_pick != GeoPick::Model
-        || state.boundary_pick.is_some()
-        || crate::wcs_pick::collecting(state)
-        || crate::start_exit_pick::collecting(state)
-        || crate::op_picks::collecting(state)
-        || state.text_pick_collecting()
-}
-
-/// Raycast at a logical-px point inside the viewport; queues Select
-/// (None on a miss, which clears selection - standard CAM behavior).
-fn pick_model(state: &mut State, p: [f32; 2]) {
-    let Some((origin, dir)) = ray_at(state, p) else {
-        return;
-    };
-    // A browser-eye hidden model is display-off, not gone: it still
-    // feeds stock and paths, but it is transparent to the ray here -
-    // a click selects what the user can SEE, and geometry behind a
-    // hidden model is honestly pickable (filtered `first_hit_f`). A
-    // stock hit is read against the machined mesh when one is drawn
-    // (M13.1 owed): the click lands on what the viewer shows.
-    let hit = pick::first_hit_f(&state.world, origin, dir, |name| {
-        state.hidden_in_view(name)
-    });
-    let (hit, facet) = crate::machined::filter_hit_facet(state, origin, dir, hit);
-    state.hover_mesh = facet;
-    // The click also tells us the exact facet under the pointer;
-    // keeping it alive so the highlight matches the selection.
-    state.hover = hit
-        .as_ref()
-        .map(|(name, facet, _)| HoverHit {
-            entity: name.clone(),
-            facet: *facet,
-            feature: None,
-        });
-    let hit = hit.map(|(name, _, _)| name);
-    state.remember_selection_for_undo(hit.as_deref());
-    // Status is the feedback channel: a pick always says what it did.
-    *state.status = match &hit {
-        Some(name) => format!("selected {name}"),
-        None => String::from("no model under the cursor"),
-    };
-    state.pending.push_back(CommandKind::Select(hit));
+        || !matches!(current(state), None | Some(Collector::WcsAnchor))
 }
 
 /// A Face/Edge pick while the Boundary group collects (M11.5 UX): Ctrl or
@@ -206,49 +142,6 @@ pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
     let close = mods.double && matches!(pick.feature, FeatureSel::Chain(_));
     let m = crate::boundary_draft::PickMods { toggle: (mods.command || mods.shift) && !close, close };
     crate::boundary_draft::take_pick(state, target, pick, m);
-}
-
-/// Refresh the hover highlight from the cursor: a filtered raycast (the
-/// one pick rule in the feature modes, #692), only while the pointer is
-/// over the live viewport image with no button held and no menu or popup
-/// on top of it. Anywhere else the highlight clears - it must never
-/// linger where the cursor isn't. In a feature mode the hover carries
-/// the feature it resolves to, so the highlight draws the same face,
-/// chain or point the click would pick; the rule is shared, so they
-/// cannot disagree. Ephemeral view state; never a command
-/// (AGENTS.md). `held` stands in for the shell's own left-press book-
-/// keeping (the app keeps `left_press` OUTSIDE State, across frames).
-pub(crate) fn update_hover(state: &mut State, p: [f32; 2], held: bool) {
-    state.hover_mesh = None; // re-earned below by a mesh hit, or gone
-    // #1514: a locked selection takes no clicks, so nothing lights as pickable.
-    let idle_over_viewport = state.drag.is_none()
-        && !held
-        && state.viewport_hot
-        && inside_viewport(state, p)
-        && !op_pick_locked(state);
-    if !idle_over_viewport {
-        state.hover = None;
-        return;
-    }
-    // #692: a feature mode hovers exactly what its click would take - the
-    // one pick rule, the armed tool's kinds.
-    if feature_routed(state) || state.wcs_ui.pick_circle {
-        crate::feature_click::hover(state, p);
-        return;
-    }
-    let Some((origin, dir)) = ray_at(state, p) else {
-        state.hover = None;
-        return;
-    };
-    let hit = pick::first_hit_f(&state.world, origin, dir, |name| {
-        state.hidden_in_view(name)
-    });
-    // The machined mesh, when drawn, is what a stock hover reports
-    // (M13.1 owed) - never the uncut box the ray crossed. Model mode keeps
-    // hover free of features: the triangle highlight is its answer.
-    let (hit, facet) = crate::machined::filter_hit_facet(state, origin, dir, hit);
-    state.hover_mesh = facet;
-    state.hover = hit.map(|(entity, facet, _)| HoverHit { entity, facet, feature: None });
 }
 
 /// Fold one feature pick into the open operation's geometry list and

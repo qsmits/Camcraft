@@ -95,6 +95,16 @@ fn op_setup(state: &State) -> Option<String> {
         .and_then(|o| o.setup)
 }
 
+pub(crate) fn solve(state: &State, pick: &GeoSel) -> Result<FaceTilt, String> {
+    let setup = op_setup(state);
+    if state.op_ui.params.tilt().is_none() {
+        Err("the Tilted plane (3+2) is off - turn it on first".to_owned())
+    } else {
+        camcraft_app::pick::tilt_from_face(&state.world, setup.as_deref(), std::slice::from_ref(pick))
+            .map_err(|e| crate::pick_words::plain(&e))
+    }
+}
+
 /// One viewport pick into the draft. A flat face of a part writes A and
 /// B into the draft's tilt and ends the collecting; anything else is
 /// refused by name and the draft's letters stay as they were.
@@ -104,12 +114,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
     }
     let setup = op_setup(state);
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let solved = if state.op_ui.params.tilt().is_none() {
-        Err("the Tilted plane (3+2) is off - turn it on first".to_owned())
-    } else {
-        camcraft_app::pick::tilt_from_face(&state.world, setup.as_deref(), std::slice::from_ref(&pick))
-            .map_err(|e| crate::pick_words::plain(&e))
-    };
+    let solved = solve(state, &pick);
     let half = half_size(state, &pick.entity, setup.as_deref());
     let Some(draft) = state.tilt_face.as_mut() else { return };
     match solved {

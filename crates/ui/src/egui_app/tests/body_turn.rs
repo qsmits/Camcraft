@@ -116,6 +116,7 @@ fn a_ring_drag_is_one_undoable_turn_that_stales_the_path_and_carries_the_stock()
     let from = z_ring(&h, FRAC_PI_4);
     assert_eq!(turn_drag::ring_at(&h.state().state, [from.x, from.y]), Some(2), "the Z ring is under the cursor");
     set_pos(&mut h, from);
+    assert!(h.state().state.hover.is_none(), "nothing lights behind the ring");
     button_at(&mut h, egui::PointerButton::Primary, from, true);
     assert!(h.state().state.body_turn.is_some(), "the ring takes the press");
     let to = z_ring(&h, FRAC_PI_4 + 20f64.to_radians());

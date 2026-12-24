@@ -18,16 +18,22 @@ use crate::start_hole_pick;
 
 /// A view click: the camera looks down on `at`; the click lands where it
 /// draws.
-fn click_at(h: &mut H, at: [f64; 3]) {
+fn click_at(h: &mut H, at: [f64; 3]) -> String {
     let st = &mut h.state_mut().state;
     st.cam = crate::viewport::Camera::frame([at[0], at[1], at[2]], 80.0).toward([0.02, -0.05, 1.0]);
     let ([x0, y0], [x1, y1]) = st.viewport_rect;
     let aspect = f64::from((x1 - x0) / (y1 - y0).max(1.0));
     let uv = crate::interact::project_uv(&st.cam.mvp(aspect), at).expect("in view");
     let p = [x0 + uv[0] * (x1 - x0), y0 + uv[1] * (y1 - y0)];
-    crate::interact::pick_at(st, p, crate::interact::Mods::default());
+    st.viewport_hot = true;
+    crate::interact::update_hover(st, p, false);
+    let lit = st.hover.clone().expect("start hole lights its target");
+    assert!(crate::interact::pick_at(st, p, crate::interact::Mods::default()));
+    let taken = st.hover.as_ref().expect("the accepted hit");
+    assert_eq!((&lit.entity, &lit.feature), (&taken.entity, &taken.feature));
     st.drain_actions();
     h.run_steps(3);
+    lit.entity
 }
 
 fn stored(h: &H) -> Vec<[f64; 2]> {
@@ -39,6 +45,10 @@ fn stored(h: &H) -> Vec<[f64; 2]> {
 /// counts them with the operations' Start picks once; Esc ends picking.
 #[test]
 fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
+    check_wire_start_hover();
+}
+
+pub(super) fn check_wire_start_hover() {
     let mut h = wire_home(Vec2::new(1366.0, 900.0));
     import(&mut h, "testdata/models/Milling-test.step");
     around(&mut h);
@@ -49,7 +59,7 @@ fn pick_stores_a_hole_centre_and_a_flat_point_and_esc_ends() {
     h.get_by_label("Pick start holes").click();
     h.run_steps(2);
     assert!(start_hole_pick::collecting(&h.state().state), "Pick arms the view");
-    click_at(&mut h, [hole.xy.x + hole.radius, hole.xy.y, hole.entry_z]);
+    assert_eq!(click_at(&mut h, [hole.xy.x + hole.radius, hole.xy.y, hole.entry_z]), "Milling-test");
     let got = stored(&h);
     assert_eq!(got.len(), 1, "one start hole: {}", *h.state().state.status);
     assert!((got[0][0] - hole.xy.x).abs() < 1e-6 && (got[0][1] - hole.xy.y).abs() < 1e-6, "the hole's centre, not the click: {got:?}");

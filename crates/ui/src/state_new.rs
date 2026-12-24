@@ -41,6 +41,7 @@ impl State {
             pick_box: None,
             hover: None,
             hover_mesh: None,
+            pick_preview: Default::default(),
             viewport_hot: false,
             geo_pick: GeoPick::Model,
             boundary_pick: None,

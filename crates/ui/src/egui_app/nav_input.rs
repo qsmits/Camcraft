@@ -50,6 +50,69 @@ pub(crate) fn press(ctx: &egui::Context, state: &mut State, mid_press: bool, rig
     }
 }
 
+/// The final pointer position cannot stand in for the start of a
+/// gesture when egui batches a press, motion and release in one frame.
+pub(super) fn primary_position(input: &egui::InputState, down: bool) -> Option<egui::Pos2> {
+    input.events.iter().rev().find_map(|e| match e {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } if *pressed == down => Some(*pos),
+        _ => None,
+    })
+}
+
+/// A live handle takes a press before geometry picking. A latched
+/// camera tool or a Look at pick takes priority over these handles.
+pub(super) fn handles_live(state: &State, touch: bool) -> bool {
+    (touch || state.nav_tool.is_none()) && !state.look_at_armed && !state.look_at_plane_armed
+}
+
+/// Once travel exceeds the normal click distance the pending click is
+/// gone, even if the drag returns to its starting point. Direct touch
+/// keeps its own mapping while a mouse tool is selected.
+pub(super) fn promote(
+    ctx: &egui::Context,
+    state: &mut State,
+    press: &mut Option<[f32; 2]>,
+    p: egui::Pos2,
+    mods: crate::interact::Mods,
+    touch: bool,
+) -> Option<egui::Vec2> {
+    let q = (*press)?;
+    let origin = egui::pos2(q[0], q[1]);
+    let delta = p - origin;
+    if delta.length() <= crate::interact::CLICK_TRAVEL_PX {
+        // A fast out-and-back in one input batch is still a drag.
+        let crossed = ctx.input(|i| {
+            let mut crossed = false;
+            for e in &i.events {
+                match e {
+                    egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed, .. } => {
+                        if !*pressed {
+                            break;
+                        }
+                        crossed = false;
+                    }
+                    egui::Event::PointerMoved(at) => crossed |= at.distance(origin) > crate::interact::CLICK_TRAVEL_PX,
+                    _ => {}
+                }
+            }
+            crossed
+        });
+        if !crossed {
+            return None;
+        }
+    }
+    press.take();
+    if state.drag.is_none() {
+        let tool = state.nav_tool.filter(|_| !touch);
+        match tool.map_or_else(|| left_drag(ctx, state, mods), LeftDrag::Camera) {
+            LeftDrag::Box => state.pick_box = Some([q, [p.x, p.y]]),
+            LeftDrag::Camera(mode) => state.drag = Some(mode),
+            LeftDrag::Nothing => {}
+        }
+    }
+    Some(delta)
+}
+
 /// What a left drag past the click travel does when no tool owns it: the
 /// mapping's left binding for the keys held, or `None` when the mapping has
 /// none (the shell then keeps its own law: the pick box or an orbit).

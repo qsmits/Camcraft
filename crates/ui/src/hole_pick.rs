@@ -101,6 +101,28 @@ pub fn collecting(state: &State) -> bool {
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
+pub(crate) fn clean(state: &State) -> bool {
+    model::find_by_name(&state.world, &state.op_ui.name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .is_some_and(|op| op.params == state.op_ui.params && op.area == state.op_ui.area && op.tool == state.op_ui.tool)
+}
+
+pub(crate) fn prepare(state: &State, found: &FeaturePick) -> Result<operation::PickedHole, String> {
+    let name = state.op_ui.name.clone();
+    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
+        return Err(format!("no operation named '{name}'"));
+    };
+    let label = op.params.kind().info().label;
+    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
+        return Err(format!("{label}: {why}"));
+    }
+    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
+        return Err(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
+    }
+    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
+    crate::frame_cost::time("op/pick_hole", || operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick))
+}
+
 /// One viewport hit: the hole under it goes in or out of the open
 /// operation's list (the page draft follows, and the edit lands as one
 /// command). A refusal names why and changes nothing.
@@ -109,26 +131,10 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     let name = state.op_ui.name.clone();
-    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
-        state.refuse_drop(format!("no operation named '{name}'"));
-        return;
-    };
-    let label = op.params.kind().info().label;
-    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
-        state.refuse_drop(format!("{label}: {why}"));
-        return;
-    }
-    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
-        return;
-    }
-    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
-    let done = match crate::frame_cost::time("op/pick_hole", || operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick)) {
+    let label = state.op_ui.params.kind().info().label;
+    let done = match prepare(state, found) {
         Ok(done) => done,
-        Err(why) => {
-            state.refuse_drop(why);
-            return;
-        }
+        Err(why) => return state.refuse_drop(why),
     };
     let u = state.units();
     let h = done.hole;

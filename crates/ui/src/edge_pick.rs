@@ -48,20 +48,24 @@ fn applied(state: &State) -> Vec<GeoSel> {
         })
 }
 
-fn toggle(state: &mut State, pick: GeoSel) {
-    let name = state.op_ui.name.clone();
-    let mut items = applied(state);
+pub(crate) fn toggle_index(state: &State, items: &[GeoSel], pick: &GeoSel) -> Option<usize> {
     // An exact repeat, else a stored pick (a loop or chain taken with a
     // double-click) that already covers this edge: Ctrl or Shift on it takes it back out,
     // never stacks a second, overlapping pick (#1505).
-    let mine = edges_of(state, &pick);
+    let mine = edges_of(state, pick);
     let covers = |g: &GeoSel| {
         g.entity == pick.entity && !mine.is_empty() && {
             let e = edges_of(state, g);
             mine.iter().all(|x| e.contains(x))
         }
     };
-    let Some(i) = items.iter().position(|g| *g == pick).or_else(|| items.iter().position(covers)) else {
+    items.iter().position(|g| g == pick).or_else(|| items.iter().position(covers))
+}
+
+fn toggle(state: &mut State, pick: GeoSel) {
+    let name = state.op_ui.name.clone();
+    let mut items = applied(state);
+    let Some(i) = toggle_index(state, &items, &pick) else {
         queue_feature_pick(state, pick, true);
         return;
     };

@@ -5,8 +5,8 @@
 //! this project; no vendor material consulted.
 //!
 //! The rect comes from `viewport_layout` (the one placement that the shell
-//! and the tests share); this module only paints it and names it for
-//! assistive tools. View state only: it reads `State::drag`, writes nothing.
+//! and the tests share). The separate pick line uses the free space
+//! between the key and compass at the top of the image.
 
 use crate::state::{DragMode, State};
 
@@ -35,7 +35,17 @@ pub(crate) fn paint(ui: &egui::Ui, furn: &Furniture, state: &State, font: &egui:
         None if state.trackpad_navigation => {
             galley(ui.ctx(), TRACKPAD_LEGEND, font.clone(), r.width())
         }
-        None => furn.legend_text.clone(),
+        None => match state.nav_tool {
+            Some(tool) => {
+                let action = match tool {
+                    DragMode::Orbit => "orbit",
+                    DragMode::Pan => "pan",
+                    DragMode::Zoom => "zoom",
+                };
+                galley(ui.ctx(), &format!("Click to pick · Drag to {action}"), font.clone(), r.width())
+            }
+            None => furn.legend_text.clone(),
+        },
     };
     let at = egui::pos2(r.center().x - g.size().x * 0.5, r.max.y - g.size().y);
     // The ink is chosen against the viewport ground, not the panels.

@@ -12,6 +12,7 @@ impl State {
     /// or an undone or redone step must not leave the old pick lit until the
     /// pointer moves. The next hover pass draws what is under the cursor.
     pub(crate) fn clear_pick_highlight(&mut self) {
+        self.pick_preview.mark = None;
         self.hover = None;
         self.hover_mesh = None;
     }

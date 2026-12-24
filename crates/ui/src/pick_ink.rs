@@ -33,6 +33,54 @@ pub(crate) fn paint(
     ink: impl Fn([f32; 3]) -> egui::Color32,
 ) {
     let halo = crate::egui_app::theme::current().pick_halo;
+    let hover = ink(overlay(Overlay::Hover));
+    let mvp = state.cam.mvp(aspect);
+    match state.pick_preview.mark {
+        Some(crate::interact::Mark::Point(at)) => {
+            if let Some(uv) = crate::interact::project_uv(&mvp, at) {
+                painter.circle_stroke(to_px(uv), 7.0, egui::Stroke::new(3.0, hover));
+            }
+        }
+        Some(crate::interact::Mark::Axis(from, to)) => {
+            painter.line_segment([egui::pos2(from[0], from[1]), egui::pos2(to[0], to[1])], egui::Stroke::new(HOVER_PX, hover));
+        }
+        None => {}
+    }
+    // A model click takes the entire body. Show its bounds in the same
+    // pose the pick ray used. Look at takes just the facet under the ray.
+    if let Some(hit) = &state.hover
+        && hit.feature.is_none() && state.hover_mesh.is_none()
+        && let Some(e) = camcraft_app::model::find_by_name(&state.world, &hit.entity)
+        && let Some(tris) = camcraft_app::model::facets_of(&state.world, &e)
+    {
+        let pose = camcraft_app::setup_align::view_pose(&state.world, &e).unwrap_or_default();
+        if state.look_at_armed {
+            if let Some(tri) = tris.get(hit.facet) {
+                let project = |p| {
+                    let w = camcraft_app::geometry::transform_point(p, pose.pos, pose.rot);
+                    crate::interact::project_uv(&mvp, [w.x, w.y, w.z]).map(&to_px)
+                };
+                if let [Some(a), Some(b), Some(c)] = [tri.a, tri.b, tri.c].map(project) {
+                    painter.add(egui::Shape::convex_polygon(vec![a, b, c], crate::egui_app::ground_ink::facet_veil(hover), egui::Stroke::new(1.5, hover)));
+                }
+            }
+        } else {
+            let bounds = state.frame_cache.extents.bounds(&tris, &pose);
+            if bounds.any {
+                let corner = |i: usize| {
+                    let at = std::array::from_fn(|k| if i & (1 << k) == 0 { bounds.min[k] } else { bounds.max[k] });
+                    crate::interact::project_uv(&mvp, at).map(&to_px)
+                };
+                for i in 0..8 {
+                    for bit in [1, 2, 4] {
+                        if i & bit == 0 && let (Some(a), Some(b)) = (corner(i), corner(i | bit)) {
+                            painter.line_segment([a, b], egui::Stroke::new(1.5, hover));
+                        }
+                    }
+                }
+            }
+        }
+    }
     crate::pick_highlight_mesh::paint_selected(
         painter,
         state,

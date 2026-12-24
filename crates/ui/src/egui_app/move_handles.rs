@@ -11,11 +11,11 @@ use crate::move_drag;
 use crate::state::State;
 
 /// The arms are computed once per frame and serve the paint, the hot
-/// ball and the cursor.
-pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane: egui::Rect, font: &egui::FontId) {
+/// ball and the cursor. Returns whether the handle owns the pointer.
+pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane: egui::Rect, font: &egui::FontId) -> bool {
     let arms = move_drag::arms_px(state);
     if arms.is_empty() {
-        return;
+        return false;
     }
     let ink = super::ground_ink::cube();
     let pal = super::theme::current();
@@ -48,4 +48,5 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
     if under.is_some() || live.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
+    under.is_some()
 }

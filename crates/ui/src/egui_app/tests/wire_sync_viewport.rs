@@ -11,7 +11,7 @@ use camcraft_app::operation::{OpParams, WireFourAxis, WirePairingRule};
 
 use super::*;
 
-fn pixel(sh: &ShellUi, p: [f64; 3]) -> egui::Pos2 {
+pub(super) fn pixel(sh: &ShellUi, p: [f64; 3]) -> egui::Pos2 {
     let ([x0, y0], [x1, y1]) = sh.state.viewport_rect;
     let (w, hgt) = (x1 - x0, y1 - y0);
     let mvp = sh.state.cam.mvp(f64::from(w / hgt));
@@ -28,6 +28,10 @@ fn sync(h: &Harness<'static, ShellUi>) -> Vec<camcraft_app::operation::WireSyncP
 
 #[test]
 fn two_clicked_corners_state_a_sync_pair_and_a_flat_one_is_refused() {
+    check_sync_hover();
+}
+
+pub(super) fn check_sync_hover() {
     let mut harness = shell_harness();
     harness.run();
     {
@@ -52,6 +56,8 @@ fn two_clicked_corners_state_a_sync_pair_and_a_flat_one_is_refused() {
     }
     let geo_before = harness.state().state.op_ui.geo.clone();
     let px = pixel(harness.state(), [0.0, 0.0, 30.0]);
+    set_pos(&mut harness, px);
+    assert!(harness.state().state.hover.is_some());
     click_viewport(&mut harness, px);
     let s = sync(&harness);
     assert_eq!(s.len(), 1, "{}", harness.state().state.status);
@@ -59,10 +65,14 @@ fn two_clicked_corners_state_a_sync_pair_and_a_flat_one_is_refused() {
     assert_eq!(crate::wire_sync_pick::next_click(&s), "click the lower point of pair 1 (a vertex of the lower profile)");
     // A second corner at the same height is not below the first.
     let px = pixel(harness.state(), [60.0, 0.0, 30.0]);
+    set_pos(&mut harness, px);
+    assert!(harness.state().state.hover.is_none());
     click_viewport(&mut harness, px);
     assert!(harness.state().state.status.contains("must lie below"), "{}", harness.state().state.status);
     assert!(sync(&harness)[0].lower.is_none(), "a refused click changes nothing");
     let px = pixel(harness.state(), [60.0, 0.0, 0.0]);
+    set_pos(&mut harness, px);
+    assert!(harness.state().state.hover.is_some());
     click_viewport(&mut harness, px);
     let s = sync(&harness);
     assert_eq!(s[0].upper, Some([0.0, 0.0]), "{s:?}");
