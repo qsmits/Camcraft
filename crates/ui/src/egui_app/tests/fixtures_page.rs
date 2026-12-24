@@ -134,9 +134,19 @@ fn the_fixtures_page_keeps_the_machine_table_line() {
     let machine = rect(&h, "Machine group");
     let t = rect(&h, "Table top");
     assert!(t.top() > machine.top() && t.top() < rect(&h, "Workholding group").top(), "the table sits in Machine: {t:?}");
-    assert!(h.query_by_label(crate::egui_app::fixtures_page::TABLE_ONLY).is_some(), "the checks see the table");
-    assert!(h.query_by_label(EMPTY).is_none());
     assert!(h.query_by_label_contains("from the machine file").is_some(), "says where it comes from");
+}
+
+/// Without a fixture the checks still see the table of the machine.
+#[test]
+fn the_empty_line_names_the_machine_table() {
+    let mut h = blank_with_setup();
+    let mch = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tormach-770mx.mch");
+    h.state_mut().state.pending.push_back(CommandKind::LoadMachineFile(mch));
+    h.run_steps(3);
+    open(&mut h);
+    assert!(h.query_by_label(crate::egui_app::fixtures_page::TABLE_ONLY).is_some());
+    assert!(h.query_by_label(EMPTY).is_none());
 }
 
 /// With no fixtures the page still says so, in the first group, and still
