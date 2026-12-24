@@ -139,14 +139,14 @@ fn every_way_to_post_brings_the_setup_of_the_shown_program() {
     type Door<'a> = Box<dyn Fn(&mut State) + 'a>;
     let doors: [(&str, Door<'_>); 4] = [
         ("one file", Box::new(|s| run(s, CommandKind::PostProgramFile(dir.join("all.nc"))))),
+        ("one file for each operation", Box::new(|s| run(s, CommandKind::PostProgramFolder(dir.clone())))),
+        ("a download", Box::new(State::download_program)),
         ("only this file", Box::new(|s| {
             let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&s.world) };
             let command = SetPostOptions::new(&s.world, split).expect("one file per setup");
             s.history.execute(&s.world, command);
             run(s, CommandKind::PostOneProgram(dir.join("all.nc"), vec!["Setup1".into()]));
         })),
-        ("one file for each operation", Box::new(|s| run(s, CommandKind::PostProgramFolder(dir.clone())))),
-        ("a download", Box::new(State::download_program)),
     ];
     for (name, post) in &doors {
         run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
