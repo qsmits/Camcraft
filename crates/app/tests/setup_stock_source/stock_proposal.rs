@@ -228,3 +228,33 @@ fn a_path_does_not_land_on_a_stock_that_an_undo_made_a_proposal_again() {
     let done = run.finish().expect("the run had what it needs");
     assert!(of_setup(&world, None) && !done.still_current(&world), "nobody confirmed the block any more");
 }
+
+/// Also over two setups that take the block over, and also a path that was made
+/// before the block was a proposal again.
+#[test]
+fn a_carried_proposal_neither_generates_nor_posts() {
+    use camcraft_app::commands::setup::next::add_next;
+    use camcraft_app::posting;
+    for more in [1, 2] {
+        let (world, mut h) = proposed();
+        let mut last = String::new();
+        for _ in 0..more {
+            last = add_next(&world, &mut h, None).expect("next").name;
+        }
+        assert_eq!(setup_stock::effective(&world, &last), Some(StockSource::FromPrevious));
+        with_face(&world, &mut h, SrcRef::Stock);
+        let refused = GenerateOperation::new(&world, "Face1").err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(refused.contains("the stock of Setup1 is only proposed"), "generate, {more}: {refused:?}");
+        // The path of a confirmed block, and the block is a proposal again.
+        let e = setup::stock_entity(&world, Some("Setup1")).expect("the block");
+        let (shape, at) = (model::stock_def_of(&world, &e).expect("shape"), model::transform_of(&world, &e).expect("place"));
+        h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some("Setup1")).expect("active"));
+        h.execute(&world, SetStock::new(&world, shape, at).expect("confirmed"));
+        h.execute(&world, camcraft_app::commands::ActivateSetup::new(&world, Some(&last)).expect("active"));
+        h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generates now"));
+        assert!(posting::post_setup_unwritten(&world).is_ok(), "the confirmed block posts");
+        e.entity_view(&world).add(camcraft_app::schema::ProposedStock);
+        let post = posting::post_setup_unwritten(&world).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(post.contains("the stock of Setup1 is only proposed"), "post, {more}: {post:?}");
+    }
+}
