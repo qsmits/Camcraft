@@ -65,38 +65,47 @@ fn pairs_mut(state: &mut State) -> Option<&mut Vec<WireSyncPair>> {
     }
 }
 
+pub(crate) fn point(state: &State, pick: &GeoSel) -> Result<[f64; 3], String> {
+    let FeatureSel::Vertex(id) = pick.feature else {
+        let what = camcraft_app::pick::geo_label(&state.world, pick);
+        return Err(format!("wire sync: {what} is not a vertex - click a corner of a profile"));
+    };
+    let Some(w) = crate::vertex_pick::vertex_world(state, &pick.entity, id) else {
+        return Err(format!("wire sync: the vertex of '{}' is no longer in the model", pick.entity));
+    };
+    if !w.iter().all(|v| v.is_finite()) {
+        return Err(String::from("wire sync: that vertex has no finite position"));
+    }
+    let pairs = match &state.op_ui.params {
+        OpParams::WireContour(w) => w.four_axis.as_ref().filter(|f| f.pairing == WirePairingRule::SyncPoints).map(|f| &f.sync),
+        _ => None,
+    }.ok_or("wire sync: the open operation is not paired by sync points - pick stopped")?;
+    if let Some(up) = state.wire_sync.half.filter(|_| pairs.last().is_some_and(|p| p.upper.is_some() && p.lower.is_none())) {
+        if up[2] - w[2] <= MIN_DROP {
+            return Err(format!("wire sync: the lower point (Z{:.3}) must lie below the upper point (Z{:.3}) - click a vertex of the lower profile", w[2], up[2]));
+        }
+    } else if pairs.len() >= SYNC_PAIRS_MAX {
+        return Err(format!("wire sync: {SYNC_PAIRS_MAX} pairs are the most an operation stores"));
+    }
+    Ok(w)
+}
+
 /// One viewport pick into the draft: a vertex becomes the next sync
 /// point; anything else, or a lower point not below its upper one, is
 /// refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
-    let FeatureSel::Vertex(id) = pick.feature else {
-        let what = camcraft_app::pick::geo_label(&state.world, &pick);
-        *state.status = format!("wire sync: {what} is not a vertex - click a corner of a profile");
-        return;
-    };
-    let Some(w) = crate::vertex_pick::vertex_world(state, &pick.entity, id) else {
-        *state.status = format!("wire sync: the vertex of '{}' is no longer in the model", pick.entity);
-        return;
-    };
-    if !w.iter().all(|v| v.is_finite()) {
-        *state.status = String::from("wire sync: that vertex has no finite position");
-        return;
-    }
-    let half = state.wire_sync.half;
-    let Some(pairs) = pairs_mut(state) else {
-        disarm(state);
-        *state.status = String::from("wire sync: the open operation is not paired by sync points - pick stopped");
-        return;
-    };
-    let waiting = half.filter(|_| pairs.last().is_some_and(|p| p.upper.is_some() && p.lower.is_none()));
-    if let Some(up) = waiting {
-        if up[2] - w[2] <= MIN_DROP {
-            *state.status = format!(
-                "wire sync: the lower point (Z{:.3}) must lie below the upper point (Z{:.3}) - click a vertex of the lower profile",
-                w[2], up[2]
-            );
+    let w = match point(state, &pick) {
+        Ok(w) => w,
+        Err(why) => {
+            if pairs_mut(state).is_none() { disarm(state); }
+            *state.status = why;
             return;
         }
+    };
+    let half = state.wire_sync.half;
+    let Some(pairs) = pairs_mut(state) else { return };
+    let waiting = half.filter(|_| pairs.last().is_some_and(|p| p.upper.is_some() && p.lower.is_none()));
+    if let Some(up) = waiting {
         if let Some(last) = pairs.last_mut() {
             last.lower = Some([w[0], w[1]]);
         }
@@ -105,10 +114,6 @@ pub fn take(state: &mut State, pick: GeoSel) {
         state.wire_sync.rulings.push(Ruling { upper: up, lower: w });
         *state.status = format!("wire sync: pair {n} stated - click the upper point of pair {}, or Apply", n + 1);
     } else {
-        if pairs.len() >= SYNC_PAIRS_MAX {
-            *state.status = format!("wire sync: {SYNC_PAIRS_MAX} pairs are the most an operation stores");
-            return;
-        }
         pairs.push(WireSyncPair { upper: Some([w[0], w[1]]), lower: None });
         let n = pairs.len();
         state.wire_sync.half = Some(w);

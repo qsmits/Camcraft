@@ -11,12 +11,12 @@ use crate::state::State;
 use crate::turn_drag;
 
 /// The rings are computed once per frame and serve the paint, the hot
-/// ring and the cursor.
-pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane: egui::Rect, font: &egui::FontId) {
-    let Some(r) = turn_drag::rings(state) else { return };
+/// ring and the cursor. Returns whether the handle owns the pointer.
+pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane: egui::Rect, font: &egui::FontId) -> bool {
+    let Some(r) = turn_drag::rings(state) else { return false };
     let rings = turn_drag::rings_px(state);
     if rings.is_empty() {
-        return;
+        return false;
     }
     let ink = super::ground_ink::cube();
     let pal = super::theme::current();
@@ -54,6 +54,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
     if under.is_some_and(|axis| turn_drag::ring_enabled(state, r.center, axis)) || live.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
+    under.is_some()
 }
 
 /// The Rotate button's glyph: three quarters of a ring with an arrow head

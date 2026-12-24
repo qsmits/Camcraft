@@ -192,61 +192,57 @@ pub fn remove_last(state: &mut State) {
     }
 }
 
-/// One viewport pick into the draft: a part pick opens a mate, the next
-/// fixture pick closes it. Every pick it cannot take is said, by name.
-pub fn take(state: &mut State, pick: GeoSel) {
-    let Some(d) = state.locate_pick.as_ref() else { return };
-    let words = describe(state, &d.fixture, &pick);
-    if matches!(pick.feature, FeatureSel::Chain(_) | FeatureSel::Patch(_)) {
-        *state.status = format!("{words} is not a mate - pick a flat face or a vertex");
-        return;
+/// A preview must pass the same body, mate order and feature checks as a click.
+pub(crate) fn accepts(state: &State, d: &LocateDraft, pick: &GeoSel) -> Result<(), String> {
+    let words = || describe(state, &d.fixture, pick);
+    if !matches!(pick.feature, FeatureSel::Vertex(_) | FeatureSel::Face(_)) {
+        return Err(format!("{} is not a mate - pick a flat face or a vertex", words()));
     }
     if d.mates.len() >= MAX_MATES && d.half.is_none() {
-        *state.status = "three mates fully locate the part - Remove last to change one".into();
-        return;
+        return Err("three mates fully locate the part - Remove last to change one".into());
     }
-    let is_part = model::find_by_name(&state.world, &pick.entity)
-        .is_some_and(|e| camcraft_app::setup_align::is_part(&state.world, &e));
-    let fixture = d.fixture.clone();
-    let (body, noun) = (d.body, noun(d));
-    let stock = held(state, d);
-    if pick.entity == fixture {
-        let Some(d) = state.locate_pick.as_mut() else { return };
-        *state.status = match d.half.take() {
-            Some(part) => {
-                d.mates.push(Mate { part, fixture: pick });
-                let d = d.clone();
-                format!("mate {} picked - {}", d.mates.len(), next_hint(&d, &check(state, &d)))
-            }
-            // A ray that meets the steel first cannot reach a part face
-            // inside it: say how to get there.
-            None => format!(
-                "pick the {noun}'s face or point first, then {words} - hide the fixture (eye) to pick {noun} faces hidden in it"
-            ),
-        };
-        return;
-    }
-    let Some(d) = state.locate_pick.as_mut() else { return };
-    if body == LocateBody::Stock {
-        *state.status = if stock.is_empty() {
-            "the fixture's setup has no stock - set the stock first, or choose to locate the part".to_owned()
-        } else if pick.entity != stock {
-            format!("'{}' is neither the stock '{stock}' nor the fixture '{fixture}' - pick a stock face or point", pick.entity)
-        } else {
-            d.half = Some(pick);
-            format!("{words} - now pick the {fixture} face or point it sits on")
-        };
-        return;
-    }
-    *state.status = if !is_part {
-        format!("'{}' is neither the part nor the fixture '{fixture}'", pick.entity)
+    let fixture = &d.fixture;
+    if &pick.entity == fixture {
+        if d.half.is_none() {
+            let noun = noun(d);
+            return Err(format!("pick the {noun}'s face or point first, then {} - hide the fixture (eye) to pick {noun} faces hidden in it", words()));
+        }
+    } else if d.body == LocateBody::Stock {
+        let stock = held(state, d);
+        if stock.is_empty() {
+            return Err("the fixture's setup has no stock - set the stock first, or choose to locate the part".into());
+        }
+        if pick.entity != stock {
+            return Err(format!("'{}' is neither the stock '{stock}' nor the fixture '{fixture}' - pick a stock face or point", pick.entity));
+        }
+    } else if !model::find_by_name(&state.world, &pick.entity)
+        .is_some_and(|e| camcraft_app::setup_align::is_part(&state.world, &e)) {
+        return Err(format!("'{}' is neither the part nor the fixture '{fixture}'", pick.entity));
     } else if !d.part.is_empty() && d.part != pick.entity && !d.mates.is_empty() {
-        format!("the mates so far are on '{}' - finish or clear them before picking '{}'", d.part, pick.entity)
+        return Err(format!("the mates so far are on '{}' - finish or clear them before picking '{}'", d.part, pick.entity));
+    }
+    Ok(())
+}
+
+pub fn take(state: &mut State, pick: GeoSel) {
+    let Some(d) = state.locate_pick.as_ref() else { return };
+    if let Err(why) = accepts(state, d, &pick) {
+        *state.status = why;
+        return;
+    }
+    let words = describe(state, &d.fixture, &pick);
+    let Some(d) = state.locate_pick.as_mut() else { return };
+    if d.fixture == pick.entity {
+        if let Some(part) = d.half.take() {
+            d.mates.push(Mate { part, fixture: pick });
+            let d = d.clone();
+            *state.status = format!("mate {} picked - {}", d.mates.len(), next_hint(&d, &check(state, &d)));
+        }
     } else {
-        d.part.clone_from(&pick.entity);
+        if d.body == LocateBody::Part { d.part.clone_from(&pick.entity); }
         d.half = Some(pick);
-        format!("{words} - now pick the {fixture} face or point it sits on")
-    };
+        *state.status = format!("{words} - now pick the {} face or point it sits on", d.fixture);
+    }
 }
 
 /// What the draft wants next, in plain words. Apply is offered only when

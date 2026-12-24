@@ -381,3 +381,6 @@ fn render_pick_routing_evidence_5866() {
         h.render().expect("render").save(out.join(format!("{tag}_{theme}_1366.png"))).expect("save image");
     }
 }
+
+#[path = "pick_navigation.rs"]
+mod pick_navigation;

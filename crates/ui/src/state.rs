@@ -1173,10 +1173,9 @@ pub struct State {
     /// #979: the live box-select rubber band (press point, current point),
     /// logical px. View state like `drag` - its release queues one command.
     pub pick_box: Option<[[f32; 2]; 2]>,
-    /// Facet currently under the cursor (`interact` refreshes it from the
-    /// shell's pointer events with a filtered raycast; it clears when the
-    /// pointer leaves the viewport). View state like the camera and the
-    /// drag - not undoable, not saved.
+    /// Preview only. A click always asks again against the live document.
+    pub(crate) pick_preview: crate::interact::Preview,
+    /// The feature or body under the pointer. Neither saved nor undoable.
     pub hover: Option<HoverHit>,
     /// The machined mesh's facet under the pointer (#25), world space:
     /// set with `hover` when the mesh answers a stock hover, cleared on

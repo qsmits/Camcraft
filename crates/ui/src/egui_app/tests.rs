@@ -1911,11 +1911,9 @@ fn mmb_orbits_and_rmb_pans() {
     assert!(st.pending.is_empty(), "camera gestures are not commands");
 }
 
-/// A latched nav tool owns the drag whatever the button: LMB pans in
-/// pan, zooms in zoom, and the release's pick law sees no press to
-/// resolve - a click with a tool latched is no click at all.
+/// A latched nav tool owns the drag but keeps a click on the model.
 #[test]
-fn nav_tools_own_the_drag_and_swallow_clicks() {
+fn nav_tools_own_the_drag_and_keep_clicks() {
     let mut harness = shell_harness();
     let c = vp_center(harness.state());
     // Zoom tool: a left drag dollies the camera, never a pick.
@@ -1946,16 +1944,12 @@ fn nav_tools_own_the_drag_and_swallow_clicks() {
     }
     button_at(&mut harness, egui::PointerButton::Primary, moved, false);
     assert_eq!(harness.state().state.drag, None);
-    // A click with a tool latched does nothing at all.
+    // A click with a tool latched selects exactly the lit model.
     harness.state_mut().state.nav_tool = Some(DragMode::Orbit);
     set_pos(&mut harness, c);
-    button_at(&mut harness, egui::PointerButton::Primary, c, true);
-    button_at(&mut harness, egui::PointerButton::Primary, c, false);
-    assert!(
-        harness.state().state.pending.is_empty(),
-        "a click with a tool latched queues nothing: {:?}",
-        harness.state().state.pending,
-    );
+    let name = harness.state().state.hover.as_ref().expect("a lit body").entity.clone();
+    click_viewport(&mut harness, c);
+    assert_eq!(harness.state().state.status, format!("selected {name}"));
     // Unlatch: the stock gesture law is back (RMB pans, MMB orbits).
     harness.state_mut().state.nav_tool = None;
     set_pos(&mut harness, c);
@@ -5227,14 +5221,14 @@ fn rename_button_edits_the_browser_label_through_the_command() {
     assert!(model::find_by_name(&state.world, "Contour1").is_some());
 }
 
-/// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex). #7644: a click on the
-/// region kind's page no longer stores the corner: a point bounds no
-/// region, so the command refuses it by name and the source stands.
-/// Stage 2 runs the chip's Set origin on a Deburr - the kind #7644 keeps
-/// a vertex for - which stores the corner and places the WCS there.
+/// M13.4 and #7644: only Deburr accepts and lights the seed corner.
+/// The Contour command refuses it by name and leaves its source alone.
 #[test]
-fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
+fn vertex_mode_lights_a_corner_only_when_the_click_takes_it() {
+    check_vertex_hover();
+}
+
+fn check_vertex_hover() {
     let mut harness = shell_harness();
     harness.run();
     harness.get_by_label("Vertices").click();
@@ -5267,11 +5261,7 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
 
     // Hover a couple of px off the corner: still within the pick radius.
     set_pos(&mut harness, p + egui::vec2(-2.0, 1.0));
-    let hovered = harness.state().state.hover.clone().expect("the corner lights under the cursor");
-    assert_eq!(hovered.entity, "Block");
-    let Some(FeatureSel::Vertex(hid)) = hovered.feature else {
-        panic!("Vertex mode hovers a vertex, got {:?}", hovered.feature);
-    };
+    assert!(harness.state().state.hover.is_none(), "a region takes no corner");
 
     let src_before = {
         let st = &harness.state().state;
@@ -5290,19 +5280,6 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     let src = model::operation_of(&st.world, &op).map(|o| o.src);
     assert_eq!(src, src_before, "the refused click leaves Contour1's source");
-    // The hover still carries the corner: the vertex it lit resolves to
-    // the aimed corner of the block.
-    let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    let f = model::features_of(&st.world, &block).expect("features");
-    let vi = camcraft_app::geometry::feature::resolve_vertex(&f, hid).expect("resolves");
-    let loc = model::transform_of(&st.world, &block).unwrap_or_default();
-    let v = f.verts[vi as usize];
-    let at = [v[0] + loc.pos.x, v[1] + loc.pos.y, v[2] + loc.pos.z];
-    assert!(
-        (at[0] - corner[0]).abs() + (at[1] - corner[1]).abs() + (at[2] - corner[2]).abs() < 1e-6,
-        "hover lit {at:?}, aimed at {corner:?}"
-    );
-
     // Stage 2 hook: the chip's Origin button places the WCS there, on an
     // operation that takes a point: #7644 keeps a vertex for Deburr, so
     // the accepted click stores the corner and its chip offers the origin.
@@ -5331,6 +5308,25 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     harness.run_steps(2);
     crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Deburr1".into()));
     harness.run_steps(2);
+    set_pos(&mut harness, p + egui::vec2(-2.0, 1.0));
+    let hovered = harness.state().state.hover.clone().expect("the corner lights under the cursor");
+    assert_eq!(hovered.entity, "Block");
+    let Some(FeatureSel::Vertex(hid)) = hovered.feature else {
+        panic!("Vertex mode hovers a vertex, got {:?}", hovered.feature);
+    };
+
+    let st = &harness.state().state;
+    let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
+    let f = model::features_of(&st.world, &block).expect("features");
+    let vi = camcraft_app::geometry::feature::resolve_vertex(&f, hid).expect("resolves");
+    let loc = model::transform_of(&st.world, &block).unwrap_or_default();
+    let v = f.verts[vi as usize];
+    let at = [v[0] + loc.pos.x, v[1] + loc.pos.y, v[2] + loc.pos.z];
+    assert!(
+        (at[0] - corner[0]).abs() + (at[1] - corner[1]).abs() + (at[2] - corner[2]).abs() < 1e-6,
+        "hover lit {at:?}, aimed at {corner:?}"
+    );
+
     click_viewport(&mut harness, p);
     let st = &harness.state().state;
     assert_eq!(st.status, "geometry selection updated for Deburr1");

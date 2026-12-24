@@ -220,16 +220,23 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
                 Nav::Pan => DragMode::Pan,
                 _ => DragMode::Zoom,
             };
-            state.nav_tool = if state.nav_tool == Some(wanted) {
-                None
-            } else {
-                Some(wanted)
-            };
-            *state.status = state
-                .nav_tool
-                .map_or_else(|| NAV_TOOL_CLEAR.to_string(), |t| nav_tool_label(t).to_string());
+            set_tool(state, (state.nav_tool != Some(wanted)).then_some(wanted));
         }
     }
+}
+
+fn set_tool(state: &mut State, tool: Option<DragMode>) {
+    state.nav_tool = tool;
+    *state.status = tool.map_or_else(|| NAV_TOOL_CLEAR.to_string(), |t| nav_tool_label(t).to_string());
+}
+
+/// Esc uses the same switch as a second press on the lit button.
+pub(super) fn stop_tool(state: &mut State) -> bool {
+    if state.nav_tool.is_none() {
+        return false;
+    }
+    set_tool(state, None);
+    true
 }
 
 /// True when the button's switch is on: the pill paints it lit, and the
@@ -283,13 +290,15 @@ pub(crate) fn draw(
         if hov && state.drag.is_none() {
             resp.on_hover_text(tip);
         }
-        let fill = if hov { ink.button_hover } else { ink.button };
+        // Keep the chosen camera tool unmistakable even while hovered.
+        let camera = active && matches!(kind, Nav::Orbit | Nav::Pan | Nav::Zoom);
+        let fill = if camera { ink.glyph_on } else if hov { ink.button_hover } else { ink.button };
         ui.painter().rect_filled(r, 5.0, fill);
         if ink.outline_buttons {
             // The light ground outlines the button like a kit control.
             ui.painter().rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
         }
-        let tone = if active { ink.glyph_on } else { ink.glyph_off };
+        let tone = if camera { super::contrast::on_fill(fill) } else if active { ink.glyph_on } else { ink.glyph_off };
         // A command that the ribbon would grey out stands dim here too.
         let tone = if super::viewport_toolbar::live(state, kind) { tone } else { tone.gamma_multiply(0.45) };
         let s = egui::Stroke::new(1.4, tone);
