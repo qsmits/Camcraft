@@ -22,7 +22,7 @@ fn create_setup(h: &mut H) {
 /// menu by its "<title> menu" name, and its own buttons.
 #[test]
 fn the_app_bar_names_the_document_and_the_menus() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(3);
     let name = panes::document_name(&h.state().state);
     assert_eq!(name, "Untitled •", "a generated seeded document is dirty and unnamed");
@@ -51,7 +51,7 @@ fn the_app_bar_names_the_document_and_the_menus() {
 /// The kit's File button opens the File menu with the table's rows.
 #[test]
 fn the_kit_file_button_opens_the_file_menu() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     assert!(h.query_by_role_and_label(Role::Button, "Quit").is_none(), "the File menu starts closed");
     h.get_by_role_and_label(Role::Button, panes::FILE_MENU).click();
@@ -64,7 +64,7 @@ fn the_kit_file_button_opens_the_file_menu() {
 /// back.
 #[test]
 fn a_quick_action_runs_the_same_command_as_the_menu() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(3);
     let names: Vec<&str> = panes::QUICK.iter().map(|q| q.name).collect();
     assert_eq!(names, ["Quick Save", "Quick Undo", "Quick Redo"]);
@@ -73,7 +73,7 @@ fn a_quick_action_runs_the_same_command_as_the_menu() {
         let node = h.get_by_role_and_label(Role::Button, q.name);
         assert_eq!(node.accesskit_node().is_disabled(), !live, "{} follows the command's enabled rule", q.name);
     }
-    let mut menu = shell_harness();
+    let mut menu = menu_harness();
     menu.run_steps(3);
     let before = h.state().state.history.done_entry_ids();
     let menu_before = menu.state().state.history.done_entry_ids();
@@ -99,7 +99,7 @@ fn a_quick_action_runs_the_same_command_as_the_menu() {
 /// the right half; all are inside the bar, above the ribbon.
 #[test]
 fn layout_window_app_bar() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current()) + 1.0;
@@ -152,7 +152,7 @@ fn start_zone(h: &H) -> (Vec<egui::Rect>, egui::Rect) {
 /// after the quick actions, before the tab.
 #[test]
 fn the_app_bar_left_side_follows_the_revd_order() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let (start, _) = start_zone(&h);
@@ -172,7 +172,7 @@ fn the_app_bar_left_side_follows_the_revd_order() {
 /// (Donate, Feedback) sit left of them, the least prominent spot.
 #[test]
 fn the_app_bar_right_side_follows_the_revd_order() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let order = ["Donate", panes::HIDE_DONATE, panes::FEEDBACK, panes::HELP, super::super::settings_drop::SETTINGS];
@@ -220,7 +220,7 @@ fn bar_texts(h: &H) -> Vec<Painted> {
 /// text), the File title of the kit's button included.
 #[test]
 fn the_app_bar_menu_titles_are_13_pt_and_28_pt_apart() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let texts = bar_texts(&h);
@@ -241,7 +241,7 @@ fn the_app_bar_menu_titles_are_13_pt_and_28_pt_apart() {
 /// gets the Discard prompt first and keeps its work until the answer.
 #[test]
 fn the_document_tab_has_a_close_button_that_asks_before_discarding() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(3);
     let close = rect(&h, Role::Button, panes::CLOSE_TAB);
     let tab = rect(&h, Role::Tab, &panes::document_name(&h.state().state));
@@ -290,7 +290,7 @@ fn row_controls() -> Vec<(String, String)> {
 
 /// At a narrow window each control after File is in the bar or in "More".
 fn narrow_bar_keeps_every_control_reachable(width: f32) {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(width, 768.0));
     h.run_steps(4);
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
@@ -339,7 +339,7 @@ fn the_document_tab_fill_shows_in_both_themes() {
         let off = (0..3).map(|i| f[i].abs_diff(g[i])).max().unwrap_or(0);
         assert!(off >= 16, "the tab fill {f:?} is within {off} levels of the bar {g:?}");
     }
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(2);
     theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     h.run_steps(4);
@@ -368,7 +368,7 @@ fn layout_window_app_bar_height_and_boundary_row() {
         assert_eq!(panes::menu_bar_h(&t), old.max(36.0), "the app bar is the revD height of 36 points");
     }
     for pocket in [false, true] {
-        let mut h = shell_harness();
+        let mut h = menu_harness();
         h.run_steps(3);
         if pocket {
             super::do_not_touch::seed_part_and_offset(&mut h.state_mut().state, camcraft_app::operation::OpType::Pocket);

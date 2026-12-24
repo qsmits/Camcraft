@@ -26,14 +26,14 @@ pub(in crate::egui_app) const MORE: &str = "More";
 /// The narrowest tab that is worth drawing, in points.
 const TAB_MIN: f32 = 110.0;
 
-/// Whether the bar has the menus Edit, View, Operations, Window and Help beside
-/// File. #7030 leaves them out: `false` here gives that bar, and nothing else
-/// changes. Before that, the switches of View > Panels need a second place.
-const MENUS_IN_BAR: bool = true;
+/// Whether the bar of a new window has the menus Edit, View, Operations, Window and
+/// Help beside File (`State::menus_in_bar`). #7030 leaves them out. Both states
+/// work: without them each command has another way in (`tests::menu_ways`).
+pub(crate) const MENUS_IN_BAR: bool = false;
 
 /// The menus after the kit's File button, in bar order.
-fn other_menus() -> Vec<Menu> {
-    Menu::ALL.iter().copied().filter(|m| MENUS_IN_BAR && *m != Menu::File).collect()
+fn other_menus(state: &State) -> Vec<Menu> {
+    Menu::ALL.iter().copied().filter(|m| state.menus_in_bar && *m != Menu::File).collect()
 }
 
 /// How much of the row fits: the menus shown, the controls shown (Save,
@@ -65,7 +65,7 @@ fn plan(widths: &[f32], avail: f32) -> (usize, usize, bool) {
 /// Draw the row from `from` to `right` on the bar `bar`.
 pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, bar: Rect, from: f32, right: f32) {
     let skin = theme::app_bar(pal);
-    let all = other_menus();
+    let all = other_menus(state);
     let font = FontId::proportional(MENU_TYPE);
     let widths: Vec<f32> =
         all.iter().map(|m| ui.painter().layout_no_wrap(m.title().to_owned(), font.clone(), skin.text).size().x + 2.0 * MENU_PAD).collect();

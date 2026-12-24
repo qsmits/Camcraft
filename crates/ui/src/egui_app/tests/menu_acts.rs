@@ -48,6 +48,7 @@ fn pick_new(h: &mut H, role: Role, label: &str, before: &[i32]) {
 /// Open the bar menu `title`, then click its row `row` (through the
 /// flyout `via`, when it is in one).
 pub(super) fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
+    menus_on(h);
     let before_via = via.map(|v| tops(h, Role::Button, v)).unwrap_or_default();
     let before = tops(h, Role::Button, row);
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
@@ -72,6 +73,7 @@ pub(super) fn click_off_ribbon(h: &mut H, label: &str) {
 /// Open the flyout `via` of the bar menu `title`, and wait for its row `row`
 /// of `role`.
 pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role, &str)) {
+    menus_on(h);
     let before = tops(h, Role::Button, via);
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
     pick_new(h, Role::Button, via, &before);
@@ -87,7 +89,7 @@ pub(super) fn pick_panel(h: &mut H, row: &str) {
 
 #[test]
 fn help_menu_rows_open_tips_and_the_shortcuts_window() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     pick(&mut h, "Help", None, "Tips");
     assert!(run_until(&mut h, |h| h.state().state.tips_open), "Help > Tips opens the Tips window");
@@ -106,7 +108,7 @@ fn help_menu_rows_open_tips_and_the_shortcuts_window() {
 /// build the link is the page's own new tab, so the test reads it.
 #[test]
 fn the_help_button_user_guide_row_opens_the_guide() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.state_mut().state.browser_build = true;
     h.run();
     let before = tops(&h, Role::Button, "User guide");
@@ -120,7 +122,7 @@ fn the_help_button_user_guide_row_opens_the_guide() {
 
 #[test]
 fn view_panels_rows_open_panel_setups_and_reset_the_layout() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     pick(&mut h, "View", Some("Panels"), "Panel setups\u{2026}");
     assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "View > Panels > Panel setups… opens the window");
@@ -139,7 +141,7 @@ fn view_panels_rows_open_panel_setups_and_reset_the_layout() {
 /// A pick of the theme in force changes nothing.
 #[test]
 fn a_pick_of_the_theme_in_force_queues_nothing() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     let theme = camcraft_app::commands::theme_of(&h.state().state.session_prefs);
     let done = h.state().state.history.done_len();
@@ -156,7 +158,7 @@ fn a_pick_of_the_theme_in_force_queues_nothing() {
 /// At 420 px Home is behind More: its Home row opens the Home page.
 #[test]
 fn the_more_menu_home_row_opens_the_home_page() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(420.0, 768.0));
     h.run_steps(4);
     assert!(!crate::egui_app::home::is_open(&mut h.state_mut().state), "Home is closed at the start");
@@ -170,7 +172,7 @@ fn the_more_menu_home_row_opens_the_home_page() {
 /// menu and closes the first.
 #[test]
 fn the_pointer_on_another_title_switches_the_open_menu() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     let paste = tops(&h, Role::Button, "Paste");
     let panels = tops(&h, Role::Button, "Panels");

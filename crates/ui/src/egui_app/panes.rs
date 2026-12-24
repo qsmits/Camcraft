@@ -83,12 +83,14 @@ pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
 #[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
+pub(crate) use app_bar_row::MENUS_IN_BAR;
 #[cfg(test)]
 pub(super) use app_bar_row::MORE;
 #[cfg(test)]
 pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
+pub(super) use view_menus::RIBBON;
 #[cfg(test)]
-pub(super) use view_menus::{COLOUR_VISION, RIBBON, dots};
+pub(super) use view_menus::{COLOUR_VISION, dots};
 pub(super) use table::TABLE;
 
 pub(super) use run::run_cmd;

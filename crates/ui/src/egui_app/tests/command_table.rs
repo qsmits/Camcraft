@@ -58,7 +58,7 @@ fn ribbon_and_menu_bar_list_the_same_command_ids() {
 /// ribbon command is also on a menu.
 #[test]
 fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     let mut seen = BTreeSet::new();
     for r in panes::TABLE {
@@ -86,7 +86,7 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
 /// One key press never fires two commands, and each tip names its key.
 #[test]
 fn no_two_commands_share_a_shortcut() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     let keyed: Vec<_> = panes::TABLE.iter().filter_map(|r| r.key.map(|k| (r, k))).collect();
     assert!(keyed.len() >= 10, "the keyboard layer reads the table");
@@ -116,7 +116,7 @@ fn no_two_commands_share_a_shortcut() {
 /// A disabled menu row says why (the gates without a refusal of their own).
 #[test]
 fn disabled_menu_rows_give_the_reason() {
-    let h = shell_harness();
+    let h = menu_harness();
     let state = &h.state().state;
     assert!(!panes::enabled(Cmd::Redo, state));
     assert_eq!(panes::disabled_reason(Cmd::Redo, state), Some("Nothing to redo"));
@@ -126,6 +126,9 @@ fn disabled_menu_rows_give_the_reason() {
 }
 
 fn open_menu(h: &mut H, title: &str) {
+    if title != "File" {
+        menus_on(h);
+    }
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
     h.run_steps(2);
 }
@@ -134,7 +137,7 @@ fn open_menu(h: &mut H, title: &str) {
 /// command as the window close button and Ctrl+Q.
 #[test]
 fn file_menu_quit_runs_the_actions_layer() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     open_menu(&mut h, "File");
     h.get_by_role_and_label(Role::Button, "Quit").click();
@@ -153,7 +156,7 @@ fn file_menu_quit_runs_the_actions_layer() {
 /// Edit menu's Paste row is disabled with nothing copied.
 #[test]
 fn view_menu_projection_and_disabled_paste() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     let before = h.state().state.cam.projection;
     open_menu(&mut h, "View");
@@ -168,7 +171,7 @@ fn view_menu_projection_and_disabled_paste() {
 /// creates it through the actions layer, like the ribbon's door row.
 #[test]
 fn operation_menu_creates_a_kind() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     open_menu(&mut h, "Operations");
     h.get_by_role_and_label(Role::Button, "Milling 2D").click();
@@ -257,7 +260,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
 /// that makes a toolpath is "Generate" in the ribbon and in the menu.
 #[test]
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
     assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
@@ -283,7 +286,7 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
 /// application bar (`app_bar::layout_window_app_bar` has the whole bar).
 #[test]
 fn layout_window_menu_bar() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run_steps(3);
     let bar_h = panes::menu_bar_h(&theme::current());
     let mut last_x = f32::NEG_INFINITY;

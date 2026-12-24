@@ -26,6 +26,7 @@ impl State {
             frame_rate: crate::egui_app::frame_rate::FrameRate::default(),
             gpu_line: None,
             custom_titlebar: false,
+            menus_in_bar: crate::egui_app::panes::MENUS_IN_BAR,
             spindle_as_vc: false,
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),

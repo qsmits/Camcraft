@@ -14,6 +14,9 @@ use super::*;
 type H = Harness<'static, ShellUi>;
 
 fn open_menu(h: &mut H, title: &str) {
+    if title != "File" {
+        menus_on(h);
+    }
     h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
     h.run_steps(2);
 }
@@ -64,7 +67,7 @@ fn every_command_in_the_table_appears_in_exactly_one_menu() {
 /// Theme queues the theme and colour-vision commands.
 #[test]
 fn view_menu_has_panels_and_theme_submenus() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     door(&mut h, "View", "Panels").click();
     // #5959: a click opens the kit flyout; it measures for a frame first.
@@ -108,7 +111,7 @@ fn view_menu_has_panels_and_theme_submenus() {
 /// theme list has every theme.
 #[test]
 fn view_theme_more_themes_opens_the_full_list() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     door(&mut h, "View", "Theme").click();
     assert!(super::menu_acts::run_until(&mut h, |h| button(h, "More themes\u{2026}")), "the row shows");
@@ -125,7 +128,7 @@ fn submenu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
     assert_eq!(panes::dots("Panel setups..."), "Panel setups\u{2026}");
     assert_eq!(panes::dots("Browse..."), "Browse\u{2026}");
     assert_eq!(panes::dots("Reset layout"), "Reset layout");
-    let h = shell_harness();
+    let h = menu_harness();
     let mut texts: Vec<String> = crate::egui_app::layout::ROWS.iter().map(|r| panes::dots(crate::egui_app::layout::row_label(*r))).collect();
     texts.extend(h.state().state.theme_options().iter().map(|(l, _)| panes::dots(l)));
     let dotted: Vec<&String> = texts.iter().filter(|t| t.ends_with('\u{2026}')).collect();
@@ -144,7 +147,7 @@ fn tops(h: &H, label: &str) -> Vec<i32> {
 #[test]
 fn operations_and_window_menus_list_their_rows_in_order() {
     let order = ["Setup", "Stock", "Origin", "Milling 2D", panes::GENERATE_NAME, "Simulate", "Paths", "Deviate"];
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.run();
     let before: Vec<Vec<i32>> = order.iter().map(|r| tops(&h, r)).collect();
     open_menu(&mut h, "Operations");
@@ -174,7 +177,7 @@ fn operations_and_window_menus_list_their_rows_in_order() {
 /// its first row, at 700 px (the quick actions leave first) and at 420 px
 /// (the menus leave too).
 fn each_menu_reachable_at(width: f32) {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     h.set_size(egui::Vec2::new(width, 768.0));
     h.run_steps(4);
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());

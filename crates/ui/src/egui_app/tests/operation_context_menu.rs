@@ -345,6 +345,7 @@ fn operations_menu_apply_cut_recipe_opens_the_kit_window() {
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
     assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");
+    menus_on(&mut h);
     h.get_by_role_and_label(Role::Button, "Operations menu").click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Apply Cut Recipe…").click();

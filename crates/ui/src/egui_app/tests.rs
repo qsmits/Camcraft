@@ -471,6 +471,8 @@ mod menu_set;
 mod menu_shots;
 // #5959: each kind of app bar menu row, and the title hover switch.
 mod menu_acts;
+// The bar without the five menus: each command keeps another way in.
+mod menu_ways;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 mod app_bar_caption;
@@ -607,6 +609,22 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
 
 /// The window at hand-test size, first frame settled (the builder's own
 /// run_ok stabilises fonts and the theme).
+/// The bar with the five menus beside File (`State::menus_in_bar`), whatever a new
+/// window starts with.
+fn menus_on(h: &mut Harness<'static, ShellUi>) {
+    if !h.state().state.menus_in_bar {
+        h.state_mut().state.menus_in_bar = true;
+        h.run_steps(2);
+    }
+}
+
+/// [`shell_harness`] with the five menus in the bar.
+fn menu_harness() -> Harness<'static, ShellUi> {
+    let mut h = shell_harness();
+    h.state_mut().state.menus_in_bar = true;
+    h
+}
+
 fn shell_harness() -> Harness<'static, ShellUi> {
     Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))

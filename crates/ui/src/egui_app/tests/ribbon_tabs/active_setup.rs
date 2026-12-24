@@ -47,6 +47,7 @@ fn activate(h: &mut H, name: &str) {
 /// The row and Operations menu offer the kinds of `yes` here. Search
 /// lists the other kinds with the machine they need (D30).
 fn offers(h: &mut H, yes: Section, no: Section) {
+    menus_on(h);
     let buttons = |h: &H, s: Section| h.query_all_by_role_and_label(Role::Button, s.label()).count();
     let shown = |h: &H, s| {
         let title = match s { Section::Mill2D => "2D", Section::Turning => "Turning", Section::WireEdm => "Wire EDM", _ => unreachable!() };

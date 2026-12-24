@@ -16,7 +16,7 @@ fn open_list(h: &mut Harness<'static, ShellUi>) {
 
 #[test]
 fn escape_closes_the_list_and_changes_nothing() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
@@ -26,7 +26,7 @@ fn escape_closes_the_list_and_changes_nothing() {
 
 #[test]
 fn end_and_enter_pick_the_last_row() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     h.key_press(egui::Key::End);
     h.run_steps(2);
@@ -38,7 +38,7 @@ fn end_and_enter_pick_the_last_row() {
 
 #[test]
 fn home_and_enter_pick_the_first_row_and_keep_the_current_theme() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     h.key_press(egui::Key::Home);
     h.run_steps(2);
@@ -50,7 +50,7 @@ fn home_and_enter_pick_the_first_row_and_keep_the_current_theme() {
 
 #[test]
 fn arrow_up_from_the_last_row_picks_the_one_before() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     h.key_press(egui::Key::End);
     h.run_steps(2);
@@ -63,7 +63,7 @@ fn arrow_up_from_the_last_row_picks_the_one_before() {
 
 #[test]
 fn pressing_the_view_title_with_the_list_open_closes_it() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     h.get_by_role_and_label(Role::Button, "View menu").click();
     h.run_steps(4);
@@ -72,7 +72,7 @@ fn pressing_the_view_title_with_the_list_open_closes_it() {
 
 #[test]
 fn a_press_outside_the_list_closes_it() {
-    let mut h = shell_harness();
+    let mut h = menu_harness();
     open_list(&mut h);
     let outside = egui::pos2(640.0, 600.0);
     super::super::set_pos(&mut h, outside);

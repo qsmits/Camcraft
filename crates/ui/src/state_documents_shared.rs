@@ -35,6 +35,7 @@ impl State {
             gpu_line,
             mouse_mapping,
             custom_titlebar,
+            menus_in_bar,
             home_page,
             tips_open,
             shortcuts_open,
