@@ -83,10 +83,13 @@ pub fn typed_rpm(op: &Operation) -> Option<f64> {
 /// flutes, stated where the catalog states none, and rows added for a material
 /// do not change what it is; another cutter, other general values or another
 /// value in a shipped row make it the user's own. A speed that was only held
-/// to the machine's `max` when the tool was added is not a change.
+/// to the machine's `max` when the tool was added is not a change. The flute and
+/// the free shank of a drill do not count: a saved drill has those of its older
+/// row, and neither gives its speed or feed.
 #[must_use]
 pub fn shipped(tool: &Tool, max: Option<f64>) -> bool {
     static CATALOG: std::sync::OnceLock<Vec<Tool>> = std::sync::OnceLock::new();
+    let drill = tool.kind == crate::tools::ToolKind::Drill;
     let general = |t: &Tool| cutting_rows::row_in(t, None).map_or((t.rpm, t.feed), |r| (r.rpm, r.feed));
     CATALOG.get_or_init(|| crate::tools::catalog().into_iter().map(|(_, t)| t).collect()).iter().filter(|c| c.kind == tool.kind && c.diameter == tool.diameter).any(|c| {
         let ((s, f), (s0, f0)) = (general(tool), general(c));
@@ -96,8 +99,9 @@ pub fn shipped(tool: &Tool, max: Option<f64>) -> bool {
             && stated(tool.tool_material.is_some(), c.tool_material.is_some(), tool.tool_material == c.tool_material)
             && stated(tool.flutes.is_some(), c.flutes.is_some(), tool.flutes == c.flutes)
             && c.cutting.iter().filter(|r| !r.is_unknown()).all(|r| tool.cutting.contains(r))
-            && (tool.corner_r, tool.tip_angle, tool.pitch, tool.width, tool.flute_len, tool.tip_diameter) == (c.corner_r, c.tip_angle, c.pitch, c.width, c.flute_len, c.tip_diameter)
-            && (tool.shank_d, tool.shank_len, tool.center_cutting) == (c.shank_d, c.shank_len, c.center_cutting)
+            && (tool.corner_r, tool.tip_angle, tool.pitch, tool.width, tool.tip_diameter) == (c.corner_r, c.tip_angle, c.pitch, c.width, c.tip_diameter)
+            && (drill || (tool.flute_len, tool.shank_len) == (c.flute_len, c.shank_len))
+            && (tool.shank_d, tool.center_cutting) == (c.shank_d, c.center_cutting)
             && (&tool.outline, &tool.form, &tool.indexable) == (&c.outline, &c.form, &c.indexable)
     })
 }
