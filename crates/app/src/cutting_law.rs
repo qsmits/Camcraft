@@ -134,12 +134,16 @@ impl<'w> Reader<'w> {
         }
         let mut machines = self.machines.borrow_mut();
         let machine = machines.entry(op.setup.clone()).or_insert_with(|| crate::cutting_limits::judged_machine(self.world, op.setup.as_deref()).0).as_ref();
-        let s = if drills {
+        let mut s = if drills {
             crate::cutting_hole::compute(&op.tool, tool, tm, material, machine)
         } else {
             cutting::compute(&op.tool, tool, tool.flutes?, tm, material, cutting::adaptive_load(&op.params), machine)
         }
         .ok()?;
+        if !drills {
+            // #6981: a cut that follows a slope can drive Z at the whole feed.
+            crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine);
+        }
         let (rpm, feed, base) = (usable(s.rpm)?, usable(s.feed)?, usable(crate::suggestion_feeds::base_feed(&s))?);
         let raised = s.thinning.filter(|_| base < feed).map(|thinning| Raised { base, thinning });
         if let Some(row) = cutting_rows::row_in(tool, Some(material)).filter(|r| r.material.is_some()) {
