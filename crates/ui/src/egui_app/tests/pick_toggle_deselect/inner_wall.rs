@@ -329,9 +329,15 @@ fn owner_contour_the_page_names_the_jaw_top_and_a_higher_bottom() {
         "state the jaw height and the suggested Bottom on the contour page {labels:?}"
     );
     let st = &mut h.state_mut().state;
-    if let Ok(cmd) = GenerateOperation::new(&st.world, OP) {
-        st.history.execute(&st.world, cmd);
-    }
+    let cmd = GenerateOperation::new(&st.world, OP).expect("generate the full-depth path");
+    st.history.execute(&st.world, cmd);
+    let problems = camcraft_app::posting::verification_gate(&st.world);
+    assert!(
+        problems.iter().any(|s| s.contains(OP)
+            && s.contains("jaws reach to Z 4.000")
+            && s.contains("Set Bottom to 4.500")),
+        "the live fixture refusal must give the same jaw height and Bottom as the page: {problems:?}"
+    );
     camcraft_app::posting::post_setup_unwritten(&st.world).expect_err("the full depth must stay held");
     st.run(CommandKind::SetWcs {
         pos: [0.0, 0.0, TOP],
