@@ -116,7 +116,30 @@ impl Finding {
     pub fn held_unseen(&self) -> bool {
         self.hang.is_some() && self.kind == NOT_GRIPPED
     }
+
+    /// The word that the user can give for this hold.
+    pub(super) fn offer(&self) -> &'static str {
+        if self.held_unseen() {
+            ", or confirm that something which is not in the model holds the part"
+        } else if self.hang.is_some() && !self.by_eye() {
+            ", or confirm that the part is held at this height with nothing under it"
+        } else {
+            ""
+        }
+    }
+
+    /// The ways out for a parked vise: no part lies on it, on the machine either.
+    pub(super) fn ways_out(&self) -> Option<String> {
+        let seat = || match &self.refusal {
+            Some(why) => format!("It cannot be seated on the stock as it is: {why}. Place it by hand"),
+            None => format!("Seat it on the stock ({})", self.change()),
+        };
+        (self.kind == HOLDS_NOTHING).then(|| format!(". {}, delete it, or model what holds the part", seat()))
+    }
 }
+
+/// A vise with nothing in it, and nothing else holds the part.
+pub(super) const HOLDS_NOTHING: &str = "fixture_holds_nothing";
 
 /// `f` on carrier `t` with its word. The part hangs only in jaws (`holders`). With none
 /// in the setup, the word is that something which is not in the model has the part, and
