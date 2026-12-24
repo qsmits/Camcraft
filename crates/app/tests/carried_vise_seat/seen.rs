@@ -40,7 +40,7 @@ fn an_imported_vise_is_quiet_after_a_look_until_something_changes() {
 
 /// A bar of 60 that lies, a flat 5 deep cut in Setup1, turned over: the flat is
 /// at Z -11.5 and the raw bar ended at Z -16.5. A vise `open` wide at `z`.
-fn flat_on_a_bar(z: f64, open: f64) -> (World, History, String) {
+pub(super) fn flat_on_a_bar(z: f64, open: f64) -> (World, History, String) {
     let (world, mut h, _) = uncut::lying(60.0, 120.0);
     activate(&world, &mut h, "Setup1");
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");

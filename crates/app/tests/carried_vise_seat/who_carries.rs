@@ -21,6 +21,8 @@ mod real_bodies;
 mod seen;
 #[path = "skin.rs"]
 mod skin;
+#[path = "spare.rs"]
+mod spare;
 #[path = "table.rs"]
 mod table;
 #[path = "setup_delete_undo.rs"]

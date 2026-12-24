@@ -6,14 +6,14 @@ use super::*;
 
 use camcraft_app::geometry::Aabb;
 
-fn vise_at(world: &World, h: &mut History, x: f64, y: f64, z: f64) -> String {
+pub(super) fn vise_at(world: &World, h: &mut History, x: f64, y: f64, z: f64) -> String {
     let cmd = InsertVise::new(world, &low_vise(12.0).with_opening(53.72), Some("Setup2"), VisePlacement::At(at(x, y, z))).expect("vise");
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     name
 }
 
-fn holds(world: &World) -> Vec<seat_check::Finding> {
+pub(super) fn holds(world: &World) -> Vec<seat_check::Finding> {
     of(world, Level::Hold)
 }
 
