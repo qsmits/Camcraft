@@ -13,6 +13,7 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         };
         out.push(IssueRow {
             level: Level::Review,
+            say: super::rows::Say { title: Some(cause.clone()), ..Default::default() },
             cause,
             fix: Fix::ChooseOffset(name),
             op: None,

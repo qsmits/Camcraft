@@ -150,8 +150,6 @@ fn wcs_evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
 #[test]
 fn layout_page_wcs_probe_work_offset() {
     use camcraft_app::commands::SetSetupProbeWorkOffset;
-    use camcraft_app::operation::Section;
-    use crate::ribbon_tabs::WorkTab;
 
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 860.0))
@@ -162,7 +160,6 @@ fn layout_page_wcs_probe_work_offset() {
         .pending
         .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(2);
-    panes::select_tab(&mut h.state_mut().state, WorkTab::Ops(Section::Probing));
     crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
     h.run_steps(4);
 
