@@ -127,6 +127,8 @@ refused there. The earlier 0.05 mm "held" pin is now refused.
   refused. Dropped: a new verdict field (the module is at its line
   budget; the line reads it from a closed cut that frees nothing with
   no finding, which no other path leaves).
+  **Withdrawn on 24 Dec (#8360):** main refuses the second cut of an empty
+  opening, and no check of ours is looser than main. It is refused again.
 - *Setups (B).* Earlier contours are matched by the setup they machine
   in (`program_entry::effective_setup`), not by the name they state: an
   operation made before the first setup existed states none.
