@@ -112,7 +112,7 @@ fn every_catalog_row_paints_its_kind_glyph() {
     // share a catalog name in the browser).
     let in_window = |h: &Harness<'static, ShellUi>, name: &str| super::tool_library_editor::library_window(h).query_all_by_label(name).next().is_some();
     for (name, ct) in tools::catalog() {
-        if !crate::machine_modes::tool_kind_offered(&h.state().state.world, ct.kind) {
+        if tools::withdrawn(name) || !crate::machine_modes::tool_kind_offered(&h.state().state.world, ct.kind) {
             assert!(!in_window(&h, name), "unoffered catalog entry {name} ({:?}) stays hidden", ct.kind);
             continue;
         }
