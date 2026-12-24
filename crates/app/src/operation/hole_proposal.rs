@@ -105,12 +105,21 @@ fn assigned(sizes: &Sizes, world: &World, context: Option<&str>, src: &SrcRef, e
 }
 
 fn recognized(world: &World, context: Option<&str>, src: &SrcRef, params: &OpParams) -> Vec<Hole> {
-    if matches!(params, OpParams::Bore { .. }) {
+    let holes = if matches!(params, OpParams::Bore { .. }) {
         super::material_holes::bore_mouths(world, context, src)
     } else {
         super::holes_of(world, context, src)
     }
-    .unwrap_or_default()
+    .unwrap_or_default();
+    if !matches!(params, OpParams::Thread { .. }) {
+        return holes;
+    }
+    // #6374: a Thread lists the nominal size of a replaced thread, as Detect
+    // and a pick do. On the radius of its bore the mill cuts it too wide.
+    let mut nominal = params.clone();
+    replace(&mut nominal, holes);
+    crate::thread_callout_ops::take_thread_radii(world, src, context, &mut nominal);
+    list(&nominal).unwrap_or_default().to_vec()
 }
 
 /// A read of the source in its own setup. Only recognized holes can be

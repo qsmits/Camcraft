@@ -104,7 +104,7 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
     rpc(world, h, "set_stock", json!({ "from_model": "part" }), false);
     for (kind, tool, name) in [("Drill", "DR-0680", "D"), ("Thread", "TM-0600-P125", "T"), ("Bore", "EM-1000-4FL", "B")] {
         rpc(world, h, "add_tool", json!({ "catalog": tool }), false);
-        rpc(world, h, "add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }), false);
+        rpc(world, h, "add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }), false);
     }
     let (x, y) = C;
     let picks = [
@@ -138,6 +138,25 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
     for name in ["D", "T", "B"] {
         let why = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": [x + 12.0, y, 5.0] }), true);
         assert!(why.to_string().contains("on no round Z-axis hole"), "{name}: {why}");
+    }
+}
+
+/// A new operation proposes its holes by the same rule as a pick: a Thread gets the
+/// basic minor radius of the callout. On the bore it would cut 8.15 mm for M8.
+#[test]
+fn a_new_operation_proposes_the_radius_of_its_kind() {
+    let (world, mut h) = world();
+    let (world, h) = (&world, &mut h);
+    rpc(world, h, "set_stock", json!({ "from_model": "part" }), false);
+    for (kind, tool, key, want) in [("Thread", "TM-0600-P125", "thread", MINOR), ("Drill", "DR-0680", "drill", BORE)] {
+        rpc(world, h, "add_tool", json!({ "catalog": tool }), false);
+        rpc(world, h, "add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": key }), false);
+        let job = rpc(world, h, "get_job", json!({}), false);
+        let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == key)).cloned().expect("the operation");
+        let list = op["params"][key]["holes"].as_array().cloned().unwrap_or_default();
+        assert_eq!(list.len(), 1, "{kind}: {list:?}");
+        let r = list[0]["radius"].as_f64().expect("a radius");
+        assert!((r - want).abs() < 1e-5, "{kind}: listed {r}, its rule lists {want}");
     }
 }
 
