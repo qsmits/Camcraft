@@ -195,6 +195,7 @@ fn both_keys_stay_in_the_search_field() {
     for k in [Key::Delete, Key::Backspace] {
         let mut h = unused();
         let field = crate::egui_app::tool_library_dialog::list::SEARCH;
+        super::tool_library_editor::click_window_button(&mut h, crate::egui_app::tool_library_dialog::PAGES[0]);
         h.get_by_role_and_label(Role::TextInput, field).focus();
         h.run_steps(2);
         h.get_by_role_and_label(Role::TextInput, field).type_text("EM");

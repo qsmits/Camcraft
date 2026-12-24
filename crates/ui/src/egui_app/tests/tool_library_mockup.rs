@@ -119,8 +119,8 @@ fn st_tool(h: &H, name: &str) -> camcraft_app::tools::Tool {
     super::tool_library_editor::tool(h, name)
 }
 
-/// Flow v2 slice 36: the cutting data table has the whole editor, so its last
-/// column needs no horizontal scroll at the size of the window.
+/// The last column of the cutting data table needs no horizontal scroll at the
+/// size of the window, and stands left of the drawing.
 #[test]
 fn the_cutting_data_table_fits_the_editor() {
     let mut h = wide_harness();
@@ -137,7 +137,7 @@ fn the_cutting_data_table_fits_the_editor() {
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
     let head = rect(fz);
     assert!(head.right() <= win.right() - 16.0, "the {fz} column {head:?} stays in the window {win:?}");
-    assert!(head.left() > node.get_by_label("Name").rect().right(), "the editor stands right of the list");
+    assert!(head.right() <= rect("3D").left(), "the {fz} column {head:?} stands left of the drawing");
 }
 
 /// A shell on a 960 px screen (the #3943 review): the window is narrower

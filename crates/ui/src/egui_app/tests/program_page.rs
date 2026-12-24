@@ -208,8 +208,15 @@ fn a_line_of_the_other_setup_makes_that_setup_active() {
     let second = view.blocks.iter().filter(|b| b.label.starts_with("section")).nth(1).expect("two sections").first;
     find_enter(&mut h, &(second + 2).to_string());
     assert_eq!((cursor(&h), active(&h).as_deref()), (second + 1, Some("Setup2")));
-    find_enter(&mut h, "2");
-    assert_eq!(active(&h).as_deref(), Some("Setup1"));
+    // The field keeps its text: the first line of the first section now.
+    h.get_by_label(FIND_HINT).click();
+    h.run_steps(2);
+    for _ in 0..4 {
+        h.key_press(egui::Key::Backspace);
+        h.run_steps(1);
+    }
+    find_enter(&mut h, "6");
+    assert_eq!((cursor(&h), active(&h).as_deref()), (5, Some("Setup1")));
 }
 
 #[test]

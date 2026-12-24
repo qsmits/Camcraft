@@ -210,9 +210,9 @@ fn a_new_editor_draft_drops_the_old_typed_name() {
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft"));
     click_window_button(&mut h, frame::REVERT);
     assert_eq!(h.state().state.library_name_text(&name), name, "Revert drops the typed name");
-    click_window_button(&mut h, &other);
+    open_in_window(&mut h, &other);
     assert_eq!(open_tool(&h).as_deref(), Some(other.as_str()));
-    click_window_button(&mut h, &name);
+    open_in_window(&mut h, &name);
     assert_eq!(h.state().state.library_name_text(&name), name, "a new editor draft drops the typed name");
 
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft again"));
