@@ -2,13 +2,19 @@
 
 **Decided.**
 
-1. **The setup sheet has the block that comes in, in the frame of its own setup.** A setup that takes over the stock
-   keeps the copy that `CreateSetup` made, and that copy does not follow its source. The sheet printed the copy. It
-   prints one box now, and each number is in the frame of the setup of the sheet, as PART ALIGNMENT says. The box is
-   that of `setup_stock::incoming`. Where that is not known, or where the simulation would start from the old copy
-   (#8681), it is the box of the uncut block (`setup_stock::effective_stock_aabb`), and the line says "uncut". The
-   source setup is named only as the origin of the block. A block that leans has no square box there: the sheet says
-   that the box is the room that it takes. Where the carry is refused, the sheet is as before.
+1. **The setup sheet has the real extent of what comes in, or it says that this is not known.** A setup that takes over
+   the stock keeps the copy that `CreateSetup` made, and that copy does not follow its source. The sheet printed the
+   copy. It prints one box now, in the frame of the setup of the sheet, as PART ALIGNMENT says.
+   - Nothing cut the block: the extent of the block itself, turned. A round bar that turns about its own axis stays as
+     wide as it is. The box round a turned box (`effective_stock_aabb`) is not used: it is too large.
+   - A setup before cuts it: the program simulation, never past the block.
+   - The simulation reads an old copy on its way (#8681, or its clip to a later setup), or it leaves a cut out (a wire,
+     a torch, a jet): "incoming not known", with the reason, and the uncut block, named as uncut.
+   - Its grid does not give the sides exactly (a model, a tilted turn, a side that was cut): the numbers, and how far
+     they are known.
+   - The block leans: the box is the room that it takes. Where the carry is refused, the sheet is as before.
+   - An oracle test turns and cuts the facets itself and compares: three blocks, ten turns, five programs, old and equal
+     copies.
 2. **The tick "Fit to the stock" of a new chuck reads the same block.** Where the carry is refused (a lathe), it reads
    the own copy, as before.
 3. **A known mesh error over 0.1 mm is said.** In a stock that no operation cut yet, a known error is the allowance of

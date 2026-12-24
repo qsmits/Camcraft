@@ -6,6 +6,9 @@ use super::*;
 
 use camcraft_app::geometry::quat_from_euler;
 
+#[path = "sheet_oracle.rs"]
+mod sheet_oracle;
+
 const PLATE: StockShape = StockShape::Box { dx: 90.0, dy: 70.0, dz: 20.0 };
 const BAR: StockShape = StockShape::Cylinder { diameter: 90.0, height: 20.0 };
 
@@ -114,20 +117,61 @@ fn each_number_is_in_the_frame_of_the_setup_of_the_sheet() {
     }
 }
 
+/// A bar DIA 90 x 20 in the middle; Setup2 is turned by `deg` about its axis.
+fn middle_bar(deg: f64) -> World {
+    let (world, mut h) = turned(PLATE, [0.0, 0.0, deg], false);
+    put(&world, &mut h, "Setup1", BAR, 0.0);
+    world
+}
+
+/// A box that leans in Setup1, and Setup2 turns it back: 90 x 70 again.
+#[test]
+fn a_block_that_is_turned_back_has_its_own_size() {
+    let (world, mut h) = turned(PLATE, [0.0, 0.0, -30.0], false);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), rot: quat_from_euler(0.0, 0.0, 30f64.to_radians()) };
+    h.execute(&world, SetStock::new(&world, PLATE, at).expect("stock"));
+    let stock = stock_of(&world, "Setup2");
+    reads(&stock, "uncut    min", [-45.0, -35.0, -2.0], [45.0, 35.0, 18.0]);
+    assert!(!stock.contains("leans"), "{stock}");
+}
+
+/// Setup1 is empty, Setup2 faces to Z 17, Setup3 takes that over (review of #8683).
+/// With an old copy in Setup2 the simulation starts from it, and the sheet says so.
+#[test]
+fn a_cut_in_the_second_setup_is_on_the_sheet_of_the_third() {
+    let (world, mut h) = turned(PLATE, [0.0; 3], false);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    add_face(&world, &mut h, "Face2", 17.0);
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("takes it over"));
+    let stock = stock_of(&world, "Setup3");
+    reads(&stock, "incoming min", [-35.0, -35.0, -2.0], [55.0, 35.0, 17.0]);
+    put(&world, &mut h, "Setup1", StockShape::Box { dx: 90.0, dy: 70.0, dz: 25.0 }, 10.0);
+    let stock = stock_of(&world, "Setup3");
+    assert!(stock.contains("incoming not known: the simulation reads the copy in 'Setup2'"), "{stock}");
+    reads(&stock, "uncut    min", [-35.0, -35.0, -2.0], [55.0, 35.0, 23.0]);
+}
+
 /// A block that leans has no square box in the setup: the sheet says what the box is.
 #[test]
 fn a_block_that_leans_says_that_its_box_is_the_room_it_takes() {
     for (shape, deg, leans) in [
         (PLATE, [0.0, 0.0, 30.0], true),
         (PLATE, [30.0, 0.0, 0.0], true),
-        (BAR, [30.0, 0.0, 0.0], true),
-        (BAR, [0.0, 0.0, 30.0], false),
     ] {
         let (world, _) = turned(shape.clone(), deg, false);
         let stock = stock_of(&world, "Setup2");
         let b = setup_stock::effective_stock_aabb(&world, Some("Setup2")).expect("carried");
         reads(&stock, "uncut    min", [b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]);
         assert_eq!(stock.contains("the block leans in this setup"), leans, "{shape:?} {deg:?}: {stock}");
+    }
+    // A bar: turned about its own axis it is as wide as before (review of #8683).
+    for deg in [30.0, 45.0] {
+        let world = middle_bar(deg);
+        let stock = stock_of(&world, "Setup2");
+        reads(&stock, "uncut    min", [-45.0, -45.0, -2.0], [45.0, 45.0, 18.0]);
+        assert!(!stock.contains("leans") && stock.contains("DIA 90.000  LENGTH 20.000 along Z"), "{stock}");
     }
 }
 
@@ -173,5 +217,5 @@ fn an_empty_setup_between_does_not_name_its_block() {
     let i = setup_stock::incoming(&world, "Setup3").expect("known");
     let stock = stock_of(&world, "Setup3");
     reads(&stock, "incoming min", i.min, i.max);
-    assert!(near(i.max[0] - i.min[0], 90.0, 1e-3) && !stock.contains("the block of"), "{stock}");
+    assert!(near(i.max[0] - i.min[0], 90.0, 1e-3) && stock.contains("the block of Setup2 is not counted"), "{stock}");
 }
