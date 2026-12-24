@@ -176,8 +176,8 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
 }
 
 /// Keyboard / AccessKit equal path for faces and edges: focus + Enter on
-/// "Select all", then focus + Enter on a chip's "×" remove button removes one
-/// item in one undo step.
+/// "Select all", "Show all" for a long list, then a chip's "×" remove
+/// button removes one item in one undo step.
 #[test]
 fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
     for (kind, mode) in [(OpType::Face, GeoPick::Face), (OpType::Contour, GeoPick::Edge)] {
@@ -187,6 +187,13 @@ fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
         h.run_steps(3);
         let all = picks(&h, &name);
         assert!(all.len() >= 2, "{mode:?}: Enter on Select all picks items: {all:?} / {}", h.state().state.status);
+        if mode == GeoPick::Edge {
+            assert!(all.len() > 8, "the two boxes must exercise a folded list");
+            h.get_by_label("Show all").focus();
+            h.key_press(egui::Key::Enter);
+            h.run_steps(3);
+            assert!(h.query_by_label("Fold list").is_some(), "Enter expands the edge list");
+        }
 
         let first_x = h.query_all_by_label("×").next().expect("chip remove button");
         first_x.focus();
@@ -358,3 +365,5 @@ mod wall;
 
 mod first_contour;
 mod inner_wall;
+
+mod bulk;

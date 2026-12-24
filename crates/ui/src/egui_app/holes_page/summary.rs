@@ -44,16 +44,24 @@ pub(in crate::egui_app) fn cached(
     state.frame_cache.drill_tip.read(&input, u, &to_program)
 }
 
-/// The Holes field head: the count of listed holes, with Detect holes beside
-/// it. Sets `detect` when the button is clicked (one recognize pass per click).
-pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool) {
-    field(ui, "Holes");
-    ui.horizontal(|ui| {
+/// Keep the action that fills a list beside the one that clears it.
+pub(in crate::egui_app) fn head(
+    ui: &mut Ui,
+    cx: &mut super::super::params_page::Cx<'_>,
+    count: usize,
+    bosses: bool,
+    drill: bool,
+) -> bool {
+    use super::super::layout::pick_list;
+    field(ui, if bosses { "Bosses" } else { "Holes" });
+    if drill && count <= pick_list::INLINE {
         list_row(ui, count_text(count));
-        if button(ui, "Detect holes").clicked() {
-            *detect = true;
-        }
+    }
+    ui.horizontal(|ui| {
+        cx.detect_holes |= button(ui, if bosses { "Detect bosses" } else { "Detect holes" }).clicked();
+        cx.clear_holes |= pick_list::clear(ui, count, "Remove every item from this list");
     });
+    pick_list::expanded(ui, cx.name, count, if bosses { "bosses" } else { "holes" })
 }
 
 /// "Selected holes: N".

@@ -22,6 +22,7 @@ use crate::state::GeoChip;
 /// What a build read, borrowed for the comparison so a hit allocates
 /// nothing.
 pub(crate) struct ChipKey<'a> {
+    pub(crate) start: usize,
     pub(crate) count: usize,
     pub(crate) geo: &'a [GeoSel],
     pub(crate) kind: Discriminant<OpParams>,
@@ -33,6 +34,7 @@ pub(crate) struct ChipKey<'a> {
 
 /// One built list and the exact inputs it was built from.
 struct Kept {
+    start: usize,
     geo: Vec<GeoSel>,
     kind: Discriminant<OpParams>,
     unit: Unit,
@@ -70,6 +72,7 @@ impl GeoChipCache {
         let mut inner = lock(self);
         inner.builds = inner.builds.saturating_add(1);
         inner.kept = Some(Kept {
+            start: key.start,
             geo: key.geo.to_vec(),
             kind: key.kind,
             unit: key.unit,
@@ -85,7 +88,7 @@ impl GeoChipCache {
     fn hit(&self, key: &ChipKey<'_>) -> Option<Vec<GeoChip>> {
         let inner = lock(self);
         let kept = inner.kept.as_ref()?;
-        (kept.chips.len() == key.count && kept.geo.as_slice() == key.geo
+        (kept.start == key.start && kept.chips.len() == key.count && kept.geo.as_slice() == key.geo
             && kept.kind == key.kind
             && kept.unit == key.unit
             && kept.geometry == key.geometry

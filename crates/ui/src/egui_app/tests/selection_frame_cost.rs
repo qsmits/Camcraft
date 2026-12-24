@@ -206,7 +206,11 @@ fn grid(n: usize) -> Vec<Triangle> {
 /// The seeded document plus that grid, with `kind`'s operation open (the
 /// seed's own kind for `None`) and no picks yet.
 fn grid_doc(n: usize, kind: Option<OpType>) -> (Harness<'static, ShellUi>, String) {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    grid_doc_sized(n, kind, egui::vec2(1600.0, 1000.0))
+}
+
+fn grid_doc_sized(n: usize, kind: Option<OpType>, size: Vec2) -> (Harness<'static, ShellUi>, String) {
+    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     let name = "Grid1".to_owned();
     {

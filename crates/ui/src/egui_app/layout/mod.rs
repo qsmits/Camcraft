@@ -10,6 +10,7 @@
 //! here: one layout module for the dock and the pages alike.
 
 mod controls;
+pub(crate) mod pick_list;
 pub(crate) mod guide;
 mod row_name;
 mod form;

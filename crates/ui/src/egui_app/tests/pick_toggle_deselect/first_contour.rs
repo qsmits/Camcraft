@@ -149,3 +149,67 @@ fn owner_contour_first_click_replaces_the_whole_model_hint() {
     );
     assert!(h.query_by_label(HINT).is_none());
 }
+
+#[test]
+fn owner_contour_select_all_on_plate() {
+    let mut h = plate();
+    h.pick_choice("Click selects", "Edges");
+    h.run_steps(3);
+    let st = &h.state().state;
+    let name = st.op_ui.name.clone();
+    let op = model::find_by_name(&st.world, &name).expect("new contour");
+    let source = model::operation_of(&st.world, &op).expect("operation").src;
+    let SrcRef::Entity(part) = &source else { panic!("whole plate") };
+    let entity = model::find_by_name(&st.world, part).expect("plate");
+    let facets = model::facets_of(&st.world, &entity).expect("facets").len();
+    assert!(facets > 100_000, "{facets} facets");
+    let history = st.history.done_len();
+
+    let start = std::time::Instant::now();
+    h.get_by_label("Select all").click();
+    let mut longest = std::time::Duration::ZERO;
+    let mut frames = 0;
+    // The worker queues a command when it returns. Include the frame that
+    // drains the queue and the next frame that draws the changed operation.
+    let mut settled = 0;
+    while settled < 3 {
+        assert!(start.elapsed().as_secs() < 60, "plate selection hung");
+        let frame_start = std::time::Instant::now();
+        h.step();
+        longest = longest.max(frame_start.elapsed());
+        frames += 1;
+        if h.state().state.edge_job.is_some() {
+            settled = 0;
+        } else {
+            settled += 1;
+        }
+    }
+    let elapsed = start.elapsed();
+    let selected = picks(&h, &name);
+    eprintln!(
+        "Select all on {facets} facets: {} edges in {elapsed:?}, {frames} frames, longest {longest:?}",
+        selected.len()
+    );
+    assert!(!selected.is_empty(), "{}", h.state().state.status);
+    assert!(selected.iter().all(|g| matches!(g.feature, FeatureSel::Chain(_))));
+    assert_eq!(h.state().state.history.done_len(), history + 1);
+    if !cfg!(debug_assertions) {
+        assert!(longest.as_millis() < 1000, "Select all blocked the window for {longest:?}");
+    }
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert_eq!(st.history.done_len(), history);
+    assert_eq!(model::operation_of(&st.world, &op).expect("operation").src, source);
+    redo(&mut h);
+    assert_eq!(picks(&h, &name), selected);
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::GenerateOperation(name));
+    st.settle();
+    let tp = model::toolpath_of(&st.world, &op).unwrap_or_else(|| panic!("no path after Select all: {}", st.status));
+    assert!(
+        tp.path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.to.z.abs() < 1e-6),
+        "no feed to the plate bottom: {}",
+        st.status
+    );
+}

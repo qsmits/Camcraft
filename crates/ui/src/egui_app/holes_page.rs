@@ -8,7 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
-use super::layout::prop_row_hint;
+use super::layout::{pick_list, prop_row_hint};
 use camcraft_app::machine::Kind;
 use camcraft_app::machining2d::BoreStrategy;
 use camcraft_app::machining3d::Entry3D;
@@ -43,35 +43,39 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             break_through_from, picks: _,
         } => {
             if tab == SEC_GEO {
-                summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
+                let shown = summary::head(ui, cx, holes.len() + cross.len(), false, true);
                 summary::rows(ui, cx.drill_tip.as_deref());
                 if holes.is_empty() && cross.is_empty() {
                     hint(ui, "none yet - Detect holes reads them from the model");
                 }
-                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
-                // The radial half of the list (M5.2 F2): a cross hole
-                // states its mouth in world XYZ, its plunge by the
-                // station's axis, and its floor as a travel INWARD
-                // from the mouth - the mouth is the surface it opens
-                // on, not a Z plane.
-                for (i, h) in cross.iter().enumerate() {
-                    let station = if h.dir.x != 0.0 { "X" } else { "Y" };
-                    let floor = if h.through {
-                        "through".to_owned()
-                    } else {
-                        format!("depth {}", units::len(-h.floor_d, u, 3))
-                    };
-                    list_row(
-                        ui,
-                        format!(
-                            "R{}  ({}, {}, {})  Ø{}  plunge {station}  {floor}",
-                            holes.len() + i + 1,
-                            units::len(h.origin.x, u, 3),
-                            units::len(h.origin.y, u, 3),
-                            units::len(h.origin.z, u, 3),
-                            units::len(2.0 * h.radius, u, 3),
-                        ),
-                    );
+                if shown {
+                    pick_list::details(ui, cx.name, holes.len() + cross.len(), |ui| {
+                        axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
+                        // The radial half of the list (M5.2 F2): a cross hole
+                        // states its mouth in world XYZ, its plunge by the
+                        // station's axis, and its floor as a travel INWARD
+                        // from the mouth - the mouth is the surface it opens
+                        // on, not a Z plane.
+                        for (i, h) in cross.iter().enumerate() {
+                            let station = if h.dir.x != 0.0 { "X" } else { "Y" };
+                            let floor = if h.through {
+                                "through".to_owned()
+                            } else {
+                                format!("depth {}", units::len(-h.floor_d, u, 3))
+                            };
+                            list_row(
+                                ui,
+                                format!(
+                                    "R{}  ({}, {}, {})  Ø{}  plunge {station}  {floor}",
+                                    holes.len() + i + 1,
+                                    units::len(h.origin.x, u, 3),
+                                    units::len(h.origin.y, u, 3),
+                                    units::len(h.origin.z, u, 3),
+                                    units::len(2.0 * h.radius, u, 3),
+                                ),
+                            );
+                        }
+                    });
                 }
                 // Detect holes sits in the head (one recognize pass per
                 // click, never per paint frame): the list it finds replaces
@@ -159,13 +163,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 lead_page::leads_tab(ui, u, "bore", None, links);
             }
             if tab == SEC_GEO {
-                field(ui, "Holes");
+                let shown = summary::head(ui, cx, holes.len(), false, false);
                 if holes.is_empty() {
                     hint(ui, "none yet - Detect holes reads them from the model");
                 }
-                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
-                if button(ui, "Detect holes").clicked() {
-                    cx.detect_holes = true;
+                if shown {
+                    pick_list::details(ui, cx.name, holes.len(), |ui| {
+                        axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
+                    });
                 }
                 hint(ui, "a stepped hole is declined by name at generate - this ride wants one finished wall per hole");
             }
@@ -232,7 +237,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
+                super::thread_page::geometry_rows(ui, u, holes, external, cx);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(

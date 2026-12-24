@@ -23,6 +23,8 @@ pub(super) struct Cx<'a> {
     pub auto_note: &'a Option<String>,
     pub cycle_note: &'a Option<String>,
     pub engrave: bool,
+    pub name: &'a str,
+    pub clear_holes: bool,
     pub detect_holes: bool,
     /// #6099: one hole row's Remove button was clicked (0-based index).
     pub remove_hole: Option<usize>,
@@ -266,6 +268,8 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         auto_note: &auto_note,
         cycle_note: &cycle_note,
         engrave,
+        name: &nm,
+        clear_holes: false,
         detect_holes: false,
         remove_hole: None,
         sync_armed: state.wire_sync.armed,
@@ -337,7 +341,16 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
             crate::wire_sync_pick::arm(state);
         }
     }
-    if detect_holes {
+    if cx.clear_holes {
+        super::layout::pick_list::edit(state, |state| match &mut state.op_ui.params {
+            OpParams::Drill { holes, cross, .. } => {
+                holes.clear();
+                cross.clear();
+            }
+            OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.clear(),
+            _ => {}
+        });
+    } else if detect_holes {
         state.detect_holes(&nm);
     }
     if let Some(idx) = remove_hole {

@@ -17,11 +17,11 @@ use camcraft_app::drilling::Hole;
 use camcraft_app::machining2d::{PassSchedule, ThreadPasses};
 use camcraft_app::units::{self, Unit};
 
-use super::fields::{button, check_row, field, hint, int_range_row, list_row, num, prop_row, small_button, Look, Seg, kit_segments};
+use super::fields::{check_row, hint, int_range_row, list_row, num, prop_row, small_button, Look, Seg, kit_segments};
 
 /// The Geometry tab's rows: whether the thread is external, the feature
-/// list and its detect button. Returns whether the button was clicked
-/// (one recognize pass per click; the list it finds lands as a command).
+/// list and its detect button. Detection runs once per
+/// click and the list it finds lands as a command.
 /// Switching between holes and bosses empties the draft's list: a hole
 /// is not a boss, and the other kind is read from the model again.
 pub(super) fn geometry_rows(
@@ -29,62 +29,60 @@ pub(super) fn geometry_rows(
     u: Unit,
     features: &mut Vec<Hole>,
     external: &mut bool,
-    remove_hole: &mut Option<usize>,
-) -> bool {
+    cx: &mut super::params_page::Cx<'_>,
+) {
     let was = *external;
     check_row(ui, "External thread (on a boss)", external);
     if *external != was {
         features.clear();
     }
-    let (title, none, button_label, note) = if *external {
+    let (none, note) = if *external {
         (
-            "Bosses",
             "none yet - Detect bosses reads them from the model",
-            "Detect bosses",
             "each boss's diameter is the thread's MAJOR diameter (the nominal size CAD draws); the stock around it must be machined away first",
         )
     } else {
         (
-            "Holes",
             "none yet - Detect holes reads them from the model",
-            "Detect holes",
             "each hole's diameter is the thread's MINOR diameter (the tap-drill size CAD draws)",
         )
     };
-    field(ui, title);
+    let shown = super::holes_page::summary::head(ui, cx, features.len(), *external, false);
     if features.is_empty() {
         hint(ui, none);
     }
     // One row per feature, each with its own remove button: detection
     // lists every round wall (a round base is a boss too), and the
     // thread is cut only on the ones left in the list.
-    for (i, h) in features.iter().enumerate() {
-        let foot = match (*external, h.through) {
-            (true, _) => format!("shoulder {}", units::len(h.floor_z, u, 3)),
-            (false, true) => "through".to_owned(),
-            (false, false) => format!("floor {}", units::len(h.floor_z, u, 3)),
-        };
-        ui.horizontal(|ui| {
-            list_row(
-                ui,
-                format!(
-                    "{}  X {}  Y {}  Ø{}  {} {}  {foot}",
-                    i + 1,
-                    units::len(h.xy.x, u, 3),
-                    units::len(h.xy.y, u, 3),
-                    units::len(2.0 * h.radius, u, 3),
-                    if *external { "top" } else { "entry" },
-                    units::len(h.entry_z, u, 3),
-                ),
-            );
-            if small_button(ui, format!("Remove {}", i + 1)).clicked() {
-                *remove_hole = Some(i);
+    if shown {
+        super::layout::pick_list::details(ui, cx.name, features.len(), |ui| {
+            for (i, h) in features.iter().enumerate() {
+                let foot = match (*external, h.through) {
+                    (true, _) => format!("shoulder {}", units::len(h.floor_z, u, 3)),
+                    (false, true) => "through".to_owned(),
+                    (false, false) => format!("floor {}", units::len(h.floor_z, u, 3)),
+                };
+                ui.horizontal(|ui| {
+                    list_row(
+                        ui,
+                        format!(
+                            "{}  X {}  Y {}  Ø{}  {} {}  {foot}",
+                            i + 1,
+                            units::len(h.xy.x, u, 3),
+                            units::len(h.xy.y, u, 3),
+                            units::len(2.0 * h.radius, u, 3),
+                            if *external { "top" } else { "entry" },
+                            units::len(h.entry_z, u, 3),
+                        ),
+                    );
+                    if small_button(ui, format!("Remove {}", i + 1)).clicked() {
+                        cx.remove_hole = Some(i);
+                    }
+                });
             }
         });
     }
-    let clicked = button(ui, button_label).clicked();
     hint(ui, note);
-    clicked
 }
 
 /// The infeed row's hint: the depth the last pass lands on.
