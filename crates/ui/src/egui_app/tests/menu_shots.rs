@@ -47,7 +47,6 @@ fn render_menu_evidence_5959() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_5959B_SHOTS_OUT"]
 fn render_app_bar_menu_evidence_5959b() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::NodeT;
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
     let Some(out) = std::env::var_os("CAMCRAFT_5959B_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let _ = std::fs::create_dir_all(&out);

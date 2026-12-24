@@ -88,7 +88,7 @@ pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
 pub(super) use view_menus::RIBBON;
 #[cfg(test)]
-pub(super) use view_menus::{COLOUR_VISION, dots};
+pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
 
 pub(super) use run::run_cmd;
