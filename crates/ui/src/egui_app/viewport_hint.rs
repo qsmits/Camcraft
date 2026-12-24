@@ -12,6 +12,10 @@ use crate::state::{DragMode, State};
 
 use super::viewport_layout::{Furniture, TOUCH_LEGEND, TRACKPAD_LEGEND, galley};
 
+#[path = "pick_hint.rs"]
+mod pick;
+pub(super) use pick::{click, paint_pick};
+
 /// The accessible name of the hint line.
 pub(crate) const HINT_LABEL: &str = "Viewport gesture hint";
 

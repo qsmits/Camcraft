@@ -5269,6 +5269,8 @@ fn check_vertex_hover() {
         model::operation_of(&st.world, &op).map(|o| o.src)
     };
     click_refused(&mut harness, p);
+    let texts = structural::painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t.contains("a point") && t.ends_with(" · Esc to stop")), "refusal gives the reason and the way out");
     let st = &harness.state().state;
     // #7644: Contour1 is a region kind and a point bounds no region:
     // the command refuses the corner by name, and the source stands.

@@ -636,7 +636,7 @@ fn viewport_panel(
             crate::box_pick::finish(state, b);
         }
         if let (Some(_), Some(p)) = (press, pick_pos) {
-            interact::pick_at(state, parr(p), mods);
+            super::viewport_hint::click(ui.ctx(), state, parr(p), mods);
         }
     }
     if !touch_frame.active && other_released && state.drag.is_some() {
@@ -933,9 +933,10 @@ fn viewport_panel(
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.
-        crate::frame_cost::time("ui/viewport.move_key", || {
-            super::move_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font);
+        let move_key = crate::frame_cost::time("ui/viewport.move_key", || {
+            super::move_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
+        super::viewport_hint::paint_pick(ui, resp.rect, state, cube, furn.placed.bar, key.or(move_key), &font);
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
         if let Some(h) = &hud {

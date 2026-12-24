@@ -164,6 +164,44 @@ fn a_stationary_hover_reuses_validation_until_the_geometry_changes() {
 }
 
 #[test]
+fn armed_pick_names_the_operation_and_passes_clicks_through_the_prompt() {
+    use crate::egui_app::tests::structural::painted;
+    use crate::viewport::{Camera, ProjectionMode};
+
+    let (mut h, _, _) = open_with_other_face();
+    let before = picks(&h);
+    // Fill the view with a face outside the current selection.
+    for (center, direction) in [
+        ([30.0, 30.0, 30.0], [0.0, 0.0, 1.0]),
+        ([60.0, 30.0, 15.0], [1.0, 0.0, 0.0]),
+        ([30.0, 0.0, 15.0], [0.0, -1.0, 0.0]),
+    ] {
+        h.state_mut().state.cam = Camera {
+            projection: ProjectionMode::Orthographic,
+            ..Camera::frame(center, 5.0).toward(direction)
+        };
+        h.run_steps(3);
+        let (text, at) = painted(&h).into_iter().find(|(t, _)| t.starts_with("Picking faces")).expect("the pick prompt");
+        assert!(text.contains("Contour1") && text.ends_with(" · Esc to stop"), "{text}");
+        let at = at + egui::vec2(4.0, 4.0);
+        let st = &h.state().state;
+        let ask = crate::feature_click::ask(st, Mods::default());
+        let Some((hit, Some(feature))) = crate::feature_click::feature_at(st, [at.x, at.y], ask) else { continue };
+        let face = GeoSel { entity: hit.entity, feature };
+        if !before.contains(&face) {
+            set_pos(&mut h, at);
+            let lit = h.state().state.hover.as_ref().expect("the text lets the hit light");
+            assert_eq!(lit.entity, face.entity);
+            assert_eq!(lit.feature.as_ref(), Some(&face.feature));
+            click_viewport(&mut h, at);
+            assert_eq!(picks(&h), vec![face], "the text does not intercept the click");
+            return;
+        }
+    }
+    panic!("no unpicked face under the prompt");
+}
+
+#[test]
 fn the_release_frame_can_be_the_first_frame_that_moves() {
     for together in [false, true] {
         let (mut h, p, _) = open_with_other_face();
