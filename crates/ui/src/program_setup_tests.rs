@@ -8,6 +8,8 @@ use std::path::PathBuf;
 
 use camcraft_app::operation::{Height, HeightReference, OpParams};
 use camcraft_app::posting::{self, PostedMount, refusal::post_setup_unwritten};
+use camcraft_app::commands::SetPostOptions;
+use camcraft_app::schema::{BetweenSetups, PostOptions};
 use camcraft_app::{model, setup, setup_mount};
 
 use crate::egui_app::browser_tree::{Leaf, browser_rows};
@@ -133,12 +135,16 @@ fn every_way_to_post_brings_the_setup_of_the_shown_program() {
     std::fs::create_dir_all(&dir).expect("a folder");
     let mut state = job();
     state.post_jobs.background = false;
-    let both = state.program_setups();
-    assert_eq!(both, ["Setup1", "Setup2"]);
+    assert_eq!(state.program_setups(), ["Setup1", "Setup2"]);
     type Door<'a> = Box<dyn Fn(&mut State) + 'a>;
     let doors: [(&str, Door<'_>); 4] = [
         ("one file", Box::new(|s| run(s, CommandKind::PostProgramFile(dir.join("all.nc"))))),
-        ("only this file", Box::new(|s| run(s, CommandKind::PostOneProgram(dir.join("all.nc"), both.clone())))),
+        ("only this file", Box::new(|s| {
+            let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&s.world) };
+            let command = SetPostOptions::new(&s.world, split).expect("one file per setup");
+            s.history.execute(&s.world, command);
+            run(s, CommandKind::PostOneProgram(dir.join("all.nc"), vec!["Setup1".into()]));
+        })),
         ("one file for each operation", Box::new(|s| run(s, CommandKind::PostProgramFolder(dir.clone())))),
         ("a download", Box::new(State::download_program)),
     ];
