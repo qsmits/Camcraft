@@ -211,6 +211,9 @@ impl State {
     pub(super) fn return_dialog(&mut self, dialog: Option<PostDialogState>, out: bool) {
         if let (false, None, Some(mut dialog)) = (out, &self.post_dialog, dialog) {
             dialog.error = Some(crate::status_reasons::word_line("Post refused"));
+            // The refusal can come from a file on the disk that no key sees: an
+            // earlier "passed" does not stand beside it.
+            self.post_jobs.hold.forget();
             self.post_dialog = Some(dialog);
         }
     }

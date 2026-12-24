@@ -87,3 +87,56 @@ fn changed_script_discards_a_late_hold() {
     assert!(!st.post_jobs.hold.running());
     assert!(st.post_jobs.hold.reading().is_none(), "retained a verdict for an older script");
 }
+
+/// A refused post brings the window back. The script on the disk can be
+/// another one than the check read: an earlier "passed" does not stand there.
+#[test]
+fn a_window_that_a_refusal_brings_back_shows_no_earlier_pass() {
+    let good = posting::builtin_post_text("Fanuc").expect("the shipped post");
+    let mut h = postable();
+    let file = std::env::temp_dir().join(format!("camcraft-7054-back-{}.cps", std::process::id()));
+    std::fs::write(&file, good).expect("script");
+    posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned()));
+    open(&mut h);
+    settle_hold(&mut h);
+    assert_eq!(line(&h), "Verification: passed");
+    background(&mut h, LONG);
+    std::fs::write(&file, format!("{good}\nfunction onSection() {{ throw new Error(\"broken\"); }}\n")).expect("script");
+    let st = &mut h.state_mut().state;
+    let nc = std::env::temp_dir().join(format!("camcraft-7054-back-{}.nc", std::process::id()));
+    st.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
+    st.drain_actions();
+    st.settle();
+    h.run_steps(2);
+    let _ = (std::fs::remove_file(&file), std::fs::remove_file(&nc));
+    assert!(h.state().state.post_dialog.is_some() && h.state().state.post_refusal.is_some(), "{}", *h.state().state.status);
+    assert_ne!(line(&h), "Verification: passed", "the refusal and a pass do not stand together");
+}
+
+/// A reading holds for its key and for its stamp, each on its own. A new
+/// session file moves the key and not the stamp.
+#[test]
+fn a_reading_of_another_key_is_not_shown() {
+    let mut h = postable();
+    open(&mut h);
+    settle_hold(&mut h);
+    assert_eq!((starts(&h), line(&h).as_str()), (1, "Verification: passed"));
+    let stamp = h.state().state.post_stamp();
+    let text = posting::builtin_post_text("Fanuc").expect("the shipped post");
+    camcraft_app::session_files::add_post("key-only.cps", text).expect("a session file");
+    assert_eq!(h.state().state.post_stamp(), stamp, "the stamp does not see it");
+    settle_hold(&mut h);
+    assert_eq!(starts(&h), 2, "another key: the check runs again");
+}
+
+/// The same key with another stamp: the reading is of another document.
+#[test]
+fn a_reading_of_another_stamp_is_not_shown() {
+    let mut h = postable();
+    open(&mut h);
+    settle_hold(&mut h);
+    assert_eq!((starts(&h), line(&h).as_str()), (1, "Verification: passed"));
+    h.state_mut().state.post_jobs.hold.forge_stamp();
+    settle_hold(&mut h);
+    assert_eq!(starts(&h), 2, "another stamp: the check runs again");
+}

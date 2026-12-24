@@ -124,6 +124,14 @@ impl Hold {
         self.reading = None;
     }
 
+    /// For tests: as if the last answer was read at another document.
+    #[cfg(test)]
+    pub(crate) fn forge_stamp(&mut self) {
+        if let Some(reading) = &mut self.reading {
+            reading.stamp.3 = reading.stamp.3.wrapping_add(1);
+        }
+    }
+
     fn stopping(&mut self) -> bool {
         if self.stopping.as_ref().is_some_and(JoinHandle::is_finished) {
             self.stopping = None;

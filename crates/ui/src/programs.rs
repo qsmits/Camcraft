@@ -42,6 +42,9 @@ pub struct PostRecord {
     /// What the program was made of (`program_print`), and its text.
     print: u64,
     text: u64,
+    /// What the post script warned of in this file. The file does not change
+    /// with the document, so the G-code window keeps it.
+    pub(crate) warnings: Vec<String>,
     /// The machine file and the post script that it was made with.
     pub(crate) files: crate::program_files::Files,
     seen: Seen,
@@ -110,13 +113,14 @@ pub(crate) struct Written {
     line_pos: Vec<Option<[f64; 3]>>,
     blocks: Vec<TraceBlock>,
     not_judged: Option<String>,
+    warnings: Vec<String>,
     setups: Vec<String>,
 }
 
 impl Written {
     pub(crate) fn new(path: PathBuf, posted: Posted, setups: Vec<String>) -> Self {
-        let Posted { program, line_pos, blocks, not_judged, .. } = posted;
-        Self { path, program, line_pos, blocks, not_judged, setups }
+        let Posted { program, line_pos, blocks, not_judged, warnings, .. } = posted;
+        Self { path, program, line_pos, blocks, not_judged, warnings, setups }
     }
 }
 
@@ -150,7 +154,7 @@ impl State {
         let print = program_print::of(&self.world, &f.setups);
         let files = crate::program_files::read(program_print::files(&self.world, &f.setups));
         let text = crate::program_check::text_print(f.program.as_bytes());
-        let record = PostRecord { at: camcraft_app::clock::Instant::now(), stamp: self.post_stamp(), setups: f.setups, print, text, files, seen: Seen::default(), others: Vec::new() };
+        let record = PostRecord { at: camcraft_app::clock::Instant::now(), stamp: self.post_stamp(), setups: f.setups, print, text, warnings: f.warnings.iter().map(|w| crate::egui_app::post_refusal::words::shop_text(w)).collect(), files, seen: Seen::default(), others: Vec::new() };
         PostView {
             path: f.path,
             program: f.program,

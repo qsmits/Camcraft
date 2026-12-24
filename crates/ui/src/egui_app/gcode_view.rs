@@ -57,8 +57,12 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
         blocks,
         trace,
         not_judged,
+        record,
         ..
     } = view;
+    // What stays true of this file: it was not judged, or its script warned.
+    let script = record.iter().flat_map(|r| r.warnings.iter());
+    let warnings: Vec<&str> = not_judged.iter().chain(script).map(String::as_str).collect();
     let mut scratch = *line;
     let line = if page_open { &mut scratch } else { line };
     // The trace pane's selection is DERIVED (the block owning the
@@ -80,13 +84,13 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                 // explains. Off by default - the plain viewer draws
                 // exactly as it always did.
                 ui.checkbox(trace, "trace");
-                // The header's not-judged line: same row as the
+                // The header's warning line: same row as the
                 // checkbox, so a judged program's viewer geometry is
                 // untouched. The word only (#6300): the reason is the
                 // "Post warning" row of the Issues card.
-                if let Some(reason) = not_judged {
+                if !warnings.is_empty() {
                     let label = if warning_current { "WARNING - see Issues" } else { "WARNING - posted file" };
-                    ui.add(Label::new(egui::RichText::new(label).color(warn_ink)).truncate()).on_hover_text(reason.as_str());
+                    ui.add(Label::new(egui::RichText::new(label).color(warn_ink)).truncate()).on_hover_text(warnings.join("\n"));
                 }
             });
             let trace_on = *trace;
