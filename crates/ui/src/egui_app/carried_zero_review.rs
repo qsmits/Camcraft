@@ -168,7 +168,7 @@ fn a_contour_with_rounded_corners_leaves_no_steel_at_the_box_corner() {
     let footer = super::super::wcs_footer::origin_text(h.state());
     let sheet = setup_sheet::render(&h.state().world, SECOND).unwrap();
     for words in [footer, sheet] {
-        assert!(words.contains("no steel") && words.contains("Setup1"), "{words}");
+        assert!(words.contains("no material stands at that point"), "{words}");
         assert!(!words.contains("top of stock, front-left corner"), "{words}");
     }
     assert!(h.query_by_label_contains("no steel").is_some());

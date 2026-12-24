@@ -134,7 +134,7 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
             Err(hole_pattern_op::TopError::NoStock) => {
                 return Err("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)".into());
             }
-            Err(hole_pattern_op::TopError::Other(why)) => return Err(why),
+            Err(hole_pattern_op::TopError::Other(why)) => return Err(format!("{why}. Or give \"top\" where the holes start")),
         },
     };
     let patch = match a.get("params") {

@@ -153,7 +153,7 @@ fn ask_about_block(h: &mut H) {
     h.key_press(Key::Delete);
     h.run_steps(4);
     assert!(shown(h, "Delete Block?"));
-    assert!(shown(h, "2 operations use it."));
+    assert!(shown(h, "2 operations use it: Contour1, Contour2."));
     assert!(exists(h, "Block"));
 }
 
