@@ -16,7 +16,13 @@ pub(super) type Travel = [Option<(f64, f64)>; 3];
 /// `None` when the setup states no stock: the rule then says so by name.
 pub(super) fn stock_in_work(world: &World, setup: Option<&str>, origin: [f64; 3]) -> Option<StockBox> {
     let b = crate::setup_stock::effective_stock_aabb(world, setup)?;
-    let (lo, hi) = ([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]);
+    let (mut lo, mut hi) = ([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]);
+    // The own copy of a setup that takes over a block counts too, where it
+    // stands past the block of the source: the larger box is the stricter one.
+    if let Some(c) = model::stock_world_aabb_for(world, setup) {
+        lo = std::array::from_fn(|k| lo[k].min([c.min.x, c.min.y, c.min.z][k]));
+        hi = std::array::from_fn(|k| hi[k].max([c.max.x, c.max.y, c.max.z][k]));
+    }
     Some(StockBox { min: std::array::from_fn(|k| lo[k] - origin[k]), max: std::array::from_fn(|k| hi[k] - origin[k]) })
 }
 

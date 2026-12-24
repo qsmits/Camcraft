@@ -78,6 +78,23 @@ fn an_old_copy_is_read_by_nothing() {
     }
 }
 
+/// The copy of Setup2 is 20 high and its source is 10 now. A cut at Z12 over the
+/// part, which is 15 high, is in the air for the source and in the part for the
+/// copy. The gate reads both, and the stricter one counts.
+#[test]
+fn a_program_must_pass_the_simulation_with_the_old_copy_too() {
+    let deep = |world: &World| camcraft_app::posting::verification_gate(world).into_iter().filter(|p| p.contains("the copy of the stock that a setup kept")).collect::<Vec<_>>();
+    for (now, held) in [(20.0, false), (10.0, true)] {
+        let (world, mut h) = corrected(None);
+        activate(&world, &mut h, "Setup1");
+        h.execute(&world, SetStock::new(&world, boxed(now), Location::default()).expect("the source"));
+        activate(&world, &mut h, "Setup2");
+        op(&world, &mut h, "Slot", SrcRef::Stock, contour(16.0, 12.0));
+        let gate = camcraft_app::posting::verification_gate(&world);
+        assert_eq!(!deep(&world).is_empty(), held, "source {now}: {gate:?}");
+    }
+}
+
 #[test]
 fn a_zero_keeps_its_review_when_the_setup_that_left_the_stock_is_deleted() {
     let world = new_world();

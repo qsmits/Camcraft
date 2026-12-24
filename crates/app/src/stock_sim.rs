@@ -167,7 +167,7 @@ fn simulate_program(
     // #7379: the bottom of the stock this verdict reads - the carried
     // body's, else the stock of the block the plain grid was built from
     // (`origin`: a clip changes `frame` and keeps the grid's bottom).
-    let floor = floor.or_else(|| crate::setup_stock::effective_stock_aabb(world, walked.origin.as_deref()).map(|b| b.min.z));
+    let floor = floor.or_else(|| crate::setup_stock_standing::facets(world, walked.origin.as_deref()).and_then(|f| crate::setup_align::bounds(f.iter().flat_map(|t| [t.a, t.b, t.c]))).map(|b| b.min.z));
     // #2846: a cut past a wall narrower than one cell, judged on a finer
     // lattice where the facets are the surface (`refine`'s law). Its
     // refusal keeps the column verdict, and is said by name (#7583).

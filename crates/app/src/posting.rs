@@ -379,6 +379,8 @@ pub struct Posted {
     pub warning_kinds: Vec<PostWarningKind>,
 }
 
+#[path = "posting_old_copies.rs"]
+mod old_copies;
 #[path = "posting_sim.rs"]
 mod sim_clause_impl;
 #[path = "posting_plasma.rs"]
@@ -890,7 +892,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 
     let mut sim_problems = Vec::new();
     let (sim, sim_ops) = sim_clause_impl::push_sim_clause(world, &mut sim_problems); // #4812: and the ops it names
+    let twice = old_copies::sim_problems(world, &sim_problems);
     gate.add_named(K::StockSim, sim_problems, sim_ops);
+    gate.add(K::StockSim, twice);
     // The plasma clause (#672): the 3D stock sim carves nothing for a
     // torch, so a plasma op's verdict is the 2D through-cut laws, run
     // here - a refusal blocks, and the not-judged line says the sim did

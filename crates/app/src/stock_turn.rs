@@ -20,7 +20,12 @@ pub fn turn_radius_for(world: &World, setup: Option<&str>, axis: [f64; 2]) -> Op
     if !(axis[0].is_finite() && axis[1].is_finite()) {
         return None;
     }
-    let tris = crate::setup_stock::effective_stock_facets(world, setup)?;
+    let mut tris = crate::setup_stock::effective_stock_facets(world, setup)?;
+    // The own copy of a setup that takes over a block counts too: the larger
+    // radius is the stricter one.
+    if crate::setup_stock::uses_carried_stock(world, setup) {
+        tris.extend(crate::setup::stock_entity(world, setup).and_then(|e| crate::model::world_facets(world, &e)).unwrap_or_default());
+    }
     let mut r: Option<f64> = None;
     for t in tris.iter() {
         for p in [t.a, t.b, t.c] {

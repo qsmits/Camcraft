@@ -137,7 +137,7 @@ pub(crate) fn first_body(world: &World, setup: Option<&str>, dex: Dexel) -> Resu
     let block = crate::setup_stock_standing::standing(world, setup)
         .ok_or_else(|| format!("no stock '{}' to carry", crate::setup::stock_entity_name(world, setup)))?;
     let (shape, loc) = crate::stock_follow::sim_frame(&block.shape, block.at)?;
-    let facets = || crate::setup_stock::effective_stock_facets(world, setup).unwrap_or_default();
+    let facets = || crate::setup_stock_standing::facets(world, setup).unwrap_or_default();
     Ok(match shape {
         StockShape::FromModel { .. } => Body::on_mesh(dex, &facets()),
         _ => Body::on_floor(dex, loc.pos.z),
@@ -151,7 +151,7 @@ fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Re
     let block = crate::setup_stock_standing::standing(world, setup)
         .ok_or_else(|| format!("no stock '{}' to carry", crate::setup::stock_entity_name(world, setup)))?;
     let (shape, loc) = crate::stock_follow::sim_frame(&block.shape, block.at)?;
-    let facets = || crate::setup_stock::effective_stock_facets(world, setup).unwrap_or_default();
+    let facets = || crate::setup_stock_standing::facets(world, setup).unwrap_or_default();
     let lat = lattice_of_grid(dex);
     match shape {
         StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band).map(|f| f.with_blank(dex.blank_xy())),
