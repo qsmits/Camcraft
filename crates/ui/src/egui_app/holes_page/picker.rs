@@ -7,8 +7,8 @@ use camcraft_app::tools::{Tool, ToolKind};
 use egui::Ui;
 
 use super::super::{
-    fields::{SEC_GEO, button, check_row, field, hint, small_button},
-    layout,
+    fields::{SEC_GEO, check_row, hint, small_button},
+    layout::{self, pick_list},
 };
 use super::{axial, summary};
 use crate::frame_cache::{
@@ -29,18 +29,23 @@ pub(in crate::egui_app) fn geometry(ui: &mut Ui, state: &mut State, setup: Optio
             state.op_page.hole_message = None;
         }
         if *external {
-            field(ui, "Bosses");
+            let count = holes.len();
+            let (detect, clear) = summary::head(ui, count, true);
             if holes.is_empty() {
                 hint(ui, "none yet - Detect bosses reads them from the model");
             }
-            let remove = axial::rows(ui, unit, holes, &[], true);
-            let detect = button(ui, "Detect bosses").clicked();
+            let mut remove = None;
+            if pick_list::expanded(ui, &name, count, "bosses") {
+                pick_list::details(ui, &name, count, |ui| remove = axial::rows(ui, unit, holes, &[], true));
+            }
             hint(
                 ui,
                 "each boss's diameter is the thread's MAJOR diameter (the nominal size CAD draws); the stock around it must be machined away first",
             );
             if detect {
                 state.detect_holes(&name);
+            } else if clear {
+                clear_list(state);
             }
             if let Some(i) = remove {
                 crate::hole_pick::remove_at(state, &name, i);
@@ -57,7 +62,7 @@ pub(in crate::egui_app) fn geometry(ui: &mut Ui, state: &mut State, setup: Optio
             OpParams::Drill { cross, .. } => cross.len(),
             _ => 0,
         };
-    let detect = summary::head(ui, count);
+    let (detect, clear) = summary::head(ui, count, false);
     if marks.pending {
         layout::note(ui, "Reading hole sizes…");
     }
@@ -95,13 +100,14 @@ pub(in crate::egui_app) fn geometry(ui: &mut Ui, state: &mut State, setup: Optio
         OpParams::Drill { cross, .. } => cross.as_slice(),
         _ => &[],
     };
-    let remove = if expanded(ui, &name, count) {
-        axial::rows(ui, unit, holes, cross, false)
-    } else {
-        None
-    };
+    let mut remove = None;
+    if pick_list::expanded(ui, &name, count, "holes") {
+        pick_list::details(ui, &name, count, |ui| remove = axial::rows(ui, unit, holes, cross, false));
+    }
     if detect {
         state.detect_holes(&name);
+    } else if clear {
+        clear_list(state);
     } else if all {
         state.detect_all_holes(&name);
     } else if let Some(row) = wanted {
@@ -132,17 +138,17 @@ fn choice(ui: &mut Ui, label: &str, taken: bool) -> bool {
     r.clicked()
 }
 
-fn expanded(ui: &mut Ui, name: &str, count: usize) -> bool {
-    if count <= 8 {
-        return true;
-    }
-    let id = ui.scope_id().with(("show_all_holes", name, count));
-    let mut shown = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
-    if small_button(ui, if shown { "Fold list" } else { "Show all" }).clicked() {
-        shown = !shown;
-        ui.data_mut(|d| d.insert_temp(id, shown));
-    }
-    shown
+/// Every hole or boss goes in one step; a page with other edits keeps it in the draft.
+fn clear_list(state: &mut State) {
+    state.op_page.hole_message = None;
+    pick_list::edit(state, |state| match &mut state.op_ui.params {
+        OpParams::Drill { holes, cross, .. } => {
+            holes.clear();
+            cross.clear();
+        }
+        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.clear(),
+        _ => {}
+    });
 }
 
 /// Keep the offer in Tool as well when Geometry is folded.

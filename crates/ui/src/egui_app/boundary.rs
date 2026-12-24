@@ -18,6 +18,9 @@
 //!
 //! Provenance: our own UI; no vendor material consulted.
 
+mod protected;
+use protected::do_not_touch_ui;
+use super::layout::pick_list;
 use egui::{RichText, Ui};
 
 use camcraft_app::operation::{
@@ -160,10 +163,14 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
             list_row(ui, "None - the selection bounds the area.");
             hint(ui, &hints()[0]);
         }
-        for (n, e) in entries.iter().enumerate() {
-            entry_row(ui, state, n, e, &mut acts);
-        }
         add_row(ui, state, &mut acts);
+        if pick_list::expanded(ui, &state.op_ui.name, entries.len(), "boundaries") {
+            pick_list::details(ui, ("boundaries", &state.op_ui.name), entries.len(), |ui| {
+                for (n, e) in entries.iter().enumerate() {
+                    entry_row(ui, state, n, e, &mut acts);
+                }
+            });
+        }
         collecting_line(ui, state, &mut acts);
         do_not_touch_ui(ui, state, u, &mut acts);
         ui.horizontal_wrapped(|ui| {
@@ -184,6 +191,8 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
 enum Act {
     Role(EntryRef, Role),
     Pick(Option<BoundaryPick>),
+    ClearBoundaries,
+    ClearProtected,
     RemoveDoNotTouch(usize),
     Extend(EntryRef),
     Remove(EntryRef),
@@ -193,6 +202,19 @@ enum Act {
 
 fn apply(state: &mut State, act: Act) {
     let said = match act {
+        Act::ClearBoundaries => return pick_list::edit(state, |state| {
+            state.op_ui.area.extra.clear();
+            state.op_ui.area.open = None;
+            if state.boundary_pick != Some(BoundaryPick::DoNotTouch) {
+                state.boundary_pick = None;
+            }
+        }),
+        Act::ClearProtected => return pick_list::edit(state, |state| {
+            state.op_ui.area.do_not_touch.picks.clear();
+            if state.boundary_pick == Some(BoundaryPick::DoNotTouch) {
+                state.boundary_pick = None;
+            }
+        }),
         Act::Role(at, role) => boundary_draft::set_role(state, at, role).map(|()| format!("boundary is now {}", role.label())),
         Act::Pick(t) => {
             if t.is_some() && state.geo_pick == GeoPick::Model {
@@ -303,17 +325,25 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
 }
 
 fn add_row(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
-    ui.horizontal_wrapped(|ui| {
+    let has_open = state.op_ui.area.open.is_some();
+    ui.horizontal(|ui| {
         if small_button(ui, "+ Pick a boundary").on_hover_text("starts an Include entry - change its role after picking").clicked() {
             acts.push(Act::Pick(Some(BoundaryPick::Include)));
         }
-        let has_open = state.op_ui.area.open.is_some();
+        let n = state.op_ui.area.extra.len() + usize::from(has_open);
+        if pick_list::clear(ui, n, "Remove all boundaries and keep the offsets and protected picks") {
+            acts.push(Act::ClearBoundaries);
+        }
+    });
+    ui.horizontal(|ui| {
         let r = small_button_enabled(ui, !has_open, "+ Pick an open boundary");
         if has_open {
             r.on_disabled_hover_text("an operation has one open boundary - use its Pick button to re-pick it");
         } else if r.on_hover_text("pick the edge chain the operation machines up to").clicked() {
             acts.push(Act::Pick(Some(BoundaryPick::Open)));
         }
+    });
+    ui.horizontal(|ui| {
         if small_button(ui, "+ Stock outline").on_hover_text("include the setup stock's outline").clicked() {
             acts.push(Act::Add(ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Stock }));
         }
@@ -338,60 +368,6 @@ fn collecting_line(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
             acts.push(Act::Pick(None));
         }
     });
-}
-
-fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Vec<Act>) {
-    ui.separator();
-    list_row(ui, RichText::new("Do not touch").strong());
-    if let Some(why) = operation::do_not_touch_unsupported(state.op_ui.params.kind()) {
-        if state.boundary_pick == Some(BoundaryPick::DoNotTouch) {
-            state.boundary_pick = None;
-        }
-        list_row(ui, RichText::new(why).small().weak());
-        return;
-    }
-    // #655: wraps, so the pick button stays in the pane with the kit's
-    // wider buttons and SolidCraft's wider type.
-    ui.horizontal_wrapped(|ui| {
-        let clearance = list_row(ui, "Clearance");
-        named_by(ui, clearance.id, |ui| num(ui, u, &mut state.op_ui.area.do_not_touch.clearance));
-        if state.op_ui.area.do_not_touch.clearance < 0.0 || !state.op_ui.area.do_not_touch.clearance.is_finite() {
-            state.op_ui.area.do_not_touch.clearance = 0.0;
-        }
-        let picking = state.boundary_pick == Some(BoundaryPick::DoNotTouch);
-        let label = if picking { "Picking…" } else { "Pick protected" };
-        if ui
-            .selectable_label(picking, label)
-            .on_hover_text("click faces or edges in the viewport to keep the full tool (flutes, shank, holder) clear")
-            .clicked()
-        {
-            acts.push(Act::Pick(if picking { None } else { Some(BoundaryPick::DoNotTouch) }));
-        }
-    });
-    let picks = state.op_ui.area.do_not_touch.picks.clone();
-    if picks.is_empty() {
-        list_row(ui, RichText::new("None - pick faces or edges the tool assembly must never touch.").small().weak());
-    } else {
-        for (i, pick) in picks.iter().enumerate() {
-            let row = ui
-                .horizontal(|ui| {
-                    list_row(ui, operation::describe_sel(pick));
-                    if small_button(ui, "×").on_hover_text("remove from Do not touch").clicked() {
-                        acts.push(Act::RemoveDoNotTouch(i));
-                    }
-                })
-                .response;
-            if row.hovered() {
-                state.geo_hover = Some(pick.clone());
-            }
-        }
-    }
-    let src = model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map(|op| op.src);
-    if let Some(why) = operation::avoid_overlap_issue(&state.world, &picks, src.as_ref(), &state.op_ui.area) {
-        ui.colored_label(text_inks(ui, &state.session_prefs).warn, why);
-    }
 }
 
 #[cfg(test)]

@@ -1076,7 +1076,6 @@ pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, Sto
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
 pub use geo_chips::GeoChip;
-pub(crate) use geo_chips::VISIBLE_PICKS;
 
 #[path = "state_tool_ui.rs"]
 mod tool_ui;
