@@ -206,7 +206,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak(SWITCH_DIRTY);
     }
     super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
-    let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(200.0);
+    let h = ui.available_height().max(200.0);
     // The rail folds on a narrow page, so the drawing keeps its room.
     let rail_width = if ui.available_width() < 740.0 { 120.0 } else { 170.0 };
     let checked = check(&s);

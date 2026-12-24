@@ -206,14 +206,15 @@ fn the_holders_page_keeps_the_draft_of_the_open_tool() {
 #[test]
 fn the_drawing_takes_the_room_that_the_fields_leave() {
     use crate::egui_app::library_view::frame::{card, card_of};
-    for (screen, least, wide) in [((1366.0, 768.0), (450.0, 380.0), 1254.0), ((1920.0, 1080.0), (700.0, 650.0), 1680.0)] {
+    for (screen, least, wide) in [((1366.0, 768.0), (450.0, 380.0), 1318.0), ((1920.0, 1080.0), (700.0, 650.0), 1680.0)] {
         let mut h = Harness::builder().with_size(Vec2::new(screen.0, screen.1)).build_ui_state(frame, ShellUi::seeded());
         h.run_steps(3);
         let (a, _) = two_tools(&mut h);
         open_in_window(&mut h, &a);
         let (_, size) = side_view::drawn();
         assert!(size.x >= least.0 && size.y >= least.1, "{screen:?}: the drawing is {size:?}");
-        assert!((library_window(&h).rect().width() - wide).abs() < 4.0, "{:?}", library_window(&h).rect());
+        let win = library_window(&h).rect();
+        assert!((win.width() - wide).abs() < 4.0 && (win.center().x - screen.0 / 2.0).abs() < 3.0, "{win:?} on {screen:?}");
         // The drawing stands still while the fields scroll.
         let at = library_window(&h).get_by_label("3D").rect();
         click_window_button(&mut h, "Go to Details");

@@ -94,7 +94,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         ready: why.is_none(),
         close: if fresh { frame::CANCEL } else if editing { "" } else if ends { "Close" } else { "" },
         third: (editing && !fresh).then_some(frame::REVERT),
-        whole: face.has_back(),
+        large: true,
     };
     let (mut head, mut foot) = (None, None);
     let (closed, action) = library_frame::window(

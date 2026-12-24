@@ -19,9 +19,10 @@ use crate::egui_app::kit_window;
 /// The window's size at most, and the room it leaves around it.
 const MAX_SIZE: Vec2 = vec2(1254.0, 900.0);
 const AROUND: Vec2 = vec2(48.0, 84.0);
-/// The same while one item is open over the whole window: its drawing takes
-/// the room that a large screen has.
-const MAX_WHOLE: Vec2 = vec2(1680.0, 960.0);
+/// The size at most of a library whose items open over the whole window: the
+/// drawing takes the room of a large screen. One size for the list and the
+/// open item, so the window does not jump between them.
+const MAX_LARGE: Vec2 = vec2(1680.0, 960.0);
 
 /// What the window shows in its title row and its footer.
 pub(crate) struct Frame<'a> {
@@ -37,9 +38,8 @@ pub(crate) struct Frame<'a> {
     pub close: &'a str,
     /// An editor's third button, between the two (`Action::Apply`).
     pub third: Option<&'a str>,
-    /// One item takes the whole window, so the window takes more of a large
-    /// screen.
-    pub whole: bool,
+    /// The larger window ([`MAX_LARGE`]).
+    pub large: bool,
 }
 
 /// The window's card on a screen `screen`: its outer rect.
@@ -49,10 +49,10 @@ pub(crate) fn card(screen: Rect) -> Rect {
     card_of(screen, false)
 }
 
-/// [`card`], or the larger one of an item that is open over the whole window.
+/// [`card`], or the `large` one.
 #[must_use]
-pub(crate) fn card_of(screen: Rect, whole: bool) -> Rect {
-    let size = (screen.size() - AROUND).min(if whole { MAX_WHOLE } else { MAX_SIZE }).max(Vec2::splat(320.0));
+pub(crate) fn card_of(screen: Rect, large: bool) -> Rect {
+    let size = (screen.size() - AROUND).min(if large { MAX_LARGE } else { MAX_SIZE }).max(Vec2::splat(320.0));
     Rect::from_center_size(screen.center(), size)
 }
 
@@ -67,7 +67,7 @@ pub(crate) fn window<S>(
     body: impl FnOnce(&mut Ui, &mut S, f32),
     left: impl FnOnce(&mut Ui, &mut S),
 ) -> (bool, Action) {
-    let card = card_of(ctx.content_rect(), frame.whole);
+    let card = card_of(ctx.content_rect(), frame.large);
     let t = Tokens::get();
     // The card less the kit's title row, footer band, body margins and edge.
     let body_h = (card.height() - t.form_header_height - t.form_footer_height - 2.0 * t.space_12 - 2.0).max(0.0);

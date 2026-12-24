@@ -50,6 +50,7 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str) -> bool {
         .allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             let back = button(ui, BACK).on_hover_text("Back to the list").clicked();
             scope(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = Tokens::get().space_12;
                 text(ui, name, Text::Heading("whole-name"));
                 text(ui, about, Text::Note("whole-about"));
             });

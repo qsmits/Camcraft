@@ -45,8 +45,6 @@ pub(crate) const DIMS: &str = "Dimensions";
 pub(crate) const HOLDER: &str = "Holder";
 /// #3908: the label of the flutes toggle.
 pub(crate) const FLUTES: &str = "Flutes";
-/// The least height the toggles and the caption take above the drawing.
-pub(super) const HEAD_H: f32 = 60.0;
 
 /// The caption under the toggle: where the 3D model comes from.
 pub(super) fn caption(m: &ToolModel) -> String {
@@ -57,7 +55,7 @@ pub(super) fn caption(m: &ToolModel) -> String {
 }
 
 /// The view toggle, the display toggles, the caption and the chosen view
-/// in a `size` area (the drawing takes the size less [`HEAD_H`]).
+/// in a `size` area (the drawing takes what the rows over it leave).
 pub(super) fn draw(ui: &mut Ui, state: &State, face: &mut EditorFace, size: Vec2) {
     let m = model::of(state);
     draw_model(ui, &m, state.units(), face, size);
@@ -81,7 +79,7 @@ pub(super) fn draw_model(ui: &mut Ui, m: &ToolModel, u: Unit, face: &mut EditorF
     if face.preview == PreviewMode::Model {
         ui.small(caption(m));
     }
-    let head = (ui.cursor().top() - top).max(HEAD_H);
+    let head = ui.cursor().top() - top;
     let size = Vec2::new(size.x.max(160.0), (size.y - head).max(100.0));
     match face.preview {
         PreviewMode::Model => {
