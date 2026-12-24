@@ -359,4 +359,39 @@ mod indexed {
         let edge = pick_bodies(std::slice::from_ref(&c), &seam).expect("near seam");
         assert!(selection_of(&c.graph, &edge, EdgeUnit::Run).is_some());
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn reordered_facets_preserve_prepared_picks() {
+        use camcraft_app::geometry::feature;
+        use camcraft_app::pick::{EdgeUnit, PickBody, pick_bodies, prepare_picks, selection_of};
+        use std::time::{Duration, Instant};
+
+        // Use the same worker for both preparations to exercise its content memo.
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
+        let body = |mesh: Mesh| {
+            let tris = mesh.facets;
+            let start = Instant::now();
+            assert!(pool.install(|| prepare_picks(&tris, None)));
+            while pool.install(|| prepare_picks(&tris, None)) {
+                assert!(start.elapsed() < Duration::from_secs(60), "pick worker did not land");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            pool.install(|| PickBody::new("blocks", tris, Location::default()))
+        };
+        let pick_top = |b: &PickBody| {
+            let q = query([5.0, 7.0, 30.0], [0.0, 0.0, -1.0]);
+            let hit = pick_bodies(std::slice::from_ref(b), &q).expect("top");
+            selection_of(&b.graph, &hit, EdgeUnit::Run).expect("face")
+        };
+        let first = blocks(342, 0.0);
+        let mut next = first.facets.to_vec();
+        next[..4].rotate_left(2);
+        let top = pick_top(&body(first));
+        let fresh = feature::features_of_facets(&next);
+        let prepared = body(Mesh::from_facets(next));
+        assert_eq!(pick_top(&prepared), top, "the picked face moved from facets 2,3 to 0,1");
+        assert_eq!(prepared.graph.features.facet_patch, fresh.facet_patch);
+        assert_eq!(prepared.graph.features.facet_face, fresh.facet_face);
+    }
 }

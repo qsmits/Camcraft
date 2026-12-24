@@ -112,7 +112,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
         return std::sync::Arc::new(Features::default());
     }
     DIGESTS.with(|n| n.set(n.get().saturating_add(1)));
-    let key = feature::digest_of(tris);
+    let key = feature::ordered_digest_of(tris);
     FEATURES_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
