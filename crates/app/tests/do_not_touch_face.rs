@@ -255,3 +255,6 @@ fn face_do_not_touch_under_a_tilted_frame_keeps_the_swept_tool_clear() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "do_not_touch_face/reordered.rs"]
+mod reordered;
