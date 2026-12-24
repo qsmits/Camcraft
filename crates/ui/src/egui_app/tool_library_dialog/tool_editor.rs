@@ -111,9 +111,11 @@ fn draw(ui: &mut Ui, state: &mut State) {
             let mut shape = false;
             // Another tool, or a new one, starts at the top of the scroll.
             let salt = if fresh { "tool-editor-new".to_owned() } else { format!("tool-editor-{name}") };
+            // The table of a component stack needs the width.
+            let table = state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == name && !s.links.is_empty());
             whole::sides(
                 ui,
-                &salt,
+                (&salt, table),
                 &mut (state, face),
                 |ui, (state, face)| shape = content(ui, state, face, (&note, &users, &mut copy_for)),
                 |ui, (state, face), size| {

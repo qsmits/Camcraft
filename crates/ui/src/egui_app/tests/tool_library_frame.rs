@@ -90,24 +90,23 @@ fn the_tool_list_has_the_header_and_the_close_footer() {
     assert_eq!(h.state().state.history.done_len(), done, "Close is view state: no command");
 }
 
-/// Flow v2 slice 36: the tool editor stands beside the list; the footer has
-/// Duplicate (#4340: enabled), Close editor, Revert and Apply, and no Close.
+/// The tool editor takes the whole window; the footer has Duplicate (#4340:
+/// enabled), Revert and Apply, and no Close.
 #[test]
-fn the_tool_editor_stands_beside_the_list_with_its_own_footer() {
+fn the_tool_editor_has_the_way_back_and_its_own_footer() {
     let mut h = shell_harness();
     h.run_steps(2);
     let name = first_tool(&h);
     open_in_window(&mut h, &name);
-    assert_eq!(button(&h, frame::BACK), None, "the list stays, so there is no way back");
+    assert_eq!(button(&h, frame::BACK), Some(true), "the way back to the list");
     let list = h.state().state.tool_library.as_ref().map(|v| v.shelf.document.selected.clone());
     assert_eq!(list, Some(Some(name.clone())), "the list marks the open tool");
     assert!(has(&h, &name), "the header names the tool");
-    assert!(PAGES.iter().all(|p| has(&h, p)), "the pages stay above the editor");
+    assert!(!PAGES.iter().any(|p| library_window(&h).query_by_role_and_label(Role::Tab, p).is_some()), "the pages go with the list");
     assert_eq!(button(&h, frame::APPLY), Some(true), "Apply is enabled");
-    assert_eq!(button(&h, frame::CLOSE_EDITOR), Some(true));
     assert_eq!(button(&h, frame::REVERT), Some(true));
     assert_eq!(button(&h, frame::DUPLICATE), Some(true), "Duplicate is enabled");
-    assert_eq!(button(&h, "Edit..."), Some(false), "the editor is open");
+    assert_eq!(button(&h, "Edit..."), None, "the editor is open");
     assert_eq!(button(&h, frame::CLOSE), None, "an editor page has no Close in its footer");
     assert_eq!(title_close(&h), Some(true), "the title row still closes the window");
 }

@@ -230,7 +230,7 @@ fn a_picked_holder_is_there_after_apply_close_open_save_and_load() {
 #[test]
 fn no_way_out_of_the_editor_loses_a_picked_holder() {
     use crate::egui_app::tool_library_dialog::frame;
-    for way in [frame::CLOSE_EDITOR, frame::CLOSE_WINDOW, "Library"] {
+    for way in [frame::BACK, frame::CLOSE_WINDOW] {
         let mut h = window();
         for entry in ["BT30 ER20", "ER20 chuck"] {
             super::tool_library_editor::open_in_window(&mut h, TOOL);

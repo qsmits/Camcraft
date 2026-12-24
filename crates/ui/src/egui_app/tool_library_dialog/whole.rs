@@ -25,16 +25,20 @@ pub(crate) const BESIDE: f32 = 640.0;
 const SHARE: f32 = 0.42;
 const FIELDS: std::ops::RangeInclusive<f32> = 300.0..=720.0;
 const GAP: f32 = 14.0;
+/// The least drawing beside the fields.
+const DRAWING_MIN: f32 = 320.0;
 /// The height of a drawing under the fields.
 const UNDER_H: f32 = 330.0;
 /// What Duplicate does with a shipped holder.
 pub(crate) const COPY_HOLDER: &str = "Makes a holder of your own that you can edit.";
 
 /// The fields' and the drawing's widths in a page `room` wide, or `None` when
-/// the drawing stands under the fields.
+/// the drawing stands under the fields. `table`: the fields hold a table that
+/// needs their full width.
 #[must_use]
-pub(crate) fn columns(room: f32) -> Option<(f32, f32)> {
-    let fields = (room * SHARE).clamp(*FIELDS.start(), *FIELDS.end()).round();
+pub(crate) fn columns(room: f32, table: bool) -> Option<(f32, f32)> {
+    let most = (room - GAP - DRAWING_MIN).clamp(*FIELDS.start(), *FIELDS.end());
+    let fields = if table { most } else { (room * SHARE).clamp(*FIELDS.start(), most) }.round();
     (room >= BESIDE).then_some((fields, room - fields - GAP))
 }
 
@@ -57,10 +61,10 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str) -> bool {
 }
 
 /// The fields and the drawing in the room that `ui` has left. `drawing` gets
-/// the size that it fills.
-pub(super) fn sides<S>(ui: &mut Ui, salt: &str, s: &mut S, fields: impl FnOnce(&mut Ui, &mut S), drawing: impl FnOnce(&mut Ui, &mut S, Vec2)) {
+/// the size that it fills. `table`: see [`columns`].
+pub(super) fn sides<S>(ui: &mut Ui, (salt, table): (&str, bool), s: &mut S, fields: impl FnOnce(&mut Ui, &mut S), drawing: impl FnOnce(&mut Ui, &mut S, Vec2)) {
     let room = ui.available_rect_before_wrap();
-    if let Some((left, right)) = columns(room.width()) {
+    if let Some((left, right)) = columns(room.width(), table) {
         let at = |x: f32, w: f32| Rect::from_min_size(pos2(x, room.top()), vec2(w, room.height()));
         library_view::place(ui, "whole-fields", at(room.left(), left), |ui| {
             library_view::card::detail(ui, salt, None, |ui| fields(ui, s));
@@ -92,7 +96,7 @@ fn holder(ui: &mut Ui, state: &mut State) -> bool {
     scope(ui, |ui| {
         sides(
             ui,
-            &format!("whole-holder-{name}"),
+            (&format!("whole-holder-{name}"), false),
             state,
             |ui, state| {
                 check_status_line(ui, "holder-verdict", holder_view::SHIPPED, CheckStatus::Ok);
@@ -114,7 +118,7 @@ fn tool(ui: &mut Ui, state: &mut State) -> bool {
     scope(ui, |ui| {
         sides(
             ui,
-            &format!("whole-tool-{}", r.name),
+            (&format!("whole-tool-{}", r.name), false),
             state,
             |ui, state| tool_card::facts(ui, state, ToolSource::Catalog, &r),
             |ui, state, size| match model::stored(state, &r, ToolSource::Catalog) {

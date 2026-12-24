@@ -80,8 +80,8 @@ fn layout_window_tool_editor() {
             .unwrap_or_else(|| panic!("the editor has no widget labelled {label:?}"))
             .rect()
     };
-    // Flow v2 slice 36: the editor stands right of the list, under a heading
-    // that names the tool; its buttons stand in the window's footer.
+    // The editor takes the window, under a heading that names the tool; its
+    // buttons stand in the window's footer.
     let heading = node
         .query_all_by_label(&name)
         .map(|n| n.rect())
@@ -89,9 +89,10 @@ fn layout_window_tool_editor() {
         .unwrap_or_else(|| panic!("the window does not name {name}"));
     let (apply, close, dup) = (rect(frame::APPLY), rect(frame::CLOSE_EDITOR), rect(frame::DUPLICATE));
     let revert = rect(frame::REVERT);
-    assert!([close, revert, apply].iter().all(|r| r.left() >= dup.right() - 1.0), "the item actions, then the editor's buttons");
+    assert!(close.top() < rect("Diameter").top(), "the way back stands over the fields");
+    assert!([revert, apply].iter().all(|r| r.left() >= dup.right() - 1.0), "the item actions, then the editor's buttons");
     let mut last: Option<(&str, f32)> = None;
-    for a in ["Search tools", "Diameter", "Apply"] {
+    for a in [frame::BACK, "Diameter", "Apply"] {
         let r = rect(a);
         assert!(r.left() >= win.left() - 1.0 && r.right() <= win.right() + 1.0, "{a:?} {r:?} leaves the window {win:?} across");
         if let Some((prev, y)) = last {

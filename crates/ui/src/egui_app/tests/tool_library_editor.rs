@@ -117,6 +117,11 @@ pub(super) fn click_window_button(h: &mut H, label: &str) {
     // #8275: the holder, the stack and the body land with the one Apply.
     let label = if ["Apply holder", "Apply stack", "Apply body"].contains(&label) { frame::APPLY } else { label };
     let role = if PAGES.contains(&label) { Role::Tab } else { Role::Button };
+    // The pages stand on the list: an open item goes back to it first.
+    if role == Role::Tab && library_window(h).query_by_role_and_label(role, label).is_none() {
+        library_window(h).get_by_role_and_label(Role::Button, frame::BACK).click();
+        h.run_steps(4);
+    }
     // A button under a long page is scrolled into view first.
     library_window(h).get_by_role_and_label(role, label).scroll_to_me();
     h.run_steps(4);

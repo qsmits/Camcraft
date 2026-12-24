@@ -172,9 +172,9 @@ fn the_side_view_draws_the_tool_on_a_960_px_screen() {
     assert!(win.expand(1.0).contains_rect(library_window(&h).get_by_role_and_label(egui::accesskit::Role::CheckBox, preview::HOLDER).rect()), "the toggles stay in the window");
     draws(&mut h);
     // The layout rule: beside the rows, or under them on a narrow page.
-    assert!(dialog::tool_editor::columns(420.0).is_none(), "a narrow editor puts the drawing under the rows");
-    for avail in [dialog::tool_editor::BESIDE, 700.0, 1100.0] {
-        let (rows, preview) = dialog::tool_editor::columns(avail).expect("beside the rows");
+    assert!(dialog::whole::columns(420.0, false).is_none(), "a narrow editor puts the drawing under the rows");
+    for avail in [dialog::whole::BESIDE, 700.0, 1100.0] {
+        let (rows, preview) = dialog::whole::columns(avail, false).expect("beside the rows");
         assert!(preview >= 320.0 && rows >= 300.0, "{avail}: rows {rows}, preview {preview}");
     }
     assert!(painted_texts(&h).iter().any(|t| t.starts_with("dimensions in")), "the dimension lines stay on");
