@@ -43,7 +43,9 @@ fn turned_over() -> State {
 fn playing(state: State) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     sh.state = state;
-    sh.state.sim = Some(Sim { t: 1.0, playing: false, speed: 1.0 });
+    // Visibility follows the setup under the playhead. Stop in Setup2.
+    let t = crate::egui_app::shell::sim_script(&sh.state).total;
+    sh.state.sim = Some(Sim { t, playing: false, speed: 1.0 });
     crate::actions::ensure_field_view(&mut sh.state);
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
     h.run_steps(3);
@@ -69,6 +71,17 @@ fn the_playback_of_a_carried_setup_says_that_the_stock_is_shown_uncut() {
     h.run_steps(2);
     assert!(says(&h, crate::play_precalc::STOCK_HIDDEN_NOTE));
     assert!(!says(&h, CARD) && !says(&h, LINE), "no uncut block is on screen");
+}
+
+/// With the timeline available at the first picture, the viewport can
+/// cut Setup2 on what Setup1 left (play_setup_tests checks the cuts).
+#[test]
+fn the_playback_that_cuts_the_carried_stock_is_not_called_uncut() {
+    let mut state = turned_over();
+    let _ = crate::egui_app::shell::cached_script(&mut state);
+    let h = playing(state);
+    assert!(crate::play_setup::removal_carries(&h.state().state));
+    assert!(!says(&h, CARD) && !says(&h, LINE));
 }
 
 #[test]

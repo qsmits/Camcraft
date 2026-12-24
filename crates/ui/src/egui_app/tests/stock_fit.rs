@@ -38,9 +38,11 @@ fn the_room_fields_follow_the_selected_shape() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Delete").click();
     h.run_steps(3);
     assert!(def(&h).is_none(), "Delete still deletes stock");
-    // #8276: after deletion the draft is a fresh box again.
+    // #8276: deletion resets the draft to a box. A new cylinder reads
+    // back as a fixed size on a mill. Choose the room before the box.
     h.pick_choice("Stock shape", "Cylinder");
     h.run_steps(2);
+    h.pick_choice("Size", "Around the model");
     h.pick_choice("Stock shape", "Box");
     h.run_steps(2);
     assert!(h.query_by_label("Add sides").is_some());

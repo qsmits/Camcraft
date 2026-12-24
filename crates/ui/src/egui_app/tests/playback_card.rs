@@ -1,6 +1,5 @@
 //! #5506: the Simulate playback card, read back through AccessKit: one
-//! timeline segment for each operation in program order, a click on a
-//! segment's name and a press on the bar that move the playhead, the
+//! segment per operation in program order, a click or bar press to move the playhead, the
 //! clock, the Issues card folded to its pill during a simulation, the card
 //! under the view (the old top bar gone), the run's lines kept above the
 //! view, and the card at 1366 x 768 and 1024 x 640 in both themes.

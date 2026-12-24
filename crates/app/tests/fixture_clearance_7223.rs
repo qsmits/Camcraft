@@ -303,7 +303,7 @@ fn mcp_tools_catalog_and_roundtrip_work_end_to_end() {
     // Build a simple stock + parallels + face op, generate, query clearance, and post.
     let _ = call("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.8, "dz": 12.7 } }));
     let _ = call("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    let _ = call("add_accessory", json!({ "kind": "parallels", "position": [0.0, 0.0, -25.4] }));
+    let pair = call("add_accessory", json!({ "kind": "parallels", "position": [0.0, 0.0, -25.4] }));
     let _ = call("add_operation", json!({
         "name": "Face1",
         "kind": "face",
@@ -322,6 +322,13 @@ fn mcp_tools_catalog_and_roundtrip_work_end_to_end() {
     // dy = 50.8 - 23.4 - 2.0 = 25.4 mm, dz = 12.0 mm -> hypot(25.4, 12.0) = 28.092 mm.
     let expected = 25.4_f64.hypot(12.0);
     assert!((f["min_distance_mm"].as_f64().unwrap() - expected).abs() < 0.01, "expected {expected:.3} mm: {f}");
+
+    // The wide spacing above tests distance only. Seat both 1/8 in bars under
+    // the 2 in blank before posting, with their outer faces flush to its sides.
+    let _ = call("set_accessory", json!({
+        "name": pair["fixture"], "dimensions": { "spacing": (2.0 - 2.0 * 0.125) * IN }
+    }));
+    let _ = call("generate", json!({}));
 
     // Post includes fixture_clearance in its JSON response.
     let out_nc = std::env::temp_dir().join("camcraft_7223_mcp_post.nc");

@@ -44,8 +44,8 @@ fn activate(h: &mut H, name: &str) {
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }
 
-/// The tabs, the Operations menu (in the bar, and behind "More") and the
-/// command search all offer the kinds of `yes`, and none of `no`.
+/// The row and Operations menu offer the kinds of `yes` here. Search
+/// lists the other kinds with the machine they need (D30).
 fn offers(h: &mut H, yes: Section, no: Section) {
     let buttons = |h: &H, s: Section| h.query_all_by_role_and_label(Role::Button, s.label()).count();
     let shown = |h: &H, s| {
@@ -58,10 +58,23 @@ fn offers(h: &mut H, yes: Section, no: Section) {
     }
     let to_machine = |s: Section| s.kinds().into_iter().filter(|i| panes::gate_route(Cmd::Create(*i), &h.state().state) == Some(panes::GateRoute::Machine)).count();
     assert!(to_machine(yes) == 0 && to_machine(no) > 0, "a dark {no:?} button leads to the machine list, a {yes:?} one does not");
-    for (s, listed) in [(yes, true), (no, false)] {
+    for (s, elsewhere) in [(yes, false), (no, true)] {
         let all = s.kinds();
         let hits = panes::search_hits(&h.state().state, s.label());
-        assert_eq!(hits.iter().any(|x| matches!(x.cmd, Cmd::Create(i) if all.contains(&i))), listed, "search {s:?}");
+        let mut found = false;
+        for hit in hits.iter().filter(|x| x.field.is_none() && matches!(x.cmd, Cmd::Create(i) if all.contains(&i))) {
+            found = true;
+            assert_eq!(hit.path.starts_with("needs a "), elsewhere, "search {s:?}: {hit:?}");
+            if elsewhere {
+                let st = &mut h.state_mut().state;
+                let before = (st.pending.len(), st.history.done_len());
+                assert!(panes::search_run(st, hit));
+                let prompt = st.machines_pane.elsewhere.take().expect("the search asks where to add it");
+                assert_eq!(Cmd::Create(prompt.cargo.kind()), hit.cmd);
+                assert_eq!((st.pending.len(), st.history.done_len()), before, "the search adds nothing");
+            }
+        }
+        assert!(found, "search {s:?}");
     }
     for width in [1366.0, 420.0] {
         h.set_size(Vec2::new(width, 768.0));
