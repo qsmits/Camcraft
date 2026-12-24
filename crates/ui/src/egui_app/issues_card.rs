@@ -241,7 +241,7 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
             let _span = crate::frame_cost::span("issues/group_row");
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if kit_button(ui, true, false, "Show move").clicked() {
+                    if super::layout::visible_rows::reveal(kit_button(ui, true, false, "Show move")).clicked() {
                         *show = Some(Fix::ShowMove(op.to_owned(), g.first));
                     }
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -376,3 +376,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
 }
+
+#[cfg(test)]
+#[path = "issues_card/group_keys_tests.rs"]
+mod group_keys;

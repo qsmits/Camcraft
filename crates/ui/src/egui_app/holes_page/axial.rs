@@ -5,6 +5,7 @@
 //!
 //! Provenance: our own UI over the hole list model; no vendor material or text.
 
+use super::super::layout::visible_rows;
 use super::super::fields::{Ui, Unit, list_row, small_button, units};
 
 /// Draw one row per axial hole with a `"Remove N"` button; writes the 0-based
@@ -17,7 +18,7 @@ pub(super) fn axial_hole_rows(
 ) {
     let _span = crate::frame_cost::span("op/axial");
     let grammar = super::super::layout::grammar::label_column().is_some();
-    super::super::layout::visible_rows::draw(ui, holes.len(), if grammar { 2 } else { 1 }, |ui, i| {
+    visible_rows::draw(ui, holes.len(), if grammar { 2 } else { 1 }, |ui, i| {
         let Some(h) = holes.get(i) else { return };
         let _row = crate::frame_cost::span("op/hole_row");
         let floor = if h.through {
@@ -48,7 +49,7 @@ pub(super) fn axial_hole_rows(
                 list_row(ui, whole.clone())
             };
             let _ = r;
-            if small_button(ui, format!("Remove {}", i + 1)).clicked() {
+            if visible_rows::reveal(small_button(ui, format!("Remove {}", i + 1))).clicked() {
                 *remove_hole = Some(i);
             }
         });
@@ -57,3 +58,7 @@ pub(super) fn axial_hole_rows(
         }
     });
 }
+
+#[cfg(test)]
+#[path = "axial_tests.rs"]
+mod tests;

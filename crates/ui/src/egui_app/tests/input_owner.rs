@@ -298,6 +298,8 @@ fn other_readers() -> Readers {
         ("layout/field_ring", "Enter Tab"),
         ("layout/searchable_combo", "ArrowDown ArrowUp Enter"),
         ("layout/segments", "Enter"),
+        // The list exposes every action on Tab. egui still owns focus traversal.
+        ("layout/visible_rows", "Tab"),
         ("library_view/frame", "Enter Escape"),
         ("library_view/list", "Enter"),
         ("library_view/mod", "Escape"),
