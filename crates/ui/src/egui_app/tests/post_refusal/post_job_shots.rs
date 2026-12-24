@@ -34,3 +34,37 @@ fn render_post_job_evidence_7054() {
         drop(gate);
     }
 }
+
+#[test]
+#[ignore]
+fn zz_shots_7054() {
+    let _gpu = crate::headless_gpu::gpu_guard();
+    let out = std::path::PathBuf::from(std::env::var_os("OUT").expect("OUT"));
+    let _ = std::fs::create_dir_all(&out);
+    for theme in ["dark", "light"] {
+        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        make_the_seed_postable(&mut h);
+        h.state_mut().state.post_jobs.background = true;
+        h.state_mut().state.post_jobs.hold.debounce = std::time::Duration::from_secs(3600);
+        h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
+        h.run_steps(6);
+        h.render().expect("render").save(out.join(format!("after_{theme}_1_window.png"))).expect("save");
+        h.state_mut().state.post_dialog = None;
+        h.run_steps(3);
+        let (gate, rx) = std::sync::mpsc::channel::<()>();
+        let st = &mut h.state_mut().state;
+        st.post_jobs.before = Some(Box::new(move || { let _ = rx.recv(); }));
+        st.pending.push_back(CommandKind::PostProgramFile(std::env::temp_dir().join("bracket.nc")));
+        h.run_steps(4);
+        let w = h.state().state.post_jobs.watch().expect("runs"); w.enter(camcraft_app::posting::job::Stage::Stock { at: 3, of: 12 }).expect("on"); h.run_steps(3);
+        h.render().expect("render").save(out.join(format!("after_{theme}_2_running.png"))).expect("save");
+        h.state_mut().state.cancel_post();
+        h.run_steps(3);
+        h.render().expect("render").save(out.join(format!("after_{theme}_3_cancel.png"))).expect("save");
+        drop(gate);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        h.run_steps(4);
+        h.render().expect("render").save(out.join(format!("after_{theme}_4_after_cancel.png"))).expect("save");
+    }
+}
