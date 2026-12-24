@@ -95,7 +95,7 @@ fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
         let only_said_by_the_stock_row =
             taken.iter().any(|w| line.contains(w.as_str()) && !line.replace(w.as_str(), "").chars().any(char::is_alphanumeric));
         if !only_said_by_the_stock_row {
-            let cause = format!("The stock simulation did not judge every line: {line}.");
+            let cause = if line.starts_with(camcraft_app::stock_source::NO_PART) { format!("{line}.") } else { format!("The stock simulation did not judge every line: {line}.") };
             out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None, say: Default::default() });
         }
     }
@@ -137,6 +137,9 @@ mod tests {
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, "The stock simulation did not judge every line: no stock.");
         assert!(rows_of(&SimClause::default(), &[]).is_empty());
+        let part = camcraft_app::stock_source::NO_PART;
+        let note = rows_of(&SimClause { not_judged: Some(part.into()), ..SimClause::default() }, &[]);
+        assert_eq!((note[0].level, note[0].cause.as_str()), (Level::Note, "No part to check against: the gouge check did not run."));
     }
 
     /// #6300: a refusal that the stock row of a setup says is not said twice;

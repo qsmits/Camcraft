@@ -10,6 +10,8 @@ use super::Prompt;
 
 /// The operations that the question names; the others are a number.
 const NAMED: usize = 3;
+/// What goes with the last part.
+pub(crate) const NO_PART_LEFT: &str = "Without it nothing checks the cuts against the part.";
 
 pub(crate) fn window(ctx: &Context, state: &mut State) {
     let Some(q) = &state.deletion.ask else { return };
@@ -32,6 +34,11 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         1 => format!("1 operation uses {what}{who}."),
         n => format!("{n} operations use {what}{who}."),
     };
+    let stock = match q.stocks.as_slice() {
+        [] => String::new(),
+        [one] if one.is_empty() => format!("The stock is made from {what}."),
+        some => format!("The stock of {} is made from {what}.", some.join(", ")),
+    };
     let t = solidcraft_theme::Tokens::get();
     let frame = Container::new(ctx, Surface::Window).frame(ctx, t.dialog_body, Side::Right).inner_margin(0.0);
     let mut delete = false;
@@ -47,6 +54,12 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
                 |ui| {
                     if !uses.is_empty() {
                         super::message(ui, uses);
+                    }
+                    if !stock.is_empty() {
+                        super::message(ui, stock);
+                    }
+                    if q.last_part {
+                        super::message(ui, NO_PART_LEFT.to_owned());
                     }
                     if q.names.len() > 1 {
                         super::message(ui, q.names.join(", "));

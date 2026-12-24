@@ -202,6 +202,24 @@ pub fn nothing_judged(world: &World) -> Option<String> {
     ))
 }
 
+/// What the gate says of a program with no part (never a pass in silence).
+pub const NO_PART: &str = "No part to check against: the gouge check did not run";
+
+/// [`NO_PART`] when the document has no model that the verdict can judge the
+/// cuts against: there never was one, or it was deleted after its stock was
+/// made from it. The stock simulation reads such a program as clean.
+#[must_use]
+pub fn no_part(world: &World) -> Option<&'static str> {
+    (!has_part(world, &[])).then_some(NO_PART)
+}
+
+/// Whether the document holds a part with a body beside the models `gone`.
+#[must_use]
+pub fn has_part(world: &World, gone: &[String]) -> bool {
+    let skip = stock_only_model(world);
+    model::model_entities(world).into_iter().any(|(name, e)| !gone.contains(&name) && judged(world, &e, skip) && has_body(world, &e))
+}
+
 /// Is `at` inside the model's world bounds (1 mm slack)?
 fn near(world: &World, entity: &Entity, at: Point3) -> bool {
     let Some(tris) = model::world_facets(world, entity) else { return false };

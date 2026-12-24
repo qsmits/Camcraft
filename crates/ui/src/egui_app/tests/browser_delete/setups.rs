@@ -159,3 +159,18 @@ fn the_only_setup_says_what_to_do() {
     answer(&mut h, "Delete");
     refused(&mut h, "Setup2", &["setup not deleted", "only setup", "Create another setup first"]);
 }
+
+/// The question of a model that the stock is made from: the stock, and what goes
+/// with the last part.
+#[test]
+fn the_question_names_the_stock_and_the_lost_check() {
+    use crate::egui_app::kit_prompt::deletion::NO_PART_LEFT;
+    let mut h = shell_harness();
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::SetStock { shape: camcraft_app::stock::StockShape::FromModel { source: "Block".into() }, pos: [0.0; 3], yaw_deg: 0.0 });
+    st.run(CommandKind::DeleteByName("Block".into()));
+    h.run_steps(5);
+    assert!(shown(&h, "The stock is made from it.") && shown(&h, NO_PART_LEFT));
+    answer(&mut h, "Cancel");
+    assert!(exists(&h, "Block"));
+}

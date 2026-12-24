@@ -6,7 +6,7 @@ use camcraft_app::{
     fixture, model, model_group, program_entry,
     operation::{BoundaryShape, HeightReference, OpParams, SrcRef, keep_law},
     schema::Operation,
-    setup, setup_relative, setup_stock::{self, StockSource}, sketch, stock::StockShape, world::World,
+    setup, setup_relative, setup_stock::{self, StockSource}, sketch, stock::StockShape, stock_source, world::World,
 };
 
 use crate::state::{CommandKind, ErrorScope, State};
@@ -38,6 +38,11 @@ pub(crate) struct Question {
     /// The setups that take over the stock of a deleted one, with their
     /// number of operations.
     pub takers: Vec<(String, usize)>,
+    /// The setups that make their stock from one of `names`; an empty name is
+    /// the stock of a document without setups.
+    pub stocks: Vec<String>,
+    /// The program keeps its operations and loses its last part.
+    pub last_part: bool,
 }
 
 /// Source references, including secondary picks and part-relative heights.
@@ -82,12 +87,26 @@ fn takers(w: &World, gone: &[&String]) -> Vec<(String, usize)> {
     out
 }
 
+/// The setups that stay and make their own stock from one of `names`.
+fn stocks_from(w: &World, names: &[String], gone: &[&String]) -> Vec<String> {
+    let from = |setup: Option<&str>| {
+        setup_stock::has_declared_stock(w, setup)
+            && matches!(setup::stock_entity(w, setup).and_then(|e| model::stock_def_of(w, &e)), Some(StockShape::FromModel { source }) if names.contains(&source))
+    };
+    let all = setup::names(w);
+    if all.is_empty() {
+        return if from(None) { vec![String::new()] } else { Vec::new() };
+    }
+    all.into_iter().filter(|s| !gone.contains(&s) && from(Some(s))).collect()
+}
+
 impl State {
     fn delete_question(&self, names: Vec<String>) -> Question {
         let w = &self.world;
-        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, users: Vec::new(), cascade: Vec::new(), takers: Vec::new() };
+        let mut question = Question { names, revision: self.history.revision().get(), uses: 0, users: Vec::new(), cascade: Vec::new(), takers: Vec::new(), stocks: Vec::new(), last_part: false };
         let setups: Vec<_> = question.names.iter().filter(|n| setup::exists(w, n)).collect();
         question.takers = takers(w, &setups);
+        question.stocks = stocks_from(w, &question.names, &setups);
         for (key, e) in program_entry::sequence(w) {
             let ctx = program_entry::declared_setup(w, &e);
             let ctx = ctx.as_deref();
@@ -125,6 +144,9 @@ impl State {
                 question.users.push(model::operation_label(w, &key, &e));
             }
         }
+        let part = question.names.iter().any(|n| model::find_by_name(w, n).is_some_and(|e| model::is_model(w, &e)));
+        let stays = program_entry::sequence(w).iter().any(|(key, e)| model::is_operation(w, e) && !question.cascade.contains(key) && !question.names.contains(key));
+        question.last_part = part && stays && stock_source::has_part(w, &[]) && !stock_source::has_part(w, &question.names);
         question
     }
 
@@ -170,7 +192,7 @@ impl State {
             return;
         }
         let question = self.delete_question(names);
-        if question.uses == 0 && question.cascade.is_empty() && question.takers.is_empty() {
+        if question.uses == 0 && question.cascade.is_empty() && question.takers.is_empty() && question.stocks.is_empty() && !question.last_part {
             self.delete_now(question);
         } else {
             self.deletion.ask = Some(question);
@@ -277,3 +299,7 @@ impl State {
         (serial == self.status.serial() && revision == self.history.revision().get()).then_some(revision)
     }
 }
+
+#[cfg(test)]
+#[path = "state_delete_tests.rs"]
+mod tests;

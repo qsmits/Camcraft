@@ -90,6 +90,14 @@ fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
             None => format!("note: {note}"),
         });
     }
+    // A clean reading of a program with no part judged no gouge: said first. A
+    // refusal, and a line that already says that the sim did not judge, stand.
+    if clause.problem.is_none()
+        && !clause.not_judged.as_deref().is_some_and(|l| l.contains(NOT_JUDGED))
+        && let Some(line) = crate::stock_source::no_part(world)
+    {
+        clause.not_judged = joined(Some(line.to_owned()), clause.not_judged.take());
+    }
     (clause, ops)
 }
 

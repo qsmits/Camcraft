@@ -196,6 +196,10 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
             Some(line) if line.contains(camcraft_app::posting::NOT_JUDGED) => {
                 CheckRow { check, verdict: Verdict::DidNotRun, cause: line }
             }
+            // The holder and the rapids were judged; the cuts had no part.
+            Some(line) if line.starts_with(camcraft_app::stock_source::NO_PART) => {
+                CheckRow { check, verdict: Verdict::Partial, cause: format!("{line}.") }
+            }
             Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
             None => row,
         },
