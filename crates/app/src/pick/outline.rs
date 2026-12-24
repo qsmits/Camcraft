@@ -29,6 +29,7 @@ pub fn takes_outline(params: &OpParams) -> bool {
 pub struct Ring {
     pub z: f64,
     pub outer: bool,
+    pub(super) points: Vec<crate::geo2d::Point2>,
     pub edges: Vec<u32>,
     pub picks: Vec<GeoSel>,
 }
@@ -101,6 +102,7 @@ pub fn rings(name: &str, graph: &FeatureGraph, pose: Location) -> Vec<Ring> {
             }
             let Some(first) = at(vs[0]) else { continue };
             let mut area = 0.0;
+            let mut points = Vec::with_capacity(vs.len());
             let edges = vs
                 .iter()
                 .zip(vs.iter().cycle().skip(1))
@@ -109,6 +111,7 @@ pub fn rings(name: &str, graph: &FeatureGraph, pose: Location) -> Vec<Ring> {
                     if (p.z - first.z).abs() > LEVEL {
                         return None;
                     }
+                    points.push(crate::geo2d::Point2::new(p.x, p.y));
                     area += (p.x - first.x) * (q.y - first.y) - (p.y - first.y) * (q.x - first.x);
                     map.get(&pair(a, b)).copied()
                 })
@@ -120,6 +123,7 @@ pub fn rings(name: &str, graph: &FeatureGraph, pose: Location) -> Vec<Ring> {
             if let Some(picks) = edge_picks(name, graph, &by_edge, &edges) {
                 out.push(Ring {
                     z: first.z,
+                    points,
                     outer: rim.kind == LoopKind::Outer,
                     edges,
                     picks,

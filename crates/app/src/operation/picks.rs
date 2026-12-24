@@ -190,7 +190,7 @@ pub(super) fn silhouette(facets: &[Triangle]) -> Option<Region> {
 /// The planar union of every facet's XY shadow, each one material
 /// (oriented CCW for [`Region::union_all`]); `None` when nothing casts
 /// one. Shared by [`silhouette`]'s fallback and pinned on its own.
-pub(super) fn facet_shadow(facets: &[Triangle]) -> Option<Region> {
+pub(crate) fn facet_shadow(facets: &[Triangle]) -> Option<Region> {
     let loops: Vec<Loop> = facets
         .iter()
         .filter_map(|t| {

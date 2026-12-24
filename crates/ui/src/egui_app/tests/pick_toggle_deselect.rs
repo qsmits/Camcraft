@@ -338,6 +338,17 @@ fn owner_contour_select_all_takes_only_one_level() {
     for kind in [OpType::Contour, OpType::Chamfer2D, OpType::Trace] {
         for mode in [GeoPick::Edge, GeoPick::Face] {
             let (mut h, name) = op_harness(kind, mode);
+            // The seeded Block and box_part have different tops. Chamfer
+            // uses Top, so request the lip of box_part explicitly. Select
+            // all must use one plane for the entire setup for every kind.
+            if kind == OpType::Chamfer2D {
+                let st = &mut h.state_mut().state;
+                let mut params = st.op_ui.params.clone();
+                let OpParams::Chamfer2D { top_z, .. } = &mut params else { panic!("expected chamfer") };
+                *top_z = Height::fixed(TOP);
+                st.run(CommandKind::EditOperationParams { name: name.clone(), params });
+                st.sync_ops_ui();
+            }
             h.get_by_label("Select all").scroll_to_me();
             h.run();
             h.get_by_label("Select all").click();
@@ -346,15 +357,18 @@ fn owner_contour_select_all_takes_only_one_level() {
             let own: Vec<_> = all.iter().filter(|g| g.entity == "box_part").collect();
             assert_eq!(own.len(), 4, "{kind:?} {mode:?} takes one closed outline: {own:?}, {}", h.state().state.status);
             let st = &h.state().state;
-            let e = model::find_by_name(&st.world, "box_part").expect("part");
-            let f = model::features_of(&st.world, &e).expect("features");
             let mut level = None;
-            for g in own {
+            for g in all {
+                let e = model::find_by_name(&st.world, &g.entity).expect("part");
+                let f = model::features_of(&st.world, &e).expect("features");
                 let FeatureSel::Chain(id) = g.feature else { panic!("expected edge, got {g:?}") };
                 let c = model::resolve_chain(&f, id).expect("chain");
                 for q in camcraft_app::geometry::feature::chain_points(&f, &c) {
                     assert_eq!(*level.get_or_insert(q[2]), q[2], "only one Z");
                 }
+            }
+            if kind == OpType::Chamfer2D {
+                assert_eq!(level, Some(TOP));
             }
             assert!(h.query_by_label("All edges").is_some());
         }
