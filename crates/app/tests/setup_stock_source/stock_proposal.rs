@@ -137,6 +137,13 @@ fn a_project_keeps_the_proposal_and_steps_its_version() {
     project::open_noted(&back, &text).expect("the project opens");
     assert!(of_setup(&back, None), "still a proposal");
     assert_eq!(project::save_text(&back).expect("text"), text);
+    // This line wrote 107 before. It reads the same, and the next save has the new number.
+    let older = text.replacen(&format!("\"version\": {}", project::PROPOSED_STOCK_PROJECT_VERSION), "\"version\": 107", 1);
+    assert_ne!(older, text);
+    let back = new_world();
+    project::open_noted(&back, &older).expect("the older number opens");
+    assert!(of_setup(&back, None));
+    assert_eq!(project::save_text(&back).expect("text"), text);
 
     let same = stated(&world);
     h.execute(&world, same);

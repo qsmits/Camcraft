@@ -11,6 +11,14 @@ fn owner_contour_scoped_wall_height_survives_model_replacement() {
     click_world(&mut h, [0., -15., 7.], Mods::default());
     assert!(!picks(&h, OP).is_empty(), "{}", h.state().state.status);
     let st = &mut h.state_mut().state;
+    // An older build refuses the file by its version: it knows no height on a wall.
+    let text = camcraft_app::project::save_text(&st.world).expect("save");
+    let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(saved["version"], camcraft_app::project::OUTSIDE_OUTLINE_PROJECT_VERSION);
+    assert!(text.contains("wall_top"));
+    let back = camcraft_app::world::new_world();
+    camcraft_app::project::open(&back, &text).expect("open");
+    assert_eq!(camcraft_app::project::save_text(&back).expect("save again"), text);
     st.history.execute(
         &st.world,
         UpdateModel::new(&st.world, "block", body(15.)).expect("raise wall"),

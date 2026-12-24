@@ -71,6 +71,17 @@ fn a_number_on_a_machine_moves_that_program_only_and_undoes() {
     project::open(&back, &text).expect("open");
     is(&back, 1, 1);
     assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    // This line wrote 109 before. It reads the same, and the next save has the new number.
+    let older = |text: &str| text.replacen(&format!("\"version\": {}", project::TOOL_NUMBERS_ON_PROJECT_VERSION), "\"version\": 109", 1);
+    assert_ne!(older(&text), text);
+    let back = new_world();
+    project::open(&back, &older(&text)).expect("open the older number");
+    assert_eq!(project::save_text(&back).expect("save again"), text);
+    // Without the key, 109 is a step of another build: refused by its number.
+    let other = before.replacen(&format!("\"version\": {}", project::PROJECT_VERSION), "\"version\": 109", 1);
+    assert_ne!(other, before);
+    let why = project::open(&new_world(), &other).expect_err("another step").to_string();
+    assert!(why.contains("unsupported project version 109"), "{why}");
 
     h.undo(&world);
     is(&world, 1, 2);

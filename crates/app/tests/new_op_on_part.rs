@@ -364,6 +364,22 @@ fn owner_contour_new_plate_preserves_the_outside_choice_across_reload() {
     assert_eq!(src, SrcRef::Entity("part".into()));
     let proposed = CreateOperation::new(&world, "New", TOOL, src.clone(), params.clone()).expect("new");
     h.execute(&world, proposed.with_proposed_source(&world));
+    let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].as_u64();
+    let step = u64::from(camcraft_app::project::OUTSIDE_OUTLINE_PROJECT_VERSION);
+    let alone = camcraft_app::project::save_text(&world).expect("save");
+    // An older build would ignore the choice and cut the hole as "Whole" does.
+    assert_eq!(version(&alone), Some(step), "an older build refuses the file");
+    h.undo(&world);
+    h.execute(&world, CreateOperation::new(&world, "Whole", TOOL, src, params).expect("whole"));
+    let whole = camcraft_app::project::save_text(&world).expect("save");
+    assert!(version(&whole).is_some_and(|v| v < step), "no step without the choice");
+    h.undo(&world);
+    let two = new_world();
+    camcraft_app::project::open(&two, &alone).expect("open");
+    assert_eq!(camcraft_app::project::save_text(&two).expect("save again"), alone);
+    let (src, params) = new_op(&world, OpType::Contour);
+    let proposed = CreateOperation::new(&world, "New", TOOL, src.clone(), params.clone()).expect("new");
+    h.execute(&world, proposed.with_proposed_source(&world));
     h.execute(&world, CreateOperation::new(&world, "Whole", TOOL, src, params).expect("whole"));
     let file = camcraft_app::project::save_text(&world).expect("save");
     let reopened = new_world();
