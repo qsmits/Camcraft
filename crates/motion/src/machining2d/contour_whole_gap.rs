@@ -26,6 +26,17 @@ fn filled(region: &Region) -> Result<Region, GenError> {
     Ok(out)
 }
 
+/// The source of a whole-model contour, before any user boundary
+/// controls. Take only the exterior when proposed, at every band and
+/// for the preview. Clearance and gouge checks still use the full part.
+pub fn contour_source_region(section: Region, outside_only: bool) -> Result<Region, GenError> {
+    if outside_only && section.loops().iter().any(|l| !l.is_ccw()) {
+        filled(&section)
+    } else {
+        Ok(section)
+    }
+}
+
 /// Add one note when stock over a shoulder is outside every sweep. `walked` is
 /// the outline of each depth band from the top down, and `planned` holds the
 /// rings that are cut.

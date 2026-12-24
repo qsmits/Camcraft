@@ -586,6 +586,21 @@ pub fn catalog() -> Vec<(&'static str, Tool)> {
     crate::catalog_asset::shipped().iter().map(|(n, t)| (n.as_str(), t.clone())).collect()
 }
 
+/// Is `name` a shipped row that no list offers for a new tool any more? A
+/// `DRJ-` drill is the `DR-` drill of its size with its whole shank counted as
+/// free: nothing would be left for the holder to grip. The row stays readable:
+/// a saved tool is still known as a shipped one, and its name still finds it.
+#[must_use]
+pub fn withdrawn(name: &str) -> bool {
+    name.starts_with("DRJ-")
+}
+
+/// The rows of [`catalog`] that a list or a search offers for a new tool.
+#[must_use]
+pub fn offered() -> Vec<(&'static str, Tool)> {
+    catalog().into_iter().filter(|(n, _)| !withdrawn(n)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

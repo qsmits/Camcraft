@@ -144,7 +144,7 @@ fn my_library_search_by_name_two_terms_no_match_and_esc() {
     let Some((name, kind)) = lib.all.first().map(|c| (c.component.name().to_owned(), components::kind_text(&c.component).to_lowercase())) else {
         panic!("the built-in component library is not empty");
     };
-    let total = lib.all.len();
+    let total = lib.all.iter().filter(|c| c.offered()).count();
     assert!(has(&h, &components::count_text(total, total)), "the count shows all {total} components");
     let word = name.split_whitespace().next().unwrap_or_default().to_lowercase();
     search(&mut h, &word);
@@ -360,4 +360,17 @@ fn libs_red_b9_machine_rows_show_and_find_the_posted_number() {
     assert_eq!(shown(&h).as_deref(), Some("777"), "the group must show the posted number");
     search(&mut h, "T777");
     assert_eq!(shown(&h).as_deref(), Some("777"), "search by the posted number");
+}
+
+/// The library, its search and its components offer one jobber drill of a size.
+#[test]
+fn a_withdrawn_drill_is_in_no_list_of_the_library() {
+    let mut h = shell_harness();
+    let st = &mut h.state_mut().state;
+    for query in ["", "drj", "8 mm drill"] {
+        let hits = st.tool_hits(ToolSource::Catalog, query);
+        let names: Vec<_> = hits.hits.iter().map(|&i| hits.rows[i].name.clone()).collect();
+        assert!(!names.iter().any(|n| n.starts_with("DRJ-")), "'{query}': {names:?}");
+        assert_eq!(names.iter().any(|n| n == "DR-0800"), query != "drj", "'{query}': {names:?}");
+    }
 }

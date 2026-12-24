@@ -50,9 +50,15 @@ fn op_harness(kind: OpType, mode: GeoPick) -> (Harness<'static, ShellUi>, String
         let seed = model::find_by_name(&st.world, "Contour1")
             .and_then(|e| model::operation_of(&st.world, &e))
             .expect("seed op");
+        let tool = if kind == OpType::Chamfer2D {
+            rack(st, &["CM-0600-90"]);
+            "CM-0600-90".to_owned()
+        } else {
+            seed.tool.clone()
+        };
         st.pending.push_back(CommandKind::CreateOperation {
             name: name.clone(),
-            tool: seed.tool.clone(),
+            tool,
             src: SrcRef::Stock,
             params: operation::retype_params(&seed.params, kind.ordinal()),
         });
@@ -140,7 +146,7 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     assert_eq!(picks(&h, &name).len(), 1, "one Undo restores the last face");
 }
 
-/// Edges: Select all selects every edge run in one undo step; Cmd/Ctrl-click
+/// Edges: All edges selects every horizontal edge run in one undo step; Cmd/Ctrl-click
 /// removes one edge in one undo step, Undo restores it, and Cmd/Ctrl-click
 /// adds it back.
 #[test]
@@ -148,12 +154,12 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     let (mut h, name) = op_harness(OpType::Contour, GeoPick::Edge);
     // The kit segments are taller than the radio line was: the button may
     // sit under the fold of the pane, so bring it in first (#6302).
-    h.get_by_label("Select all").scroll_to_me();
+    h.get_by_label("All edges").scroll_to_me();
     h.run();
-    h.get_by_label("Select all").click();
+    h.get_by_label("All edges").click();
     h.run_steps(2);
     let all = picks(&h, &name);
-    assert!(all.len() >= 12, "Select all picks every edge run: {all:?}");
+    assert!(all.len() >= 8, "All edges picks every horizontal edge run: {all:?}");
 
     let edge_mid = [X0 + 20.0, 0.0, TOP];
     click_world(&mut h, edge_mid, cmd());
@@ -170,17 +176,24 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
 }
 
 /// Keyboard / AccessKit equal path for faces and edges: focus + Enter on
-/// "Select all", then focus + Enter on a chip's "×" remove button removes one
-/// item in one undo step.
+/// "Select all", "Show all" for a long list, then a chip's "×" remove
+/// button removes one item in one undo step.
 #[test]
 fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
     for (kind, mode) in [(OpType::Face, GeoPick::Face), (OpType::Contour, GeoPick::Edge)] {
         let (mut h, name) = op_harness(kind, mode);
-        h.get_by_label("Select all").focus();
+        h.get_by_label(if mode == GeoPick::Edge { "All edges" } else { "Select all" }).focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = picks(&h, &name);
         assert!(all.len() >= 2, "{mode:?}: Enter on Select all picks items: {all:?} / {}", h.state().state.status);
+        if mode == GeoPick::Edge {
+            assert!(all.len() > 8, "the two boxes must exercise a folded list");
+            h.get_by_label("Show all").focus();
+            h.key_press(egui::Key::Enter);
+            h.run_steps(3);
+            assert!(h.query_by_label("Fold list").is_some(), "Enter expands the edge list");
+        }
 
         let first_x = h.query_all_by_label("×").next().expect("chip remove button");
         first_x.focus();
@@ -238,19 +251,19 @@ fn stored_holes(st: &State) -> Vec<Hole> {
     }
 }
 
-/// Holes (Drill, Bore, Thread): Detect holes (select all), then modifier-click
+/// Holes (Drill, Bore, Thread): All holes, then modifier-click
 /// on one hole removes it in one undo step, Undo restores it, and modifier-click
 /// adds it back.
 #[test]
 fn holes_detect_all_and_command_click_removes_one_with_undo() {
     for label in ["Drill", "Bore", "Thread"] {
         let mut h = hole_op_harness(label);
-        h.get_by_label("Detect holes").scroll_to_me();
+        h.get_by_label("All holes").scroll_to_me();
         h.run_steps(2);
-        h.get_by_label("Detect holes").click();
+        h.get_by_label("All holes").click();
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Detect holes finds all holes: {all:?}");
+        assert!(all.len() > 1, "{label}: All holes finds all holes: {all:?}");
 
         h.get_by_label(PICK_HOLES).scroll_to_me();
         h.run_steps(2);
@@ -282,19 +295,19 @@ fn holes_detect_all_and_command_click_removes_one_with_undo() {
 }
 
 /// Keyboard / AccessKit equal path for holes (Drill, Bore, Thread): focus +
-/// Enter on "Detect holes", then focus + Enter on "Remove 1" removes that one
+/// Enter on "All holes", then focus + Enter on "Remove 1" removes that one
 /// hole in one undo step, and Undo restores it.
 #[test]
 fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
     for label in ["Drill", "Bore", "Thread"] {
         let mut h = hole_op_harness(label);
-        h.get_by_label("Detect holes").scroll_to_me();
+        h.get_by_label("All holes").scroll_to_me();
         h.run_steps(2);
-        h.get_by_label("Detect holes").focus();
+        h.get_by_label("All holes").focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Enter on Detect holes lists all holes: {all:?}");
+        assert!(all.len() > 1, "{label}: Enter on All holes lists all holes: {all:?}");
 
         h.get_by_label("Remove 1").scroll_to_me();
         h.run_steps(2);
@@ -319,3 +332,38 @@ fn each_click_selects_option_writes_its_own_pick_mode() {
         assert_eq!(h.state().state.geo_pick, mode, "{label}");
     }
 }
+
+#[test]
+fn owner_contour_select_all_takes_only_one_level() {
+    for kind in [OpType::Contour, OpType::Chamfer2D, OpType::Trace] {
+        for mode in [GeoPick::Edge, GeoPick::Face] {
+            let (mut h, name) = op_harness(kind, mode);
+            h.get_by_label("Select all").scroll_to_me();
+            h.run();
+            h.get_by_label("Select all").click();
+            h.run_steps(3);
+            let all = picks(&h, &name);
+            let own: Vec<_> = all.iter().filter(|g| g.entity == "box_part").collect();
+            assert_eq!(own.len(), 4, "{kind:?} {mode:?} takes one closed outline: {own:?}, {}", h.state().state.status);
+            let st = &h.state().state;
+            let e = model::find_by_name(&st.world, "box_part").expect("part");
+            let f = model::features_of(&st.world, &e).expect("features");
+            let mut level = None;
+            for g in own {
+                let FeatureSel::Chain(id) = g.feature else { panic!("expected edge, got {g:?}") };
+                let c = model::resolve_chain(&f, id).expect("chain");
+                for q in camcraft_app::geometry::feature::chain_points(&f, &c) {
+                    assert_eq!(*level.get_or_insert(q[2]), q[2], "only one Z");
+                }
+            }
+            assert!(h.query_by_label("All edges").is_some());
+        }
+    }
+}
+
+mod wall;
+
+mod first_contour;
+mod inner_wall;
+
+mod bulk;

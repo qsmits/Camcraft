@@ -86,7 +86,12 @@ pub(super) fn auto_side_of_picks(
     // a larger bore rim share the bore's side - the island would be cut
     // from inside its own metal. Each piece reads the law on its own; a
     // selection whose pieces need different sides is refused by name.
-    let read = |r: &Region| machining2d::auto_side(r, &facets, &m.bodies, || silhouette(&facets), lo, hi);
+    let sections = machining2d::SideProbes::new(&facets, &m.bodies, lo, hi);
+    let plan = std::cell::OnceCell::new();
+    let read = |r: &Region| match &sections {
+        Some(sections) => sections.read(r, || plan.get_or_init(|| silhouette(&facets)).clone()),
+        None => Ok(machining2d::AutoSide::Outside),
+    };
     let mut seen: Option<machining2d::AutoSide> = None;
     for piece in pieces(&rings)? {
         let side = piece_side(&piece, &read)?;

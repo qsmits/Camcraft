@@ -13,9 +13,9 @@
 use egui::Ui;
 use flecs_ecs::prelude::World;
 
-use camcraft_app::machine::Kind;
+pub(crate) use camcraft_app::vise_jaws::program_z;
 use camcraft_app::operation::{self, Height, HeightReference, SrcRef, Tilt};
-use camcraft_app::{model, part_in_spindle, posting, setup, setup_align, setup_wcs_flip, units};
+use camcraft_app::{setup, units};
 
 use super::fields::{combo, num_narrow};
 use super::heights_page::{SETUP_OFFSET_HINT, height_tag_is_bottom, op_src, op_tilt, set_reference, setup_offset_text};
@@ -47,24 +47,6 @@ pub(super) struct HeightResult {
 
 /// The text of a world-Z reading where no work offset may be claimed.
 pub(super) const NO_CLAIM: &str = "no work offset claim: the WCS is turned, flipped or part-in-spindle";
-
-/// The program Z of the world Z `z_world` in the work offset of `setup`,
-/// or `None` where no work offset may be claimed: the setup's WCS is
-/// turned or flipped in Z, the setup holds the part in the spindle (each
-/// operation then posts at its tool's table-station offset), or its work
-/// is not judged as a mill's. With no WCS placed, the post writes the
-/// origin as 0, and so does this.
-#[must_use]
-pub(crate) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Option<f64> {
-    let upright = setup::wcs_entity(world, setup)
-        .and_then(|e| model::transform_of(world, &e))
-        .is_none_or(|t| setup_align::is_identity_rot(t.rot));
-    let flipped = setup_wcs_flip::of_setup(world, setup)[2];
-    let in_spindle = part_in_spindle::active(world, setup);
-    let mill = part_in_spindle::work_kind(world, setup) == Kind::Mill;
-    let z = z_world - posting::wcs_context(world, setup).1[2];
-    (upright && !flipped && !in_spindle && mill && z.is_finite()).then_some(z)
-}
 
 /// What the field of the height `h` subtracts from the stored number, so that
 /// a "Fixed value" is typed in the frame of the line under it: the work

@@ -110,7 +110,8 @@ fn click_on_operation_page(harness: &mut Harness<'static, ShellUi>, p: egui::Pos
     assert!(!crate::plane_pick::collecting(&harness.state().state), "leaving the page disarms the plane pick");
     click_viewport(harness, p);
     let st = &harness.state().state;
-    assert_eq!(st.status, "geometry selection updated for Contour1", "the open operation takes the click");
+    let status = if st.geo_pick == GeoPick::Face { "Selected the outline of this wall" } else { "geometry selection updated for Contour1" };
+    assert_eq!(st.status, status, "the open operation takes the click");
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     match model::operation_of(&st.world, &op).map(|o| o.src) {
         Some(SrcRef::Selection(items)) => items,
@@ -202,12 +203,11 @@ fn a_plane_face_pick_disarms_when_its_page_is_left() {
     click_viewport(&mut harness, p);
     let drafted = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
     assert_eq!(drafted.len(), 1, "the setup draft takes the face: {}", harness.state().state.status);
-    let face = drafted[0].clone();
-
-    // The same pixel on the operation page: the face goes to Contour1.
+    // The same pixel on Contour1 takes the wall's outline and lights that face.
     let items = click_on_operation_page(&mut harness, p);
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0], face, "the face joins Contour1, not the hidden plane draft");
+    assert_eq!(items.len(), 4);
+    assert!(items.iter().all(|g| g.entity == drafted[0].entity && matches!(g.feature, FeatureSel::Chain(_))));
+    assert!(interact::shown_picks(&harness.state().state).contains(&drafted[0]));
     let kept = harness.state().state.plane_pick.clone().expect("the paused draft is kept");
     assert!(!kept.picking);
     assert_eq!(kept.picks, drafted, "the hidden draft is untouched");

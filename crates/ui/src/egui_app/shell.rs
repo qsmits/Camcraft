@@ -97,7 +97,7 @@ pub(crate) fn shell_layout(
     state.geo_row_marked.clear();
     let held = panes::input_owner::begin(ui, state);
     super::ui_scale::frame(ui.ctx(), state);
-    let esc = super::sim_card::esc::before(ui.ctx(), state);
+    let esc = super::sim_card::esc::before(ui.ctx(), state, left_press);
     // #1450: a model file dropped on the window goes through Model's import;
     // #2950: a drop with a machine or post file goes to those lists instead.
     if !super::setup_file_drop::take(ui, state) {
@@ -537,7 +537,8 @@ fn viewport_panel(
     // press time and is never remembered, so the release-pick below sees
     // no press to release and the motion pass sees nothing to promote -
     // the whole gesture is absorbed, exactly like a ribbon button's.
-    if !touch_frame.active && hot && let Some(p) = pos {
+    let press_pos = if left_pressed { ui.input(|i| super::nav_input::primary_position(i, true)).or(pos) } else { pos };
+    if !touch_frame.active && hot && let Some(p) = press_pos {
         let over_hud = hud.as_ref().is_some_and(|h| h.contains(p));
         if let Some(h) = &hud
             && over_hud
@@ -552,29 +553,20 @@ fn viewport_panel(
             super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
-            if state.look_at_plane_armed && left_pressed {
-                // #2834: the armed "Look at a work plane" takes this press.
-                crate::look_at_plane::click(state, parr(p));
-            } else if state.look_at_armed && left_pressed {
-                // #2818: the armed "Look at" takes this one press. It is
-                // never remembered, so the release picks nothing.
-                crate::look_at::click(state, parr(p));
-            } else if !touch_owns_input && let Some(tool) = state.nav_tool {
-                // A nav tool owns every mouse button. Direct touch keeps
-                // the tap/orbit law and leaves the latched mouse tool intact.
-                if left_pressed || mid_press || right_press {
+            if !touch_owns_input && let Some(tool) = state.nav_tool {
+                if mid_press || right_press {
                     state.drag = Some(tool);
                 }
             } else {
-                // #7549: the mouse mapping decides what a middle or right drag does.
                 super::nav_input::press(ui.ctx(), state, mid_press, right_press);
-                // #1198 b: a press on a move ball starts the body drag and is
-                // never remembered as a pick/orbit press - the ball wins.
-                // #2047: a press on a turn ring likewise starts the turn.
-                // #7549: a left press in a middle drag's chord is no pick.
-                if left_pressed && !super::nav_input::left_is_chord(ui.ctx(), state) && !crate::move_drag::press(state, parr(p)) && !crate::turn_drag::press(state, parr(p)) {
-                    *left_press = Some(parr(p));
-                }
+            }
+            // The camera tool owns a drag, never a click. A handle takes
+            // the press only when the handle is the target shown on hover.
+            if left_pressed && !super::nav_input::left_is_chord(ui.ctx(), state)
+                && !(super::nav_input::handles_live(state, touch_owns_input)
+                    && (crate::move_drag::press(state, parr(p)) || crate::turn_drag::press(state, parr(p))))
+            {
+                *left_press = Some(parr(p));
             }
         }
         if !trackpad_consumed_scroll && !touch_owns_input && let Some(p) = pos && rw > 1.0 && rh > 1.0 {
@@ -614,6 +606,17 @@ fn viewport_panel(
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
     }
+    let gesture_pos = if left_released { ui.input(|i| super::nav_input::primary_position(i, false)).or(pos) } else { pos };
+    let pick_pos = gesture_pos.filter(|p| !over_overlay && !covered && !super::view_notices::covers(ui.ctx(), *p)
+        && hud.as_ref().is_none_or(|h| !h.contains(*p)) && interact::inside_viewport(state, parr(*p)));
+    if !touch_frame.active && let Some(p) = gesture_pos {
+        let delta = super::nav_input::promote(ui.ctx(), state, left_press, p, mods, touch_owns_input).unwrap_or(motion);
+        if let Some(mode) = state.drag && delta != egui::Vec2::ZERO {
+            super::nav_input::drag(state, mode, delta);
+        } else if let Some(b) = state.pick_box.as_mut() {
+            b[1] = parr(p);
+        }
+    }
     // Releases. A short press released inside the pane is a pick; a same-
     // frame press+release (fast click) is handled here, not at the press.
     // A body drag's release is its one command, never a pick.
@@ -629,17 +632,11 @@ fn viewport_panel(
             state.drag = None;
         }
         // #979: a pick box's release adds what it holds, as one command.
-        if let Some(mut b) = state.pick_box.take() {
-            if let Some(p) = pos {
-                b[1] = parr(p);
-            }
+        if let Some(b) = state.pick_box.take() {
             crate::box_pick::finish(state, b);
         }
-        if let (Some(q), Some(p)) = (press, pos)
-            && (p - egui::pos2(q[0], q[1])).length() <= interact::CLICK_TRAVEL_PX
-            && interact::inside_viewport(state, parr(p))
-        {
-            interact::pick_at(state, parr(p), mods);
+        if let (Some(_), Some(p)) = (press, pick_pos) {
+            super::viewport_hint::click(ui.ctx(), state, parr(p), mods);
         }
     }
     if !touch_frame.active && other_released && state.drag.is_some() {
@@ -647,10 +644,7 @@ fn viewport_panel(
     }
     super::nav_input::chord(ui.ctx(), state, touch_frame.active || covered);
 
-    // Motion: drags move the camera; a held-but-not-yet-dragging left
-    // button promotes to orbit past the travel threshold. Hover recomputes
-    // every frame (imgui checks inside draw, so a parked cursor keeps its
-    // feature outline); interact gates it on drag/hot/inside itself.
+    // A body drag moves a handle or changes its snap state.
     if state.body_drag.is_some() || state.body_turn.is_some() {
         if motion != egui::Vec2::ZERO
             && let Some(p) = pos
@@ -661,34 +655,11 @@ fn viewport_panel(
             crate::move_drag::resnap(state, mods.shift);
             crate::turn_drag::resnap(state, mods.shift);
         }
-    } else if !touch_frame.active && motion != egui::Vec2::ZERO {
-        match state.drag {
-            Some(mode) => super::nav_input::drag(state, mode, motion),
-            None => {
-                if let Some(b) = state.pick_box.as_mut()
-                    && let Some(p) = pos
-                {
-                    b[1] = parr(p); // #979: the rubber band follows
-                } else if let (Some(q), Some(p)) = (*left_press, pos)
-                    && p.distance(egui::pos2(q[0], q[1])) > interact::CLICK_TRAVEL_PX
-                {
-                    // #979, #7549, #7559: the left-drag law (`nav_input::left_drag`).
-                    use super::nav_input::LeftDrag;
-                    match super::nav_input::left_drag(ui.ctx(), state, mods) {
-                        LeftDrag::Box => state.pick_box = Some([q, parr(p)]),
-                        LeftDrag::Camera(mode) => {
-                            state.drag = Some(mode);
-                            super::nav_input::drag(state, mode, motion);
-                        }
-                        LeftDrag::Nothing => {}
-                    }
-                }
-            }
-        }
     }
-    if super::world_verts::hover_ready(ui.ctx(), state) && !touch_frame.active && let Some(p) = pos {
-        crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
-    }
+    // No light outlives its frame: it is found again for what a click takes now.
+    // While a new mesh is indexed there is none; a click still picks exactly.
+    state.clear_pick_highlight();
+    let indexed = super::world_verts::hover_ready(ui.ctx(), state);
 
     // Screen-space overlays on the image: axis/anchor/gizmo labels and the
     // hovered feature's outline, projected through the same camera math.
@@ -720,8 +691,14 @@ fn viewport_panel(
         for (a, b, rgb) in &segs {
             ui.painter().line_segment([to_px(*a), to_px(*b)], egui::Stroke::new(interact::GIZMO_STROKE_PX, rgb8(*rgb)));
         }
-        super::move_handles::draw(ui, state, pos.map(parr), resp.rect, &font);
-        super::turn_handles::draw(ui, state, pos.map(parr), resp.rect, &font);
+        let hover = pick_pos.filter(|_| hot && !touch_owns_input && state.drag.is_none() && state.pick_box.is_none());
+        let handle = hover.filter(|_| super::nav_input::handles_live(state, false)).map(parr);
+        let ball = super::move_handles::draw(ui, state, handle, resp.rect, &font);
+        let ring = super::turn_handles::draw(ui, state, handle.filter(|_| !ball), resp.rect, &font);
+        if indexed && !ball && !ring && let Some(p) = hover {
+            let held = left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some();
+            crate::frame_cost::time("ui/viewport.hover", || interact::update_hover_with_mods(state, parr(p), held, mods));
+        }
         let axis_font = egui::FontId::proportional((font.size * 1.4).max(14.0));
         for (uv, rgb, text) in crate::frame_cost::time("ui/viewport.labels", || interact::overlay_labels(state, aspect)) {
             let at = to_px(uv);
@@ -939,9 +916,10 @@ fn viewport_panel(
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.
-        crate::frame_cost::time("ui/viewport.move_key", || {
-            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.compass), furn.placed.bar, &font);
+        let move_key = crate::frame_cost::time("ui/viewport.move_key", || {
+            super::move_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
+        super::viewport_hint::paint_pick(ui, resp.rect, state, cube, furn.placed.bar, key.or(move_key), &font);
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
         if let Some(h) = &hud {

@@ -78,6 +78,7 @@ fn a_ball_drag_is_one_undoable_move_by_the_dragged_distance() {
     let before = block_pos(h.state());
     let (c, b) = x_ball(&h);
     set_pos(&mut h, b);
+    assert!(h.state().state.hover.is_none(), "nothing lights behind the ball");
     button_at(&mut h, egui::PointerButton::Primary, b, true);
     assert!(h.state().state.body_drag.is_some(), "the ball takes the press");
     let to = b + (b - c) * 0.5;

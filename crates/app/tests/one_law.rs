@@ -362,3 +362,5 @@ fn an_old_operation_and_its_copy_have_one_history() {
 
 #[path = "one_law/chains.rs"]
 mod chains;
+#[path = "one_law/old_drills.rs"]
+mod old_drills;

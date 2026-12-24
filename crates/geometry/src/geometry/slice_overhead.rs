@@ -11,6 +11,8 @@ use crate::geometry::{Point3, Triangle};
 
 use super::{SliceError, slice};
 
+pub(super) const FIRST_PROBE: f64 = 1e-6;
+
 /// The model's cross-section strictly above `z`, nudge-retried when a
 /// plane grazes a tessellated shelf (reading an errored slice as
 /// "no material" would be the silent wrong answer; the retry lands
@@ -21,10 +23,9 @@ use super::{SliceError, slice};
 /// [`material_overhead`] (section plus [`shadow_above`]) - one law at
 /// the layer that owns the mesh (M2.1a, M4.1 R4).
 pub fn material_above(facets: &[Triangle], z: f64) -> Result<Region, SliceError> {
-    const EPS: f64 = 1e-6;
     let mut err = None;
     for k in 0..3 {
-        let probe = z + f64::from(k + 1) * EPS;
+        let probe = z + f64::from(k + 1) * FIRST_PROBE;
         match slice(facets, probe) {
             Ok(r) => return Ok(r),
             Err(e) => err = Some(e),

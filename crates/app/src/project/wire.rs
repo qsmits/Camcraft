@@ -385,7 +385,7 @@ pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, Proj
     let notes = check_and_apply(world, file)?;
     // #321: the carried-body cache is freed with the document it served.
     // A refused load did not replace that document (#7822), so the cache stays.
-    crate::rest::clear_carried_cache(); crate::held_stock::clear();
+    crate::rest::clear_carried_cache(); crate::held_stock::clear(); crate::seat_check::forget();
     for n in &notes {
         tracing::warn!("project load note: {n}");
     }

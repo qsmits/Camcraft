@@ -393,5 +393,8 @@ mod indexed {
         assert_eq!(pick_top(&prepared), top, "the picked face moved from facets 2,3 to 0,1");
         assert_eq!(prepared.graph.features.facet_patch, fresh.facet_patch);
         assert_eq!(prepared.graph.features.facet_face, fresh.facet_face);
+        let expected = feature::ChainIndex::new(&fresh, None);
+        let run = prepared.graph.runs().first().expect("blocks have edge runs");
+        assert_eq!(expected.get(run.id).expect("prepared run").edges, run.edges);
     }
 }

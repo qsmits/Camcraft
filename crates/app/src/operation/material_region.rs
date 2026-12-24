@@ -182,11 +182,14 @@ fn region_turn_core(
         };
     }
     let material = material_of(world, op.setup.as_deref(), &op.src).ok()?;
+    let outside = super::seed_contour::outside_only(op)
+        && super::boundary_ctx::part_solid_of(world, setup, &op.src, &material);
+    let source = |m: &Material| {
+        let section = region_for(world, setup, Some(&op.src), m, &op.params, frame).ok()?;
+        crate::machining2d::contour_source_region(section, outside).ok()
+    };
     match frame {
-        None => controlled(
-            region_for(world, op.setup.as_deref(), Some(&op.src), &material, &op.params, None).ok(),
-        )
-        .map(|(r, t)| (r, t, None)),
+        None => controlled(source(&material)).map(|(r, t)| (r, t, None)),
         Some(f) => {
             let local = Material {
                 excess: material.excess,
@@ -195,15 +198,7 @@ fn region_turn_core(
                 top: material.top - f.origin.z,
                 bodies: material.bodies.clone(),
             };
-            let local = region_for(
-                world,
-                op.setup.as_deref(),
-                Some(&op.src),
-                &local,
-                &op.params,
-                Some(f),
-            )
-            .ok()?;
+            let local = source(&local)?;
             let zl = region_shadow_plane(world, op, f)?;
             // The area controls run in the frame too (M11.5 owed): the
             // context was built through the same door, so the law

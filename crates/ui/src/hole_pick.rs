@@ -101,6 +101,28 @@ pub fn collecting(state: &State) -> bool {
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
+pub(crate) fn clean(state: &State) -> bool {
+    model::find_by_name(&state.world, &state.op_ui.name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .is_some_and(|op| op.params == state.op_ui.params && op.area == state.op_ui.area && op.tool == state.op_ui.tool)
+}
+
+pub(crate) fn prepare(state: &State, found: &FeaturePick) -> Result<operation::PickedHole, String> {
+    let name = state.op_ui.name.clone();
+    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
+        return Err(format!("no operation named '{name}'"));
+    };
+    let label = op.params.kind().info().label;
+    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
+        return Err(format!("{label}: {why}"));
+    }
+    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
+        return Err(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
+    }
+    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
+    crate::frame_cost::time("op/pick_hole", || operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick))
+}
+
 /// One viewport hit: the hole under it goes in or out of the open
 /// operation's list (the page draft follows, and the edit lands as one
 /// command). A refusal names why and changes nothing.
@@ -109,33 +131,14 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     let name = state.op_ui.name.clone();
-    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
-        state.refuse_drop(format!("no operation named '{name}'"));
-        return;
-    };
-    let label = op.params.kind().info().label;
-    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
-        state.refuse_drop(format!("{label}: {why}"));
-        return;
-    }
-    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
-        return;
-    }
-    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
-    let done = match crate::frame_cost::time("op/pick_hole", || operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick)) {
+    let label = state.op_ui.params.kind().info().label;
+    let done = match prepare(state, found) {
         Ok(done) => done,
-        Err(why) => {
-            state.refuse_drop(why);
-            return;
-        }
+        Err(why) => return state.refuse_drop(why),
     };
     let u = state.units();
     let h = done.hole;
-    let count = match &done.params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
-        _ => 0,
-    };
+    let count = hole_count(&done.params);
     let mut said = format!(
         "{label}: hole {} {} (X {} Y {} Ø{} {}) - {count} in the list",
         done.number,
@@ -164,23 +167,38 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     }));
 }
 
-/// Remove one axial hole by 0-based index from the open Drill, Bore or Thread
-/// operation (#6099: keyboard and AccessKit equal path to modifier-click).
+fn hole_count(params: &OpParams) -> usize {
+    match params {
+        OpParams::Drill { holes, cross, .. } => holes.len() + cross.len(),
+        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
+        _ => 0,
+    }
+}
+
+/// Remove one hole by list index (axial first, then radial) from the open
+/// Drill, Bore or Thread operation (#6099: keyboard and AccessKit).
 /// When the page draft matches the stored operation, commits immediately as
 /// one undoable `EditOperationParams`; when unapplied draft edits exist,
 /// removes from the draft so those edits are neither dropped nor prematurely
 /// committed.
 pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
-    let remove_from = |params: &mut OpParams| -> Option<(camcraft_app::drilling::Hole, usize)> {
-        let holes = match params {
-            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
-            _ => return None,
-        };
-        if index >= holes.len() {
-            return None;
+    let u = state.units();
+    let remove_from = |params: &mut OpParams| -> Option<String> {
+        let len = |v| units::len(v, u, 3);
+        match params {
+            OpParams::Drill { holes, cross, .. } if index >= holes.len() => {
+                let i = index - holes.len();
+                cross.get(i)?;
+                let h = cross.remove(i);
+                Some(format!("X {} Y {} Z {} Ø{}", len(h.origin.x), len(h.origin.y), len(h.origin.z), len(2.0 * h.radius)))
+            }
+            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
+                holes.get(index)?;
+                let h = holes.remove(index);
+                Some(format!("X {} Y {} Ø{}", len(h.xy.x), len(h.xy.y), len(2.0 * h.radius)))
+            }
+            _ => None,
         }
-        let removed = holes.remove(index);
-        Some((removed, holes.len()))
     };
     let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
     let clean = stored.as_ref().is_some_and(|op| {
@@ -188,17 +206,10 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
     });
     if clean && let Some(op) = stored {
         let mut next = op.params.clone();
-        let Some((h, count)) = remove_from(&mut next) else { return };
-        let u = state.units();
+        let Some(place) = remove_from(&mut next) else { return };
+        let count = hole_count(&next);
         let label = op.params.kind().info().label;
-        let said = format!(
-            "{label}: hole {} removed (X {} Y {} Ø{} {}) - {count} in the list",
-            index + 1,
-            units::len(h.xy.x, u, 3),
-            units::len(h.xy.y, u, 3),
-            units::len(2.0 * h.radius, u, 3),
-            u.as_str(),
-        );
+        let said = format!("{label}: hole {} removed ({place} {}) - {count} in the list", index + 1, u.as_str());
         state.op_ui.queued_params(next.clone());
         state.pending.push_back(CommandKind::PickedHole(Picked {
             name: name.to_owned(),
@@ -207,7 +218,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             what: HOLE_LIST,
             new_source: None,
         }));
-    } else {
-        let _ = remove_from(&mut state.op_ui.params);
+    } else if remove_from(&mut state.op_ui.params).is_some() {
+        state.op_page.hole_message = None;
     }
 }

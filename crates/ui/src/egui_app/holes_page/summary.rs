@@ -44,16 +44,20 @@ pub(in crate::egui_app) fn cached(
     state.frame_cache.drill_tip.read(&input, u, &to_program)
 }
 
-/// The Holes field head: the count of listed holes, with Detect holes beside
-/// it. Sets `detect` when the button is clicked (one recognize pass per click).
-pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool) {
-    field(ui, "Holes");
+/// The head of a hole or boss list: its count, the action that fills it and
+/// the one that clears it. Returns whether each was clicked. A long list has
+/// its count on the line that folds it.
+pub(super) fn head(ui: &mut Ui, count: usize, bosses: bool) -> (bool, bool) {
+    use super::super::layout::{pick_list, visible_rows::reveal};
+    field(ui, if bosses { "Bosses" } else { "Holes" });
     ui.horizontal(|ui| {
-        list_row(ui, count_text(count));
-        if button(ui, "Detect holes").clicked() {
-            *detect = true;
+        if !bosses && count <= pick_list::INLINE {
+            list_row(ui, count_text(count));
         }
-    });
+        let detect = reveal(button(ui, if bosses { "Detect bosses" } else { "Detect holes" })).clicked();
+        (detect, pick_list::clear(ui, count, "Remove every item from this list"))
+    })
+    .inner
 }
 
 /// "Selected holes: N".

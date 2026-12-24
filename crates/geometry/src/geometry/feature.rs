@@ -58,7 +58,7 @@ mod digest;
 pub use digest::{digest_of, ordered_digest_of};
 mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
+pub use runs::{ChainIndex, RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;

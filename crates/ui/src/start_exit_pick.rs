@@ -105,52 +105,56 @@ pub fn collecting(state: &State) -> bool {
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
+pub(crate) fn point(state: &State, found: &FeaturePick, role: StartExitRole) -> Result<Point2, String> {
+    if model::find_by_name(&state.world, &found.entity)
+        .is_some_and(|e| model::is_fixture(&state.world, &e))
+    {
+        return Err(format!(
+            "'{}' is a fixture - click on the part or stock for the {}",
+            found.entity,
+            role.label()
+        ));
+    }
+    let [x, y, z] = found.at;
+    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+        return Err(format!("that pick on '{}' has no finite position", found.entity));
+    }
+    // #3325: both slot kinds take the same viewport pick as the 2D Contour.
+    let kind = state.op_ui.params.kind().info().label;
+    let tilted = state.op_ui.params.tilt().is_some();
+    if pick_tab(&state.op_ui.params).is_none() {
+        return Err("This operation has no start or exit pick".into());
+    }
+    // #3960: a hole kind takes the centre of the hole that the click is on.
+    let mut at = Point2::new(x, y);
+    if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
+        let Some(centre) = hole_under_click(holes, at) else {
+            return Err(format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label()));
+        };
+        at = centre;
+    }
+    if tilted {
+        return Err(format!("{kind}: clear tilt before picking the {}", role.label()));
+    }
+    Ok(at)
+}
+
 /// Consume one viewport hit into the draft's start or exit point; fixtures,
 /// non-finite picks, and tilted contours are refused by name and write nothing.
 pub fn take(state: &mut State, found: &FeaturePick) {
     let Some(role) = state.op_ui.start_exit_pick else {
         return;
     };
-    if model::find_by_name(&state.world, &found.entity)
-        .is_some_and(|e| model::is_fixture(&state.world, &e))
-    {
-        *state.status = format!(
-            "'{}' is a fixture - click on the part or stock for the {}",
-            found.entity,
-            role.label()
-        );
-        return;
-    }
-    let [x, y, z] = found.at;
-    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
-        *state.status = format!("that pick on '{}' has no finite position", found.entity);
-        return;
-    }
-    // #3325: both slot kinds take the same viewport pick as the 2D Contour.
+    let at = match point(state, found, role) {
+        Ok(at) => at,
+        Err(why) => { *state.status = why; return; }
+    };
     let kind = state.op_ui.params.kind().info().label;
-    let tilted = state.op_ui.params.tilt().is_some();
-    if pick_tab(&state.op_ui.params).is_none() {
-        state.op_ui.start_exit_pick = None;
-        return;
-    }
-    // #3960: a hole kind takes the centre of the hole that the click is on.
-    let mut at = Point2::new(x, y);
-    if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
-        let Some(centre) = hole_under_click(holes, at) else {
-            *state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());
-            return;
-        };
-        at = centre;
-    }
     let (x, y) = (at.x, at.y);
     let Some(picks) = state.op_ui.params.path_picks_mut() else {
         state.op_ui.start_exit_pick = None;
         return;
     };
-    if tilted {
-        *state.status = format!("{kind}: clear tilt before picking the {}", role.label());
-        return;
-    }
     let pick = camcraft_app::path_picks::PathPick::xy(at);
     let list = match role {
         StartExitRole::Start => &mut picks.start,

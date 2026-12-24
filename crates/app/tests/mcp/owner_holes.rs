@@ -138,11 +138,12 @@ fn only_untouched_lists_follow_a_tool_swap_and_undo_restores_the_origin() {
     }
 }
 
-fn call(world: &World, history: &mut History, name: &str, args: Value) {
+fn call(world: &World, history: &mut History, name: &str, args: Value) -> Value {
     let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
     let wire = answer_live(world, history, None, &line.to_string()).reply.expect("reply");
     let reply: Value = serde_json::from_str(&wire).expect("json");
     assert_eq!(reply["result"]["isError"], false, "{name}: {wire}");
+    reply["result"]["structuredContent"].clone()
 }
 
 fn live_plate() -> (World, History) {
@@ -299,3 +300,6 @@ fn the_flipped_plates_counterbores_are_available_over_the_small_drilled_holes() 
         assert_eq!(ring["through"], false);
     }
 }
+
+#[path = "owner_sizes.rs"]
+mod owner_sizes;

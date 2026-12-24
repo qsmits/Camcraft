@@ -14,6 +14,9 @@ use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef, unpicked_source}
 use crate::shortcut_keys::{chord, command_key};
 use crate::state::{CommandKind, ErrorScope, GeoPick, State};
 
+mod actions;
+use actions::selection_actions;
+use super::layout::pick_list;
 use super::colorvision::text_inks;
 use super::layout::{Look, Seg, group, kit_segments, list_row, list_row_truncated, list_row_wrapped, small_button, small_button_enabled};
 use super::theme::{Tokens, clamp};
@@ -80,6 +83,18 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     // #7308: a kind whose picks are not what they look like says first
     // what to pick (Rotary Guided: edges along the part, not end loops).
     super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
+    let outside = matches!(state.op_ui.params, operation::OpParams::Contour {
+        side: camcraft_app::machining2d::Side::Auto | camcraft_app::machining2d::Side::Outside,
+        tilt: None, ..
+    }) && state.op_ui.area.open.is_none();
+    let whole_contour = outside && state.op_ui.area.outside_outline_only
+        && state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty()
+        && camcraft_app::sketch::find(&state.world, &state.op_ui.src_name).is_none();
+    let proposed_face = outside && state.op_ui.src_kind == 2 && state.pick_note.as_ref()
+        .is_some_and(|n| n.proposed && n.name == target && n.items == state.op_ui.geo);
+    if whole_contour || proposed_face {
+        list_row_wrapped(ui, RichText::new(crate::geo_pick_toggle::FIRST_CONTOUR));
+    }
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     let opts = [
@@ -92,22 +107,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     // stands above them (one row would cut "Vertices").
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
-    if state.geo_pick != GeoPick::Model
-        && small_button(ui, "Select all")
-            .on_hover_text(format!(
-                "select every visible {} - {}+click one to remove it",
-                match state.geo_pick {
-                    GeoPick::Face => "face",
-                    GeoPick::Edge => "edge",
-                    GeoPick::Vertex => "vertex",
-                    GeoPick::Model => "item",
-                },
-                command_key()
-            ))
-            .clicked()
-    {
-        crate::geo_pick_toggle::select_all(state);
-    }
+    selection_actions(ui, state, target);
     if state.geo_pick == GeoPick::Edge {
         // Multi-select was there but nobody could find it (user hand
         // test 2026-11-06): say it where the mode is chosen.
@@ -119,6 +119,10 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         list_row(ui, RichText::new(face_hint()).weak());
     }
     if state.op_ui.src_kind == 2 {
+        if let Some(note) = &state.pick_note
+            && !note.proposed && note.name == target && note.items == state.op_ui.geo {
+            list_row_wrapped(ui, RichText::new(&note.text));
+        }
         crate::frame_cost::time("ui/properties.op.picks.chips", || chips(ui, state, target, pal, origin_acts));
         // #187, #5270: the 3-2-1 alignment reads the picks as datums - a
         // flat face for Z, a straight edge for X, a vertex or bore for
@@ -149,7 +153,11 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo, &state.op_ui.params)
+        if crate::frame_memo::bulk_edges(&state.op_ui.geo) {
+            (vec!["Selected edges shown. Generate to check the full outline.".into()], None)
+        } else {
+            operation::selection_account(&state.world, live_setup, &state.op_ui.geo, &state.op_ui.params)
+        }
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());
@@ -165,14 +173,14 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         super::error_text::error_text(ui, text_inks(ui, &state.session_prefs).error, &msg);
     }
     let grammar = super::layout::grammar::label_column().is_some();
-    if state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
+    if !whole_contour && state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
         let n = state.op_ui.src_name.clone();
         if grammar {
             super::layout::grammar::line(ui, &format!("whole of '{n}' until a pick"));
         } else {
             list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
         }
-    } else if state.op_ui.src_kind != 2 {
+    } else if !whole_contour && state.op_ui.src_kind != 2 {
         if grammar {
             super::layout::grammar::line(ui, "whole stock contour until a pick");
         } else {
@@ -235,13 +243,27 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
     }
 }
 
-/// The picked features, one chip each: hovering lights the feature in
-/// the viewport (the shared interact law), x removes it - the last one
-/// falls back to the stock source.
 fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts: bool) {
-    let chips: Vec<(String, bool, GeoSel)> =
-        state.geo_chips().into_iter().map(|c| (c.label, c.missing, c.sel)).collect();
-    for (i, (label, missing, sel)) in chips.into_iter().enumerate() {
+    let count = state.op_ui.geo.len();
+    let noun = |g: &GeoSel| match g.feature {
+        FeatureSel::Chain(_) => "edges",
+        FeatureSel::Face(_) | FeatureSel::Patch(_) => "faces",
+        FeatureSel::Vertex(_) => "vertices",
+        _ => "picks",
+    };
+    let kind = state.op_ui.geo.first().map_or("picks", noun);
+    let kind = if state.op_ui.geo.iter().all(|g| noun(g) == kind) { kind } else { "picks" };
+    if pick_list::expanded(ui, target, count, kind) {
+        pick_list::rows(ui, target, count, |ui, range| chip_rows(ui, state, target, pal, origin_acts, range));
+    }
+}
+
+fn chip_rows(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts: bool, range: std::ops::Range<usize>) {
+    let single_line = origin_acts || state.op_ui.geo.len() > pick_list::INLINE;
+    let start = range.start;
+    for (offset, chip) in state.geo_chip_range(range).into_iter().enumerate() {
+        let crate::state::GeoChip { label, missing, sel } = chip;
+        let i = start + offset;
         let vertex = match &sel.feature {
             FeatureSel::Vertex(id) if !missing && origin_acts => Some((sel.entity.clone(), *id)),
             _ => None,
@@ -292,7 +314,7 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 } else {
                     RichText::new(&label)
                 };
-                let resp = if origin_acts { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
+                let resp = if single_line { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
                 // #1507: the label, the remove button and the row's other
                 // buttons all light the pick: "which one am I removing?".
                 if resp.hovered() || x.hovered() {
@@ -325,13 +347,6 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 }
             }
         }
-    }
-    let after = match unpicked_source(state.op_ui.params.kind()) {
-        SrcRef::Stock => "drop every pick - the stock bounds the operation again",
-        _ => "drop every pick - the operation then waits for new ones",
-    };
-    if small_button(ui, "Clear").on_hover_text(after).clicked() {
-        drop_picks(state, target);
     }
 }
 

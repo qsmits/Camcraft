@@ -155,13 +155,13 @@ fn a_refused_wall_pick_is_shown_under_the_picks() {
     state.pending.push_back(CommandKind::SetOperationGeometry { name: "P1".into(), items: vec![wall] });
     state.drain_actions();
     let msg = state.error_for(ErrorScope::Operation).map(str::to_owned).expect("refused at the pick");
-    assert!(msg.contains("projects to a line from above"), "{msg}");
+    assert!(msg.contains("has no closed outline from above"), "{msg}");
     assert!(has_path(&state), "the refusal wrote nothing");
     let mut harness = page(state);
     harness.run();
     // Under the picks AND in the footer: the Geometry tab is the open one.
     assert!(
-        labels_containing(&harness, "select a horizontal face or a closed edge chain") >= 2,
+        labels_containing(&harness, "pick a horizontal face or a closed edge chain") >= 2,
         "the pick line carries the refusal and its fix"
     );
 }

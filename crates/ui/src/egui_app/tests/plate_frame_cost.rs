@@ -253,6 +253,9 @@ fn plate_frame_cost_events() {
 fn still_plate_reuses_derivations_and_only_draws_visible_holes() {
     let (mut h, _) = plate();
     show(&mut h, "Drill");
+    // The list of 14 holes starts folded.
+    h.get_by_label("Show all").click();
+    h.run_steps(4);
     let counts = |h: &H| {
         let cache = &h.state().state.frame_cache;
         (cache.drill_tip.builds(), cache.paths.line_builds(), cache.extents.walks(), model::feature_digests(), model::patch_builds())

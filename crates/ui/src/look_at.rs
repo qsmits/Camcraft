@@ -29,6 +29,10 @@ pub(crate) fn arm(state: &mut State, on: bool) {
 /// toward the eye. `None` on a miss or on a degenerate triangle.
 #[must_use]
 pub(crate) fn face_direction(state: &State, p: [f32; 2]) -> Option<[f64; 3]> {
+    hit(state, p).map(|(direction, _)| direction)
+}
+
+pub(crate) fn hit(state: &State, p: [f32; 2]) -> Option<([f64; 3], crate::state::HoverHit)> {
     let (origin, dir) = crate::interact::ray_at(state, p)?;
     let (name, facet, _) = pick::first_hit_f(&state.world, origin, dir, |n| state.hidden_in_view(n))?;
     let entity = model::find_by_name(&state.world, &name)?;
@@ -47,7 +51,7 @@ pub(crate) fn face_direction(state: &State, p: [f32; 2]) -> Option<[f64; 3]> {
     // Toward the eye, whatever the winding of the triangle is.
     let facing = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
     let s = if facing > 0.0 { -1.0 / len } else { 1.0 / len };
-    Some([n[0] * s, n[1] * s, n[2] * s])
+    Some(([n[0] * s, n[1] * s, n[2] * s], crate::state::HoverHit { entity: name, facet, feature: None }))
 }
 
 /// The armed click: turn the view to the face under `p`, or say that there

@@ -55,7 +55,12 @@ fn page_of(mut st: State, kind: &str, tool: &str) -> Harness<'static, State> {
     }
     let op = CreateOperation::new(&st.world, "Op", tool, SrcRef::Entity("hole_on_pocket_wall".into()), params).expect("operation");
     st.history.execute(&st.world, op);
-    st.detect_holes("Op");
+    // The test intentionally threads a plain Ø6 opening.
+    if kind == "Thread" || tool == "TAP-M6" {
+        st.detect_all_holes("Op");
+    } else {
+        st.detect_holes("Op");
+    }
     st.drain_actions();
     st.pending.push_back(CommandKind::Select(Some("Op".into())));
     st.drain_actions();
@@ -226,6 +231,10 @@ fn review_b11_tap_feed_and_speed_are_read_only() {
 #[test]
 fn review_s1_cutting_suggestion_uses_inches_in_header_and_body() {
     let mut st = job("DR-0600");
+    // The user's own speed: the suggestion is offered, it is not in the numbers.
+    let own = model::find_by_name(&st.world, "DR-0600").and_then(|e| model::tool_of(&st.world, &e)).expect("drill");
+    let own = camcraft_app::tools::Tool { rpm: 5000.0, ..own };
+    st.history.execute(&st.world, camcraft_app::commands::ChangeTool::new(&st.world, "DR-0600", own).expect("speed"));
     st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("material"));
     st.history.execute(&st.world, camcraft_app::commands::SetUnits::new(&st.world, camcraft_app::units::Unit::Inches).expect("inches"));
     let h = page_of(st, "Drill", "DR-0600");

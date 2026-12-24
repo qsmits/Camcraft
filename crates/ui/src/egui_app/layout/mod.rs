@@ -11,6 +11,7 @@
 
 mod controls;
 pub(crate) mod visible_rows;
+pub(crate) mod pick_list;
 pub(crate) mod guide;
 mod row_name;
 mod form;

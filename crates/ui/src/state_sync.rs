@@ -173,47 +173,103 @@ impl State {
             .push_back(CommandKind::GenerateOperation(name.to_string()));
     }
 
-    /// Arm the Drill page's "Detect holes" click: recognize against the
-    /// operation's source geometry *now* - one pass per click, never per
-    /// paint frame - and commit the result as an undoable parameter edit.
-    /// The geometry comes from the draft when this pane targets the
-    /// operation (what the user sees is what gets stored, so a dirty
-    /// draft's other edits ride along and the panel never shows holes the
-    /// world does not have); a click aimed at another operation refetches
-    /// from the world instead of silently flushing some other pane's
-    /// unsaved typing.
+    /// On a click only: an empty rack can start the operation directly
+    /// if the shipped library has one unambiguous drill for the part.
+    pub(crate) fn take_new_drill(&mut self, kind: usize) -> bool {
+        if kind != operation::OpType::Drill.ordinal()
+            || !operation::OpType::Drill.info().admits(camcraft_app::part_in_spindle::active_work_kind(&self.world))
+        {
+            return false;
+        }
+        let setup = camcraft_app::setup::active(&self.world);
+        let mut params = crate::operations::quick_params(kind);
+        let src = operation::source_for_new(&self.world, setup.as_deref(), None, &mut params);
+        if !operation::hole_proposal::can_take_drill(&self.world, setup.as_deref(), &src, &params) {
+            return false;
+        }
+        crate::actions::add_operation_with(self, kind, "");
+        true
+    }
+
+    /// The ribbon and a setup made for a new operation use one creation
+    /// command, including an automatically mounted drill if there is one.
+    pub(crate) fn create_proposed_operation(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
+        use camcraft_app::commands::CreateOperation;
+        match CreateOperation::proposing(&self.world, name, tool, src, params, None) {
+            Ok((command, summary)) => {
+                self.execute_edit(command);
+                let mut status = format!("operation {name} created");
+                if let Some(summary) = summary {
+                    if let Some(taken) = summary.tool_taken {
+                        let line = format!("tool {taken} taken for these holes");
+                        self.note_holes(name, &taken, line);
+                    }
+                    if let Some(note) = summary.tool_note {
+                        status.push_str(&format!(" · {note}"));
+                    }
+                }
+                *self.status = status;
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
+        }
+    }
+
+    /// The tool and source on the page govern the click. An explicit size
+    /// or All is a personal selection, even if it equals today's proposal.
     pub fn detect_holes(&mut self, name: &str) {
+        self.detect_for_page(name, false, None);
+    }
+
+    pub fn detect_all_holes(&mut self, name: &str) {
+        self.detect_for_page(name, true, None);
+    }
+
+    pub(crate) fn detect_size(&mut self, name: &str, row: &operation::hole_proposal::Size) {
+        self.detect_for_page(name, false, Some(row));
+    }
+
+    fn detect_for_page(&mut self, name: &str, all: bool, size: Option<&operation::hole_proposal::Size>) {
         let Some(entity) = model::find_by_name(&self.world, name) else {
-            self.refuse(
-                ErrorScope::Operation,
-                format!("no operation named '{name}'"),
-            );
-            return;
+            return self.refuse(ErrorScope::Operation, format!("no operation named '{name}'"));
         };
         let Some(op) = model::operation_of(&self.world, &entity) else {
-            self.refuse(
-                ErrorScope::Operation,
-                format!("'{name}' is not an operation"),
-            );
-            return;
+            return self.refuse(ErrorScope::Operation, format!("'{name}' is not an operation"));
         };
         let draft = name == self.op_ui.name;
         let current = if draft { &self.op_ui.params } else { &op.params };
-        // The rule (which list, the turret's radial half, the refusals)
-        // lives in the app, shared with the MCP `detect_holes` tool
-        // (#312), so a click and an agent store the same holes.
         let src = if draft { self.op_ui.src() } else { op.src.clone() };
-        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
+        let tool = if draft { self.op_ui.tool.clone() } else { op.tool.clone() };
+        let setup = op.setup.as_deref();
+        let found = if all || operation::hole_proposal::list(current).is_none() {
+            operation::detect_holes_for_ui(&self.world, name, current, setup, &src)
+        } else if let Some(t) = model::find_by_name(&self.world, &tool).and_then(|e| model::tool_of(&self.world, &e)) {
+            match operation::detect_holes_matching(&self.world, name, current, setup, &src, &t, size) {
+                Ok(Some(found)) => Ok(found),
+                Ok(None) => {
+                    let line = operation::hole_proposal::drawn_threads_line(&self.world, name, setup, &src, current, &t)
+                        .unwrap_or_else(|| operation::hole_proposal::Sizes::read(&self.world, setup, &src, current).miss(&t));
+                    if draft {
+                        self.note_holes(name, &tool, line);
+                    } else {
+                        *self.status = line;
+                    }
+                    return;
+                }
+                Err(why) => Err(why),
+            }
+        } else {
+            Err(format!("Choose a tool for {name} before detecting holes."))
+        };
+        match found {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
+                let notes = skipped.into_iter().chain(undersize).chain(counterbores).collect();
                 if draft {
-                    self.op_ui.queued_params(params.clone());
+                    self.op_page.hole_message = None;
+                    self.queue_hole_selection(&op, params, all || size.is_some(), notes);
+                } else {
+                    self.pending.push_back(CommandKind::DetectedHoles { name: name.to_owned(), params, notes });
                 }
-                self.pending.push_back(CommandKind::DetectedHoles {
-                    name: name.to_string(),
-                    params,
-                    notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),
-                });
             }
         }
     }

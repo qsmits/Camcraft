@@ -83,7 +83,7 @@ impl State {
                     let differs = in_doc && super::pick::differs(self, &t.name, &t.tool, Some(t));
                     ToolRow { mine: true, differs, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });
-                let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
+                let shipped = tools::offered().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
                     let (in_doc, number) = held(n);
                     let differs = in_doc && super::pick::differs(self, n, &t, None);
                     ToolRow { differs, ..row(n.to_owned(), t, number, None, in_doc) }
@@ -155,6 +155,7 @@ impl State {
             .all
             .iter()
             .enumerate()
+            .filter(|(_, l)| l.offered())
             .filter(|(_, l)| {
                 if q.is_empty() {
                     return true;

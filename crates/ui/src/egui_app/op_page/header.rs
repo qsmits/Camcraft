@@ -72,38 +72,6 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
     }
 }
 
-/// The next drill uses the same rows (including personal tools), comparison
-/// prompt and command as the Library window.
-pub(super) fn missing_drill(ui: &mut Ui, state: &mut State) {
-    use camcraft_app::{model, operation::{OpParams, OpType, hole_proposal}, tools::ToolKind};
-    let Some(op) = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e)) else { return };
-    let draft = state.drafted_operation(&state.op_ui.name, op);
-    let OpParams::Drill { holes, .. } = &draft.params else { return };
-    let Some(h) = holes.first().filter(|_| hole_proposal::automatic(&draft)) else { return };
-    let d = 2.0 * h.radius;
-    let fits = |t: &camcraft_app::tools::Tool| t.kind == ToolKind::Drill && hole_proposal::matches_size(t.diameter, d);
-    if model::find_by_name(&state.world, &draft.tool).and_then(|e| model::tool_of(&state.world, &e))
-        .is_some_and(|t| fits(&t) || t.kind == ToolKind::Tap)
-    {
-        return;
-    }
-    let catalog = state.tool_hits(crate::state::ToolSource::Catalog, "");
-    if let Some(row) = catalog.rows.iter().find(|r| fits(&r.tool)) {
-        let label = format!("Take {} from the library", row.name);
-        if layout::button(ui, &label).clicked() {
-            state.choose_tool_for(ToolUse::Operation(state.op_ui.name.clone()));
-            super::super::tool_library_dialog::pick::choose(state, row.clone());
-        }
-    } else if catalog.rows.iter().filter(|r| r.tool.kind == ToolKind::Drill).all(|r| r.tool.diameter < d)
-        && layout::button(ui, "Bore…").clicked()
-    {
-        let kind = OpType::Bore.ordinal();
-        if !crate::egui_app::follow_create_gate(state, kind) {
-            crate::actions::add_operation(state, kind);
-        }
-    }
-}
-
 /// Flow v2 slice 38: the tool can come from the library, on this page.
 pub(super) fn library_door(ui: &mut Ui, state: &mut State) {
     if layout::button(ui, CHOOSE).on_hover_text("Pick a tool of the library for this operation; the document gets it when it does not have it").clicked() {

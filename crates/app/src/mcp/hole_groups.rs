@@ -7,6 +7,8 @@
 //! `operation::detect_hole_groups`, and `operation::create_hole_group_batch`.
 
 use super::edit::find_op;
+use crate::operation::hole_proposal::Sizes;
+use crate::tools::Tool;
 use super::pick::req_model;
 use super::setup_tools::cmd_err;
 use super::tools::opt_str;
@@ -143,6 +145,20 @@ fn override_for(a: &Map<String, Value>, group_idx: usize, pos: usize) -> Result<
     }
 }
 
+fn requested_tool(env: &Env, a: &Map<String, Value>) -> Result<Option<Tool>, String> {
+    opt_str(a, "tool")?.map(|name| {
+        model::find_by_name(&env.world, name)
+            .and_then(|e| model::tool_of(&env.world, &e))
+            .ok_or_else(|| format!("no document tool named '{name}'"))
+    }).transpose()
+}
+
+fn size_rows(sizes: &Sizes) -> Value {
+    Value::Array(sizes.rows.iter().map(|s| json!({
+        "label": s.label, "count": s.holes.len(), "note": s.note
+    })).collect())
+}
+
 fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> Result<Value, String> {
     for k in ["min_diameter", "max_diameter", "hole_type"] {
         if a.get(k).is_some_and(|v| !v.is_null()) {
@@ -152,7 +168,13 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
     req_model(env, model_name)?;
     let setup = crate::setup::active(&env.world);
     let src = SrcRef::Entity(model_name.to_owned());
-    let groups = operation::detect_hole_groups(&env.world, setup.as_deref(), &src)?;
+    let tool = requested_tool(env, a)?;
+    let mut holes = operation::holes_of(&env.world, setup.as_deref(), &src).map_err(|e| e.to_string())?;
+    let sizes = Sizes::new(&env.world, setup.as_deref(), &src, &holes);
+    if let Some(t) = &tool {
+        holes.retain(|h| sizes.fits(t, h));
+    }
+    let groups = crate::drilling::group_holes(&holes, &operation::document_tap_diameters(&env.world));
     // The same facets recognition read, for the floor reading of each hole.
     let tris = operation::source_facets(&env.world, setup.as_deref(), &src)?;
     let hole_count: usize = groups.iter().map(|g| g.holes.len()).sum();
@@ -161,11 +183,15 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
     let centres = centre_view(&env.world, setup.as_deref(), &src, &found)?;
     let mut out = json!({
         "model": model_name,
+        "sizes": size_rows(&sizes),
         "frame": "world",
         "hole_count": hole_count,
         "group_count": groups.len(),
         "centre_source": centres,
     });
+    if let Some(t) = &tool && holes.is_empty() {
+        out["message"] = json!(sizes.miss(t));
+    }
     // #6374 S4: name the modeled threads. Nothing leaves its group.
     if let Some(entity) = model::find_by_name(&env.world, model_name) {
         let named = crate::thread_holes::named(&env.world, &entity, setup.as_deref());
@@ -234,8 +260,23 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
         max_diameter: opt_pos_f64(a, "max_diameter")?,
         hole_type,
     };
-    let operation::DetectedHoles { params: next, skipped, undersize, counterbores } =
-        operation::detect_holes_filtered(&env.world, &key, &op.params, op.setup.as_deref(), &op.src, &filter)?;
+    let setup = op.setup.as_deref();
+    let tool = requested_tool(env, a)?;
+    let sizes = Sizes::read(&env.world, setup, &op.src, &op.params);
+    let operation::DetectedHoles { params: next, skipped, undersize, counterbores } = if let Some(t) = tool {
+        match operation::detect_holes_by_tool(&env.world, &key, &op.params, setup, &op.src, filter, &t)? {
+            None => {
+                let message = operation::hole_proposal::drawn_threads_line(&env.world, &key, setup, &op.src, &op.params, &t).unwrap_or_else(|| sizes.miss(&t));
+                return Ok(json!({
+                    "operation": key, "status": "unchanged", "holes": 0, "radial_holes": 0,
+                    "message": message, "sizes": size_rows(&sizes)
+                }));
+            }
+            Some(result) => result,
+        }
+    } else {
+        operation::detect_holes_filtered(&env.world, &key, &op.params, setup, &op.src, &filter)?
+    };
     // An external thread lists bosses, which no hole face answers.
     let stored: &[Hole] = match &next {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, external: false, .. } => holes,
@@ -252,6 +293,7 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
     Ok(json!({
         "operation": key,
         "holes": holes,
+        "sizes": size_rows(&sizes),
         "radial_holes": radial,
         "skipped": skipped,
         "undersize": undersize,
@@ -278,6 +320,7 @@ pub(super) fn s_detect_holes() -> Value {
         "type": "object",
         "properties": {
             "name": { "type": "string", "description": "Existing Drill, Bore, or Thread operation name to fill (key or label)." },
+            "tool": { "type": "string", "description": "Filter by a document tool name. Returns sizes with counts across the source. No match leaves an operation unchanged." },
             "min_diameter": { "type": "number", "description": "Optional minimum hole diameter (mm) when filling an existing operation." },
             "max_diameter": { "type": "number", "description": "Optional maximum hole diameter (mm) when filling an existing operation." },
             "hole_type": { "type": "string", "enum": ["through", "blind", "counterbored", "tapped"], "description": "Optional hole type filter when filling an existing operation." },

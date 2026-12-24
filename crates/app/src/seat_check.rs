@@ -46,7 +46,7 @@
 
 use flecs_ecs::prelude::World;
 
-pub use self::kept::{forget, judgements};
+pub use self::kept::{forget, judgements, keeps};
 pub use self::seen::Hang;
 use self::own::{declared, shank_of};
 use self::seen::{seen_word, unless_seen};
@@ -165,6 +165,9 @@ impl Finding {
         if self.level != Level::Hold {
             return out;
         }
+        if let Some(ways) = self.ways_out() {
+            return out + &ways;
+        }
         if let Some(why) = &self.refusal {
             out.push_str(&format!(". It cannot be seated again as it is: {why}"));
         } else if !self.steps.is_empty() {
@@ -173,12 +176,7 @@ impl Finding {
                 self.change()
             ));
         }
-        if self.held_unseen() {
-            out.push_str(", or confirm that something which is not in the model holds the part");
-        } else if self.hang.is_some() && !self.by_eye() {
-            out.push_str(", or confirm that the part is held at this height with nothing under it");
-        }
-        out
+        out + self.offer()
     }
 }
 

@@ -17,7 +17,7 @@ mod axial;
 mod bore_strategy;
 mod spot_to; // #897
 pub(super) mod summary;
-use axial::axial_hole_rows;
+pub(super) mod picker;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
 use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
 
@@ -42,41 +42,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             break_through,
             break_through_from, picks: _,
         } => {
-            if tab == SEC_GEO {
-                summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
-                summary::rows(ui, cx.drill_tip.as_deref());
-                if holes.is_empty() && cross.is_empty() {
-                    super::layout::grammar::line(ui, cx.empty_holes);
-                }
-                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
-                // The radial half of the list (M5.2 F2): a cross hole
-                // states its mouth in world XYZ, its plunge by the
-                // station's axis, and its floor as a travel INWARD
-                // from the mouth - the mouth is the surface it opens
-                // on, not a Z plane.
-                for (i, h) in cross.iter().enumerate() {
-                    let station = if h.dir.x != 0.0 { "X" } else { "Y" };
-                    let floor = if h.through {
-                        "through".to_owned()
-                    } else {
-                        format!("depth {}", units::len(-h.floor_d, u, 3))
-                    };
-                    list_row(
-                        ui,
-                        format!(
-                            "R{}  ({}, {}, {})  Ø{}  plunge {station}  {floor}",
-                            holes.len() + i + 1,
-                            units::len(h.origin.x, u, 3),
-                            units::len(h.origin.y, u, 3),
-                            units::len(h.origin.z, u, 3),
-                            units::len(2.0 * h.radius, u, 3),
-                        ),
-                    );
-                }
-                // Detect holes sits in the head (one recognize pass per
-                // click, never per paint frame): the list it finds replaces
-                // the draft's, and the command lands so undo restores it.
-            }
             if tab == SEC_HEIGHTS {
                 height_editor(
                     ui,
@@ -134,7 +99,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             plunge_feed,
             climb,
             tolerance,
-            holes,
+            holes: _,
             break_through,
             strategy,
             pass_start,
@@ -157,17 +122,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     }
                 }
                 lead_page::leads_tab(ui, u, "bore", None, links);
-            }
-            if tab == SEC_GEO {
-                field(ui, "Holes");
-                if holes.is_empty() {
-                    super::layout::grammar::line(ui, cx.empty_holes);
-                }
-                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
-                if button(ui, "Detect holes").clicked() {
-                    cx.detect_holes = true;
-                }
-                hint(ui, "a stepped hole is declined by name at generate - this ride wants one finished wall per hole");
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -223,17 +177,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             climb,
-            holes,
+            holes: _,
             pitch,
             hand,
             external,
             passes,
             break_through, insert: _, picks: _,
         } => {
-            if tab == SEC_GEO {
-                // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole, cx.empty_holes);
-            }
             if tab == SEC_HEIGHTS {
                 height_editor(
                     ui,

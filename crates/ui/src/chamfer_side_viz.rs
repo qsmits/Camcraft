@@ -45,7 +45,7 @@ pub(crate) struct SideSlot {
 
 /// Whether the open operation is a 2D Chamfer on Side Auto.
 fn auto_chamfer(state: &State) -> bool {
-    !state.op_ui.name.is_empty() && matches!(&state.op_ui.params, OpParams::Chamfer2D { side: Side::Auto, .. })
+    !crate::frame_memo::bulk_edges(&state.op_ui.geo) && !state.op_ui.name.is_empty() && matches!(&state.op_ui.params, OpParams::Chamfer2D { side: Side::Auto, .. })
 }
 
 /// The verdict to draw for the rings `drawn`: only when they are the open

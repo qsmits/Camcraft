@@ -17,7 +17,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::contour::{PreparedBand, prepare_band};
 use super::contour_comp;
-use super::contour_depth::{Ladder, PlaneScope, ladder, unread_error};
+use super::contour_depth::{Ladder, PlaneScope, first_ladder, ladder, unread_error};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
 use super::contour_start::{self, Picked};
@@ -26,7 +26,7 @@ use super::contour_whole_fence::{Planned, Sink, WholePlan, flush};
 use super::contour_whole_say::{
     band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at, note_rings_without_floor,
 };
-use super::contour_whole_gap::say_gap;
+use super::contour_whole_gap::{contour_source_region, say_gap};
 use super::contour_whole_reach::{plan_band, reach_up};
 use super::contour_whole_slice::{next_region, whole_region_at};
 use super::face::GenError;
@@ -164,7 +164,19 @@ pub fn contour_whole_bodies(
     bodies: &[Range<usize>],
     p: &ContourParams,
 ) -> Result<Toolpath, GenError> {
-    contour_whole_bodies_with(top_region, part, bodies, p, &mut Ok).map(|(path, _)| path)
+    contour_whole_bands(top_region, part, bodies, p).map(|(path, _)| path)
+}
+
+/// A whole model and the regions cut, without authored boundaries.
+/// Only this source can propose an exterior if the interior features
+/// would exceed the all-rings work budget.
+pub fn contour_whole_bands(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+) -> Result<(Toolpath, Vec<Region>), GenError> {
+    whole(top_region, part, bodies, p, &mut Ok, true)
 }
 
 /// [`contour_whole_bodies`] with a caller-supplied per-band region transform
@@ -176,11 +188,22 @@ pub fn contour_whole_bodies_with(
     p: &ContourParams,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
+    whole(top_region, part, bodies, p, area_at, false)
+}
+
+fn whole(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+    area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+    allow_outside: bool,
+) -> Result<(Toolpath, Vec<Region>), GenError> {
     if p.side == Side::Inside {
         let path = super::contour::contour_on_bodies(top_region, part, bodies, p)?;
         return Ok((path, vec![top_region.clone()]));
     }
-    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at)?;
+    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at, allow_outside)?;
     say_gap(&mut plan.lead_notes, &plan.walked, &plan.planned, p)?;
     let walked = plan.walked.clone();
     Ok((plan.finish(p)?, walked))
@@ -196,6 +219,7 @@ pub(super) fn plan_whole(
     p: &ContourParams,
     floor_leave: f64,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+    allow_outside: bool,
 ) -> Result<WholePlan, GenError> {
     let _plane_budget = PlaneScope::enter(); // one plane budget for the whole generate (#6534)
     let fp = &ContourParams { stock_to_leave: floor_leave, ..p.clone() };
@@ -217,6 +241,7 @@ pub(super) fn plan_whole(
     let mut current_region = top_region.clone();
     let mut ceiling = p.top_z;
     let mut used_fallback = false;
+    let mut outside_only = false;
     let mut pick_matched = p.picks.first(crate::path_picks::PickRole::Start).is_none();
     let mut exit_matched = p.picks.first(crate::path_picks::PickRole::Exit).is_none();
     let mut deferred_pick = None;
@@ -242,7 +267,23 @@ pub(super) fn plan_whole(
         let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
 
         let mut ring_notes = Vec::new();
-        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, floor_leave, &mut ring_notes);
+        // Re-plan before emitting a single move. A start or exit pick
+        // might name an inner ring and must never be silently discarded.
+        let lad = if allow_outside && band_idx == 0 && !outside_only && pick.is_none() && exit.is_none()
+            && deferred_pick.is_none() && deferred_exit.is_none()
+            && p.tab_count == 0 && p.picks.tabs.is_empty()
+            && current_region.loops().iter().any(|l| !l.is_ccw())
+        {
+            let Some(lad) = first_ladder(&band.plan, part, bodies, remaining, ceiling, r, floor_leave, &mut ring_notes) else {
+                outside_only = true;
+                current_region = contour_source_region(current_region, true)?;
+                say(&mut lead_notes, "Cutting the outside outline only. Pick a hole or pocket separately to cut it.".into());
+                continue;
+            };
+            lad
+        } else {
+            ladder(&band.plan, part, bodies, remaining, ceiling, r, floor_leave, &mut ring_notes)
+        };
         if check_unread(&lad, remaining, p, &b).is_err() {
             flush_planned!();
             check_unread(&lad, remaining, p, &b)?;
@@ -272,7 +313,7 @@ pub(super) fn plan_whole(
                 used_fallback = true;
                 let (raw, next_mid) = next_region(part, bodies, fp, ceiling, remaining[0], emitted)?;
                 mid = next_mid;
-                current_region = area_at(raw)?;
+                current_region = contour_source_region(area_at(raw)?, outside_only)?;
                 if let Some((band, lad, trimmed, pick, exit)) = kept {
                     let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
                     forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut lead_notes);
@@ -304,7 +345,7 @@ pub(super) fn plan_whole(
                 let (raw, next_mid) = next_region(part, bodies, fp, ceiling, remaining[0], true)?;
                 mid = next_mid;
                 current_region = match area_at(raw) {
-                    Ok(r) => r,
+                    Ok(r) => contour_source_region(r, outside_only)?,
                     Err(e) => {
                         forward_band_notes(&band, &lad, last_z, Some(&[][..]), ring_notes, &mut lead_notes);
                         planned.push(Planned { band, lad: trimmed, pick, exit });

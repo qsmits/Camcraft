@@ -22,13 +22,7 @@ use crate::tools::{Tool, WorkMaterial};
 /// A number that a tool gives to an operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Number {
-    Feed,
-    Plunge,
-    Stepover,
-    Stepdown,
-    Helix,
-    Lead,
-    Peck,
+    Feed, Plunge, Stepover, Stepdown, Helix, Lead, Peck,
     /// The entry feeds that a suggestion raised for a thin chip states: at full
     /// engagement no raise is allowed (`suggestion_feeds`).
     Ramp,
@@ -114,6 +108,11 @@ impl NumberOrigins {
         if let Some(o) = self.numbers.get_mut(n as usize) {
             *o = origin;
         }
+    }
+
+    /// Explicit size picks own even an unchanged list.
+    pub fn own_holes(&mut self) {
+        self.set(Number::Holes, Origin::Typed);
     }
 
     /// `mine`, with the speed's origin of `other`.

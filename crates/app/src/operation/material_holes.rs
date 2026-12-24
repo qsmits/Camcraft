@@ -6,6 +6,12 @@
 //! commercial CAM workflows; no vendor source was consulted.
 
 use super::*;
+use super::hole_proposal::{Size, Sizes};
+use crate::tools::Tool;
+
+#[path = "hole_scan.rs"]
+pub(super) mod hole_scan;
+pub use hole_scan::{hole_scan_count, hole_scan_pending};
 
 #[path = "hole_brep.rs"]
 mod hole_brep;
@@ -67,31 +73,15 @@ pub fn holes_of(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<Vec<crate::drilling::Hole>, GenError> {
-    let m = material_of(world, setup, src)?;
-    let mut holes = crate::drilling::recognize(&m.facets);
-    brep_centres(world, setup, src, &mut holes, &m.facets);
-    Ok(holes)
-}
-
-fn refine_mouths(
-    world: &World, setup: Option<&str>, src: &SrcRef,
-    axial: &mut [crate::drilling::Hole], rings: &mut [crate::drilling::Counterbore],
-    facets: &[camcraft_geometry::geometry::Triangle],
-) {
-    let before = axial.to_vec();
-    brep_centres(world, setup, src, axial, facets);
-    if let SrcRef::Entity(name) = src {
-        hole_brep::brep_ring_centres(world, setup, name, rings, &before, axial, facets);
-    }
+    Ok(hole_scan::read(world, setup, src)?.axial.clone())
 }
 
 /// The same refined mouth rings as Detect, before a new Bore has a
 /// mounted tool in the document.
 pub(super) fn bore_mouths(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<crate::drilling::Hole>, GenError> {
-    let mat = material_of(world, setup, src)?;
-    let ((mut axial, _, mut rings), _) = crate::drilling::analyze_noted(&mat.facets);
-    refine_mouths(world, setup, src, &mut axial, &mut rings, &mat.facets);
-    super::bore_rings::take_rings(&mut axial, &rings);
+    let scan = hole_scan::read(world, setup, src)?;
+    let mut axial = scan.axial.clone();
+    super::bore_rings::take_rings(&mut axial, &scan.rings);
     Ok(axial)
 }
 
@@ -102,8 +92,7 @@ pub fn counterbores_of(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<Vec<crate::drilling::Counterbore>, GenError> {
-    let m = material_of(world, setup, src)?;
-    Ok(crate::drilling::recognize_counterbores(&m.facets))
+    Ok(hole_scan::read(world, setup, src)?.rings.clone())
 }
 
 /// The boss list of one source (#985): the same world-transformed
@@ -123,8 +112,7 @@ pub fn cross_holes_of(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<Vec<crate::drilling::CrossHole>, GenError> {
-    let m = material_of(world, setup, src)?;
-    Ok(crate::drilling::recognize_cross(&m.facets))
+    Ok(hole_scan::read(world, setup, src)?.cross.iter().map(|(h, _)| *h).collect())
 }
 
 /// Detect holes (M2.4 C; shared with the MCP server by #312): `params`
@@ -145,7 +133,7 @@ pub fn detect_holes(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), false)
+    required_holes(world, name, params, setup, src, Options::default())
 }
 
 /// Detect holes for the desktop app (#7641): same recognition and rules as
@@ -158,7 +146,7 @@ pub fn detect_holes_for_ui(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), true)
+    required_holes(world, name, params, setup, src, Options { for_ui: true, ..Default::default() })
 }
 
 /// Detect holes with an optional diameter/type filter (#6131).
@@ -170,7 +158,39 @@ pub fn detect_holes_filtered(
     src: &SrcRef,
     filter: &super::HoleFilter,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_inner(world, name, params, setup, src, filter, false)
+    required_holes(world, name, params, setup, src, Options { filter: *filter, ..Default::default() })
+}
+
+/// Detect for the draft tool or select a specific size.
+pub fn detect_holes_matching(
+    world: &World, name: &str, params: &OpParams, setup: Option<&str>, src: &SrcRef,
+    tool: &Tool, size: Option<&Size>,
+) -> Result<Option<DetectedHoles>, String> {
+    let opts = Options { for_ui: true, selection: Some((tool, size)), ..Default::default() };
+    detect_holes_inner(world, name, params, setup, src, opts)
+}
+
+pub(crate) fn detect_holes_by_tool(
+    world: &World, name: &str, params: &OpParams, setup: Option<&str>, src: &SrcRef,
+    filter: HoleFilter, tool: &Tool,
+) -> Result<Option<DetectedHoles>, String> {
+    let opts = Options { for_ui: false, filter, selection: Some((tool, None)) };
+    detect_holes_inner(world, name, params, setup, src, opts)
+}
+
+#[derive(Default)]
+struct Options<'a> {
+    for_ui: bool,
+    filter: HoleFilter,
+    selection: Option<(&'a Tool, Option<&'a Size>)>,
+}
+
+fn required_holes(
+    world: &World, name: &str, params: &OpParams, setup: Option<&str>, src: &SrcRef,
+    options: Options<'_>,
+) -> Result<DetectedHoles, String> {
+    detect_holes_inner(world, name, params, setup, src, options)?
+        .ok_or_else(|| "No holes match the selection.".to_owned())
 }
 
 fn detect_holes_inner(
@@ -179,12 +199,15 @@ fn detect_holes_inner(
     params: &OpParams,
     setup: Option<&str>,
     src: &SrcRef,
-    filter: &super::HoleFilter,
-    for_ui: bool,
-) -> Result<DetectedHoles, String> {
+    options: Options<'_>,
+) -> Result<Option<DetectedHoles>, String> {
+    let Options { filter, for_ui, selection } = options;
     let mut params = params.clone();
     // #985: an external Thread operation lists bosses, read the same way.
     if let OpParams::Thread { external: true, holes, .. } = &mut params {
+        if selection.is_some() {
+            return Err("tool size filtering does not apply to external thread bosses".into());
+        }
         if filter.hole_type.is_some() {
             return Err("hole_type filter does not apply to external thread bosses".into());
         }
@@ -202,22 +225,19 @@ fn detect_holes_inner(
             return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
         }
         *holes = found;
-        return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new(), counterbores: Vec::new() });
+        return Ok(Some(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new(), counterbores: Vec::new() }));
     }
     let is_drill = matches!(params, OpParams::Drill { .. });
     let holes: &mut Vec<_> = match &mut params {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
-    let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let ((mut axial, mut found_cross, mut rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
-    // #6594 S2: before the filter, so it reads the B-rep diameter. The
-    // counterbore rings follow their holes, so a Bore still finds each ring.
-    refine_mouths(world, setup, src, &mut axial, &mut rings, &mat.facets);
+    let scan = hole_scan::read(world, setup, src).map_err(|e| e.to_string())?;
+    let mut axial = scan.axial.clone();
+    let rings = &scan.rings;
     if !filter.is_empty() {
         let tap_dias = super::document_tap_diameters(world);
         axial.retain(|h| filter.matches(h, &tap_dias));
-        found_cross.retain(|h| filter.matches_cross(h));
     }
     // #2601: directed mouths are read on every machine. #6780: a bore
     // whose mouth is a hole in the bottom face is named, never stored
@@ -225,15 +245,18 @@ fn detect_holes_inner(
     // and stays in the radial list. #3448: a mill has no turret, so
     // each other one is named in `skipped`. Only a Drill stores it.
     // #7012: a wall that missed its fit is named, never stored.
-    let mut bottom_notes: Vec<String> = misfits.iter().map(crate::drilling::Unfitted::note).collect();
-    found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
-        Some(note) => {
-            bottom_notes.push(note);
-            false
+    let mut bottom_notes = scan.misfits.clone();
+    let mut radial = Vec::new();
+    for (h, note) in &scan.cross {
+        if !filter.matches_cross(h) {
+            continue;
         }
-        None => true,
-    });
-    let radial = if is_drill { found_cross } else { Vec::new() };
+        if let Some(note) = note {
+            bottom_notes.push(note.clone());
+        } else if is_drill {
+            radial.push(*h);
+        }
+    }
     let (radial, side) = super::cross_reach::keep_reachable(world, setup, radial);
     if axial.is_empty() && radial.is_empty() {
         if !bottom_notes.is_empty() || !side.is_empty() {
@@ -262,23 +285,47 @@ fn detect_holes_inner(
     let mut ring_notes = Vec::new();
     let mut skipped_rings = Vec::new();
     if let OpParams::Bore { holes, .. } = &mut params {
-        (ring_notes, skipped_rings) = super::bore_rings::take_rings(holes, &rings);
+        (ring_notes, skipped_rings) = super::bore_rings::take_rings(holes, rings);
         if holes.is_empty() {
             let mut why = skipped_rings;
             why.extend(bottom_notes.iter().cloned());
             return Err(format!("no hole this Bore op can make: {}", why.join("; ")));
         }
     }
-    // #1556: a Bore op's ride is one ring; a hole wider than that ring
-    // clears would leave a core - left out here, named, never stored.
-    let mut skipped = super::bore_reach::skip_unborable(world, name, &mut params)?;
-    skipped.extend(skipped_rings);
-    skipped.extend(bottom_notes);
-    skipped.extend(side);
     if let OpParams::Drill { cross, .. } = &mut params {
         *cross = radial;
     }
+    if let Some((tool, size)) = selection {
+        let sizes = Sizes::read(world, setup, src, &params);
+        if !sizes.filter(&mut params, tool, size) {
+            return Ok(None);
+        }
+        // A size taken by hand stays: Generate says what is wrong with it.
+        if size.is_none() {
+            super::hole_proposal::keep_openable(world, name, setup, src, &mut params, tool);
+            if super::seed_model::no_holes(&params) {
+                return Ok(None);
+            }
+        }
+    }
+    // #1556: a Bore op's ride is one ring; a hole wider than that ring
+    // clears would leave a core - left out here, named, never stored.
+    let draft_tool = selection.filter(|_| for_ui).map(|(tool, _)| tool);
+    let mut skipped = super::bore_reach::skip_unborable(world, name, &mut params, draft_tool)?;
+    if selection.is_some() && let OpParams::Bore { holes, .. } = &params {
+        let mut selected = scan.axial.clone();
+        selected.retain(|h| h.stepped && rings.iter().any(|r| {
+            super::bore_rings::ring_of(h, r) && holes.iter().any(|k| k.xy == r.xy && k.radius == r.radius)
+        }));
+        ring_notes = super::bore_rings::take_rings(&mut selected, rings).0;
+    }
+    skipped.extend(skipped_rings);
+    skipped.extend(bottom_notes);
+    skipped.extend(side);
     // #2496: a hole wider than the drill stays (a pilot), named by size.
-    let undersize = super::drill_size::detect_notes(world, name, &params);
-    Ok(DetectedHoles { params, skipped, undersize, counterbores: ring_notes })
+    let undersize = match draft_tool {
+        Some(tool) => super::drill_size::notes_for(tool, &params),
+        None => super::drill_size::detect_notes(world, name, &params),
+    };
+    Ok(Some(DetectedHoles { params, skipped, undersize, counterbores: ring_notes }))
 }

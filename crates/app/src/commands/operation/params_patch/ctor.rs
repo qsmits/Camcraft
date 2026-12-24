@@ -12,9 +12,9 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 use super::fields::split_spindle_rpm;
-use crate::commands::{CommandError, CreateOperation, EditOperationParams};
+use crate::commands::{AddTool, BatchCommand, Command, CommandError, CreateOperation, EditOperationParams, HolderPick, ReorderOperation};
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{self, OpParams, SrcRef, hole_proposal};
 
 /// Does the patch name an entry (#3863)?
 fn names_entry(patch: &Value) -> bool {
@@ -45,12 +45,90 @@ fn read_patch(
 }
 
 impl CreateOperation {
-    /// Quick add and MCP share this door. Ordinary CreateOperation::new
-    /// callers supply complete parameters (including an intentional empty list).
+    /// Quick add proposes one size. Only a new Drill may take the unique
+    /// matching drill. Reamers, taps and boring bars retain their cycles.
     pub fn proposing(
+        world: &World, name: &str, tool: &str, src: SrcRef, mut seed: OpParams, patch: Option<&Value>,
+    ) -> Result<(BatchCommand, Option<hole_proposal::Summary>), CommandError> {
+        let setup = crate::setup::active(world);
+        let active = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
+        let take = if matches!(seed, OpParams::Drill { cycle: crate::drilling::CycleChoice::Auto, .. })
+            && patch.is_none()
+            && (tool.is_empty() || active.is_some_and(|t| t.kind == crate::tools::ToolKind::Drill))
+        {
+            hole_proposal::new_drill(world, setup.as_deref(), &src, &seed)
+        } else {
+            None
+        };
+        let mut steps: Vec<Box<dyn Command>> = Vec::new();
+        let mut notes = Vec::new();
+        let mut add = None;
+        let selected = match &take {
+            Some((key, cutter)) => {
+                if model::name_is_free(world, key) {
+                    let mut cmd = AddTool::with_holder(world, key, cutter.clone(), HolderPick::MachineDefault)?;
+                    notes.extend(cmd.clamp_to_spindle(world));
+                    notes.extend(cmd.warning());
+                    notes.extend(cmd.note());
+                    // Validate against the seeded library definition, then
+                    // undo the preview even on refusal (as in FaceToSize).
+                    cmd.apply(world);
+                    add = Some(cmd);
+                }
+                operation::seed_for_tool(world, &mut seed, add.as_ref().map_or(cutter, AddTool::definition));
+                key.as_str()
+            }
+            None => tool,
+        };
+        let proposed = Self::patched(world, name, selected, src, seed, patch, Some(true)).map(|(cmd, report)| {
+            // A tap drill goes before its Tap: placed as the user would drag it.
+            let holes = hole_proposal::list(&cmd.operation.params).unwrap_or_default();
+            let tap = matches!(cmd.operation.params, OpParams::Drill { .. })
+                .then(|| hole_proposal::first_tap(world, setup.as_deref(), &cmd.operation.src, holes))
+                .flatten()
+                .filter(|_| report.is_some());
+            let order = tap.and_then(|tap| {
+                cmd.apply(world);
+                let order = ReorderOperation::new(world, name, &tap, false);
+                cmd.invert(world);
+                order.ok()
+            });
+            (cmd, report, order)
+        });
+        if let Some(cmd) = add {
+            cmd.invert(world);
+            steps.push(Box::new(cmd));
+        }
+        let (cmd, mut report, order) = proposed?;
+        if let Some(summary) = &mut report {
+            summary.tool_taken = take.map(|(key, _)| key);
+            summary.tool_note = (!notes.is_empty()).then(|| notes.join(". "));
+        }
+        steps.push(Box::new(cmd.with_proposed_source(world)));
+        if let Some(order) = order {
+            steps.push(Box::new(order));
+        }
+        Ok((BatchCommand::new(format!("Add {name}"), steps), report))
+    }
+
+    /// The window's New button and MCP source "auto" both propose the
+    /// part's outside. An explicit source keeps its authored ring set.
+    #[must_use]
+    pub fn with_proposed_source(mut self, world: &World) -> Self {
+        self.operation.area.outside_outline_only = matches!(
+            (&self.operation.params, &self.operation.src),
+            (OpParams::Contour { tilt: None, .. }, SrcRef::Entity(name))
+                if model::find_by_name(world, name).is_some_and(|e|
+                    model::is_model(world, &e) && crate::sketch::sketch_of(world, &e).is_none())
+        );
+        self
+    }
+
+    /// The same proposal for MCP, which explicitly names its tool.
+    pub(crate) fn proposing_with_tool(
         world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>,
-    ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
-        Self::patched(world, name, tool, src, seed, patch, true)
+    ) -> Result<(Self, Option<hole_proposal::Summary>), CommandError> {
+        Self::patched(world, name, tool, src, seed, patch, Some(false))
     }
 
     /// A new operation from the draft `seed` and an optional params patch
@@ -64,14 +142,14 @@ impl CreateOperation {
         seed: OpParams,
         patch: Option<&Value>,
     ) -> Result<Self, CommandError> {
-        Self::patched(world, name, tool, src, seed, patch, false).map(|(cmd, _)| cmd)
+        Self::patched(world, name, tool, src, seed, patch, None).map(|(cmd, _)| cmd)
     }
 
     fn patched(
-        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>, suggest: bool,
+        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>, suggest: Option<bool>,
     ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
         use crate::operation::{hole_proposal as proposal, origins::{Number, Origin}};
-        if patch.is_none() && (!suggest || proposal::list(&seed).is_none()) {
+        if patch.is_none() && (suggest.is_none() || proposal::list(&seed).is_none()) {
             return Self::new(world, name, tool, src, seed).map(|cmd| (cmd, None));
         }
         let (rpm, rest) = match patch {
@@ -79,9 +157,9 @@ impl CreateOperation {
             None => (None, serde_json::json!({})),
         };
         let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        let report = if suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
+        let report = if let Some(taps) = suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
             let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
-            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, cutter.as_ref(), &mut params))
+            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, cutter.as_ref(), &mut params, taps))
         } else {
             None
         };

@@ -71,6 +71,7 @@ pub(super) fn gather_runs(
     let mut runs: Vec<Run> = Vec::new();
     // The run a pick's (entity, chain) already opened (#7693): a map, not a
     // walk of every run for every pick.
+    let mut bodies = HashMap::new();
     let mut opened: HashMap<(&str, u64), usize> = HashMap::new();
     for (i, g) in items.iter().enumerate() {
         let FeatureSel::Chain(cid) = g.feature else {
@@ -82,20 +83,17 @@ pub(super) fn gather_runs(
             r.items.push(i);
             continue;
         }
-        let Some(entity) = model::find_by_name(world, &g.entity) else {
-            continue;
-        };
-        let Some(features) = model::features_of(world, &entity) else {
-            continue;
-        };
-        let Some(c) = crate::pick::resolve_chain_of(world, &entity, &features, cid) else {
-            continue;
-        };
+        let Some(body) = bodies.entry(g.entity.as_str()).or_insert_with(|| {
+            let e = model::find_by_name(world, &g.entity)?;
+            let loc = opframe.pose_in_setup(world, &e).unwrap_or_default();
+            crate::pick::sided_chain::PickBody::at(world, e, loc)
+        }) else { continue };
+        let Some(c) = body.chain(world, cid) else { continue };
         if c.closed {
             continue;
         }
-        let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let local: Vec<Point3> = exact.points(&g.entity, &features, &c)
+        let loc = body.pose;
+        let local: Vec<Point3> = exact.points(&g.entity, &body.features, &c)
             .iter()
             .map(|p| plane_local(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
             .collect();
@@ -159,12 +157,21 @@ pub(super) fn stitch_open_runs(
     let mut rings: Rings = Vec::new();
     let mut consumed: HashMap<usize, usize> = HashMap::new();
     // One flag buffer for every start (#7693).
-    let mut in_seq: Vec<bool> = Vec::new();
+    let mut in_seq = vec![usize::MAX; runs.len()];
+    // Keep input order at every junction: the greedy walk chooses
+    // exactly the same neighbour as the former linear scan.
+    let mut ends = HashMap::<_, Vec<usize>>::new();
+    for (i, r) in runs.iter().enumerate() {
+        ends.entry(r.start).or_default().push(i);
+        if r.end != r.start {
+            ends.entry(r.end).or_default().push(i);
+        }
+    }
     for s in 0..runs.len() {
         if run_used(&runs[s], &consumed) {
             continue;
         }
-        let Some(seq) = walk_ring_in(&runs, s, &consumed, false, &mut in_seq)? else {
+        let Some(seq) = walk_ring_in(&runs, s, &consumed, false, &mut in_seq, Some(&ends))? else {
             continue;
         };
         let pts = compose_ring(&runs, &seq, rings.len(), &mut consumed);
@@ -191,8 +198,8 @@ pub(super) fn walk_ring(
     consumed: &HashMap<usize, usize>,
     cross: bool,
 ) -> Result<Option<Vec<(usize, bool)>>, GenError> {
-    let mut in_seq: Vec<bool> = Vec::new();
-    walk_ring_in(runs, s, consumed, cross, &mut in_seq)
+    let mut in_seq = vec![usize::MAX; runs.len()];
+    walk_ring_in(runs, s, consumed, cross, &mut in_seq, None)
 }
 
 /// [`walk_ring`] with the "already in this walk" flags handed in, so one
@@ -203,14 +210,15 @@ fn walk_ring_in(
     s: usize,
     consumed: &HashMap<usize, usize>,
     cross: bool,
-    in_seq: &mut Vec<bool>,
+    in_seq: &mut [usize],
+    ends: Option<&HashMap<(i64, i64), Vec<usize>>>,
 ) -> Result<Option<Vec<(usize, bool)>>, GenError> {
     let anchor = runs[s].start;
     let mut far = runs[s].end;
     let mut seq: Vec<(usize, bool)> = vec![(s, false)];
-    in_seq.clear();
-    in_seq.resize(runs.len(), false);
-    in_seq[s] = true;
+    // Every start is tried once. Its index marks just this walk,
+    // without clearing a model-sized buffer at each little rim.
+    in_seq[s] = s;
     loop {
         let closes = far == anchor;
         if closes && !cross {
@@ -218,8 +226,11 @@ fn walk_ring_in(
         }
         let mut next: Option<(usize, bool)> = None;
         let mut at_junction: Vec<usize> = Vec::new();
-        for (j, r) in runs.iter().enumerate() {
-            if in_seq[j] || run_used(r, consumed) || (!cross && r.entity != runs[s].entity) {
+        let candidates = ends.map(|m| m.get(&far).map_or(&[][..], Vec::as_slice));
+        for k in 0..candidates.map_or(runs.len(), <[usize]>::len) {
+            let j = candidates.map_or(k, |indices| indices[k]);
+            let r = &runs[j];
+            if in_seq[j] == s || run_used(r, consumed) || (!cross && r.entity != runs[s].entity) {
                 continue;
             }
             let hit = if r.start == far {
@@ -233,10 +244,10 @@ fn walk_ring_in(
             if next.is_none() {
                 next = Some(h);
             }
-            at_junction.push(j);
             if !cross {
                 break;
             }
+            at_junction.push(j);
         }
         if cross && (at_junction.len() > 1 || (closes && !at_junction.is_empty())) {
             let Some(&(last, _)) = seq.last() else {
@@ -254,7 +265,7 @@ fn walk_ring_in(
         let Some((j, rev)) = next else {
             return Ok(None);
         };
-        in_seq[j] = true;
+        in_seq[j] = s;
         seq.push((j, rev));
         far = if rev { runs[j].start } else { runs[j].end };
     }
@@ -330,49 +341,9 @@ pub(super) fn push_loop(
     Ok(())
 }
 
-/// Rotate- and mirror-canonical form of a quantized ring: the
-/// lexicographic minimum over its 2n walks. Compared exactly, never by
-/// hash - a colliding dedupe key would silently drop a real boundary.
-pub(super) fn canon_ring(ring: &[(i64, i64)]) -> Vec<(i64, i64)> {
-    let n = ring.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    // Booth's minimum-rotation scan is linear. The old walk allocated 2n
-    // whole rings and compared them, quadratic work on every face pick and
-    // every Geometry-panel redraw for a finely tessellated boundary.
-    let forward = minimum_rotation(ring);
-    let reversed: Vec<_> = ring.iter().rev().copied().collect();
-    let backward = minimum_rotation(&reversed);
-    let a: Vec<_> = (0..n).map(|k| ring[(forward + k) % n]).collect();
-    let b: Vec<_> = (0..n).map(|k| reversed[(backward + k) % n]).collect();
-    a.min(b)
-}
-
-fn minimum_rotation(ring: &[(i64, i64)]) -> usize {
-    let n = ring.len();
-    let (mut i, mut j, mut k) = (0, 1, 0);
-    while i < n && j < n && k < n {
-        match ring[(i + k) % n].cmp(&ring[(j + k) % n]) {
-            std::cmp::Ordering::Equal => k += 1,
-            std::cmp::Ordering::Greater => {
-                i += k + 1;
-                if i <= j {
-                    i = j + 1;
-                }
-                k = 0;
-            }
-            std::cmp::Ordering::Less => {
-                j += k + 1;
-                if j <= i {
-                    j = i + 1;
-                }
-                k = 0;
-            }
-        }
-    }
-    i.min(j) % n
-}
+#[path = "canon.rs"]
+mod canon;
+pub(super) use canon::canon_ring;
 
 /// Run one generated path after another. Both start and end on the
 /// clearance plane, so the joint is a clearance rapid: append and re-anchor

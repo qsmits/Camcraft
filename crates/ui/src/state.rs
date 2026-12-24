@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError,
     ClearToolpath,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -610,6 +610,7 @@ pub enum CommandKind {
         edit: Box<camcraft_app::commands::PageEdit>,
         count: usize,
         draft: Box<OpUi>,
+        notes: Vec<String>,
     },
     EditOperationParams {
         name: String,
@@ -1173,10 +1174,9 @@ pub struct State {
     /// #979: the live box-select rubber band (press point, current point),
     /// logical px. View state like `drag` - its release queues one command.
     pub pick_box: Option<[[f32; 2]; 2]>,
-    /// Facet currently under the cursor (`interact` refreshes it from the
-    /// shell's pointer events with a filtered raycast; it clears when the
-    /// pointer leaves the viewport). View state like the camera and the
-    /// drag - not undoable, not saved.
+    /// Preview only. A click always asks again against the live document.
+    pub(crate) pick_preview: crate::interact::Preview,
+    /// The feature or body under the pointer. Neither saved nor undoable.
     pub hover: Option<HoverHit>,
     /// The machined mesh's facet under the pointer (#25), world space:
     /// set with `hover` when the mesh answers a stock hover, cleared on
@@ -1576,12 +1576,10 @@ pub struct State {
     pub struck_cache: camcraft_app::fixture_view::StruckCache,
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
     pub op_ui: OpUi,
-    /// Viewport click routing: whole models vs feature faces vs edge
-    /// chains. Ephemeral view state like the drafts above - the mode is
-    /// set from the Operations page radio row, never saved or undone.
+    pub(crate) edge_job: Option<crate::geo_pick_toggle::EdgeJob>,
+    pub(crate) pick_note: Option<crate::geo_pick_toggle::PickNote>,
     pub geo_pick: GeoPick,
-    /// The Boundary group's pick target (M11.5); `None` routes picks to
-    /// the selection as always.
+    /// Boundary pick target, or the normal operation selection.
     pub boundary_pick: Option<BoundaryPick>,
     /// The Setups page's lay-on-a-plane draft (#330); `Some` routes
     /// Face picks into it ahead of the boundary and the selection.
@@ -2254,19 +2252,7 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::proposing(&self.world, &name, &tool, src, params, None).map(|(cmd, _)| cmd) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("operation {name} created");
-                }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not created: {err}"),
-                    );
-                }
-            },
+            } => self.create_proposed_operation(&name, &tool, src, params),
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
             }
@@ -2283,7 +2269,12 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
-            CommandKind::EditOperationPage { draft, edit, count, .. } => self.run_page_edit(*draft, &edit, count),
+            CommandKind::EditOperationPage { name, draft, edit, count, notes } => {
+                self.run_page_edit(*draft, &edit, count);
+                if self.feedback.is_none() && !notes.is_empty() {
+                    *self.status = format!("holes detected for {name}; {}", notes.join("; "));
+                }
+            }
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {

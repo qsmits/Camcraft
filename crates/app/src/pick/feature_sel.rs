@@ -50,7 +50,7 @@ pub fn graph_of(world: &World, entity: &str) -> Option<Arc<FeatureGraph>> {
 fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<FeatureSel> {
     let has = |c: &&Chain| c.edges.contains(&edge);
     let clean = |cs: &[Chain]| cs.iter().find(has).filter(|c| is_feature_chain(g, c)).map(|c| c.id);
-    let segment = || feature::singleton_chain_id(&g.features, edge);
+    let segment = || g.segment(edge);
     let id = match unit {
         EdgeUnit::Segment => segment()?,
         EdgeUnit::Run => clean(g.runs()).or_else(segment)?,

@@ -39,36 +39,42 @@ pub(crate) const ANCHOR_ASK: Ask = Ask { kinds: PickKinds { points: true, centre
 /// Anchor-marker hit radius, logical px.
 const MARKER_PX: f32 = 12.0;
 
-/// A viewport click the WCS page takes; `false` leaves it to the pick
-/// mode. A circle pick takes every click while armed; anchor markers
-/// only a click ON a marker (beside one, the viewport picks normally).
-pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
-    if state.wcs_ui.pick_circle {
-        circle_click(state, p);
-        return true;
+/// A marker owns the click before the part point underneath it. Beside
+/// both, the normal pick mode still applies. A circle pick owns even a miss.
+pub(crate) fn visit(state: &mut State, p: [f32; 2], click: bool) -> Option<bool> {
+    let circle = state.wcs_ui.pick_circle;
+    if !circle {
+        if !state.wcs_ui.pick_anchor { return None; }
+        if let Some((k, pos)) = crate::interact::anchor_hit(state, p, MARKER_PX) {
+            state.pick_preview.mark = Some(crate::interact::Mark::Point(pos));
+            if click { crate::wcs_anchor_z::place_cell(state, k, pos); }
+            return Some(true);
+        }
     }
-    if state.wcs_ui.pick_anchor
-        && let Some((k, pos)) = crate::interact::anchor_hit(state, p, MARKER_PX)
-    {
-        crate::wcs_anchor_z::place_cell(state, k, pos);
-        return true;
+    let ask = if circle { CIRCLE_ASK } else { ANCHOR_ASK };
+    let Some((found, Some(feature))) = feature_at(state, p, ask) else {
+        if !circle { return None; }
+        if click { *state.status = "no edge under the cursor - pick a circular edge".into(); }
+        return Some(false);
+    };
+    let pick = GeoSel { entity: found.entity.clone(), feature: feature.clone() };
+    let valid = match feature {
+        FeatureSel::Vertex(_) if !circle => camcraft_app::pick::align::vertex(&state.world, &pick).is_ok(),
+        FeatureSel::Chain(_) => camcraft_app::pick::circle_centre(&state.world, &pick).is_ok(),
+        _ if !circle => return None,
+        _ => false,
+    };
+    if valid {
+        state.hover = Some(crate::feature_click::hover_of(&found, Some(feature)));
     }
-    state.wcs_ui.pick_anchor && part_point_click(state, p)
-}
-
-/// #1502: with the markers armed, a click ON one of the part's corners or
-/// round-edge centres anchors the origin there, through the same
-/// undoable commands the markers and the circle pick use. A click on
-/// neither is left to the pick mode (`false`).
-fn part_point_click(state: &mut State, p: [f32; 2]) -> bool {
-    let Some((found, Some(feature))) = feature_at(state, p, ANCHOR_ASK) else { return false };
-    let pick = GeoSel { entity: found.entity, feature };
-    match pick.feature {
-        FeatureSel::Vertex(_) => queue_vertex(state, &pick),
-        FeatureSel::Chain(_) => queue_circle(state, pick),
-        _ => return false,
+    if click {
+        if matches!(pick.feature, FeatureSel::Vertex(_)) {
+            queue_vertex(state, &pick);
+        } else {
+            queue_circle(state, pick);
+        }
     }
-    true
+    Some(valid)
 }
 
 /// The pane's angles with a new origin, as the one `SetWcs` command.
@@ -79,18 +85,6 @@ fn queue_origin(state: &mut State, pos: [f64; 3]) {
         pitch_deg: state.wcs_ui.pitch_deg,
         yaw_deg: state.wcs_ui.yaw_deg,
     });
-}
-
-fn circle_click(state: &mut State, p: [f32; 2]) {
-    let Some((found, sel)) = feature_at(state, p, CIRCLE_ASK) else {
-        *state.status = String::from("no edge under the cursor - pick a circular edge");
-        return;
-    };
-    let Some(feature) = sel else {
-        *state.status = format!("the pick on '{}' names no edge - try beside it", found.entity);
-        return;
-    };
-    queue_circle(state, GeoSel { entity: found.entity, feature });
 }
 
 /// Queue the origin onto a picked corner at the pane's angles; a vertex

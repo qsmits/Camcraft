@@ -106,8 +106,8 @@ pub struct FeatureGraph {
     /// `feature::chains` / `feature::edge_runs` of `features`, derived on
     /// first use and kept with the cached graph, so a per-frame edge
     /// hover never re-walks them.
-    chains: OnceLock<Vec<Chain>>,
-    runs: OnceLock<Vec<Chain>>,
+    index: OnceLock<Arc<feature::ChainIndex>>,
+    pub(super) names: OnceLock<Arc<feature::FeatureNames>>,
 }
 
 impl FeatureGraph {
@@ -120,13 +120,28 @@ impl FeatureGraph {
     /// Every tangent chain of the topology (memoized `feature::chains`).
     #[must_use]
     pub fn chains(&self) -> &[Chain] {
-        self.chains.get_or_init(|| feature::chains_in(&self.features, self.sides.as_deref()))
+        &self.chain_index().chains
     }
 
     /// Every run of the topology (memoized `feature::edge_runs`).
     #[must_use]
     pub fn runs(&self) -> &[Chain] {
-        self.runs.get_or_init(|| feature::edge_runs_in(&self.features, self.sides.as_deref()))
+        &self.chain_index().runs
+    }
+
+    fn chain_index(&self) -> &Arc<feature::ChainIndex> {
+        self.index.get_or_init(|| model::chain_memo::chain_index(&self.features, self.sides.as_ref()))
+    }
+
+    /// The Alt pick on one segment, using the same welded lattice.
+    #[must_use]
+    pub fn segment(&self, edge: u32) -> Option<feature::ChainId> {
+        self.chain_index().segment(edge)
+    }
+
+    /// Bring the immutable index built by a selection worker into this thread.
+    pub(super) fn share_chains(&self) {
+        model::chain_memo::remember_chains(&self.features, self.sides.as_ref(), self.chain_index().clone());
     }
 
     /// The local endpoints of feature edge `edge` (an index into
@@ -276,7 +291,7 @@ pub fn feature_edges_in(features: &Features, tris: &[Triangle], part: Option<&So
         .collect()
 }
 
-fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePartition>) -> FeatureGraph {
+pub(super) fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePartition>) -> FeatureGraph {
     let f = &*features;
     let (face_of_facet, faces) = welded_faces(f);
     let edges: Vec<u32> = feature_edges_in(f, tris, part);
@@ -370,7 +385,7 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePart
         }
     }
 
-    FeatureGraph { features, face_of_facet, faces, edges, points, arcs, sides, chains: OnceLock::new(), runs: OnceLock::new() }
+    FeatureGraph { features, face_of_facet, faces, edges, points, arcs, sides, index: OnceLock::new(), names: OnceLock::new() }
 }
 
 /// The source faces of each pickable crease inside one welded patch

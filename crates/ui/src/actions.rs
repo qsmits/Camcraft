@@ -378,21 +378,19 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     (state.tool_profile_ui, state.tool_cutter_ui) = Default::default();
 }
 
-/// Quick-add an operation of `kind` (index into the registry the ribbon's
-/// Create cells follow): name it after the kind it is - "2D Pocket2" says
-/// what geometry is coming, the way a pressed tool previews its work
-/// (M9.1) - give it the newest tool that can cut the kind (the M10.1
-/// tool law's table, asked of app), cut the stock with retyped default
-/// params, then make it both selected and targeted so the operation's
-/// own pane lands on the click. Without a tool the refusal is loud on
-/// the status line - the ribbon disables the button too, but every
-/// surface shares this one effect. With tools but none that fit, the
-/// newest one is handed on so `CreateOperation` refuses by name.
+/// Quick-add an operation of `kind` (the ribbon's registry index).
+/// The newest fitting tool is the fallback. For a Drill the part's
+/// remaining holes decide first, including the case of an empty rack
+/// and a single matching drill in the library. Command validation still
+/// gates the creation. Select the result and open its operation page.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let mut fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))
         .unwrap_or_default();
+    if fitting.is_empty() && state.take_new_drill(kind) {
+        return;
+    }
     if kind == camcraft_app::operation::OpType::Drill.ordinal() && fitting.contains(&state.op_ui.tool) {
         fitting.sort_by_key(|name| *name == state.op_ui.tool);
     }
@@ -433,6 +431,7 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     let setup = camcraft_app::setup::active(&state.world);
     camcraft_app::operation::seed_for_part(&state.world, setup.as_deref(), &mut params);
     let src = camcraft_app::operation::source_for_new(&state.world, setup.as_deref(), found.as_ref(), &mut params);
+    crate::geo_pick_toggle::proposed_contour(state, &name, &params, &src);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

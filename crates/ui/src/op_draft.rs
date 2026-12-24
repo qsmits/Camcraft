@@ -129,6 +129,7 @@ pub(crate) struct PageState {
     pub esc_above: Option<&'static str>,
     /// What each operation kept at the last change of a material.
     pub material_words: Vec<tool::MaterialWords>,
+    pub hole_message: Option<tool::HoleMessage>,
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {
@@ -149,7 +150,7 @@ impl State {
     }
 
     /// The label of the operation `name`, as the Browser shows it.
-    fn op_label(&self, name: &str) -> String {
+    pub(crate) fn op_label(&self, name: &str) -> String {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
@@ -241,7 +242,7 @@ impl State {
         let Some((edit, n)) = self.edit_of_draft(&mut draft) else { return true };
         match EditOperationPage::new(&self.world, &draft.name, &edit) {
             Ok(_) => {
-                self.pending.push_back(CommandKind::EditOperationPage { name: draft.name.clone(), edit: Box::new(edit), count: n, draft: Box::new(draft) });
+                self.pending.push_back(CommandKind::EditOperationPage { name: draft.name.clone(), edit: Box::new(edit), count: n, draft: Box::new(draft), notes: Vec::new() });
                 true
             }
             Err(why) => {
