@@ -139,7 +139,11 @@ fn a_program_that_lost_its_part_is_partly_checked() {
     let mut state = document();
     run(&mut state, CommandKind::DeleteByName("spare".into()));
     run(&mut state, CommandKind::DeleteByName("part".into()));
-    face(&mut state, SrcRef::Stock);
+    let mut params = operation::seed_params(OpType::Face.ordinal());
+    if let operation::OpParams::Face { clearance_z, cut_z, .. } = &mut params {
+        (*clearance_z, *cut_z) = (operation::Height::fixed(25.0), operation::Height::fixed(19.5));
+    }
+    run(&mut state, CommandKind::CreateOperation { name: "Face1".into(), tool: TOOL.into(), src: SrcRef::Stock, params });
     run(&mut state, CommandKind::GenerateOperation("Face1".into()));
     state.settle();
     let op = model::find_by_name(&state.world, "Face1").expect("the face");
