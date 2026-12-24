@@ -165,6 +165,16 @@ pub(super) fn selection_base(
     src: Option<&SrcRef>,
     r: HeightReference,
 ) -> Option<f64> {
+    if let HeightReference::WallTop { id, patch, chain } = r {
+        let SrcRef::Selection(items) = src? else { return None };
+        let first = items.first()?;
+        if first.feature != FeatureSel::Chain(chain) {
+            return None;
+        }
+        let feature = if patch { FeatureSel::Patch(id) } else { FeatureSel::Face(id) };
+        let wall = GeoSel { entity: first.entity.clone(), feature };
+        return Some(selection_z_range(world, setup, &SrcRef::Selection(vec![wall])).ok()?.1);
+    }
     let (lo, hi) = selection_z_range(world, setup, src?).ok()?;
     match r {
         HeightReference::BottomOfSelection => Some(lo),
@@ -183,7 +193,14 @@ pub fn selection_heights_sane(
     params: &OpParams,
 ) -> Option<String> {
     let mut uses = false;
-    params.for_each_height(|h| uses |= h.reference.is_selection());
+    let mut reason = None;
+    params.for_each_height(|h| {
+        uses |= h.reference.is_selection();
+        if matches!(h.reference, HeightReference::WallTop { .. }) && reason.is_none() {
+            reason = missing_source(world, setup, Some(src), h.reference);
+        }
+    });
+    if let Some(reason) = reason { return Some(reason.into()); }
     if !uses {
         return None;
     }

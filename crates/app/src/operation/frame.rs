@@ -240,7 +240,7 @@ impl OpFrame {
                 let pos = model::transform_of(world, &entity).unwrap_or_default().pos;
                 self.z_local(pos)
             }
-            HeightReference::TopOfSelection | HeightReference::BottomOfSelection => return None,
+            HeightReference::TopOfSelection | HeightReference::BottomOfSelection | HeightReference::WallTop { .. } => return None,
         };
         (base + h.offset).is_finite().then_some(base + h.offset)
     }

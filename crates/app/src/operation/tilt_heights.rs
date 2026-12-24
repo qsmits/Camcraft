@@ -42,7 +42,7 @@ pub fn fold_height(
     let base = match h.reference {
         HeightReference::Fixed
         | HeightReference::TopOfSelection
-        | HeightReference::BottomOfSelection => return resolve_height(world, setup, src, h),
+        | HeightReference::BottomOfSelection | HeightReference::WallTop { .. } => return resolve_height(world, setup, src, h),
         HeightReference::TopOfModel | HeightReference::BottomOfModel => {
             let (lo, hi) = span(&crate::setup_align::parts_facets_in(world, setup))?;
             if matches!(h.reference, HeightReference::TopOfModel) { hi } else { lo }

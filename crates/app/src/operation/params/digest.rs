@@ -140,6 +140,11 @@ pub(super) fn wh(
         HeightReference::WorkOffset => (5, u8::try_from(crate::setup::wcs_slot(world, setup)).unwrap_or(u8::MAX)),
         HeightReference::TopOfSelection => (6, 0),
         HeightReference::BottomOfSelection => (7, 0),
+        HeightReference::WallTop { id, patch, chain } => {
+            h.write_u64(id);
+            h.write_u64(chain);
+            (8, u8::from(patch))
+        }
     };
     h.write_u8(tag);
     h.write_u8(slot);
