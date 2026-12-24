@@ -362,12 +362,12 @@ fn a_blind_hole_beside_the_tab_is_taken_out_on_the_safe_side() {
 }
 
 /// B5: a drilling whose holes cannot be placed (no toolpath yet) leaves the
-/// tabs' steel unknown: a tabbed cut is refused by name, never certified.
+/// plate unknown: the cut is refused by name, never certified.
 #[test]
 fn a_drilling_that_cannot_be_placed_leaves_the_tabs_not_judged() {
     let (w, mut h) = doc_with(&[[0.0, -14.05]], None, -3.0, false);
     h.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(op())).expect("Punch1"));
     h.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
     let said = posting::wire_clause(&w).problems.join("\n");
-    assert!(said.contains("Punch1") && said.contains("the tabs are not judged: the holes of Drill1 cannot be placed"), "{said}");
+    assert!(said.contains("Punch1") && said.contains("the plate is not judged: the holes of Drill1 cannot be placed"), "{said}");
 }

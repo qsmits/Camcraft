@@ -66,6 +66,11 @@ impl OwnedPriorCut {
     }
 }
 
+/// Why a cut is not judged behind drillings whose holes have no known place.
+pub(super) fn unplaced(names: &[String]) -> String {
+    format!("the plate is not judged: the holes of {} cannot be placed in this setup (no toolpath, a tilted cut, or the part on its side) - generate it, or suppress it", names.join(", "))
+}
+
 /// The earlier wire cuts of the setup, in program order. A drilling whose holes
 /// the laws place in this setup is not refused here: its holes are taken out at
 /// their real diameter (`others::earlier_cuts`).
@@ -89,20 +94,23 @@ pub(super) fn prior_cuts(
         if other.suppressed {
             continue;
         }
-        if matches!(other.params, OpParams::Drill { .. }) && super::others::drill_placed(world, setup, &other_name, &other_e)? {
+        let drill = matches!(other.params, OpParams::Drill { .. });
+        if drill && super::others::drill_placed(world, setup, &other_name, &other_e)? {
             continue;
         }
         let other_setup = crate::setup::effective(world, other.setup.as_deref());
-        if let Some(s) = other_setup.as_deref()
-            && standing.iter().any(|c| c == s)
-        {
+        let standing_in = other_setup.as_deref().filter(|s| standing.iter().any(|c| c == s));
+        if standing_in.is_none() && other_setup != cur_setup {
+            continue;
+        }
+        if drill {
+            return Err(unplaced(&[model::operation_label(world, &other_name, &other_e)]));
+        }
+        if let Some(s) = standing_in {
             return Err(format!(
                 "the wire laws cannot judge the stock left by earlier {} operation '{other_name}' in setup '{s}'",
                 other.params.kind()
             ));
-        }
-        if other_setup != cur_setup {
-            continue;
         }
         let OpParams::WireContour(ow) = &other.params else {
             return Err(format!(

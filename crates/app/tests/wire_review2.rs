@@ -150,7 +150,7 @@ fn a_cross_drilling_is_named_as_not_placed() {
     h.execute(&w, CreateOperation::new(&w, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(op())).expect("Punch1"));
     h.execute(&w, GenerateOperation::new(&w, "Punch1").expect("generates"));
     let said = posting::wire_clause(&w).problems.join("\n");
-    assert!(said.contains("the tabs are not judged: the holes of Drill1 cannot be placed"), "{said}");
+    assert!(said.contains("the plate is not judged: the holes of Drill1 cannot be placed"), "{said}");
 }
 
 /// 3d: the plate's edge at X-30, the start at X-30.01: the 0.125 mm wire

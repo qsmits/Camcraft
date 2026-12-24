@@ -23,3 +23,44 @@
 **Considered and dropped.** (1) Simulating all earlier wire and milling ops in `stock_sim`'s 3D dexel grid and slicing back to 2D: unnecessary complexity and lattice rounding for exact 2.5D wire kerf/slug subtraction, and milling before wire EDM in one setup still fails cleanly with a named refusal. (2) Subtracting only the earlier cut's kerf without its freed slug: a tiny test hole or solid punch interior would stay as fake plate steel inside the earlier cutout. (3) Picking the split piece overlapping the earlier cut's part model: drops the staying bar when a cut-off separates a finished part from the bar, and leaves the cut-off piece marked as clamped plate.
 
 **Cost to change later.** Three helpers: `cut_stock` in `crates/sim/src/verify/wire/slug.rs`, and `prior_cuts` and `standing_setups` in `crates/app/src/operation/wire_verify.rs`. Pinned by `cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates` (sim) and `a_tab_facing_an_earlier_cuts_opening_refuses_when_kerfs_meet`, `unknown_prior_stock_refuses_by_name`, `named_setup_with_own_stock_verifies_prior_wire_cuts_and_posts`, `two_open_cutoffs_on_one_bar_verify_and_post`, `open_cutoff_split_refuses_later_closed_punch_on_either_side`, `closed_punch_splitting_strip_refuses_later_closed_punch`, the five tests of `wire_verify/prior_setups.rs` and `an_earlier_cut_in_a_setup_of_the_same_hold_is_not_fresh_stock` (app).
+
+## #8360 - with the drilled start holes (#8347): one exception to the refusal of an earlier operation
+
+**What was decided.** The two laws for earlier cuts run together. Each earlier
+wire cut is taken out of the plate by `cut_stock` at its own heights, and the
+holes and cuts that #8347 reads are taken out as well. A refusal of either law
+stands. The later operation is judged a second time on the plate as drawn, and
+removed steel never clears a finding of that plate.
+
+**One place is looser than the first rule of #8360.** That rule refuses each
+earlier operation that is not a wire cut. An earlier **drilling** is now not
+refused when the law knows the place of each of its holes in the setup of the
+wire (`others::drill_placed`). Those holes are out of the plate at their real
+diameter, a blind hole at each height. A drilling with no toolpath, with a
+tilted cut, with a cross hole or with a part on its side is refused by name, also
+for a cut without tabs. Each other kind (Face, Pocket, Bore, ...) is refused as before.
+
+**Why.** A closed wire cut starts in a hole, and that hole is drilled first. With
+the first rule the normal job, start hole and then wire in one hold, never posts.
+A drilled hole is a round prism with a known place, so the plate without it is
+exact, or smaller than the real one.
+
+**Proof.** The exception must refuse where the hole takes the steel of a tab, and
+must pass where it does not: `a_through_hole_beside_the_tab_is_out_of_the_plate`,
+`a_blind_hole_beside_the_tab_is_taken_out_on_the_safe_side`,
+`a_drilling_that_cannot_be_placed_leaves_the_tabs_not_judged`,
+`a_cross_drilling_is_named_as_not_placed`,
+`a_spot_takes_its_cone_not_the_drills_diameter`,
+`a_start_hole_is_tied_to_a_through_hole_of_an_earlier_setup`; and
+`unknown_prior_stock_refuses_by_name` for a milling operation.
+
+**One limit of #8360 is closed.** A strip of steel thinner than the cutting wire
+holds nothing (#8347). The gap of 0.7 mm in
+`a_tab_facing_an_earlier_cuts_opening_refuses_when_kerfs_meet` leaves 0.04 mm and
+is now refused; the control gaps are 0.95 and 5.0 mm.
+
+**Considered and dropped.** To refuse each drilling too: safe, but no job with a
+drilled start hole posts. To take milled steel out as well: a pocket has no single
+section, and the wire laws read sections.
+
+**Cost to change later.** Low: `drill_placed` and its one call in `prior_cuts`.

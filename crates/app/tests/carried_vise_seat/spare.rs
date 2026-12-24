@@ -109,17 +109,16 @@ fn a_strap_clamp_excuses_a_vise_at_the_right_height_only() {
     }
 }
 
-/// A lying bar that was cut is read to a grid cell. Steel beside it can stand off it
-/// by that much, and nothing asks for a look at it: it excuses no vise.
+/// A lying bar that was cut is judged on its exact round side (#8363): steel that
+/// touches it leaves the vise spare, steel 1 mm off it does not.
 #[test]
-fn a_clamp_at_a_stock_that_is_read_to_a_cell_does_not_excuse_the_vise() {
+fn a_clamp_at_the_side_of_a_lying_bar_excuses_the_vise_only_when_it_touches() {
     let p = Point3::new;
-    for off in [0.0, 1.0] {
+    for (off, holds_it) in [(0.0, false), (1.0, true)] {
         let (world, mut h, vise) = seen::flat_on_a_bar(-11.5, 60.0);
         h.execute(&world, MoveFixture::new(&world, &vise, at(300.0, 30.0, -11.5)).expect("away"));
         solid(&world, &mut h, p(-10.0, 30.0 + off, 5.0), p(10.0, 50.0, 20.0));
-        let found = holds(&world);
-        assert!(found.len() == 1 && found[0].fixture == vise && found[0].what.contains("read to"), "{off} off: {found:?}");
+        assert_eq!(held(&world, &vise), holds_it, "{off} off: {:?}", seat_check::findings(&world));
     }
 }
 

@@ -150,7 +150,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         let tabbed = cutoff_from(w, &cache.path)?.map(|s| TabbedCut { cutoff: s.cutoff, skims: s.skims });
         // B5: a hole that cannot be placed leaves the tabs' steel unknown.
         if tabbed.is_some() && !unplaced.is_empty() {
-            return Err(format!("the tabs are not judged: the holes of {} cannot be placed in this setup (no toolpath, a tilted cut, or the part on its side) - generate it, or judge the tabs without it", unplaced.join(", ")));
+            return Err(prior::unplaced(&unplaced));
         }
         let job = WireJob {
             path: &cache.path,

@@ -204,13 +204,13 @@ fn two_punches(gap: f64) -> World {
 
 /// #8360: a second tabbed punch whose tab sits in the kerf/opening of
 /// an earlier wire cut drops free before its cut-off and must refuse
-/// at verify and post (gaps 0.3, 0.5, 0.64 mm); gaps past two kerf
-/// widths (0.7 and 5.0 mm) leave a continuous strip to the plate and
-/// pass verify and post unless the earlier cut is suppressed.
+/// at verify and post (gaps 0.3, 0.5, 0.64 mm); a gap of
+/// 0.7 mm leaves a strip of 0.04 mm, less steel than the wire is wide, and refuses
+/// too (#8347); gaps of 0.95 and 5.0 mm leave enough and pass verify and post.
 #[test]
 fn a_tab_facing_an_earlier_cuts_opening_refuses_when_kerfs_meet() {
     let cps = posting::builtin_post_text("Generic ISO Wire EDM").expect("registered");
-    for gap in [0.3, 0.5, 0.64] {
+    for gap in [0.3, 0.5, 0.64, 0.7] {
         let world = two_punches(gap);
         let problems = posting::verification_gate(&world);
         assert!(
@@ -223,7 +223,7 @@ fn a_tab_facing_an_earlier_cuts_opening_refuses_when_kerfs_meet() {
         assert!(err.contains("the tabs do not hold it") && !err.contains("states no edm.codes"), "gap {gap}: {err}");
     }
 
-    for gap in [0.7, 5.0] {
+    for gap in [0.95, 5.0] {
         let ok = two_punches(gap);
         assert!(posting::verification_gate(&ok).is_empty(), "gap {gap}: {:?}", posting::verification_gate(&ok));
         let out = std::env::temp_dir().join(format!("camcraft-8360-ok-{}-{}.nc", gap, std::process::id()));
