@@ -296,6 +296,7 @@ fn a_click_on_a_visible_shared_tool_selects_it_and_opens_no_other_branch() {
     let mut h = job();
     let st = &mut h.state_mut().state;
     let contour = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("contour");
+    run(st, CommandKind::CreateSetup { name: Some("Setup2".into()), datum_from: None });
     run(st, CommandKind::ActivateSetup(Some("Setup2".into())));
     let again = camcraft_app::commands::CreateOperation::new(&st.world, "Contour2", &contour.tool, contour.src, contour.params).expect("operation");
     st.history.execute(&st.world, again);
