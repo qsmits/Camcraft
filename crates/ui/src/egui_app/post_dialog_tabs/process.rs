@@ -30,7 +30,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState) {
     follow(state, dlg);
     let setup = setup_of(state, dlg);
     let queued = state.pending.len();
-    crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref());
+    let scripts = camcraft_app::posting::job::MountedScripts::display(&state.world);
+    scripts.with_snapshot(|| crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref()));
     if state.post_pane.ask {
         state.post_pane.ask = false;
         to_library(state, dlg); // "Change..." of the post in use
