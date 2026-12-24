@@ -6,22 +6,34 @@
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, transform_point};
-use crate::{fixture, machine::Kind, model, part_in_spindle, posting, setup, setup_align, setup_wcs_flip};
+use crate::{fixture, machine::Kind, model, part_in_spindle, posting, setup, setup_align, setup_stock, setup_wcs_flip};
 
-/// The highest jaw top (world Z) of the built-in vises of `setup`, `None`
-/// with no built-in vise. Read from each vise's frame: the point
-/// `jaw_height` over its floor.
+/// The highest jaw top (world Z) of the built-in vises that hold the stock of
+/// `setup`, `None` with no built-in vise. Read from each vise's frame: the
+/// point `jaw_height` over its floor. A second vise beside the part does not
+/// count, unless none of them stands round the stock.
 #[must_use]
 pub fn jaw_top_z(world: &World, setup: Option<&str>) -> Option<f64> {
-    fixture::tagged(world, setup)
+    let tops: Vec<(bool, f64)> = fixture::tagged(world, setup)
         .iter()
         .filter_map(|(_, e)| {
             let vise = fixture::def_of(world, e)?.vise?;
             let pose = model::transform_of(world, e).unwrap_or_default();
             let top = transform_point(Point3::new(0.0, 0.0, vise.jaw_height), pose.pos, pose.rot).z;
-            top.is_finite().then_some(top)
+            top.is_finite().then(|| (holds(world, setup, e), top))
         })
-        .reduce(f64::max)
+        .collect();
+    let any = tops.iter().any(|(holds, _)| *holds);
+    tops.into_iter().filter(|(holds, _)| *holds || !any).map(|(_, top)| top).reduce(f64::max)
+}
+
+/// Whether the vise `e` stands round the middle of the setup's stock, seen from
+/// above. `false` with no stock to hold.
+fn holds(world: &World, setup: Option<&str>, e: &flecs_ecs::prelude::Entity) -> bool {
+    let (Some(stock), Some(steel)) = (setup_stock::effective_stock_aabb(world, setup), model::entity_world_aabb(world, e)) else { return false };
+    let mid = |lo: f64, hi: f64| (lo + hi) * 0.5;
+    let (x, y) = (mid(stock.min.x, stock.max.x), mid(stock.min.y, stock.max.y));
+    (steel.min.x..=steel.max.x).contains(&x) && (steel.min.y..=steel.max.y).contains(&y)
 }
 
 /// The program Z of the world Z `z_world` in the work offset of `setup`,
@@ -55,8 +67,12 @@ pub fn contour_advice(
     let mut high = f64::NEG_INFINITY;
     let mut obstacle = "jaws";
     let mut other = Vec::new();
-    for (name, e) in fixture::tagged(world, setup) {
-        let Some(vise) = fixture::def_of(world, &e).and_then(|f| f.vise) else {
+    let steel = fixture::tagged(world, setup);
+    let held = steel.iter().any(|(_, e)| fixture::def_of(world, e).is_some_and(|f| f.vise.is_some()) && holds(world, setup, e));
+    for (name, e) in steel {
+        // A vise beside the part is an obstacle like another fixture.
+        let vise = fixture::def_of(world, &e).and_then(|f| f.vise).filter(|_| !held || holds(world, setup, &e));
+        let Some(vise) = vise else {
             // No tool sweep is available in the editor. Do not promise
             // that a fixed height clears another clamp or imported fixture.
             // The page asks in each frame, so a large scan is not measured.

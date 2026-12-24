@@ -238,3 +238,27 @@ fn bench_parallels_leave_a_second_vises_pair_alone_on_replace_and_remove() {
     assert!(h.undo(&world));
     assert_eq!(pair_in(&world, ctx, &name).expect("restored").1, other);
 }
+
+/// A second vise beside the part holds nothing: the jaw height of the setup and
+/// the advice for Bottom stay those of the vise round the stock.
+#[test]
+fn the_jaws_that_count_are_those_of_the_vise_round_the_stock() {
+    let (world, mut h) = job(64.0, 54.0, 30.0);
+    let v = vise::size("125 mm").expect("125").half_open();
+    let first = InsertVise::new(&world, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise");
+    h.execute(&world, first);
+    let own = vise_jaws::jaw_top_z(&world, Some("Setup1")).expect("jaws");
+    let second = InsertVise::new(&world, &v, Some("Setup1"), VisePlacement::FitStock).expect("second vise");
+    let e = second.name().to_owned();
+    h.execute(&world, second);
+    let e = model::find_by_name(&world, &e).expect("placed");
+    let mut at = model::transform_of(&world, &e).expect("pose");
+    (at.pos.x, at.pos.z) = (at.pos.x + 170.0, at.pos.z + 16.0);
+    model::set_transform(&world, &e, at);
+    assert_eq!(vise_jaws::jaw_top_z(&world, Some("Setup1")), Some(own), "the one beside the part does not count");
+    // Round the stock again: the higher one counts.
+    at.pos.x -= 170.0;
+    model::set_transform(&world, &e, at);
+    let both = vise_jaws::jaw_top_z(&world, Some("Setup1")).expect("jaws");
+    assert!((both - own - 16.0).abs() < 1e-6, "{both} over {own}");
+}
