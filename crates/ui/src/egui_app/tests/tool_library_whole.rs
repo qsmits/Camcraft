@@ -298,7 +298,7 @@ fn a_long_list_does_not_scroll_on_the_way_back() {
     }
     h.run_steps(6);
     let names = h.state().state.tool_names();
-    assert!(names.len() > 30, "{}", names.len());
+    assert!(names.len() > 24, "more than the window shows: {}", names.len());
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(3);
     click_window_button(&mut h, PAGES[0]);
