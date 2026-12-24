@@ -47,6 +47,10 @@ pub(super) struct History {
     pub(super) lo: Point3,
     pub(super) hi: Point3,
     pub(super) cylinder: Option<(f64, f64, f64)>,
+    /// A laid bar's analytic section, in stock coordinates (#8363): the
+    /// round side of a lying bar stays exact for a later setup, as a
+    /// standing bar's does. The frame carries any turn.
+    pub(super) laid: Option<super::laid_cylinder::LaidCylinder>,
     pub(super) mesh: Option<Arc<FixtureMesh>>,
     pub(super) cell: f64,
     pub(super) cuts: Vec<Cut>,
@@ -67,6 +71,7 @@ impl History {
             lo: Point3::new(x0, y0, f64::NEG_INFINITY),
             hi: Point3::new(x1, y1, top),
             cylinder: None,
+            laid: None,
             mesh: None,
             cell,
             cuts: Vec::new(),
@@ -84,6 +89,7 @@ impl History {
             lo,
             hi,
             cylinder: None,
+            laid: None,
             mesh: Some(mesh),
             cell,
             cuts: Vec::new(),
@@ -172,6 +178,16 @@ impl History {
         }
         if let Some((cx, cy, r)) = self.cylinder {
             let Some((cl, ch)) = cylinder_span(self.frame, cx, cy, r, x, y) else {
+                return Ok(Vec::new());
+            };
+            lo = lo.max(cl);
+            hi = hi.min(ch);
+            if lo > hi {
+                return Ok(Vec::new());
+            }
+        }
+        if let Some(laid) = &self.laid {
+            let Some((cl, ch)) = laid.ray_span(self.frame, x, y) else {
                 return Ok(Vec::new());
             };
             lo = lo.max(cl);

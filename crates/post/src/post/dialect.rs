@@ -228,6 +228,7 @@ mod tests {
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/haas-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
+        assert_eq!(shipped(include_str!("../../../../assets/posts/doosan-puma-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
     }
 

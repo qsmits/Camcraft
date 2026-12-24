@@ -45,6 +45,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
 | Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
+| Doosan Puma Lathe | `doosan-puma-lathe.cps` | Doosan / DN Solutions Puma turning (FANUC system A, 2-axis X/Z single turret, main spindle); drafted | None dedicated; state all required machine properties before posting |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
@@ -77,6 +78,11 @@ with a title bar, a close button and a footer with **Post…**, **Cancel**
 and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
+
+If you edit the post script while the dialog is open and its settings
+change, the next press of **Post…** or **Apply** writes nothing. The dialog
+loads the settings again and names the ones that changed. Your own choices
+in the dialog stay. Check the values, then press again.
 
 The post runs its checks in the background: a card at the bottom of the view shows the file name, the time, **Cancel post**, the step in work (for example "checking stock, operation 3 of 12") and a progress bar. Nothing is written until all checks have passed. **Cancel post** stops the work and writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
@@ -155,6 +161,18 @@ path in the label. Check this path when two scripts have similar names.
   by name; it does not become O9999. With AICC smoothing on, a drilling
   section does not write G5.1 inside a canned-cycle group, and G80 comes
   before G5.1 Q0.
+- **Doosan Puma Lathe (drafted):** covers single-turret, two-axis (X/Z)
+  Doosan / DN Solutions Puma lathes on a FANUC control in G-code system A
+  (main spindle only). The post writes plain ISO code, `%` delimiters,
+  O0001 to O7999 program numbers, section safe-start lines, I/K arcs in
+  G18, integer `G04 P` dwells, 4- or 5-digit T words after separate
+  `G28 U0` / `G28 W0` or `G30 U0` / `G30 W0` blocks, `G50 S` alone before `G96`, optional `P11` on `M03`/`M04`/`M05`,
+  one M code per block, `M09` before coolant changes, `G83` drilling,
+  `M29` + `G84` + `G80` rigid tapping in `G97`/`G98`, two-block `G76`
+  with integer `P`/`Q`/`R` words, `G32`, and multi-start `G92` with `Q`.
+  This post is **drafted**: a user with the machine must run an air cut
+  and report the result on the **Machine support report** form before the
+  status changes to **supported**.
 - **Haas:** the safe-start block states G94. The program end restores G90
   before M30. The G53 retract cancels the tool length offset (G49) and
   brings Y home. After each tool change, and at the start of the program,
@@ -208,6 +226,12 @@ path in the label. Check this path when two scripts have similar names.
 - **Mach4:** a back-bore with a dwell of 0 posts G85. A whole-second dwell
   has a decimal point, for example `P1.`. The post writes a comment that
   states the smoothing request.
+- **Mach4, the same tool:** the post option **Skip tool change for the same
+  tool** (`skipSameToolChange`, off by default) writes no spindle stop, no
+  retract and no `M6` between two operations of a setup that use the same
+  tool, speed and direction. A new speed or direction stops and retracts, with
+  no second `M6`. A new tool, a new setup or work offset, a stop between the
+  operations, a hand-loaded tool and a probe get the full change.
 - **LinuxCNC:** the header clears G92 offsets and states G97. In preview
   mode the probe measure check is guarded. The comment guard also finds
   active comment keywords written with spaces, and PYRELOAD.

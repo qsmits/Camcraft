@@ -71,8 +71,8 @@ pub fn export_unit(format: ToolTableFormat, explicit: Option<Unit>, document: Un
     })
 }
 
-/// An export: its format, the file's text, and a warning for each tool
-/// the file states less of than the document holds (#8035).
+/// An export: its format, the file's text, and a warning for each tool that
+/// the table leaves out (D17).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableExport {
     pub format: ToolTableFormat,
@@ -94,10 +94,7 @@ pub fn export_for_path(
         .unwrap_or(ToolTableFormat::CamTools);
     let unit = export_unit(format, explicit_unit, crate::units::of(world));
     let text = export(world, format, unit)?;
-    let mut warnings = if format == ToolTableFormat::CamTools { Vec::new() } else { table_tools(world)?.1 };
-    if format == ToolTableFormat::Hurco {
-        warnings.extend(tool_table_gauge::unknown_gauge_warnings(world)?);
-    }
+    let warnings = if format == ToolTableFormat::CamTools { Vec::new() } else { table_tools(world)?.1 };
     Ok(TableExport { format, text, warnings })
 }
 

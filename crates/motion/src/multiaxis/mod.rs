@@ -170,6 +170,7 @@ mod rotary_shaped_cull;
 pub mod rotary_shaped_drop;
 mod rotary_shaped_geom;
 mod rotary_shaped_grid;
+mod rotary_shaped_letters;
 mod rotary_shaped_sweep;
 mod rotary_contour_rest;
 mod rotary_contour_ring;

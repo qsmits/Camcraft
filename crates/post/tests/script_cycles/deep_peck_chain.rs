@@ -39,7 +39,13 @@ const NO_MILL_DRILLING: [&str; 10] = [
 /// The lathe posts. The group is refused on a lathe machine by name (command door and
 /// generator), so a chain should never reach them; the audit below still runs one through
 /// each, so that what they do with it is known and pinned.
-const LATHE_POSTS: [&str; 4] = ["centroid-lathe", "fanuc-lathe", "haas-lathe", "tormach-lathe"];
+const LATHE_POSTS: [&str; 5] = [
+    "centroid-lathe",
+    "doosan-puma-lathe",
+    "fanuc-lathe",
+    "haas-lathe",
+    "tormach-lathe",
+];
 
 /// The mill posts that refuse the chain by name. None: every one writes it.
 const REFUSE_THE_CHAIN: [&str; 0] = [];
@@ -221,7 +227,23 @@ fn every_lathe_post_is_audited_for_the_chain() {
     let mut seen: Vec<String> = Vec::new();
     for stem in LATHE_POSTS {
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        match engine::run(&cps, &mill(stem), &text) {
+        let res = if stem == "doosan-puma-lathe" {
+            let opts = serde_json::json!({
+                "gcodeSystem": "A",
+                "machineUnits": "mm",
+                "dpiMode": "0",
+                "leastInputIncrement": "0.001mm",
+                "tWordDigits": "4",
+                "spindlePWord": "none",
+                "extendedOffsets": "48",
+                "rigidTapOption": "enabled",
+                "g76Format": "two-block"
+            });
+            engine::run_with(&cps, &mill(stem), &text, &opts)
+        } else {
+            engine::run(&cps, &mill(stem), &text)
+        };
+        match res {
             Err(e) => seen.push(format!("{stem}: refuses: {e}")),
             Ok(o) if !o.warnings.is_empty() => seen.push(format!("{stem}: warns: {:?}", o.warnings)),
             Ok(o) => {

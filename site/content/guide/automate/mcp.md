@@ -275,7 +275,7 @@ time. The current, authoritative tool list is whatever the client's
 |---|---|
 | Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `set_planner`, `undo`, `redo` |
 | Help | `list_tips` |
-| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
+| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
@@ -490,9 +490,10 @@ which lists the files and the refusals. It changes no document.
 `.camtools` files as well as Tormach PathPilot `.csv` tool tables and
 Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"camtools"`, `"pathpilot"` or `"hurco"`) and `units` (`"mm"` or
-`"inch"`, defaulting to document units for controller tables). The
-export's `warnings` names each tool that a Hurco `.TCM` file leaves the
-gauge length out for. See
+`"inch"`, defaulting to document units for controller tables). A Hurco
+`.TCM` export refuses a tool whose holder states no gauge length (a drawn
+profile, an imported body, a component stack): export such a tool to
+`.camtools`. See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
 

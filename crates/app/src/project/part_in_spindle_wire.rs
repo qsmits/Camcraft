@@ -96,16 +96,18 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #7882: a contour that states a tab position steps above it (v104).
     let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
     // #4095: deep-hole pecking, including the cached cycle (v108).
-    let holds_peck = super::deep_peck_version::holds(entities);
-    let peck = super::deep_peck_version::written(tabs, holds_peck);
+    let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
+    // #6374: a replaced modeled thread steps above it (v109).
+    let main = super::thread_callouts_dto::written(peck, entities);
     // A stock that is only proposed steps above it (v907).
-    let proposed = super::proposed_stock_version::written(peck, super::preview_versions::proposed_stock(entities));
+    let proposed = super::proposed_stock_version::written(main, super::preview_versions::proposed_stock(entities));
     // D17: a tool number on one machine steps above every other step (v909).
     let number = super::tool_numbers_on_version::written(proposed, super::preview_versions::numbers_on(entities));
     // #6367: the outside alone, or a height on a wall, steps above it (v912).
     let outline = super::outside_outline_version::written(number, super::outside_outline_version::holds(entities));
-    // The preview reader knows v907, v909 and v912 but would drop the peck.
-    if holds_peck && outline > peck { DEEP_PECK_PREVIEW_PROJECT_VERSION } else { outline }
+    // The preview reader knows v907, v909 and v912 but would drop the peck
+    // or the replaced thread.
+    if main >= super::deep_peck_version::DEEP_PECK_PROJECT_VERSION && outline > main { DEEP_PECK_PREVIEW_PROJECT_VERSION } else { outline }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

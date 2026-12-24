@@ -141,7 +141,7 @@ mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod replace_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;

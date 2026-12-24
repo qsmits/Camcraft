@@ -14,6 +14,7 @@
 //! Provenance: our own view-state design; no vendor material.
 
 use camcraft_app::stock_play::{PlaySeed, Precalc, TOO_LONG};
+use camcraft_app::stock_sim::ProgramSim;
 use camcraft_app::stock_view::DEFAULT_TEXELS;
 use camcraft_app::{model, program_entry, setup};
 
@@ -58,7 +59,7 @@ pub(crate) fn one_of_several(state: &State) -> Option<String> {
 /// setups (no 3D device, a refusal): what the playing setup starts from.
 #[must_use]
 pub(crate) fn uncut_note(state: &State) -> Option<String> {
-    if state.active_stock_hidden() || (state.program_sim.is_some() && verdict_fits(state)) {
+    if state.active_stock_hidden() || verdict(state).is_some() {
         return None;
     }
     let of = one_of_several(state)?;
@@ -140,14 +141,30 @@ pub(crate) fn removal_carries(state: &State) -> bool {
     one_of_several(state).is_some_and(|of| takes_over(state, &of)) && (state.field_play.is_some() || matches!(state.field_view, Some(Ok(_))))
 }
 
-/// Whether the sheet of the program verdict stands in the shown frame: the
-/// verdict is read in the frame of the setup that the program ends in.
+/// The program verdict, when its places stand in the shown frame: they are in
+/// the frame of the setup that the program ends in. While another setup plays,
+/// neither the sheet nor the rings and "Frame" buttons of the verdict have a
+/// place in the view.
 #[must_use]
-pub(crate) fn verdict_fits(state: &State) -> bool {
-    let Some((_, of)) = playing(state) else { return true };
-    let last = state.sim_script_cache.as_ref().and_then(|(_, sc)| sc.ops.last().cloned());
-    let ends = last.and_then(|op| setup_of(state, &op));
-    ends == Some(of)
+pub(crate) fn verdict(state: &State) -> Option<&ProgramSim> {
+    let ends = || {
+        let (_, sc) = state.sim_script_cache.as_ref()?;
+        setup_of(state, sc.ops.last()?)
+    };
+    state.program_sim.as_ref().filter(|_| playing(state).is_none_or(|(_, of)| ends() == Some(of)))
+}
+
+/// A click in the view. While the view shows another setup than the active one
+/// it takes none: a work zero, a point or a face would be read in the frame of
+/// the shown setup and land in the active one. Returns whether it was taken.
+pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: crate::interact::Mods) -> bool {
+    if !state.play_elsewhere {
+        return crate::interact::pick_at(state, p, mods);
+    }
+    if let Some((_, of)) = playing(state) {
+        *state.status = format!("nothing picked: the simulation shows {of}, which is not the active setup - stop it, or make {of} active");
+    }
+    false
 }
 
 /// Draw with the playing setup as the active one.
@@ -161,12 +178,23 @@ pub(crate) fn seen<R>(state: &State, draw: impl FnOnce() -> R) -> R {
 }
 
 /// [`seen`] for a draw that changes the view state. The timeline is brought up
-/// to the document first, so that the first frame shows the right setup.
+/// to the document first, so that the first frame shows the right setup. It
+/// also says whether the shown setup is another one than the active one
+/// (`State::play_elsewhere`): then the view changes nothing in the document,
+/// so a drag of the part and a pick box that are under way are dropped.
 pub(crate) fn seen_mut<R>(state: &mut State, draw: impl FnOnce(&mut State) -> R) -> R {
     if state.sim.is_some() {
         crate::egui_app::shell::cached_script(state);
     }
-    let Some((_, of)) = playing(state) else { return draw(state) };
+    let shown = playing(state).map(|(_, of)| of);
+    state.play_elsewhere = shown.is_some() && shown != setup::active(&state.world);
+    if state.play_elsewhere {
+        crate::move_drag::cancel(state);
+        crate::turn_drag::cancel(state);
+        state.pick_box = None;
+        state.hover = None;
+    }
+    let Some(of) = shown else { return draw(state) };
     let user = setup::stored_active(&state.world);
     setup::set_active(&state.world, Some(of));
     let out = draw(state);

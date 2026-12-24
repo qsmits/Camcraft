@@ -22,6 +22,7 @@ use super::arcs::Seg;
 use super::contour::ContourParams;
 use super::contour_depth::Ladder;
 use super::contour_entry::say;
+use super::contour_pass_floor as floor;
 use super::fillet::Legal;
 use super::lead_fit::{segs_hold, slack};
 use super::ring::dist;
@@ -309,10 +310,11 @@ pub(super) fn ring_entry(p: &ContourParams, applies: bool, inside: bool, first_l
 /// The ring-to-ring move within one level (the pass link). `Ok(true)`:
 /// the link was posted and the tool stands on `e2` at `z`. Keep down
 /// feeds there when the straight link holds the lead room, crosses no
-/// planned ring, stays under the stay-down limit and no tab stands on
-/// the level; otherwise - and for the retract choices - the hop template
-/// lifts, at the retract plane or clearance, and dives with `asked` as
-/// `contour_ring_link::ring_dive` reads it.
+/// planned ring, stays under the stay-down limit, no tab stands on the
+/// level and the levels above cut that way (#8368: else it dives at `e2`,
+/// `contour_pass_floor::lifted_dive`); otherwise - and for the retract
+/// choices - the hop template lifts, at the retract plane or clearance,
+/// and dives with `asked` as `contour_ring_link::ring_dive` reads it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ring_link(
     b: &mut PathBuilder,
@@ -334,12 +336,17 @@ pub(super) fn ring_link(
     let at = Point2::new(cur.x, cur.y);
     if p.links.pass == Link::KeepDown {
         let proof = keep_down_proof(p, legal, cut, at, e2, tabbed, &p.links);
+        // #8368: never deeper than one stepdown below what the levels above cut.
+        let proof = proof.and_then(|()| floor::cut_above(p, b.moves(), at, e2, z).then_some(()).ok_or(floor::UNCUT_ABOVE));
         match proof {
             Ok(()) => {
                 b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(p.feed));
                 return true;
             }
             Err(why) => lifted.lift(why, at, z),
+        }
+        if proof == Err(floor::UNCUT_ABOVE) {
+            return floor::lifted_dive(b, p, e2, z, hop_z, asked, mat_top);
         }
     }
     // The new ring is entered by the entry the user chose (a ramp or a

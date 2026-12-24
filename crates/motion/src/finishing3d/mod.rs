@@ -131,6 +131,9 @@ mod morph;
 mod pencil;
 mod flow;
 mod march;
+// #8118: the chord to the end of a run.
+#[cfg(test)]
+mod march_end_tests;
 mod params;
 mod polar;
 mod raster;

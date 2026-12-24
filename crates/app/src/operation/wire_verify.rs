@@ -10,7 +10,7 @@ use flecs_ecs::prelude::*;
 
 use crate::geometry::{slice, Triangle};
 use crate::model;
-use crate::verify::wire::{judge, CutSide, TabbedCut, WireFinding, WireJob, WireSection, WireVerdict};
+use crate::verify::wire::{cut_stock, judge, CutSide, TabbedCut, WireFinding, WireJob, WireSection, WireVerdict};
 
 use super::types::OpParams;
 use super::SrcRef;
@@ -21,6 +21,10 @@ use others::{cut_side, earlier_cuts};
 #[path = "wire_verify_passage.rs"]
 mod passage;
 pub use others::others_said;
+#[path = "wire_verify_prior.rs"]
+mod prior;
+use prior::prior_cuts;
+pub(super) use prior::standing_setups;
 pub use passage::{start_warnings, threads_outside};
 
 /// The most heights the wire laws slice: both ends and the planes
@@ -103,6 +107,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
         // #3215: a vertical cut of a model whose arcs were read back from
         // the facets is judged under the chord the fit was bounded by.
         let facet_arcs = !selected && w.four_axis.is_none() && w.taper_deg == 0.0 && cache.path.moves.iter().any(|m| m.arc.is_some());
+        let side = cut_side(w.side);
         // #8347 A: the sections as drawn, when earlier cuts were taken out.
         let mut drawn: Option<Vec<WireSection>> = None;
         // #8347: the earlier cuts taken out, and their names, for the words.
@@ -122,15 +127,16 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // #8347: the earlier contours of this plate have taken their
             // cuts out of the stock before this one runs.
             let earlier = earlier_cuts(world, e)?;
+            let closed = !matches!(side, CutSide::Open | CutSide::Centre);
+            let sections = model_sections(world, e, &op, &hs, earlier.taken.as_ref(), closed)?;
             if earlier.taken.is_some() {
-                drawn = Some(model_sections(world, &op, &hs, None)?);
+                drawn = Some(sections.drawn);
             }
-            let sections = model_sections(world, &op, &hs, earlier.taken.as_ref())?;
+            let sections = sections.cut;
             earlier_cut = earlier.taken.map(|t| (t, earlier.read.join(", ")));
             unplaced = earlier.unplaced;
             sections
         };
-        let side = cut_side(w.side);
         let start = w.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy);
         // Flow slice 50: a start hole that is tied to a drilled hole is checked
         // against the hole that is really made. "Not posted" holds nothing:
@@ -226,41 +232,78 @@ fn arc_chord(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<f64, St
     Ok(crate::geometry::import::step::CHORD_CAP + m.excess + crate::wire_edm::MODEL_ARC_FIT_TOL)
 }
 
-fn model_sections(
-    world: &World,
-    op: &crate::schema::Operation,
+fn op_z_span(
     hs: &super::ResolvedHeights,
-    taken: Option<&crate::geo2d::Region>,
-) -> Result<Vec<WireSection>, String> {
-    let setup = op.setup.as_deref();
-    let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
-    let stock = crate::setup_stock::effective_stock_facets(world, setup)
-        .filter(|f| !f.is_empty());
-    // The vertical wire cuts everything between its guides: the op's
-    // planes, the part and the stock, whichever reaches farther.
+    part: &[Triangle],
+    stock: Option<&[Triangle]>,
+    prior_name: Option<&str>,
+) -> Result<(f64, f64), String> {
     let mut lo = hs.bottom.unwrap_or(f64::INFINITY);
     let mut hi = hs.top.unwrap_or(f64::NEG_INFINITY);
-    for (a, b) in [z_span(&material.facets), stock.as_deref().and_then(z_span)].into_iter().flatten() {
+    for (a, b) in [z_span(part), stock.and_then(z_span)].into_iter().flatten() {
         lo = lo.min(a);
         hi = hi.max(b);
     }
     if !(lo.is_finite() && hi.is_finite()) {
-        return Err("the wire laws find no height to judge - neither the planes nor the part resolve".into());
+        return Err(match prior_name {
+            Some(name) => format!("earlier wire cut '{name}' has no resolved height to judge against the stock"),
+            None => "the wire laws find no height to judge - neither the planes nor the part resolve".into(),
+        });
     }
+    Ok((lo, hi))
+}
+
+fn slice_at(f: &[Triangle], z: f64, what: &str) -> Result<crate::geo2d::Region, String> {
+    slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
+}
+
+/// The part and the stock at each judged height, the stock as the setup holds
+/// it (`drawn`), and with the earlier cuts taken out (`cut`): each earlier wire
+/// cut at its own heights (#8360), and `taken`, what the drilled holes and the
+/// cuts of this plate take out (#8347).
+struct Sections {
+    drawn: Vec<WireSection>,
+    cut: Vec<WireSection>,
+}
+
+fn model_sections(
+    world: &World,
+    e: &Entity,
+    op: &crate::schema::Operation,
+    hs: &super::ResolvedHeights,
+    taken: Option<&crate::geo2d::Region>,
+    closed_follower: bool,
+) -> Result<Sections, String> {
+    let setup = op.setup.as_deref();
+    if crate::setup_stock::uses_carried_stock(world, setup)
+        && let Some(why) = crate::setup_stock::carry_refusal_for(world, setup)
+    {
+        return Err(why);
+    }
+    let material = super::material::material_of(world, setup, &op.src).map_err(|e| e.to_string())?;
+    let stock = crate::setup_stock::effective_stock_facets(world, setup).filter(|f| !f.is_empty());
+    let priors = prior_cuts(world, e, setup, stock.as_deref())?;
+    // The vertical wire cuts everything between its guides: the op's
+    // planes, the part and the stock, whichever reaches farther.
+    let (lo, hi) = op_z_span(hs, &material.facets, stock.as_deref(), None)?;
     check_guide_span(world, setup, lo, hi)?;
-    let cut = |f: &[Triangle], z: f64, what: &str| {
-        slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
-    };
-    let mut sections = Vec::new();
+    let mut out = Sections { drawn: Vec::new(), cut: Vec::new() };
     for z in planes(lo, hi) {
-        let part = cut(&material.facets, z, "part")?;
-        let mut stock = stock.as_deref().map(|f| cut(f, z, "stock")).transpose()?;
-        if let (Some(st), Some(t)) = (stock.as_mut(), taken) {
-            *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{z:.3}: {e}"))?;
+        let part = slice_at(&material.facets, z, "part")?;
+        let whole = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
+        let mut left = whole.clone();
+        if let Some(st) = left.as_mut() {
+            for prior in &priors {
+                *st = cut_stock(st, z, &prior.as_ref(), closed_follower)?;
+            }
+            if let Some(t) = taken {
+                *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{z:.3}: {e}"))?;
+            }
         }
-        sections.push(WireSection { z, part, stock });
+        out.drawn.push(WireSection { z, part: part.clone(), stock: whole });
+        out.cut.push(WireSection { z, part, stock: left });
     }
-    Ok(sections)
+    Ok(out)
 }
 
 /// Where a tabbed cut's passes lie in its path (#539, #538 flow 53b):

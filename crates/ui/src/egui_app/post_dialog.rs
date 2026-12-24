@@ -22,6 +22,8 @@ use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_pro
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
+mod reload;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PostDialogTab {
     Settings,

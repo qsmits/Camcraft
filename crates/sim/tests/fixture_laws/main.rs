@@ -22,6 +22,7 @@ mod posed_fixture;
 mod posed_fixture_midpose;
 mod sim_bundle;
 mod sim_bundle_plan;
+mod sim_bundle_tools;
 mod turning_chain;
 mod undercut_fixture_envelope;
 mod urdf_fixture;

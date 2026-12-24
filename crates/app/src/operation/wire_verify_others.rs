@@ -242,6 +242,14 @@ fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut E
     Ok(())
 }
 
+/// Whether the holes that the drilling `name` makes are all placed in the plate
+/// of the wire setup `setup`, so that the laws take them out (B5).
+pub(super) fn drill_placed(world: &World, setup: Option<&str>, name: &str, e: &Entity) -> Result<bool, String> {
+    let mut out = Earlier::default();
+    holes(world, setup, name, e, &mut out)?;
+    Ok(out.unplaced.is_empty() && !out.read.is_empty())
+}
+
 /// A hole's footprint: a polygon round the circle (never inside it), so
 /// no steel the drill took is read as there.
 pub(super) fn disc(at: [f64; 2], r: f64) -> Result<crate::geo2d::Loop, String> {

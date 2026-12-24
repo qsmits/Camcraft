@@ -18,6 +18,7 @@
 //! Gate map (M4.4): covers cl::cl, post::post, app::posting.
 
 mod common;
+#[path = "common/conformance_lathe_opts.rs"] mod lathe_opts;
 
 use camcraft_app::cl::{CycleKind, MoveKind};
 use camcraft_app::machine::parse_mch;
@@ -189,8 +190,7 @@ fn every_lathe_post_refuses_every_mill_golden_by_name() {
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
         for g in GOLDENS {
             let stream = read(&format!("crates/app/tests/golden/{g}.cl"));
-            let out = engine::run(&cps, &mch, &stream)
-                .unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
+            let out = lathe_opts::run(&cps, cps_stem, &mch, &stream).unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
             // A path that leaves every meridian is milling work; a
             // path that happens to ride one (the centerline slot) is
             // still a legacy stream with no spindle, which G99 feed

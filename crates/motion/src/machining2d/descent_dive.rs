@@ -328,9 +328,26 @@ pub(super) fn substituted_dive(
     why: &str,
     tz: f64,
 ) -> Option<Point2> {
+    substituted_dive_at(b, l, e, z, m, why, tz, dive_point(l, e, m))
+}
+
+/// [`substituted_dive`] at a dive point the caller chose (`None`: the
+/// floor has no room; at the pass start) - #8368: the bore side's, proved
+/// against the column the level above opened.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn substituted_dive_at(
+    b: &mut PathBuilder,
+    l: &Lvl,
+    e: Point2,
+    z: f64,
+    m: &Motion,
+    why: &str,
+    tz: f64,
+    at: Option<Point2>,
+) -> Option<Point2> {
     let pf = m.links.approach.plunge(m.plunge_feed);
     super::entry_warn::mark_dive(b, m, why);
-    match dive_point(l, e, m) {
+    match at {
         Some(d) => {
             b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));
             let cur = b.at();

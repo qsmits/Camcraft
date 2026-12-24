@@ -133,6 +133,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     ui.data_mut(|d| {
         d.insert_temp(egui::Id::unique(HEIGHT_SRC_ID), state.op_ui.src());
         d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
+        d.insert_temp(egui::Id::unique(super::off_tip::OP_KEY), nm.clone()); // #8249: its memory is per operation
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
     if let OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. } = &state.op_ui.params {
@@ -273,8 +274,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         session: state.session_prefs.clone(),
         wire_base: super::wire_page::base_of(state),
     };
-    let world = &state.world;
-    let params = &mut state.op_ui.params;
+    let (world, params) = (&state.world, &mut state.op_ui.params);
     super::mill2d_page::fields(ui, world, params, &mut cx);
     if tab == SEC_HEIGHTS
         && let OpParams::Face { floor_stock, .. }

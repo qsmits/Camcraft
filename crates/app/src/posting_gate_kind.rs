@@ -21,6 +21,8 @@ pub enum GateProblemKind {
     MigrationReview,
     /// The waterjet clause.
     Waterjet,
+    /// #6374: a replaced modeled thread that no operation cuts as the model shows it.
+    ThreadCallout,
     /// The stock simulation (a gouge, or a program that it cannot judge).
     StockSim,
     /// #672: the plasma through-cut laws.
@@ -81,8 +83,8 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 32] = [
-        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 33] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
@@ -99,6 +101,7 @@ impl GateProblemKind {
             Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
+            Self::ThreadCallout => "thread_callout",
             Self::StockSim => "stock_sim",
             Self::Plasma => "plasma",
             Self::Wire => "wire",

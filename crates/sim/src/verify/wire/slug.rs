@@ -60,7 +60,7 @@ fn centre(r: &Region) -> Point2 {
 /// the convex hull of its kerf. A piece the whole cut and the stock's own
 /// edge leave wholly inside that hull - a sliver between the kerf and the
 /// edge, or a plug in a notch of the outline - is a loose scrap, not plate.
-fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
+pub(super) fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut plate = Region::empty();
     for piece in components(&material.difference(whole_kerf).map_err(e)?)? {
@@ -187,7 +187,7 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
 /// The kerf at one height: the wire's own section there (#536 - a
 /// vertical wire's is the same at every height), each pass swept by its
 /// own kerf offset and joined (#538); and its filled outline.
-fn kerf_at(wire: &Wire, passes: &[Pass], z: f64) -> Result<(Region, Region), String> {
+pub(super) fn kerf_at(wire: &Wire, passes: &[Pass], z: f64) -> Result<(Region, Region), String> {
     let pts = wire.at(z);
     let mut kerf: Option<Region> = None;
     for p in passes {

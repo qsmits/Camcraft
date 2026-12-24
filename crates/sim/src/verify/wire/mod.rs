@@ -81,6 +81,7 @@ mod kerf;
 mod passes;
 mod passes_tabbed;
 mod plate;
+mod prior_cut;
 mod slug;
 mod undercut;
 #[cfg(test)]
@@ -99,7 +100,7 @@ mod tol_tests;
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
-pub use {arcs::ARC_SAG, finding::{scrap_said, slugs_said, WireFinding, WireUnder}, passes_tabbed::TabbedCut, plate::{link_min, taken, Link, PlateEdge}, slug::Slug};
+pub use {arcs::ARC_SAG, finding::{scrap_said, slugs_said, WireFinding, WireUnder}, passes_tabbed::TabbedCut, prior_cut::{cut_stock, PriorCut}, plate::{link_min, taken, Link, PlateEdge}, slug::Slug};
 
 use kerf::{polyline, Wire};
 use passes::Pass;

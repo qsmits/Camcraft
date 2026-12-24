@@ -398,3 +398,49 @@ fn sixty_frames_convert_and_upload_the_carried_stock_once() {
     run(&mut state);
     assert_eq!(state.incoming_view.converted, 2, "a new measurement is a new sheet");
 }
+
+/// While the view shows another setup than the active one, it changes nothing:
+/// a drag of the part would be read in the shown frame and land in the active
+/// one, which here is turned over, so the part would go the other way.
+#[test]
+fn the_view_of_another_setup_takes_no_pick_and_no_drag() {
+    let mut state = turned_job();
+    state.pending.push_back(crate::state::CommandKind::Select(Some("part".into())));
+    state.drain_actions();
+    state.move_handles = true;
+    let end = play(&mut state, 0.0).total;
+    let drag = || crate::move_drag::BodyDrag { name: "part".into(), axis: 2, origin: [0.0; 3], start_t: 0.0, raw_delta: 5.0, delta: 5.0 };
+    let look = |state: &mut State| {
+        state.body_drag = Some(drag());
+        super::seen_mut(state, |state| {
+            crate::move_drag::release(state);
+            super::pick_at(state, [1.0, 1.0], Default::default());
+            crate::move_drag::one_part(state).is_some()
+        })
+    };
+    assert!(!look(&mut state), "no handles while Setup1 plays");
+    assert!(state.pending.is_empty(), "no move and no selection is queued");
+    assert!(state.status.contains("the simulation shows Setup1"), "{}", *state.status);
+    // Setup2 is active: while it plays, and with the simulation closed, all works as before.
+    play(&mut state, end);
+    assert!(look(&mut state) && !state.pending.is_empty(), "Setup2 plays");
+    state.pending.clear();
+    play(&mut state, 0.0);
+    look(&mut state);
+    state.sim = None;
+    assert!(look(&mut state) && !state.pending.is_empty(), "closed");
+}
+
+/// The verdict is in the frame of the last setup: its sheet, rings and buttons
+/// stand in the view while that setup plays, and not on the part of Setup1.
+#[test]
+fn the_verdict_stands_in_the_setup_that_the_program_ends_in() {
+    let mut state = turned_job();
+    state.program_sim = Some(camcraft_app::stock_sim::simulate_document(&state.world).expect("a verdict"));
+    assert!(super::verdict(&state).is_some(), "no simulation");
+    let end = play(&mut state, 0.0).total;
+    assert!(super::verdict(&state).is_none(), "Setup1 plays");
+    assert!(crate::play_precalc::stock_drawn_uncut(&state), "and its raw block is drawn");
+    play(&mut state, end);
+    assert!(super::verdict(&state).is_some(), "Setup2 plays");
+}

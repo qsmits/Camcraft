@@ -103,6 +103,11 @@ pub fn op_hits_at(
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
         if !hits.contains(&w) { hits.push(w); }
     }
+    // #8352: the turning tool's cutting footprint on every move - the
+    // nose below its centre, the steel that turns with the part revolved.
+    for w in operation::lathe_footprint_steel_hits(world, op, path, &tool, (turning, fixed)).map_err(|e| format!("tool {}: {e}", op.tool))? {
+        if !hits.contains(&w) { hits.push(w); }
+    }
     // #1037: a lathe holder body against the same steel - the chuck
     // revolved, the tailstock standing - by generation's own law.
     if let Some(lathe) = crate::tool_body_lathe::clearance_of(world, &tool_entity) {

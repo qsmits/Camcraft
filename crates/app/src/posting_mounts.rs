@@ -23,7 +23,7 @@
 use super::per_op::sanitise;
 use super::write::write_all;
 use super::{
-    file_stem, join_streams, script_of, verification_report, viewer_map,
+    file_stem, script_of, verification_report, viewer_map,
     wcs_slot, GateProblemKind, Posted, Refusal,
 };
 use crate::machine::{check_ops, Machine, MachineCheck};
@@ -298,15 +298,15 @@ fn post_each(
             None => script_of(&m.post).map(|(label, text)| (Some(label), text))?,
         });
     }
-    // #5769: an explicit script's own first-traverse order, not the mounts'.
-    let streams = super::op_streams_through(world, explicit.is_none(), &|_| explicit.map(|(_, c)| c.to_owned()))?;
+    // #8435: validate stream inputs before the gate and build each
+    // mount's joined record stream only after the gate passes.
+    let prepared = super::prepare_streams(world, explicit.is_none())?;
     // #1190: each mount's own script opens only what a lathe may run;
     // #1232: and writes only for a machine kind it serves.
     let mut unserved = Vec::new();
     for (m, (label, cps)) in mounts.iter().zip(&scripts) {
-        let own: Vec<&str> = streams
-            .iter()
-            .map(|(name, _)| name.as_str())
+        let own: Vec<&str> = prepared
+            .names()
             .filter(|name| model::find_by_name(world, name).is_some_and(|e| member(world, &e, &m.setups)))
             .collect();
         crate::lathe_voice::at_post(world, own.iter().copied(), cps, label.as_deref())?;
@@ -341,13 +341,12 @@ fn post_each(
     let mut files = Vec::with_capacity(of);
     for (k, (mount, (_, cps))) in mounts.into_iter().zip(scripts).enumerate() {
         camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: k + 1, of })?; // #7054
-        let own: Vec<(String, Vec<cnc::Record>)> = streams
-            .iter()
-            .filter(|(name, _)| model::find_by_name(world, name).is_some_and(|e| member(world, &e, &mount.setups)))
-            .cloned()
-            .collect();
-        let own_names: Vec<String> = own.iter().map(|(n, _)| n.clone()).collect();
-        let records = join_streams(own);
+        // #5769: an explicit script's own first-traverse order, not the mounts'.
+        let (own_names, records) = prepared.build_joined_where(
+            world,
+            &|_| explicit.map(|(_, c)| c.to_owned()),
+            |name| model::find_by_name(world, name).is_some_and(|e| member(world, &e, &mount.setups)),
+        )?;
         let mount_post = explicit_post.or_else(|| explicit.is_none().then_some(&mount.post));
         let mount_setup = mount.setups.first().map(String::as_str);
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;

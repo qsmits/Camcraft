@@ -7,7 +7,7 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot, GateProblemKind as K};
+use super::{mounts, prepare_streams, serves, verification_report_by, wcs_rotation, wcs_slot, GateProblemKind as K};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
@@ -42,14 +42,15 @@ pub(super) fn gate(
     let mount = mounts::single(world, false)?;
     // #7054: setups that disagree on the options, before any stream or the sim.
     option_conflicts(world)?;
-    // #5769: the live first-traverse recheck reads the order of THIS script.
-    let streams = op_streams_through(world, false, &|_| Some(cps.to_owned()))?;
+    // #8435: validate stream inputs ahead of the gate, but defer building
+    // the joined record stream until after the gate passes so stock
+    // simulation never runs with every operation's records in memory.
+    let prepared = prepare_streams(world, false)?;
     // #1190: a turning dialect opens only what a lathe may run.
-    crate::lathe_voice::at_post(world, streams.iter().map(|(n, _)| n.as_str()), cps, label)?;
+    crate::lathe_voice::at_post(world, prepared.names(), cps, label)?;
     // #1232: and a post writes only for a machine kind it serves.
-    let names: Vec<&str> = streams.iter().map(|(n, _)| n.as_str()).collect();
+    let names: Vec<&str> = prepared.names().collect();
     let unserved = serves::refusal(world, &mount.setups, &names, &mount.machine, cps, label)?;
-    let records = join_streams(streams);
     // The verification gate (M2.3 D): the same two program-level
     // judgments the Deviate cell shows, made binding. Evidence is
     // computed here and now - never a cached verdict carried in from
@@ -77,6 +78,8 @@ pub(super) fn gate(
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
     camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: 1, of: 1 })?; // #7054
+    // #5769: the live first-traverse recheck reads the order of THIS script.
+    let records = prepared.build_joined(world, &|_| Some(cps.to_owned()))?;
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
 }
 

@@ -418,9 +418,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
     )));
-    // #7882 and #4095 precede the preview steps.
-    let peck = super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip));
-    let number = super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(peck));
+    // #7882, #4095 and #6374 (v109) precede the preview steps.
+    let main = super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip)));
+    let number = super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(main));
     let outline = super::outside_outline_version::newest_with(number);
     assert!(DEEP_PECK_PREVIEW_PROJECT_VERSION > outline);
     DEEP_PECK_PREVIEW_PROJECT_VERSION

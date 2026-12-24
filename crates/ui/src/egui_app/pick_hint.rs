@@ -73,7 +73,7 @@ fn id() -> Id {
 
 pub(in crate::egui_app) fn click(ctx: &Context, state: &mut State, p: [f32; 2], mods: Mods) {
     let count = state.pending.len();
-    let accepted = interact::pick_at(state, p, mods);
+    let accepted = crate::play_setup::pick_at(state, p, mods);
     let pending = state.pending.len() > count || state.edge_job.is_some();
     if accepted && !pending {
         ctx.data_mut(|d| d.remove::<Notice>(id()));

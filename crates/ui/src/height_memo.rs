@@ -14,6 +14,8 @@ use flecs_ecs::prelude::{Entity, World};
 
 #[path = "height_inputs.rs"]
 mod height_inputs;
+#[path = "height_memo_chain.rs"]
+mod chain;
 #[path = "pocket_fit_memo.rs"]
 pub(crate) mod pocket_fit;
 
@@ -50,6 +52,7 @@ struct Key {
     setup: Option<String>,
     setups: Vec<(String, SetupDef)>,
     document_machine: (String, Option<camcraft_app::machine::Machine>),
+    chain: Option<chain::Chain>,
     tilt: Option<Tilt>,
     bodies: Vec<Body>,
     excluded_part: Option<Entity>,
@@ -67,6 +70,7 @@ impl Key {
             setup: camcraft_app::setup::effective(world, setup),
             setups,
             document_machine: camcraft_app::machine::document_of(world),
+            chain: chain::Chain::of(world, setup),
             tilt,
             excluded_part: height_inputs::excluded_part(world),
             // Include furniture origins, geometry membership and fixture tags as well

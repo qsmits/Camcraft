@@ -95,6 +95,11 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     if let Some(why) = crate::posting::missing_setup_problem(world, name, &entity) {
         return Err(CommandError::Machining(why));
     }
+    // #8206: a profile source of a gone setup cuts in the frame of
+    // nothing - the generation refuses by name before it stages.
+    if let Some(why) = crate::posting::profile_source_problem(world, &prev_operation) {
+        return Err(CommandError::Machining(why));
+    }
     // M10.1 C: a tool gone or of the wrong family blocks generation by
     // name, before the generator runs - the generators' shape doors stay
     // the backstop behind this one, never the first word.

@@ -197,7 +197,12 @@ impl Body {
     #[must_use]
     pub fn on_floor(mut dex: Dexel, z: f64) -> Self {
         if let Some(h) = &mut dex.history {
-            std::sync::Arc::make_mut(h).lo.z = z;
+            let h = std::sync::Arc::make_mut(h);
+            // A laid bar keeps its own bounding floor: its columns stand
+            // on the analytic chord, not on one height (#2758, #8363).
+            if h.laid.is_none() {
+                h.lo.z = z;
+            }
         }
         let floor = (0..dex.nx * dex.ny).map(|k| {
             if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }

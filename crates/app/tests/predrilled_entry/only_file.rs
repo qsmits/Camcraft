@@ -89,7 +89,10 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     // #6137: the maximum chip load step (v103) stands above it, then #7882's v104.
     const { assert!(project::MAX_CHIP_LOAD_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
     const { assert!(project::CONTOUR_TAB_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
+    // #4095: the deep-hole pecking step (v108) stands above it.
     const { assert!(project::DEEP_PECK_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
+    // #6374: the replaced-thread step (v109) stands above it.
+    const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION > project::DEEP_PECK_PROJECT_VERSION) };
     // Flow slice 6: the proposed stock step (v907) stands above it, then D17's v909.
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::DEEP_PECK_PROJECT_VERSION) };
     const { assert!(project::TOOL_NUMBERS_ON_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };

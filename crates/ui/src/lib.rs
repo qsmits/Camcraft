@@ -107,6 +107,7 @@ mod stock_as_left; mod lathe_zero; mod path_notes; mod path_notes_known; mod vie
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
+mod height_marks;
 mod height_memo;
 mod radial_cylinder;
 mod radial_view;
@@ -119,6 +120,7 @@ pub mod move_drag;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
+pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod play_setup;

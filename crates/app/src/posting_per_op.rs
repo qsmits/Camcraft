@@ -23,7 +23,7 @@ pub use hold::{post_hold, post_hold_in, AGIE_NOT_RUN};
 #[path = "posting_job.rs"]
 pub mod job;
 use super::{
-    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted, Refusal,
+    mounts::posted_machine_for, post_of_setup, prepare_streams, script_of, script_source, viewer_map, Posted, Refusal,
 };
 use crate::post::{engine, options::OptionValue};
 use crate::schema::PostRef;
@@ -188,14 +188,18 @@ fn post_per_op_with(
     if mode != PerOpMode::Hold && !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()).into());
     }
-    // #5769: each op's first traverse is judged in the order of the
-    // script that writes its file.
-    let streams = op_streams_through(world, true, &|setup| {
-        script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
-    })?;
+    // #8435: validate stream inputs before the gate, but build each
+    // operation's record stream only after the gate passes so all
+    // operations' streams are never held during stock simulation.
+    let prepared = prepare_streams(world, true)?;
+    let units = prepared.units();
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
-    if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
+    if let Some(dup) = units
+        .iter()
+        .enumerate()
+        .find_map(|(i, u)| units[..i].iter().find(|m| m.name == u.name).map(|m| m.name.as_str()))
+    {
         return Err(format!(
             "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
         )
@@ -204,10 +208,11 @@ fn post_per_op_with(
     // Each op's setup and script, resolved once - and the lathe door
     // (#1190) before anything else is judged: a turning dialect opens
     // only what a lathe may run.
-    let mut resolved = Vec::with_capacity(streams.len());
+    let mut resolved = Vec::with_capacity(units.len());
     // #1232: each setup's ops, for the post-serves-kind door below.
     let mut by_setup: Vec<(String, Vec<&str>, Option<String>, String)> = Vec::new();
-    for (name, _) in &streams {
+    for unit in units {
+        let name = &unit.name;
         let setup = crate::model::find_by_name(world, name)
             .and_then(|e| crate::model::operation_of(world, &e))
             .and_then(|op| op.setup);
@@ -233,6 +238,7 @@ fn post_per_op_with(
         let machine = crate::setup_mount::machine_of(world, Some(setup.as_str()).filter(|s| !s.is_empty()));
         unserved.extend(super::serves::refusal(world, std::slice::from_ref(setup), ops, &machine, cps, label.as_deref())?);
     }
+    drop(by_setup);
     // #1174: the workholding clause reads each op's own script's dialect
     // (keyed by effective setup name, as `script` is); unreadable reads
     // as undeclared - the stricter reading.
@@ -251,8 +257,15 @@ fn post_per_op_with(
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")).into());
     }
-    let mut files = Vec::with_capacity(streams.len());
-    for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
+    // #5769: each op's first traverse is judged in the order of the
+    // script that writes its file. Build and drop one stream per op.
+    let script_text = |setup: Option<&str>| {
+        script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
+    };
+    let mut files = Vec::with_capacity(units.len());
+    for (k, (unit, (setup, cps))) in units.iter().zip(resolved).enumerate() {
+        let name = &unit.name;
+        let records = prepared.build_unit(world, unit, &script_text)?;
         let index = k + 1;
         camcraft_post::watch::enter(camcraft_post::watch::Stage::File { at: index, of: streams.len() })?; // #7054
         let setups = [setup.clone().unwrap_or_default()];
@@ -275,7 +288,7 @@ fn post_per_op_with(
             setup.as_deref(),
             extra,
         )?;
-        let out = engine::run_program_with(&cps, &mch, records, &options, &id)
+        let out = engine::run_program_with(&cps, &mch, &records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {}", e.shown()))?;
         if out.swallowed > 0 {
             return Err(crate::post_refusal_groups::block_swallowed(name, &out).into());
@@ -283,7 +296,7 @@ fn post_per_op_with(
         if !out.warnings.is_empty() {
             return Err(Refusal::by_warnings(name, &out, String::new()));
         }
-        let line_pos = viewer_map(records, &out);
+        let line_pos = viewer_map(&records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
         let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::tool_numbers_moved::post_warnings(world, &setups), crate::seat_check::said(world, &setups), crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::fixture_clearance::warnings_for_setups(world, &setups));

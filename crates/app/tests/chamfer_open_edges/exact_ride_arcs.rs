@@ -62,6 +62,7 @@ const FORMS: &[(&str, Form)] = &[
     ("Haas Lathe", Refused),
     ("Tormach PathPilot Lathe", Refused),
     ("Centroid CNC12 Lathe", Refused),
+    ("Doosan Puma Lathe", Refused),
     ("Tormach PathPilot Plasma", Refused),
     ("Generic ISO Wire EDM", Refused),
     ("Sodick Wire EDM (Mark 21)", Refused),

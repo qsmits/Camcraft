@@ -5,8 +5,8 @@
 //! document's, and per-operation smoothing (#616) for every mill post. A
 //! pick queues the
 //! undoable `SetPostOptions`; the widget only reads the singleton. The
-//! document's unit (#902) - display and posted program - is one row
-//! shown on both the Stock page and the Post section, queuing `SetUnits`.
+//! document's unit (#902) - display and posted program - is one row,
+//! "Program units", shown on the Post page only, queuing `SetUnits`.
 //! Provenance: our own panel; the choice's meaning is the post's
 //! (assets/posts/fanuc-lathe.cps, assets/posts/tormach-lathe.cps).
 
@@ -57,7 +57,9 @@ pub(super) fn cannot_explain(post: &PostRef) -> bool {
 /// threading option.
 pub(super) fn pass_word(post: &PostRef) -> Option<&'static str> {
     match post {
-        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" => Some("G32"),
+        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" || n == "Doosan Puma Lathe" => {
+            Some("G32")
+        }
         PostRef::Named(n) if n == "Tormach PathPilot Lathe" => Some("G33"),
         _ => None,
     }

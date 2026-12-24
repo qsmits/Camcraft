@@ -1,8 +1,9 @@
 //! Implements the finish stage (stage 7, #4895 step a6, design `docs/design/path-kernel-k0-rev3.md` 4.5 and 5.3; `docs/decisions/4895-leave-bound.md`, `docs/decisions/4895-convex-corner-place.md`, `docs/decisions/4895-finish-leads.md`, `docs/decisions/4895-a6-leave-finish.md`): for each wall loop one closed lap at the tool radius from the finished wall (leave 0) with a tangent lead in and a tangent lead out that rises by the lift, after the leave bounds of the clearing are shown (the contour-parallel finish pass of Held, On the Computational Geometry of Pocket Machining, 1991; tangent arc leads as in Smid, CNC Programming Handbook, 2003).
 //!
-//! - The laps are the loops of the cutter-centre area at leave 0, in the
+//! - The laps are the wall loops of the cutter-centre area at leave 0, in the
 //!   direction of the loop (its interior on the left): the outer wall
-//!   counter-clockwise, an island clockwise (climb with M3). The outer laps
+//!   counter-clockwise, an island clockwise (climb with M3); a conventional
+//!   finish runs each loop the other way, its leads on the right (#7775). The outer laps
 //!   come first, then the islands; each lap starts at the edge middle
 //!   nearest to where the tool comes from (the end of the clearing, then the
 //!   end of the lap before) where both leads fit.
@@ -24,7 +25,7 @@ mod leave;
 use crate::boundary::CornerPlace;
 use crate::region::KernelRegion;
 use crate::verdict::{Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2, Region, finite, region_finite};
+use crate::{KERNEL_TOL, Loop, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
@@ -131,6 +132,7 @@ pub struct FinishInput {
     lead_in: LeadIn,
     lead_out: LeadOut,
     overlap: f64,
+    conventional: bool, // #7775: the laps run against the loop, the leads on its right
 }
 
 impl FinishInput {
@@ -140,7 +142,7 @@ impl FinishInput {
     /// Refused ([`BAD_FINISH_INPUT`]) for a value that is not finite, below
     /// 0 (the tolerance: not above 0) or above 1e12.
     pub fn new(leave: f64, tol: f64, lead_in: LeadIn, lead_out: LeadOut, overlap: f64) -> Result<Self, Refusal> {
-        (length_ok(leave, true) && length_ok(tol, false) && length_ok(overlap, true)).then_some(Self { leave, tol, lead_in, lead_out, overlap }).ok_or_else(bad)
+        (length_ok(leave, true) && length_ok(tol, false) && length_ok(overlap, true)).then_some(Self { leave, tol, lead_in, lead_out, overlap, conventional: false }).ok_or_else(bad)
     }
 }
 
@@ -289,7 +291,9 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     if cuts.iter().map(Vec::len).sum::<usize>() > MAX_FINISH_READS {
         return Err(refused(Stage::Finish, FINISH_TOO_LONG, None));
     }
-    let loops = leave::closed(center);
+    // #7775: the laps are the part walls; a loop on the stock outline is no wall.
+    let walls: Vec<&Loop> = center.loops().iter().filter(|l| !p.stock_edge().contains(l)).collect();
+    let loops = leave::closed(walls.iter().copied());
     let mut bounds = Bounds { base: leave + FINISH_FIT_TOL, places: Vec::with_capacity(places.len()) };
     for pl in places {
         let corner = leave::lap_corner(pl, leave).filter(|c| loops.iter().flatten().any(|v| (v.x - c.x).hypot(v.y - c.y) <= tol));
@@ -304,7 +308,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     let (fine, mut w) = (tol / 8.0, Worst::default());
     // The swept region: its edge lies on the clearing cuts.
     let near_cut = Bounds { base: tol, places: Vec::new() };
-    for l in leave::closed(swept) {
+    for l in leave::closed(swept.loops()) {
         leave::scan(&l, &|q| grid.dist(q), &near_cut, fine, MAX_FINISH_READS, &mut w).map_err(fail(FINISH_SWEPT_NOT_CUT))?;
     }
     // The lower bound: each clearing cut keeps the leave from the laps.
@@ -329,10 +333,10 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     }
     let mut from =
         cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
-    let order = center.loops().iter().filter(|l| l.is_ccw()).chain(center.loops().iter().filter(|l| !l.is_ccw()));
+    let order = walls.iter().filter(|l| l.is_ccw()).chain(walls.iter().filter(|l| !l.is_ccw()));
     let (mut laps, reach) = (Vec::new(), lap.tool().radius());
     for l in order {
-        let lp = l.points();
+        let lp: &[Point2] = &if input.conventional { l.points().iter().rev().copied().collect() } else { l.points().to_vec() };
         let perimeter: f64 = (0..lp.len()).map(|i| (lp[(i + 1) % lp.len()].x - lp[i].x).hypot(lp[(i + 1) % lp.len()].y - lp[i].y)).sum();
         if input.overlap >= perimeter {
             return Err(refused(Stage::Finish, FINISH_OVERLAP_LONG, lp.first().copied()));
@@ -363,9 +367,9 @@ fn one_lap(
     let (li, lo) = (input.lead_in, input.lead_out);
     for i in lap::starts(lp, from, 2.0 * input.tol) {
         let Some(walk) = lap::walk(lp, i, input.overlap) else { continue };
-        let lead_in = lead::lead_in(li.kind, li.radius, li.sweep, walk.start, walk.t_start);
+        let lead_in = lead::lead_in(li.kind, li.radius, li.sweep * input.hand(), walk.start, walk.t_start);
         let end = walk.pts.last().copied().unwrap_or(walk.start);
-        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
+        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep * input.hand(), lo.lift, end, walk.t_end);
         let out_xy: Vec<Point2> = lead_out.iter().map(|q| q.0).collect();
         if !inside(room, &lead_in)? || !inside(room, &out_xy)? {
             continue;

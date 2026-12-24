@@ -18,6 +18,21 @@ impl State {
     /// the folder chooser closes. Keep the destination when reloading.
     pub(crate) fn reviewed_scripts(&mut self) -> Option<job::MountedScripts> {
         let scripts = job::MountedScripts::refresh(&self.world);
+        // #8489: the settings of the same post changed. The window takes them
+        // and keeps the values that the user set.
+        let same_post = self.post_dialog.as_ref().is_some_and(|d| {
+            d.scripts != scripts && d.post == posting::post_of(&self.world) && d.setup_target == self.post_options_target()
+        });
+        if same_post
+            && let Some(dialog) = self.post_dialog.as_mut()
+            && let Some(why) = scripts.with_snapshot(|| dialog.reload_changed_script())
+        {
+            dialog.scripts = scripts;
+            dialog.error = Some(why);
+            self.post_jobs.hold.forget();
+            *self.status = String::from("Post settings not applied: the post script changed");
+            return None;
+        }
         if let Some(dialog) = &self.post_dialog
             && (dialog.scripts != scripts || dialog.post != posting::post_of(&self.world)
                 || dialog.setup_target != self.post_options_target())

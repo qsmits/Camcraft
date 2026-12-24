@@ -595,13 +595,12 @@ What the file states as `AbsoluteGaugeLength` depends on the tool's holder:
 | No holder body | The tool's holder length, as entered on the tool |
 | Library holder (picked, or the machine's default) | The library gauge length |
 | Lathe holder body (a boring bar) | The tool's holder length, as entered on the tool |
-| Drawn holder profile, imported holder body, component stack | Left out |
+| Drawn holder profile, imported holder body, component stack | No file: the export refuses the tool |
 
 A drawn or imported holder, or a component stack, does not state a gauge
-length, so the file leaves the element out. The export writes the file
-and names each of these tools in a warning (on the status line, and in
-`warnings` for MCP and scripts). An import of that file gives the tool no
-holder. Measure or enter the tool's length at the control.
+length, and what a WinMax control does with a tool that lacks the element
+is not known. The export refuses such a tool by name and writes no file.
+Export it to `.camtools`, which keeps the holder whole.
 
 The export also refuses a tool whose holder diameter the file cannot
 carry: the import gives a tool with a gauge length a holder of twice the

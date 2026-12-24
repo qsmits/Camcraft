@@ -78,7 +78,7 @@ impl State {
                     .map_err(|e| e.to_string())
             });
         match written {
-            // #8035: the file is written; each warning names a tool it states less of.
+            // The file is written; each warning names a tool that it leaves out (D17).
             Ok(warnings) if warnings.is_empty() => *self.status = format!("tool library written to {}", path.display()),
             Ok(warnings) => *self.status = format!("tool library written to {} - {}", path.display(), capped(&warnings)),
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
@@ -112,7 +112,7 @@ impl State {
     }
 }
 
-/// #8035: at most [`SHOWN`] warnings on the one status line, then how
+/// At most [`SHOWN`] warnings on the one status line, then how
 /// many more; MCP and scripts return the whole list.
 fn capped(warnings: &[String]) -> String {
     const SHOWN: usize = 5;

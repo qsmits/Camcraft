@@ -25,7 +25,7 @@
 //! app::mcp::setup_stock_tools, app::mcp::setup_tools, app::mcp::sheet_job_tools,
 //! app::mcp::sheet_report_tools, app::mcp::sim_job_tools, app::mcp::sinker_tools, app::mcp::sketch_recipe_tools,
 //! app::mcp::sketch_tools, app::mcp::start_holes_tools, app::mcp::stock_fit_tools, app::mcp::svg_tools,
-//! app::mcp::thread_infeed_tools, app::mcp::thread_tools, app::mcp::tilt_face_tools, app::mcp::detect_threads,
+//! app::mcp::thread_infeed_tools, app::mcp::thread_tools, app::mcp::tilt_face_tools, app::mcp::detect_threads, app::mcp::replace_threads,
 //! app::mcp::hole_thread_view, app::mcp::tips, app::mcp::tool_duplicate,
 //! app::mcp::tool_number_tools, app::mcp::tool_rename, app::mcp::tools,
 //! app::mcp::trunnion_tools, app::mcp::units_tools, app::mcp::vise_tools,

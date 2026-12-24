@@ -618,44 +618,57 @@ valleys of a lobed part, and the swept-ball check still proves every emitted
 move against every facet. The other rotary kinds still refuse a part that is
 not a shape of revolution.
 
-**Lateral shift.** The ball can stand beside the axis instead of over it,
-so that its side cuts and not its tip. **Lateral shift** on the Passes tab
-moves it that far across the axis: a positive value is the front (machine
--Y, on an A axis about +X), a negative value the back. The heights stay
-the radial part. 0, the default, keeps the ball over the axis. A shift
-needs a stated axis (the operation's own, or the machine's rotary); with a
-fitted axis it is refused, because a fitted axis has no front or back. A
-shift that is too large for the ball to reach the part is refused by name.
+**Keep the cut off the tool's tip.** At its tip a ball nose turns at
+almost no surface speed, so it rubs instead of cutting. This row on the
+Passes tab moves the cut off the tool's centre line, by one of two methods
+that do the same job. Pick one in its drop-down; only that method's rows
+show below it, with one line that says what it does on the machine:
 
-**Lean or shift, not both.** The tool lead and side tilt angles and the
-lateral shift each pose the tool off the radial: a lead leans it in the plane
-the part turns in, as the shift does, and a side tilt leans it out of that
-plane. State a lean or a shift, never a lean and a shift together: a lead or
-side tilt turns the **Lateral shift** row off, and a shift turns the lead and
-side tilt rows off; each says why. A project that states both is
-refused at generate: "Rotary Flow: lead/side tilt and shift both set; pick one".
-On a machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary: the lead turns the tool about it (the lead holds the angle, a
-shift holds the offset), leaning to the side each pass turns about the axis.
-A pass that runs along the axis, or that turns both ways (an S-curve
-guide), has no such side and is refused at generate by name. A side tilt,
-which tilts the tool toward the rotary axis, is refused at generate by name. On a
-mill-turn whose one rotary is the spindle's C, the C stamp holds the live
-tool on its radial station, so any lead or side tilt is refused at generate by name. The tool takes the
-pass's leaned pose in the air, above the part, and plunges under it.
+- **Off** (the default): the tool stands over the axis and cuts on its
+  centre line.
+- **Tilt the tool**: the **Tool lead angle**, **Side tilt angle** and
+  **Max tilt** rows. The tool leans off the radial by the angles; **Max
+  tilt** is the cone the lean may open, and it limits nothing else. On a
+  machine with two rotaries both move to hold the lean. On a machine with
+  one rotary (a 4-axis table) the lead turns the tool about that rotary,
+  leaning to the side each pass turns about the axis; a pass that runs
+  along the axis, or that turns both ways (an S-curve guide), is refused at
+  generate by name, and so is a side tilt, which tilts the tool toward the
+  rotary axis. On a mill-turn whose one rotary is the spindle's C, the C
+  stamp holds the live tool on its radial station, so any tilt is refused
+  at generate by name. The tool takes the pass's leaned pose in the air,
+  above the part, and plunges under it.
+- **Shift the tool**: the **Lateral shift** row. The tool stays upright,
+  on the radial, and the ball stands that far beside the axis, so its side
+  cuts and not its tip: a positive value is the front (machine -Y, on an A
+  axis about +X), a negative value the back. The heights stay the radial
+  part. A shift needs a stated axis (the operation's own, or the machine's
+  rotary); with a fitted axis it is refused, because a fitted axis has no
+  front or back. A shift that is too large for the ball to reach the part
+  is refused by name.
+
+Changing the method in the drop-down changes no value: the old method stays
+in the program until you set a value of the new one, and then it is set
+aside. **Off** sets both methods to 0; while the page stays on the
+operation, picking a method again brings its values back. A project that
+states both a tilt and a shift (saved before they excluded each other, or
+set through MCP) shows the choice as needing a fix, with both methods' rows
+open, and generate refuses it: "Rotary Flow: lead/side tilt and shift both
+set; pick one". Set one of them to 0, or pick the method to keep.
 
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
-| Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Keep the cut off the tool's tip | Off: the ball stands over the axis |
 | Passes | Stock to leave | 0: the ball rides the part |
 | Passes | Stepdown (radial) | One pass: the whole depth in one level (see [Stepdown on Rotary Flow](#stepdown-on-rotary-flow)) |
 | Passes | Max passes | No cap; shown once a stepdown is set |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Link style | Lift |
-| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt (Tilt) | 0 / 0 / 90 |
+| Passes | Lateral shift (Shift) | 0 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -946,6 +959,12 @@ part of the length, state an **Axial window**.
 else the machine's rotary axis through the work offset, else the axis
 fitted to the model. A **Lateral shift** needs a stated axis.
 
+**Keep the cut off the tool's tip.** The same row as on [Rotary
+Flow](#rotary-flow), with **Tilt the tool** held off: this kind has no tool
+tilt yet, and a lead or side tilt stated by a project is refused at
+generate (the choice then reads Tilt, with its rows open so they can be set
+to 0). **Shift the tool** opens **Lateral shift**.
+
 **Do not touch.** On the Geometry tab, under **Boundary**, choose **Pick
 protected**, pick the faces or edge chains the tool must stay away from
 (a finished face, a datum face, the held end), choose **Done**, set
@@ -968,7 +987,7 @@ the same way.
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
-| Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Keep the cut off the tool's tip | Off; Shift the tool opens **Lateral shift** (0). Tilt the tool cannot be picked: no tool tilt on this kind yet |
 | Passes | Stock to leave | 0: the ball rides the part (as on [Rotary Flow](#stock-to-leave-on-the-rotary-ball-kinds)) |
 | Passes | Stepdown (radial) | One pass: the whole depth in one level (see [Stepdown on Rotary Guided](#stepdown-on-rotary-guided)) |
 | Passes | Max passes | No cap; shown once a stepdown is set |

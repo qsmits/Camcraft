@@ -4,6 +4,8 @@ use flecs_ecs::prelude::*;
 
 use super::GateProblemKind;
 use crate::model;
+use crate::operation::types::SrcRef;
+use crate::schema::Operation;
 
 /// #8206: an operation whose setup reference gives it no frame to post in.
 /// - A name that is neither a setup nor the owner of a work offset: the
@@ -26,6 +28,32 @@ pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -
         return None;
     }
     Some(format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
+}
+
+/// #8206: a declared setup reference of a row that is not an operation -
+/// an entry, a pattern folder, a profile - checked at every door that
+/// reads it. The name must be a setup of this document: a reference to
+/// none posts moves in the frame of nothing. No work-offset exemption
+/// here: `setup::exists` is false for a `Gone/WCS` entity, so an entry
+/// of a gone setup is refused whatever its name owns (#8206).
+pub(crate) fn declared_setup_problem(world: &World, key: &str, kind: &str, declared: &str) -> Option<String> {
+    if camcraft_tools::tool_name::has_refused_character(declared) {
+        return Some(format!("{key}: its setup name {declared:?} has a control character - move the {kind} to a setup with a plain name"));
+    }
+    if crate::setup::exists(world, declared) {
+        return None;
+    }
+    Some(format!("{key}: its setup {declared:?} is not in this document - move the {kind} to a setup that is"))
+}
+
+/// #8206: the declared setup of an operation's profile source
+/// (`SrcRef::Entity`), read when the generation is staged: a profile of
+/// a gone setup cuts in the frame of nothing.
+pub(crate) fn profile_source_problem(world: &World, op: &Operation) -> Option<String> {
+    let SrcRef::Entity(name) = &op.src else { return None };
+    let (_, sketch) = crate::sketch::find(world, name)?;
+    let declared = sketch.setup.as_deref()?;
+    declared_setup_problem(world, name, "profile", declared)
 }
 
 /// What the program walk (`posting::gated_ops`) refuses an operation for
@@ -93,7 +121,7 @@ pub(crate) fn planner_fields(world: &World, entity: &Entity, row: &mut serde_jso
 /// The gate's problems of single operations of the program, each with its
 /// kind: a missing setup (#8206), then migration `needs_review` notes (#1517).
 pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
-    crate::active_program::active(world)
+    let mut out: Vec<(GateProblemKind, String)> = crate::active_program::active(world)
         .into_iter()
         .filter_map(|(name, e)| {
             let missing = missing_setup_problem(world, &name, &e).map(|why| (GateProblemKind::MissingSetup, why));
@@ -102,7 +130,17 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
                 Some((GateProblemKind::MigrationReview, why))
             })
         })
-        .collect()
+        .collect();
+    // #8206: every profile's declared setup, at the same door as the
+    // operations - a profile of a gone setup holds the post by name.
+    for (name, e) in crate::sketch::sketches(world) {
+        if let Some(declared) = crate::sketch::sketch_of(world, &e).and_then(|s| s.setup)
+            && let Some(why) = declared_setup_problem(world, &name, "profile", &declared)
+        {
+            out.push((GateProblemKind::MissingSetup, why));
+        }
+    }
+    out
 }
 
 /// `ops`, or the hold line of the first one whose path is experimental

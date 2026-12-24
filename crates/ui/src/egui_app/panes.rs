@@ -30,6 +30,7 @@ use egui::Ui;
 use crate::state::State;
 
 mod app_bar;
+mod app_bar_controls;
 mod app_bar_doc;
 mod app_bar_row;
 mod cmd;

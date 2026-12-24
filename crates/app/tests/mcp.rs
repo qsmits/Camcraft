@@ -20,6 +20,8 @@
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 //! #2220 covers app::mcp::nc_sim_tools and app::nc_sim.
 //! #7284 covers app::mcp::nest_sheet_tools.
+//! #8206 covers app::program_entry, app::posting_pattern, app::sketch,
+//! app::posting (review) and app::commands::operation (generate).
 
 mod common;
 #[path = "mcp/tips.rs"]

@@ -118,6 +118,11 @@ pub fn entry_from_model(
     let e = model::find_by_name(world, name)
         .filter(|e| model::is_model(world, e))
         .ok_or_else(|| format!("no model named '{name}'"))?;
+    // #6374: the library keeps the shape of a file. A replaced thread has a wider bore, and
+    // the save dialog can be open before the thread is replaced: the check is made here.
+    if let Some(why) = crate::thread_callouts::fixture_problem(world, &e) {
+        return Err(format!("'{name}' {why}"));
+    }
     let facets: Vec<Triangle> = model::facets_of(world, &e).map(|f| f.to_vec()).unwrap_or_default();
     let origin = match datum {
         DatumChoice::ModelOrigin => Point3::ZERO,

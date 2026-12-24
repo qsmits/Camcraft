@@ -268,6 +268,16 @@ pub const OUTSIDE_AIR_REFUSAL: &str =
 /// proved hole to go down.
 pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on";
 
+/// #8368: a 2D Contour keep-down ring-to-ring link that lifted for stock
+/// the level above did not cut, with no column at the next ring's lead-in
+/// that the level above opened.
+pub const KEEP_DOWN_DIVE_REFUSAL: &str = "entry refused: the keep-down ring-to-ring dive has no opened column";
+
+/// #8368: a 2D Contour bore-side level whose asked entry did not fit and
+/// whose stand-in axial dive finds no point (its own, nor the lead-in's
+/// start) where the level above cleared the tool disc.
+pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive has no column the level above opened";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -281,6 +291,8 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
                 PREDRILLED_ONLY_REFUSAL,
+                KEEP_DOWN_DIVE_REFUSAL,
+                CONTOUR_DIVE_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

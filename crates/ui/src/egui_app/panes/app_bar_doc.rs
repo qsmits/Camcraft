@@ -257,7 +257,11 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         let Some(document) = documents.get(index) else {
             continue;
         };
-        let width = widths[index];
+        let width = if shown_count == 1 {
+            widths[index].min(tab_room)
+        } else {
+            widths[index]
+        };
         let rect = Rect::from_min_size(
             pos2(left, bar.top()),
             Vec2::new(width, bar.height()),
@@ -293,15 +297,17 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, CornerRadius::same(5), fill);
-        let text = Rect::from_min_max(
-            rect.min + Vec2::new(12.0, 0.0),
-            pos2(cross.left() - 4.0, body.bottom()),
-        );
-        let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
-        let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
-        ui.painter()
-            .with_clip_rect(text.intersect(ui.clip_rect()))
-            .galley(at, galley, skin.text);
+        if width >= 12.0 + 6.0 + CLOSE_BOX + 4.0 {
+            let text = Rect::from_min_max(
+                rect.min + Vec2::new(12.0, 0.0),
+                pos2(cross.left() - 4.0, body.bottom()),
+            );
+            let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
+            let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(text.intersect(ui.clip_rect()))
+                .galley(at, galley, skin.text);
+        }
         let path = document.path.as_ref().map_or_else(
             || "Not saved yet".to_owned(),
             |path| path.display().to_string(),

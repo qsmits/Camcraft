@@ -124,7 +124,7 @@ impl Body {
     #[must_use]
     pub fn needs_continuous_column(&self, k: usize) -> bool {
         let Some(h) = &self.dex.history else { return false };
-        if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() {
+        if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() || h.laid.is_some() {
             return true;
         }
         let c = self.dex.center(k % self.dex.nx, k / self.dex.nx);
@@ -282,6 +282,33 @@ impl Body {
             }
             straddles |= !full;
         }
+        let mut laid_span = None;
+        if let Some(laid) = &h.laid {
+            let (mlo, mhi) = box_through_frame_back(h.frame, x, y, z_keep);
+            if laid.misses([mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                return RegionStock::Empty;
+            }
+            if !laid.footprint_inside([mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                // The tube surface crosses the region's footprint: the
+                // chord varies across it, so the scan bisects to leaves
+                // that read the exact section (#8363).
+                straddles = true;
+            } else {
+                // The footprint is wholly inside the round side: every
+                // vertical line meets one chord, and the region's
+                // material is exactly the union of those chords - the
+                // widest one over the footprint's across-range (#8363).
+                // Claiming the body's z-bounds instead would claim the
+                // air under an off-axis chord, where a fixture seated at
+                // a milled flat reads a false penetration (#8363). A
+                // frame that tilts the section out of the Z row gets no
+                // envelope, and the region straddles to exact leaves.
+                match laid.span_envelope(h.frame, [mlo.x, mlo.y, mlo.z], [mhi.x, mhi.y, mhi.z]) {
+                    Some(env) => laid_span = Some(env),
+                    None => straddles = true,
+                }
+            }
+        }
         if let Some(mesh) = &h.mesh {
             match mesh_region_status(h, mesh, [x, y, z_keep], xy_tol, z_tol, budget) {
                 MeshCover::Clear => return RegionStock::Empty,
@@ -291,7 +318,7 @@ impl Body {
             }
         }
 
-        let mut spans = vec![(lo.z, hi.z)];
+        let mut spans = vec![laid_span.unwrap_or((lo.z, hi.z))];
         let (mut max_reach, mut active_z) = span_z_overlap(&spans, z_keep);
         let offsets = stencil(xy_tol);
         // Same box the scan pays for: cuts that cannot meet it are not read (#7307).
