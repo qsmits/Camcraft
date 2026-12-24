@@ -172,8 +172,8 @@ fn an_op_without_a_toolpath_stops_the_playback_and_says_so() {
     assert_eq!(play.index().total(), whole, "Face1's moves play");
     assert_eq!(
         playback_stop(&state).as_deref(),
-        Some("Stock simulation stops before 2D Contour1: it has no toolpath. Generate it to see the rest.")
+        Some("Stock simulation stops before 2D Contour1: it has no current toolpath. Generate it to see the rest.")
     );
-    assert_eq!(stop_readout("X"), "Stock simulation stops before X: it has no toolpath. Generate it to see the rest.");
+    assert_eq!(stop_readout("X"), "Stock simulation stops before X: it has no current toolpath. Generate it to see the rest.");
     assert_eq!(state.status, "generated Face1: 40 moves, 0 warning(s)", "the status line is not changed");
 }

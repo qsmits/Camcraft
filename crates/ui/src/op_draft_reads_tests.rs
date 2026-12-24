@@ -50,10 +50,11 @@ fn no_mode_plays_the_old_path_of_an_operation_whose_page_was_left() {
     }
 }
 
-/// A path that cannot be made new: the mode does not start on the old one, and
-/// the line names the operation. Out of the program, it holds nothing up.
+/// A path that cannot be made new is left out and named, and the rest plays;
+/// Deviate refuses the program by the name of the operation.
 #[test]
-fn a_mode_does_not_start_over_a_path_that_stays_old() {
+fn an_operation_whose_path_cannot_be_made_is_left_out_and_named() {
+    use crate::egui_app::shell::sim_script;
     let mut state = typed();
     open(&mut state, "Finish");
     // The clearance under the cut: the generator refuses it.
@@ -62,15 +63,40 @@ fn a_mode_does_not_start_over_a_path_that_stays_old() {
         clearance_z.offset = -20.0;
     }
     run(&mut state, CommandKind::EditOperationParams { name: "Rough".into(), params });
-    for _ in 0..2 {
-        assert!(!state.page_before_mode(Mode::Simulate));
+    assert_eq!(sim_script(&state).ops, ["Finish"], "an old path is on no timeline");
+    assert!(!state.page_before_mode(Mode::Simulate), "it tries the generation first");
+    state.drain_actions();
+    assert_eq!(status(&state, "Rough"), OpStatus::Failed, "the generator refuses it");
+    assert!(state.sim.is_some(), "the rest plays: {}", *state.status);
+    let sc = sim_script(&state);
+    assert_eq!(sc.ops, ["Finish"]);
+    let note = crate::play_precalc::skipped_note(&state, &sc).expect("the window names it");
+    assert!(note.contains("Simulating Finish; not in the run, no current toolpath: Rough ("), "{note}");
+    // No check passes over it.
+    let rows = crate::egui_app::issues_card::checks::collect(&state);
+    assert!(rows.iter().all(|r| r.verdict != crate::egui_app::issues_card::checks::Verdict::Passed), "{rows:?}");
+    // The removal of the stock ends before it.
+    let seed = camcraft_app::stock_play::PlaySeed::gather(&state.world, false, 1e4).expect("the picture");
+    assert_eq!(seed.index().stop(), Some("Rough"));
+    state.sim = None;
+    if !state.page_before_mode(Mode::Deviate) {
         state.drain_actions();
-        assert_ne!(status(&state, "Rough"), OpStatus::Ok, "the generator refuses it");
-        assert!(state.sim.is_none(), "{}", *state.status);
+    } else {
+        crate::actions::toggle_deviate(&mut state);
     }
-    assert!(state.status.contains("Rough") && state.status.contains("simulation not started"), "{}", *state.status);
+    assert!(state.program_sim.is_none() && state.status.contains("Rough"), "{}", *state.status);
+}
+
+/// A suppressed operation is not generated and does not play.
+#[test]
+fn a_suppressed_operation_is_not_generated_for_the_simulation() {
+    let mut state = typed();
+    open(&mut state, "Finish");
     run(&mut state, CommandKind::SuppressOperation { name: "Rough".into(), suppressed: true });
-    assert!(state.page_before_mode(Mode::Simulate), "a suppressed operation is not played: {}", *state.status);
+    assert!(state.page_before_mode(Mode::Simulate), "nothing to wait for: {}", *state.status);
+    state.drain_actions();
+    assert_eq!(status(&state, "Rough"), OpStatus::Stale);
+    assert_eq!(crate::egui_app::shell::sim_script(&state).ops, ["Finish"]);
 }
 
 /// An agent deletes the operation of the page and makes another one with its

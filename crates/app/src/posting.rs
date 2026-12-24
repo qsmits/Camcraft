@@ -768,7 +768,7 @@ pub(crate) type OpList = Vec<(String, Entity)>;
 
 /// [`program_ops`] for the stock playback only (#2280): the same order
 /// and the same gates, but the walk ends before the first operation
-/// with no toolpath, which comes back with every op from it on. The
+/// with no current toolpath, which comes back with every op from it on. The
 /// playback shows the program up to there; it never skips that op and
 /// cuts the next ones on a stock the skipped op did not cut. The post
 /// and the Deviate verdict keep [`program_ops`]: it refuses.
@@ -799,9 +799,14 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
     // #2280: the playback ends before the first op with no toolpath -
     // nothing at or after it is cut, so their gates are not read.
     // #4480: a failed op with no cache has no toolpath either.
-    let rest = match ops.iter().position(|(_, e)| !crate::model::toolpath_nonempty(world, e)) {
-        Some(i) if stop_at_ungenerated => ops.split_off(i),
-        _ => Vec::new(),
+    // An old path (stale, or of a failed generation) is no path for the
+    // playback either: it ends there and never plays the older cut.
+    let rest = if stop_at_ungenerated
+        && let Some(i) = ops.iter().position(|(_, e)| !crate::model::toolpath_nonempty(world, e) || operation::status_of(world, e) != OpStatus::Ok)
+    {
+        ops.split_off(i)
+    } else {
+        Vec::new()
     };
     // #6645: safety floor - if a setup has a managed "Probe work offset"
     // operation in the document, every active program that posts operations

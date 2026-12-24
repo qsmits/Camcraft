@@ -216,7 +216,7 @@ fn the_run_names_the_operations_it_leaves_out() {
     assert!(names.iter().any(|n| n == "Contour1"), "the seed has Contour1: {names:?}");
     let none = camcraft_app::sim::Script::default();
     let note = skipped_note(st, &none).expect("an empty run leaves the operations out");
-    assert!(note.starts_with("Simulating nothing; not in the run, no toolpath: Contour1 ("), "{note}");
+    assert!(note.starts_with("Simulating nothing; not in the run, no current toolpath: Contour1 ("), "{note}");
     let all = camcraft_app::sim::Script { ops: names, ..Default::default() };
     assert_eq!(skipped_note(st, &all), None, "every operation plays: no line");
 }

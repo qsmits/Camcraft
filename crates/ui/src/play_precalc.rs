@@ -36,10 +36,10 @@ pub fn precalc_readout(p: &Precalc) -> Option<String> {
 pub const CANCEL: &str = "Cancel";
 
 /// The sentence when the stock simulation stops before `op` (#2280):
-/// it has no toolpath, so nothing after it is shown cut.
+/// it has no current toolpath, so nothing after it is shown cut.
 #[must_use]
 pub fn stop_readout(op: &str) -> String {
-    format!("Stock simulation stops before {op}: it has no toolpath. Generate it to see the rest.")
+    format!("Stock simulation stops before {op}: it has no current toolpath. Generate it to see the rest.")
 }
 
 /// The stop sentence for the running playback, when it stops early.
@@ -176,17 +176,15 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
 /// The line that names what the run leaves out (the walk of 22 Dec: Simulate
 /// played Face1 alone and said nothing of the two failed operations):
 /// `Simulating Face1; not in the run: Pocket1 (failed), Drill1 (failed).`
-/// `None` when every operation of the active setup plays. A suppressed
+/// `None` when every operation of the program plays. A suppressed
 /// operation is the user's choice and is not named.
 #[must_use]
 pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
     let w = &state.world;
-    let active = camcraft_app::setup::active(w);
     let mut out = Vec::new();
     for (name, e) in camcraft_app::setup::operation_order(w) {
         let Some(op) = camcraft_app::model::operation_of(w, &e) else { continue };
-        let mine = active.as_deref().is_none_or(|a| camcraft_app::setup::belongs(w, op.setup.as_deref(), a));
-        if op.suppressed || !mine || sc.ops.contains(&name) {
+        if op.suppressed || sc.ops.contains(&name) {
             continue;
         }
         let word = crate::operation_state::OperationState::read(state, &e).word;
@@ -196,7 +194,7 @@ pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
         return None;
     }
     let playing = if sc.ops.is_empty() { "nothing".to_owned() } else { sc.ops.join(", ") };
-    Some(format!("Simulating {playing}; not in the run, no toolpath: {}.", out.join(", ")))
+    Some(format!("Simulating {playing}; not in the run, no current toolpath: {}.", out.join(", ")))
 }
 
 /// Draw `skipped_note` as its own line. The text is kept per script and

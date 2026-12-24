@@ -85,7 +85,8 @@ pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<
 /// per-frame door): the same
 /// tree-order walk the post takes (hidden paths included - hidden is
 /// display, not suppression; a suppressed operation is out, as it is out of
-/// the program and of the stock simulation; the law stands on `State::has_toolpaths`),
+/// the program and of the stock simulation; the law stands on `State::has_toolpaths`;
+/// a path that is out of date, or whose generation failed, does not play),
 /// so the transport clock and the posted program count the same moves.
 pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
     use camcraft_app::{model, posting, setup, sim};
@@ -93,6 +94,8 @@ pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
     let paths: Vec<(String, camcraft_app::cl::Toolpath)> = setup::operation_order(&state.world)
         .into_iter()
         .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, e))
+        // A path of older numbers never plays: `skipped_note` names its operation.
+        .filter(|(_, e)| camcraft_app::operation::status_of(&state.world, e) == camcraft_app::operation::OpStatus::Ok)
         .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
         .collect();
     let mut sc = sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr);
