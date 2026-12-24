@@ -124,15 +124,11 @@ pub(super) fn w_tagged(h: &mut std::hash::DefaultHasher, tag: &[u8], v: Option<f
     v.inspect(|v| h.write(&[tag, &v.to_bits().to_le_bytes()].concat()));
 }
 
-/// A height: its reference (tag, plus slot for a work offset) and its
-/// offset bits; a non-Fixed reference also writes its resolved Z (or an
-/// unresolved marker) - `stamp_with` says why.
+/// Write the reference, offset bits and, unless fixed, resolved Z or an
+/// unresolved marker. Wall tops also identify the wall and chain.
 pub(super) fn wh(
-    world: &World,
-    setup: Option<&str>,
-    src: Option<&SrcRef>,
-    h: &mut std::hash::DefaultHasher,
-    v: Height,
+    world: &World, setup: Option<&str>, src: Option<&SrcRef>,
+    h: &mut std::hash::DefaultHasher, v: Height,
 ) {
     let (tag, slot) = match v.reference {
         HeightReference::Fixed => (0u8, 0u8),
