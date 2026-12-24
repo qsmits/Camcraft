@@ -123,7 +123,6 @@ pub(crate) mod sim_readout;
 pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
-pub(crate) mod play_setup;
 pub(crate) mod program_check;
 pub(crate) mod program_files;
 pub(crate) mod programs;
