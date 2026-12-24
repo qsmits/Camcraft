@@ -103,7 +103,7 @@ fn the_thread_mills_of_both_replaced_holes_post() {
     job.ok("add_tool", json!({ "catalog": "TM-0600-P125", "name": "TM-M6" }));
     job.ok("edit_tool", json!({ "name": "TM-M6", "patch": { "diameter": 4.0, "pitch": 1.0 } }));
     for (kind, tool, name, (x, r)) in [("Drill", "DR-0680", "Open8", M8), ("Drill", "DR-0500", "Open6", M6), ("Thread", "TM-0600-P125", "Mill8", M8), ("Thread", "TM-M6", "Mill6", M6)] {
-        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         job.ok("add_picked_hole", json!({ "name": name, "at": [x + if r > 3.0 { 3.4 } else { 2.5 }, 12.0, 2.5] }));
     }
     let g = job.ok("generate", json!({}));

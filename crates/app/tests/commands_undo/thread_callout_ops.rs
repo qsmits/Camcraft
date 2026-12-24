@@ -73,7 +73,7 @@ impl Job {
 
     /// One operation on the hole of the M8, picked on its wall.
     pub(super) fn op(&mut self, kind: &str, tool: &str, name: &str) {
-        self.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        self.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         self.ok("add_picked_hole", json!({ "name": name, "at": [X + 3.4, 12.0, 2.5] }));
     }
 

@@ -72,7 +72,7 @@ fn differs(a: &Toolpath, b: &Toolpath, dx: f64) -> Option<String> {
 fn pair(job: &mut Job, kind: &str, tool: &str, name: &str) -> (String, String) {
     let (t, p) = (format!("{name}T"), format!("{name}P"));
     for (op, x) in [(&t, X), (&p, PLAIN_X)] {
-        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": op }));
+        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": op, "params": { "holes": [] } }));
         job.ok("add_picked_hole", json!({ "name": op, "at": [x + 3.4, 12.0, 2.5] }));
     }
     (t, p)
