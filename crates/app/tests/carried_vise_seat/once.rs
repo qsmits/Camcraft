@@ -31,7 +31,8 @@ fn one_post_judges_the_document_once() {
     h.execute(&world, MoveFixture::new(&world, &vise, at(0.0, 26.86, -2.0)).expect("move"));
     assert!(of(&world, Level::Hold).len() == 1 && judgements() - before == 2, "the vise moved");
     assert!(h.undo(&world) && of(&world, Level::Hold).is_empty(), "and back");
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 64.0, dy: 53.72, dz: 29.0 }, at(0.0, 0.0, 1.0)).expect("stock"));
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 66.0, dy: 53.72, dz: 29.0 }, Location::default()).expect("stock"));
     let asked = judgements();
     let _ = seat_check::findings(&world);
     assert_eq!(judgements() - asked, 1, "the stock changed");

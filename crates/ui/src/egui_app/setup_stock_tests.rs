@@ -12,14 +12,15 @@ use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, ImportModel, SetSetupMachine, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
+use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 
 use crate::egui_app::issues_card::rows::{Fix, Level, collect};
 use crate::carried_stock;
@@ -57,7 +58,7 @@ fn add_face(state: &mut State, name: &str) {
 
 /// A 60 x 60 x 16 part in a stock Z -2..18, Setup1 facing the top, and
 /// Setup2 (from Setup1's datum, holding the part alike) facing too.
-pub(super) fn two_setups() -> State {
+pub(crate) fn two_setups() -> State {
     let mut state = State::new();
     let w = &state.world;
     let part = ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0)));
@@ -163,19 +164,19 @@ fn picking_what_setup1_leaves_shows_the_incoming_stock_and_undoes() {
 #[test]
 fn a_refused_carry_is_not_offered_and_its_reason_is_an_issue() {
     let mut state = two_setups();
-    let skew = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
-    state.history.execute(&state.world, skew);
+    let flip = AlignPartToSetup::preset(&state.world, "Setup2", AlignPreset::FlipX).expect("flip");
+    state.history.execute(&state.world, flip);
+    let other = SetSetupMachine::builtin(&state.world, "Setup2", "Tormach 770M").expect("Setup2's own machine");
+    state.history.execute(&state.world, other);
     let mut h = harness(state);
     h.run();
     // #6300: the page keeps a state word; the reason and the way out are an Issues row.
-    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_none(), "no reason sentence on the page");
+    assert!(h.query_by_label_contains(CARRY_MACHINE_CHANGE_REFUSAL).is_none(), "no reason sentence on the page");
     assert!(h.query_by_label_contains("Cannot carry what Setup1 leaves - see Issues").is_some());
     let rows = collect(h.state());
     let row = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the stock row");
     assert_eq!(row.level, Level::Failed);
-    assert!(row.cause.contains(CARRY_TURN_REFUSAL), "{}", row.cause);
-    // #866: the row says which turn and what to do about it.
-    assert!(row.cause.contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it"), "{}", row.cause);
+    assert!(row.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{}", row.cause);
     assert!(row.cause.contains("To go on, choose \"Its own stock\" for this setup"), "what to do");
     choose(&mut h, "Its own stock");
     h.run();
@@ -183,14 +184,14 @@ fn a_refused_carry_is_not_offered_and_its_reason_is_an_issue() {
     assert!(h.query_by_label_contains("Cannot take what Setup1 leaves - see Issues").is_some());
     assert!(h.query_by_label("This is the raw block. The cuts of Setup1 are not in it.").is_some(), "what the block is, where the user looks");
     assert!(crate::egui_app::setup_home::checklist::stock(h.state(), Some("Setup2")).1.starts_with("raw block"));
-    assert_eq!(choices(&mut h), ["Its own stock"], "a turn the lattice cannot carry cannot be picked");
+    assert_eq!(choices(&mut h), ["Its own stock"], "a carry across a machine change cannot be picked");
     // An own-stock setup keeps its reason as a Note while its Settings page is open.
     assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
     crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let rows = collect(h.state());
     let note = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the note");
     assert_eq!(note.level, Level::Note);
-    assert!(note.cause.contains(CARRY_TURN_REFUSAL), "{}", note.cause);
+    assert!(note.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{}", note.cause);
 }
 
 /// #866: the setup's page speaks the user's words - it never says "furniture"
@@ -217,8 +218,13 @@ fn the_settings_page_has_no_in_code_jargon() {
 #[test]
 fn the_stock_row_fix_opens_the_settings_page_of_the_named_setup() {
     let mut state = two_setups();
+    // A different hold carries by default; any turn carries since #5435,
+    // so a machine change is what refuses.
     let skew = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
     state.history.execute(&state.world, skew);
+    let other = SetSetupMachine::builtin(&state.world, "Setup2", "Tormach 770M").expect("Setup2's own machine");
+    state.history.execute(&state.world, other);
+    state.doc_version += 1; // a machine change is an edit: the revision covers the machines
     let act = camcraft_app::commands::ActivateSetup::new(&state.world, Some("Setup1")).expect("Setup1");
     state.history.execute(&state.world, act);
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "another setup is active");

@@ -127,11 +127,11 @@ fn add_builtin_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         let rot = opt_nums::<4>(a, "rotation")?.unwrap_or(IDENTITY_Q);
         VisePlacement::At(Location { pos: point(pos), rot })
     };
-    let cmd = InsertVise::new(&env.world, &params, target.as_deref(), placement).map_err(cmd_err)?;
+    let cmd = InsertVise::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let view = cmd.params().map(params_view);
     let loc = cmd.location();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = loc_view(&loc);
     out["fixture"] = json!(name);
     out["setup"] = json!(target);
@@ -141,13 +141,13 @@ fn add_builtin_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
 
 /// One edit of a placed fixture: one undo step.
 fn edit(env: &mut Env, cmd: impl Command + 'static) {
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
 }
 
 fn set_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let current = model::find_by_name(&env.world, name)
-        .and_then(|e| fixture::def_of(&env.world, &e))
+    let current = model::find_by_name(env.session.world(), name)
+        .and_then(|e| fixture::def_of(env.session.world(), &e))
         .and_then(|d| d.vise)
         .ok_or_else(|| format!("'{name}' is not a built-in vise"))?;
     let from_stock = matches!(a.get("from_stock"), Some(Value::Bool(true)));
@@ -161,9 +161,9 @@ fn set_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None => params,
     };
     let cmd = if from_stock {
-        SetVise::from_stock(&env.world, name, params).map_err(cmd_err)?
+        SetVise::from_stock(env.session.world(), name, params).map_err(cmd_err)?
     } else {
-        SetVise::new(&env.world, name, params).map_err(cmd_err)?
+        SetVise::new(env.session.world(), name, params).map_err(cmd_err)?
     };
     let view = cmd.params().map(params_view);
     edit(env, cmd);
@@ -174,11 +174,11 @@ fn set_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
 fn seat_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     if matches!(a.get("hangs"), Some(Value::Bool(true))) {
-        let cmd = ConfirmHang::new(&env.world, name).map_err(cmd_err)?;
+        let cmd = ConfirmHang::new(env.session.world(), name).map_err(cmd_err)?;
         edit(env, cmd);
         return Ok(json!({ "fixture": name, "hangs": true }));
     }
-    let cmd = SeatFixture::new(&env.world, name).map_err(cmd_err)?;
+    let cmd = SeatFixture::new(env.session.world(), name).map_err(cmd_err)?;
     let f = cmd.finding().clone();
     edit(env, cmd);
     let grip = f.opening.map(|(_, to)| fnum(to));

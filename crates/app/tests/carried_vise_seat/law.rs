@@ -5,7 +5,8 @@
 
 use super::*;
 
-use camcraft_app::commands::{ConfirmHang, SetAccessory};
+use camcraft_app::accessory::JawChuck;
+use camcraft_app::commands::{ConfirmHang, MoveFixture, SetAccessory};
 
 const HALF: f64 = std::f64::consts::FRAC_PI_4;
 
@@ -266,5 +267,67 @@ fn an_imported_fixture_alone_inside_an_uncut_stock_is_held() {
         let found = of(&world, Level::Hold);
         assert_eq!(found.iter().any(|f| f.fixture == "Stop"), held, "{inside}: {:?}", seat_check::findings(&world));
         assert_eq!(posting::post_setup_unwritten(&world).is_err(), held, "{inside}: {:?}", posting::verification_gate(&world));
+    }
+}
+
+/// A three-jaw chuck for a bar of 80, its jaws `high`, its face `under` the bar.
+fn carried_chucked(under: f64, high: f64) -> (World, History, String, JawChuck) {
+    let (world, mut h, low) = turned_over(StockShape::Cylinder { diameter: 80.0, height: 29.0 });
+    let Some(Accessory::ThreeJawChuck(c)) = Accessory::default_of("three_jaw_chuck") else { panic!("chuck") };
+    let mut c = c.gripping(80.0);
+    (c.jaw_height, c.step_height, c.step_depth) = (high, 0.0, 0.0);
+    let name = put(&world, &mut h, &Accessory::ThreeJawChuck(c), at(0.0, 0.0, low - under));
+    (world, h, name, c)
+}
+
+#[test]
+fn a_chuck_on_carried_stock_that_does_not_reach_the_part_has_no_confirmation() {
+    // The face 40 under the bar, jaws 30 high: they end 10 mm under it.
+    let (world, _, name, _) = carried_chucked(40.0, 30.0);
+    let found = of(&world, Level::Hold);
+    assert!(found.len() == 1 && found[0].hang.is_none(), "{found:?}");
+    assert!(ConfirmHang::new(&world, &name).is_err() && refused(&world), "no jaw touches the bar");
+
+    // The face 10 under it: the jaws hold 20 mm of the bar.
+    let (world, mut h, name, c) = carried_chucked(10.0, 30.0);
+    let cmd = ConfirmHang::new(&world, &name).expect("the jaws hold it");
+    h.execute(&world, cmd);
+    assert!(of(&world, Level::Hold).is_empty(), "{:?}", seat_check::findings(&world));
+    // Each size of the chuck ends the word.
+    for (what, c) in [
+        ("jaws 5 high, that end under the bar", JawChuck { jaw_height: 5.0, ..c }),
+        ("other jaws, that still reach it", JawChuck { jaw_height: 25.0, ..c }),
+        ("narrower jaws", JawChuck { jaw_width: c.jaw_width * 0.8, ..c }),
+    ] {
+        let cmd = SetAccessory::new(&world, &name, Accessory::ThreeJawChuck(c)).expect(what);
+        h.execute(&world, cmd);
+        assert!(of(&world, Level::Hold).len() == 1 && refused(&world), "{what}: {:?}", seat_check::findings(&world));
+        assert!(h.undo(&world) && of(&world, Level::Hold).is_empty(), "{what}: and back");
+    }
+}
+
+#[test]
+fn a_mod_vise_under_the_carried_part_has_no_confirmation() {
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let inch = 25.4;
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let (world, mut h, low) = turned_over(RAW);
+    let corner = |z: f64| at(-3.5 * inch, -26.86 - fixed.face_offset - 2.5 * inch, z);
+    let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(corner(low))).expect("plate");
+    let plate = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let cmd = PlaceModVisePair::new(&world, &plate, &fixed, &adj, "C3", 0.0).expect("fits");
+    h.execute(&world, cmd);
+    assert!(of(&world, Level::Hold).is_empty(), "{:?}", seat_check::findings(&world));
+    // The plate goes down with its blocks: under the part no word helps, round
+    // it one does.
+    let tall = fixed.jaw_height.min(adj.jaw_height);
+    for (down, word) in [(tall + 10.0, false), (0.5 * tall, true)] {
+        h.execute(&world, MoveFixture::new(&world, &plate, corner(low - down)).expect("down"));
+        let found = of(&world, Level::Hold);
+        assert!(found.len() == 1 && found[0].hang.is_some() == word, "{down} under a pair {tall} high: {found:?}");
+        assert_eq!(ConfirmHang::new(&world, &plate).is_ok(), word, "{down}");
+        assert!(h.undo(&world));
     }
 }

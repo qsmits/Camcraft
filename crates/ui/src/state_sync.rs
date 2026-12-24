@@ -22,6 +22,7 @@ impl State {
         if let Some(entity) = model::find_by_name(&self.world, &stock_name)
             && model::is_stock(&self.world, &entity)
         {
+            self.stock_ui.mirrored = true;
             if let Some(loc) = model::transform_of(&self.world, &entity) {
                 self.stock_ui.x = loc.pos.x;
                 self.stock_ui.y = loc.pos.y;
@@ -47,6 +48,8 @@ impl State {
                 }
                 None => {}
             }
+        } else if self.stock_ui.mirrored {
+            self.stock_ui.reset_stock();
         }
         self.sync_stock_room(active.as_deref(), &stock_name);
         let placed =

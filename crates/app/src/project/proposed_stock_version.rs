@@ -3,32 +3,32 @@
 //! `max_chip_load_version.rs`.
 
 use super::file::PROJECT_VERSION;
-use super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+use super::deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 
-/// v107, conditional: a stock is a proposal that nobody confirmed
+/// v110, conditional: a stock is a proposal that nobody confirmed
 /// (`stock_proposed`). An older reader ignores the unknown key and would
 /// generate and post from the proposal as from a stated stock. It must
 /// refuse the file by its version instead. A file without a proposal keeps
 /// the version it had, so the step ends when the user states the stock.
-pub const PROPOSED_STOCK_PROJECT_VERSION: u32 = 107;
+pub const PROPOSED_STOCK_PROJECT_VERSION: u32 = 110;
 const _: () = assert!(
-    PROPOSED_STOCK_PROJECT_VERSION > CONTOUR_TAB_PROJECT_VERSION,
+    PROPOSED_STOCK_PROJECT_VERSION > DEEP_PECK_PROJECT_VERSION,
     "the proposed stock step must stand above every other conditional step"
 );
 
-/// The newer of `prev` and the v107 step: the last link of
+/// The newer of `prev` and the v110 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if PROPOSED_STOCK_PROJECT_VERSION > prev { PROPOSED_STOCK_PROJECT_VERSION } else { prev }
 }
 
 /// The version a save writes: `below` (the version of every other step), or
-/// v107 when a stock is a proposal.
+/// v110 when a stock is a proposal.
 pub(super) fn written(below: u32, holds_proposal: bool) -> u32 {
     if holds_proposal { below.max(PROPOSED_STOCK_PROJECT_VERSION) } else { below }
 }
 
-/// The version a loaded file reads as: the v107 step adds one key to the
+/// The version a loaded file reads as: the v110 step adds one key to the
 /// current project shape, so it reads natively.
 pub(super) fn read_natively(version: u32) -> u32 {
     if version == PROPOSED_STOCK_PROJECT_VERSION && PROPOSED_STOCK_PROJECT_VERSION > PROJECT_VERSION {
@@ -38,8 +38,8 @@ pub(super) fn read_natively(version: u32) -> u32 {
     }
 }
 
-// v107 is not the next ladder number (see `max_chip_load_version.rs`).
+// v110 is not the next ladder number (see `max_chip_load_version.rs`).
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v107 reads as the v88 shape: map the proposed stock step again when PROJECT_VERSION moves"
+    "v110 reads as the v88 shape: map the proposed stock step again when PROJECT_VERSION moves"
 );

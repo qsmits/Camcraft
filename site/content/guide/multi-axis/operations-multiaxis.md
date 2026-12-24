@@ -27,8 +27,8 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
-Rotary Parallel also takes a flat end mill or a bull-nose tool, and Rotary
-Guided takes a flat end mill, but a program with one of these cannot post
+Rotary Parallel and Rotary Guided also take a flat end mill or a
+bull-nose tool, but a program with one of these cannot post
 yet (see [Rotary Parallel](#rotary-parallel) and
 [Rotary Guided](#rotary-guided)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
@@ -298,7 +298,33 @@ an upright Z part axis and a horizontal X part axis.
 | Heights | Clearance radius | off; while it is on, the radius sets the rapids and links and Clearance Z keeps a note. Keep Clearance Z above the work: a value below it can change the program. Top Z and Bottom Z stay: they are stations along the axis |
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
+| Lead in / Lead out | Lead in/out / Lead arc radius | None: a radial plunge in and a radial lift out (Tangential seeds a 2 mm radius) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+**Lead in / Lead out.** With **Lead in/out** set to **Tangential**, each
+pass (each ring on Rotary Contour) that a radial plunge enters runs onto
+the part along a half circle of the **Lead arc radius**, tangent to the
+pass at its start. Each pass that a radial lift leaves runs off along the
+mirrored half circle. The circle lies in the plane of the pass and the
+radial, so the plunge stops two radii off the part. The tool holds one pose
+through the lead, so the rotary does not turn. Every lead is checked against
+the part with the same ball-clearance check as the passes, and it must stay
+under the retract radius. With a **Stock to leave** on Rotary Parallel, the
+check reads the ball, the shank and the holder grown by it, so a lead keeps the
+allowance too. With **Do not touch** items on Rotary Parallel, each lead must
+also keep their clearance. With a tool that is not centre-cutting, a lead that
+would plunge into the stock is not written. A lead that fails a check is left out: that
+pass keeps its plunge or lift, and a note names the pass and the reason. The
+notes also count the leads written. A link that is not radial takes no lead,
+for example the axial links of a standing part without radial heights. A
+radius that is not a number above 0 is refused by name. On Rotary Parallel,
+a Tangential lead is also refused by name with a flat end mill or a
+bull-nose tool ("a pass lead ... is not proved for a flat or bull-nose tool
+yet - set the pass lead to none"), and together with a **Stepdown** ("a
+tangential lead's arc is proven against the part, not against the stock the
+stepdown's levels leave - turn the tangential lead off, or leave the
+stepdown empty"): turn the lead off for the roughing levels or leave the
+stepdown empty. **None** is the program without leads, unchanged.
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
 Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**
@@ -451,7 +477,12 @@ read against "Do not touch" items (...) - clear them on this operation, or
 leave the stepdown empty ..."; "Rotary Parallel: a stepdown cuts radial
 levels of a part that turns about its axis, and this part is no revolve
 ..."; "max_passes caps the stepdown's levels - set stepdown, or clear
-max_passes".
+max_passes"; "Rotary Parallel with a flat end mill: a pass lead (its moves
+are added after the seat and proved for a ball) is not proved for a flat or
+bull-nose tool yet - set the pass lead to none" (the same with "a
+bull-nose tool"); "Rotary Parallel: a tangential lead's arc is proven
+against the part, not against the stock the stepdown's levels leave - turn
+the tangential lead off, or leave the stepdown empty".
 
 **Do not touch** on **Geometry > Boundary** protects model faces or edge
 chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
@@ -626,6 +657,7 @@ pass's leaned pose in the air, above the part, and plunges under it.
 | Passes | Link style | Lift |
 | Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
+| Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 ### Stock to leave on the rotary ball kinds
@@ -817,6 +849,35 @@ axis whose travel is limited, both spiral styles are refused by name: they
 have no retract link at which to unwind the C axis. Use **Lift** there, or
 a machine whose C turns without limit.
 
+**Tangential lead.** The Lead in / Lead out tab has the same lead as
+Rotary Guided. With the lead on, the tool no longer plunges straight down
+onto the start of each pass, or lifts straight off its end, where those
+marks would stay on the finished band. It enters along a half circle of
+the stated radius that meets the pass moving along it, and leaves along
+the mirrored half circle. The circle lies in the plane of the pass and the
+radial from the axis, and the tool holds its pose through it: the rotary
+does not turn during a lead. With a lead or lag angle, or a lateral shift,
+the lead holds that pose too. A lead is used wherever the tool lifts: onto
+the first pass, between passes with the **Lift** link, between bands, and
+off the last pass. A **Spiral** link that stays in the cut takes no lead:
+the spiral gets one lead-in onto it and one lead-out off it. Where a
+**Spiral** link falls back to the **Lift** hop, that hop takes the lead.
+Each lead is checked before it is written, as Rotary Guided's are: it
+must stay under the retract radius (or the clearance radius), and no part
+of the tool - the ball, the flute, the shank and the holder, each at its
+own diameter and with its own flat end - may touch the part anywhere along
+the plunge or lift, the half circle, or the turn of a leaned tool in the
+air. The leads are checked against the model, not the stock.
+A lead that fails is left out: that pass keeps its
+plunge or lift, and the notes name the pass (pass 3 of band 1) and the
+reason. The last note counts the leads written. A radius that is not above
+0 is refused by name. The lead cannot yet be combined with a **Stepdown**
+or a **Stock to leave** above 0: each is refused by name ("the tangential
+lead is not proved on a stepdown level", "... with a stock to leave"),
+because a level's lead is not yet checked against the stock the level
+above leaves, and a lead with an allowance is not yet proved end to end
+through the operation. Turn the lead off for those passes.
+
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;
 got 0 - pick one helical edge for a full revolution, or the two edges that
 bound the band"; "Rotary Flow: the bands between chains ... advance in
@@ -917,21 +978,22 @@ the same way.
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
-**The tool.** A ball-nose tool or a flat end mill. The flat end mill
-follows the ball's passes, each point moved out along its radial until
-the real cutter (its flat face or its rim) rests on the part. Every move
-between two such points is checked with the real cutter and cut in
-shorter pieces where it must be. Where a pass crosses a flat with the
-rotary held, the pieces on one line are joined again, so the pass stays
-one long move. A bull-nose tool is not available on this kind yet: the
-check cannot yet read its corner on a pass that turns.
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+flat end mill and the bull nose follow the ball's passes, each point
+moved out along its radial until the real cutter (its flat face, its rim
+or its corner) rests on the part. Every move between two such points is
+checked with the real cutter and cut in shorter pieces where it must be.
+Where a pass crosses a flat with the rotary held, the pieces on one line
+are joined again, so the pass stays one long move. A bull-nose tool whose
+flute length is shorter than its corner radius is refused by name: the
+check cannot read the corner of such a tool on a pass that turns.
 
-> A program with a flat end mill **cannot post yet**. The check finds a
-> gouge of the real cutter, but it does not measure the stock that the
-> cutter leaves, so the post is refused. Use a ball-nose tool for a part
-> that you want to cut.
+> A program with a flat end mill or a bull-nose tool **cannot post
+> yet**. The check finds a gouge of the real cutter, but it does not
+> measure the stock that the cutter leaves, so the post is refused. Use a
+> ball-nose tool for a part that you want to cut.
 
-With a flat end mill, the operation refuses by name:
+With a flat end mill or a bull-nose tool, the operation refuses by name:
 
 - a lateral shift;
 - a stock to leave;
@@ -1019,8 +1081,10 @@ follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
   you apply it or open the file.
 
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
-them in the Geometry section, ..."; "Rotary Guided needs a ball-nose
-tool or a flat end mill, ..."; "Rotary Guided with a flat end mill: a
+them in the Geometry section, ..."; "Rotary Guided needs a ball-nose,
+flat end mill or bull-nose tool, ..."; "Rotary Guided with a bull-nose tool
+(...) whose flute length ... is shorter than its corner radius ... - use a
+bull nose whose flute reaches its whole corner, ..."; "Rotary Guided with a flat end mill: a
 stock to leave ... is not proved for a flat or bull-nose tool yet - ...";
 "Rotary Guided:
 guide chain N turns back along the axis at point ... - a pass cannot

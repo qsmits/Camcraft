@@ -6,10 +6,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102, #6137's v103, #7882's v104 the proposed stock's v107 and D17's v109 read natively.
-    file.version = super::tool_numbers_on_version::read_natively(super::proposed_stock_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    // and #7127's v102, #6137's v103, #7882's v104, #4095's v108, the proposed stock's v110 and D17's v111 read natively.
+    file.version = super::tool_numbers_on_version::read_natively(super::proposed_stock_version::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::tip_form_read_version(file.version))),
-    ))));
+    )))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -762,12 +762,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
     crate::setup::set_document_work_offset(world, doc_work_offset);
-    // Opening lands the post choice too - including the default, so a
-    // stale singleton from the previous document can never leak in (the
-    // units law again). Paths and registry names are landed as written,
-    // unvalidated: each names a script, not a limit, and the post-time
-    // refusal is the net (`script_source` reads both, and both refuse
-    // by name when gone).
+    crate::fixture_clearance::set_stored_thresholds(world, file.fixture_clearance_threshold.unwrap_or_default());
+    // Opening lands the post choice and options (unvalidated; post gate checks them).
     crate::posting::post_options_set(world, post_options);
     crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);

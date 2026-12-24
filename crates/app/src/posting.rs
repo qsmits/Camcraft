@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::{is_experimental, review_problem_of};
+pub(crate) use review::{is_experimental, missing_setup_problem, planner_fields, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -409,6 +409,7 @@ mod split_note;
 pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 mod pattern;
+pub(crate) use pattern::copied_members as pattern_copied_members;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
@@ -524,11 +525,15 @@ pub mod nose;
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
 pub mod swing_standing;
+#[path = "posting_swing_chain.rs"]
+mod swing_chain;
 // #5455: where the swing clauses measure from.
 #[path = "posting_swing_pivot.rs"]
 pub mod swing_pivot;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
+// #1973: the fixture track reads how the post runs an op's section.
+pub(crate) use section_mode::classify as section_mode_of;
 pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
 pub use wcs_rotation_bake::bake_yaw_setup_warning;
 pub(crate) use wcs_rotation_bake::bake_yaw_warnings_for_setups;
@@ -681,7 +686,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::tool_numbers_moved::post_warnings(world, &mount.setups), crate::seat_check::said(world, &mount.setups), crate::tool_body::drill_chuck::texts(world, None));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::tool_numbers_moved::post_warnings(world, &mount.setups), crate::seat_check::said(world, &mount.setups), crate::tool_body::drill_chuck::texts(world, None), crate::fixture_clearance::warnings_for_setups(world, &mount.setups));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -810,9 +815,9 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
                 return Err(format!("{name}: no toolpath yet - generate it first"))
             }
             OpStatus::Stale => {
-                return Err(format!(
-                    "{name}: inputs moved since generation - regenerate before posting"
-                ))
+                // #8181: a V2 path under v1 is stale too; its hold line is the advice.
+                return Err(review::experimental_problem(world, name, e)
+                    .unwrap_or_else(|| format!("{name}: inputs moved since generation - regenerate before posting")))
             }
             // #4480: the old cache of a failed op never posts.
             OpStatus::Failed => {
@@ -875,7 +880,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // below then refuses to judge it too, so no gouge verdict is read off
     // a mesh that cannot carry one.
     gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
-    gate.add(K::MigrationReview, review_problems(world));
+    for (kind, p) in review_problems(world) { gate.add(kind, [p]); }
     gate.add(K::Waterjet, waterjet::problems(world));
 
     let mut sim_problems = Vec::new();
@@ -1001,8 +1006,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 /// gate already holds the program.
 fn fixture_problems(world: &World) -> Vec<String> {
     let mut collisions = Vec::new();
-    let mut problems = match walk_fixtures(world, |name, op, path, boxes, meshes, hits| {
-        let messages = crate::fixture_struck::live_messages(world, op, path, op.setup.as_deref(), boxes, meshes, &hits);
+    let mut problems = match walk_fixtures(world, |name, e, op, path, boxes, meshes, hits| {
+        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, op.setup.as_deref(), boxes, meshes, &hits);
         collisions.extend(messages.into_iter().map(|message| format!("{name}: {message}")));
     }) {
         Ok(problems) => problems,
@@ -1028,7 +1033,7 @@ pub struct FixtureFindings {
 /// op): no verdict, never "clear".
 pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     let mut hits = Vec::new();
-    let unjudged = walk_fixtures(world, |name, _, _, _, _, warnings| {
+    let unjudged = walk_fixtures(world, |name, _, _, _, _, _, warnings| {
         hits.extend(warnings.into_iter().map(|hit| (name.to_owned(), hit)));
     })?;
     Ok(FixtureFindings { hits, unjudged })
@@ -1036,7 +1041,7 @@ pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
 
 fn walk_fixtures(
     world: &World,
-    mut record_hits: impl FnMut(&str, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
+    mut record_hits: impl FnMut(&str, &Entity, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
 ) -> Result<Vec<String>, String> {
     let mut unjudged = Vec::new();
     let ops = program_ops(world)?;
@@ -1057,8 +1062,8 @@ fn walk_fixtures(
         // view (#339 slice 4) so the two can never disagree. Its `Err`
         // is #368's tool body that no longer fits its tool: unjudged,
         // by name, never read as clear.
-        match crate::fixture_struck::op_hits(world, &op, &cache.path, &turning, &fixed, meshes) {
-            Ok(hits) if !hits.is_empty() => record_hits(&name, &op, &cache.path, (&turning, &fixed), meshes, hits),
+        match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &cache.path, &turning, &fixed, meshes) {
+            Ok(hits) if !hits.is_empty() => record_hits(&name, &e, &op, &cache.path, (&turning, &fixed), meshes, hits),
             Ok(_) => {}
             Err(why) => unjudged.push(format!("{name}: {why}")),
         }

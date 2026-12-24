@@ -162,6 +162,12 @@ fn a_look_does_not_answer_a_gap_that_the_document_knows() {
     assert!(ConfirmHang::new(&world, &plate).is_ok(), "the word for the height is another one");
 }
 
+#[test]
+fn the_word_of_one_setup_is_not_the_word_of_another() {
+    let word = |setup: &str| camcraft_app::seat_check::Hang { setup: setup.into(), at: vec![1.0, 2.0] };
+    assert!(word("Setup1").stands_for(&word("Setup1")) && !word("Setup1").stands_for(&word("Setup2")));
+}
+
 /// Each thing that puts a warning on the job, with the vise named `vise`
 /// standing at `floor`.
 fn warn(world: &World, h: &mut History, what: &str, floor: f64) {

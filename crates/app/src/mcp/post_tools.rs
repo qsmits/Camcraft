@@ -99,16 +99,27 @@ fn user_folder(env: &Env) -> Option<std::path::PathBuf> {
     env.user_posts.clone().or_else(post_store::user_dir)
 }
 
+fn sanitize_row(mut row: Value) -> Value {
+    if let Some(obj) = row.as_object_mut() {
+        for key in ["description", "extension", "program_units", "problem"] {
+            if let Some(Value::String(s)) = obj.get_mut(key) {
+                *s = crate::post::engine::sanitize_script_text(s);
+            }
+        }
+    }
+    row
+}
+
 fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
     let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_store::builtin_row(n)).collect();
     let folder = user_folder(env);
     let (user, problem) = match folder.as_deref().map(post_store::user_files) {
         None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))),
-        Some(Ok(files)) => (files.iter().map(|p| post_store::user_row(p)).collect(), None),
+        Some(Ok(files)) => (post_store::user_rows(&files).into_iter().map(sanitize_row).collect(), None),
         Some(Err(why)) => (Vec::new(), Some(why)),
     };
     Ok(json!({
-        "selected": posting::post_ref_label(&posting::document_post_of(&env.world)),
+        "selected": posting::post_ref_label(&posting::document_post_of(env.session.world())),
         "builtin": builtin,
         "user_folder": folder.map(|p| p.display().to_string()),
         "user": user,
@@ -125,13 +136,13 @@ fn select_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(Value::String(s)) => PostRef::Named(s.trim().to_owned()),
         Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
     };
-    let previous = posting::post_ref_label(&posting::document_post_of(&env.world));
-    let cmd = SelectPost::new(&env.world, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let previous = posting::post_ref_label(&posting::document_post_of(env.session.world()));
+    let cmd = SelectPost::new(env.session.world(), next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({
-        "post": posting::post_ref_label(&posting::document_post_of(&env.world)),
+        "post": posting::post_ref_label(&posting::document_post_of(env.session.world())),
         "previous": previous,
-        "post_source": crate::post_source::document(&env.world).word(),
+        "post_source": crate::post_source::document(env.session.world()).word(),
     }))
 }
 
@@ -193,20 +204,21 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     };
     let options = option_overrides(a)?;
     let req = PreviewRequest { cps: &cps, path, sample, machine: named_machine(a)?, options: options.as_ref() };
-    let got = post_preview::preview(&env.world, req)?;
+    let got = post_preview::preview(env.session.world(), req)?;
     let errors: Vec<Value> = got.errors.iter().map(error_json).collect();
-    let warning_count = got.warnings.len();
+    let warnings = got.formatted_warnings();
+    let warning_count = warnings.len();
     Ok(match got.program {
         Some(program) if errors.is_empty() => json!({
             "ok": true,
             "lines": program.lines().count(),
             "program": program,
-            "warnings": got.warnings,
+            "warnings": warnings,
             "warning_count": warning_count,
             "swallowed": got.swallowed,
         }),
-        _ if got.warnings.is_empty() => json!({ "ok": false, "errors": errors }),
-        _ => json!({ "ok": false, "errors": errors, "warnings": got.warnings, "warning_count": warning_count }),
+        _ if warnings.is_empty() => json!({ "ok": false, "errors": errors }),
+        _ => json!({ "ok": false, "errors": errors, "warnings": warnings, "warning_count": warning_count }),
     })
 }
 
@@ -231,7 +243,7 @@ fn save_post_script(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
 
 /// The `get_readback` tool (#5859): the read-back of the document's posted program.
 fn get_readback(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    crate::posting_readback::readback_document(&env.world).map(|v| v.to_json())
+    crate::posting_readback::readback_document(env.session.world()).map(|v| v.to_json())
 }
 
 /// The `post` tool: write the program to an NC file.
@@ -253,7 +265,9 @@ pub(super) fn post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         out["files"] = json!([out.get("path").cloned().unwrap_or_else(|| json!(to))]);
     }
     // #7222: the posted program's time by operation, as get_job reads it.
-    out["program_time"] = crate::program_time::program(&env.world).to_json();
+    out["program_time"] = crate::program_time::program(env.session.world()).to_json();
+    // #7223: minimum signed distances from tools/holders to fixtures.
+    out["fixture_clearance"] = crate::fixture_clearance::program(env.session.world()).to_json();
     Ok(out)
 }
 
@@ -267,23 +281,23 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
         let words: Vec<&str> = BetweenSetups::ALL.iter().map(|b| b.word()).collect();
         format!("unknown between_setups '{word}' - one of: {}", words.join(", "))
     })?;
-    let active = crate::setup::active(&env.world);
+    let active = crate::setup::active(env.session.world());
     if let Some(name) = active.as_deref()
-        && let Some(own) = crate::setup_post_options::own(&env.world, Some(name))
+        && let Some(own) = crate::setup_post_options::own(env.session.world(), Some(name))
     {
         if own.between_setups == want {
             return crate::script::api::v_post(env, vec![opts]);
         }
         let next = PostOptions { between_setups: want, ..own };
-        let cmd = crate::commands::SetSetupPostOptions::new(&env.world, name, Some(next)).map_err(|e| e.to_string())?;
+        let cmd = crate::commands::SetSetupPostOptions::new(env.session.world(), name, Some(next)).map_err(|e| e.to_string())?;
         return post_under(env, cmd, opts);
     }
-    let doc = crate::setup_post_options::document(&env.world);
+    let doc = crate::setup_post_options::document(env.session.world());
     if doc.between_setups == want {
         return crate::script::api::v_post(env, vec![opts]);
     }
     let next = PostOptions { between_setups: want, ..doc };
-    let cmd = crate::commands::SetPostOptions::new(&env.world, next).map_err(|e| e.to_string())?;
+    let cmd = crate::commands::SetPostOptions::new(env.session.world(), next).map_err(|e| e.to_string())?;
     post_under(env, cmd, opts)
 }
 
@@ -292,15 +306,15 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
 /// leaves the document and both stacks as they were. A program that posts
 /// makes the change one undo step.
 fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts: Value) -> Result<Value, String> {
-    env.history.begin_group("Post with change");
-    env.history.execute(&env.world, cmd);
+    env.session.history_mut().begin_group("Post with change");
+    env.session.execute(cmd);
     match crate::script::api::v_post(env, vec![opts]) {
         Ok(value) => {
-            env.history.commit_group();
+            env.session.history_mut().commit_group();
             Ok(value)
         }
         Err(e) => {
-            env.history.rollback_group(&env.world);
+            env.session.rollback_group();
             Err(e)
         }
     }

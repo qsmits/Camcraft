@@ -100,6 +100,7 @@ pub(crate) fn doc_with(at: &[[f64; 2]], angles: Option<[f64; 3]>, floor: f64, ge
     let through = floor < 0.0;
     let holes = at.iter().map(|p| Hole { xy: Point2::new(p[0], p[1]), radius: 4.0, entry_z: 12.0, floor_z: floor, through, stepped: false }).collect();
     let drill = OpParams::Drill {
+        deep_peck: None,
         break_through: None,
         break_through_from: Default::default(),
         clearance_z: Height::fixed(22.0),

@@ -418,8 +418,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let chip = super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
     )));
-    // #7882's v104, then the proposed stock's v107, then D17's v109 last.
-    super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(super::contour_tab_version::newest_with(chip)))
+    // #7882's v104, #4095’s v108, then the proposed stock's v110, then D17's v111 last.
+    super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(chip))))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -510,9 +510,9 @@ pub struct ProjectFile {
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_options: Option<PostOptionsDto>,
-    // From v41 a `theme` key lived here (M6.1 C). Since #877 the theme is a
-    // user preference (`app::prefs`): the key is no longer written, and an
-    // older file that carries it reads cleanly - serde ignores unknown keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_clearance_threshold: Option<crate::fixture_clearance::FixtureClearanceThreshold>,
+    // Legacy v41 `theme` key is ignored on read (user preference since #877).
     /// The ribbon's pinned kinds (M6.2), v42+: registry indices in pin
     /// order. An absent key pins nothing - what every v41 document is,
     /// since the ribbon could not pin then. The indices ride the
@@ -716,7 +716,7 @@ pub struct ToolDto {
     /// Legacy files without it freeze to their name-sorted list position on load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v109)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_on: Vec<super::NumberOnDto>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub numbers_moved: Vec<super::NumberMovedDto>, // D17 (v111)
     /// #368 (v58): the tool's modelled body. Absent is none - the
     /// holder cylinder, what every older tool judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]

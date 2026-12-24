@@ -48,7 +48,7 @@ pub(super) fn card(ui: &mut Ui, state: &mut State, picked: Option<&Picked>) {
         Some(Picked::Mine(id)) => tool = mine(ui, state, id),
     });
     if let Some(name) = tool {
-        state.open_tool_in_library(&name);
+        crate::egui_app::tool_library_dialog::leave::open_tool(state, &name);
     }
 }
 

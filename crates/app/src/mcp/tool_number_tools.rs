@@ -45,18 +45,18 @@ fn set_tool_number(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         }
     };
     if let Some(setup) = opt_str(a, "setup")? {
-        if !crate::setup::exists(&env.world, setup) {
+        if !crate::setup::exists(env.session.world(), setup) {
             return Err(format!("'{setup}' is not a setup"));
         }
-        let path = crate::setup_mount::machine_of(&env.world, Some(setup)).0;
-        let cmd = SetToolNumberOn::new(&env.world, tool, &path, next).map_err(cmd_err)?;
-        env.history.execute(&env.world, cmd);
+        let path = crate::setup_mount::machine_of(env.session.world(), Some(setup)).0;
+        let cmd = SetToolNumberOn::new(env.session.world(), tool, &path, next).map_err(cmd_err)?;
+        env.session.execute(cmd);
         let mut view = number_view(env, tool);
-        view["posts_as"] = json!(tool_numbers_on::in_setup(&env.world, Some(setup), tool)?);
+        view["posts_as"] = json!(tool_numbers_on::in_setup(env.session.world(), Some(setup), tool)?);
         return Ok(view);
     }
-    let cmd = SetToolNumber::new(&env.world, tool, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolNumber::new(env.session.world(), tool, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(number_view(env, tool))
 }
 
@@ -71,16 +71,16 @@ pub(super) fn changed_by_mount(world: &World, tool: Option<&str>) -> Value {
 /// machine also those (`numbers_on`) and the number in each setup
 /// (`posts_as_in`).
 pub(super) fn number_view(env: &Env, tool: &str) -> Value {
-    let entity = model::find_by_name(&env.world, tool);
-    let own = entity.as_ref().and_then(|e| model::tool_number_of(&env.world, e));
-    let mut view = json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(&env.world, tool) });
-    let on = entity.map(|e| tool_numbers_on::stated(&env.world, &e)).unwrap_or_default();
+    let entity = model::find_by_name(env.session.world(), tool);
+    let own = entity.as_ref().and_then(|e| model::tool_number_of(env.session.world(), e));
+    let mut view = json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(env.session.world(), tool) });
+    let on = entity.map(|e| tool_numbers_on::stated(env.session.world(), &e)).unwrap_or_default();
     if !on.is_empty() {
         view["numbers_on"] = on.into_iter().map(|(machine, number)| json!({ "machine": machine, "number": number })).collect();
-        let by_setup = |s: String| tool_numbers_on::in_setup(&env.world, Some(&s), tool).ok().flatten().map(|n| json!({ "setup": s, "number": n }));
-        view["posts_as_in"] = crate::setup::names(&env.world).into_iter().filter_map(by_setup).collect();
+        let by_setup = |s: String| tool_numbers_on::in_setup(env.session.world(), Some(&s), tool).ok().flatten().map(|n| json!({ "setup": s, "number": n }));
+        view["posts_as_in"] = crate::setup::names(env.session.world()).into_iter().filter_map(by_setup).collect();
     }
-    let changed = changed_by_mount(&env.world, Some(tool));
+    let changed = changed_by_mount(env.session.world(), Some(tool));
     if changed.as_array().is_some_and(|c| !c.is_empty()) {
         view["changed_by_mount"] = changed;
     }

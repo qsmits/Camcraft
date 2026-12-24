@@ -83,12 +83,16 @@ mod carry_history;
 mod carry_cut;
 // #7307: a region reads the history cuts whose XY reach can meet it.
 mod cut_reach_index;
+// #5435: what a carried body held before a turn bounds what it holds after.
+mod carry_memory;
 mod carry_profile;
 mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
 mod carry_side_section;
 mod carry_spans;
+// #5435: any other rigid turn.
+mod carry_tilt;
 mod columns;
 mod cut;
 mod dexel;
@@ -98,6 +102,7 @@ mod dexel_arc;
 // #541: the sinker electrode's box atom.
 mod dexel_box;
 mod dexel_bull;
+mod dexel_tip;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
 mod deviate;
@@ -178,6 +183,7 @@ mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
+mod taper_tip;
 mod tiles;
 mod wall_slack;
 // #2846: wall cells judged again on a finer lattice with the moves that cut them.
@@ -193,6 +199,7 @@ pub use carried_boundary_scan::{
 };
 pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
+pub use carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use at_start_level::{LevelTop, Unproven, STOCK_AT_START_NOTE};
 pub use columns::Columns;
@@ -203,6 +210,7 @@ pub(crate) use field_carry_cut::shifted as shifted_move;
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
+pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
@@ -244,4 +252,4 @@ pub use scan::{
 };
 pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
-pub use scan_leave::envelope_scan_leave;
+pub use scan_leave::{envelope_scan_leave, envelope_scan_leave_scope};

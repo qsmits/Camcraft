@@ -95,9 +95,10 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let chip = super::max_chip_load_version::written(manual, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
     let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
-    // A stock that is only proposed steps above every other step (v107).
-    let proposed = super::proposed_stock_version::written(tabs, entities.iter().any(|entity| entity.stock_proposed));
-    // D17: a tool number on one machine steps above every other step (v109).
+    // A stock that is only proposed steps above every other step (v110).
+    let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
+    let proposed = super::proposed_stock_version::written(peck, entities.iter().any(|entity| entity.stock_proposed));
+    // D17: a tool number on one machine steps above every other step (v111).
     let holds_number = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| !tool.numbers_on.is_empty() || !tool.numbers_moved.is_empty());
     super::tool_numbers_on_version::written(proposed, holds_number)
 }

@@ -171,7 +171,7 @@ pub(super) static DRILL: &[Group] = &[
     },
     Group {
         id: GroupId::Passes,
-        controls: &[param("cycle", "Cycle"), param("peck", "Peck depth"), param("dwell", "Dwell at bottom")],
+        controls: &[param("cycle", "Cycle"), param("peck", "Peck depth"), param("deep_peck", "Deep-hole pecking"), param("dwell", "Dwell at bottom")],
         summary: summary::drill_passes,
         rows: bodies::passes,
     },
@@ -230,8 +230,7 @@ pub(super) static ADAPTIVE: &[Group] = &[
             param("loop_width", "Loop width"),
             param("return", "Return"),
             param("lift", "Microlift height"),
-            // No row yet (#1446): the draft keeps the value.
-            param("rest", "Stock to leave"),
+            param("rest", "Rest machining"),
         ],
         summary: summary::adaptive_passes,
         rows: bodies::passes,

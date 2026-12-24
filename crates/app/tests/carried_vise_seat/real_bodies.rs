@@ -197,17 +197,17 @@ fn a_clamp_between_two_blanks_is_answered_by_the_user() {
     assert!(held(&world).is_empty(), "{:?}", held(&world));
 }
 
-/// A cut stock in an imported vise of one mesh (#8432): a known error of up to 0.1 mm
-/// is the allowance at its faces. A larger or unknown one keeps the box.
+/// A cut stock in an imported vise of one mesh (#8432): any stated mesh error
+/// keeps the box verdict.
 #[test]
-fn a_known_mesh_error_is_the_allowance_round_a_cut_stock() {
+fn a_known_mesh_error_keeps_the_box_round_a_cut_stock() {
     let wrong = [0.0, 0.015, 0.05, 0.15, 3.0].map(|deep| {
         [None, Some(0.01), Some(0.1), Some(0.2), Some(model_fidelity::UNKNOWN_MM)].map(|chord| {
             let (world, mut h) = job(false, Some(AlignPreset::FlipX));
             op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
             let (world, _) = one_mesh_round((world, h, 0.0), deep, chord);
             // The check of a cut stock takes 0.01 mm for contact.
-            let right = deep < 1e-9 && chord.is_none_or(|c| c < 0.15) || chord.is_some_and(|c| c < 0.15 && deep < c + 0.01);
+            let right = deep < 1e-9 && chord.is_none();
             let posts = posting::post_setup_unwritten(&world).is_ok();
             (posts != right).then(|| format!("{deep} in it, error {chord:?}: posts {posts}"))
         })

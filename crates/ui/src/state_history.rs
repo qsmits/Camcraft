@@ -17,10 +17,12 @@ impl State {
     pub(crate) fn undo_history_entry(&mut self) {
         let id = self.history.top_id();
         if !self.can_restore_deleted_draft(id) { return; }
+        let had_op = self.click_op_exists(); // #6929
         *self.status = match self.history.try_undo(&self.world) {
             Ok(true) => {
                 self.doc_version += 1;
                 self.drop_gone_picks();
+                self.drop_click_of_removed_op(had_op);
                 self.clear_pick_highlight();
                 self.select_open_operation();
                 if self.restore_deleted_draft(id) {

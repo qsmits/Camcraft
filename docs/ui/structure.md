@@ -208,6 +208,7 @@ does not fix code.
 [#6176 decisions]: https://github.com/NeoTech/Camcraft/issues/6176#issuecomment-7513967657
 [#6185]: https://github.com/NeoTech/Camcraft/issues/6185
 [#6372]: https://github.com/NeoTech/Camcraft/issues/6372
+[#8226]: https://github.com/NeoTech/Camcraft/issues/8226
 [5953-kit-issues-card]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5953-kit-issues-card.md
 [5958-kit-dialogs]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs.md
 [5958-kit-dialogs-2]: https://github.com/NeoTech/Camcraft/blob/c5aa918fb/docs/decisions/5958-kit-dialogs-2.md

@@ -117,6 +117,7 @@ mod pane_fold;
 mod operation_state; mod adaptive_fallback_notes; mod suppressed_state;
 mod fold_card;
 mod fold_shots;
+mod rest_adaptive_shots;
 mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
@@ -126,6 +127,7 @@ mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;
 mod panel_setups;
+mod panel_setups_close;
 mod machines_pane;
 mod machines_edit;
 mod machines_new_blank_themes;
@@ -161,6 +163,8 @@ mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
+// #7479: the rotary twins' Lead in / Lead out tab.
+mod rotary_lead_tab;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
 // #8163: every Cusp height hint states the cusp as approximate.
@@ -227,6 +231,8 @@ mod tool_library_frame;
 mod tool_library_rename;
 // #4506: Duplicate guards the holder, body and stack drafts.
 mod tool_library_drafts_4506;
+// #8275: Apply and leaving keep all tool drafts together.
+mod tool_library_unapplied_8275;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -277,7 +283,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through; mod hole_proposal; mod kept_results;
+mod holes_break_through; mod holes_deep_peck; mod hole_proposal; mod kept_results;
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -356,6 +362,7 @@ mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
 mod rotary_guided_lead_page;
+mod rotary_flow_lead_page; // #6762 part 1b: Rotary Flow's Lead in / Lead out tab.
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -441,6 +448,8 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
+// #8276: a Stock draft mirrors the applied values.
+mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
@@ -1090,24 +1099,9 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
     assert_eq!(harness.state().state.gen_jobs.counts.stale, 0, "nothing stale is left");
 }
 
-/// The Contour pane's "Stock to leave" DragValue (on the Passes tab, which
-/// the caller opens). The field-label row pins it - robust to whatever
-/// other numbers the tab grows: the number is the DragValue that
-/// sits directly below its `field()` label (tree nodes are submission order
-/// and the page flows top-down; the role query is DragValues only - the
-/// painted strips carry no a11y marks).
-fn stock_to_leave_rect(h: &Harness<'static, ShellUi>) -> egui::Rect {
-    let lab = h.get_by_label("Stock to leave").rect();
-    h.get_all_by_role(egui::accesskit::Role::SpinButton)
-        .map(|n| n.rect())
-        .filter(|r| (r.center().y - lab.center().y).abs() < 12.0)
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the Stock to leave field draws its DragValue on its label's row")
-}
-
-fn stock_to_leave_center(h: &Harness<'static, ShellUi>) -> egui::Pos2 {
-    stock_to_leave_rect(h).center()
-}
+// The Stock to leave field finders live in their own file (the 400-line law).
+mod stock_to_leave_find;
+use stock_to_leave_find::{stock_to_leave_center, stock_to_leave_rect};
 
 /// DragValue parity (divergence D5's proof, M-c): the drag path and the
 /// typed path commit the SAME staged field the imgui InputDouble did.
@@ -1287,7 +1281,8 @@ fn every_field_lives_on_exactly_one_section() {
                     vec!["Clearance Z", "Levels", "Top Z", "Bottom Z", "Stepdown"],
                 ),
                 // #1512: the load sets the step, so no Stepover row.
-                ("Passes", vec!["Stock to leave", "Optimal load (% of D)"]),
+                // #2884: the rest group rides Passes, as the Pocket's does.
+                ("Passes", vec!["Stock to leave", "Optimal load (% of D)", "Rest machining"]),
                 ("Lead in / Lead out", vec!["Entry", "Level to level", "Between levels", "Between passes"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],

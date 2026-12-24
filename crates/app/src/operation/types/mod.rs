@@ -15,6 +15,8 @@
 mod area;
 mod avoid;
 mod dwell;
+// #4095: the Deep cycle's deep-hole pecking group door.
+mod deep_peck;
 // #6509: the Trace's edge-follow record.
 mod edge_follow;
 pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
@@ -29,6 +31,7 @@ mod params;
 mod plasma;
 mod sinker;
 mod sane;
+mod sane_microlift;
 // #6462: the Rotary Guided door, dispatched from `sane`.
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;

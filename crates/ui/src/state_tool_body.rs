@@ -88,6 +88,12 @@ impl ToolBodyUi {
     pub fn orbit(&self) -> Orbit {
         Orbit { yaw: self.yaw, pitch: self.pitch, zoom: self.zoom, pan: self.pan }
     }
+    /// #8275: the draft last mirrored the body `landed` (by identity); a
+    /// draft that did not is mirrored again before its next read.
+    #[must_use]
+    pub fn mirrors(&self, landed: Option<&Arc<[Triangle]>>) -> bool {
+        same(landed, self.seen.as_ref())
+    }
 }
 
 type PreviewKey = (usize, [u64; 4]);

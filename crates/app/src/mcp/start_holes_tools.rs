@@ -65,15 +65,15 @@ fn point(n: usize, v: Option<&Value>) -> Result<[f64; 2], String> {
 }
 
 fn view(env: &Env, setup: &str) -> Value {
-    let holes = store::of(&env.world, setup);
+    let holes = store::of(env.session.world(), setup);
     let rows: Vec<Value> = holes
         .iter()
         .map(|h| {
             json!({
                 "at": [fnum(h.at[0]), fnum(h.at[1])],
                 // B4: where it stands in the setup (a turned part); null on its side.
-                "in_setup": start_hole_tie::in_setup(&env.world, Some(setup), h.at).map(|p| json!([fnum(p[0]), fnum(p[1])])),
-                "problem": start_hole_tie::made(&env.world, setup, h).and_then(Result::err),
+                "in_setup": start_hole_tie::in_setup(env.session.world(), Some(setup), h.at).map(|p| json!([fnum(p[0]), fnum(p[1])])),
+                "problem": start_hole_tie::made(env.session.world(), setup, h).and_then(Result::err),
                 "made_by": h.made_by.as_ref().map(|t| json!({ "op": t.op, "at": [fnum(t.at[0]), fnum(t.at[1])] })),
             })
         })
@@ -88,14 +88,14 @@ fn set_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
         .ok_or("\"holes\" is required: a list of {\"at\": [x, y]} (an empty list clears them)")?;
     let holes = list.iter().enumerate().map(|(i, v)| hole_of(i, v)).collect::<Result<Vec<_>, _>>()?;
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (start holes belong to a setup)")?;
-    let cmd = SetStartHoles::new(&env.world, &name, holes).map_err(cmd_err)?;
+    let cmd = SetStartHoles::new(env.session.world(), &name, holes).map_err(cmd_err)?;
     super::workholding_tools::run(env, cmd);
     Ok(json!({ "setup": name, "holes": view(env, &name) }))
 }
 
 fn get_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (start holes belong to a setup)")?;
-    let sources: Vec<Value> = start_hole_tie::sources(&env.world, &name)
+    let sources: Vec<Value> = start_hole_tie::sources(env.session.world(), &name)
         .into_iter()
         .map(|h| json!({ "op": h.op, "label": h.label, "setup": h.setup, "at": [fnum(h.at[0]), fnum(h.at[1])], "diameter": fnum(h.diameter) }))
         .collect();
@@ -105,7 +105,7 @@ fn get_start_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
 fn set_setup_wire(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let wire = a.get("wire").and_then(Value::as_str).ok_or("\"wire\" is required: the name of a wire tool of the document")?;
     let name = setup_or_active(env, a)?;
-    let cmd = RetoolSetupWire::new(&env.world, name.as_deref(), wire).map_err(cmd_err)?;
+    let cmd = RetoolSetupWire::new(env.session.world(), name.as_deref(), wire).map_err(cmd_err)?;
     let changed: Vec<Value> = cmd
         .changes()
         .iter()

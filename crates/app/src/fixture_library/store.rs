@@ -97,7 +97,7 @@ pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
 /// The library at `path`, each entry of either version; what does not read is
 /// in `Library::unread`.
 pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
-    match std::fs::read_to_string(path) {
+    match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(text) => read_library(&text).map_err(LibraryError::Refused),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
         Err(e) => Err(LibraryError::Io(format!("{}: {e}", path.display()))),
@@ -122,7 +122,13 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
 /// as it was. Before the first write of version 2 over a version 1 file,
 /// that file is copied to the backup beside it (an existing backup stays).
 pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
+    save_within(path, lib, crate::data_dir::MAX_LIBRARY_BYTES)
+}
+
+fn save_within(path: &Path, lib: &Library, max_bytes: u64) -> Result<(), LibraryError> {
     let text = library_text(lib).map_err(LibraryError::Refused)?;
+    crate::data_dir::check_written_size(path, text.len(), max_bytes)
+        .map_err(|e| LibraryError::Refused(e.to_string()))?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
     if lib.is_v2() {
         keep_v1(path).map_err(io)?;
@@ -137,7 +143,7 @@ fn keep_v1(path: &Path) -> std::io::Result<()> {
     if backup.exists() {
         return Ok(());
     }
-    let text = match std::fs::read_to_string(path) {
+    let text = match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
@@ -268,4 +274,23 @@ pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
         }
         save_library(path, &lib)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{load, save_within};
+
+    /// #8341: a library that would not open again never replaces the old one.
+    #[test]
+    fn a_library_over_the_read_limit_keeps_the_old_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("fixtures.camfixtures");
+        save_within(&path, &super::Library::default(), u64::MAX).expect("the empty library");
+        let old = std::fs::read(&path).expect("old file");
+        let limit = u64::try_from(old.len()).expect("small") - 1;
+        let err = save_within(&path, &super::Library::default(), limit).expect_err("one byte over").to_string();
+        assert!(err.contains("fixtures.camfixtures") && err.contains("byte limit"), "{err}");
+        assert_eq!(std::fs::read(&path).expect("old file"), old);
+        assert_eq!(load(&path), Ok(Vec::new()));
+    }
 }

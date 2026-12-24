@@ -61,8 +61,8 @@
 13. **An uncut stock is its real body.** When no operation cut the taken-over stock yet, a bar is read round and a model
    stock with its own shape. *Dropped:* the box round the stock, because a block in the corner of that box touched
    nothing and still counted. A part that touches its carriers in a line only (a bar that lies on a plate) is a
-   warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. The turn into
-   the setup must be square; otherwise the stock is not known and the fit is refused. **Limit:** a lying bar that an earlier setup
+   warning by name, not a hold: it needs a vise or a V-block. A vise that grips the bar has no such line. A tilted turn uses
+   the same carried stock as the simulation (#5435). **Limit:** a lying bar that an earlier setup
    cut has no exact round sides in the simulation (#8363). A fit to it is refused by name, and a placed vise is
    judged to one grid cell (point 14).
 14. **What cannot be judged can be checked by eye.** The word "I checked the seat" (MCP: `seat_fixture` with `hangs`)
@@ -92,9 +92,9 @@
 21. **The kept answer has each input in its key**: also how exact a mesh is, and the kind of the machine where no setup
    is declared. A test changes the inputs in turn and compares with a fresh judgement.
 22. **One box round several blanks.** The document does not say if a box stock is one block or only the size round two
-   blanks on the table: a fitted box is saved as a typed one. A clamp in the gap, clear of two or more separate parts,
+   blanks on the table: a fitted box is saved as a typed one. On a setup’s own stock, a clamp in the gap, clear of two or more separate parts,
    is held, and "I checked the seat" answers it until the stock, a part or the fixture changes. A stock from a model of
-   the blanks needs no answer. With one part, or with steel against a part, there is no such answer. *Dropped:* to let
+   the blanks needs no answer. On carried stock, with one part, or with steel against a part, there is no such answer. *Dropped:* to let
    the post write with a warning, because the steel is really in the blank when the box is one block.
 23. **A hold by the box says so and names the way out.** The #321 check judges a fixture with a known mesh error by the box
    round it, so a right imported vise is refused. The refusal says that, with the error, and what helps: a larger STEP
@@ -113,25 +113,11 @@
 26. **A part hangs only in jaws.** That word needs a vise, a chuck or a mod vise that has the part. Over a plate or a
    block with no jaws in the setup, the word is "Held by something else": something that is not in the model holds the
    part. The post then writes with a warning each time. A word that was given before for such a plate asks again.
-27. **A looser check: a known mesh error is the allowance of the #321 check** (#8432). The owner of this line said yes on
-   2026-12-23. It stays out of a PR to main until the maintainer decides. A fixture with a known mesh error of at most
-   0.1 mm is judged by its real faces, and the error widens the contact sideways. A larger or an unknown error keeps the box
-   round the fixture. *Why:* a right imported vise round a cut stock was refused. A vise with its jaws in the stock, each
-   side:
-
-   | In the stock | Error 0.01 mm, before | Now | Error 0.1 mm, before | Now |
-   |---|---|---|---|---|
-   | 0 | refused | posts | refused | posts |
-   | 0.015 mm | refused | posts | refused | posts |
-   | 0.05 mm | refused | refused | refused | posts |
-   | 0.15 mm | refused | refused | refused | refused |
-   | 3 mm | refused | refused | refused | refused |
-
-   The tool, its holder and its rapids are judged against the jaws as before.
-28. **A looser check: a closed collet touches its work with its true bore** (#8432). The owner of this line said yes on
-   2026-12-23. It stays out of a PR to main until the maintainer decides. The bore is drawn with 64 flats inside its circle, 0.024 mm on
-   a bore of 40, so a collet closed on a cut bar was refused as steel in the stock. Only the question if the work stands
-   in the collet reads the true bore. The tool, its holder and its rapids are judged against the drawn chuck as before.
+27. **A cut stock keeps the box check** (#8432). Each fixture with a stated mesh error is judged by the box round it.
+   An allowance of up to 0.1 mm at its faces would let steel inside the carried stock pass.
+28. **A closed collet keeps its drawn bore on a cut stock** (#8432). A polygon outside its circle could hide contact.
+   Only the uncut stock check uses the bore with its flats on the circle. The moving tool is judged against the drawn
+   chuck as before.
 29. **A convex body is judged by its own planes, and the kept answer goes with its document** (#8461). A wedge has four
    corners in plan and is no block: it was held where it stood clear. Up to 64 planes are cut exactly; other bodies go to
    the scan. A new and an opened document drop the kept findings, so the meshes of the closed one are let go.

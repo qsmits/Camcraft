@@ -15,6 +15,8 @@ mod f0_deburr_edge_filters;
 mod f0_deburr_links;
 #[path = "../deburr_unreachable.rs"]
 mod f0_deburr_unreachable;
+#[path = "../deep_peck.rs"]
+mod f0_deep_peck;
 #[path = "../default_machine_limits.rs"]
 mod f0_default_machine_limits;
 #[path = "../dirty_flag.rs"]
@@ -113,6 +115,8 @@ mod f0_feature_pick_wire;
 mod f0_fidelity_copies;
 #[path = "../fine_bore_cycle.rs"]
 mod f0_fine_bore_cycle;
+#[path = "../finish3d_bent_chords.rs"]
+mod f0_finish3d_bent_chords;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
 #[path = "../finish3d_holder_tilt.rs"]
@@ -121,6 +125,10 @@ mod f0_finish3d_holder_tilt;
 mod f0_finish3d_hop_height;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
+#[path = "../finish3d_stock_to_leave.rs"]
+mod f0_finish3d_stock_to_leave;
+#[path = "../finish3d_stock_to_leave_doc.rs"]
+mod f0_finish3d_stock_to_leave_doc;
 #[path = "../first_4axis_part_right_side.rs"]
 mod f0_first_4axis_part_right_side;
 #[path = "../first_traverse.rs"]
@@ -139,6 +147,10 @@ mod f0_first_traverse_table;
 mod f0_first_traverse_table_tilt;
 #[path = "../first_traverse_trunnion.rs"]
 mod f0_first_traverse_trunnion;
+#[path = "../fixture_clearance_7223.rs"]
+mod f0_fixture_clearance_7223;
+#[path = "../fixture_clearance_pattern_7223.rs"]
+mod f0_fixture_clearance_pattern_7223;
 #[path = "../fixture_keys_lenient.rs"]
 mod f0_fixture_keys_lenient;
 #[path = "../fixture_law_gaps.rs"]

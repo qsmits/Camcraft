@@ -12,6 +12,15 @@
 use crate::state::{CommandKind, ComponentAction, ErrorScope, LibraryPage, State, ToolLeave};
 use camcraft_app::tools::ToolKind;
 
+/// #8275: external doors use the same leave check as a click in the list.
+/// Opening the same tool reveals the existing draft without resetting it.
+pub(crate) fn open_tool(state: &mut State, name: &str) {
+    state.show_library_page(LibraryPage::Tools);
+    if state.tool_library.as_ref().and_then(|v| v.open_tool()) != Some(name) {
+        ask(state, ToolLeave::Tool(name.to_owned()));
+    }
+}
+
 /// Leave the open editor for `to`, or stay and say why.
 pub(super) fn ask(state: &mut State, to: ToolLeave) {
     if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
@@ -115,6 +124,9 @@ pub(super) fn apply(state: &mut State) {
 /// [`apply`] with edits of the open tool that a button queued: they land after
 /// the numbers, and a draft of the same record is theirs.
 pub(crate) fn apply_with(state: &mut State, extra: Vec<CommandKind>) {
+    if let Some(why) = tool_refusal(state) {
+        return state.refuse(ErrorScope::Tool, why);
+    }
     let copy = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).and_then(|e| e.copy_for.clone());
     let rename = state.library_rename();
     let (holder, pick) = (state.holder_draft_changed(), state.holder_pick_changed());
@@ -199,6 +211,9 @@ pub(super) fn tool_refusal(state: &State) -> Option<String> {
     if let Some(why) = (d.tool_kind() == ToolKind::Waterjet).then(|| d.to_tool().torch_refusal()).flatten() {
         return Some(why);
     }
-    let holders: Vec<&str> = state.unapplied_drafts().into_iter().filter(|w| *w != "the tool form").collect();
+    // Detach writes no holder body (#8275).
+    let detaching = state.tool_library.as_ref()?.stack.as_ref().is_some_and(|s| s.links.is_empty());
+    let holders: Vec<&str> = state.unapplied_drafts().into_iter()
+        .filter(|w| *w != "the tool form" && !(detaching && *w == "the component stack")).collect();
     (holders.len() > 1).then(|| format!("A tool has one holder: {} are changed. Revert, then change one", holders.join(" and ")))
 }

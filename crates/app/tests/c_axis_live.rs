@@ -128,6 +128,7 @@ fn contour() -> Operation {
         spindle_rpm: None, origins: Default::default(),
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.05,
             chord_tolerance: None,
             clearance_z: Height::fixed(40.0),

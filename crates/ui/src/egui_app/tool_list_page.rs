@@ -246,7 +246,7 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         super::error_text::error_text(ui, ink, &why);
     }
     if let Some(tool) = open {
-        state.open_tool_in_library(&tool);
+        crate::egui_app::tool_library_dialog::leave::open_tool(state, &tool);
     }
     if let Some(tool) = remove {
         state.pending.push_back(CommandKind::DeleteTool(tool));

@@ -16,7 +16,7 @@
 //! #7754: and one job under both planners (`view_prefs/planner_compare.rs`).
 //! #8186: and the V2 parity table of each phase-1 kind (`view_prefs/v2_parity.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
+//! Gate map (M4.4): covers app::prefs, app::prefs_disk, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
 //! app::operation (planner_choice, generate/v2 dispatch).
 
 use std::path::PathBuf;

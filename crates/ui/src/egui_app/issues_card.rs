@@ -351,7 +351,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
-        Fix::CheckNumber(tool, _) => state.open_tool_in_library(&tool),
+        Fix::CheckNumber(tool, _) => crate::egui_app::tool_library_dialog::leave::open_tool(state, &tool),
         Fix::NumberIsRight(tool, setup) => state.confirm_tool_number(&tool, &setup),
         Fix::SeatFixture(name, _) => state.seat_fixture(&name),
         Fix::ConfirmHang(name) | Fix::ConfirmHeld(name) => state.confirm_hang(&name, false), Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),

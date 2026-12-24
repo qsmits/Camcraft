@@ -176,7 +176,7 @@ fn filter(ui: &mut Ui, sources: &[&str], browse: &mut Browse) {
         ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| text(ui, SEARCH_ALL, Text::Inline));
         return;
     }
-    let config = Segments { intrinsic: true, ..Default::default() };
+    let config = Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
     if named_control(ui, SOURCE, |ui| segmented(ui, &mut browse.source, sources, config)) {
         browse.show_hits();
     }

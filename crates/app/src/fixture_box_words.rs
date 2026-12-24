@@ -22,13 +22,12 @@ pub struct BoxHold {
     pub finer: bool,
 }
 
-/// The largest known mesh error, mm, that is an allowance at the faces of a fixture
-/// (#8432). A larger one says too little of a face: the box is judged.
+/// The largest known mesh error, mm, before an uncut stock gets a warning.
 pub const KNOWN_ERROR: f64 = 0.1;
 
 /// The known error of fixture `e` when the box round it is judged for it.
 fn judged_by_box(world: &World, e: &Entity) -> Option<f64> {
-    model_fidelity::chord_of(world, e).filter(|c| !is_unknown(*c) && *c > KNOWN_ERROR + 1e-9)
+    model_fidelity::chord_of(world, e).filter(|c| !is_unknown(*c))
 }
 
 /// Can a larger facet budget make the mesh of `e` finer?
@@ -50,7 +49,7 @@ pub(super) fn of(world: &World, e: &Entity) -> String {
     )
 }
 
-/// The holds on fixtures whose known mesh error is too large to judge their faces. A document without such a
+/// The holds on fixtures with a known mesh error. A document without such a
 /// fixture costs nothing.
 #[must_use]
 pub fn box_holds(world: &World) -> Vec<BoxHold> {

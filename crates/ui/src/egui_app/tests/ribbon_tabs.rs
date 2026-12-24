@@ -18,6 +18,8 @@ use super::panes::{Cmd, RowFacts};
 use super::ribbon_kit_row::{drawn, shell_on};
 use super::*;
 
+mod active_setup;
+
 /// The commands of the row on `kind`: the menus of all its groups.
 fn reach(kind: Kind, turns: bool) -> Vec<Cmd> {
     let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1 };

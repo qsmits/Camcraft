@@ -58,6 +58,9 @@ pub(crate) fn one_of_several(state: &State) -> Option<String> {
 /// setups (no 3D device, a refusal): what the playing setup starts from.
 #[must_use]
 pub(crate) fn uncut_note(state: &State) -> Option<String> {
+    if state.active_stock_hidden() || (state.program_sim.is_some() && verdict_fits(state)) {
+        return None;
+    }
     let of = one_of_several(state)?;
     if let Some(line) = calculating_line(state) {
         return Some(line);

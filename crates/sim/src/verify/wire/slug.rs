@@ -55,6 +55,22 @@ fn centre(r: &Region) -> Point2 {
     r.bounds().map_or(Point2::new(0.0, 0.0), |(a, b)| Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5))
 }
 
+/// The clamped plate at one height for a tabbed cut's main cut (#8347):
+/// the pieces the WHOLE path (main cut and cut-off) leaves that reach past
+/// the convex hull of its kerf. A piece the whole cut and the stock's own
+/// edge leave wholly inside that hull - a sliver between the kerf and the
+/// edge, or a plug in a notch of the outline - is a loose scrap, not plate.
+fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let mut plate = Region::empty();
+    for piece in components(&material.difference(whole_kerf).map_err(e)?)? {
+        if piece.difference(hull).map_err(e)?.area() > SLUG_AREA_TOL {
+            plate = plate.union(&piece).map_err(e)?;
+        }
+    }
+    Ok(plate)
+}
+
 /// A freed piece with the plate edge that parts it and the steel left
 /// to the plate when too thin a link joins it (#8347).
 /// And the names of the earlier cuts it stands on, when it does.
@@ -69,6 +85,7 @@ struct Cut<'a> {
     fill: Region,
     whole: Region,
     /// The earlier cuts of the plate and their names (#8347).
+    plate: Option<Region>,
     earlier: Option<&'a (Region, String)>,
 }
 
@@ -88,7 +105,16 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let rest = material.difference(&cut.kerf).map_err(e)?;
     let mut pieces = Vec::new();
+    let mut detached = Vec::new();
     for piece in components(&rest)? {
+        // #8347: a tab joining only a plug inside the kerf hull holds
+        // nothing, even where the edge/link test finds no thin bridge.
+        if let Some(plate) = &cut.plate
+            && piece.area() > SLUG_AREA_TOL
+            && piece.intersect(plate).map_err(e)?.area() <= SLUG_AREA_TOL
+        {
+            detached.push(piece.clone());
+        }
         if piece.area() > SLUG_AREA_TOL && piece.difference(&cut.fill).map_err(e)?.area() <= SLUG_AREA_TOL {
             pieces.push((piece, None, None, None));
         }
@@ -136,6 +162,15 @@ fn freed_at(material: &Region, product: &Region, cut: &Cut<'_>, stock: Option<(&
             scrap.push(slug(&l)?);
         }
     }
+    for piece in detached {
+        let mut named = false;
+        for (p, ..) in &pieces {
+            named |= p.intersect(&piece).map_err(e)?.area() > SLUG_AREA_TOL;
+        }
+        if !named {
+            pieces.push((piece, None, None, None));
+        }
+    }
     let mut said = Vec::new();
     for (piece, edge, link, by) in pieces {
         said.push((slug(&piece)?, edge, link, by));
@@ -172,15 +207,16 @@ struct Scan {
     first: Vec<Slug>,
     flag: Option<WireFinding>,
     any: Option<First>,
+    any_product: bool,
     /// The plate edge was judged at some height (#8347).
     plate: bool,
     /// The scrap parted at the first height that holds material.
     scrap: Vec<Slug>,
 }
 
-fn scan(job: &WireJob<'_>, wire: &Wire, whole: &Wire, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
+fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], opening: bool) -> Result<Scan, WireFinding> {
     let unreadable = |why: String| WireFinding::Unreadable(format!("the slug cannot be judged - {why}"));
-    let mut out = Scan { first: Vec::new(), flag: None, any: None, plate: false, scrap: Vec::new() };
+    let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false, plate: false, scrap: Vec::new() };
     let mut reported = false;
     for s in &job.sections {
         let material = match &s.stock {
@@ -196,8 +232,18 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: &Wire, passes: &[Pass], opening: 
             continue;
         }
         let (kerf, fill) = kerf_at(wire, passes, s.z).map_err(unreadable)?;
-        let (_, enclosed) = kerf_at(whole, passes, s.z).map_err(unreadable)?;
-        let cut = Cut { kerf, fill, whole: enclosed, earlier: job.earlier.as_ref() };
+        let (plate, enclosed) = if let Some(w) = whole {
+            let (whole_kerf, enclosed) = kerf_at(w, passes, s.z).map_err(unreadable)?;
+            let pts: Vec<Point2> = whole_kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+            let hull = Loop::convex_hull(&pts).map_err(|e| unreadable(e.to_string()))?
+                .ok_or_else(|| unreadable("the kerf encloses no area".to_owned()))?;
+            let hull = Region::new(vec![hull]).map_err(|e| unreadable(e.to_string()))?;
+            let m = material.as_ref().map_err(|e| unreadable(e.to_string()))?;
+            (Some(plate_at(m, &whole_kerf, &hull).map_err(unreadable)?), enclosed)
+        } else {
+            (None, fill.clone())
+        };
+        let cut = Cut { kerf, fill, plate, whole: enclosed, earlier: job.earlier.as_ref() };
         // #8347: the least link is the wire's diameter; not known, the
         // plate is not judged at a guess.
         let stock = match s.stock.as_ref() {
@@ -217,6 +263,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: &Wire, passes: &[Pass], opening: 
             out.scrap = scrap;
             reported = true;
         }
+        out.any_product |= freed.iter().any(|f| f.product_area > SLUG_AREA_TOL);
         if out.any.is_none() {
             out.any = any;
         }
@@ -254,18 +301,18 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         let Some(main) = wire.prefix(m + 1) else {
             return v.findings.push(WireFinding::Unreadable(format!("the tab cut-off's start (move {m}) is past the path")));
         };
-        match scan(job, &main, wire, passes, opening) {
+        match scan(job, &main, Some(wire), passes, opening) {
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 v.plate = s.plate;
                 if let Some((z, at, edge, link, by)) = s.any {
-                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge, link, by });
+                    return v.findings.push(WireFinding::TabsDoNotHold { z, at, edge, link, by, scrap: job.side == CutSide::Punch && !s.any_product });
                 }
             }
         }
         v.held = true;
     }
-    let s = match scan(job, wire, wire, passes, opening) {
+    let s = match scan(job, wire, None, passes, opening) {
         Ok(s) => s,
         Err(f) => return v.findings.push(f),
     };

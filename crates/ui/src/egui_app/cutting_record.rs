@@ -118,8 +118,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool, m
         ui.scope(|ui| grammar::fact(ui, &format!("This tool has no values for {}", m.label().to_lowercase()))).response.on_hover_text(whole);
     }
     if change {
-        state.open_tool_in_library(&op.tool);
-        if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
+        crate::egui_app::tool_library_dialog::leave::open_tool(state, &op.tool);
+        if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == op.tool) {
             for of in [ToolSection::Tool, ToolSection::Geometry, ToolSection::Holder] {
                 e.face.set_open(of, false);
             }

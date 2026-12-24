@@ -154,7 +154,7 @@ fn the_user_says_that_the_part_hangs_and_the_row_goes() {
     assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
 }
 
-/// A right imported vise with a mesh error over 0.1 mm is held by the box round it: the
+/// A right imported vise with a known mesh error is held by the box round it: the
 /// row says why, and its button opens the page where a finer import is set.
 #[test]
 fn a_fixture_that_is_held_by_its_box_says_what_helps() {
@@ -170,17 +170,14 @@ fn a_fixture_that_is_held_by_its_box_says_what_helps() {
     st.doc_version += 1;
     assert!(boxed(&st).is_none(), "an exact mesh: {:?}", boxed(&st));
     let vise = model::find_by_name(&st.world, "My vise").expect("vise");
-    camcraft_app::model_fidelity::set(&st.world, &vise, Some(0.1));
-    st.doc_version += 1;
-    assert!(boxed(&st).is_none(), "0.1 mm is an allowance at its faces: {:?}", boxed(&st));
     for (by_file, fix, words) in [
         (false, Fix::ImportFiner("My vise".into()), "raise the STEP facet budget under Import detail"),
         (true, Fix::ShowFixture("My vise".into()), "export it from CAD with a finer tolerance"),
     ] {
-        camcraft_app::model_fidelity::set_with_cause(&st.world, &vise, Some(0.2), by_file);
+        camcraft_app::model_fidelity::set_with_cause(&st.world, &vise, Some(0.01), by_file);
         st.doc_version += 1;
         let row = boxed(&st).expect("the row");
-        assert!(row.fix == fix && row.say.stops && row.cause.contains("known to 0.200 mm only") && row.cause.contains(words), "{row:?}");
+        assert!(row.fix == fix && row.say.stops && row.cause.contains("known to 0.010 mm only") && row.cause.contains(words), "{row:?}");
         let gate = camcraft_app::posting::verification_gate(&st.world);
         assert!(gate.iter().any(|g| g.contains(words)), "the refusal says the same: {gate:?}");
     }

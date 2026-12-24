@@ -188,10 +188,13 @@ fn cancel_keeps_a_change_made_outside_the_window() {
     // A separate preference change still survives cancellation.
     h.state_mut().state.select_ui_scale(view::UiScale::P125);
     h.run_steps(3);
+    h.state_mut().state.wheel.zoom_reverse = true;
+    h.run_steps(2);
     press(&mut h, settings::CANCEL);
     let st = &h.state().state;
     assert_eq!(st.line_width, LineWidth::Normal, "the window's change goes back");
     assert_eq!(st.ui_scale, view::UiScale::P125, "the change from outside stays");
+    assert!(st.wheel.zoom_reverse, "the wheel change from outside stays");
     assert_eq!(view::load(&dir.join(view::FILE_NAME)).0.ui_scale, view::UiScale::P125, "and is kept");
 }
 

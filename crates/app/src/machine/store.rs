@@ -237,7 +237,7 @@ pub fn remove_shown(dir: &Path, entry: &super::library::MachineEntry) -> Result<
     };
     crate::file_change::alone(path, |why| why, || {
         let seen = entry.text.as_deref().ok_or("Cannot check this machine. Read the file again.")?;
-        if std::fs::read_to_string(path).as_deref().ok() != Some(seen) {
+        if crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES).as_deref().ok() != Some(seen) {
             return Err(format!("{} changed or was removed. Refresh the list and check the machine.", path.display()));
         }
         remove(dir, path)
@@ -247,6 +247,7 @@ pub fn remove_shown(dir: &Path, entry: &super::library::MachineEntry) -> Result<
 /// Export has no preview of a file at the chosen destination. Only
 /// publish under a free name, keeping the original text verbatim.
 pub fn export_new(path: &Path, text: &str) -> Result<(), String> {
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_BYTES).map_err(|e| e.to_string())?;
     crate::file_change::alone(path, |why| why, || {
         write_atomic_new(path, text).map_err(|e| match e.kind() {
             std::io::ErrorKind::AlreadyExists => "File already exists. Choose a new name.".to_owned(),
@@ -257,21 +258,23 @@ pub fn export_new(path: &Path, text: &str) -> Result<(), String> {
 
 /// Validate, then write atomically. A refused file is not written.
 pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
-    checked(text)?;
+    checked(path, text)?;
     write_atomic(path, text)
 }
 
 /// [`save_text`] for a name that must be free: a file that is there, also one
 /// that came a moment ago, stays as it is.
 pub fn save_text_new(path: &Path, text: &str) -> Result<(), SaveError> {
-    checked(text)?;
+    checked(path, text)?;
     write_atomic_new(path, text).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => SaveError::Exists(path.to_owned()),
         _ => SaveError::Io(e.to_string()),
     })
 }
 
-fn checked(text: &str) -> Result<(), SaveError> {
+fn checked(path: &Path, text: &str) -> Result<(), SaveError> {
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_BYTES)
+        .map_err(|e| SaveError::Io(e.to_string()))?;
     let refusals = validate_text(text);
     if refusals.is_empty() { Ok(()) } else { Err(SaveError::Refused(refusals)) }
 }

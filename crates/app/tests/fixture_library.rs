@@ -89,6 +89,11 @@ fn a_bad_library_is_refused_whole_by_name() {
     refuse(&good.replace("\"version\": 1", "\"version\": 5"), "version 5 is not supported");
     refuse(&good.replace("\"version\": 1", "\"version\": 2"), "fixture #1 has no \"kind\"");
     refuse(&good.replace("\"units\": \"mm\"", "\"units\": \"in\""), "units 'in'");
+    // #8342: a units value that is not text is refused, never read as mm.
+    for (units, says) in [("25.4", "units 25.4"), ("{\"length\": \"inch\"}", "units {\"length\":\"inch\"}"), ("[\"inch\"]", "units [\"inch\"]")] {
+        refuse(&good.replace("\"units\": \"mm\"", &format!("\"units\": {units}")), says);
+    }
+    assert!(fixture_library::parse(&good.replace("\"units\": \"mm\"", "\"units\": null")).is_ok(), "null reads as mm");
     refuse("[1, 2]", "expected an object");
     refuse("{", "bad JSON");
     refuse(&good.replacen("[0.0,0.0,0.0]", "[0.0,0.0]", 1), "'Vise': facet #1 is not three");

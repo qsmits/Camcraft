@@ -10,9 +10,21 @@ use camcraft_app::model;
 use camcraft_app::tool_assembly as ta;
 use camcraft_app::tool_body;
 
-use super::State;
+use super::{CommandKind, State};
 
 const EPS: f64 = 1e-9;
+
+impl super::ToolProfileUi {
+    /// #8275: the draft last mirrored the body `landed` (by identity).
+    #[must_use]
+    pub fn mirrors(&self, landed: Option<&std::sync::Arc<[camcraft_app::geometry::Triangle]>>) -> bool {
+        match (landed, self.seen.as_ref()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
 
 impl State {
     /// Generation and operation page edits leave tools alone. Keep the tool
@@ -43,55 +55,73 @@ impl State {
     /// custom outline) differs from the holder the tool has.
     #[must_use]
     pub(crate) fn holder_draft_changed(&self) -> bool {
-        let Some((e, name)) = self.library_editor() else {
-            return false;
-        };
+        self.holder_step().is_some()
+    }
+
+    /// #8275: the command that lands the holder draft when it differs from
+    /// the holder the tool has: Apply profile's `SetToolProfile` when the
+    /// outline (or the Parametric | Custom choice) differs, else Apply
+    /// holder's `SetToolHolder` when the library pick, its gauge or its
+    /// projection differs.
+    #[must_use]
+    fn holder_step(&self) -> Option<CommandKind> {
+        let (e, name) = self.library_editor()?;
         let d = &e.holder;
         if d.tool != name {
-            return false;
+            return None;
         }
-        let entity = model::find_by_name(&self.world, &name);
-        let landed = entity.as_ref().and_then(|x| tool_body::body_of(&self.world, x));
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         let spun = landed.as_ref().and_then(|b| b.spun.as_ref());
         if d.custom != spun.is_some() || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice())) {
-            return true;
+            return Some(CommandKind::SetToolProfile { name, points: d.custom.then(|| d.points.clone()) });
         }
-        self.holder_pick_changed()
+        // A pick read before a body or stack landed is read again first
+        // (`holder_pick_landed`), so it is not one.
+        let pick = d.library.as_deref().filter(|_| d.mirrors(landed.as_ref().map(|b| &b.facets)))?;
+        let step = CommandKind::SetToolHolder { name: name.clone(), entry: pick.to_owned(), gauge: Some(d.gauge), projection: Some(d.projection) };
+        let Some(r) = landed.as_ref().and_then(|b| b.library.as_ref()) else {
+            return Some(step);
+        };
+        let same_entry = self.holder_pick_landed(&name, pick, landed.as_ref());
+        (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
     }
 
     /// The library pick of the holder draft is not the holder the tool has.
     #[must_use]
     pub(crate) fn holder_pick_changed(&self) -> bool {
-        let Some((e, name)) = self.library_editor() else {
-            return false;
-        };
-        let stored = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x)).and_then(|b| b.library);
-        e.holder.tool == name && e.holder.library.is_some() && stored.is_none_or(|r| !self.pick_is(&e.holder, &r))
+        matches!(self.holder_step(), Some(CommandKind::SetToolHolder { .. }))
     }
 
-    /// Whether the pick of `d` is the stored reference `r`: the entry (a Weldon
-    /// row resolves by the tool's shank), its gauge length and the stick-out.
-    pub(super) fn pick_is(&self, d: &super::ToolProfileUi, r: &holder_library::HolderRef) -> bool {
-        let Some(pick) = d.library.as_deref() else {
+    /// #8275: the library holder `pick` (as the picker names it) is the
+    /// one tool `name` sits in by reference in its body `landed`. A pick
+    /// survives the re-mirror of the holder draft only then: after its own
+    /// Apply. An imported body, a stack or an undo that lands another body
+    /// takes it, so the footer cannot land it over that body later.
+    #[must_use]
+    pub(crate) fn holder_pick_landed(&self, name: &str, pick: &str, landed: Option<&camcraft_app::schema::ToolBody>) -> bool {
+        let Some(r) = landed.and_then(|b| b.library.as_ref()) else {
             return false;
         };
-        let shank = model::find_by_name(&self.world, &d.tool).and_then(|x| model::tool_of(&self.world, &x)).map_or(0.0, |t| t.shank_d);
-        let same_entry = pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry);
-        same_entry && (d.gauge - r.gauge_len).abs() <= EPS && (d.projection - r.projection).abs() <= EPS
+        let tool = model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e));
+        let shank = tool.map_or(0.0, |t| t.shank_d);
+        pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry)
     }
 
     /// The body draft (an imported mesh, or a placement edit of the landed
-    /// body) differs from the body the tool has.
+    /// body) differs from the body the tool has. #8275: a draft that did
+    /// not mirror the landed body (one Apply landed since, or an undo) is
+    /// mirrored again before its next read, so it is not one: a lathe body
+    /// lands placed in the turning frame, new facets the draft never saw.
     #[must_use]
     pub(crate) fn body_draft_changed(&self) -> bool {
         let Some((e, name)) = self.library_editor() else {
             return false;
         };
         let d = &e.body;
-        if d.tool != name {
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
+        if d.tool != name || !d.mirrors(landed.as_ref().map(|b| &b.facets)) {
             return false;
         }
-        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         match landed.as_ref() {
             None => !d.facets.is_empty(),
             Some(b) => {

@@ -280,7 +280,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         None => {
             if let Some(name) = open_tool {
                 close(state);
-                state.open_tool_in_library(&name);
+                crate::egui_app::tool_library_dialog::leave::open_tool(state, &name);
             }
         }
     }

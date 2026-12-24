@@ -65,7 +65,7 @@ pub enum WireFinding {
     /// `edge`: the plate edge parts the piece (#8347), not the cut;
     /// `link`: steel thinner than the cutting wire joins it (#8347).
     /// `by`: an earlier cut of the plate parts it (#8347), by name.
-    TabsDoNotHold { z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>, by: Option<String> },
+    TabsDoNotHold { z: f64, at: Point2, scrap: bool, edge: Option<PlateEdge>, link: Option<Link>, by: Option<String> },
     /// A burnout (#540) frees a piece: a core is left to drop.
     Core { z: f64, at: Point2, area: f64 },
 }
@@ -133,7 +133,11 @@ impl WireFinding {
                 at.x,
                 at.y
             ),
-            WireFinding::TabsDoNotHold { z, at, edge, link, by } => tabs_said(*z, *at, *edge, *link, by.as_deref()),
+            WireFinding::TabsDoNotHold { z, at, scrap: true, .. } => format!(
+                "slug: the main cut frees a loose scrap piece near X{:.3} Y{:.3} at Z{z:.3} - steel the kerf and the plate edge cut off from the clamped plate; the tabs hold the part but this piece drops loose, so the post is refused",
+                at.x, at.y
+            ),
+            WireFinding::TabsDoNotHold { z, at, scrap: false, edge, link, by } => tabs_said(*z, *at, *edge, *link, by.as_deref()),
             WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
                 "slug: an open run frees a piece near X{:.3} Y{:.3} at Z{z:.3} - an open run closes no slug",
                 at.x, at.y
@@ -199,7 +203,7 @@ fn tabs_said(z: f64, at: Point2, edge: Option<PlateEdge>, link: Option<Link>, by
     }
     if edge.is_some() {
         format!(
-            "slug: the main cut runs off the plate {side}: the tab holds only a loose strip near X{:.3} Y{:.3} at Z{z:.3}. Put the tab on a side with more plate behind it, or use a bigger plate",
+            "slug: the main cut runs off the plate {side}: the tabs do not hold it. The tab holds only a loose strip near X{:.3} Y{:.3} at Z{z:.3}. Put the tab on a side with more plate behind it, or use a bigger plate",
             at.x, at.y
         )
     } else {

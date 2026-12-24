@@ -71,7 +71,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
         Met::Clear => None,
         // The document does not say if a box is one block or only the size round
         // several blanks: the user knows.
-        Met::Inside if s.held.is_a_box() && beside_separate_parts(&parts_of(world, &s.setup), &facets, FIXTURE_HIT_TOL.max(tol) + chord) => {
+        Met::Inside if s.held.own && s.held.is_a_box() && beside_separate_parts(&parts_of(world, &s.setup), &facets, FIXTURE_HIT_TOL.max(tol) + chord) => {
             let what = format!(
                 "it stands inside {stock}, between or beside the parts and clear of them: the stock is drawn as one block there. \
                  It is right only when each part has its own blank; a stock from a model of the blanks says so too"
@@ -115,7 +115,7 @@ fn met(s: &Scene, facets: &[Triangle], allow: f64) -> Met {
         max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
     });
     let (mut budget, mut work) = (MESH_VISIT_BUDGET, ScanWork::new(SCAN_WORK_BUDGET));
-    let depth = mesh_penetration_within(s.held.body(), &b, &mesh, allow, &mut budget, &mut work);
+    let depth = mesh_penetration_within(s.held.body(), &b, &mesh, &mut budget, &mut work);
     // What a spent scan says is the box round the fixture, and no answer.
     if work.spent() || budget == 0 {
         return Met::Spent;

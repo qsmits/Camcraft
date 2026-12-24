@@ -48,6 +48,9 @@ pub fn fold_height(
             if matches!(h.reference, HeightReference::TopOfModel) { hi } else { lo }
         }
         HeightReference::TopOfStock | HeightReference::BottomOfStock => {
+            // #7976: the stock the setup stands on, as the upright resolve
+            // reads it - the carried one, never a copied block that the
+            // setup before it left behind. A refused carry is no height.
             let (lo, hi) = span(&crate::setup_stock::effective_stock_facets(world, setup)?)?;
             if matches!(h.reference, HeightReference::TopOfStock) { hi } else { lo }
         }

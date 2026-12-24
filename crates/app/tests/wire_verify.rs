@@ -149,6 +149,7 @@ fn a_start_hole_that_is_not_drilled_blocks_the_post() {
     h.execute(&world, AddTool::new(&world, "DR-0400", drill).expect("tool"));
     let hole = camcraft_app::drilling::Hole { xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 2.0, entry_z: 12.0, floor_z: -2.0, through: true, stepped: false };
     let params = OpParams::Drill {
+        deep_peck: None,
         break_through: None,
         break_through_from: Default::default(),
         clearance_z: Height::fixed(22.0),

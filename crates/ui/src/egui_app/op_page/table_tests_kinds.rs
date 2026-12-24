@@ -18,6 +18,7 @@ fn at(kind: OpType, path: &str) -> Option<(GroupId, &'static str)> {
 fn each_field_of_a_finish3d_has_a_control() {
     let OpParams::Finish3D {
         pattern: _,
+        stock_to_leave: _,
         direction_angle: _,
         stepover: _,
         tolerance: _,
@@ -49,7 +50,7 @@ fn each_field_of_a_finish3d_has_a_control() {
         panic!("the seed of a 3D Finish is a 3D Finish");
     };
     let names = [
-        "pattern", "direction_angle", "stepover", "tolerance", "chord_tolerance", "clearance_z", "retract_z", "top_z", "bottom_z", "feed",
+        "pattern", "stock_to_leave", "direction_angle", "stepover", "tolerance", "chord_tolerance", "clearance_z", "retract_z", "top_z", "bottom_z", "feed",
         "plunge_feed", "climb", "ramp", "min_step", "ramp_angle", "entry_ramp", "steep_stepover", "pencil_reference", "fill_openings",
         "gap_link", "waterlines", "stepdown", "pass_start", "holder_tilt", "picks", "boundary_pass", "boundary_feed",
     ];

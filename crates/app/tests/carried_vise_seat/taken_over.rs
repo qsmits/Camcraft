@@ -114,8 +114,8 @@ fn a_deleted_setup_comes_back_with_its_copy_as_a_copy() {
 
 /// A bar of 40 faced in Setup1, held in a collet that is closed on it in Setup2.
 #[test]
-fn a_collet_closed_on_a_cut_bar_does_not_stand_in_it() {
-    for (off, held) in [(0.0, false), (0.5, true)] {
+fn a_collet_on_a_cut_bar_is_judged_by_its_drawn_flats() {
+    for off in [0.0, 0.5] {
         let (world, mut h) = bare(
             Some(cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 48.0))),
             None,
@@ -147,6 +147,6 @@ fn a_collet_closed_on_a_cut_bar_does_not_stand_in_it() {
         }
         cut(&mut h, "Setup2", "Next", 48.0);
         let inside = posting::verification_gate(&world).into_iter().filter(|p| p.contains("stands inside the stock")).count();
-        assert_eq!(inside > 0, held, "{off} off, tool {}: {:?}", small.0, posting::verification_gate(&world));
+        assert!(inside > 0, "{off} off, tool {}: {:?}", small.0, posting::verification_gate(&world));
     }
 }

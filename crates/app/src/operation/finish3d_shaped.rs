@@ -42,7 +42,6 @@ fn no_step(stepdown: Option<f64>) -> bool {
 /// name, or `None`.
 fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
     let OpParams::Finish3D {
-        pattern,
         stepdown,
         waterlines,
         fill_openings,
@@ -58,7 +57,7 @@ fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
         return Some("3D Finish params expected".into());
     };
     let (name, kind) = (job.tool_name, job.tool.kind);
-    if let Some(why) = super::finish3d_tool::refusal(name, job.tool, *pattern) {
+    if let Some(why) = super::finish3d_tool::params_refusal(name, job.tool, params) {
         return Some(why);
     }
     let what = format!("3D Finish Waterline with the {kind} '{name}'");

@@ -38,6 +38,7 @@ fn job() -> State {
         bottom_z: Some(Height::fixed(-2.0)),
         cycle: CycleChoice::Drill,
         peck: 0.0,
+        deep_peck: None,
         dwell: 0.0,
         feed: 120.0,
         plunge_feed: 80.0,

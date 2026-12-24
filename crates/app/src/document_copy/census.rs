@@ -21,6 +21,7 @@ use crate::operation::planner_choice::PlannerChoice;
 use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
 use crate::setup_start_holes::SetupStartHoles;
+use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::schema::*;
 use crate::tool_numbers_moved::NumbersMoved;
 use crate::tool_numbers_on::NumbersOn;
@@ -188,6 +189,7 @@ pub fn rows() -> Vec<Row> {
         row!(SetupStartHoles, entity),
         row!(ActiveSetup, singleton),
         row!(FixtureDef, entity),
+        row!(FixtureClearanceThreshold, singleton),
         row!(ModeledThreads, entity),
         row!(PlannerChoice, SessionOnly, Some(PLANNER), None),
     ]

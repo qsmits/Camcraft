@@ -36,6 +36,8 @@ pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
+pub use camcraft_post::kinematics::turning_chain as fixture_chain;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -54,6 +56,7 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
+pub mod fixture_turning;
 pub mod fixture_view;
 // #8305: the machined stock that a fit stands on, and the vise on it.
 pub mod held_stock;
@@ -110,6 +113,7 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
@@ -181,6 +185,10 @@ mod prefs_library;
 mod prefs_kept;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
+// #7558: the mouse wheel settings of prefs.json.
+mod prefs_wheel;
+// #7947: the serde layout of prefs.json, split from prefs.rs.
+mod prefs_disk;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;

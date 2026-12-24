@@ -66,6 +66,9 @@ pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
     if kind == OpType::Face {
         return SrcRef::Stock;
     }
+    if kind.info().section == super::Section::Turning {
+        return super::seed_source(world, kind);
+    }
     let Some(part) = the_part(world) else { return before };
     let d = diameter(tool);
     let src = match kind {
@@ -81,7 +84,7 @@ pub fn source_for_new(world: &World, setup: Option<&str>, tool: Option<&Tool>, p
         }
         OpType::Finish3D | OpType::Chamfer2D | OpType::Deburr => Some(SrcRef::Entity(part)),
         OpType::Contour => super::seed_contour::from_outline(world, &part).inspect(|_| stock_top(world, setup, params)),
-        _ => Some(super::seed_source(world, kind)), // a turning kind cuts the part
+        _ => Some(SrcRef::Stock),
     };
     src.unwrap_or(unpicked)
 }

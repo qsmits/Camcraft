@@ -151,7 +151,7 @@ fn with_nest(
         _ => {
             let part = o["from_part"].as_str().ok_or("nest \"from_part\" must be a part's name")?;
             let at = at.ok_or("nest \"from_part\" needs the jaw placed at a position and rotation")?;
-            nest::outline_from_part(&env.world, part, setup, at, height, depth)?
+            nest::outline_from_part(env.session.world(), part, setup, at, height, depth)?
         }
     };
     spec.nest = Some(Nest { shape, depth, clearance });
@@ -258,11 +258,11 @@ fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
         _ => None,
     };
     params = with_nest(env, params, args, target.as_deref(), at)?;
-    let cmd = InsertAccessory::new(&env.world, &params, target.as_deref(), placement).map_err(cmd_err)?;
+    let cmd = InsertAccessory::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let shown = cmd.params().map(view);
     let loc = cmd.location();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = loc_view(&loc);
     out["fixture"] = json!(name);
     out["setup"] = json!(target);
@@ -273,18 +273,18 @@ fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
 /// Run an edit of a placed accessory: one History step, the one site of the
 /// set and the turn tool.
 fn run(env: &mut Env, cmd: impl Command + 'static) {
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
 }
 
 fn set_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "name")?;
-    let entity = model::find_by_name(&env.world, name);
-    let def = entity.as_ref().and_then(|e| fixture::def_of(&env.world, e));
+    let entity = model::find_by_name(env.session.world(), name);
+    let def = entity.as_ref().and_then(|e| fixture::def_of(env.session.world(), e));
     let setup = def.as_ref().and_then(|d| d.setup.clone());
     let current = def.and_then(|d| d.accessory).ok_or_else(|| format!("'{name}' is not a built-in accessory"))?;
-    let at = entity.and_then(|e| model::transform_of(&env.world, &e));
+    let at = entity.and_then(|e| model::transform_of(env.session.world(), &e));
     let params = with_nest(env, with_dims(current, args)?, args, setup.as_deref(), at)?;
-    let cmd = SetAccessory::new(&env.world, name, params).map_err(cmd_err)?;
+    let cmd = SetAccessory::new(env.session.world(), name, params).map_err(cmd_err)?;
     let shown = cmd.params().map(view);
     run(env, cmd);
     Ok(json!({ "fixture": name, "accessory": shown }))
@@ -293,11 +293,11 @@ fn set_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
 fn turn_shank(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "name")?;
     let turn = args.get("turn").and_then(Value::as_u64).and_then(|t| u32::try_from(t).ok()).ok_or("\"turn\" must be 0, 90, 180 or 270")?;
-    let cmd = shank_turn::plan(&env.world, name, turn).map_err(cmd_err)?;
+    let cmd = shank_turn::plan(env.session.world(), name, turn).map_err(cmd_err)?;
     run(env, cmd);
-    let entity = model::find_by_name(&env.world, name);
-    let mut out = loc_view(&entity.as_ref().and_then(|e| model::transform_of(&env.world, e)).unwrap_or_default());
-    let def = entity.as_ref().and_then(|e| fixture::def_of(&env.world, e));
+    let entity = model::find_by_name(env.session.world(), name);
+    let mut out = loc_view(&entity.as_ref().and_then(|e| model::transform_of(env.session.world(), e)).unwrap_or_default());
+    let def = entity.as_ref().and_then(|e| fixture::def_of(env.session.world(), e));
     out["fixture"] = json!(name);
     out["accessory"] = json!(def.and_then(|d| d.accessory).as_ref().map(view));
     Ok(out)

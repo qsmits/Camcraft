@@ -25,7 +25,7 @@ pub(super) const TOOLS: &[Tool] = &[
 
 /// The work material as the project file words it (`null` when none).
 pub(super) fn material_view(env: &Env) -> Value {
-    json!(cutting::material_of(&env.world).map(WorkMaterial::word))
+    json!(cutting::material_of(env.session.world()).map(WorkMaterial::word))
 }
 
 fn view(s: &Suggestion) -> Value {
@@ -48,9 +48,9 @@ fn view(s: &Suggestion) -> Value {
 
 fn set_work_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_work_material", args)?;
-    let cmd = SetWorkMaterial::new(&env.world, next).map_err(cmd_err)?;
+    let cmd = SetWorkMaterial::new(env.session.world(), next).map_err(cmd_err)?;
     let kept = kept_lines(cmd.kept());
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "work_material": material_view(env), "kept": kept }))
 }
 
@@ -72,15 +72,15 @@ fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMate
 
 fn set_stock_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_stock_material", args)?;
-    let cmd = SetStockMaterial::new(&env.world, next).map_err(cmd_err)?;
+    let cmd = SetStockMaterial::new(env.session.world(), next).map_err(cmd_err)?;
     let (stock, seeded, kept) = (cmd.stock_name().to_owned(), cmd.seeded(), kept_lines(cmd.kept()));
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded, "kept": kept }))
 }
 
 fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let s = cutting::suggest(&env.world, name)?;
+    let s = cutting::suggest(env.session.world(), name)?;
     let mut out = view(&s);
     out["operation"] = json!(name);
     Ok(out)
@@ -88,10 +88,10 @@ fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Valu
 
 fn apply_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let cmd = ApplyCuttingData::new(&env.world, name).map_err(cmd_err)?;
+    let cmd = ApplyCuttingData::new(env.session.world(), name).map_err(cmd_err)?;
     let mut out = view(cmd.suggestion());
     out["operation"] = json!(name);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(out)
 }
 

@@ -199,8 +199,11 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+mod chain_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
+mod crossing_apart;
 mod crossing_arcs;
 mod crossing_joint;
 mod crossing_meet;
@@ -211,10 +214,12 @@ mod excess;
 mod facet_grid;
 mod fine_bore;
 mod finish;
-pub use finish::rotary_ball_leave;
+pub use finish::{finish_ball_leave, rotary_ball_leave};
 // #7409: law (f) against the part grown by a rotary ball program's allowance.
 #[cfg(test)]
 mod finish_leave_tests;
+#[cfg(test)]
+mod finish3d_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -237,6 +242,8 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+// #8197: the dip of that cutter's rim into the part.
+mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
 mod prior;
@@ -308,6 +315,7 @@ mod thread_opening;
 mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
+mod turning_chain;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -376,6 +384,8 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};

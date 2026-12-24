@@ -93,7 +93,8 @@ fn a_model_stock_is_carried_where_its_own_shape_stands() {
 #[test]
 fn a_bar_that_lies_touches_a_plate_in_a_line_and_that_is_said() {
     // The thin long bar has a coarse grid: its lowest line is under no column.
-    for (d, long) in [(60.0, 120.0), (12.0, 250.0)] {
+    // 800 long, the columns stand too far apart for the lowest line.
+    for (d, long) in [(60.0, 120.0), (12.0, 250.0), (12.0, 800.0)] {
         let (world, mut h, all) = lying(d, long);
         assert!(near(all.max.z - all.min.z, d), "{d}: {all:?}");
         plate(&world, &mut h, all.min.z);

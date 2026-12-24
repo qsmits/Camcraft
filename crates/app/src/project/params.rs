@@ -9,6 +9,9 @@ pub use face_dto::{FaceHolesDto, FaceRowsDto};
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
 pub use tilt_dto::TiltDto;
+#[path = "finish_pattern_dto.rs"]
+mod finish_pattern_dto;
+pub use finish_pattern_dto::FinishPatternDto;
 // #3482: the drill cycle record and its two conversions (the 400-line law).
 #[path = "cycle_dto.rs"]
 mod cycle_dto;
@@ -580,13 +583,13 @@ pub enum ParamsDto {
         /// older file - is the kind's own default; written only when stated.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         break_through: Option<f64>,
-        /// #2441 (v68): whether `break_through` measures from the full
-        /// cutting diameter (`"full_diameter"`, new default) or the drill
-        /// point tip (`"tip"`, pre-v68 files with the key absent).
+        /// #2441 (v68): `break_through` measures from the full diameter (`"full_diameter"`, new default) or the tip (`"tip"`, key absent before v68).
         #[serde(default)]
         break_through_from: Option<BreakThroughFromDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #4095 (v108): the deep-hole pecking group; absent is off, and the file keeps its version.
+        #[serde(default, skip_serializing_if = "Option::is_none")] deep_peck: Option<super::deep_peck_dto::DeepPeckDto>,
     },
     /// Declared at v11 with the 3-D pocket. No footprint on the wire:
     /// a 3-D op's machine area is the model's silhouette at generation
@@ -684,13 +687,13 @@ pub enum ParamsDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stepover: Option<f64>,
         tolerance: f64,
-        /// #4627: absent means Auto - the chord budget follows the cusp
-        /// height by the quarter split every file before #4627 cut, byte
-        /// for byte. A stated value is the 2D tolerance's grammar: the
-        /// largest error a fitted line or arc may leave against the
-        /// model. Absent spells None exactly like `stepover`.
+        /// #4627: absent means Auto - the cusp height's quarter split of
+        /// every older file. A stated value is the largest error a fitted
+        /// line or arc may leave. Absent spells None like `stepover`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chord_tolerance: Option<f64>,
+        #[serde(default, skip_serializing_if = "is_zero_f64")] // #8072: 0 stays unwritten
+        stock_to_leave: f64,
         clearance_z: HeightDto,
         top_z: HeightDto,
         bottom_z: HeightDto,
@@ -987,6 +990,11 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479, additive (no version step, the serde-default law): the
+        /// tangential lead of each pass. Absent (every older file) is off;
+        /// written only when a lead is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v81): the op's own stated rotation axis,
         /// a direction through the setup's work offset origin that
         /// overrides the machine's stated rotary line. Absent is what
@@ -1030,6 +1038,11 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479, additive (no version step, the serde-default law): the
+        /// tangential lead of each pass. Absent (every older file) is off;
+        /// written only when a lead is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v81): the op's own stated rotation axis -
         /// see `RotaryContour`'s `stated_axis`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1568,6 +1581,12 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 1b, additive (no version step-up, the GapLink
+        /// law): the tangential lead, `{"tangential": {"radius": r}}`.
+        /// Absent (every older file) is off - the radial plunge and
+        /// lift. Written only when a lead is on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v79): the op's own stated rotation axis -
         /// see `RotaryContour`'s `stated_axis`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1616,137 +1635,17 @@ pub fn default_ramp_angle() -> f64 {
     45.0
 }
 
-/// The file mirror of `finishing3d::FinishPattern`; `default` is
-/// Waterline, the only pattern a v15 file can have run.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum FinishPatternDto {
-    #[default]
-    Waterline,
-    Parallel,
-    ParallelMulti,
-    /// M2.2c: a new word in an existing grammar - v16 files never
-    /// carried it and still read unchanged, so no version step-up.
-    Scallop,
-    /// M2.2d, same law: chords through the footprint center.
-    Radial,
-    /// M2.2d, same law: one Archimedean curve in from the rim.
-    Spiral,
-    /// M2.2e, same law: concentric shadows of the terrain, lifted.
-    Contour,
-    /// M2.2e, same law: the silhouette lifted onto the surface.
-    Project,
-    /// M2.5 A, same law: the auto-split as a border, each side of
-    /// the 45° line with its own spacing number.
-    SteepShallow,
-    /// M2.5 A, same law: the floors only, one pass per shrink.
-    Flat,
-    /// M2.5 B, same law: the corner loci a reference ball leaves.
-    Pencil,
-    /// M2.5 B, same law: the two-face tangent pass, own ball.
-    Corner,
-    /// M2.5 C, same law: parallel with the sloped entries always on.
-    Ramp,
-    /// M2.5 C, same law: the spiral with the terrain's own spacing.
-    MorphSpiral,
-    /// M2.5 C, same law: rings of equal geodesic distance from the
-    /// model's open boundary.
-    Geodesic,
-    /// M2.5 D, same law: both families ride the 30-45° transition,
-    /// so the border's staircase is cut from both directions.
-    Blend,
-    /// M2.5 D, same law: the ladder's levels joined by ruled lofts.
-    Morph,
-    /// M2.5 E, same law: flowlines along the surface's grain, the
-    /// 5-axis field without the axes.
-    Flow,
-}
-
-impl From<FinishPatternDto> for crate::finishing3d::FinishPattern {
-    fn from(v: FinishPatternDto) -> Self {
-        match v {
-            FinishPatternDto::Waterline => crate::finishing3d::FinishPattern::Waterline,
-            FinishPatternDto::Parallel => crate::finishing3d::FinishPattern::Parallel,
-            FinishPatternDto::ParallelMulti => crate::finishing3d::FinishPattern::ParallelMulti,
-            FinishPatternDto::Scallop => crate::finishing3d::FinishPattern::Scallop,
-            FinishPatternDto::Radial => crate::finishing3d::FinishPattern::Radial,
-            FinishPatternDto::Spiral => crate::finishing3d::FinishPattern::Spiral,
-            FinishPatternDto::Contour => crate::finishing3d::FinishPattern::Contour,
-            FinishPatternDto::Project => crate::finishing3d::FinishPattern::Project,
-            FinishPatternDto::SteepShallow => crate::finishing3d::FinishPattern::SteepShallow,
-            FinishPatternDto::Flat => crate::finishing3d::FinishPattern::Flat,
-            FinishPatternDto::Pencil => crate::finishing3d::FinishPattern::Pencil,
-            FinishPatternDto::Corner => crate::finishing3d::FinishPattern::Corner,
-            FinishPatternDto::Ramp => crate::finishing3d::FinishPattern::Ramp,
-            FinishPatternDto::MorphSpiral => crate::finishing3d::FinishPattern::MorphSpiral,
-            FinishPatternDto::Geodesic => crate::finishing3d::FinishPattern::Geodesic,
-            FinishPatternDto::Blend => crate::finishing3d::FinishPattern::Blend,
-            FinishPatternDto::Morph => crate::finishing3d::FinishPattern::Morph,
-            FinishPatternDto::Flow => crate::finishing3d::FinishPattern::Flow,
-        }
-    }
-}
-
-impl From<crate::finishing3d::FinishPattern> for FinishPatternDto {
-    fn from(v: crate::finishing3d::FinishPattern) -> Self {
-        match v {
-            crate::finishing3d::FinishPattern::Waterline => FinishPatternDto::Waterline,
-            crate::finishing3d::FinishPattern::Parallel => FinishPatternDto::Parallel,
-            crate::finishing3d::FinishPattern::ParallelMulti => FinishPatternDto::ParallelMulti,
-            crate::finishing3d::FinishPattern::Scallop => FinishPatternDto::Scallop,
-            crate::finishing3d::FinishPattern::Radial => FinishPatternDto::Radial,
-            crate::finishing3d::FinishPattern::Spiral => FinishPatternDto::Spiral,
-            crate::finishing3d::FinishPattern::Contour => FinishPatternDto::Contour,
-            crate::finishing3d::FinishPattern::Project => FinishPatternDto::Project,
-            crate::finishing3d::FinishPattern::SteepShallow => FinishPatternDto::SteepShallow,
-            crate::finishing3d::FinishPattern::Flat => FinishPatternDto::Flat,
-            crate::finishing3d::FinishPattern::Pencil => FinishPatternDto::Pencil,
-            crate::finishing3d::FinishPattern::Corner => FinishPatternDto::Corner,
-            crate::finishing3d::FinishPattern::Ramp => FinishPatternDto::Ramp,
-            crate::finishing3d::FinishPattern::MorphSpiral => FinishPatternDto::MorphSpiral,
-            crate::finishing3d::FinishPattern::Geodesic => FinishPatternDto::Geodesic,
-            crate::finishing3d::FinishPattern::Blend => FinishPatternDto::Blend,
-            crate::finishing3d::FinishPattern::Morph => FinishPatternDto::Morph,
-            crate::finishing3d::FinishPattern::Flow => FinishPatternDto::Flow,
-        }
-    }
-}
-
-/// The file mirror of `finishing3d::GapLink`; `default` is `jump`,
-/// the hop every pre-gap-link file ran. `straight` is a new word in
-/// an existing grammar - older files never carried it and still read
-/// unchanged, so no version step-up.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum GapLinkDto {
-    #[default]
-    Jump,
-    Straight,
-}
-
 // #7472: the Rotary Flow link-style record lives in its own file (the
 // 400-line law).
 #[path = "rotary_link_style_dto.rs"]
 mod rotary_link_style_dto;
 pub use rotary_link_style_dto::RotaryLinkStyleDto;
 
-impl From<GapLinkDto> for crate::finishing3d::GapLink {
-    fn from(v: GapLinkDto) -> Self {
-        match v {
-            GapLinkDto::Jump => crate::finishing3d::GapLink::Jump,
-            GapLinkDto::Straight => crate::finishing3d::GapLink::Straight,
-        }
-    }
-}
-
-impl From<crate::finishing3d::GapLink> for GapLinkDto {
-    fn from(v: crate::finishing3d::GapLink) -> Self {
-        match v {
-            crate::finishing3d::GapLink::Jump => GapLinkDto::Jump,
-            crate::finishing3d::GapLink::Straight => GapLinkDto::Straight,
-        }
-    }
-}
+// #6762 part 1b: the gap-link record lives in its own file (the
+// 400-line law).
+#[path = "gap_link_dto.rs"]
+mod gap_link_dto;
+pub use gap_link_dto::GapLinkDto;
 
 /// The file's adaptive words to the in-memory load (M11.4 B): the new
 /// key wins, else the legacy degree word converted exactly (its old door

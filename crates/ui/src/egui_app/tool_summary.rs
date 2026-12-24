@@ -52,8 +52,8 @@ pub(super) fn edit_button(ui: &mut Ui, state: &mut State, name: &str) {
 /// its numbers are, whatever tab the window showed last; with `field`, the
 /// Tool tab focuses the row of that label when it draws it.
 pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static str>) {
-    state.open_tool_in_library(name);
-    if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
+    crate::egui_app::tool_library_dialog::leave::open_tool(state, name);
+    if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
         for of in [ToolSection::Tool, ToolSection::Geometry] {
             editor.face.set_open(of, true);
         }

@@ -46,6 +46,8 @@ pub struct StockUi {
     /// The size is typed ("Fixed size"); off, it is the room around the
     /// model. A choice of the page: the document stores the block only.
     pub fixed: bool,
+    /// A vanished stock resets only a draft that mirrored it (#8276).
+    pub(crate) mirrored: bool,
     pub(crate) edit: Option<StockEdit>,
     /// The stock that `fixed` and `fit_sides` were read from.
     pub(crate) fit_read: Option<(u64, String)>,
@@ -80,6 +82,7 @@ impl Default for StockUi {
             fit_per_side: false,
             fit_sides: [2.0; 6],
             fixed: false,
+            mirrored: false,
             edit: None,
             fit_read: None,
             thin: None,

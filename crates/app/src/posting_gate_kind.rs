@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 pub enum GateProblemKind {
     /// #864: a model imported too coarsely to verify against.
     ModelFidelity,
+    /// #8206: an operation whose setup reference gives it no frame.
+    MissingSetup,
     /// #1517: an operation that still carries migration review notes.
     MigrationReview,
     /// The waterjet clause.
@@ -79,8 +81,8 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 31] = [
-        Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 32] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
@@ -94,6 +96,7 @@ impl GateProblemKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::ModelFidelity => "model_fidelity",
+            Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
             Self::StockSim => "stock_sim",
@@ -231,11 +234,13 @@ pub enum PostWarningKind {
     /// #8305: the seat of a fixture that nobody could judge.
     FixtureSeat,
     DrillChuck,
+    /// #7223: a tool or holder clears a fixture by less than the warning threshold.
+    FixtureClearance,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::ToolNumberChanged, Self::FixtureSeat, Self::DrillChuck];
+    pub const ALL: [Self; 8] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::ToolNumberChanged, Self::FixtureSeat, Self::DrillChuck, Self::FixtureClearance];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -248,6 +253,7 @@ impl PostWarningKind {
             Self::ToolNumberChanged => "tool_number_changed",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::DrillChuck => "drill_chuck",
+            Self::FixtureClearance => "fixture_clearance",
         }
     }
 }
@@ -257,6 +263,7 @@ impl PostWarningKind {
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
 /// tool numbers that changed with the machine of a setup, the seats that were
 /// not checked (#8305).
+#[allow(clippy::too_many_arguments)] // one list per warning kind
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
@@ -265,9 +272,10 @@ pub(super) fn posted_warnings(
     moved: Vec<String>,
     seat: Vec<String>,
     chucks: Vec<String>,
+    clearance: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::ToolNumberChanged, moved), (PostWarningKind::FixtureSeat, seat), (PostWarningKind::DrillChuck, chucks)];
+    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake), (PostWarningKind::ChipLoad, chip), (PostWarningKind::ToolNumberChanged, moved), (PostWarningKind::FixtureSeat, seat), (PostWarningKind::DrillChuck, chucks), (PostWarningKind::FixtureClearance, clearance)];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);

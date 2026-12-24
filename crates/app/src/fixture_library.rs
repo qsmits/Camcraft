@@ -358,10 +358,12 @@ pub fn read_library(text: &str) -> Result<Library, String> {
         Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_4})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     };
-    if let Some(u) = o.get("units").and_then(Value::as_str)
-        && u != "mm"
-    {
-        return Err(format!("fixture library units '{u}' are not supported (lengths are mm)"));
+    // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
+    match o.get("units") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(u)) if u == "mm" => {}
+        Some(Value::String(u)) => return Err(format!("fixture library units '{u}' are not supported (lengths are mm)")),
+        Some(other) => return Err(format!("fixture library units {other} are not a unit word (lengths are mm)")),
     }
     let rows = o
         .get("fixtures")
