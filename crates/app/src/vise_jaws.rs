@@ -59,25 +59,31 @@ pub fn contour_advice(
         let Some(vise) = fixture::def_of(world, &e).and_then(|f| f.vise) else {
             // No tool sweep is available in the editor. Do not promise
             // that a fixed height clears another clamp or imported fixture.
-            other.push(name);
+            // The page asks in each frame, so a large scan is not measured.
+            let small = model::facets_of(world, &e).is_some_and(|f| f.len() <= 20_000);
+            let top = small.then(|| model::entity_world_aabb(world, &e)).flatten().map_or(f64::INFINITY, |b| b.max.z);
+            other.push((name, if top.is_finite() { top } else { f64::INFINITY }));
             continue;
         };
         let pose = model::transform_of(world, &e).unwrap_or_default();
         let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, pose.rot);
         if !axis.is_finite() || (axis.z - 1.0).abs() > 1e-12 {
-            other.push(name);
+            other.push((name, f64::INFINITY));
             continue;
         }
         let top = pose.pos.z + vise.jaw_height.max(vise.housing_height);
         if !top.is_finite() {
-            other.push(name);
+            other.push((name, f64::INFINITY));
         } else if top > high {
             high = top;
             obstacle = if vise.housing_height > vise.jaw_height { "housing" } else { "jaws" };
         }
     }
-    if !other.is_empty() {
-        return Some(format!("Check tool clearance at {} before setting Bottom.", other.join(", ")));
+    // Parallels and other supports under the jaws stand below each Bottom
+    // that the line can name: only what stands higher is in the way.
+    let in_the_way: Vec<String> = other.into_iter().filter(|(_, top)| *top > high + 1e-6).map(|(name, _)| name).collect();
+    if !in_the_way.is_empty() {
+        return Some(format!("Check tool clearance at {} before setting Bottom.", in_the_way.join(", ")));
     }
     if cut > high + 1e-6 {
         return None;
