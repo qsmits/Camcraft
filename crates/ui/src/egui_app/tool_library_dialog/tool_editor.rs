@@ -170,14 +170,14 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, 
 /// The buttons to the sections below the fold. Gives the one that was clicked.
 fn jumps(ui: &mut Ui, wire: bool) -> Option<ToolSection> {
     let mut to = None;
-    ui.horizontal_wrapped(|ui| {
-        for of in JUMPS.into_iter().filter(|s| !(wire && *s == ToolSection::Holder)) {
-            let r = solidcraft_ui_kit::button(ui, title(of), Button::Small);
-            if crate::egui_app::fields::named(r, &go_to(of)).clicked() {
-                to = Some(of);
-            }
+    // In the row of the caller: a wrapping row of its own took the whole width
+    // and pushed the page down.
+    for of in JUMPS.into_iter().filter(|s| !(wire && *s == ToolSection::Holder)) {
+        let r = solidcraft_ui_kit::button(ui, title(of), Button::Small);
+        if crate::egui_app::fields::named(r, &go_to(of)).clicked() {
+            to = Some(of);
         }
-    });
+    }
     to
 }
 

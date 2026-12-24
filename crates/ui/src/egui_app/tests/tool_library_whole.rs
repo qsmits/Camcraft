@@ -218,6 +218,9 @@ fn the_drawing_takes_the_room_that_the_fields_leave() {
         // The drawing stands still while the fields scroll.
         let place = |h: &H| ["3D", "Go to Cutting data", "Go to Details"].map(|l| library_window(h).get_by_label(l).rect());
         let at = place(&h);
+        let row = library_window(&h).get_by_role_and_label(Role::Button, frame::BACK).rect();
+        assert!(at[1..].iter().all(|r| row.y_range().contains(r.center().y) && win.contains_rect(*r)), "in the top row, in the window: {at:?}");
+        assert!(at[0].top() - row.bottom() < 30.0, "the page starts under the one row: {at:?} {row:?}");
         for (to, shows) in [("Go to Details", "Details"), ("Go to Cutting data", "Cutting data")] {
             library_window(&h).get_by_role_and_label(Role::Button, to).click();
             h.run_steps(30);
