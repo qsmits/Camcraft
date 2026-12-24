@@ -105,7 +105,7 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
                 let count = state.pending.len();
                 let done = state.history.revision();
                 let drafted = owner == Some(C::Boundary) && boundary(state, &pick, mods);
-                super::operation_pick(state, &found.target, pick, mods);
+                super::operation_pick(state, &found.target, pick, found.at, mods);
                 // A wall is taken at once, or by the worker on a large model.
                 let outline = state.edge_job.is_some() || state.history.revision() != done;
                 if drafted || outline || state.pending.len() > count {
@@ -115,15 +115,23 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
                 if owner == Some(C::Boundary) {
                     state.hover = boundary(state, &pick, mods).then_some(hit);
                 } else {
-                    let wall = super::takes_outline(state, &found.target, mods);
-                    let input = Probe::Geometry(pick.clone(), mods.command || mods.shift, wall);
-                    cached(state, input, |s| {
-                        if wall {
-                            outline(s, pick, hit)
-                        } else {
-                            geometry(s, pick, mods).then_some(Light::Feature(hit))
+                    let wall = if super::takes_outline(state, &found.target, mods) {
+                        wall_at(state, &pick, found.at)
+                    } else {
+                        Ok(None)
+                    };
+                    match wall {
+                        Ok(Some(wall)) => cached(state, Probe::Outline(pick, wall.picks().to_vec()), |s| {
+                            SetOperationGeometry::on_wall(&s.world, &s.op_ui.name, &wall)
+                                .is_ok()
+                                .then(|| Light::Outline(hit, wall.highlights().to_vec()))
+                        }),
+                        Ok(None) => {
+                            let input = Probe::Geometry(pick.clone(), mods.command || mods.shift);
+                            cached(state, input, |s| geometry(s, pick, mods).then_some(Light::Feature(hit)));
                         }
-                    });
+                        Err(_) => {}
+                    }
                 }
             }
             return state.hover.is_some();
@@ -137,20 +145,13 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
     valid
 }
 
-/// What a plain click on a face takes: the outline of a wall with all its
-/// walls, else the face itself. An open or forked rim lights nothing.
-fn outline(state: &State, pick: GeoSel, hit: crate::state::HoverHit) -> Option<Light> {
-    let name = &state.op_ui.name;
-    let setup = model::find_by_name(&state.world, name)
+/// What a plain click at `at` on a face takes: the rim below that point when
+/// the face is a wall. An open or forked rim is an error and lights nothing.
+fn wall_at(state: &State, pick: &GeoSel, at: [f64; 3]) -> Result<Option<pick::outline::Wall>, &'static str> {
+    let setup = model::find_by_name(&state.world, &state.op_ui.name)
         .and_then(|e| model::with_operation(&state.world, &e, |op| op.setup.clone()))
         .flatten();
-    match pick::outline::wall_of(&state.world, setup.as_deref(), &pick) {
-        Ok(Some(wall)) => SetOperationGeometry::on_wall(&state.world, name, &wall)
-            .is_ok()
-            .then(|| Light::Outline(hit, wall.highlights().to_vec())),
-        Ok(None) => geometry(state, pick, Mods::default()).then_some(Light::Feature(hit)),
-        Err(_) => None,
-    }
+    pick::outline::wall_of(&state.world, setup.as_deref(), pick, at)
 }
 
 fn geometry(state: &State, pick: GeoSel, mods: Mods) -> bool {

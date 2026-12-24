@@ -150,9 +150,25 @@ impl Wall {
 }
 
 const OPEN: &str =
-    "The bottom edge of this wall is open. Pick a horizontal face or a closed loop of edges.";
+    "The rim below this point is open, branches or changes level. Pick a flat horizontal face.";
 
-/// The outline that a click on the wall `pick` takes in `setup`. The light
+/// A ray hit uses the displayed setup. Re-express it in the operation's
+/// setup before comparing it with any of its level edges.
+pub fn setup_contact(
+    world: &flecs_ecs::prelude::World,
+    pick: &GeoSel,
+    pose: Location,
+    at: [f64; 3],
+) -> [f64; 3] {
+    let view = crate::model::find_by_name(world, &pick.entity)
+        .and_then(|e| crate::setup_align::view_pose(world, &e))
+        .unwrap_or_default();
+    let map = crate::setup_align::compose(pose, crate::setup_align::inverse(view));
+    let p = transform_point(Point3::new(at[0], at[1], at[2]), map.pos, map.rot);
+    [p.x, p.y, p.z]
+}
+
+/// The outline that a click at `at` on the wall `pick` takes in `setup`. The light
 /// under the pointer asks here, by the walk that the click makes.
 ///
 /// # Errors
@@ -161,6 +177,7 @@ pub fn wall_of(
     world: &flecs_ecs::prelude::World,
     setup: Option<&str>,
     pick: &GeoSel,
+    at: [f64; 3],
 ) -> Result<Option<Wall>, &'static str> {
     let Some(entity) = crate::model::find_by_name(world, &pick.entity) else {
         return Ok(None);
@@ -169,7 +186,7 @@ pub fn wall_of(
         return Ok(None);
     };
     let pose = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-    wall(&graph, pose, pick)
+    wall(&graph, pose, pick, setup_contact(world, pick, pose, at))
 }
 
 /// Follow the clicked wall's bottom edge through level feature edges.
@@ -179,6 +196,7 @@ pub fn wall(
     graph: &FeatureGraph,
     pose: Location,
     pick: &GeoSel,
+    contact: [f64; 3],
 ) -> Result<Option<Wall>, &'static str> {
     let f = &graph.features;
     let Some(clicked) = graph
@@ -209,7 +227,6 @@ pub fn wall(
                 < LEVEL
         })
     };
-    let mut bottom = f64::INFINITY;
     let mut top = f64::NEG_INFINITY;
     let mut visited = HashSet::new();
     for &t in &clicked.facets {
@@ -220,16 +237,54 @@ pub fn wall(
         if visited.insert(face.id) {
             for &v in face.loops.iter().flat_map(|l| &l.verts) {
                 let z = at(v)?.z;
-                bottom = bottom.min(z);
                 top = top.max(z);
             }
         }
     }
-    if top - bottom <= LEVEL {
+    if !contact.iter().all(|v| v.is_finite()) {
+        return Err(OPEN);
+    }
+    let [x, y, z] = contact;
+    let mut bottom = f64::NEG_INFINITY;
+    let mut starts = Vec::new();
+    // Intersect the vertical line through the actual hit with the
+    // boundary of this welded wall. A lower, disconnected portion of
+    // the same plane cannot be reached through the first edge below.
+    for &i in &graph.edges {
+        let e = f.edges.get(i as usize).ok_or(OPEN)?;
+        if !e.facets.iter().take(e.n_facets.min(3) as usize).any(|&t| {
+            graph.face_of(t as usize).and_then(|face| face.sel.as_ref()) == Some(&pick.feature)
+        }) {
+            continue;
+        }
+        let (a, b) = (at(e.a)?, at(e.b)?);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let length = dx.hypot(dy);
+        if length <= LEVEL {
+            // Exactly over a riser, either floor might have been intended.
+            if (a.x - x).hypot(a.y - y) <= LEVEL && a.z.min(b.z) < z {
+                return Err(OPEN);
+            }
+            continue;
+        }
+        let t = (((x - a.x) * dx + (y - a.y) * dy) / length.powi(2)).clamp(0.0, 1.0);
+        if (a.x + t * dx - x).hypot(a.y + t * dy - y) > LEVEL {
+            continue;
+        }
+        let hit = a.z + t * (b.z - a.z);
+        if hit > z + LEVEL || hit < bottom - LEVEL {
+            continue;
+        }
+        if hit > bottom + LEVEL {
+            starts.clear();
+            bottom = hit;
+        }
+        starts.push(i);
+    }
+    if !bottom.is_finite() || top - bottom <= LEVEL {
         return Err(OPEN);
     }
     let mut around: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut starts = Vec::new();
     let mut side = HashMap::new();
     for &i in &graph.edges {
         let e = f.edges.get(i as usize).ok_or(OPEN)?;
@@ -243,9 +298,6 @@ pub fn wall(
             let Some(sel) = graph.face_of(t as usize).and_then(|w| w.sel.as_ref()) else {
                 continue;
             };
-            if sel == &pick.feature {
-                starts.push(i);
-            }
             side.insert(i, sel);
         }
         if side.contains_key(&i) {

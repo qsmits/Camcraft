@@ -260,7 +260,7 @@ fn takes_outline(state: &State, target: &PickTarget, mods: Mods) -> bool {
         && crate::geo_pick_toggle::outline_button(state)
 }
 
-fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, mods: Mods) {
+fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, at: [f64; 3], mods: Mods) {
     if crate::axis_pick::hint_stray(state) {
         return; // #557: the axes rows are open, nothing armed
     }
@@ -275,7 +275,7 @@ fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, mods: Mo
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
-        (_, false) if takes_outline(state, target, mods) => crate::geo_pick_toggle::face_click(state, pick),
+        (_, false) if takes_outline(state, target, mods) => crate::geo_pick_toggle::face_click(state, pick, at),
         // #7559: Shift adds and removes as the command key does, as in SolidCraft.
         _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),

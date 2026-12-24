@@ -30,8 +30,10 @@ pub(crate) enum Light {
 
 #[derive(PartialEq)]
 pub(crate) enum Probe {
-    /// A pick, whether it adds or removes, and whether a wall means its outline.
-    Geometry(operation::GeoSel, bool, bool),
+    /// A pick, and whether it adds or removes.
+    Geometry(operation::GeoSel, bool),
+    /// The wall under the pointer and the rim that its contact point gives.
+    Outline(operation::GeoSel, Vec<operation::GeoSel>),
     Hole(String, Option<operation::FeatureSel>, [f64; 3]),
     StartHole(String, Option<operation::FeatureSel>, [f64; 3], ([f64; 3], [f64; 3])),
     Sheet([f64; 2], f64, f64),
