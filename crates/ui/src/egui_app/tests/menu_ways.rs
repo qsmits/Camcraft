@@ -82,6 +82,8 @@ fn the_theme_is_in_settings_and_help_has_its_button() {
     }
     crate::egui_app::settings_window::open_at(&mut h.state_mut().state, crate::egui_app::settings_window::Section::Appearance);
     h.run_steps(4);
+    h.get_by_role_and_label(Role::ComboBox, crate::egui_app::settings_window::COLOR_VISION).click();
+    h.run_steps(4);
     for mode in camcraft_app::schema::ColorVision::ALL {
         assert!(h.query_all_by_label(mode.label()).next().is_some(), "{} is in Settings", mode.label());
     }
@@ -93,20 +95,18 @@ fn the_theme_is_in_settings_and_help_has_its_button() {
     }
 }
 
-/// The bar: File, the quick actions, Home and the document tab, in this order, also in
-/// a narrow window. None of the five menus is drawn.
+/// The bar: File, the quick actions, Home and the document tab, in this order. None of
+/// the five menus is drawn. (`app_bar::narrow_bar` has the narrow windows.)
 #[test]
 fn the_bar_with_file_only_keeps_the_quick_actions_home_and_the_tab() {
-    for width in [1366.0, 900.0, 700.0] {
-        let mut h = file_only();
-        h.set_size(Vec2::new(width, 768.0));
-        h.run_steps(4);
-        for m in panes::Menu::ALL.iter().filter(|m| **m != panes::Menu::File) {
-            assert!(!button(&h, &format!("{} menu", m.title())), "{width}: {}", m.title());
-        }
-        let quick = panes::QUICK.iter().map(|q| q.name);
-        let order: Vec<egui::Rect> = [panes::FILE_MENU].into_iter().chain(quick).chain([super::super::home::HOME]).map(|b| h.get_by_role_and_label(Role::Button, b).rect()).collect();
-        assert!(order.windows(2).all(|p| p[0].right() <= p[1].left() + 1.0), "{width}: {order:?}");
-        assert!(order.iter().all(|r| r.right() <= width), "{width}: {order:?}");
+    let mut h = file_only();
+    h.set_size(Vec2::new(1366.0, 768.0));
+    h.run_steps(4);
+    for m in panes::Menu::ALL.iter().filter(|m| **m != panes::Menu::File) {
+        assert!(!button(&h, &format!("{} menu", m.title())), "{}", m.title());
     }
+    let quick = panes::QUICK.iter().map(|q| q.name);
+    let mut order: Vec<egui::Rect> = [panes::FILE_MENU].into_iter().chain(quick).chain([super::super::home::HOME]).map(|b| h.get_by_role_and_label(Role::Button, b).rect()).collect();
+    order.push(h.get_by_role_and_label(Role::Tab, &panes::document_name(&h.state().state)).rect());
+    assert!(order.windows(2).all(|p| p[0].right() <= p[1].left() + 1.0), "{order:?}");
 }

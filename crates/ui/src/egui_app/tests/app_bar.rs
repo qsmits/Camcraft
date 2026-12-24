@@ -277,10 +277,10 @@ fn the_tab_close_button_on_a_clean_document_leaves_a_clean_one() {
 
 /// The controls that the bar's app row draws, each by the name of its button
 /// when it is in the row, or of its row in the "More" menu.
-fn row_controls() -> Vec<(String, String)> {
+fn row_controls(menus: bool) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = panes::Menu::ALL
         .iter()
-        .filter(|m| **m != panes::Menu::File)
+        .filter(|m| menus && **m != panes::Menu::File)
         .map(|m| (format!("{} menu", m.title()), m.title().to_owned()))
         .collect();
     v.extend(panes::QUICK.iter().map(|q| (q.name.to_owned(), q.name.to_owned())));
@@ -288,9 +288,17 @@ fn row_controls() -> Vec<(String, String)> {
     v
 }
 
-/// At a narrow window each control after File is in the bar or in "More".
+/// At a narrow window each control after File is in the bar or in "More", with the
+/// five menus in the bar and without them.
 fn narrow_bar_keeps_every_control_reachable(width: f32) {
+    for menus in [true, false] {
+        narrow_bar(width, menus);
+    }
+}
+
+fn narrow_bar(width: f32, menus: bool) {
     let mut h = menu_harness();
+    h.state_mut().state.menus_in_bar = menus;
     h.set_size(egui::Vec2::new(width, 768.0));
     h.run_steps(4);
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
@@ -300,7 +308,7 @@ fn narrow_bar_keeps_every_control_reachable(width: f32) {
             r.top() < bar_bottom && r.right() <= width && r.left() >= 0.0
         })
     };
-    let missing: Vec<(String, String)> = row_controls().into_iter().filter(|(bar, _)| !in_bar(&h, bar)).collect();
+    let missing: Vec<(String, String)> = row_controls(menus).into_iter().filter(|(bar, _)| !in_bar(&h, bar)).collect();
     if missing.is_empty() {
         assert!(width > 700.0, "at {width} px the row must overflow into More");
         return;
