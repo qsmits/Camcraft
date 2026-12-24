@@ -108,6 +108,15 @@ fn a_floor_that_ends_in_low_jaws_is_named_and_a_side_is_not() {
     }
 }
 
+/// The number itself: just under it is no floor, just over it is one.
+#[test]
+fn a_film_ends_at_0_02_mm() {
+    for (bottom, size) in [(0.018, [90.0, 50.0, 18.0]), (0.022, [100.0, 60.0, 18.0])] {
+        let (world, _) = milled(bottom, None);
+        assert!(close(told(&world), size, 0.03), "{bottom}: {:?}", told(&world));
+    }
+}
+
 #[test]
 fn the_field_engine_gives_the_same_box() {
     with_carry_engine(Backend::Field { band: FIELD_BAND }, || {

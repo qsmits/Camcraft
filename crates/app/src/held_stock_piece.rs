@@ -12,6 +12,8 @@ use rayon::prelude::*;
 
 use super::{ALL, Held, Kept, Plan, Range, TOL, Uncut};
 use crate::fixture_carried::MESH_VISIT_BUDGET;
+use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
 
@@ -29,6 +31,24 @@ impl Held {
             }
         });
         most
+    }
+
+    /// Is the point in the material of the held piece? `false` when that cannot be
+    /// read, or when `reads`, the exact reads that are left, are spent.
+    pub(crate) fn stands_at(&self, p: Point3, reads: &mut usize) -> bool {
+        let d = &self.kept.body.dex;
+        let Some(k) = d.col(Point2::new(p.x, p.y)) else { return false };
+        // The columns round the point say which piece, and spare the exact read.
+        let (ix, iy) = (k % d.nx, k / d.nx);
+        let round = (iy.saturating_sub(1)..=(iy + 1).min(d.ny.saturating_sub(1)))
+            .flat_map(|y| (ix.saturating_sub(1)..=(ix + 1).min(d.nx.saturating_sub(1))).map(move |x| x + y * d.nx));
+        let held: Vec<Range> = round.filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect();
+        if held.is_empty() || *reads == 0 {
+            return false;
+        }
+        *reads -= 1;
+        let Ok(spans) = self.kept.body.continuous_spans_at(p.x, p.y) else { return false };
+        spans.iter().any(|s| s.1 - s.0 > TOL && s.0 <= p.z && p.z <= s.1 && held.iter().any(|h| h.1.min(s.1) - h.0.max(s.0) > TOL))
     }
 }
 
