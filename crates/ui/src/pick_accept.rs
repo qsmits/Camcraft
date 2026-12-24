@@ -103,17 +103,27 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
         None | Some(C::WcsAnchor | C::Boundary) => {
             if click {
                 let count = state.pending.len();
+                let done = state.history.revision();
                 let drafted = owner == Some(C::Boundary) && boundary(state, &pick, mods);
                 super::operation_pick(state, &found.target, pick, mods);
-                if drafted || state.pending.len() > count {
+                // A wall is taken at once, or by the worker on a large model.
+                let outline = state.edge_job.is_some() || state.history.revision() != done;
+                if drafted || outline || state.pending.len() > count {
                     state.hover = Some(hit);
                 }
             } else if !state.axis_rows_shown && !state.op_ui.name.is_empty() {
                 if owner == Some(C::Boundary) {
                     state.hover = boundary(state, &pick, mods).then_some(hit);
                 } else {
-                    let input = Probe::Geometry(pick.clone(), mods.command || mods.shift);
-                    cached(state, input, |s| geometry(s, pick, mods).then_some(Light::Feature(hit)));
+                    let wall = super::takes_outline(state, &found.target, mods);
+                    let input = Probe::Geometry(pick.clone(), mods.command || mods.shift, wall);
+                    cached(state, input, |s| {
+                        if wall {
+                            outline(s, pick, hit)
+                        } else {
+                            geometry(s, pick, mods).then_some(Light::Feature(hit))
+                        }
+                    });
                 }
             }
             return state.hover.is_some();
@@ -125,6 +135,22 @@ pub(super) fn route(state: &mut State, found: &FeaturePick, sel: Option<FeatureS
         take(state, pick);
     }
     valid
+}
+
+/// What a plain click on a face takes: the outline of a wall with all its
+/// walls, else the face itself. An open or forked rim lights nothing.
+fn outline(state: &State, pick: GeoSel, hit: crate::state::HoverHit) -> Option<Light> {
+    let name = &state.op_ui.name;
+    let setup = model::find_by_name(&state.world, name)
+        .and_then(|e| model::with_operation(&state.world, &e, |op| op.setup.clone()))
+        .flatten();
+    match pick::outline::wall_of(&state.world, setup.as_deref(), &pick) {
+        Ok(Some(wall)) => SetOperationGeometry::on_wall(&state.world, name, &wall)
+            .is_ok()
+            .then(|| Light::Outline(hit, wall.highlights().to_vec())),
+        Ok(None) => geometry(state, pick, Mods::default()).then_some(Light::Feature(hit)),
+        Err(_) => None,
+    }
 }
 
 fn geometry(state: &State, pick: GeoSel, mods: Mods) -> bool {

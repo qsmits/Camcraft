@@ -13,6 +13,8 @@ pub(crate) enum Mark {
 #[derive(Default)]
 pub(crate) struct Preview {
     pub mark: Option<Mark>,
+    /// The walls whose outline a click takes, the one under the pointer too.
+    pub walls: Vec<operation::GeoSel>,
     memo: Option<(Key, Option<Light>)>,
     #[cfg(test)]
     pub builds: usize,
@@ -21,12 +23,15 @@ pub(crate) struct Preview {
 #[derive(Clone)]
 pub(crate) enum Light {
     Feature(HoverHit),
+    /// A wall under the pointer, and all walls of its outline.
+    Outline(HoverHit, Vec<operation::GeoSel>),
     Point([f64; 3]),
 }
 
 #[derive(PartialEq)]
 pub(crate) enum Probe {
-    Geometry(operation::GeoSel, bool),
+    /// A pick, whether it adds or removes, and whether a wall means its outline.
+    Geometry(operation::GeoSel, bool, bool),
     Hole(String, Option<operation::FeatureSel>, [f64; 3]),
     StartHole(String, Option<operation::FeatureSel>, [f64; 3], ([f64; 3], [f64; 3])),
     Sheet([f64; 2], f64, f64),
@@ -70,6 +75,10 @@ pub(crate) fn cached(state: &mut State, input: Probe, probe: impl FnOnce(&State)
     };
     match light {
         Some(Light::Feature(hit)) => state.hover = Some(hit),
+        Some(Light::Outline(hit, walls)) => {
+            state.hover = Some(hit);
+            state.pick_preview.walls = walls;
+        }
         Some(Light::Point(at)) => state.pick_preview.mark = Some(Mark::Point(at)),
         None => {}
     }

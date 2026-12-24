@@ -3,6 +3,40 @@
 
 use super::*;
 
+/// The face is a wall of the block: a click takes the outline that it stands on.
+fn taken(h: &Harness<'static, ShellUi>, wall: &GeoSel) -> bool {
+    let rim = picks(h);
+    rim.len() == 4
+        && rim.iter().all(|g| matches!(g.feature, camcraft_app::operation::FeatureSel::Chain(_)))
+        && interact::shown_picks(&h.state().state).contains(wall)
+}
+
+/// What lights is what a click takes: a wall lights with all walls of its
+/// outline, and a wall that only adds itself has no outline and stays dark.
+#[test]
+fn a_wall_lights_the_whole_outline_that_a_click_takes() {
+    let (mut h, p, wall) = open_with_other_face();
+    set_pos(&mut h, p);
+    let lit = h.state().state.pick_preview.walls.clone();
+    assert_eq!(lit.len(), 4, "{lit:?}");
+    assert!(lit.contains(&wall));
+    let drawn = crate::pick_highlight::resolved_hover(&h.state().state);
+    assert_eq!(drawn.polylines.len(), 4, "each wall is drawn");
+
+    let st = &mut h.state_mut().state;
+    let shift = Mods { shift: true, ..Mods::default() };
+    interact::update_hover_with_mods(st, [p.x, p.y], false, shift);
+    assert!(st.hover.is_none() && st.pick_preview.walls.is_empty(), "Shift adds one upright face: refused");
+
+    click_viewport(&mut h, p);
+    assert!(taken(&h, &wall));
+    let shown = interact::shown_picks(&h.state().state);
+    assert!(lit.iter().all(|g| shown.contains(g)), "the click took what was lit");
+    let up = egui::pos2(p.x, h.state().state.viewport_rect.0[1] + 4.0);
+    set_pos(&mut h, up);
+    assert!(h.state().state.pick_preview.walls.is_empty(), "no light away from the part");
+}
+
 #[test]
 fn a_lit_contour_face_is_taken_with_each_view_tool() {
     for mode in [DragMode::Orbit, DragMode::Pan, DragMode::Zoom] {
@@ -13,7 +47,7 @@ fn a_lit_contour_face_is_taken_with_each_view_tool() {
         assert_eq!(hit.entity, face.entity);
         assert_eq!(hit.feature.as_ref(), Some(&face.feature));
         click_viewport(&mut h, p);
-        assert_eq!(picks(&h), vec![face], "{mode:?} swallowed a click on the lit face");
+        assert!(taken(&h, &face), "{mode:?} swallowed a click on the lit face");
         assert_eq!(h.state().state.nav_tool, Some(mode));
     }
 }
@@ -82,7 +116,7 @@ fn hover_and_click_agree_across_pick_modes() {
         st.nav_tool = nav;
         assert_eq!(take(st, p), face);
         st.drain_actions();
-        assert_eq!(picks(&h), vec![face]);
+        assert!(taken(&h, &face));
 
         let st = &mut h.state_mut().state;
         st.geo_pick = GeoPick::Model;
@@ -159,7 +193,7 @@ fn a_stationary_hover_reuses_validation_until_the_geometry_changes() {
     h.run_steps(3);
     assert_eq!(h.state().state.pick_preview.builds, count);
     click_viewport(&mut h, p);
-    assert_eq!(picks(&h), vec![face]);
+    assert!(taken(&h, &face));
     assert!(h.state().state.pick_preview.builds > count, "editing operation geometry invalidates the pick preview");
 }
 
@@ -194,7 +228,7 @@ fn armed_pick_names_the_operation_and_passes_clicks_through_the_prompt() {
             assert_eq!(lit.entity, face.entity);
             assert_eq!(lit.feature.as_ref(), Some(&face.feature));
             click_viewport(&mut h, at);
-            assert_eq!(picks(&h), vec![face], "the text does not intercept the click");
+            assert!(taken(&h, &face), "the text does not intercept the click");
             return;
         }
     }

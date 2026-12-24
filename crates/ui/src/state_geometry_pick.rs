@@ -13,6 +13,7 @@ impl State {
     /// pointer moves. The next hover pass draws what is under the cursor.
     pub(crate) fn clear_pick_highlight(&mut self) {
         self.pick_preview.mark = None;
+        self.pick_preview.walls.clear();
         self.hover = None;
         self.hover_mesh = None;
     }

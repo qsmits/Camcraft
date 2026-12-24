@@ -252,6 +252,14 @@ pub(crate) fn visit(state: &mut State, p: [f32; 2], mods: Mods, click: bool) -> 
     accept::route(state, &found, sel, ask, mods, click)
 }
 
+/// A plain click on a face takes the outline when the face is a wall.
+fn takes_outline(state: &State, target: &PickTarget, mods: Mods) -> bool {
+    matches!(target, PickTarget::Face { .. })
+        && !(mods.command || mods.shift || mods.double)
+        && state.geo_pick == GeoPick::Face
+        && crate::geo_pick_toggle::outline_button(state)
+}
+
 fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, mods: Mods) {
     if crate::axis_pick::hint_stray(state) {
         return; // #557: the axes rows are open, nothing armed
@@ -267,10 +275,7 @@ fn operation_pick(state: &mut State, target: &PickTarget, pick: GeoSel, mods: Mo
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
-        (PickTarget::Face { .. }, false) if !append && !mods.double
-            && state.geo_pick == GeoPick::Face && crate::geo_pick_toggle::outline_button(state) => {
-            crate::geo_pick_toggle::face_click(state, pick);
-        }
+        (_, false) if takes_outline(state, target, mods) => crate::geo_pick_toggle::face_click(state, pick),
         // #7559: Shift adds and removes as the command key does, as in SolidCraft.
         _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),

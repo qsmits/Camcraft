@@ -344,7 +344,9 @@ pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
             feature: feature.clone(),
         })
     });
-    let key = Key::of(state, pick.into_iter().collect());
+    let walls = &state.pick_preview.walls;
+    let lit = if walls.is_empty() { pick.into_iter().collect() } else { walls.clone() };
+    let key = Key::of(state, lit);
     resolve_cached(state, key, None, |i| &mut i.hover, |i| &mut i.hover_builds)
 }
 

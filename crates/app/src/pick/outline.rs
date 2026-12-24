@@ -152,6 +152,26 @@ impl Wall {
 const OPEN: &str =
     "The bottom edge of this wall is open. Pick a horizontal face or a closed loop of edges.";
 
+/// The outline that a click on the wall `pick` takes in `setup`. The light
+/// under the pointer asks here, by the walk that the click makes.
+///
+/// # Errors
+/// As [`wall`].
+pub fn wall_of(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    pick: &GeoSel,
+) -> Result<Option<Wall>, &'static str> {
+    let Some(entity) = crate::model::find_by_name(world, &pick.entity) else {
+        return Ok(None);
+    };
+    let Some(graph) = super::graph_of(world, &pick.entity) else {
+        return Ok(None);
+    };
+    let pose = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+    wall(&graph, pose, pick)
+}
+
 /// Follow the clicked wall's bottom edge through level feature edges.
 /// Stop at a fork or a gap. A seam between the strips of a round wall
 /// is not a feature edge and cannot take the walk off the rim.
