@@ -109,32 +109,36 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         state,
         |ui, s, height| head = body(ui, s, height),
         |ui, s| {
-            if let Some(page) = whole {
-                super::whole::actions(ui, s, page);
-                if !primary.is_empty() {
-                    item_menu::reason(ui, why.as_deref());
-                }
-            } else if form {
-                crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| APPLY_HOLDER.to_owned()));
-                super::holder_form::actions(ui, s);
-            } else if holders {
-                holder_shelf::item_actions(ui, s);
-            } else if shelf {
-                if !primary.is_empty() {
-                    crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| if editing && !fresh { APPLY_HOVER } else { ADD_HOVER }.to_owned()));
-                }
-                item_actions::draw(ui, s, source, editing);
-                item_menu::reason(ui, why.as_deref());
-            } else if let Some((face, draft)) = footer_face(s) {
-                host_style(ui);
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                foot = frame::footer(ui, &face, &draft);
-            }
-            if form || (editing && !fresh) {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Revert first, from the right: the line of the draft beside it
+            // is cut in a narrow window, never the button.
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if form || (editing && !fresh) {
                     revert = crate::egui_app::layout::button(ui, frame::REVERT).on_hover_text("Drop the draft; the page stays").clicked();
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if let Some(page) = whole {
+                        super::whole::actions(ui, s, page);
+                        if !primary.is_empty() {
+                            item_menu::reason(ui, why.as_deref());
+                        }
+                    } else if form {
+                        crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| APPLY_HOLDER.to_owned()));
+                        super::holder_form::actions(ui, s);
+                    } else if holders {
+                        holder_shelf::item_actions(ui, s);
+                    } else if shelf {
+                        if !primary.is_empty() {
+                            crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| if editing && !fresh { APPLY_HOVER } else { ADD_HOVER }.to_owned()));
+                        }
+                        item_actions::draw(ui, s, source, editing);
+                        item_menu::reason(ui, why.as_deref());
+                    } else if let Some((face, draft)) = footer_face(s) {
+                        host_style(ui);
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        foot = frame::footer(ui, &face, &draft);
+                    }
                 });
-            }
+            });
         },
     );
     let ask = match action {
