@@ -81,6 +81,10 @@ fn said(st: &mut State, vise: &str) -> String {
         let page = crate::egui_app::op_page::status_text(st, name);
         writeln!(out, "page {name} {os:?} {est:?} {:?} {:?}", page.0, page.2).expect("text");
     }
+    // A worker recognizes the holes of a new pose: an answer is compared, not a wait.
+    while hole_marks::read(st).pending {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     let marks = hole_marks::read(st);
     writeln!(out, "marks {} {:?}", marks.all_made, marks.lines).expect("text");
     let fit = seat_rows::parallels(st, Some(SETUP), vise).map(|p| (p.pair, p.fixed, p.above_floor, p.current_above, p.opening));

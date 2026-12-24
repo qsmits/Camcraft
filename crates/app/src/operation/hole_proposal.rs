@@ -215,8 +215,8 @@ pub(crate) fn new_drill(world: &World, context: Option<&str>, src: &SrcRef, para
     if let Some(first) = document.next() {
         return document.next().is_none().then_some(first);
     }
-    // The catalog pairs a standard DR drill with a longer DRJ jobber of
-    // the same size. Leave the reach variant to an explicit tool choice.
+    // Both rows of a size are jobber drills (DIN 338). DR states the length
+    // that stands out of a holder, DRJ the whole shank: DR is the one to take.
     let mut catalog = crate::tools::catalog()
         .into_iter()
         .filter(|(name, t)| name.starts_with("DR-") && row.accepts_drill(t));

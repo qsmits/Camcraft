@@ -19,9 +19,10 @@ can reach several diameters, subject to the existing ring and floor checks.
 A new Drill starts with the most numerous remaining size. Take a unique
 matching document drill, or a unique shipped drill when the document has
 none. For automatic selection the shipped candidates are standard
-`DR-` drills. The library pairs DR-0800 (24 mm flute) with DRJ-0800
-(75 mm flute). Reserve jobber variants for a deliberate reach choice
-instead of treating the two lengths as interchangeable. All matching
+`DR-` drills. Both rows of a size are DIN 338 jobber drills with the same
+flute (75 mm at 8 mm). `DR-` leaves a grip in the holder, `DRJ-` counts the
+whole shank as free, so its holder stands farther off than a real one can.
+Leave `DRJ-` to an explicit choice. All matching
 document drills count, regardless of length. Add the tool and the operation
 in one history step. Keep explicit
 MCP tool choices. Detect uses the selected tool on the part, including
