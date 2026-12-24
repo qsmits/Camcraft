@@ -150,52 +150,9 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
 pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
     let mut out = posted(p);
     if let Some(path) = path.filter(|t| !t.moves.is_empty()) {
-        let (kept, dropped): (Vec<_>, Vec<_>) = out.into_iter().partition(|f| f.always || on_its_moves(f, &path.moves));
-        out = kept;
-        // A number that the path runs on another move than its row names stays
-        // judged by that row, unless a kept row states the same number.
-        for f in dropped {
-            let runs = path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6));
-            if runs && !out.iter().any(|k| (k.feed - f.feed).abs() < 1e-6) {
-                out.push(f);
-            }
-        }
+        out.retain(|f| f.always || path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6)));
     }
     out
-}
-
-/// Does `path` run `f` on a move of the kind its row names (#8151 v7, S2)?
-/// Down is along the tool's axis: in a tilted operation the plunge can lie
-/// level in world Z. A ramp entry is a cut that falls while it travels
-/// sideways (a ramp, a helix); a plunge feed counts on any cut that falls at it (straight down,
-/// or a trochoidal slope at the plunge feed); a lead-in is the first feed
-/// move after the tool came down - a ramp, a plunge, a predrill dive or a
-/// rapid to a linked level. The number alone matched an unstated ramp feed (it equals the
-/// pass feed) on a path with no ramp at all.
-fn on_its_moves(f: &PostedFeed, moves: &[crate::cl::Move]) -> bool {
-    use crate::cl::MoveKind;
-    let at = |m: &crate::cl::Move| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6);
-    // The travel along the tool's own axis (world Z where the move states
-    // none), and square to it: a tilted tool falls along its axis.
-    let split = |m: &crate::cl::Move| {
-        let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-        let d = [m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z];
-        let along = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
-        let side = [d[0] - along * a[0], d[1] - along * a[1], d[2] - along * a[2]];
-        (along, side[0].hypot(side[1]).hypot(side[2]))
-    };
-    let falls = |m: &crate::cl::Move| split(m).0 < -1e-9;
-    let travels = |m: &crate::cl::Move| m.arc.is_some() || split(m).1 > 1e-6;
-    let ramp = |m: &crate::cl::Move| m.kind != MoveKind::Rapid && falls(m) && travels(m);
-    // A move the generator calls a plunge is one whatever its direction: a
-    // Rotary Contour enters square to its tool axis, from the bar's end.
-    let plunge = |m: &crate::cl::Move| m.kind == MoveKind::Plunge || (m.kind != MoveKind::Rapid && falls(m));
-    match f.what {
-        "plunge feed" | "entry plunge feed" => moves.iter().any(|m| plunge(m) && at(m)),
-        "ramp entry feed" => moves.iter().any(|m| ramp(m) && at(m)),
-        "lead-in feed" => moves.windows(2).any(|w| (falls(&w[0]) || plunge(&w[0])) && w[1].kind == MoveKind::Feed && at(&w[1])),
-        _ => moves.iter().any(at),
-    }
 }
 
 /// The feeds of moves that cut nothing: a trochoidal return over the slot's
@@ -236,8 +193,8 @@ pub fn unlisted(p: &OpParams, path: &crate::cl::Toolpath) -> Vec<f64> {
 /// (`posted_on`) covers: a gap between what the program runs and what the
 /// check reads. A ladder may run slower than its pass feed (never faster),
 /// and the idle moves cut nothing; but a number that a DROPPED row states
-/// (a row of `posted` that `posted_on` left out) is a gap at any speed. The pins of S2 (#8151 v7) assert that
-/// every feed move belongs to a judged row.
+/// (a row of `posted` that `posted_on` left out) is a gap at any speed. The
+/// chip matrix asserts that every feed move belongs to a judged row.
 #[must_use]
 pub fn unjudged(p: &OpParams, path: &crate::cl::Toolpath) -> Vec<f64> {
     let all = posted(p);

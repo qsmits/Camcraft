@@ -100,7 +100,7 @@ fn after_apply_suggestion_no_chip_finding_full_matrix() {
     assert!(bad.is_empty(), "{} findings after our own Apply:\n{}", bad.len(), bad.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
 }
 
-/// S2 without a silent gap (coordinator, 23 Dec): on generated paths with
+/// No silent gap: on generated paths with
 /// each entry - a plunge, a ramp, a helix, a lead-in after a rapid to a
 /// linked level - every feed move belongs to a row the check judges on that
 /// path. Entry feeds of their own make each number tell its row.
@@ -153,8 +153,7 @@ fn every_feed_move_of_a_generated_path_belongs_to_a_judged_row() {
     assert!(gaps.is_empty(), "{gaps:#?}");
 }
 
-/// The strict read of #8151 v7 (S2): a tilted operation falls along its
-/// TOOL axis, not along world Z. The slots of the legacy tilt project lie
+/// A tilted operation falls along its TOOL axis, not along world Z. The slots of the legacy tilt project lie
 /// on their side or upside down: each still has its plunge judged.
 #[test]
 fn a_tilted_operation_has_its_plunge_judged_along_the_tool_axis() {
@@ -176,10 +175,10 @@ fn a_tilted_operation_has_its_plunge_judged_along_the_tool_axis() {
     assert!(tilted >= 3, "the fixture has its tilted slots: {tilted}");
 }
 
-/// `unjudged` names a move that runs at the number of a row the check
-/// dropped, also when that number is under the pass feed.
+/// A number that the path runs is judged by the row that states it, also on another
+/// kind of move than the row names (main's rule, #8143): nothing is left unjudged.
 #[test]
-fn a_feed_of_a_dropped_row_is_reported_as_unjudged() {
+fn a_number_that_the_path_runs_is_judged_on_any_move() {
     use camcraft_app::cl::{Move, MoveKind, Toolpath};
     use camcraft_app::geometry::Point3;
     let k = KindInfo::ALL.iter().position(|i| i.label == "2D Pocket").expect("kind");
@@ -187,11 +186,11 @@ fn a_feed_of_a_dropped_row_is_reported_as_unjudged() {
     if let camcraft_app::operation::OpParams::Pocket { feed, plunge_feed, .. } = &mut p {
         (*feed, *plunge_feed) = (1000.0, 200.0);
     }
-    // A level cut at the plunge feed's number: no row of this path judges it.
+    // A level cut at the plunge feed's number.
     let at = |x: f64| Point3::new(x, 0.0, 0.0);
     let path = Toolpath::new(vec![Move::new(MoveKind::Feed, at(0.0), at(5.0), Some(1000.0)), Move::new(MoveKind::Feed, at(5.0), at(9.0), Some(200.0)), Move::new(MoveKind::Feed, at(9.0), at(12.0), Some(700.0))]);
-    assert!(!chip_pair::feeds::posted_on(&p, Some(&path)).iter().any(|f| f.what == "plunge feed"), "the plunge row is dropped");
-    assert_eq!(chip_pair::feeds::unjudged(&p, &path), vec![200.0], "the dropped row's number is a gap; a slowed pass (700) is not");
+    assert!(chip_pair::feeds::posted_on(&p, Some(&path)).iter().any(|f| f.what == "plunge feed"), "the plunge row judges it");
+    assert_eq!(chip_pair::feeds::unjudged(&p, &path), Vec::<f64>::new(), "a slowed pass (700) is no gap either");
 }
 
 /// The one feed law and the two feeds of a second pass (the 2D Contour's
