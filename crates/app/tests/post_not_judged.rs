@@ -383,3 +383,25 @@ fn a_cut_into_a_deleted_part_posts_only_with_the_line() {
     let posted = post("without-part").expect("posts");
     assert!(posted.not_judged.is_some_and(|l| l.starts_with(NO_PART)));
 }
+
+/// One reason is enough: a refusal, and a line that says already that the
+/// simulation judged nothing, do not get the line of the missing part too.
+#[test]
+fn the_line_of_the_missing_part_comes_alone() {
+    let world = tilted_world();
+    let mut history = History::default();
+    history.execute(&world, DeleteEntity::new(&world, "part").expect("delete"));
+    history.execute(&world, GenerateOperation::new(&world, "P").expect("the stock is there"));
+    let clause = posting::sim_clause(&world);
+    let line = clause.not_judged.expect("posed moves are not judged");
+    assert!(clause.problem.is_none() && line.contains("posed moves") && !line.contains(NO_PART), "{line}");
+
+    // The one model is raw stock only: refused, and that says it all.
+    let raw = new_world();
+    history.execute(&raw, ImportModel::from_mesh("casting", cube(Point3::ZERO, Point3::new(60.0, 60.0, 20.0))));
+    stock_at(&raw, &mut history, StockShape::FromModel { source: "casting".into() }, Point3::ZERO);
+    history.execute(&raw, camcraft_app::commands::SetStockSourceOnly::new(&raw, true).expect("raw stock only"));
+    let clause = posting::sim_clause(&raw);
+    assert!(clause.problem.is_some_and(|p| p.starts_with("nothing is judged as the part")));
+    assert_eq!(clause.not_judged, None);
+}
