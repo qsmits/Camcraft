@@ -1330,9 +1330,6 @@ pub struct State {
     /// The native window uses the in-app application bar as its title bar.
     /// A failed Windows hook or the OpenGL fallback keeps the system frame.
     pub custom_titlebar: bool,
-    /// Whether the application bar has the five menus beside File
-    /// (`panes::MENUS_IN_BAR` at the start of a window).
-    pub(crate) menus_in_bar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
     /// `Some` while its sheet paints the stock's place. Frozen evidence of one
     /// program state, like [`PostView`]'s text: never a command, never saved,

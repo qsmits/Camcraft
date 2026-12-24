@@ -113,23 +113,6 @@ pub(super) fn divider(ui: &Ui, at: Pos2, ink: Color32) {
     ui.painter().line_segment([Pos2::new(at.x, at.y - half), Pos2::new(at.x, at.y + half)], egui::Stroke::new(1.0, ink.gamma_multiply(0.3)));
 }
 
-/// The Home button, drawn by the app after the quick actions: it toggles
-/// the Home view (the path of the kit's Home button that it replaces).
-pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, skin: &theme::AppBar) {
-    let size = solidcraft_ui_kit::app_bar::ITEM_HEIGHT;
-    let rect = Rect::from_center_size(Pos2::new(x, bar.center().y), Vec2::new(size, super::menu_bar::bar_item_h(bar.height())));
-    let resp = ui.interact(rect, ui.scope_id().with("camcraft-app-bar-home"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, crate::egui_app::home::HOME));
-    if resp.hovered() || resp.is_pointer_button_down_on() {
-        ui.painter().rect_filled(rect, CornerRadius::same(solidcraft_ui_kit::app_bar::ITEM_RADIUS), skin.hover);
-    }
-    let glyph = Rect::from_center_size(rect.center(), Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE));
-    solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "home", skin.text);
-    if resp.on_hover_text(crate::egui_app::home::HOME).clicked() {
-        crate::egui_app::home::toggle(state);
-    }
-}
-
 /// The × of a tab closes that document through the lifecycle guard.
 pub(in crate::egui_app) fn close_document(state: &mut State, id: DocumentId) {
     crate::actions::close_document(state, id);
@@ -152,24 +135,27 @@ fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<u
     if all <= available {
         return ((0..widths.len()).collect(), Vec::new());
     }
-    // The active document always has its tab, cut to the room there is: a shorter
-    // neighbour never takes its place.
-    let Some(own) = widths.get(active) else { return (Vec::new(), (0..widths.len()).collect()) };
-    let mut shown = vec![active];
-    let mut used = own.min(available);
-    for distance in 1..widths.len() {
-        let before = active.checked_sub(distance);
+    let mut shown = Vec::new();
+    let mut used = 0.0;
+    for distance in 0..widths.len() {
+        let before = active.checked_sub(distance).filter(|index| distance > 0 && *index < widths.len());
         let after = active
             .checked_add(distance)
             .filter(|index| *index < widths.len());
         for index in [after, before].into_iter().flatten() {
-            let needed = widths[index] + TAB_GAP;
+            if shown.contains(&index) {
+                continue;
+            }
+            let needed = widths[index] + if shown.is_empty() { 0.0 } else { TAB_GAP };
             if used + needed > available {
                 continue;
             }
             shown.push(index);
             used += needed;
         }
+    }
+    if shown.is_empty() && widths.get(active).is_some() {
+        shown.push(active);
     }
     shown.sort_unstable();
     let hidden = (0..widths.len()).filter(|index| !shown.contains(index)).collect();

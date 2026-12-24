@@ -89,12 +89,7 @@ fn layout_shell_ribbon_captions_at_1366() {
 fn layout_page_operation_pocket_at_1366() {
     let _g = snapshot_guard();
     let mut h = laptop();
-    menus_on(&mut h);
-    h.get_by_role_and_label(Role::Button, "Operations menu").click();
-    h.run_steps(2);
-    // #5959: a click opens the kit flyout; it measures for a frame first.
-    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
-    super::menu_acts::click_off_ribbon(&mut h, "Pocket");
+    h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
     // Flow slice 12e: New proposes the part's pocket and the tool that fits
     // it. This layout pin measures the long fit note of the stock-band Pocket

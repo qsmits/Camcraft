@@ -30,8 +30,8 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     }
 }
 
-/// Which panels are open, and the ribbon: the rows of View > Panels, which is not
-/// in the application bar without the menus (`panes::MENUS_IN_BAR`).
+/// Which panels are open, and the ribbon: the rows of View > Panels, as the
+/// application bar has no View menu (#7030).
 fn panels(ui: &mut egui::Ui, state: &mut State) {
     ui.label("Shown");
     for row in layout::ROWS {

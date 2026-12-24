@@ -35,6 +35,14 @@ pub(super) fn drop_rows(h: &Harness<'static, ShellUi>) -> Vec<(Cmd, Rect)> {
         .expect("a group menu is open")
 }
 
+/// Click `row` in the menu of the Run group.
+pub(super) fn pick_run(h: &mut Harness<'static, ShellUi>, row: &str) {
+    h.get_by_role_and_label(Role::Button, &panes::group_name("Run")).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, row).click();
+    h.run_steps(2);
+}
+
 /// A shell `w` x `h` points on a machine of `kind`.
 pub(super) fn shell_on(w: f32, h: f32, kind: Kind) -> Harness<'static, ShellUi> {
     let mut hs = Harness::builder().with_size(Vec2::new(w, h)).build_ui_state(frame, ShellUi::seeded());

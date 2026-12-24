@@ -89,7 +89,7 @@ fn reset_layout_restores_all_three_panes() {
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Browser));
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Properties));
     h.run_steps(2);
-    super::menu_acts::pick(&mut h, "View", Some("Panels"), "Reset layout");
+    super::menu_acts::in_panel_setups(&mut h, |h| h.get_by_role_and_label(egui::accesskit::Role::Button, "Reset to default").click());
     h.run_steps(3);
     let dock = &h.state().dock;
     for (t, w) in [Tab::Browser, Tab::Viewport, Tab::Properties].iter().zip(&want) {
@@ -102,26 +102,19 @@ fn reset_layout_restores_all_three_panes() {
     assert_no_commands(&h);
 }
 
-/// The viewport row is greyed (the view is always open); a press outside
-/// the list closes it.
+/// The viewport row is greyed: the view is always open.
 #[test]
-fn the_viewport_row_is_inert_and_the_list_dismisses_outside() {
+fn the_viewport_row_is_inert() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
     let mut h = blank_harness();
     h.run();
-    super::menu_acts::open_flyout(&mut h, "View", "Panels", (Role::CheckBox, "Viewport"));
-    assert!(h.get_by_role_and_label(Role::CheckBox, "Viewport").accesskit_node().is_disabled());
-    h.get_by_role_and_label(Role::CheckBox, "Viewport").click();
-    h.run_steps(2);
+    super::menu_acts::in_panel_setups(&mut h, |h| {
+        let row = h.get_by_role_and_label(Role::CheckBox, "Viewport");
+        assert!(row.accesskit_node().is_disabled());
+        row.click();
+    });
     assert!(h.state().dock.is_open(&Tab::Viewport));
-    // A press on the status strip (the viewport would pick, and a pick is a
-    // command).
-    let away: Vec<egui::Rect> = h.query_all_by_role(Role::CheckBox).map(|node| node.rect()).collect();
-    let outside = super::anchors::chrome_point(&h, &away);
-    click(&mut h, outside);
-    h.run_steps(3);
-    assert!(h.query_by_role_and_label(Role::CheckBox, "Viewport").is_none(), "an outside press closes the list");
     assert_no_commands(&h);
 }
 

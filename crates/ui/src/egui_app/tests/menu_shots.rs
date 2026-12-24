@@ -61,23 +61,6 @@ fn render_app_bar_menu_evidence_5959b() {
     let mut h = fresh();
     h.get_by_role_and_label(Role::Button, super::super::panes::FILE_MENU).click();
     shot(&mut h, &out, "file_menu.png");
-    // Operations > Milling 2D.
-    let mut h = fresh();
-    menus_on(&mut h);
-    h.get_by_role_and_label(Role::Button, "Operations menu").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
-    h.run_steps(2);
-    shot(&mut h, &out, "operations_menu.png");
-    // View > Theme.
-    let mut h = fresh();
-    menus_on(&mut h);
-    h.get_by_role_and_label(Role::Button, "View menu").click();
-    h.run_steps(2);
-    if let Some(theme) = h.query_all_by_role_and_label(Role::Button, "Theme").find(|n| n.accesskit_node().toggled().is_none()) {
-        theme.click();
-    }
-    shot(&mut h, &out, "view_theme_menu.png");
     // File > Open recent.
     let mut h = fresh();
     let dir = std::env::temp_dir().join(format!("camcraft-5959b-shots-{}", std::process::id()));

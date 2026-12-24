@@ -1,30 +1,8 @@
 //! Browser file-menu structural checks for #1431.
 //! Provenance: our own tests over our own shell; no vendor material.
-//! Gate map (M4.4): covers ui::egui_app::panes::view_menus, ui::egui_app::fixture_menu.
+//! Gate map (M4.4): covers ui::egui_app::fixture_menu.
 
 use super::*;
-
-/// #1431: unsupported browser menu rows expose their disabled state and reason.
-#[test]
-fn browser_theme_browse_is_disabled_with_a_reason() {
-    let _g = snapshot_guard();
-    for browser in [true, false] {
-        let mut h = shell_harness();
-        h.state_mut().state.browser_build = browser;
-        h.run();
-        super::super::menu_acts::open_flyout(&mut h, "View", "Theme", (egui::accesskit::Role::Button, "Browse\u{2026}"));
-        let browse = h.get_by_label("Browse\u{2026}");
-        assert_eq!(browse.accesskit_node().is_disabled(), browser);
-        let center = browse.rect().center();
-        if browser {
-            // The reason is the row's tip (the kit paints it); it is pinned
-            // on the items in `panes::view_menus::tests`.
-            button_at(&mut h, egui::PointerButton::Primary, center, true);
-            button_at(&mut h, egui::PointerButton::Primary, center, false);
-            assert!(h.query_by_label("Browse\u{2026}").is_some(), "disabled Browse cannot select a row");
-        }
-    }
-}
 
 #[test]
 fn browser_fixture_file_rows_are_disabled_with_reasons() {

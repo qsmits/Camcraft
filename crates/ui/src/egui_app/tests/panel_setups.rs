@@ -101,8 +101,9 @@ fn save_then_load_restores_the_panel_setup() {
     arrange(&mut h.state_mut().dock);
     h.run_steps(2);
     let saved = snap(&h.state().dock);
-    // The window opens from View > Panels, the way the user opens it.
-    super::menu_acts::pick(&mut h, "View", Some("Panels"), "Panel setups\u{2026}");
+    // The window opens from the command search, the way the user opens it.
+    let hit = panes::search_hits(&h.state().state, "Panels").into_iter().find(|x| x.cmd == Cmd::View).expect("a result");
+    assert!(panes::search_run(&mut h.state_mut().state, &hit));
     h.run_steps(3);
     assert!(
         h.state().state.panel_setups_open,

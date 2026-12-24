@@ -123,12 +123,11 @@ fn the_tab_strip_moves_hidden_documents_to_its_own_menu() {
 }
 
 /// The active document has its tab also when a neighbour with a shorter name would fit
-/// better, with the five menus in the bar and without them.
+/// better.
 #[test]
 fn the_narrow_tab_strip_keeps_plus_before_the_right_controls() {
-    for (width, menus) in [(700.0, true), (700.0, false), (900.0, true), (900.0, false)] {
+    for width in [700.0, 900.0] {
         let mut h = shell_harness();
-        h.state_mut().state.menus_in_bar = menus;
         h.set_size(egui::Vec2::new(width, 768.0));
         h.run_steps(3);
         for index in 0..4 {

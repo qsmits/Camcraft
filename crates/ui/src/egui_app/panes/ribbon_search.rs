@@ -83,8 +83,8 @@ fn entries(state: &State) -> Vec<Entry> {
             continue;
         }
         let name = text_of(r.cmd);
-        // Without the menus the title is only the group of the command.
-        let path = if state.menus_in_bar { format!("{} › {}", menu.title(), r.menu_label.unwrap_or(r.label)) } else { menu.title().to_owned() };
+        // The bar has the File menu only: another title is the group of the command.
+        let path = if menu == table::Menu::File { format!("{} › {}", menu.title(), r.menu_label.unwrap_or(r.label)) } else { menu.title().to_owned() };
         let words = format!(
             "{name} {} {} {} {}",
             menu.title(),

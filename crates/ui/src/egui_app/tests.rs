@@ -609,22 +609,6 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
 
 /// The window at hand-test size, first frame settled (the builder's own
 /// run_ok stabilises fonts and the theme).
-/// The bar with the five menus beside File (`State::menus_in_bar`), whatever a new
-/// window starts with.
-fn menus_on(h: &mut Harness<'static, ShellUi>) {
-    if !h.state().state.menus_in_bar {
-        h.state_mut().state.menus_in_bar = true;
-        h.run_steps(2);
-    }
-}
-
-/// [`shell_harness`] with the five menus in the bar.
-fn menu_harness() -> Harness<'static, ShellUi> {
-    let mut h = shell_harness();
-    h.state_mut().state.menus_in_bar = true;
-    h
-}
-
 fn shell_harness() -> Harness<'static, ShellUi> {
     Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
@@ -4596,7 +4580,7 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
         !panes::enabled(Cmd::Deviate, &State::new()),
         "nothing to judge on an empty document"
     );
-    menu_acts::pick(&mut harness, "Operations", None, "Deviate");
+    ribbon_kit_row::pick_run(&mut harness, "Deviate");
     harness.run_steps(2);
     {
         let st = &harness.state().state;
@@ -4607,7 +4591,7 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
         // The command law: judging the program writes no world state.
         assert!(st.pending.is_empty());
     }
-    menu_acts::pick(&mut harness, "Operations", None, "Deviate");
+    ribbon_kit_row::pick_run(&mut harness, "Deviate");
     harness.run_steps(2);
     let st = &harness.state().state;
     assert!(st.program_sim.is_none(), "the second click disarms");

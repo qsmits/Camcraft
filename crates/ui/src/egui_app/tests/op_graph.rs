@@ -52,8 +52,10 @@ fn off_by_default_the_panel_is_not_built_and_not_listed() {
     h.run_steps(2);
     assert!(!h.state().state.debug_op_graph, "off by default");
     assert!(!operation_graph::built(&h.state().state));
-    super::menu_acts::open_flyout(&mut h, "View", "Panels", (Role::CheckBox, "Browser"));
-    assert!(h.query_by_role_and_label(Role::CheckBox, ROW).is_none(), "no row while the setting is off");
+    super::menu_acts::in_panel_setups(&mut h, |h| {
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Browser").is_some(), "the window lists the panels");
+        assert!(h.query_by_role_and_label(Role::CheckBox, ROW).is_none(), "no row while the setting is off");
+    });
     // Even a stray ask builds nothing while the setting is off.
     h.state_mut().state.layout_request = Some(LayoutRequest::Show(Panel::OperationGraph));
     h.run_steps(3);

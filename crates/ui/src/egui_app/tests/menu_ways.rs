@@ -1,4 +1,4 @@
-//! The application bar with File only (#7030, `panes::MENUS_IN_BAR`): each command
+//! The application bar with File only (#7030): each command
 //! that the menus Edit, View, Operations, Window and Help list has another way in,
 //! so none is lost when the menus are out of the bar.
 //! Gate map: covers ui::egui_app::panes, ui::egui_app::panel_setups.
@@ -12,10 +12,9 @@ use crate::state::Panel;
 
 type H = Harness<'static, ShellUi>;
 
-/// The seeded shell with the five menus out of the bar.
+/// The seeded shell.
 fn file_only() -> H {
     let mut h = shell_harness();
-    h.state_mut().state.menus_in_bar = false;
     h.run_steps(3);
     h
 }
@@ -93,20 +92,4 @@ fn the_theme_is_in_settings_and_help_has_its_button() {
     for row in ["Tips", "Keyboard shortcuts", "User guide", panes::ABOUT] {
         assert!(button(&h, row), "{row} is under the Help button");
     }
-}
-
-/// The bar: File, the quick actions, Home and the document tab, in this order. None of
-/// the five menus is drawn. (`app_bar::narrow_bar` has the narrow windows.)
-#[test]
-fn the_bar_with_file_only_keeps_the_quick_actions_home_and_the_tab() {
-    let mut h = file_only();
-    h.set_size(Vec2::new(1366.0, 768.0));
-    h.run_steps(4);
-    for m in panes::Menu::ALL.iter().filter(|m| **m != panes::Menu::File) {
-        assert!(!button(&h, &format!("{} menu", m.title())), "{}", m.title());
-    }
-    let quick = panes::QUICK.iter().map(|q| q.name);
-    let mut order: Vec<egui::Rect> = [panes::FILE_MENU].into_iter().chain(quick).chain([super::super::home::HOME]).map(|b| h.get_by_role_and_label(Role::Button, b).rect()).collect();
-    order.push(h.get_by_role_and_label(Role::Tab, &panes::document_name(&h.state().state)).rect());
-    assert!(order.windows(2).all(|p| p[0].right() <= p[1].left() + 1.0), "{order:?}");
 }

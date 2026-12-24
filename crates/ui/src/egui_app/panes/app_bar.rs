@@ -1,10 +1,9 @@
 //! The application bar (#5232, revD slice 6): SolidCraft's kit bar
 //! (`solidcraft_ui_kit::app_bar`) with the CamCraft mark and name and the
 //! File menu at the left; right of it, drawn by the app, the other menus,
-//! a divider, the quick actions Save, Undo and Redo, Home and the
-//! document tabs; at the right the Donate link, Feedback, Help and Settings, in
-//! the order of the revD mockup (Help, then Settings, at the edge). With a custom
-//! title bar (#7030) the same bar has the caption buttons.
+//! a divider, the quick actions Save, Undo and Redo, and the document tabs;
+//! at the right the Donate link, Feedback, Help and Settings. On Windows the
+//! same 34-point bar owns the native-style caption buttons.
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
@@ -62,8 +61,8 @@ fn kit_layout() -> Layout {
     let at = |id: &str, zone, shown| Placement { id: id.to_owned(), zone, shown };
     Layout {
         items: vec![
+            at("home", Zone::Start, true),
             at("file", Zone::Start, true),
-            at("home", Zone::Start, false),
             at("donate", Zone::End, true),
             at("report", Zone::End, true),
             at("help", Zone::End, true),
@@ -155,7 +154,7 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         settings: button("settings", "settings", settings_drop::TIP),
         report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
         pills,
-        // Flow slice 26: the command search stands in the bar (key S).
+        // The command search stands in the bar (key S).
         search: true,
         search_shortcut: Some(super::ribbon_search_ui::SEARCH_KEY),
         assistant: false,
@@ -163,10 +162,10 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         handles: HANDLES,
     };
     let out = app_bar::show(ui, &data, title_bar.content, title_bar.content);
-    name_kit_widgets(ui);
     if let Some(field) = out.search {
         super::ribbon_search_ui::search_field(ui, state, pal, icons, field);
     }
+    name_kit_widgets(ui);
     // The app's part of the start zone runs from the kit's File button to
     // the first item right of it (the Donate pill included).
     let right = out
