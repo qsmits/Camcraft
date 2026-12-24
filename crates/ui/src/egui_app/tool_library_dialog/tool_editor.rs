@@ -2,7 +2,7 @@
 //! whole window (`whole`; the user, 24 Dec), as fold sections in one column:
 //! Tool (name, type, number), Geometry, Holder, Cutting data and Details, with
 //! the drawing at the right, where it stays in view while they scroll. Small
-//! buttons at the top go to the sections below the fold.
+//! buttons in the top row, which stays, go to the sections below the fold.
 //! It has no tabs. The draft is the
 //! window's own (`ToolLibraryView::editor`); the footer has Revert and Apply
 //! (`window`), and `leave` says what happens to a draft when the user leaves.
@@ -67,20 +67,22 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
         (true, n) => format!("In project · {kind} · T{n}"),
     };
     let heading = if d.exists { d.name.clone() } else { NEW.to_owned() };
-    let back = whole::head(ui, &heading, &about);
+    let wire = d.tool_kind() == camcraft_app::tools::ToolKind::Wire;
+    let mut jump = None;
+    let back = whole::head(ui, &heading, &about, |ui| jump = jumps(ui, wire));
     scope(ui, |ui| {
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
         }
-        draw(ui, state);
+        draw(ui, state, jump);
     });
     back
 }
 
 /// Draw the editor's two sides. The draft is swapped into `tool_ui` only while
 /// it is drawn (`with_library_draft`).
-fn draw(ui: &mut Ui, state: &mut State) {
+fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
     // #7414: a door asked for one row: the section focuses it as it draws.
     // The request belongs to this tool's editor (#7202's owner model).
     if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
@@ -117,7 +119,7 @@ fn draw(ui: &mut Ui, state: &mut State) {
                 ui,
                 (&salt, table),
                 &mut (state, face),
-                |ui, (state, face)| shape = content(ui, state, face, (&note, &users, &mut copy_for)),
+                |ui, (state, face)| shape = content(ui, state, face, (&note, &users, &mut copy_for), jump),
                 |ui, (state, face), size| {
                     super::window::host_style(ui);
                     preview::draw(ui, state, face, size);
@@ -139,12 +141,11 @@ fn draw(ui: &mut Ui, state: &mut State) {
 }
 
 /// The heading, then the sections. Gives whether "Edit tool shape" was clicked.
-fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, copy_for): (&str, &[String], &mut Option<String>)) -> bool {
+fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users, copy_for): (&str, &[String], &mut Option<String>), jump: Option<ToolSection>) -> bool {
     // egui 0.37's scroll bar takes clicks over the right edge of the
     // content: keep the flush-right check boxes clear of it (#3384).
     crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
     let wire = tool_tab::is_wire(state);
-    let jump = jumps(ui, wire);
     goes_to(ui, users, copy_for);
     help::show(ui, note);
     // A field that never took the focus is named, as on the operation page.

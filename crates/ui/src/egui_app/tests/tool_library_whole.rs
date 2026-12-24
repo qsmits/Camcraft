@@ -216,10 +216,15 @@ fn the_drawing_takes_the_room_that_the_fields_leave() {
         let win = library_window(&h).rect();
         assert!((win.width() - wide).abs() < 4.0 && (win.center().x - screen.0 / 2.0).abs() < 3.0, "{win:?} on {screen:?}");
         // The drawing stands still while the fields scroll.
-        let at = library_window(&h).get_by_label("3D").rect();
-        click_window_button(&mut h, "Go to Details");
-        h.run_steps(10);
-        assert_eq!(library_window(&h).get_by_label("3D").rect(), at);
+        let place = |h: &H| ["3D", "Go to Cutting data", "Go to Details"].map(|l| library_window(h).get_by_label(l).rect());
+        let at = place(&h);
+        for (to, shows) in [("Go to Details", "Details"), ("Go to Cutting data", "Cutting data")] {
+            library_window(&h).get_by_role_and_label(Role::Button, to).click();
+            h.run_steps(30);
+            assert_eq!(place(&h), at, "the buttons stay too, so each one can be used from everywhere");
+            let head = library_window(&h).get_by_role_and_label(Role::DisclosureTriangle, shows).rect();
+            assert!(head.top() > at[1].bottom() && head.bottom() < library_window(&h).get_by_role_and_label(Role::Button, frame::APPLY).rect().top(), "{shows}: {head:?}");
+        }
     }
     let big = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(2560.0, 1440.0));
     assert!(card_of(big, true).width() > card(big).width() && card_of(big, false) == card(big));

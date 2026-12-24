@@ -42,9 +42,10 @@ pub(crate) fn columns(room: f32, table: bool) -> Option<(f32, f32)> {
     (room >= BESIDE).then_some((fields, room - fields - GAP))
 }
 
-/// The row at the top: the way back, the name and what it is. Gives whether
-/// the way back was clicked.
-pub(super) fn head(ui: &mut Ui, name: &str, about: &str) -> bool {
+/// The row at the top: the way back, the name, what it is, and `more` of the
+/// page: it stays in view while the fields scroll. Gives whether the way back
+/// was clicked.
+pub(super) fn head(ui: &mut Ui, name: &str, about: &str, more: impl FnOnce(&mut Ui)) -> bool {
     let size = vec2(ui.available_width(), Tokens::get().control_height);
     let back = ui
         .allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -53,6 +54,7 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str) -> bool {
                 ui.spacing_mut().item_spacing.x = Tokens::get().space_12;
                 text(ui, name, Text::Heading("whole-name"));
                 text(ui, about, Text::Note("whole-about"));
+                more(ui);
             });
             back
         })
@@ -92,7 +94,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, page: LibraryPage) -> bool {
 fn holder(ui: &mut Ui, state: &mut State) -> bool {
     let Some(holder_shelf::Picked::Shipped(name)) = holder_shelf::picked(state) else { return true };
     let Some(e) = holder_view::entry(&name) else { return true };
-    let back = head(ui, &name, &holder_view::about(&e, state.units()));
+    let back = head(ui, &name, &holder_view::about(&e, state.units()), |_| {});
     let mut open = None;
     scope(ui, |ui| {
         sides(
@@ -114,7 +116,7 @@ fn holder(ui: &mut Ui, state: &mut State) -> bool {
 
 fn tool(ui: &mut Ui, state: &mut State) -> bool {
     let Some(r) = list::selected(state) else { return true };
-    let back = head(ui, &r.name, &tool_card::about(ToolSource::Catalog, &r, state.units()));
+    let back = head(ui, &r.name, &tool_card::about(ToolSource::Catalog, &r, state.units()), |_| {});
     let mut face: EditorFace = state.tool_library.as_ref().and_then(|v| v.shelf.whole).unwrap_or_default();
     scope(ui, |ui| {
         sides(
