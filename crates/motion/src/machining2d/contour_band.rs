@@ -25,6 +25,29 @@ pub(super) struct PreparedBand {
     pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
+/// When a tool bridges a narrow opening, its offset can enclose an
+/// air pocket. It is not reachable by following the outside. Leave the
+/// full centre region and programmed geometry in place for clearance.
+pub(super) fn whole_band(
+    region: &Region, p: &ContourParams, exterior: bool, notes: &mut Vec<String>,
+) -> Result<PreparedBand, GenError> {
+    let mut band = prepare_band(region, p)?;
+    if exterior && band.loops.iter().any(|l| !l.is_ccw()) {
+        // A separate island inside the chamber has positive winding,
+        // too. Keep only outermost loops of the normalized offset.
+        let sealed = band.loops.iter().filter(|l| !l.is_ccw())
+            .map(|l| Region::new(vec![l.clone()])).collect::<Result<Vec<_>, _>>()?;
+        let (loops, plan) = band.loops.into_iter().zip(band.plan)
+            .filter(|(l, _)| l.is_ccw() && l.points().first().is_some_and(|&point| {
+                !sealed.iter().any(|hole| hole.contains(point))
+            })).unzip();
+        band.loops = loops;
+        band.plan = plan;
+        super::contour_entry::say(notes, "Outside only: the cutter closes a narrow neck. Interior loops were skipped.".into());
+    }
+    Ok(band)
+}
+
 pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<PreparedBand, GenError> {
     if region.is_empty() {
         return Err(GenError::Empty("empty footprint".into()));

@@ -990,10 +990,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             let mut area_at = |r: Region| apply_area_full(machining2d::contour_source_region(r, outside_only)?, whole_contour_area.as_ref()).map(|a| a.region);
                             let (facets, bodies) = (&m_gen.facets[..], &m_gen.bodies[..]);
                             let (path, bands) = match (avoid, finish) {
-                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid(&region, facets, bodies, cp, spec, &mut area_at)?,
-                                (None, Some(f)) => machining2d::contour_finish_whole(&region, facets, bodies, cp, f, *finish_feed, &mut area_at)?,
-                                (None, None) if !outside_only && whole_contour_area.is_none() => machining2d::contour_whole_bands(&region, facets, bodies, cp)?,
-                                (None, None) => machining2d::contour_whole_bodies_with(&region, facets, bodies, cp, &mut area_at)?,
+                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid_scoped(&region, facets, bodies, cp, spec, &mut area_at, outside_only)?,
+                                (None, Some(f)) => machining2d::contour_finish_whole_scoped(&region, facets, bodies, cp, (f, *finish_feed), &mut area_at, outside_only)?,
+                                (None, None) => machining2d::contour_whole_scoped(&region, facets, bodies, cp, &mut area_at, outside_only)?,
                             };
                             let inside = cp.side == Side::Inside;
                             let mut reach = Region::empty();

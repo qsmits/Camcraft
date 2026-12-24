@@ -392,3 +392,6 @@ fn a_full_depth_centreline_trace_on_a_box_is_blocked_by_the_post_gouge_gate() {
     assert!(err.contains("post blocked - gouge"), "expected post blocked - gouge, got: {err}");
     assert!(!out.exists(), "blocked post must not write an NC file");
 }
+
+#[path = "contour_scope.rs"] mod contour_scope;
+#[path = "contour_neck.rs"] mod contour_neck;

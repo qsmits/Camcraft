@@ -15,7 +15,7 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
-use super::contour::{PreparedBand, prepare_band};
+use super::contour::PreparedBand;
 use super::contour_comp;
 use super::contour_depth::{Ladder, PlaneScope, first_ladder, ladder, unread_error};
 use super::contour_entry::say;
@@ -176,7 +176,7 @@ pub fn contour_whole_bands(
     bodies: &[Range<usize>],
     p: &ContourParams,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
-    whole(top_region, part, bodies, p, &mut Ok, true)
+    whole(top_region, part, bodies, p, &mut Ok, Scope::Proposal)
 }
 
 /// [`contour_whole_bodies`] with a caller-supplied per-band region transform
@@ -188,7 +188,25 @@ pub fn contour_whole_bodies_with(
     p: &ContourParams,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
-    whole(top_region, part, bodies, p, area_at, false)
+    whole(top_region, part, bodies, p, area_at, Scope::All)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Scope {
+    All,
+    Proposal,
+    Outside,
+}
+
+pub fn contour_whole_scoped(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+    area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+    outside: bool,
+) -> Result<(Toolpath, Vec<Region>), GenError> {
+    whole(top_region, part, bodies, p, area_at, if outside { Scope::Outside } else { Scope::All })
 }
 
 fn whole(
@@ -197,13 +215,13 @@ fn whole(
     bodies: &[Range<usize>],
     p: &ContourParams,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
-    allow_outside: bool,
+    scope: Scope,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
     if p.side == Side::Inside {
         let path = super::contour::contour_on_bodies(top_region, part, bodies, p)?;
         return Ok((path, vec![top_region.clone()]));
     }
-    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at, allow_outside)?;
+    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at, scope)?;
     say_gap(&mut plan.lead_notes, &plan.walked, &plan.planned, p)?;
     let walked = plan.walked.clone();
     Ok((plan.finish(p)?, walked))
@@ -219,7 +237,7 @@ pub(super) fn plan_whole(
     p: &ContourParams,
     floor_leave: f64,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
-    allow_outside: bool,
+    scope: Scope,
 ) -> Result<WholePlan, GenError> {
     let _plane_budget = PlaneScope::enter(); // one plane budget for the whole generate (#6534)
     let fp = &ContourParams { stock_to_leave: floor_leave, ..p.clone() };
@@ -261,7 +279,7 @@ pub(super) fn plan_whole(
     let mut band_idx = 0usize;
     while !remaining.is_empty() && band_idx <= max_bands {
         let last_z = remaining[remaining.len() - 1];
-        let band = prepare_band(&current_region, p)?;
+        let band = super::contour_band::whole_band(&current_region, p, outside_only || scope == Scope::Outside, &mut lead_notes)?;
         let refs: Vec<&crate::geo2d::Loop> = band.loops.iter().collect();
         let pick = match_pick(contour_start::pick_ring(&refs, p), &mut pick_matched, &mut deferred_pick)?;
         let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
@@ -269,7 +287,7 @@ pub(super) fn plan_whole(
         let mut ring_notes = Vec::new();
         // Re-plan before emitting a single move. A start or exit pick
         // might name an inner ring and must never be silently discarded.
-        let lad = if allow_outside && band_idx == 0 && !outside_only && pick.is_none() && exit.is_none()
+        let lad = if scope == Scope::Proposal && band_idx == 0 && !outside_only && pick.is_none() && exit.is_none()
             && deferred_pick.is_none() && deferred_exit.is_none()
             && p.tab_count == 0 && p.picks.tabs.is_empty()
             && current_region.loops().iter().any(|l| !l.is_ccw())
