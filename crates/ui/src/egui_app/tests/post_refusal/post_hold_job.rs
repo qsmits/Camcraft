@@ -17,6 +17,8 @@ use crate::egui_app::issues_card::rows;
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::post_verdict::Verdict;
 
+#[path = "post_hold_job/before_the_answer.rs"]
+mod before_the_answer;
 #[path = "post_hold_job/reopen.rs"]
 mod reopen;
 
