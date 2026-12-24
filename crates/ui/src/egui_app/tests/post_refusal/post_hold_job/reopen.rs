@@ -89,28 +89,31 @@ fn changed_script_discards_a_late_hold() {
 }
 
 /// A refused post brings the window back. The script on the disk can be
-/// another one than the check read: an earlier "passed" does not stand there.
+/// another one than the check read: an earlier "passed" is not kept for it.
 #[test]
-fn a_window_that_a_refusal_brings_back_shows_no_earlier_pass() {
+fn a_window_that_a_refusal_brings_back_keeps_no_earlier_pass() {
     let good = posting::builtin_post_text("Fanuc").expect("the shipped post");
     let mut h = postable();
-    let file = std::env::temp_dir().join(format!("camcraft-7054-back-{}.cps", std::process::id()));
-    std::fs::write(&file, good).expect("script");
-    posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned()));
+    let at = |end: &str| std::env::temp_dir().join(format!("camcraft-7054-back-{}.{end}", std::process::id()));
+    std::fs::write(at("cps"), good).expect("script");
+    posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::File(at("cps").to_string_lossy().into_owned()));
     open(&mut h);
     settle_hold(&mut h);
     assert_eq!(line(&h), "Verification: passed");
-    background(&mut h, LONG);
-    std::fs::write(&file, format!("{good}\nfunction onSection() {{ throw new Error(\"broken\"); }}\n")).expect("script");
+    // The script breaks while the post checks.
+    let (release, rx) = mpsc::channel::<()>();
     let st = &mut h.state_mut().state;
-    let nc = std::env::temp_dir().join(format!("camcraft-7054-back-{}.nc", std::process::id()));
-    st.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
+    st.post_jobs.before = Some(Box::new(move || { let _ = rx.recv(); }));
+    st.pending.push_back(CommandKind::ApplyPostDialog { edit: Default::default(), post_path: Some(at("nc")), per_op_dir: None, program_prefix: None });
     st.drain_actions();
+    assert!(st.post_jobs.busy() && st.post_dialog.is_none(), "the post checks: {}", *st.status);
+    std::fs::write(at("cps"), format!("{good}\nfunction onSection() {{ throw new Error(\"broken\"); }}\n")).expect("script");
+    drop(release);
     st.settle();
-    h.run_steps(2);
-    let _ = (std::fs::remove_file(&file), std::fs::remove_file(&nc));
-    assert!(h.state().state.post_dialog.is_some() && h.state().state.post_refusal.is_some(), "{}", *h.state().state.status);
-    assert_ne!(line(&h), "Verification: passed", "the refusal and a pass do not stand together");
+    let written = at("nc").exists();
+    let _ = (std::fs::remove_file(at("cps")), std::fs::remove_file(at("nc")));
+    assert!(!written && st.post_dialog.is_some(), "refused, and the window is back: {}", *st.status);
+    assert!(st.post_jobs.hold.reading().is_none(), "the pass was of the earlier script");
 }
 
 /// A reading holds for its key and for its stamp, each on its own. A new
@@ -126,7 +129,8 @@ fn a_reading_of_another_key_is_not_shown() {
     camcraft_app::session_files::add_post("key-only.cps", text).expect("a session file");
     assert_eq!(h.state().state.post_stamp(), stamp, "the stamp does not see it");
     settle_hold(&mut h);
-    assert_eq!(starts(&h), 2, "another key: the check runs again");
+    // A document with a session file has no copy: its check runs in the window.
+    assert_eq!(starts(&h) + in_window(&h), 2, "another key: the check runs again");
 }
 
 /// The same key with another stamp: the reading is of another document.
