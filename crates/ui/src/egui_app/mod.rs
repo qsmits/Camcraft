@@ -325,7 +325,7 @@ pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.
 mod browser_models;
 mod tree_entry;
-mod browser_pane; pub(crate) mod browser_stock_dims;
+pub(crate) mod browser_pane; pub(crate) mod browser_stock_dims;
 mod tree_menu;
 mod browser_menu;
 pub(crate) mod fixture_menu;

@@ -304,7 +304,7 @@ pub(super) fn open_stock(state: &mut State, setup: &str) {
     click(state, Leaf::Prop(setup.to_owned(), Prop::Stock));
 }
 
-pub(super) fn click(state: &mut State, leaf: Leaf) {
+pub(crate) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
