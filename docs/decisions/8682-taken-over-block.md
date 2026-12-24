@@ -9,7 +9,7 @@
      wide as it is. The box round a turned box (`effective_stock_aabb`) is not used: it is too large.
    - A setup before cuts it: the program simulation, never past the block.
    - The simulation reads an old copy on its way (#8681, or its clip to a later setup), or it leaves a cut out (a wire,
-     a torch, a jet), or it has only a hull after a turn that is not square: "incoming not known", with the reason, and
+     a torch, a jet), or it has only a hull after a turn: "incoming not known", with the reason, and
      the uncut block, named as uncut.
    - Its grid does not give the sides exactly (a model, a side that was cut): the numbers, and how far they are known.
    - The block leans: the box is the room that it takes. Where the carry is refused, the sheet is as before.

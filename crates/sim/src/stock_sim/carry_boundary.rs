@@ -118,6 +118,13 @@ impl Body {
         self.dex.history.is_some()
     }
 
+    /// Whether the columns are only a hull of the stock: no history, or a side-on turn
+    /// that was not read exactly (a stock mesh, or past the budget of the read).
+    #[must_use]
+    pub fn is_hull(&self) -> bool {
+        self.dex.history.as_ref().is_none_or(|h| h.side_hull && !h.active)
+    }
+
     /// Whether grid column `k` needs continuous history rather than the
     /// rasterized column (for open-mesh/cylinder stocks, padded edge
     /// columns, or side turns including the budget fallback).

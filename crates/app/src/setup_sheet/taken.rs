@@ -117,9 +117,9 @@ fn old_copy(world: &World, order: &[String], cuts: &[usize], at: usize, here: us
 /// cut from.
 fn incoming(world: &World, name: &str, block: Option<&Room>) -> Result<Room, String> {
     let body = stock_sim::incoming_body(world, name)?;
-    // Without its exact history the body is a hull: too large, by up to the whole cut.
-    if !body.has_continuous_history() {
-        return Err("after a turn that is not square, or with an open mesh, the simulation has only a hull of it".into());
+    // A hull is too large, by up to the whole cut.
+    if body.is_hull() {
+        return Err("after this turn, or with an open mesh, the simulation has only a hull of it".into());
     }
     let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     let (mut lo, mut hi) = ([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]);
