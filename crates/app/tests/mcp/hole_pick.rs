@@ -318,7 +318,7 @@ fn picked_holes_follow_a_turn_in_the_same_undo_step() {
     c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
     c.ok("fit_stock", json!({ "margin": 2 }));
     c.ok("add_tool", json!({ "catalog": "DR-0800" }));
-    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1" }));
+    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1", "params": { "holes": [] } }));
     for x in [6.0, 38.0] {
         c.ok("add_picked_hole", json!({ "name": "H1", "at": [x + 4.0, 151.0, 7.5] }));
     }
