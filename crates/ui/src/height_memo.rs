@@ -46,23 +46,25 @@ struct Body {
 #[derive(PartialEq)]
 struct Key {
     setup: Option<String>,
-    definition: Option<SetupDef>,
-    default_definition: Option<(String, SetupDef)>,
+    setups: Vec<(String, SetupDef)>,
+    document_machine: (String, Option<camcraft_app::machine::Machine>),
     tilt: Option<Tilt>,
     bodies: Vec<Body>,
     excluded_part: Option<Entity>,
 }
 impl Key {
     fn of(world: &World, setup: Option<&str>, tilt: Option<Tilt>) -> Self {
-        let effective = camcraft_app::setup::effective(world, setup);
+        // Stock can pass through several setups. Each source, alignment
+        // and machine matters, including the inherited machine. The first
+        // definition also supplies the default stock for upright bounds.
+        let setups = camcraft_app::setup::names(world)
+            .into_iter()
+            .filter_map(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def)))
+            .collect();
         Self {
-            setup: effective.clone(),
-            definition: effective
-                .as_deref()
-                .and_then(|s| camcraft_app::setup::def_of(world, s)),
-            // Untilting retains the shipped default-stock bounds read.
-            default_definition: camcraft_app::setup::effective(world, None)
-                .and_then(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def))),
+            setup: camcraft_app::setup::effective(world, setup),
+            setups,
+            document_machine: camcraft_app::machine::document_of(world),
             tilt,
             excluded_part: camcraft_app::stock_source::stock_only_model(world),
             // Include furniture origins, geometry membership and fixture tags as well
