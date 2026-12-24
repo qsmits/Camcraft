@@ -13,7 +13,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    AddTool, CreateOperation, DeleteEntity, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
     SetWcsOrigin,
 };
 use camcraft_app::geometry::{cube, Mesh, Point3, Triangle, IDENTITY_Q};
@@ -325,4 +325,25 @@ fn not_judged_with_no_generator_verdict_blocks() {
         "{}",
         problems[0]
     );
+}
+
+#[test]
+fn probe_box_stock() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(60.0, 60.0, 19.0))));
+    stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
+    add_tool(&world, &mut history, "EM-0400-2FL");
+    let mut params = face_params();
+    if let OpParams::Face { cut_z, .. } = &mut params { *cut_z = Height::fixed(18.0); }
+    history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"));
+    match GenerateOperation::new(&world, "Face1") { Ok(g) => history.execute(&world, g), Err(e) => println!("PROBE generate with part: {e:?}") }
+    let path = tmp_nc("probe");
+    println!("PROBE with part: {:?}", posting::post_setup(&world, &path).map(|p| (p.lines, p.not_judged)));
+    let del = DeleteEntity::unreferenced(&world, "part");
+    println!("PROBE delete refused: {:?}", del.as_ref().err());
+    history.execute(&world, del.expect("goes"));
+    println!("PROBE stale: {:?}", posting::post_setup(&world, &path).map(|p| (p.lines, p.not_judged)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
+    println!("PROBE without part: {:?}", posting::post_setup(&world, &path).map(|p| (p.lines, p.not_judged)));
 }
