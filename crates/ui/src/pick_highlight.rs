@@ -20,6 +20,7 @@ use camcraft_app::schema::Location;
 use flecs_ecs::prelude::Entity;
 
 use crate::state::State;
+pub(crate) mod wall_hover;
 
 /// One resolved feature outline in world space.
 #[derive(Clone, Debug)]
@@ -113,6 +114,7 @@ impl Key {
 
 #[derive(Default)]
 pub(crate) struct HighlightInner {
+    wall: wall_hover::Preview,
     pub(crate) next_id: u64,
     pub(crate) selection_builds: u64,
     pub(crate) hover_builds: u64,
@@ -344,7 +346,7 @@ pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
             feature: feature.clone(),
         })
     });
-    let key = Key::of(state, pick.into_iter().collect());
+    let key = Key::of(state, wall_hover::picks(state, pick));
     resolve_cached(state, key, None, |i| &mut i.hover, |i| &mut i.hover_builds)
 }
 

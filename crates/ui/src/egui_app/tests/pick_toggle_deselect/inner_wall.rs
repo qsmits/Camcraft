@@ -11,6 +11,8 @@ use camcraft_app::tools::WorkMaterial;
 use super::*;
 use crate::egui_app::op_tabs::SEC_HEIGHTS;
 
+mod stepped;
+
 const MILL: &str = "EM-0600-4FL";
 const OP: &str = "Inner contour";
 const FLOOR: f64 = 4.0;
@@ -55,10 +57,14 @@ fn page(through: bool) -> Harness<'static, ShellUi> {
 }
 
 fn contour_page(through: bool, selected_side: camcraft_app::machining2d::Side) -> Harness<'static, ShellUi> {
+    model_page(block(through), selected_side)
+}
+
+fn model_page(mesh: Mesh, selected_side: camcraft_app::machining2d::Side) -> Harness<'static, ShellUi> {
     let mut shell = ShellUi::blank();
     let st = &mut shell.state;
     st.history
-        .execute(&st.world, ImportModel::from_mesh("block", block(through)));
+        .execute(&st.world, ImportModel::from_mesh("block", mesh));
     let stock = SetStock::new(
         &st.world,
         StockShape::Box {

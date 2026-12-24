@@ -85,7 +85,7 @@ impl Drop for EdgeJob {
 fn collect(
     inputs: Vec<EdgeInput>,
     choice: Option<Choice>,
-    face: Option<GeoSel>,
+    face: Option<(GeoSel, [f64; 3])>,
     cancel: &AtomicBool,
 ) -> Option<Batch> {
     let mut batch = Batch {
@@ -101,8 +101,8 @@ fn collect(
         }
         let body = input.prepare();
         let (name, graph, pose) = body.parts();
-        if let Some(pick) = face {
-            batch.wall = outline::wall(graph, pose, &pick).transpose();
+        if let Some((pick, contact)) = face {
+            batch.wall = outline::wall(graph, pose, &pick, contact).transpose();
             batch.picks.push(pick);
             batch.bodies.push(body);
             return Some(batch);
@@ -203,12 +203,12 @@ pub(super) fn start(state: &mut State, name: String, all: bool) {
     request(state, name, all, None);
 }
 
-pub(crate) fn face_click(state: &mut State, pick: GeoSel) {
+pub(crate) fn face_click(state: &mut State, pick: GeoSel, at: [f64; 3]) {
     state.last_pick_entry = None;
-    request(state, state.op_ui.name.clone(), false, Some(pick));
+    request(state, state.op_ui.name.clone(), false, Some((pick, at)));
 }
 
-fn request(state: &mut State, name: String, all: bool, face: Option<GeoSel>) {
+fn request(state: &mut State, name: String, all: bool, face: Option<(GeoSel, [f64; 3])>) {
     state.edge_job = None;
     let Some(op) = model::find_by_name(&state.world, &name)
         .and_then(|e| model::operation_of(&state.world, &e))
@@ -216,6 +216,13 @@ fn request(state: &mut State, name: String, all: bool, face: Option<GeoSel>) {
         return;
     };
     let op = state.drafted_operation(&name, op);
+    let face = face.map(|(pick, at)| {
+        let pose = model::find_by_name(&state.world, &pick.entity)
+            .and_then(|e| camcraft_app::setup_align::pose_in(&state.world, &e, op.setup.as_deref()))
+            .unwrap_or_default();
+        let contact = outline::setup_contact(&state.world, &pick, pose, at);
+        (pick, contact)
+    });
     let choice = if face.is_none() {
         Choice::new(state, &op, all)
     } else {
@@ -226,10 +233,10 @@ fn request(state: &mut State, name: String, all: bool, face: Option<GeoSel>) {
         return;
     }
     let inputs = EdgeInput::visible(&state.world, op.setup.as_deref(), |n| {
-        state.hidden_in_view(n) || face.as_ref().is_some_and(|p| p.entity != n)
+        state.hidden_in_view(n) || face.as_ref().is_some_and(|(p, _)| p.entity != n)
     });
     if inputs.is_empty()
-        && let Some(pick) = face
+        && let Some((pick, _)) = face
     {
         crate::interact::queue_feature_pick_as(state, pick, false, false);
         return;

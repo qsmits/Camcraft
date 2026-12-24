@@ -344,6 +344,9 @@ pub(crate) fn paint_hover(
     halo: egui::Color32,
 ) {
     let resolved = resolved_hover(state);
+    if crate::pick_highlight::wall_hover::pending(state) {
+        painter.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+    }
     paint_batched(
         painter,
         state,

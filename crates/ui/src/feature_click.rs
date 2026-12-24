@@ -191,7 +191,11 @@ fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
 /// Hover in a feature mode: what a click here would take, or nothing.
 pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
     let ask = ask(state, Mods::default());
-    state.hover = feature_at(state, p, ask).map(|(pick, sel)| hover_of(&pick, sel));
+    let hit = feature_at(state, p, ask);
+    let at = hit.as_ref().map(|(pick, _)| pick.at);
+    state.hover = hit.map(|(pick, sel)| hover_of(&pick, sel));
+    let preview = !drafts_collecting(state) && !crate::measure_pick::collecting(state);
+    crate::pick_highlight::wall_hover::remember(state, at.filter(|_| preview));
 }
 
 /// Is a setup-page or one-shot picker armed, so a click belongs to it?
@@ -263,6 +267,8 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     }
     // Mirror the pick in the hover so highlight and click agree.
     state.hover = Some(hover_of(&found, sel.clone()));
+    let preview = !drafts_collecting(state) && !crate::measure_pick::collecting(state) && !mods.double && !mods.command && !mods.shift;
+    crate::pick_highlight::wall_hover::remember(state, preview.then_some(found.at));
     if state.text_pick_collecting() {
         state.take_text_pick(found.at);
         return;
@@ -340,7 +346,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         (_, true) => queue_boundary_pick(state, pick, mods),
         (PickTarget::Face { .. }, false) if !append && !mods.double
             && state.geo_pick == GeoPick::Face && crate::geo_pick_toggle::outline_button(state) => {
-            crate::geo_pick_toggle::face_click(state, pick);
+            crate::geo_pick_toggle::face_click(state, pick, found.at);
         }
         // #7559: Shift adds and removes as the command key does, as in SolidCraft.
         _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
