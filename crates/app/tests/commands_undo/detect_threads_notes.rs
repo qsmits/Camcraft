@@ -95,7 +95,7 @@ fn a_setup_alignment_that_moves_the_part_still_names_the_threads_on_their_holes(
 fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     let same = Mesh::from_shared(model::facets_of(&world, &e).expect("facets"));
     h.execute(&world, UpdateModel::new(&world, "part", same).expect("update").keeping_fidelity());
@@ -115,7 +115,7 @@ fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
 fn after_repair_model_the_step_named_is_the_import_and_it_works() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     // One facet is gone: an open edge, so that the repair has something to close.
     let e = model::find_by_name(&world, "part").expect("the model");
     let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
@@ -140,7 +140,7 @@ fn after_repair_model_the_step_named_is_the_import_and_it_works() {
 fn a_changed_mesh_makes_detect_threads_refuse_with_import_again() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
     facets.push(facets[0]);

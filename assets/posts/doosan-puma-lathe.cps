@@ -1348,10 +1348,10 @@ function threadRecordWhy(p, r0, r1, cycleName, allowId) {
     return allowId ? "thread start and end have the same radial distance" : "not an external thread";
   }
   if (isOd) {
-    if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 2 * EPS) return "the end point does not stand on the minor diameter";
+    if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 3 * EPS) return "the end point does not stand on the minor diameter"; // #8548 / #5565: end radius and diameter round apart by 1 um
     if (!(Math.abs(r0) > p.MajorDiameter / 2)) return "the start point stands inside the crest";
   } else {
-    if (Math.abs(2 * Math.abs(r1) - p.MajorDiameter) > 2 * EPS) return "the end point does not stand on the major diameter";
+    if (Math.abs(2 * Math.abs(r1) - p.MajorDiameter) > 3 * EPS) return "the end point does not stand on the major diameter"; // #8548 / #5565: end radius and diameter round apart by 1 um
     if (!(Math.abs(r0) < p.MinorDiameter / 2)) return "the start point stands outside the minor diameter clearance";
   }
   if (p.Hand !== "right" && p.Hand !== "left") return "the thread record states no hand";

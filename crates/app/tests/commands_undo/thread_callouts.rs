@@ -30,7 +30,12 @@ fn fixture(name: &str) -> PathBuf {
 pub(super) fn import(name: &str) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(&fixture(name)).expect("the plate reads").renamed("part"));
+    let cmd = if name == "interface_plate_y.step" {
+        super::detect_threads::plate_import("part")
+    } else {
+        ImportModel::new(&fixture(name)).expect("the plate reads").renamed("part")
+    };
+    h.execute(&world, cmd);
     (world, h)
 }
 

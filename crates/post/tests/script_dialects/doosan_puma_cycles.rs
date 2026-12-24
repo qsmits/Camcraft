@@ -205,3 +205,99 @@ fn multi_start_thread_writes_g92_with_integer_q_angles_and_inch_units() {
     );
     assert!(out.program.contains("F0.1 Q180000\n"), "{}", out.program);
 }
+
+#[test]
+fn thread_diameter_rounding_boundary_accepts_stream_rounding_and_refuses_mismatch() {
+    let make_thread = |start_x: f64, end_x: f64, major: f64, minor: f64, pull_out: f64| {
+        cnc::Record::Thread(Some(ThreadRec {
+            start: [start_x, 0.0, 4.0],
+            end: [end_x, 0.0, -20.0],
+            major_diameter: major,
+            minor_diameter: minor,
+            lead: 2.0,
+            height: 1.0,
+            first_depth: 0.35,
+            min_depth: 0.1,
+            finish_allowance: 0.05,
+            infeed_angle: 60.0,
+            spring_passes: 1,
+            pull_out,
+            hand: ThreadHand::Right,
+            alternating: false,
+            repeat_each_depth: false,
+            chip_break_dips: false,
+            start_in_air: true,
+            taper: 0.0,
+        }))
+    };
+
+    // Odd-micron diameters (20.003 / 18.003) round end radius and diameter separately
+    // to 0.001 mm: 9.0015 -> 9.002 (2 * 9.002 - 18.003 = 0.0010000000000012221 > 2 * EPS),
+    // and 10.0015 -> 10.002 (2 * 10.002 - 20.003 > 2 * EPS), both <= 3 * EPS. All three forms post.
+    let mut g76_opts = base_opts();
+    g76_opts["Threading"] = json!("G76");
+    let mut g76_od = preface(7, 800.0);
+    g76_od.push(make_thread(11.0, 9.0015, 20.003, 18.003, 2.0));
+    g76_od.push(cnc::Record::Thread(None));
+    g76_od.push(cnc::Record::Section { begin: false });
+    let out_g76 = run_with(g76_od, g76_opts.clone());
+    assert!(out_g76.warnings.is_empty(), "{:?}", out_g76.warnings);
+    assert!(out_g76.program.contains("G76 X18.004 Z-20."), "{}", out_g76.program);
+
+    let g92_stream = |start_x: f64, end_x: f64, major: f64, minor: f64| {
+        let mut r = vec![cnc::Record::Param {
+            name: "ThreadStarts".into(),
+            value: json!(2),
+        }];
+        r.extend(preface(7, 800.0));
+        r.push(make_thread(start_x, end_x, major, minor, 0.0));
+        r.push(cnc::Record::Thread(None));
+        r.push(cnc::Record::Section { begin: false });
+        r
+    };
+
+    let out_g92_od = run_with(g92_stream(11.0, 9.0015, 20.003, 18.003), base_opts());
+    assert!(out_g92_od.warnings.is_empty(), "{:?}", out_g92_od.warnings);
+    assert!(
+        out_g92_od.program.contains("G92 X") && out_g92_od.program.contains("Q180000\n"),
+        "{}",
+        out_g92_od.program
+    );
+
+    let out_g92_id = run_with(g92_stream(8.0, 10.0015, 20.003, 18.003), base_opts());
+    assert!(out_g92_id.warnings.is_empty(), "{:?}", out_g92_id.warnings);
+    assert!(
+        out_g92_id.program.contains("G92 X") && out_g92_id.program.contains("Q180000\n"),
+        "{}",
+        out_g92_id.program
+    );
+
+    // Genuine 0.002 mm mismatch (> 3 * EPS) stays refused by name in all three forms.
+    let mut bad_g76 = preface(7, 800.0);
+    bad_g76.push(make_thread(11.0, 9.001, 20.0, 18.0, 2.0));
+    bad_g76.push(cnc::Record::Thread(None));
+    bad_g76.push(cnc::Record::Section { begin: false });
+    let out_bad_g76 = run_with(bad_g76, g76_opts);
+    assert!(
+        out_bad_g76.warnings.iter().any(|w| w.contains("minor diameter")),
+        "{:?}",
+        out_bad_g76.warnings
+    );
+    assert!(!out_bad_g76.program.contains("G76"), "{}", out_bad_g76.program);
+
+    let out_bad_g92_od = run_with(g92_stream(11.0, 9.001, 20.0, 18.0), base_opts());
+    assert!(
+        out_bad_g92_od.warnings.iter().any(|w| w.contains("minor diameter")),
+        "{:?}",
+        out_bad_g92_od.warnings
+    );
+    assert!(!out_bad_g92_od.program.contains("G92"), "{}", out_bad_g92_od.program);
+
+    let out_bad_g92_id = run_with(g92_stream(8.0, 10.001, 20.0, 18.0), base_opts());
+    assert!(
+        out_bad_g92_id.warnings.iter().any(|w| w.contains("major diameter")),
+        "{:?}",
+        out_bad_g92_id.warnings
+    );
+    assert!(!out_bad_g92_id.program.contains("G92"), "{}", out_bad_g92_id.program);
+}
