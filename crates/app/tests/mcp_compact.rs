@@ -128,12 +128,7 @@ fn get_job_summary_drops_the_machine_definition_and_default_fields() {
     let f2 = ops.iter().find(|o| o["name"] == json!("F2")).expect("F2");
     let changed = f2["params"]["face"].as_object().expect("face params");
     // Exactly these: what F2 states, and the pair of its tool.
-    let want = json!({
-        "cut_z": { "offset": 0.0, "reference": "top_of_stock" },
-        "feed": 1800.0,
-        "plunge_feed": 450.0,
-        "stepover": 2.5,
-    });
+    let want = json!({ "cut_z": { "offset": 0.0, "reference": "top_of_stock" }, "feed": 1800.0, "plunge_feed": 450.0, "stepover": 2.5 });
     assert_eq!(f2["params"]["face"], want, "only the changed fields remain: {f2}");
     let full_f2 = full["operations"]
         .as_array()
