@@ -1,9 +1,11 @@
 //! The numbers a NEW operation takes from its tool (flow slice 12d, ops
 //! proposal E1, decisions O6, O7 and O17): the feed from the tool's cutting
 //! data for the material, else the tool's own feed; the plunge feed a
-//! quarter of it; the stepover half the diameter where a pocket clears; the
-//! depth per pass one diameter (at most the flute) where the side of the
-//! tool cuts and half a diameter where its full width cuts; an arc lead of
+//! quarter of it; the stepover half the diameter where a pocket clears, and a
+//! fifth of it in a 2D Adaptive; the depth per pass one diameter where a small
+//! side load is held (Adaptive, Trochoidal slot) and half a diameter where the
+//! full width can cut, each at most the flute - a Contour too: it does not know
+//! its side load, and in a fresh block it cuts full width; an arc lead of
 //! half the diameter; a helix of a fifth of the diameter; a drill's peck of
 //! one diameter.
 //!
@@ -12,8 +14,9 @@
 //! typed (`super::origins`).
 //!
 //! Provenance: our own defaults, from general machining practice (half the
-//! diameter for a slotting depth and a clearing stepover, one diameter for
-//! a side cut); behaviour only, no vendor material.
+//! diameter for a slotting depth and a clearing stepover; a light side load
+//! with one diameter of depth for an adaptive cut); behaviour only, no vendor
+//! material.
 
 use crate::cutting_rows::row_in;
 use crate::machining2d::Lead;
@@ -25,10 +28,13 @@ use crate::tools::{Tool, ToolKind, WorkMaterial};
 pub const PLUNGE_SHARE: f64 = 0.25;
 /// Stepover where a pocket clears: a share of the diameter.
 pub const CLEAR_STEPOVER: f64 = 0.5;
-/// Depth per pass where the full width of the tool cuts: a share of the
+/// Stepover of a 2D Adaptive: a light side load for its depth, a share of the
+/// diameter.
+pub const ADAPTIVE_STEPOVER: f64 = 0.2;
+/// Depth per pass where the full width of the tool can cut: a share of the
 /// diameter.
 pub const FULL_WIDTH_DEPTH: f64 = 0.5;
-/// Depth per pass where the side of the tool cuts: a share of the diameter
+/// Depth per pass where the kind holds a small side load: a share of the diameter
 /// (and never more than the flute).
 pub const SIDE_DEPTH: f64 = 1.0;
 /// The lead arc radius: a share of the diameter.
@@ -92,7 +98,7 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
             feed_kind = false;
             (false, None, false)
         }
-        OpParams::Contour { .. } => (false, Some(Depth::Side), true),
+        OpParams::Contour { .. } => (false, Some(Depth::FullWidth), true),
         OpParams::Adaptive2D { .. } => (true, Some(Depth::Side), true),
         OpParams::TrochoidalSlot { .. } => (false, Some(Depth::Side), false),
         OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Pocket3D { .. } | OpParams::Circular { .. } | OpParams::Slot { .. } => {
@@ -109,7 +115,7 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
     Proposal {
         feed,
         plunge: feed.map(plunge_of),
-        stepover: stepover.then(|| mm(CLEAR_STEPOVER * d)),
+        stepover: stepover.then(|| mm(if matches!(params, OpParams::Adaptive2D { .. }) { ADAPTIVE_STEPOVER } else { CLEAR_STEPOVER } * d)),
         stepdown,
         // The pocket family's helix law (`seed_helix_for_tool`): 0.4 of
         // the radius on a 0.01 grid, never wider than the radius.

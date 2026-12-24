@@ -36,17 +36,21 @@ fn a_pocket_clears_at_half_the_diameter_with_the_tools_feed() {
 }
 
 #[test]
-fn a_contour_cuts_one_diameter_deep_at_most_the_flute_with_an_arc_lead() {
+fn a_contour_cuts_half_a_diameter_deep_at_most_the_flute_with_an_arc_lead() {
     let OpParams::Contour { stepdown, lead, .. } = seeded(OpType::Contour, &mill(10.0, 22.0, 3000.0)) else { panic!("contour") };
-    assert_eq!((stepdown, lead), (10.0, Lead::Arc { radius: 5.0 }));
-    let OpParams::Contour { stepdown, .. } = seeded(OpType::Contour, &mill(10.0, 6.0, 3000.0)) else { panic!("contour") };
-    assert_eq!(stepdown, 6.0);
+    assert_eq!((stepdown, lead), (5.0, Lead::Arc { radius: 5.0 }));
+    let OpParams::Contour { stepdown, .. } = seeded(OpType::Contour, &mill(10.0, 4.0, 3000.0)) else { panic!("contour") };
+    assert_eq!(stepdown, 4.0);
 }
 
 #[test]
-fn side_cutting_kinds_take_one_diameter_and_full_width_kinds_half() {
+fn a_held_side_load_takes_one_diameter_and_full_width_kinds_half() {
     let t = mill(12.0, 30.0, 2400.0);
-    let OpParams::Adaptive2D { stepdown, .. } = seeded(OpType::Adaptive2D, &t) else { panic!("adaptive") };
+    let OpParams::Adaptive2D { stepdown, stepover, .. } = seeded(OpType::Adaptive2D, &t) else { panic!("adaptive") };
+    assert_eq!((stepdown, stepover), (12.0, 2.4), "deep and narrow");
+    let OpParams::Adaptive2D { stepdown, stepover, .. } = seeded(OpType::Adaptive2D, &mill(12.0, 8.0, 2400.0)) else { panic!("adaptive") };
+    assert_eq!((stepdown, stepover), (8.0, 2.4), "at most the flute");
+    let OpParams::TrochoidalSlot { stepdown, .. } = seeded(OpType::TrochoidalSlot, &t) else { panic!("trochoid") };
     assert_eq!(stepdown, 12.0);
     let OpParams::Slot { stepdown, .. } = seeded(OpType::Slot, &t) else { panic!("slot") };
     assert_eq!(stepdown, 6.0);
@@ -92,6 +96,20 @@ fn a_row_that_names_the_material_gives_the_feed() {
     assert_eq!(crate::cutting::feed_of(&q), Some(3000.0));
 }
 
+/// A row of the tool that states a step or a stepover wins over the share.
+#[test]
+fn a_row_wins_over_the_share_of_the_diameter() {
+    let world = crate::world::new_world();
+    let row = CuttingRow { stepdown: Some(3.0), stepover: Some(1.25), ..CuttingRow::plain(None, 9000.0, 1800.0) };
+    let t = Tool { cutting: vec![row], ..mill(10.0, 22.0, 3000.0) };
+    let mut c = seed_params(OpType::Contour as usize);
+    seed_for_tool(&world, &mut c, &t);
+    assert!(matches!(c, OpParams::Contour { stepdown, .. } if stepdown == 3.0), "{c:?}");
+    let mut a = seed_params(OpType::Adaptive2D as usize);
+    seed_for_tool(&world, &mut a, &t);
+    assert!(matches!(a, OpParams::Adaptive2D { stepdown, stepover, .. } if (stepdown, stepover) == (3.0, 1.25)), "{a:?}");
+}
+
 #[test]
 fn no_new_milling_operation_keeps_the_fixed_feed() {
     let world = crate::world::new_world();
@@ -123,7 +141,18 @@ fn a_tool_change_moves_the_proposed_numbers_and_keeps_the_typed_ones() {
     let mut c = seeded(OpType::Contour, &d10);
     assert!(follow_tool(&mut c, &d10, &d12, None));
     let OpParams::Contour { lead, stepdown, .. } = c else { panic!("contour") };
-    assert_eq!((lead, stepdown), (Lead::Arc { radius: 6.0 }, 12.0));
+    assert_eq!((lead, stepdown), (Lead::Arc { radius: 6.0 }, 6.0));
+
+    let mut a = seeded(OpType::Adaptive2D, &d10);
+    assert!(follow_tool(&mut a, &d10, &d12, None));
+    let OpParams::Adaptive2D { stepover, stepdown, .. } = a else { panic!("adaptive") };
+    assert_eq!((stepover, stepdown), (2.4, 12.0));
+    if let OpParams::Adaptive2D { stepover, .. } = &mut a {
+        *stepover = 1.5; // typed
+    }
+    assert!(follow_tool(&mut a, &d12, &d10, None));
+    let OpParams::Adaptive2D { stepover, stepdown, .. } = a else { panic!("adaptive") };
+    assert_eq!((stepover, stepdown), (1.5, 10.0));
 }
 
 #[test]
