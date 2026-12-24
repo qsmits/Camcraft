@@ -1,4 +1,4 @@
-//! B16: round-trip a cache with the stamp and feed of the pre-ring-feed law.
+//! Round-trip a cache with the stamp and feed of the pre-ring-feed law.
 //! Provenance: our own staleness design and a shallow rectangular pocket.
 
 use super::*;
@@ -17,7 +17,7 @@ thread_local! {
     static SKIP_RING_FEED_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-pub(super) fn skip_salt() -> bool {
+pub(in crate::operation::stamp) fn skip_salt() -> bool {
     SKIP_RING_FEED_SALT.with(std::cell::Cell::get)
 }
 
@@ -109,7 +109,7 @@ fn old_stamp(world: &World, op: &Operation) -> GenStamp {
 }
 
 #[test]
-fn b16_old_ring_cache_is_stale_and_refuses_post_but_plain_rings_stay_valid() {
+fn old_ring_cache_is_stale_and_refuses_post_but_plain_rings_stay_valid() {
     for (strategy, affected) in [
         (PocketStrategy::Adaptive, true),
         (PocketStrategy::OffsetRings, false),
@@ -186,7 +186,7 @@ fn b16_old_ring_cache_is_stale_and_refuses_post_but_plain_rings_stay_valid() {
 }
 
 #[test]
-fn b16_only_ladder_kinds_with_adaptive_load_below_half_or_feed_optimization_move() {
+fn only_ladder_kinds_with_adaptive_load_below_half_or_feed_optimization_move() {
     let (world, _) = world();
     let digest = |params: OpParams| {
         let op = Operation {
@@ -200,7 +200,6 @@ fn b16_only_ladder_kinds_with_adaptive_load_below_half_or_feed_optimization_move
             after: Default::default(),
             suppressed: false,
             spindle_rpm: None,
-            origins: Default::default(),
         };
         (
             old_stamp(&world, &op),

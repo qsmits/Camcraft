@@ -342,6 +342,7 @@ fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> S
         Warning::EntryNotRecommended { .. } => say("entry advice", "another lead in is recommended for this start side", "", None),
         Warning::EntryStandIn { .. } => say("entry stand-in", "the lead in did not fit at some starts, and another entry was used", "", None),
         Warning::StandInDive { .. } => say("entry dive", "the lead in did not fit at some levels, and the tool plunges there", "", None),
+        Warning::PlungeNotJudged { .. } => say("plunge unjudged", "a feed down into stock was not judged", "", None),
         Warning::PlungeIntoStock { .. } => say("plunge stock", "the tool plunges into uncut stock where a pass starts", "", None),
         Warning::EngagementExceeded { .. } => say("engagement", "a clean-up pass takes a wider cut than the limit", "reduce the optimal load", None),
         Warning::RestMaterialLeft { .. } => say("rest left", "some rest material is left for a finishing pass", "", None),

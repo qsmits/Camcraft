@@ -21,7 +21,6 @@ pub(in crate::egui_app) fn window_on_top(state: &State) -> Option<&'static str> 
     [
         (state.tool_library.is_some(), "Tool library"),
         (state.tool_shape_editor.is_some(), "Tool shape"),
-        (state.guided_tool.is_some(), "New tool"),
         (state.fixture_lib.is_some(), "Fixture library"),
         (state.machine_editor.is_some(), "Machine editor"),
         (state.machines_pane.window.is_some(), "Machines"),

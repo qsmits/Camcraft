@@ -1,4 +1,4 @@
-//! B16: the scoped salt for the corrected 3D roughing feeds. An Adaptive
+//! The scoped salt for the corrected 3D roughing feeds. An Adaptive
 //! level may use Offset rings (shells, rest, picks or a planner fallback),
 //! whose feed now loses the chip-thinning raise. Also the optional 3D Pocket
 //! feed optimisation now retains a move's own lower feed, in any strategy.
@@ -15,7 +15,7 @@ use crate::machining2d::PocketStrategy;
 
 pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     #[cfg(test)]
-    if super::ring_feed_tests::skip_salt() {
+    if super::test_modules::ring_feed_tests::skip_salt() {
         return;
     }
     let (strategy, load) = match params {

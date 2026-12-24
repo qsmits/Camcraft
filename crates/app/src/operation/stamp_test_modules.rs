@@ -16,3 +16,5 @@ mod hidden_rest_5617_tests;
 mod upright_reach_tests;
 #[path = "stamp_7262_tests.rs"]
 mod finish_scope_7262_tests;
+#[path = "stamp_ring_feed_tests.rs"]
+pub(super) mod ring_feed_tests;
