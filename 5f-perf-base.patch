@@ -1,0 +1,2346 @@
+diff --git a/crates/app/src/model/geometry.rs b/crates/app/src/model/geometry.rs
+index ed6a1a376d..fb6a6fb992 100644
+--- a/crates/app/src/model/geometry.rs
++++ b/crates/app/src/model/geometry.rs
+@@ -112,7 +112,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
+         return std::sync::Arc::new(Features::default());
+     }
+     DIGESTS.with(|n| n.set(n.get().saturating_add(1)));
+-    let key = feature::ordered_digest_of(tris);
++    let key = feature::digest_of(tris);
+     FEATURES_CACHE.with(|cache| {
+         let mut cache = cache.borrow_mut();
+         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
+diff --git a/crates/app/src/operation/drill_preview.rs b/crates/app/src/operation/drill_preview.rs
+index 181074d266..e02a32bba9 100644
+--- a/crates/app/src/operation/drill_preview.rs
++++ b/crates/app/src/operation/drill_preview.rs
+@@ -56,15 +56,10 @@ impl DrillPreview {
+     /// A discarded request need not even project its mesh. The receiver
+     /// is scoped to the snapshot and cannot write back to the world.
+     pub fn prepare(self: &Arc<Self>, done: impl FnOnce(Option<Region>) + Send + 'static) {
+-        self.prepare_with_projection(None, done);
+-    }
+-
+-    /// A fill retry may supply the projection of a matching `same` snapshot.
+-    pub fn prepare_with_projection(self: &Arc<Self>, projected: Option<Region>, done: impl FnOnce(Option<Region>) + Send + 'static) {
+         let weak = Arc::downgrade(self);
+         rayon::spawn(move || {
+             if let Some(input) = weak.upgrade() && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+-                done(projected.or_else(|| input.build()));
++                done(input.build());
+             })).is_err() {
+                 tracing::warn!("Drill preview stopped while building the region");
+             }
+diff --git a/crates/app/src/operation/first_traverse_live.rs b/crates/app/src/operation/first_traverse_live.rs
+index 498fcf6b99..4e140792f7 100644
+--- a/crates/app/src/operation/first_traverse_live.rs
++++ b/crates/app/src/operation/first_traverse_live.rs
+@@ -21,21 +21,23 @@ use super::first_traverse::{
+ use super::tilted_top::{exact_stock, tilted_stock_top};
+ use super::{OpFrame, OpParams, Operation, SrcRef};
+ 
+-#[derive(Clone, Copy)]
+-enum Read<'a> {
+-    Display,
+-    Fresh(Option<&'a str>),
+-}
+-
+ /// Live first-traverse clearance verdicts for one generated operation
+ /// against the setup's current workholding and geometry (#5769).
+ ///
+ /// Returns `None` when live evaluation cannot complete cleanly so callers
+ /// preserve the cached verdicts instead of failing open.
+ ///
+-/// A fresh read can supply the actual post script for rotary and entry order.
+-fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath, read: Read<'_>) -> Option<Live> {
+-    let script = match read { Read::Fresh(text) => text, Read::Display => None };
++/// `script` is the text of the post script that writes the program, when
++/// the caller posts through a given script: the rotary order and the entry
++/// order of the first traverse (`first_traverse_entry`) are then that
++/// script's, not the mount's (`None`: the setup's mounted post).
++fn live_warnings(
++    world: &World,
++    op_name: &str,
++    op: &Operation,
++    path: &Toolpath,
++    script: Option<&str>,
++) -> Option<Live> {
+     if path.moves.is_empty() {
+         return Some(Live::default());
+     }
+@@ -62,18 +64,7 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath,
+     }
+     let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
+     let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
+-    // Only the top enters a plain axial Drill's live traverse. Recheck
+-    // stock, workholding, machine and script even when the top is kept.
+-    let material = || opframe.material_of(world, &op.src).ok();
+-    let (top, part) = if matches!(read, Read::Display) && frame.is_none()
+-        && matches!(&op.params, OpParams::Drill { cross, .. } if cross.is_empty())
+-        && let SrcRef::Entity(name) = &op.src
+-    {
+-        (crate::setup_align::validated_part_top(world, name, setup, || material().map(|m| m.top))?, None)
+-    } else {
+-        let m = material()?;
+-        (m.top, Some(m.facets))
+-    };
++    let material = opframe.material_of(world, &op.src).ok()?;
+     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
+     let mut stock_facets = (!matches!(op.src, SrcRef::Stock))
+         .then(|| crate::setup_stock::effective_stock_facets(world, setup))
+@@ -87,11 +78,10 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath,
+         Some(f) => {
+             let is_stock = matches!(op.src, SrcRef::Stock);
+             let known = crate::model_fidelity::stock_fidelity_known(world, setup);
+-            let facets = part.as_deref()?;
+-            let own = exact_stock(known, stock_facets.as_deref(), is_stock, facets);
+-            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), facets)
++            let own = exact_stock(known, stock_facets.as_deref(), is_stock, &material.facets);
++            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
+         }
+-        None => top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
++        None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
+     };
+     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
+         crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
+@@ -109,7 +99,7 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath,
+         .map(|(lo, hi)| (hi - lo).abs())
+         .filter(|s| s.is_finite());
+     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
+-    let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, part.as_deref().unwrap_or_default()).ok()?;
++    let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
+     let post_order = match script {
+         Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
+         None => super::first_traverse_posed::post_order(world, setup, &op.params),
+@@ -121,7 +111,7 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath,
+         super::first_traverse_posed::turn_of(&op.params, mill_order, rots, wcs_origin).ok()?
+     };
+     let rides = if turned_axis.is_some() || posed_turn.is_some() {
+-        rides_of(stock_facets.as_deref(), stock_aabb, part.as_deref()?)
++        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)
+     } else {
+         Vec::new()
+     };
+@@ -131,8 +121,14 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath,
+         turning: &workholding.0,
+         fixed: &workholding.1,
+     });
+-    let local = frame.as_ref().map(|f| local_start_path(path, f));
+-    let judged_path = local.as_ref().unwrap_or(path);
++    let local;
++    let judged_path = match frame.as_ref() {
++        Some(f) => {
++            local = local_start_path(path, f);
++            &local
++        }
++        None => path,
++    };
+     // The entry order of the script that writes the program: where it
+     // makes the first X/Y traverse at the top of the tool axis, the
+     // clearance height governs only the descent onto the start point, so
+@@ -208,8 +204,8 @@ struct Merged {
+ /// it: the cached table verdicts then stand ([`of_table`]), so a refusal
+ /// never clears on a machine that states less. An incomplete live read
+ /// keeps `cached` unchanged.
+-fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], read: Read<'_>) -> Merged {
+-    let Some(live) = live_warnings(world, op_name, op, path, read) else {
++fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
++    let Some(live) = live_warnings(world, op_name, op, path, script) else {
+         return Merged { warnings: cached.to_vec(), held: None };
+     };
+     let unjudged = live.table_unjudged.is_some();
+@@ -245,7 +241,7 @@ pub fn effective_warnings(
+     path: &Toolpath,
+     cached: &[Warning],
+ ) -> Vec<Warning> {
+-    merged(world, op_name, op, path, cached, Read::Fresh(None)).warnings
++    merged(world, op_name, op, path, cached, None).warnings
+ }
+ 
+ /// The lines that hold the post of one operation: the blocking verdicts of
+@@ -263,7 +259,7 @@ pub fn post_warnings(
+     cached: &[Warning],
+     script: Option<&str>,
+ ) -> Vec<PostWarning> {
+-    let m = merged(world, op_name, op, path, cached, Read::Fresh(script));
++    let m = merged(world, op_name, op, path, cached, script);
+     m.warnings
+         .iter()
+         .filter(|w| w.blocks_post())
+@@ -296,14 +292,16 @@ pub fn finding_of(w: &PostWarning) -> Option<(&str, Warning)> {
+ /// [`effective_warnings`] for an operation entity in `world` (#5769).
+ #[must_use]
+ pub fn entity_warnings(world: &World, entity: &Entity) -> Vec<Warning> {
+-    read_entity(world, entity, Read::Fresh(None))
+-}
+-
+-fn read_entity(world: &World, entity: &Entity, read: Read<'_>) -> Vec<Warning> {
+-    let Some(cache) = model::toolpath_of(world, entity) else { return Vec::new() };
+-    let Some(op) = model::operation_of(world, entity) else { return cache.warnings };
+-    let Some(op_name) = model::name_of(world, entity) else { return cache.warnings };
+-    merged(world, &op_name, &op, &cache.path, &cache.warnings, read).warnings
++    let Some(cache) = model::toolpath_of(world, entity) else {
++        return Vec::new();
++    };
++    let Some(op) = model::operation_of(world, entity) else {
++        return cache.warnings;
++    };
++    let Some(op_name) = model::name_of(world, entity) else {
++        return cache.warnings;
++    };
++    effective_warnings(world, &op_name, &op, &cache.path, &cache.warnings)
+ }
+ 
+ fn observe_rev<T: flecs_ecs::prelude::ComponentId + flecs_ecs::core::DataComponent>(
+@@ -382,7 +380,7 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
+             return std::sync::Arc::clone(hit);
+         }
+     }
+-    let computed = std::sync::Arc::new(inputs.with_scripts(|| read_entity(world, entity, Read::Display)));
++    let computed = std::sync::Arc::new(entity_warnings(world, entity));
+     let mut slots = match cache.slots.lock() {
+         Ok(g) => g,
+         Err(p) => p.into_inner(),
+diff --git a/crates/app/src/operation/post_hold.rs b/crates/app/src/operation/post_hold.rs
+index 453d54ecd6..63aaa77657 100644
+--- a/crates/app/src/operation/post_hold.rs
++++ b/crates/app/src/operation/post_hold.rs
+@@ -71,18 +71,18 @@ fn count(world: &World, entity: &Entity, warns: &[crate::verify::Warning]) -> Po
+ 
+ /// What a hold is computed from, read in place (no clone of the path or
+ /// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
+-/// count and cached warnings, and the exact text of the post file its
++/// count and cached warnings, and the modified time of the post file its
+ /// setup mounts (the live recheck reads that file's rotary order, and an
+ /// edit outside the app bumps no revision). The first-traverse revision
+ /// also tracks changes made directly to its world inputs (#5886).
+-#[derive(Clone, Debug, PartialEq, Eq)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct HoldInputs {
+     pub stamp: Option<GenStamp>,
+     pub suppressed: bool,
+     pub review: usize,
+     pub moves: usize,
+     pub cached: usize,
+-    pub post_file: Option<crate::posting::job::MountedScripts>,
++    pub post_file: Option<PostFileInput>,
+     pub first_traverse_revision: u64,
+ }
+ 
+@@ -95,20 +95,26 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
+     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
+     HoldInputs {
+         stamp, suppressed, review, moves, cached,
+-        post_file: matches!(crate::setup_mount::post_of(world, setup.as_deref()), crate::schema::PostRef::File(_))
+-            .then(|| crate::posting::job::MountedScripts::display(world)),
++        post_file: post_file_time(world, setup.as_deref()),
+         first_traverse_revision: super::first_traverse_live::cache_revision(world),
+     }
+ }
+ 
+-impl HoldInputs {
+-    /// Compute the display value with exactly the sources in its key.
+-    pub fn with_scripts<T>(&self, read: impl FnOnce() -> T) -> T {
+-        match &self.post_file {
+-            Some(scripts) => scripts.with_snapshot(read),
+-            None => read(),
+-        }
+-    }
++/// A mounted post's external inputs. Session files are immutable by name.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct PostFileInput {
++    session: bool,
++    disk: Option<(u64, u64, u32)>,
++}
++
++fn post_file_time(world: &World, setup: Option<&str>) -> Option<PostFileInput> {
++    let crate::schema::PostRef::File(path) = crate::setup_mount::post_of(world, setup) else { return None };
++    let session = crate::session_files::post_names().contains(&path);
++    let disk = std::fs::metadata(path).ok().and_then(|meta| {
++        let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
++        Some((meta.len(), at.as_secs(), at.subsec_nanos()))
++    });
++    Some(PostFileInput { session, disk })
+ }
+ 
+ /// The status word of an operation row: the generation status, except
+diff --git a/crates/app/src/pick/graph_cache.rs b/crates/app/src/pick/graph_cache.rs
+index 42196bfd25..08bab86abd 100644
+--- a/crates/app/src/pick/graph_cache.rs
++++ b/crates/app/src/pick/graph_cache.rs
+@@ -38,7 +38,7 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
+         return Arc::new(FeatureGraph::default());
+     }
+     let part = tiling(part, tris);
+-    let key = (feature::ordered_digest_of(tris), part.map(SourcePartition::digest));
++    let key = (feature::digest_of(tris), part.map(SourcePartition::digest));
+     GRAPH_CACHE.with(|cache| {
+         let mut cache = cache.borrow_mut();
+         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
+diff --git a/crates/app/src/pick/winding.rs b/crates/app/src/pick/winding.rs
+index f6838fc4ec..d90763e3af 100644
+--- a/crates/app/src/pick/winding.rs
++++ b/crates/app/src/pick/winding.rs
+@@ -19,6 +19,7 @@
+ //! Our own code, no vendor material.
+ 
+ use std::collections::{HashMap, HashSet};
++use std::hash::{DefaultHasher, Hash, Hasher};
+ use std::sync::Arc;
+ 
+ use crate::geometry::{Point3, Triangle, shared_edge};
+@@ -66,7 +67,7 @@ thread_local! {
+ /// tell an inverted mesh from its twin). Pure fuel: a miss recomputes.
+ #[must_use]
+ pub fn winding_of(tris: &[Triangle]) -> Arc<Winding> {
+-    let key = crate::geometry::feature::ordered_digest_of(tris);
++    let key = content_key(tris);
+     CACHE.with(|cache| {
+         let mut cache = cache.borrow_mut();
+         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
+@@ -136,6 +137,19 @@ fn rank(v: BodyWinding) -> u8 {
+     }
+ }
+ 
++fn content_key(tris: &[Triangle]) -> u64 {
++    let mut h = DefaultHasher::new();
++    tris.len().hash(&mut h);
++    for t in tris {
++        for p in [t.a, t.b, t.c] {
++            p.x.to_bits().hash(&mut h);
++            p.y.to_bits().hash(&mut h);
++            p.z.to_bits().hash(&mut h);
++        }
++    }
++    h.finish()
++}
++
+ /// Edge use across the mesh: facets running low->high and high->low, and
+ /// one facet on it (to find its body).
+ struct EdgeUse {
+diff --git a/crates/app/src/posting_job.rs b/crates/app/src/posting_job.rs
+index a9072d4f1c..7f0a5ad6ea 100644
+--- a/crates/app/src/posting_job.rs
++++ b/crates/app/src/posting_job.rs
+@@ -25,8 +25,8 @@ mod destination;
+ #[path = "posting_job_hold.rs"]
+ mod hold_job;
+ pub use hold_job::{check_hold, hold_in_window, HoldChecked};
+-pub use inputs::{Inputs, MountedScripts};
+-pub(crate) use inputs::{ScriptCache, using_script_snapshot};
++pub use inputs::Inputs;
++pub(crate) use inputs::using_script_snapshot;
+ pub(in crate::posting) use inputs::{snapshot_script, window_target};
+ 
+ /// The refusal of a check that panicked: visible, and nothing is written.
+diff --git a/crates/app/src/posting_job_inputs.rs b/crates/app/src/posting_job_inputs.rs
+index ef78326c6a..d74aeb9341 100644
+--- a/crates/app/src/posting_job_inputs.rs
++++ b/crates/app/src/posting_job_inputs.rs
+@@ -41,8 +41,7 @@ impl Inputs {
+         let mut scripts = Scripts::new();
+         for post in mounts.iter().map(|mount| mount.post.clone()).chain(mounts.is_empty().then(|| posting::post_of(world))) {
+             if let PostRef::File(path) = post {
+-                // Dialog dispatch has already checked these exact bytes.
+-                scripts.entry(path).or_insert_with_key(|path| snapshot_script(path).unwrap_or_else(|| read_script(path)));
++                scripts.entry(path).or_insert_with_key(|path| read_script(path));
+             }
+         }
+         let split = crate::posting::setup_change::split(world, mounts).len() > 1;
+@@ -71,7 +70,7 @@ impl Inputs {
+             }
+         }
+         let _restore = Restore(WINDOW_DESTINATION.with(|slot| slot.replace(Some(Arc::clone(&self.destination)))));
+-        self.with_scripts(post)
++        post()
+     }
+ 
+     fn destination(&self) -> Result<&Destination, String> {
+@@ -89,7 +88,14 @@ impl Inputs {
+     }
+ 
+     pub(super) fn with_scripts<T>(&self, check: impl FnOnce() -> T) -> T {
+-        MountedScripts(Arc::clone(&self.scripts)).with_snapshot(check)
++        struct Restore(Option<Arc<Scripts>>);
++        impl Drop for Restore {
++            fn drop(&mut self) {
++                SNAPSHOT.with(|slot| slot.replace(self.0.take()));
++            }
++        }
++        let _restore = Restore(SNAPSHOT.with(|slot| slot.replace(Some(Arc::clone(&self.scripts)))));
++        check()
+     }
+ }
+ 
+@@ -121,103 +127,3 @@ pub(in crate::posting) fn window_target(path: &Path) -> Option<Result<PathBuf, S
+         })
+     })
+ }
+-
+-/// Exact external sources for all setup mounts. A built-in is fixed for
+-/// the session and its choice is covered by the world revision. Do not
+-/// include the user's scripts in diagnostics.
+-#[derive(Clone, Default, PartialEq, Eq)]
+-pub struct MountedScripts(Arc<Scripts>);
+-
+-impl std::fmt::Debug for MountedScripts {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        f.debug_struct("MountedScripts").field("count", &self.0.len()).finish()
+-    }
+-}
+-
+-#[derive(Clone, Copy, PartialEq, Eq)]
+-enum Stamp {
+-    Session,
+-    Disk(Option<(u64, Option<std::time::SystemTime>)>),
+-}
+-
+-/// Only paths still mounted in this world remain in the display cache.
+-#[derive(Default)]
+-pub(crate) struct ScriptCache {
+-    revision: Option<u64>,
+-    files: BTreeMap<String, Option<Stamp>>,
+-    sources: MountedScripts,
+-}
+-
+-impl MountedScripts {
+-    /// Check metadata on ordinary display reads. File bytes, including
+-    /// read failures, are the identity shared with the warning caches.
+-    #[must_use]
+-    pub fn display(world: &World) -> Self {
+-        Self::read(world, false)
+-    }
+-
+-    /// Reopen even an apparently unchanged file at the dialog boundary,
+-    /// when a verdict lands, and before applying or posting.
+-    #[must_use]
+-    pub fn refresh(world: &World) -> Self {
+-        Self::read(world, true)
+-    }
+-
+-    fn read(world: &World, force: bool) -> Self {
+-        use flecs_ecs::core::WorldGet;
+-        let revision = crate::operation::display_revision(world);
+-        let shared = world.try_get::<&crate::schema::FirstTraverseCache>(|c| Arc::clone(&c.scripts)).unwrap_or_default();
+-        let mut cache = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+-        let ScriptCache { revision: last, files, sources } = &mut *cache;
+-        if *last != Some(revision) || force {
+-            let names = crate::setup::names(world);
+-            let mut active = BTreeMap::new();
+-            for name in names.iter().map(|n| Some(n.as_str())).chain(names.is_empty().then_some(None)) {
+-                if let PostRef::File(path) = crate::setup_mount::post_of(world, name) {
+-                    active.entry(path).or_insert_with_key(|path| files.get(path).copied().flatten());
+-                }
+-            }
+-            if sources.0.keys().any(|path| !active.contains_key(path)) {
+-                Arc::make_mut(&mut sources.0).retain(|path, _| active.contains_key(path));
+-            }
+-            *files = active;
+-            *last = Some(revision);
+-        }
+-        if force {
+-            // Posting always starts with independent reads, even if a
+-            // previous display happens to have exactly the same bytes.
+-            *sources = Self::default();
+-        }
+-        if !files.is_empty() {
+-            let session = crate::session_files::post_names();
+-            for (path, old) in files {
+-                let stamp = if session.contains(path) {
+-                    Stamp::Session
+-                } else {
+-                    Stamp::Disk(std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok())))
+-                };
+-                if force || *old != Some(stamp) {
+-                    let fresh = read_script(path);
+-                    if sources.0.get(path) != Some(&fresh) {
+-                        Arc::make_mut(&mut sources.0).insert(path.clone(), fresh);
+-                    }
+-                    *old = Some(stamp);
+-                }
+-            }
+-        }
+-        sources.clone()
+-    }
+-
+-    /// Scope every script lookup, including rotary order and offset
+-    /// declarations, to the exact sources of the enclosing computation.
+-    pub fn with_snapshot<T>(&self, check: impl FnOnce() -> T) -> T {
+-        struct Restore(Option<Arc<Scripts>>);
+-        impl Drop for Restore {
+-            fn drop(&mut self) {
+-                SNAPSHOT.with(|slot| slot.replace(self.0.take()));
+-            }
+-        }
+-        let _restore = Restore(SNAPSHOT.with(|slot| slot.replace(Some(Arc::clone(&self.0)))));
+-        check()
+-    }
+-}
+diff --git a/crates/app/src/schema.rs b/crates/app/src/schema.rs
+index 63059ebf80..36a50a0e85 100644
+--- a/crates/app/src/schema.rs
++++ b/crates/app/src/schema.rs
+@@ -334,12 +334,12 @@ pub struct ToolPickerRevisions {
+ pub(crate) type FirstTraverseSlots =
+     std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), (crate::operation::HoldInputs, std::sync::Arc<Vec<crate::verify::Warning>>)>)>;
+ 
+-/// Live first-traverse warnings and mounted scripts for display (#5886).
++/// Revision-keyed cache of live first-traverse clearance warnings (#5886),
++/// shared across UI frames so unchanged frames do not clone meshes.
+ #[derive(Component, Clone, Default)]
+ pub struct FirstTraverseCache {
+     pub(crate) rev: std::sync::Arc<std::sync::atomic::AtomicU64>,
+     pub(crate) slots: std::sync::Arc<FirstTraverseSlots>,
+-    pub(crate) scripts: std::sync::Arc<std::sync::Mutex<crate::posting::job::ScriptCache>>,
+ }
+ 
+ /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
+diff --git a/crates/app/src/setup_align.rs b/crates/app/src/setup_align.rs
+index cbb57f4eff..79c1b4bb56 100644
+--- a/crates/app/src/setup_align.rs
++++ b/crates/app/src/setup_align.rs
+@@ -229,7 +229,7 @@ pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
+ }
+ 
+ use memo::{Kept, models_aabb_in};
+-pub(crate) use memo::{holds as bounds_memo_holds, prune as prune_bounds_memo, validated_part_top};
++pub(crate) use memo::{holds as bounds_memo_holds, prune as prune_bounds_memo};
+ 
+ #[path = "setup_align_memo.rs"]
+ mod memo;
+diff --git a/crates/app/src/setup_align_bounds_tests.rs b/crates/app/src/setup_align_bounds_tests.rs
+index c052c7d427..0e42fbd622 100644
+--- a/crates/app/src/setup_align_bounds_tests.rs
++++ b/crates/app/src/setup_align_bounds_tests.rs
+@@ -87,29 +87,6 @@ fn a_kept_answer_is_walked_once_per_input() {
+     assert_eq!(super::memo::entity_walks(), e0 + 2, "entity_aabb_in re-walks when pose changes");
+ }
+ 
+-#[test]
+-fn validated_part_top_checks_each_pose_and_mesh_once() {
+-    let world = crate::world::new_world();
+-    let part = model::spawn(&world, "part");
+-    let mesh = |z| cube(Point3::ZERO, Point3::new(1.0, 1.0, z)).facets.to_vec().into();
+-    let mut calls = 0;
+-    let mut check = |top, count| {
+-        for _ in 0..2 {
+-            let kept = super::validated_part_top(&world, "part", None, || {
+-                calls += 1;
+-                super::entity_aabb_in(&world, &part, None).map(|b| b.max.z)
+-            });
+-            assert_eq!((kept, calls), (Some(top), count));
+-        }
+-    };
+-    model::set_facets(&world, &part, mesh(5.0));
+-    check(5.0, 1);
+-    model::set_location(&world, &part, Point3::new(0.0, 0.0, 2.0));
+-    check(7.0, 2);
+-    model::set_facets(&world, &part, mesh(6.0));
+-    check(8.0, 3);
+-}
+-
+ /// A tilted, moved part alignment and a mesh with non-finite vertices:
+ /// the kept answers equal the copy's, bit for bit, for the parts and for
+ /// every model, in the aligned setup and with no setup named.
+diff --git a/crates/app/src/setup_align_memo.rs b/crates/app/src/setup_align_memo.rs
+index c1e9118cdc..0d82db0b93 100644
+--- a/crates/app/src/setup_align_memo.rs
++++ b/crates/app/src/setup_align_memo.rs
+@@ -52,9 +52,6 @@ struct Entry {
+     kept: Kept,
+     key: Key,
+     aabb: Option<Aabb>,
+-    // Bounds skip nonfinite coordinates. Only a successful material read
+-    // certifies that *all* transformed vertices are usable.
+-    validated_top: Option<f64>,
+ }
+ 
+ static MEMO: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+@@ -107,48 +104,16 @@ pub(super) fn models_aabb_in(world: &World, declared: Option<&str>, kept: Kept,
+ 
+ /// One entity's bounds in a setup's frame, memoized under the `#5933` pointer + pose law.
+ pub(super) fn entity_aabb_in(world: &World, entity: &Entity, declared: Option<&str>) -> Option<Aabb> {
+-    aabb_memo(Kept::One(*entity), &[body(world, entity, declared)?])
+-}
+-
+-fn body(world: &World, entity: &Entity, declared: Option<&str>) -> Option<(Arc<[Triangle]>, Location)> {
+     let tris = model::facets_of(world, entity)?;
+     let loc = model::transform_of(world, entity).unwrap_or_default();
+     let loc = alignment(world, declared)
+         .filter(|_| is_part(world, entity))
+         .map_or(loc, |a| compose(a, loc));
+-    Some((tris, loc))
+-}
+-
+-fn inputs(bodies: &[(Arc<[Triangle]>, Location)]) -> Key {
+-    bodies.iter().map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc))).collect()
+-}
+-
+-/// Only for a display read that needs the part's top alone. Resolve its
+-/// name and role again: stock, sketches and fixtures always read fresh.
+-pub(crate) fn validated_part_top(
+-    world: &World, name: &str, declared: Option<&str>, validate: impl FnOnce() -> Option<f64>,
+-) -> Option<f64> {
+-    let Some(entity) = model::find_by_name(world, name).filter(|e| is_part(world, e)) else {
+-        return validate();
+-    };
+-    let Some(part) = body(world, &entity, declared) else { return validate() };
+-    let key = inputs(&[part]);
+-    let thread = std::thread::current().id();
+-    let matches = |e: &Entry| e.thread == thread && e.kept == Kept::One(entity) && same(&e.key, &key);
+-    if let Some(top) = lock().iter().find(|e| matches(e)).and_then(|e| e.validated_top) {
+-        return Some(top);
+-    }
+-    // The normal material builder also installs the bounds entry. Run
+-    // outside the lock and only attach its successful result to that key.
+-    let top = validate()?;
+-    if let Some(entry) = lock().iter_mut().find(|e| matches(e)) {
+-        entry.validated_top = Some(top);
+-    }
+-    Some(top)
++    aabb_memo(Kept::One(*entity), &[(tris, loc)])
+ }
+ 
+ fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb> {
+-    let key = inputs(bodies);
++    let key: Key = bodies.iter().map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc))).collect();
+     let thread = std::thread::current().id();
+     {
+         let mut m = lock();
+@@ -167,7 +132,7 @@ fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb>
+     }
+     let mut m = lock();
+     m.retain(|e| !(e.thread == thread && e.kept == kept) && live(e));
+-    m.push(Entry { thread, kept, key, aabb, validated_top: None });
++    m.push(Entry { thread, kept, key, aabb });
+     aabb
+ }
+ 
+diff --git a/crates/app/tests/do_not_touch_face.rs b/crates/app/tests/do_not_touch_face.rs
+index c4d335570f..48c24c826e 100644
+--- a/crates/app/tests/do_not_touch_face.rs
++++ b/crates/app/tests/do_not_touch_face.rs
+@@ -255,6 +255,3 @@ fn face_do_not_touch_under_a_tilted_frame_keeps_the_swept_tool_clear() {
+     }
+     let _ = std::fs::remove_dir_all(&dir);
+ }
+-
+-#[path = "do_not_touch_face/reordered.rs"]
+-mod reordered;
+diff --git a/crates/app/tests/do_not_touch_face/reordered.rs b/crates/app/tests/do_not_touch_face/reordered.rs
+deleted file mode 100644
+index b8baf807ad..0000000000
+--- a/crates/app/tests/do_not_touch_face/reordered.rs
++++ /dev/null
+@@ -1,79 +0,0 @@
+-//! Re-export of our own box STL must preserve the geometric top pick and its protection.
+-//! Gate map: covers app::pick, app::model, app::operation::avoid, app::posting.
+-
+-use super::{add_face, do_not_touch_support, model, moves, new_world, project, setup_plate_and_tower};
+-use camcraft_app::commands::{Command, ImportModel};
+-use camcraft_app::{geometry::feature, pick, posting};
+-use serde_json::json;
+-use std::path::Path;
+-
+-/// Swap the bottom and top quads of the ASCII STL from write_box_stl.
+-fn reexport(path: &Path) {
+-    let source = std::fs::read_to_string(path).expect("box STL");
+-    let mut groups: Vec<_> = source.split_inclusive(" endfacet\n").collect();
+-    let first = groups[0].strip_prefix("solid box\n").expect("header");
+-    groups[0] = first;
+-    groups[..4].rotate_left(2);
+-    std::fs::write(path, format!("solid box\n{}", groups.concat())).expect("re-export");
+-}
+-
+-#[test]
+-fn reordered_facets_preserve_the_face_under_the_cursor() {
+-    let dir = do_not_touch_support::tmp_dir("reordered_pick");
+-    let path = dir.join("box.stl");
+-    do_not_touch_support::write_box_stl(&path, -6.0, -6.0, 0.0, 6.0, 6.0, 24.0);
+-    let original = ImportModel::new(&path).expect("first STL");
+-    let before = pick::feature_graph_shared(&original.mesh().facets);
+-    let top = before.face_of(2).expect("top").sel.clone();
+-    assert!(top.is_some());
+-    reexport(&path);
+-    let world = new_world();
+-    ImportModel::new(&path).expect("second STL").apply(&world);
+-    let (_, facet, at) = pick::first_hit_f(&world, [1.0, 2.0, 40.0], [0.0, 0.0, -1.0], |_| false).expect("top");
+-    assert!((at[2] - 24.0).abs() < 1e-8 && facet < 2);
+-    let entity = model::find_by_name(&world, "box").expect("box");
+-    let tris = model::facets_of(&world, &entity).expect("reordered facets");
+-    let graph = pick::feature_graph_shared(&tris);
+-    assert_eq!(graph.face_of(facet).expect("picked face").sel, top);
+-    let fresh = feature::features_of_facets(&tris);
+-    let cached = model::features_of(&world, &entity).expect("features");
+-    assert_eq!(cached.facet_patch, fresh.facet_patch);
+-    assert_eq!(cached.faces[cached.facet_face[facet] as usize].id, fresh.faces[fresh.facet_face[facet] as usize].id);
+-    let _ = std::fs::remove_dir_all(dir);
+-}
+-
+-#[test]
+-fn reordered_facets_preserve_generated_clearance_and_live_post_check() {
+-    let (dir, mut c, _, top, _, _) = setup_plate_and_tower("reordered_avoid");
+-    let op = add_face(&mut c);
+-    c.ok("generate", json!({ "name": op }));
+-    let unguarded = moves(&mut c, &dir, &op);
+-    c.ok("set_operation_do_not_touch", json!({
+-        "operation": op, "clearance": 1.5, "picks": [{ "model": "tower", "id": top }]
+-    }));
+-    c.ok("generate", json!({ "name": op }));
+-    let guarded = moves(&mut c, &dir, &op);
+-    assert_ne!(guarded, unguarded);
+-
+-    let path = dir.join("tower.stl");
+-    reexport(&path);
+-    c.ok("import_model", json!({ "path": path, "name": "tower" }));
+-    c.ok("generate", json!({ "name": op }));
+-    let regenerated = moves(&mut c, &dir, &op);
+-
+-    // Challenge the live gate separately with a path known to cross the tower.
+-    let world = new_world();
+-    project::load(&world, &dir.join("read.camproj")).expect("reload");
+-    let entity = model::find_by_name(&world, &op).expect("Face operation");
+-    let mut cache = model::toolpath_of(&world, &entity).expect("path");
+-    cache.path.moves = unguarded;
+-    entity.entity_view(&world).set(camcraft_app::schema::Toolpath::new(cache.path, cache.warnings));
+-    let gate = posting::verification_report(&world);
+-    assert!(gate.problems.iter().any(|p| p.contains("violates 'Do not touch'") && p.contains("tower")),
+-        "live post gate missed the tower top: {gate:?}");
+-    let out = dir.join("blocked.nc");
+-    posting::post_setup(&world, &out).expect_err("post must refuse the crossing");
+-    assert!(!out.exists());
+-    assert_eq!(regenerated, guarded, "re-export must leave the protected path unchanged");
+-    let _ = std::fs::remove_dir_all(dir);
+-}
+diff --git a/crates/app/tests/feature.rs b/crates/app/tests/feature.rs
+index d7d0121443..62240530ee 100644
+--- a/crates/app/tests/feature.rs
++++ b/crates/app/tests/feature.rs
+@@ -238,7 +238,7 @@ fn face_ids_survive_facet_reordering() {
+     ids_a.sort_unstable();
+     ids_b.sort_unstable();
+     assert_eq!(ids_a, ids_b);
+-    // The geometric digest stays stable even when indexed maps must be rebuilt.
++    // The content digest is order-free too - that's what keys the cache.
+     assert_eq!(digest_of(&tris(&rows)), digest_of(&tris(&back)));
+ }
+ 
+diff --git a/crates/app/tests/first_traverse.rs b/crates/app/tests/first_traverse.rs
+index 5cecdc6f30..0f7bdeb26b 100644
+--- a/crates/app/tests/first_traverse.rs
++++ b/crates/app/tests/first_traverse.rs
+@@ -325,44 +325,6 @@ fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
+     assert_eq!(effective, cached.warnings);
+ }
+ 
+-/// Keep the same first rapid while the named Drill source moves or is replaced.
+-#[test]
+-fn first_traverse_kept_drill_top_follows_the_part_and_rejects_bad_vertices() {
+-    use camcraft_app::cl::{Move, MoveKind};
+-    use camcraft_app::operation::{self, OpType};
+-    let (w, mut h) = world();
+-    let part = model::spawn(&w, "Part");
+-    let block = |z| cube(Point3::ZERO, Point3::new(10.0, 10.0, z)).facets.to_vec();
+-    model::set_facets(&w, &part, block(5.0).into());
+-    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").expect("drill").1;
+-    h.execute(&w, AddTool::new(&w, "DR-0680", drill).expect("tool"));
+-    let params = operation::seed_params(OpType::Drill.ordinal());
+-    h.execute(&w, CreateOperation::new(&w, "Drill1", "DR-0680", SrcRef::Entity("Part".into()), params).expect("Drill"));
+-    let e = model::find_by_name(&w, "Drill1").expect("Drill");
+-    let path = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, CLEAR), Point3::new(5.0, 5.0, CLEAR), None)]);
+-    let low = |top_mm| Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm, fixture: false, tilted: false };
+-    e.entity_view(&w).set(camcraft_app::schema::Toolpath::new(path, vec![low(70.0)]));
+-    let check = |expected: &[Warning]| {
+-        let kept = operation::first_traverse_entity_warnings_cached(&w, &e);
+-        assert_eq!(*kept, operation::first_traverse_entity_warnings(&w, &e));
+-        assert_eq!(kept.as_slice(), expected);
+-    };
+-    check(&[]);
+-    model::set_location(&w, &part, Point3::new(0.0, 0.0, 35.0));
+-    check(&[low(40.0)]);
+-    model::set_facets(&w, &part, block(10.0).into());
+-    check(&[low(45.0)]);
+-    // A new display revision with identical pose and mesh can reuse the top.
+-    model::set_location(&w, &part, Point3::new(0.0, 0.0, 35.0));
+-    check(&[low(45.0)]);
+-    let mut broken = block(10.0);
+-    broken[0].a.x = f64::NAN;
+-    model::set_facets(&w, &part, broken.into());
+-    check(&[low(70.0)]); // Finite bounds alone cannot clear the stored refusal.
+-    model::set_facets(&w, &part, block(10.0).into());
+-    check(&[low(45.0)]);
+-}
+-
+ /// #6648: the probe left Drilling for its own Probing section and keeps
+ /// the mill's first-traverse reading - a far clamp over its clearance
+ /// plane holds the post by name, as for every hole kind.
+diff --git a/crates/app/tests/pick.rs b/crates/app/tests/pick.rs
+index 7ccb73204d..821be9c3c3 100644
+--- a/crates/app/tests/pick.rs
++++ b/crates/app/tests/pick.rs
+@@ -359,39 +359,4 @@ mod indexed {
+         let edge = pick_bodies(std::slice::from_ref(&c), &seam).expect("near seam");
+         assert!(selection_of(&c.graph, &edge, EdgeUnit::Run).is_some());
+     }
+-
+-    #[cfg(not(target_arch = "wasm32"))]
+-    #[test]
+-    fn reordered_facets_preserve_prepared_picks() {
+-        use camcraft_app::geometry::feature;
+-        use camcraft_app::pick::{EdgeUnit, PickBody, pick_bodies, prepare_picks, selection_of};
+-        use std::time::{Duration, Instant};
+-
+-        // Use the same worker for both preparations to exercise its content memo.
+-        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("pool");
+-        let body = |mesh: Mesh| {
+-            let tris = mesh.facets;
+-            let start = Instant::now();
+-            assert!(pool.install(|| prepare_picks(&tris, None)));
+-            while pool.install(|| prepare_picks(&tris, None)) {
+-                assert!(start.elapsed() < Duration::from_secs(60), "pick worker did not land");
+-                std::thread::sleep(Duration::from_millis(2));
+-            }
+-            pool.install(|| PickBody::new("blocks", tris, Location::default()))
+-        };
+-        let pick_top = |b: &PickBody| {
+-            let q = query([5.0, 7.0, 30.0], [0.0, 0.0, -1.0]);
+-            let hit = pick_bodies(std::slice::from_ref(b), &q).expect("top");
+-            selection_of(&b.graph, &hit, EdgeUnit::Run).expect("face")
+-        };
+-        let first = blocks(342, 0.0);
+-        let mut next = first.facets.to_vec();
+-        next[..4].rotate_left(2);
+-        let top = pick_top(&body(first));
+-        let fresh = feature::features_of_facets(&next);
+-        let prepared = body(Mesh::from_facets(next));
+-        assert_eq!(pick_top(&prepared), top, "the picked face moved from facets 2,3 to 0,1");
+-        assert_eq!(prepared.graph.features.facet_patch, fresh.facet_patch);
+-        assert_eq!(prepared.graph.features.facet_face, fresh.facet_face);
+-    }
+ }
+diff --git a/crates/geometry/src/geometry/feature.rs b/crates/geometry/src/geometry/feature.rs
+index 40cdb3bd41..5a788ff055 100644
+--- a/crates/geometry/src/geometry/feature.rs
++++ b/crates/geometry/src/geometry/feature.rs
+@@ -54,8 +54,6 @@ use band::smooth_band;
+ mod g1_seam;
+ pub use g1_seam::{SourceSides, source_sides};
+ mod contact;
+-mod digest;
+-pub use digest::{digest_of, ordered_digest_of};
+ mod trail;
+ mod runs;
+ pub use runs::{RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
+@@ -573,6 +571,30 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
+     }
+ }
+ 
++/// Content digest for the `model::features_of` cache: sorted per-facet
++/// corner keys (order-free), so a STEP re-import of the same geometry
++/// keeps its cache entry and its face ids.
++#[must_use]
++pub fn digest_of(facets: &[Triangle]) -> u64 {
++    let mut digs: Vec<u64> = Vec::with_capacity(facets.len());
++    for tri in facets {
++        let mut corners: [Option<Pos>; 3] = [
++            weld_pos(&[tri.a.x, tri.a.y, tri.a.z]),
++            weld_pos(&[tri.b.x, tri.b.y, tri.b.z]),
++            weld_pos(&[tri.c.x, tri.c.y, tri.c.z]),
++        ];
++        corners.sort_unstable(); // None first, then lattice order
++        let mut h = DefaultHasher::new();
++        corners.as_slice().hash(&mut h);
++        digs.push(h.finish());
++    }
++    digs.sort_unstable();
++    let mut h = DefaultHasher::new();
++    facets.len().hash(&mut h);
++    digs.hash(&mut h);
++    h.finish()
++}
++
+ // ---------------- clustering internals ----------------
+ 
+ /// Exact plane + winding primitive + area of one welded facet; None-parts
+diff --git a/crates/geometry/src/geometry/feature/digest.rs b/crates/geometry/src/geometry/feature/digest.rs
+deleted file mode 100644
+index 8a640dd65a..0000000000
+--- a/crates/geometry/src/geometry/feature/digest.rs
++++ /dev/null
+@@ -1,45 +0,0 @@
+-//! Mesh digests for geometric comparison and facet-indexed results.
+-//! Provenance: CamCraft's feature weld and body winding checks.
+-
+-use std::hash::{DefaultHasher, Hash, Hasher};
+-
+-use super::{Pos, Triangle, weld_pos};
+-
+-/// Order-free digest of welded corners. A re-export can retain this
+-/// digest and its face ids while changing every facet index.
+-#[must_use]
+-pub fn digest_of(facets: &[Triangle]) -> u64 {
+-    let mut digs: Vec<u64> = Vec::with_capacity(facets.len());
+-    for tri in facets {
+-        let mut corners: [Option<Pos>; 3] = [
+-            weld_pos(&[tri.a.x, tri.a.y, tri.a.z]),
+-            weld_pos(&[tri.b.x, tri.b.y, tri.b.z]),
+-            weld_pos(&[tri.c.x, tri.c.y, tri.c.z]),
+-        ];
+-        corners.sort_unstable(); // None first, then lattice order
+-        let mut h = DefaultHasher::new();
+-        corners.as_slice().hash(&mut h);
+-        digs.push(h.finish());
+-    }
+-    digs.sort_unstable();
+-    let mut h = DefaultHasher::new();
+-    facets.len().hash(&mut h);
+-    digs.hash(&mut h);
+-    h.finish()
+-}
+-
+-/// Mesh key for facet-indexed maps. Keep the corner order (winding)
+-/// and original coordinates, including differences finer than the weld.
+-#[must_use]
+-pub fn ordered_digest_of(tris: &[Triangle]) -> u64 {
+-    let mut h = DefaultHasher::new();
+-    tris.len().hash(&mut h);
+-    for t in tris {
+-        for p in [t.a, t.b, t.c] {
+-            p.x.to_bits().hash(&mut h);
+-            p.y.to_bits().hash(&mut h);
+-            p.z.to_bits().hash(&mut h);
+-        }
+-    }
+-    h.finish()
+-}
+diff --git a/crates/ui/src/drill_regions.rs b/crates/ui/src/drill_regions.rs
+index 38c523aee0..c6431e35ee 100644
+--- a/crates/ui/src/drill_regions.rs
++++ b/crates/ui/src/drill_regions.rs
+@@ -3,21 +3,13 @@
+ 
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex, mpsc};
+-use camcraft_app::geo2d::{GeoError, Point2, Region};
++use camcraft_app::geo2d::{Point2, Region};
+ use camcraft_app::operation::{self, DrillPreview, OpParams};
+ use camcraft_app::schema::Operation;
+ use crate::state::State;
+ 
+ type Triangles = Arc<Vec<[Point2; 3]>>;
+-// A failed projection has no outline. A failed fill still has one.
+-// Empty but successful regions have an Ok result with no triangles.
+-type Fill = Option<(Region, Result<Triangles, GeoError>)>;
+-
+-enum Failure {
+-    Projection,
+-    Fill,
+-    Worker,
+-}
++type Fill = (Option<Region>, Triangles);
+ 
+ struct Entry {
+     revision: (u64, u64),
+@@ -27,7 +19,6 @@ struct Entry {
+     triangles: Triangles,
+     id: u64,
+     shown: bool,
+-    failure: Option<Failure>,
+ }
+ 
+ #[derive(Default)]
+@@ -41,36 +32,19 @@ impl DrillRegions {
+     /// Only publish before collection, so fill, outline and heights agree
+     /// for the whole scene. A new request drops the previous receiver.
+     pub(crate) fn begin(&self) {
+-        self.entries().retain(|name, entry| {
++        self.entries().retain(|_, entry| {
+             if !std::mem::take(&mut entry.shown) {
+                 return false;
+             }
+             if let Some(rx) = &entry.pending {
+                 match rx.try_recv() {
+-                    Ok(Some((region, triangles))) => {
+-                        match triangles {
+-                            Ok(fill) => {
+-                                // An outline-only frame already used this id.
+-                                if entry.region.is_some() {
+-                                    entry.id = crate::frame_memo::next_id();
+-                                }
+-                                entry.triangles = fill;
+-                            }
+-                            Err(why) => {
+-                                entry.failure = Some(Failure::Fill);
+-                                diag_warn!("Drill preview fill failed for {name}: {why}");
+-                            }
+-                        }
+-                        entry.region = Some(region);
+-                    }
+-                    Ok(None) => {
+-                        entry.failure = Some(Failure::Projection);
+-                        diag_warn!("Drill preview projection failed for {name}.");
++                    Ok((region, triangles)) => {
++                        entry.region = region;
++                        entry.triangles = triangles;
+                     }
+                     Err(mpsc::TryRecvError::Empty) => return true,
+                     Err(mpsc::TryRecvError::Disconnected) => {
+-                        entry.failure = Some(Failure::Worker);
+-                        diag_warn!("Drill preview worker stopped for {name}.");
++                        crate::diag::warn("Drill preview stopped. No region was drawn.");
+                     }
+                 }
+                 entry.pending = None;
+@@ -83,10 +57,6 @@ impl DrillRegions {
+         self.entries().values().any(|entry| entry.pending.is_some())
+     }
+ 
+-    pub(crate) fn failed_operation(&self) -> Option<String> {
+-        self.entries().iter().filter_map(|(name, e)| (e.shown && e.failure.is_some()).then_some(name)).min().cloned()
+-    }
+-
+     pub(crate) fn triangles(&self, id: u64) -> Option<Triangles> {
+         self.entries().values().find(|e| e.id == id).map(|e| Arc::clone(&e.triangles))
+     }
+@@ -107,79 +77,22 @@ impl DrillRegions {
+             entries.remove(name);
+             return None;
+         };
+-        // A new revision retries a failure. Only a failed triangulation
+-        // leaves a known successful projection to show and reuse.
+-        let region = if let Some(entry) = entries.get_mut(name) && entry.source.same(&input) {
+-            match entry.failure {
+-                None => {
+-                    entry.shown = true;
+-                    entry.revision = revision;
+-                    return Some((entry.region.clone(), Some(entry.id)));
+-                }
+-                Some(Failure::Fill) => entry.region.take(),
+-                Some(Failure::Projection | Failure::Worker) => None,
+-            }
+-        } else {
+-            None
+-        };
++        if let Some(entry) = entries.get_mut(name) && entry.source.same(&input) {
++            entry.shown = true;
++            entry.revision = revision;
++            return Some((entry.region.clone(), Some(entry.id)));
++        }
+         let _span = crate::frame_cost::span("region/queue");
+         let (tx, rx) = mpsc::channel();
+         let source = Arc::new(input);
+-        let projected = region.as_ref().map(|r| crate::frame_cost::time("region/reuse_projection", || r.clone()));
+-        source.prepare_with_projection(projected, move |region| {
+-            let _ = tx.send(region.map(|r| {
+-                let fill = r.triangles().map(Arc::new);
+-                (r, fill)
+-            }));
++        source.prepare(move |region| {
++            let triangles = region.as_ref().and_then(|r| r.triangles().ok()).unwrap_or_default();
++            let _ = tx.send((region, Arc::new(triangles)));
+         });
+         let id = crate::frame_memo::next_id();
+         entries.insert(name.to_owned(), Entry {
+-            revision, source, pending: Some(rx), region: region.clone(), triangles: Arc::default(), id, shown: true, failure: None,
++            revision, source, pending: Some(rx), region: None, triangles: Arc::default(), id, shown: true,
+         });
+-        Some((region, Some(id)))
++        Some((None, Some(id)))
+     }
+ }
+-
+-#[cfg(all(test, not(target_arch = "wasm32")))]
+-#[test]
+-fn failed_drill_fill_keeps_only_the_matching_outline_while_retrying() {
+-    use camcraft_app::{model, operation::{OpType, SrcRef}};
+-    let mut state = State::new();
+-    crate::egui_app::world::seed(&mut state);
+-    state.gen_jobs.background = true;
+-    let e = model::find_by_name(&state.world, "Contour1").expect("seed operation");
+-    let mut op = model::operation_of(&state.world, &e).expect("definition");
+-    op.params = operation::seed_params(OpType::Drill.ordinal());
+-    op.src = SrcRef::Entity("Block".into());
+-    let cache = DrillRegions::default();
+-    let read = |s: &State| cache.read(s, "Drill1", &op).expect("preview");
+-    let (_, first) = read(&state);
+-    // Publish a real projection with a synthetic triangulation failure.
+-    let rim = DrillPreview::capture(&state.world, &op).expect("input").build().expect("outline");
+-    let fail_fill = || {
+-        let (tx, rx) = mpsc::channel();
+-        cache.entries().get_mut("Drill1").expect("queued").pending = Some(rx);
+-        tx.send(Some((rim.clone(), Err(GeoError::OutOfRange)))).expect("failed fill");
+-        cache.begin();
+-    };
+-    fail_fill();
+-    assert_eq!(read(&state), (Some(rim.clone()), first));
+-    assert_eq!(cache.failed_operation().as_deref(), Some("Drill1"));
+-    assert!(!cache.pending(), "no busy retry on unchanged input");
+-
+-    state.history.clear();
+-    let (shown, retry) = read(&state);
+-    assert_eq!(shown, Some(rim.clone()));
+-    assert_ne!(retry, first);
+-    assert!(cache.pending());
+-    assert_eq!(read(&state), (shown, retry));
+-    fail_fill();
+-    assert_eq!(read(&state), (Some(rim), retry));
+-    let part = model::find_by_name(&state.world, "Block").expect("part");
+-    let mut pose = model::transform_of(&state.world, &part).expect("pose");
+-    pose.pos.x += 5.0;
+-    model::set_transform(&state.world, &part, pose);
+-    let (changed, next) = read(&state);
+-    assert!(changed.is_none(), "a moved part cannot use the old outline");
+-    assert_ne!(next, retry);
+-}
+diff --git a/crates/ui/src/egui_app/holes_page/axial.rs b/crates/ui/src/egui_app/holes_page/axial.rs
+index 29faca545f..c2f253eaae 100644
+--- a/crates/ui/src/egui_app/holes_page/axial.rs
++++ b/crates/ui/src/egui_app/holes_page/axial.rs
+@@ -5,7 +5,6 @@
+ //!
+ //! Provenance: our own UI over the hole list model; no vendor material or text.
+ 
+-use super::super::layout::visible_rows;
+ use super::super::fields::{Ui, Unit, list_row, small_button, units};
+ 
+ /// Draw one row per axial hole with a `"Remove N"` button; writes the 0-based
+@@ -18,7 +17,7 @@ pub(super) fn axial_hole_rows(
+ ) {
+     let _span = crate::frame_cost::span("op/axial");
+     let grammar = super::super::layout::grammar::label_column().is_some();
+-    let row = |ui: &mut Ui, i: usize| {
++    super::super::layout::visible_rows::draw(ui, holes.len(), if grammar { 2 } else { 1 }, |ui, i| {
+         let Some(h) = holes.get(i) else { return };
+         let _row = crate::frame_cost::span("op/hole_row");
+         let floor = if h.through {
+@@ -49,22 +48,12 @@ pub(super) fn axial_hole_rows(
+                 list_row(ui, whole.clone())
+             };
+             let _ = r;
+-            if visible_rows::reveal(small_button(ui, format!("Remove {}", i + 1))).clicked() {
++            if small_button(ui, format!("Remove {}", i + 1)).clicked() {
+                 *remove_hole = Some(i);
+             }
+         });
+         if grammar {
+             super::super::layout::grammar::line(ui, &format!("entry {} \u{b7} {floor}", units::len(h.entry_z, u, 3)));
+         }
+-    };
+-    if grammar {
+-        let depths = holes.iter().map(|h| (h.entry_z.to_bits(), (!h.through).then_some(h.floor_z.to_bits())));
+-        visible_rows::wrapped(ui, depths, row);
+-    } else {
+-        visible_rows::draw(ui, holes.len(), 1, row);
+-    }
++    });
+ }
+-
+-#[cfg(test)]
+-#[path = "axial_tests.rs"]
+-mod tests;
+diff --git a/crates/ui/src/egui_app/holes_page/axial_tests.rs b/crates/ui/src/egui_app/holes_page/axial_tests.rs
+deleted file mode 100644
+index 5ad1fab70c..0000000000
+--- a/crates/ui/src/egui_app/holes_page/axial_tests.rs
++++ /dev/null
+@@ -1,81 +0,0 @@
+-//! Gate map: covers ui::egui_app::holes_page::axial and ui::egui_app::layout::visible_rows.
+-//! Provenance: CamCraft's keyboard removal and card layout rules.
+-
+-use crate::egui_app::{layout, test_harness::Harness};
+-use camcraft_app::{drilling::Hole, geo2d::Point2, units::Unit};
+-use egui::{Key, Modifiers, ScrollArea, vec2};
+-use egui_kittest::kittest::Queryable;
+-
+-const N: usize = 14;
+-
+-#[derive(Default)]
+-struct List {
+-    removed: Option<usize>,
+-    offset: Option<f32>,
+-    height: f32,
+-}
+-
+-fn holes(width: f32, height: f32, long: bool) -> Harness<'static, List> {
+-    let places: Vec<_> = (0..N).map(|i| Hole {
+-        xy: Point2::new(i as f64, 1.0),
+-        radius: 3.0,
+-        entry_z: if long { 1234567.875 } else { 6.0 },
+-        floor_z: if long { -1234567.125 } else { 0.0 },
+-        through: !long,
+-        stepped: false,
+-    }).collect();
+-    let mut h = Harness::builder().with_size(vec2(width + 60.0, height)).build_ui_state(move |ui, list: &mut List| {
+-        let mut area = ScrollArea::vertical().animated(false);
+-        if let Some(y) = list.offset {
+-            area = area.vertical_scroll_offset(y);
+-        }
+-        let out = area.show(ui, |ui| {
+-            ui.set_max_width(width);
+-            layout::grammar::form(ui, |ui| {
+-                let _ = layout::button(ui, "Detect holes");
+-                super::axial_hole_rows(ui, Unit::Millimeters, &places, &mut list.removed);
+-                let _ = layout::button(ui, "After holes");
+-            });
+-        });
+-        list.height = out.content_size.y;
+-    }, List::default());
+-    h.run_steps(3);
+-    h
+-}
+-
+-#[test]
+-fn visible_rows_tab_walks_all_holes_both_ways_and_removes_the_last() {
+-    let mut h = holes(440.0, 204.0, false);
+-    h.get_by_label("Detect holes").focus();
+-    h.run_steps(2);
+-    for backwards in [false, true] {
+-        for step in 1..=N {
+-            let i = if backwards { N + 1 - step } else { step };
+-            h.key_press_modifiers(if backwards { Modifiers::SHIFT } else { Modifiers::NONE }, Key::Tab);
+-            h.run_steps(3);
+-            assert!(h.query_by_label(&format!("Remove {i}")).is_some_and(|node| node.is_focused()),
+-                "Remove {i} must have focus, backwards={backwards}");
+-            if !backwards && i == N {
+-                h.key_press(Key::Enter);
+-                h.run_steps(3);
+-                assert_eq!(h.state().removed, Some(N - 1));
+-                h.key_press(Key::Tab);
+-                h.run_steps(3);
+-                assert!(h.get_by_label("After holes").is_focused());
+-            }
+-        }
+-    }
+-}
+-
+-#[test]
+-fn visible_rows_wrapped_depths_keep_the_full_scroll_extent() {
+-    let expected = holes(250.0, 8000.0, true).state().height;
+-    let mut h = holes(250.0, 204.0, true);
+-    for fraction in [0.0, 0.5, 1.0] {
+-        h.state_mut().offset = Some((expected - 190.0) * fraction);
+-        h.run_steps(4);
+-        assert!((h.state().height - expected).abs() < 1.0,
+-            "at {fraction}, expected the full list height {expected}, got {}", h.state().height);
+-    }
+-    assert!(h.query_by_label("Remove 14").is_some());
+-}
+diff --git a/crates/ui/src/egui_app/issues_card.rs b/crates/ui/src/egui_app/issues_card.rs
+index 34f3438b58..22b7d11816 100644
+--- a/crates/ui/src/egui_app/issues_card.rs
++++ b/crates/ui/src/egui_app/issues_card.rs
+@@ -241,7 +241,7 @@ pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mu
+             let _span = crate::frame_cost::span("issues/group_row");
+             ui.horizontal(|ui| {
+                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+-                    if super::layout::visible_rows::reveal(kit_button(ui, true, false, "Show move")).clicked() {
++                    if kit_button(ui, true, false, "Show move").clicked() {
+                         *show = Some(Fix::ShowMove(op.to_owned(), g.first));
+                     }
+                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+@@ -376,7 +376,3 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
+         Fix::Reselect(name) => apply(state, Fix::Open(name)),
+     }
+ }
+-
+-#[cfg(test)]
+-#[path = "issues_card/group_keys_tests.rs"]
+-mod group_keys;
+diff --git a/crates/ui/src/egui_app/issues_card/checks_cache.rs b/crates/ui/src/egui_app/issues_card/checks_cache.rs
+index 948988b100..644c0735eb 100644
+--- a/crates/ui/src/egui_app/issues_card/checks_cache.rs
++++ b/crates/ui/src/egui_app/issues_card/checks_cache.rs
+@@ -37,7 +37,7 @@ impl Revision {
+ }
+ 
+ /// The mounted files for a revision. Enumerate setups only when their inputs
+-/// change. Machine metadata and mounted post contents enter the key.
++/// change. File metadata is read in place on every lookup, like HoldInputs.
+ #[derive(Default)]
+ struct FileInputs(RefCell<Option<(Revision, Vec<PathBuf>)>>);
+ 
+@@ -65,7 +65,6 @@ impl FileInputs {
+ pub(crate) struct Key {
+     revision: Revision,
+     files: Vec<FileMeta>,
+-    pub(crate) scripts: camcraft_app::posting::job::MountedScripts,
+     session_posts: Vec<String>,
+     session_machines: Vec<String>,
+ }
+@@ -77,7 +76,6 @@ impl Key {
+         Self {
+             revision,
+             files: state.checks_cache.files.read(state, revision),
+-            scripts: camcraft_app::posting::job::MountedScripts::display(&state.world),
+             session_posts: camcraft_app::session_files::post_names(),
+             session_machines: camcraft_app::session_files::machine_names(),
+         }
+@@ -170,7 +168,7 @@ impl State {
+         let key = Key::of(self);
+         if self.checks_cache.key.as_ref() != Some(&key) {
+             let _span = crate::frame_cost::span("issues_checks");
+-            let (rows, cover) = key.scripts.with_snapshot(|| checks::collect_covered(self));
++            let (rows, cover) = checks::collect_covered(self);
+             self.checks_cache.rows = rows;
+             self.checks_cache.cover = std::sync::Arc::new(cover);
+             self.checks_cache.fixture =
+diff --git a/crates/ui/src/egui_app/issues_card/group_keys_tests.rs b/crates/ui/src/egui_app/issues_card/group_keys_tests.rs
+deleted file mode 100644
+index 1d13e0007b..0000000000
+--- a/crates/ui/src/egui_app/issues_card/group_keys_tests.rs
++++ /dev/null
+@@ -1,51 +0,0 @@
+-//! Gate map: covers ui::egui_app::issues_card and ui::egui_app::layout::visible_rows.
+-//! Provenance: keyboard traversal of CamCraft's grouped warning actions.
+-
+-use super::{Fix, IssueRow, Level, State, causes::Group, draw_row, say::Say};
+-use crate::egui_app::test_harness::Harness;
+-use egui::{Key, Modifiers, ScrollArea, vec2};
+-use egui_kittest::kittest::Queryable;
+-
+-#[test]
+-fn visible_rows_tab_reaches_every_show_move_in_both_directions() {
+-    let groups = (0..25).map(|i| Group {
+-        sentence: format!("Warning {i}"),
+-        remedy: "".into(),
+-        field: None,
+-        count: 1,
+-        first: i + 10,
+-        stops: false,
+-        kind: "warning",
+-        at: vec![i + 10],
+-        more: String::new(),
+-    }).collect::<Vec<_>>();
+-    let row = IssueRow {
+-        level: Level::Review,
+-        cause: "Check Drill1".into(),
+-        op: Some("Drill1".into()),
+-        fix: Fix::Open("Drill1".into()),
+-        say: Say { groups: groups.into(), ..Say::default() },
+-    };
+-    let mut h = Harness::builder().with_size(vec2(640.0, 275.0)).build_ui_state(
+-        move |ui, (state, asked): &mut (State, Option<Fix>)| {
+-            ScrollArea::vertical().animated(false).show(ui, |ui| {
+-                let key = ui.make_persistent_id(("issue-row-open", row.key().as_str()));
+-                ui.data_mut(|d| d.insert_temp(key, true));
+-                draw_row(ui, state, &row, asked);
+-            });
+-        },
+-        (State::new(), None),
+-    );
+-    h.run_steps(3);
+-    h.get_by_label("Copy the operation name").focus();
+-    h.run_steps(2);
+-    for i in (0..25).chain((0..24).rev()) {
+-        let reverse = h.state().1.as_ref().is_some_and(|f| matches!(f, Fix::ShowMove(_, n) if *n > i + 10));
+-        h.state_mut().1 = None;
+-        h.key_press_modifiers(if reverse { Modifiers::SHIFT } else { Modifiers::NONE }, Key::Tab);
+-        h.run_steps(3);
+-        h.key_press(Key::Enter);
+-        h.run_steps(2);
+-        assert_eq!(h.state().1, Some(Fix::ShowMove("Drill1".into(), i + 10)), "group {i}");
+-    }
+-}
+diff --git a/crates/ui/src/egui_app/issues_card/stale_lines.rs b/crates/ui/src/egui_app/issues_card/stale_lines.rs
+index 7f6a8be84e..8f57b98b3c 100644
+--- a/crates/ui/src/egui_app/issues_card/stale_lines.rs
++++ b/crates/ui/src/egui_app/issues_card/stale_lines.rs
+@@ -2,7 +2,7 @@
+ //! change (#6185; the #2201 per-frame rule in `crates/ui/AGENTS.md`). The
+ //! lines come from `op_page::status_text`, which clones the toolpath's
+ //! warnings, so a frame with no edit must not build them again. The key is
+-//! the Checks key (including mounted scripts) plus the stored generation stamp and the
++//! the document's edit revision plus the stored generation stamp and the
+ //! counts that a generation changes without an edit. `State` owns the cache
+ //! (inside `ChecksCache`, never a widget).
+ //! Provenance: our own code; no HSMWorks material.
+@@ -17,7 +17,8 @@ use crate::state::State;
+ /// What the lines read of one operation.
+ #[derive(Clone, Debug, PartialEq)]
+ struct Key {
+-    checks: super::checks_cache::Key,
++    docs: u64,
++    display: u64,
+     stamp: Option<GenStamp>,
+     warnings: usize,
+     moves: usize,
+@@ -58,7 +59,7 @@ impl StaleLines {
+ 
+ /// The lines of operation `name`, from the cache while the key is unchanged.
+ pub(crate) fn lines_of(state: &State, name: &str, stamp: Option<GenStamp>, warnings: usize, moves: usize) -> Arc<Vec<String>> {
+-    let key = Key { checks: super::checks_cache::Key::of(state), stamp, warnings, moves };
++    let key = Key { docs: state.doc_version, display: camcraft_app::operation::display_revision(&state.world), stamp, warnings, moves };
+     let cache = &state.checks_cache.stale_lines;
+     if let Ok(map) = cache.by_op.lock()
+         && let Some((k, v)) = map.get(name)
+diff --git a/crates/ui/src/egui_app/layout/visible_rows.rs b/crates/ui/src/egui_app/layout/visible_rows.rs
+index d796728ab7..1da51c96e2 100644
+--- a/crates/ui/src/egui_app/layout/visible_rows.rs
++++ b/crates/ui/src/egui_app/layout/visible_rows.rs
+@@ -3,61 +3,6 @@
+ 
+ use egui::Ui;
+ 
+-/// Tab finds the next widget in draw order. Shift-Tab hands focus to
+-/// the previous widget on the following pass, so register all the rows
+-/// on both passes. A screen reader needs the whole list at all times.
+-fn full_list(ui: &Ui) -> bool {
+-    if ui.memory(|m| m.options.screen_reader) {
+-        return true;
+-    }
+-    let id = ui.auto_id_with("list tab");
+-    let tab = ui.input(|input| input.key_pressed(egui::Key::Tab));
+-    ui.data_mut(|d| {
+-        if tab {
+-            d.insert_temp(id, true);
+-            true
+-        } else {
+-            d.remove_temp::<bool>(id).is_some()
+-        }
+-    })
+-}
+-
+-/// Bring the newly focused action into the clipped range before the
+-/// next key press, even when scrolling normally uses an animation.
+-pub(crate) fn reveal(button: egui::Response) -> egui::Response {
+-    if button.gained_focus() {
+-        button.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+-    }
+-    button
+-}
+-
+-/// For a wrapped second line, measure the first row with each depth
+-/// label at the current width. Only identical labels can reuse the
+-/// measured height. Measurements live for this layout pass alone.
+-pub(crate) fn wrapped<K: Eq + std::hash::Hash>(
+-    ui: &mut Ui,
+-    labels: impl Iterator<Item = K>,
+-    mut row: impl FnMut(&mut Ui, usize),
+-) {
+-    let full = full_list(ui);
+-    let clip = ui.clip_rect();
+-    let gap = ui.spacing().item_spacing.y;
+-    let mut heights = std::collections::HashMap::<_, f32>::new();
+-    for (i, label) in labels.enumerate() {
+-        let start = ui.cursor().top();
+-        let key = (ui.available_width().to_bits(), label);
+-        if !full && let Some(&height) = heights.get(&key)
+-            && (start + 2.0 * height < clip.top() || start > clip.bottom() + height)
+-        {
+-            ui.allocate_space(egui::vec2(0.0, height));
+-            ui.skip_ahead_auto_ids(1); // the second horizontal
+-        } else {
+-            row(ui, i);
+-            heights.insert(key, (ui.cursor().top() - start - gap).max(0.0));
+-        }
+-    }
+-}
+-
+ /// One horizontal per line. Keep the neighbours for keyboard focus at
+ /// the two edges. Reserve skipped space in the parent scroll, so the
+ /// footer and every following auto-id stay in place as the list moves.
+@@ -67,7 +12,7 @@ pub(crate) fn draw(ui: &mut Ui, count: usize, lines: usize, mut row: impl FnMut(
+     let start = ui.cursor().top();
+     let clip = ui.clip_rect();
+     let at = |y: f32| ((y - start) / (stride * lines as f32).max(1.0)).clamp(0.0, count as f32) as usize;
+-    let range = if count <= 4 || full_list(ui) {
++    let range = if count <= 4 {
+         0..count
+     } else {
+         at(clip.top()).saturating_sub(1)..at(clip.bottom()).saturating_add(2).min(count)
+diff --git a/crates/ui/src/egui_app/move_key_tests.rs b/crates/ui/src/egui_app/move_key_tests.rs
+index 018b853b0b..b0f045e001 100644
+--- a/crates/ui/src/egui_app/move_key_tests.rs
++++ b/crates/ui/src/egui_app/move_key_tests.rs
+@@ -23,15 +23,12 @@ fn state_with_kinds(kinds: &[MoveKind]) -> State {
+     let e = model::find_by_name(&state.world, "Face1").expect("op");
+     let tp = model::toolpath_of(&state.world, &e).expect("path");
+     let mut path = tp.path.clone();
+-    // Use Face1's clearance above the Z20 stock so a live first-traverse
+-    // warning does not replace the first move's normal colour.
+-    let z = 25.0;
+     path.moves = kinds
+         .iter()
+         .enumerate()
+         .map(|(i, k)| {
+             let x = i as f64 * 5.0;
+-            Move::new(*k, p(x, 0.0, z), p(x + 5.0, 0.0, z), (*k != MoveKind::Rapid).then_some(500.0))
++            Move::new(*k, p(x, 0.0, -1.0), p(x + 5.0, 0.0, -1.0), (*k != MoveKind::Rapid).then_some(500.0))
+         })
+         .collect();
+     e.entity_view(&state.world).set(Toolpath::new(path, Vec::new()));
+diff --git a/crates/ui/src/egui_app/op_page.rs b/crates/ui/src/egui_app/op_page.rs
+index 7191559ede..93f3bb0bc9 100644
+--- a/crates/ui/src/egui_app/op_page.rs
++++ b/crates/ui/src/egui_app/op_page.rs
+@@ -19,7 +19,7 @@ use camcraft_app::model;
+ use camcraft_app::schema::Operation;
+ use crate::operation_state::{OperationState, Word};
+ 
+-use crate::operations::{fold_warnings_located, unresolved_note};
++use crate::operations::{fold_warnings, unresolved_note};
+ use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
+ use crate::state::{CommandKind, State};
+ 
+@@ -226,11 +226,10 @@ pub(super) fn details_of(state: &State, target: &str) -> Arc<Details> {
+         let _span = crate::frame_cost::span("op/details.build");
+         let Some(e) = model::find_by_name(&state.world, target) else { return Details::default() };
+         let warnings = camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, &e);
+-        let groups = fold_warnings_located(&warnings);
+-        let focus = model::with_toolpath(&state.world, &e, |tp| crate::path_lines::group_focus(tp, &groups)).unwrap_or_default();
+-        let mut lines: Vec<_> = groups.into_iter().map(|(line, _)| line).collect();
++        let mut lines = fold_warnings(&warnings);
+         lines.extend(crate::path_notes::page_lines(&state.world, &e));
+         lines.extend(state.struck_lines(target));
++        let focus = model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus).unwrap_or_default();
+         let links = focus.iter().map(Option::is_some).collect();
+         Details { operation: model::operation_of(&state.world, &e), lines: Arc::new(lines), links, focus }
+     })
+diff --git a/crates/ui/src/egui_app/op_page/details_tests.rs b/crates/ui/src/egui_app/op_page/details_tests.rs
+index 2ea1dead6a..d83e1f330f 100644
+--- a/crates/ui/src/egui_app/op_page/details_tests.rs
++++ b/crates/ui/src/egui_app/op_page/details_tests.rs
+@@ -293,36 +293,3 @@ fn the_display_hold_matches_a_fresh_check_after_same_length_warning_edits() {
+     put(vec![]);
+     assert_eq!(check(), plain);
+ }
+-
+-/// The fixture can move without regenerating the path. Only the live
+-/// finding locates move zero, while the path retains a gouge on move one.
+-#[test]
+-fn live_warning_links_and_marks_follow_the_same_clamp_as_the_text() {
+-    use camcraft_app::commands::{MoveFixture, TagFixture};
+-    use camcraft_app::geometry::IDENTITY_Q;
+-    use camcraft_app::schema::Location;
+-    let mut state = document();
+-    let w = &state.world;
+-    let e = model::find_by_name(w, OP).unwrap();
+-    let path = model::toolpath_of(w, &e).unwrap().path;
+-    e.entity_view(w).set(Toolpath::new(path.clone(), vec![Warning::Gouge { at: 1 }]));
+-
+-    let block = cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 100.0));
+-    let clamp = testkit::model_with(w, "Clamp1", block.facets.to_vec().into());
+-    testkit::pin_rev(w, &clamp, 1);
+-    state.history.execute(w, TagFixture::new(w, "Clamp1", None).unwrap());
+-    let check = |state: &State, count: usize| {
+-        let warnings = camcraft_app::operation::first_traverse_entity_warnings(&state.world, &e);
+-        let lines = crate::operations::fold_warnings(&warnings);
+-        assert_eq!(lines.len(), count, "{lines:?}");
+-        let expected = crate::path_lines::warning_focus(&Toolpath::new(path.clone(), warnings));
+-        let details = details_of(state, OP);
+-        assert!(details.lines.starts_with(&lines));
+-        let marks = crate::path_overlay::toolpath_overlay(state).marks.len();
+-        assert_eq!((&details.focus, details.links.as_slice(), marks), (&expected, vec![true; count].as_slice(), 6 * count));
+-    };
+-    check(&state, 2);
+-    let low = Location { pos: Point3::new(0.0, 0.0, -90.0), rot: IDENTITY_Q };
+-    state.history.execute(w, MoveFixture::new(w, "Clamp1", low).unwrap());
+-    check(&state, 1);
+-}
+diff --git a/crates/ui/src/egui_app/post_dialog.rs b/crates/ui/src/egui_app/post_dialog.rs
+index b8b8d54801..b17da75d80 100644
+--- a/crates/ui/src/egui_app/post_dialog.rs
++++ b/crates/ui/src/egui_app/post_dialog.rs
+@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
+ use std::path::PathBuf;
+ 
+ use camcraft_app::commands::PostSettingsEdit;
+-use camcraft_app::posting::job::MountedScripts;
+ use camcraft_app::post::options::{DeclaredOption, OptionValue};
+ use camcraft_app::schema::{PostOptions, PostRef, ProgramInfo};
+ use camcraft_app::{posting, setup_post_options};
+@@ -35,7 +34,6 @@ pub struct PostDialogState {
+     pub tab: PostDialogTab,
+     pub setup_target: Option<String>,
+     pub post: PostRef,
+-    pub(crate) scripts: MountedScripts,
+     pub end_units_words: Option<(String, String)>,
+     pub target_dir: String,
+     pub file_name: String,
+@@ -54,14 +52,6 @@ pub struct PostDialogState {
+ 
+ impl PostDialogState {
+     pub fn open(state: &State) -> Self {
+-        Self::from_scripts(state, &MountedScripts::refresh(&state.world))
+-    }
+-
+-    pub(crate) fn from_scripts(state: &State, scripts: &MountedScripts) -> Self {
+-        scripts.with_snapshot(|| Self::load(state, scripts.clone()))
+-    }
+-
+-    fn load(state: &State, scripts: MountedScripts) -> Self {
+         let setup_target = state.post_options_target();
+         // Options can follow the document while the active setup owns its post.
+         // Keep the write target separate from the post whose schema is edited.
+@@ -86,7 +76,11 @@ impl PostDialogState {
+             for s in &mount.setups {
+                 let ctx = (!s.is_empty()).then_some(s.as_str());
+                 if let Some(msg) = posting::bake_yaw_setup_warning(
+-                    &state.world, ctx, None, Some(&mount.post), None,
++                    &state.world,
++                    ctx,
++                    None,
++                    Some(&mount.post),
++                    None,
+                 ) && !wcs_bake_warnings.contains(&msg)
+                 {
+                     wcs_bake_warnings.push(msg);
+@@ -95,7 +89,11 @@ impl PostDialogState {
+         }
+         if mounts.is_empty()
+             && let Some(msg) = posting::bake_yaw_setup_warning(
+-                &state.world, setup_target.as_deref(), Some(options.wcs_rotation), Some(&post), None,
++                &state.world,
++                setup_target.as_deref(),
++                Some(options.wcs_rotation),
++                Some(&post),
++                None,
+             )
+         {
+             wcs_bake_warnings.push(msg);
+@@ -104,9 +102,11 @@ impl PostDialogState {
+             tab: PostDialogTab::Settings,
+             setup_target,
+             post,
+-            scripts,
+             end_units_words,
+-            target_dir: target.dir.map(|p| p.display().to_string()).unwrap_or_default(),
++            target_dir: target
++                .dir
++                .map(|p| p.display().to_string())
++                .unwrap_or_default(),
+             file_name: target.file_name,
+             program_number: info.number.map_or_else(String::new, |n| n.to_string()),
+             program_comment: info.comment.unwrap_or_default(),
+diff --git a/crates/ui/src/egui_app/post_dialog_tabs/post_verdict.rs b/crates/ui/src/egui_app/post_dialog_tabs/post_verdict.rs
+index 5c79129dbe..0b576a1a1c 100644
+--- a/crates/ui/src/egui_app/post_dialog_tabs/post_verdict.rs
++++ b/crates/ui/src/egui_app/post_dialog_tabs/post_verdict.rs
+@@ -113,7 +113,6 @@ fn unjudged(state: &State) -> usize {
+ pub(crate) struct Inputs {
+     setup: Option<String>,
+     post: PostRef,
+-    scripts: camcraft_app::posting::job::MountedScripts,
+     options: PostOptions,
+     values: BTreeMap<String, OptionValue>,
+     reset_script: bool,
+@@ -126,7 +125,6 @@ impl Inputs {
+         Self {
+             setup: d.setup_target.clone(),
+             post: d.post.clone(),
+-            scripts: d.scripts.clone(),
+             options: d.options,
+             values: d.values.clone(),
+             reset_script: d.reset_script,
+@@ -139,7 +137,6 @@ impl Inputs {
+     pub(crate) fn same(&self, d: &PostDialogState) -> bool {
+         self.setup == d.setup_target
+             && self.post == d.post
+-            && self.scripts == d.scripts
+             && self.options == d.options
+             && self.values == d.values
+             && self.reset_script == d.reset_script
+diff --git a/crates/ui/src/egui_app/post_dialog_tabs/process.rs b/crates/ui/src/egui_app/post_dialog_tabs/process.rs
+index 6b89300921..e84536594c 100644
+--- a/crates/ui/src/egui_app/post_dialog_tabs/process.rs
++++ b/crates/ui/src/egui_app/post_dialog_tabs/process.rs
+@@ -30,8 +30,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState) {
+     follow(state, dlg);
+     let setup = setup_of(state, dlg);
+     let queued = state.pending.len();
+-    let scripts = camcraft_app::posting::job::MountedScripts::display(&state.world);
+-    scripts.with_snapshot(|| crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref()));
++    crate::egui_app::setup_pages::post_body(ui, state, setup.as_deref());
+     if state.post_pane.ask {
+         state.post_pane.ask = false;
+         to_library(state, dlg); // "Change..." of the post in use
+@@ -77,7 +76,6 @@ pub(crate) fn merge(dlg: &mut PostDialogState, base: &PostDialogState, fresh: Po
+     // The post and its own options travel together: a new post has a new schema.
+     if dlg.post == base.post && dlg.values == base.values && !dlg.reset_script {
+         dlg.post = fresh.post;
+-        dlg.scripts = fresh.scripts;
+         dlg.end_units_words = fresh.end_units_words;
+         dlg.schema = fresh.schema;
+         dlg.baseline = fresh.baseline;
+diff --git a/crates/ui/src/egui_app/tests/input_owner.rs b/crates/ui/src/egui_app/tests/input_owner.rs
+index 8bbbda708d..7c3224e779 100644
+--- a/crates/ui/src/egui_app/tests/input_owner.rs
++++ b/crates/ui/src/egui_app/tests/input_owner.rs
+@@ -298,8 +298,6 @@ fn other_readers() -> Readers {
+         ("layout/field_ring", "Enter Tab"),
+         ("layout/searchable_combo", "ArrowDown ArrowUp Enter"),
+         ("layout/segments", "Enter"),
+-        // The list exposes every action on Tab. egui still owns focus traversal.
+-        ("layout/visible_rows", "Tab"),
+         ("library_view/frame", "Enter Escape"),
+         ("library_view/list", "Enter"),
+         ("library_view/mod", "Escape"),
+diff --git a/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks.rs b/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks.rs
+index fddecc838d..63f6e4a15d 100644
+--- a/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks.rs
++++ b/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks.rs
+@@ -383,5 +383,3 @@ fn astra22_unjudged_stock_simulation_is_not_a_collision_pass() {
+     assert_eq!(collision.verdict, Verdict::DidNotRun, "{collision:?}");
+     assert!(collision.cause.contains("posed moves"), "{collision:?}");
+ }
+-
+-mod script;
+diff --git a/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks/script.rs b/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks/script.rs
+deleted file mode 100644
+index 9c956d4e81..0000000000
+--- a/crates/ui/src/egui_app/tests/issues_card/checks_review/live_checks/script.rs
++++ /dev/null
+@@ -1,70 +0,0 @@
+-//! Provenance: CamCraft first-traverse fixture and the shipped Klartext declaration.
+-
+-use super::*;
+-
+-/// Only the exact shipped bytes allow the high first traverse. Reopening
+-/// Post must recheck the same-length external copy even at the old mtime.
+-#[test]
+-fn changed_script_refreshes_checks_and_the_live_fixture_warning() {
+-    use crate::egui_app::post_dialog::PostDialogState;
+-    use camcraft_app::{operation, posting, schema::PostRef};
+-    let mut state = first_traverse_job(30.0, Some(50.0));
+-    let file = std::env::temp_dir().join(format!("camcraft-live-post-{}.cps", std::process::id()));
+-    let good = posting::builtin_post_text("Heidenhain Klartext").unwrap();
+-    std::fs::write(&file, good).unwrap();
+-    let time = file.metadata().unwrap().modified().unwrap();
+-    state.world.set(PostRef::File(file.to_string_lossy().into_owned()));
+-    let e = model::find_by_name(&state.world, "Face1").unwrap();
+-    let read = |s: &mut State| {
+-        let _draft = PostDialogState::open(s);
+-        let fixture = s.check_rows().into_iter().find(|r| r.check == checks::Check::Fixture).unwrap();
+-        let warnings = operation::first_traverse_entity_warnings_cached(&s.world, &e);
+-        let low = warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::FirstTraverseLow { fixture: true, .. }));
+-        (fixture.verdict, OperationState::read(s, &e).word, low)
+-    };
+-    let before = read(&mut state);
+-    assert!(!before.2, "{before:?}");
+-    let edited = good.replacen("Original", "Modified", 1);
+-    assert_eq!(good.len(), edited.len());
+-    std::fs::write(&file, edited).unwrap();
+-    std::fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+-    let after = read(&mut state);
+-    let live = operation::post_hold(&state.world, &e);
+-    std::fs::remove_file(file).unwrap();
+-    assert!(live.blocking > 0, "{live:?}");
+-    assert_eq!(after, (Verdict::Failed, Word::PostRefused, true));
+-}
+-
+-/// Z9.5 is below the Z10 stock and a remote Z50 clamp. The post decides
+-/// which one limits the traverse. One warning survives in either case.
+-#[test]
+-fn changed_script_refreshes_the_stale_row_at_the_same_warning_count() {
+-    use crate::egui_app::{issues_card::stale_lines, op_page};
+-    use camcraft_app::{commands::EditOperationParams, posting, schema::PostRef};
+-    let mut state = first_traverse_job(9.5, Some(50.0));
+-    let file = std::env::temp_dir().join(format!("camcraft-stale-post-{}.cps", std::process::id()));
+-    let good = posting::builtin_post_text("Heidenhain Klartext").unwrap();
+-    std::fs::write(&file, good).unwrap();
+-    let w = &state.world;
+-    w.set(PostRef::File(file.to_string_lossy().into_owned()));
+-    let e = model::find_by_name(w, "Face1").unwrap();
+-    let mut params = model::operation_of(w, &e).unwrap().params;
+-    if let OpParams::Face { feed, .. } = &mut params {
+-        *feed = 1000.0;
+-    }
+-    state.history.execute(w, EditOperationParams::new(w, "Face1", params).unwrap());
+-    let read = || {
+-        let st = OperationState::read(&state, &e);
+-        assert_eq!(st.word, Word::Stale);
+-        let stamp = model::operation_of(w, &e).unwrap().stamp;
+-        let old_path = stale_lines::lines_of(&state, "Face1", stamp, st.warnings, st.moves);
+-        (st.warnings, old_path, op_page::status_text(&state, "Face1").2)
+-    };
+-    let before = read();
+-    std::fs::write(&file, format!("{good}\n// custom")).unwrap();
+-    let after = read();
+-    std::fs::remove_file(file).unwrap();
+-    assert_eq!(before.0, after.0);
+-    assert_ne!(before.2, after.2);
+-    assert_eq!(*after.1, after.2);
+-}
+diff --git a/crates/ui/src/egui_app/tests/kept_results.rs b/crates/ui/src/egui_app/tests/kept_results.rs
+index c336ca4602..e086322281 100644
+--- a/crates/ui/src/egui_app/tests/kept_results.rs
++++ b/crates/ui/src/egui_app/tests/kept_results.rs
+@@ -256,19 +256,20 @@ fn a_height_follows_a_change_of_the_setup_in_the_middle_of_a_carry() {
+     if let OpParams::Drill { top_z, .. } = &mut params {
+         *top_z = top;
+     }
+-    let readings = |st: &State| {
++    let compare = |st: &State, what: &str| {
+         let kept = crate::height_memo::height(&st.world, ctx, Some(&SrcRef::Stock), None, top).ok();
+         let fresh = operation::resolve_height(&st.world, ctx, Some(&SrcRef::Stock), top);
++        assert_eq!(kept, fresh, "{what}: the height");
+         let note = crate::height_memo::unresolved_note(&st.world, ctx, Some(&SrcRef::Stock), &params);
+         let missing = operation::resolve_params(&st.world, ctx, Some(&SrcRef::Stock), &params).is_err();
+-        ((kept, note.is_some()), (fresh, missing))
++        assert_eq!(note.is_some(), missing, "{what}: the note {note:?}");
++        fresh
+     };
+     let mut wrong = Vec::new();
+-    for what in ["its own stock", "a 30-degree turn", "a lathe"] {
++    for what in ["its own stock", "a turn that cannot be carried", "a lathe"] {
+         let mut st = job();
+-        let (initial, before) = readings(&st);
+-        assert_eq!(before.0, Some(19.0), "{what}: initial stock");
+-        assert_eq!(initial, before, "{what}: initial reading");
++        let before = compare(&st, "before");
++        assert_eq!(before, Some(19.0));
+         match what {
+             "its own stock" => {
+                 let cmd = SetSetupStockSource::new(&st.world, "Setup2", StockSource::Own).expect(what);
+@@ -283,18 +284,14 @@ fn a_height_follows_a_change_of_the_setup_in_the_middle_of_a_carry() {
+                 run(&mut st, cmd);
+             }
+         }
+-        let (kept, fresh) = readings(&st);
+-        eprintln!("{what}: before {before:?}, fresh {fresh:?}, kept {kept:?} (height, unresolved)");
+-        // A setup may support tilted carries. In that case the two turns
+-        // cancel and the original height is still correct.
+-        if what != "a 30-degree turn" {
+-            assert_ne!(fresh.0, before.0, "{what}: test did not change the stock height");
+-        }
+-        if kept != fresh {
+-            wrong.push(format!("{what}: kept {kept:?}, expected {fresh:?}"));
++        assert_ne!(operation::resolve_height(&st.world, ctx, Some(&SrcRef::Stock), top), before, "{what} changes the height");
++        // Every case is told, not only the first one.
++        if let Err(why) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compare(&st, what))) {
++            wrong.push(why.downcast_ref::<String>().cloned().unwrap_or_default());
++            continue;
+         }
+         assert!(st.history.undo(&st.world));
+-        assert_eq!(readings(&st), (before, before), "{what}: undo");
++        assert_eq!(compare(&st, "undone"), before);
+     }
+     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+ }
+diff --git a/crates/ui/src/egui_app/tests/post_refusal/post_hold_job/reopen.rs b/crates/ui/src/egui_app/tests/post_refusal/post_hold_job/reopen.rs
+index 7475c5beb1..814704d942 100644
+--- a/crates/ui/src/egui_app/tests/post_refusal/post_hold_job/reopen.rs
++++ b/crates/ui/src/egui_app/tests/post_refusal/post_hold_job/reopen.rs
+@@ -56,34 +56,3 @@ fn a_reopened_dialog_drops_the_hold_of_the_closed_one() {
+     settle_hold(&mut h);
+     assert_eq!((starts(&h), line(&h).as_str()), (2, "Verification: passed"));
+ }
+-
+-/// A byte change with identical file metadata while the hold runs must be
+-/// observed at landing, before an answer for the previous copy is retained.
+-#[test]
+-fn changed_script_discards_a_late_hold() {
+-    let mut h = postable();
+-    let file = std::env::temp_dir().join(format!("camcraft-late-hold-{}.cps", std::process::id()));
+-    let good = posting::builtin_post_text("Fanuc").unwrap();
+-    std::fs::write(&file, format!("{good}\n// A")).unwrap();
+-    let time = file.metadata().unwrap().modified().unwrap();
+-    let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+-    posting::post_set(&h.state().state.world, &post);
+-    let release = gate(&mut h);
+-    open(&mut h);
+-    until_running(&mut h);
+-    std::fs::write(&file, format!("{good}\n// B")).unwrap();
+-    std::fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+-    assert_eq!(file.metadata().unwrap().modified().unwrap(), time);
+-    drop(release);
+-    let st = &mut h.state_mut().state;
+-    for _ in 0..3000 {
+-        st.advance_hold();
+-        if !st.post_jobs.hold.running() {
+-            break;
+-        }
+-        std::thread::sleep(Duration::from_millis(2));
+-    }
+-    std::fs::remove_file(file).unwrap();
+-    assert!(!st.post_jobs.hold.running());
+-    assert!(st.post_jobs.hold.reading().is_none(), "retained a verdict for an older script");
+-}
+diff --git a/crates/ui/src/egui_app/tests/post_refusal/post_job/retry.rs b/crates/ui/src/egui_app/tests/post_refusal/post_job/retry.rs
+index 8c411a45bb..d0759d01f6 100644
+--- a/crates/ui/src/egui_app/tests/post_refusal/post_job/retry.rs
++++ b/crates/ui/src/egui_app/tests/post_refusal/post_job/retry.rs
+@@ -189,76 +189,3 @@ fn changing_the_planner_refuses_a_waiting_window_post() {
+     assert!(!second.exists());
+     assert_eq!(h.state().state.post_refusal.as_ref().map(|refusal| &refusal.path), Some(&second));
+ }
+-
+-/// Post must not silently use a new default when Settings still shows the old one.
+-#[test]
+-fn changed_script_reloads_the_displayed_default_before_writing() {
+-    use camcraft_app::post::options::OptionValue;
+-    let (mut h, dir) = (postable(), Folder::new("changed-default"));
+-    let file = dir.0.join("external.cps");
+-    let script = posting::builtin_post_text("Fanuc").unwrap();
+-    let (head, tail) = script.split_once("rigidTapM29:").unwrap();
+-    let enabled = tail.replacen("default: false", "default: true ", 1);
+-    fs::write(&file, format!("{head}rigidTapM29:{enabled}")).unwrap();
+-    let time = file.metadata().unwrap().modified().unwrap();
+-    let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+-    let st = &mut h.state_mut().state;
+-    posting::post_set(&st.world, &post);
+-    st.post_jobs.background = false;
+-    st.post_last_dir = Some(dir.0.clone());
+-    st.post_last_name = Some("part.nc".into());
+-    st.pending.push_back(CommandKind::PostProgramDialog);
+-    h.run_steps(5);
+-    let draft = h.state().state.post_dialog.as_ref().unwrap();
+-    assert_eq!(draft.values.get("rigidTapM29"), Some(&OptionValue::Bool(true)));
+-    assert_eq!(Path::new(&draft.target_dir).join(&draft.file_name), dir.nc());
+-
+-    fs::write(&file, script).unwrap();
+-    fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Post…").click();
+-    h.run_steps(3);
+-    let st = &mut h.state_mut().state;
+-    st.settle();
+-    assert!(!dir.nc().exists(), "wrote with an unseen option default: {}", st.status);
+-    let reloaded = st.post_dialog.as_ref().expect("review the changed script");
+-    assert_eq!(reloaded.values.get("rigidTapM29"), Some(&OptionValue::Bool(false)));
+-    assert!(reloaded.error.as_ref().is_some_and(|e| !e.is_empty()));
+-}
+-
+-/// A script edited after the click but before dispatch must stop even an
+-/// unchanged schema, including the folder and Apply-only routes.
+-#[test]
+-fn changed_script_stops_the_queued_edit_before_apply_or_post() {
+-    use camcraft_app::{commands::PostSettingsEdit, schema::ProgramInfo};
+-    for (tag, write, per_op) in [("single", true, false), ("folder", true, true), ("apply", false, false)] {
+-        let (mut h, dir) = (postable(), Folder::new(&format!("queued-reload-{tag}")));
+-        let file = dir.0.join("external.cps");
+-        let script = posting::builtin_post_text("Fanuc").unwrap();
+-        fs::write(&file, script).unwrap();
+-        let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
+-        let st = &mut h.state_mut().state;
+-        posting::post_set(&st.world, &post);
+-        let before = posting::program_info(&st.world);
+-        let mut draft = PostDialogState::open(st);
+-        draft.options.per_op = per_op;
+-        draft.program_comment = "DRAFT".into();
+-        let edit = PostSettingsEdit {
+-            program_info: Some(ProgramInfo { number: before.number, comment: Some(draft.program_comment.clone()) }),
+-            post_options: Some(draft.options),
+-            script_post: Some(post),
+-            ..Default::default()
+-        };
+-        st.post_dialog = Some(draft);
+-        st.pending.push_back(CommandKind::ApplyPostDialog {
+-            edit,
+-            post_path: (write && !per_op).then(|| dir.nc()),
+-            per_op_dir: per_op.then(|| dir.0.clone()),
+-            program_prefix: None,
+-        });
+-        fs::write(&file, format!("{script}\n// edited after the click")).unwrap();
+-        st.settle();
+-        assert_eq!(posting::program_info(&st.world).comment, before.comment, "{tag} applied an older draft");
+-        assert_eq!(dir.files().len(), 1, "{tag} wrote a program");
+-        assert!(st.post_dialog.as_ref().is_some_and(|d| d.error.is_some()), "{tag} lost the notice");
+-    }
+-}
+diff --git a/crates/ui/src/egui_app/tests/view_notices.rs b/crates/ui/src/egui_app/tests/view_notices.rs
+index 875c9d843d..a0e12f44fe 100644
+--- a/crates/ui/src/egui_app/tests/view_notices.rs
++++ b/crates/ui/src/egui_app/tests/view_notices.rs
+@@ -333,62 +333,3 @@ fn the_strip_says_the_last_command_and_holds_the_meter_while_work_runs() {
+     assert!(h.get_by_label(CANCEL).rect().center().y > y1, "the meter is in the strip");
+     assert!(!shows(&h, "Last: saved part.camproj"), "the meter takes the line's place while work runs");
+ }
+-
+-#[cfg(not(target_arch = "wasm32"))]
+-mod drill_preview {
+-    use super::*;
+-    use camcraft_app::operation::{self, DrillPreview, OpType};
+-    use camcraft_app::schema::Operation;
+-
+-    const NAME: &str = "Drill1";
+-
+-    fn failed() -> (ShellUi, Operation, u64) {
+-        let mut sh = ShellUi::seeded();
+-        let st = &mut sh.state;
+-        st.gen_jobs.background = true;
+-        let e = model::find_by_name(&st.world, "Contour1").expect("seed operation");
+-        let mut op = model::operation_of(&st.world, &e).expect("definition");
+-        op.params = operation::seed_params(OpType::Drill.ordinal());
+-        op.src = SrcRef::Entity("Block".into());
+-        let block = model::find_by_name(&st.world, "Block").expect("part");
+-        camcraft_app::testkit::land_facets(&st.world, &block, std::sync::Arc::default());
+-        assert!(DrillPreview::capture(&st.world, &op).expect("request").build().is_none());
+-        let cache = &st.frame_cache.drill_regions;
+-        let (_, id) = cache.read(st, NAME, &op).expect("snapshot");
+-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+-        while cache.pending() {
+-            cache.begin();
+-            assert_eq!(cache.read(st, NAME, &op), Some((None, id)));
+-            assert!(std::time::Instant::now() < deadline, "preview worker did not finish");
+-            std::thread::yield_now();
+-        }
+-        (sh, op, id.expect("request id"))
+-    }
+-
+-    #[test]
+-    fn failed_drill_projection_is_visible() {
+-        let (sh, _, _) = failed();
+-        let draw = |ui: &mut egui::Ui, sh: &mut ShellUi| {
+-            let view = ui.max_rect();
+-            super::super::super::view_notices::paint(ui, view, None, 1, &mut sh.state);
+-        };
+-        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(draw, sh);
+-        h.run_steps(2);
+-        assert!(painted(&h).iter().any(|(t, _)| t.contains("Drill preview") && t.contains("failed")));
+-        assert!(h.query_all_by_label_contains("Drill preview").next().is_some());
+-    }
+-
+-    #[test]
+-    fn failed_drill_projection_retries_after_a_change() {
+-        let (mut sh, op, id) = failed();
+-        let st = &mut sh.state;
+-        let cache = &st.frame_cache.drill_regions;
+-        cache.begin();
+-        assert_eq!(cache.read(st, NAME, &op), Some((None, Some(id))));
+-        assert!(!cache.pending(), "no busy retry on unchanged frames");
+-        st.history.clear();
+-        let (_, next) = cache.read(st, NAME, &op).expect("snapshot");
+-        assert_ne!(next, Some(id), "same geometry but a new document revision must retry");
+-        assert!(cache.pending());
+-    }
+-}
+diff --git a/crates/ui/src/egui_app/view_notices/toasts.rs b/crates/ui/src/egui_app/view_notices/toasts.rs
+index ada67cf7bd..ff25e235c2 100644
+--- a/crates/ui/src/egui_app/view_notices/toasts.rs
++++ b/crates/ui/src/egui_app/view_notices/toasts.rs
+@@ -60,12 +60,6 @@ pub(super) fn paint(ui: &Ui, free: Rect, state: &mut State) -> Vec<Rect> {
+     let mut free = free;
+     let shown = refusal(ui, free, state);
+     stack(shown, &mut rects, &mut free);
+-    if let Some(name) = state.frame_cache.drill_regions.failed_operation() {
+-        let text = format!("Drill preview failed for {name}. Edit the operation to retry.");
+-        let shown = toast::show(ui, free, Place::Corner, text.clone(), Lead::Dot(true), &[], Extras::default());
+-        announce(ui, shown.as_ref(), &text, "drill-preview");
+-        stack(shown, &mut rects, &mut free);
+-    }
+     let shown = status(ui, free, state);
+     stack(shown, &mut rects, &mut free);
+     let shown = update(ui, free, state);
+diff --git a/crates/ui/src/height_memo.rs b/crates/ui/src/height_memo.rs
+index 7eb9f3d3e9..7c2e2144d2 100644
+--- a/crates/ui/src/height_memo.rs
++++ b/crates/ui/src/height_memo.rs
+@@ -48,25 +48,23 @@ struct Body {
+ #[derive(PartialEq)]
+ struct Key {
+     setup: Option<String>,
+-    setups: Vec<(String, SetupDef)>,
+-    document_machine: (String, Option<camcraft_app::machine::Machine>),
++    definition: Option<SetupDef>,
++    default_definition: Option<(String, SetupDef)>,
+     tilt: Option<Tilt>,
+     bodies: Vec<Body>,
+     excluded_part: Option<Entity>,
+ }
+ impl Key {
+     fn of(world: &World, setup: Option<&str>, tilt: Option<Tilt>) -> Self {
+-        // Stock can pass through several setups. Each source, alignment
+-        // and machine matters, including the inherited machine. The first
+-        // definition also supplies the default stock for upright bounds.
+-        let setups = camcraft_app::setup::names(world)
+-            .into_iter()
+-            .filter_map(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def)))
+-            .collect();
++        let effective = camcraft_app::setup::effective(world, setup);
+         Self {
+-            setup: camcraft_app::setup::effective(world, setup),
+-            setups,
+-            document_machine: camcraft_app::machine::document_of(world),
++            setup: effective.clone(),
++            definition: effective
++                .as_deref()
++                .and_then(|s| camcraft_app::setup::def_of(world, s)),
++            // Untilting retains the shipped default-stock bounds read.
++            default_definition: camcraft_app::setup::effective(world, None)
++                .and_then(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def))),
+             tilt,
+             excluded_part: height_inputs::excluded_part(world),
+             // Include furniture origins, geometry membership and fixture tags as well
+diff --git a/crates/ui/src/operation_state.rs b/crates/ui/src/operation_state.rs
+index 8d99f3988b..673eed5990 100644
+--- a/crates/ui/src/operation_state.rs
++++ b/crates/ui/src/operation_state.rs
+@@ -331,7 +331,7 @@ impl PostHoldCache {
+         }
+         // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
+         // only: the edit revision above is its key (every edit of its inputs is a command).
+-        let hold = inputs.with_scripts(|| PostHold::for_display(w, e));
++        let hold = PostHold::for_display(w, e);
+         let mut phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+         if camcraft_app::tool_body::drill_chuck::side_load(w, e) {
+             let warning = camcraft_app::tool_body::drill_chuck::SIDE_LOAD;
+diff --git a/crates/ui/src/path_lines.rs b/crates/ui/src/path_lines.rs
+index 3a2b8c610a..c11a03441c 100644
+--- a/crates/ui/src/path_lines.rs
++++ b/crates/ui/src/path_lines.rs
+@@ -10,7 +10,6 @@
+ use camcraft_app::cl::MoveKind;
+ use camcraft_app::geometry::Point3;
+ use camcraft_app::schema::Toolpath;
+-use camcraft_app::verify::Warning;
+ use camcraft_app::warned_moves::{move_focus, warned_mask};
+ 
+ use crate::egui_app::colorvision::Semantic;
+@@ -69,20 +68,15 @@ pub(crate) struct PathDraw {
+     pub(crate) marks: Vec<[f32; 6]>,
+ }
+ 
+-#[cfg(test)]
+-pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, dim: f32, arm: f64) -> bool {
+-    lines_with_warnings(d, cache, &cache.warnings, pal, dim, arm)
+-}
+-
+ /// Append `cache`'s lines, direction arrows (#2261, `crate::path_arrows`)
+ /// and warning marks to `d`. Returns false once the vertex budget, which
+ /// the lines and the marks share, is spent (the caller stops drawing
+ /// further paths); the truncation is logged, never silent. A full arrow
+ /// list only stops the arrows.
+-pub(crate) fn lines_with_warnings(d: &mut PathDraw, cache: &Toolpath, warnings: &[Warning], pal: &Semantic, dim: f32, arm: f64) -> bool {
++pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, dim: f32, arm: f64) -> bool {
+     let out = &mut d.lines;
+     let moves = &cache.path.moves;
+-    let warned = warned_mask(warnings, moves.len());
++    let warned = warned_mask(&cache.warnings, moves.len());
+     let ink = arrow_colour(pal, dim);
+     let mut walk = ArrowWalk::new(arm);
+     let mut walking = true;
+@@ -122,7 +116,7 @@ pub(crate) fn lines_with_warnings(d: &mut PathDraw, cache: &Toolpath, warnings:
+     }
+     let c = move_colour(pal, MoveKind::Feed, true, dim);
+     let r = arm * MARK_ARMS;
+-    for at in fold_warnings_located(warnings).into_iter().filter_map(|(_, at)| at) {
++    for at in fold_warnings_located(&cache.warnings).into_iter().filter_map(|(_, at)| at) {
+         let Some(q) = move_focus(moves, at) else { continue };
+         if !push_cross(&mut d.marks, d.lines.len(), q, r, c) {
+             return false;
+@@ -176,12 +170,8 @@ pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], p
+ /// past the path's end.
+ #[must_use]
+ pub fn warning_focus(cache: &Toolpath) -> Vec<Option<[f64; 3]>> {
+-    group_focus(cache, &fold_warnings_located(&cache.warnings))
+-}
+-
+-/// Use the same groups that supplied the displayed warning text.
+-pub(crate) fn group_focus(cache: &Toolpath, groups: &[(String, Option<usize>)]) -> Vec<Option<[f64; 3]>> {
+-    groups.iter()
++    fold_warnings_located(&cache.warnings)
++        .into_iter()
+         .map(|(_, at)| at.and_then(|i| move_focus(&cache.path.moves, i)).map(|q| [q.x, q.y, q.z]))
+         .collect()
+ }
+diff --git a/crates/ui/src/path_overlay.rs b/crates/ui/src/path_overlay.rs
+index deeaf56d62..dd081d5959 100644
+--- a/crates/ui/src/path_overlay.rs
++++ b/crates/ui/src/path_overlay.rs
+@@ -5,7 +5,7 @@
+ //! (crates/ui/AGENTS.md "Frame cost"): the path's content signature and
+ //! its warnings, the palette, the viewport ground, the dim and the
+ //! chevron arm. The chevron arm keys on each model's facet allocation
+-//! and pose. The live warnings supply the marks and colours. The direction arrows
++//! and pose. The display revision guards warning comparisons. The direction arrows
+ //! and the warning marks (#2261) are built with the lines, in the same
+ //! shared list, so a work turn holds one entry for each path.
+ //! Provenance: our own display cache over our own path display; split
+@@ -47,7 +47,10 @@ struct LineEntry {
+     entity: Entity,
+     sig: u64,
+     moves: usize,
+-    warnings: Arc<Vec<Warning>>,
++    warnings: Vec<Warning>,
++    // Toolpath OnSet and OnRemove move the display revision, including
++    // warning replacements with an unchanged path signature.
++    revision: (u64, u64),
+     kinds: [bool; 3],
+     look: Look,
+     built: Built,
+@@ -165,9 +168,8 @@ impl PathLineCache {
+ 
+     /// The lines of `entity`'s cached path under `look`, built when an
+     /// input changed. `None` when the operation has no path.
+-    fn lines_of(&self, world: &World, entity: Entity, look: Look) -> Option<Built> {
+-        // The live first traverse can change even when no path was regenerated.
+-        let warnings = camcraft_app::operation::first_traverse_entity_warnings_cached(world, &entity);
++    fn lines_of(&self, world: &World, entity: Entity, look: Look, history: u64) -> Option<Built> {
++        let revision = (history, camcraft_app::operation::display_revision(world));
+         model::with_toolpath(world, &entity, |tp: &Toolpath| {
+             let mut inner = lock(self);
+             let hit = inner.lines.iter_mut().find(|e| {
+@@ -175,16 +177,16 @@ impl PathLineCache {
+                     && e.sig == tp.path_sig()
+                     && e.moves == tp.path.moves.len()
+                     && e.look == look
+-                    && (Arc::ptr_eq(&e.warnings, &warnings) || e.warnings == warnings)
++                    && (e.revision == revision || e.warnings == tp.warnings)
+             });
+             if let Some(e) = hit {
+-                e.warnings = warnings;
++                e.revision = revision;
+                 return e.built.clone();
+             }
+             let mut d = crate::path_lines::PathDraw::default();
+             let pal = look.pal;
+             let (dim, arm) = (f32::from_bits(look.dim), f64::from_bits(look.arm));
+-            let whole = crate::path_lines::lines_with_warnings(&mut d, tp, &warnings, &pal, dim, arm);
++            let whole = crate::path_lines::cache_lines(&mut d, tp, &pal, dim, arm);
+             let (lines, arrows) = (d.lines.len(), d.arrows.len());
+             let mut verts = d.lines;
+             verts.append(&mut d.arrows);
+@@ -196,7 +198,8 @@ impl PathLineCache {
+                 entity,
+                 sig: tp.path_sig(),
+                 moves: tp.path.moves.len(),
+-                warnings,
++                warnings: tp.warnings.clone(),
++                revision,
+                 kinds: move_kinds(tp),
+                 look,
+                 built: built.clone(),
+@@ -303,7 +306,7 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
+         let selected = state.selection.is_selected(&state.world, &entity);
+         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
+         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
+-        let Some(built) = cache.lines_of(&state.world, entity, look) else {
++        let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {
+             continue;
+         };
+         // The lines, arrows and marks ride one work turn: one entry.
+diff --git a/crates/ui/src/post_job/dispatch.rs b/crates/ui/src/post_job/dispatch.rs
+index 637f5d53b9..288e856fdb 100644
+--- a/crates/ui/src/post_job/dispatch.rs
++++ b/crates/ui/src/post_job/dispatch.rs
+@@ -13,37 +13,9 @@ use crate::egui_app::post_dialog::PostDialogState;
+ use crate::state::State;
+ 
+ impl State {
+-    /// Guard both Apply and every Post door, including "Post only this".
+-    /// A queued press must still refer to the displayed declarations after
+-    /// the folder chooser closes. Keep the destination when reloading.
+-    pub(crate) fn reviewed_scripts(&mut self) -> Option<job::MountedScripts> {
+-        let scripts = job::MountedScripts::refresh(&self.world);
+-        if let Some(dialog) = &self.post_dialog
+-            && (dialog.scripts != scripts || dialog.post != posting::post_of(&self.world)
+-                || dialog.setup_target != self.post_options_target())
+-        {
+-            let mut fresh = PostDialogState::from_scripts(self, &scripts);
+-            fresh.file_name.clone_from(&dialog.file_name);
+-            fresh.target_dir.clone_from(&dialog.target_dir);
+-            let line = "Post script or setup changed. Review the reloaded settings before posting.";
+-            fresh.error = Some(line.to_owned());
+-            self.post_jobs.hold.forget();
+-            self.post_dialog = Some(fresh);
+-            *self.status = line.to_owned();
+-            return None;
+-        }
+-        Some(scripts)
+-    }
+-
+-    pub(crate) fn post(&mut self, request: PostRequest) {
+-        if let Some(scripts) = self.reviewed_scripts() {
+-            scripts.with_snapshot(|| self.dispatch_post(request));
+-        }
+-    }
+-
+     /// A new press drops the previous result. A fallback has the same place
+     /// in the queue as a worker post when the previous worker is stopping.
+-    pub(crate) fn dispatch_post(&mut self, request: PostRequest) {
++    pub(crate) fn post(&mut self, request: PostRequest) {
+         if self.request_quit {
+             return;
+         }
+diff --git a/crates/ui/src/post_job/hold.rs b/crates/ui/src/post_job/hold.rs
+index fe962a2819..2e8375b378 100644
+--- a/crates/ui/src/post_job/hold.rs
++++ b/crates/ui/src/post_job/hold.rs
+@@ -5,7 +5,7 @@
+ //! answer is kept only if the document stamp and the Checks key are still
+ //! the ones of the copy; any other answer is dropped. Until an answer, the
+ //! verdict is `Checking`, which is never a pass. A dialog that opens starts
+-//! with no answer and reads any external post again. What the job cannot take
++//! with no answer: the text of the user's post file is in no key. What the job cannot take
+ //! (background off, an Agie job, a document that does not copy) holds in
+ //! the window, as before. A press of Post, a new document and Quit drop
+ //! the hold (`PostJobs::stop`); its worker ends at its next stop point.
+@@ -162,16 +162,16 @@ impl State {
+         // While an identical request waits or runs, there is still no
+         // verdict. Do not reopen the whole dialog to ask for it again.
+         let hold = &self.post_jobs.hold;
+-        if self.post_jobs.background
++        if self.post_jobs.background && matches!(dlg.post, camcraft_app::schema::PostRef::Builtin | camcraft_app::schema::PostRef::Named(_))
+             && (hold.waiting.as_ref().is_some_and(|w| w.key == key && w.inputs.same(dlg))
+             || hold.running.as_ref().is_some_and(|r| r.stamp == stamp && r.key == key && r.inputs.same(dlg)))
+         {
+             return Verdict::Checking;
+         }
+-        let reading = if !crate::frame_cost::time("post/input", || Inputs::of(&PostDialogState::from_scripts(self, &key.scripts))).same(dlg) {
++        let reading = if !crate::frame_cost::time("post/input", || Inputs::of(&PostDialogState::open(self))).same(dlg) {
+             Reading::unapplied(self, key, dlg)
+         } else if self.in_window_hold() {
+-            let hold = key.scripts.with_snapshot(|| self.hold_here(dlg.options.per_op));
++            let hold = self.hold_here(dlg.options.per_op);
+             Reading::new(self, key, dlg, hold)
+         } else {
+             self.post_jobs.hold.ask(key, dlg);
+@@ -215,7 +215,7 @@ impl State {
+         };
+         let Some(run) = self.post_jobs.hold.running.take() else { return false };
+         // A hold of an older document or of other inputs is dropped, not shown.
+-        if run.stamp != self.post_stamp() || run.key.scripts != job::MountedScripts::refresh(&self.world) || run.key != Key::of(self) {
++        if run.stamp != self.post_stamp() || run.key != Key::of(self) {
+             return true;
+         }
+         match checked {
+@@ -258,8 +258,7 @@ impl State {
+         let watch = Arc::new(Watch::default());
+         let shown = Arc::clone(&watch);
+         // A send with no listener (a dropped hold) is dropped, by design.
+-        let scripts = key.scripts.clone();
+-        let work = move || scripts.with_snapshot(|| drop(tx.send(job::check_hold(staged, per_op, before, shown))));
++        let work = move || drop(tx.send(job::check_hold(staged, per_op, before, shown)));
+         match std::thread::Builder::new().name("post-hold".into()).spawn(work) {
+             Ok(worker) => {
+                 #[cfg(test)]
+@@ -277,7 +276,7 @@ impl State {
+     }
+ 
+     fn hold_in_window_now(&mut self, key: Key, inputs: Inputs, per_op: bool) {
+-        let hold = key.scripts.with_snapshot(|| self.hold_here(per_op));
++        let hold = self.hold_here(per_op);
+         let verdict = crate::egui_app::post_dialog_tabs::post_verdict::of_hold(self, &hold);
+         let reading = Reading { key, stamp: self.post_stamp(), inputs, verdict, hold };
+         self.post_jobs.hold.reading = Some(reading);
+diff --git a/crates/ui/src/state_setup_post_options.rs b/crates/ui/src/state_setup_post_options.rs
+index 846acfba96..1278b9a4c1 100644
+--- a/crates/ui/src/state_setup_post_options.rs
++++ b/crates/ui/src/state_setup_post_options.rs
+@@ -115,7 +115,6 @@ impl State {
+         per_op_dir: Option<PathBuf>,
+         program_prefix: Option<String>,
+     ) {
+-        let Some(scripts) = self.reviewed_scripts() else { return };
+         match SetPostSettings::new(&self.world, edit) {
+             Ok(cmd) => {
+                 if !cmd.is_empty() {
+@@ -130,7 +129,7 @@ impl State {
+                 }
+                 if let Some(dir) = per_op_dir {
+                     let program = program_prefix.unwrap_or_else(|| self.program_name());
+-                    scripts.with_snapshot(|| self.dispatch_post(PostRequest::PerOp { dir, program }));
++                    self.post(PostRequest::PerOp { dir, program });
+                     if self.hold_post_dialog() {
+                         // #7054: on the job; its result comes later.
+                     } else if self.status.starts_with("Post refused") {
+@@ -141,7 +140,7 @@ impl State {
+                         self.post_dialog = None;
+                     }
+                 } else if let Some(path) = post_path {
+-                    scripts.with_snapshot(|| self.dispatch_post(PostRequest::Program(path)));
++                    self.post(PostRequest::Program(path));
+                     if self.hold_post_dialog() {
+                         // #7054: on the job; its result comes later.
+                     } else if self.post_refusal.is_some() {
