@@ -94,6 +94,19 @@ impl CreateOperation {
         Ok((BatchCommand::new(format!("Add {name}"), steps), report))
     }
 
+    /// The window's New button and MCP source "auto" both propose the
+    /// part's outside. An explicit source keeps its authored ring set.
+    #[must_use]
+    pub fn with_proposed_source(mut self, world: &World) -> Self {
+        self.operation.area.outside_outline_only = matches!(
+            (&self.operation.params, &self.operation.src),
+            (OpParams::Contour { tilt: None, .. }, SrcRef::Entity(name))
+                if model::find_by_name(world, name).is_some_and(|e|
+                    model::is_model(world, &e) && crate::sketch::sketch_of(world, &e).is_none())
+        );
+        self
+    }
+
     /// The same proposal for MCP, which explicitly names its tool.
     pub(crate) fn proposing_with_tool(
         world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>,
