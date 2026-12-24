@@ -178,6 +178,47 @@ impl PreparedEdges {
         (&self.0.name, &self.1, self.0.pose)
     }
 
+    /// Match flat rims to the exterior of the complete posed part.
+    /// The planar union fills blind recesses. Through openings remain
+    /// clockwise and cannot supply an exterior. Never infer the exterior
+    /// from a single face or from a sample of section heights.
+    pub fn exterior_rings(&self) -> Vec<super::outline::Ring> {
+        use crate::geo2d::{Loop, Region};
+        let (name, graph, pose) = self.parts();
+        let at = |p| crate::geometry::transform_point(p, pose.pos, pose.rot);
+        let facets: Vec<_> = self.0.tris.iter()
+            .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect();
+        let Some(plan) = crate::operation::facet_shadow(&facets) else { return Vec::new() };
+        // Equivalent polygons necessarily share their quantized bounds.
+        let bounds = |l: &Loop| {
+            let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+            for p in l.points() {
+                b[0] = b[0].min(p.x);
+                b[1] = b[1].min(p.y);
+                b[2] = b[2].max(p.x);
+                b[3] = b[3].max(p.y);
+            }
+            b.map(|x| (x + 0.0).to_bits())
+        };
+        let mut outer = std::collections::HashMap::new();
+        for l in plan.loops().iter().filter(|l| l.is_ccw()) {
+            if let Ok(part) = Region::new(vec![l.clone()]) {
+                outer.entry(bounds(l)).or_insert_with(Vec::new).push(part);
+            }
+        }
+        super::outline::rings(name, graph, pose).into_iter().filter(|r| {
+            if !r.outer { return false; }
+            let Ok(rim) = Loop::new(r.points.clone()).and_then(|l| Region::new(vec![l])) else {
+                return false;
+            };
+            let [l] = rim.loops() else { return false };
+            outer.get(&bounds(l)).into_iter().flatten().any(|part| {
+                rim.difference(part).is_ok_and(|d| d.is_empty())
+                    && part.difference(&rim).is_ok_and(|d| d.is_empty())
+            })
+        }).collect()
+    }
+
     pub fn install(self) {
         let Self(input, graph) = self;
         if mounted(&input.tris, input.part.as_ref()).is_none() {

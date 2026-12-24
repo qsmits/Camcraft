@@ -94,7 +94,7 @@ fn collect(
         note: None,
         wall: None,
     };
-    let mut count = 0;
+    let mut candidates = Vec::new();
     for input in inputs {
         if cancel.load(Ordering::Relaxed) {
             return None;
@@ -108,28 +108,11 @@ fn collect(
             return Some(batch);
         }
         if let Some(choice) = choice {
-            let rings = outline::rings(name, graph, pose);
-            let best = rings
-                .iter()
-                .filter(|r| !choice.outside || r.outer)
-                .map(|r| r.z)
-                .min_by(|a, b| {
-                    (a - choice.level)
-                        .abs()
-                        .total_cmp(&(b - choice.level).abs())
-                });
-            for r in rings {
-                if cancel.load(Ordering::Relaxed) {
-                    return None;
-                }
-                if choice.all
-                    || ((!choice.outside || r.outer)
-                        && best.is_some_and(|z| (r.z - z).abs() <= outline::LEVEL))
-                {
-                    batch.picks.extend(r.picks);
-                    count += 1;
-                }
-            }
+            candidates.extend(if choice.outside && !choice.all {
+                body.exterior_rings()
+            } else {
+                outline::rings(name, graph, pose)
+            });
             batch.bodies.push(body);
             continue;
         }
@@ -147,14 +130,26 @@ fn collect(
         batch.bodies.push(body);
     }
     if let Some(c) = choice {
-        let kind = if c.all {
-            "closed outlines at all levels"
-        } else if c.outside {
-            "outside outlines"
-        } else {
-            "closed outlines"
-        };
-        batch.note = Some(format!("Selected {kind} ({count})"));
+        // A single depth schedule covers the entire result. Break ties
+        // toward the higher rim, independent of model enumeration order.
+        let z = candidates.iter().map(|r| r.z).min_by(|a,b| {
+            (a - c.level).abs().total_cmp(&(b - c.level).abs()).then_with(|| b.total_cmp(a))
+        });
+        let mut count = 0;
+        for ring in candidates {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            if c.all || z.is_some_and(|level| (ring.z - level).abs() <= outline::LEVEL) {
+                batch.picks.extend(ring.picks);
+                count += 1;
+            }
+        }
+        let noun = if count == 1 { "outline" } else { "outlines" };
+        batch.note = Some(match z {
+            Some(level) if !c.all => format!("{count} {noun} at Z {level:.3}"),
+            _ => format!("{count} {noun} at all levels"),
+        });
     }
     Some(batch)
 }
@@ -232,8 +227,18 @@ fn request(state: &mut State, name: String, all: bool, face: Option<(GeoSel, [f6
         *state.status = "Set the operation height first or pick a flat face.".into();
         return;
     }
+    // A named model or a set of picks confines Select all. With
+    // no source, EdgeInput supplies the visible parts of the setup.
+    let mut sources = std::collections::HashSet::new();
+    if choice.is_some() {
+        match &op.src {
+            operation::SrcRef::Entity(name) if !name.is_empty() => { sources.insert(name.as_str()); }
+            operation::SrcRef::Selection(items) => sources.extend(items.iter().map(|p| p.entity.as_str())),
+            _ => {}
+        }
+    }
     let inputs = EdgeInput::visible(&state.world, op.setup.as_deref(), |n| {
-        state.hidden_in_view(n) || face.as_ref().is_some_and(|(p, _)| p.entity != n)
+        state.hidden_in_view(n) || (!sources.is_empty() && !sources.contains(n)) || face.as_ref().is_some_and(|(p, _)| p.entity != n)
     });
     if inputs.is_empty()
         && let Some((pick, _)) = face
