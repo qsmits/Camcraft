@@ -97,7 +97,8 @@ impl State {
                 d.library = self.tool_profile_ui.library.take();
                 d.gauge = r.map_or(self.tool_profile_ui.gauge, |r| r.gauge_len);
                 d.projection = r.map_or(self.tool_profile_ui.projection, |r| r.projection);
-                d.seeded = self.tool_profile_ui.seeded;
+                // `seeded` is not copied: `reseed_holder_projection` below seeds it from the stored
+                // tool, and the old one would write flute plus shank over this number (#8715).
             }
             // #2016: with no pick of the user's, the picker shows the
             // library holder the tool already sits in.

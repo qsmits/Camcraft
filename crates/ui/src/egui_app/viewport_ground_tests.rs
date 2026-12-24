@@ -233,6 +233,7 @@ fn the_light_colour_vision_sets_pass_the_cvd_gate_and_clear_3_to_1() {
             ("feed", p.feed),
             ("rapid", p.rapid),
             ("plunge", p.plunge),
+            ("arrow", p.arrow),
             ("bound include", p.bound_include),
             ("bound exclude", p.bound_exclude),
             ("bound open", p.bound_open),

@@ -162,6 +162,9 @@ impl State {
     /// the post in the window keeps it open. A newer dialog stays.
     pub(super) fn return_dialog(&mut self, dialog: Option<PostDialogState>, out: bool) {
         if let (false, None, Some(mut dialog)) = (out, &self.post_dialog, dialog) {
+            // The post file can have changed on the disk since the last reading, and no key sees
+            // it: the dialog that comes back holds anew, as one that opens does (#8720).
+            self.post_jobs.hold.forget();
             dialog.error = Some(crate::status_reasons::word_line("Post refused"));
             self.post_dialog = Some(dialog);
         }

@@ -221,3 +221,30 @@ fn an_undone_stick_out_stays_undone_when_the_editor_closes() {
     h.run_steps(3);
     assert_eq!((reference(&h, TOOL), open_tool(&h)), (Some(bt30()), None));
 }
+
+/// #8715: the flute length and the stick-out change in one Apply, over a holder that the tool
+/// has. The editor shows the stick-out of the document after the Apply and after the Undo, and
+/// lists no holder as unapplied (before: 57 mm for 70, and 55 mm for 62, and one more Apply
+/// would have written that number). A change of the tool length alone still seeds the draft
+/// again (#3895: `tool_library_assembly`).
+#[test]
+fn a_flute_and_a_stick_out_change_in_one_apply_show_what_the_tool_has() {
+    let mut h = window();
+    pick(&mut h, "BT30 ER20");
+    holder(&mut h).projection = 62.0;
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    let stick = |h: &H| reference(h, TOOL).map(|r| r.projection);
+    assert_eq!(stick(&h), Some(62.0), "the tool starts in the holder at 62 mm");
+    let flute = super::tool_library_editor::tool(&h, TOOL).flute_len;
+    super::tool_library_editor::draft(&mut h).flute_len = flute + 2.0;
+    holder(&mut h).projection = 70.0;
+    h.run_steps(2);
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    assert_eq!(stick(&h), Some(70.0), "the document has 70 mm");
+    assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (70.0, Vec::new()), "the editor shows 70 mm and lists nothing");
+    undo(&mut h);
+    assert_eq!(stick(&h), Some(62.0), "the document has 62 mm again");
+    assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (62.0, Vec::new()), "the editor shows 62 mm and lists nothing");
+}

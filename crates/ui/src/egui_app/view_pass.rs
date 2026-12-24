@@ -274,6 +274,10 @@ pub(crate) fn state_redraw_delay(
 }
 
 #[cfg(test)]
+#[path = "view_pass_selection_tests.rs"]
+mod selection_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{limit_extent, redraw_delay, shell_scale, target_extent, viewport_after_layout};
     use std::time::Duration;

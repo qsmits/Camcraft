@@ -37,6 +37,11 @@ const SEL_EDGE: [f32; 3] = [0.0, 127.0 / 255.0, 1.0];
 const RAPID_DARK: [f32; 3] = [0.95, 0.95, 0.95];
 const RAPID_LIGHT: [f32; 3] = [0.05, 0.05, 0.12];
 
+/// #8695: the faded rapids of the operations that are not selected, off the selection blue
+/// and the grey of the part.
+const OTHERS_DARK: [f32; 3] = [0.60, 0.45, 0.60];
+const OTHERS_LIGHT: [f32; 3] = [0.30, 0.25, 0.00];
+
 const OFF: Semantic = Semantic {
     clean: [0.42, 0.50, 0.62],
     rest: [0.98, 0.72, 0.20],
@@ -44,7 +49,7 @@ const OFF: Semantic = Semantic {
     unjudged: [0.45, 0.46, 0.48],
     feed: [0.20, 0.85, 0.35],
     rapid: RAPID_DARK,
-    rapid_others: [0.30, 0.50, 0.95],
+    rapid_others: OTHERS_DARK,
     plunge: [0.92, 0.30, 0.25],
     arrow: [0.10, 0.78, 0.82],
     select_hot: SEL_FACE,
@@ -63,14 +68,14 @@ const RED_GREEN: Semantic = Semantic {
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.95, 0.85, 0.25],
     rapid: RAPID_DARK,
-    rapid_others: [0.30, 0.50, 0.95],
+    rapid_others: OTHERS_DARK,
     plunge: [0.75, 0.30, 0.00],
-    arrow: [0.10, 0.78, 0.82],
+    arrow: [0.00, 0.70, 0.80],
     select_hot: SEL_FACE,
     select_warm: SEL_EDGE,
-    bound_include: [0.25, 0.45, 1.00],
+    bound_include: [0.55, 0.40, 0.45],
     bound_exclude: [0.95, 0.90, 0.30],
-    bound_open: [0.95, 0.95, 0.95],
+    bound_open: [0.70, 0.65, 0.55],
     text_dark: TextInks {
         warn: Color32::from_rgb(255, 230, 51),
         error: Color32::from_rgb(204, 140, 255),
@@ -90,14 +95,14 @@ const TRITAN: Semantic = Semantic {
     unjudged: [0.80, 0.80, 0.80],
     feed: [0.20, 0.85, 0.35],
     rapid: RAPID_DARK,
-    rapid_others: [0.30, 0.50, 0.95],
+    rapid_others: OTHERS_DARK,
     plunge: [0.92, 0.30, 0.25],
-    arrow: [0.95, 0.95, 0.95],
+    arrow: [0.60, 0.65, 0.70],
     select_hot: SEL_FACE,
     select_warm: SEL_EDGE,
-    bound_include: [0.10, 0.70, 0.75],
+    bound_include: [0.35, 0.90, 0.95],
     bound_exclude: [0.90, 0.15, 0.20],
-    bound_open: [0.95, 0.95, 0.95],
+    bound_open: [0.95, 0.75, 0.75],
     text_dark: TextInks {
         warn: Color32::from_rgb(77, 217, 217),
         error: Color32::from_rgb(255, 128, 128),
@@ -113,7 +118,7 @@ const TRITAN: Semantic = Semantic {
 const OFF_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.08, 0.36, 0.12],
     rapid: RAPID_LIGHT,
-    rapid_others: [0.05, 0.05, 0.12],
+    rapid_others: OTHERS_LIGHT,
     plunge: [0.90, 0.13, 0.13],
     arrow: [0.00, 0.42, 0.47],
     bound_include: [0.10, 0.80, 1.00],
@@ -125,10 +130,10 @@ const OFF_LIGHT_GROUND: Semantic = Semantic {
 const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.55, 0.42, 0.00],
     rapid: [0.35, 0.36, 0.38],
-    rapid_others: [0.00, 0.22, 0.89],
+    rapid_others: OTHERS_LIGHT,
     plunge: [0.22, 0.08, 0.00],
-    arrow: [0.00, 0.42, 0.47],
-    bound_include: [0.00, 0.30, 0.85],
+    arrow: [0.00, 0.50, 0.75],
+    bound_include: [0.05, 0.00, 0.50],
     bound_exclude: [0.55, 0.42, 0.00],
     bound_open: [0.12, 0.12, 0.12],
     ..RED_GREEN
@@ -137,12 +142,12 @@ const RED_GREEN_LIGHT_GROUND: Semantic = Semantic {
 const TRITAN_LIGHT_GROUND: Semantic = Semantic {
     feed: [0.08, 0.36, 0.12],
     rapid: [0.05, 0.05, 0.12],
-    rapid_others: [0.05, 0.05, 0.12],
+    rapid_others: OTHERS_LIGHT,
     plunge: [0.90, 0.13, 0.13],
-    arrow: [0.10, 0.10, 0.10],
-    bound_include: [0.00, 0.40, 0.45],
+    arrow: [0.35, 0.35, 0.30],
+    bound_include: [0.00, 0.30, 0.35],
     bound_exclude: [0.80, 0.05, 0.10],
-    bound_open: [0.12, 0.12, 0.12],
+    bound_open: [0.30, 0.15, 0.15],
     ..TRITAN
 };
 

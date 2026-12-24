@@ -73,20 +73,57 @@ fn the_selection_stays_apart_from_feed_and_plunge() {
     }
 }
 
-/// Numbers for the PR table; asserts only that the table prints.
+/// The selection against the other inks, as the PR table lists them (CIEDE2000 as each eye sees it).
+/// The verdict inks, the move inks and the stock as drawn keep the floor under each eye on each
+/// ground; the plain stock tint (`clean`) is the one ink that is near the selection blue on
+/// purpose, and `selected/plain stock` holds that pair as drawn. The selected face against the
+/// not-judged grey is 19.8 in the normal eye: the gate pair is the edge (`selected/unjudged`).
 #[test]
 fn the_selection_contrast_table() {
     for light in [false, true] {
         for mode in ALL {
             let p = palette_for(mode, light);
-            let row = |sel: [f32; 3]| {
-                [("rest", p.rest), ("gouge", p.gouge), ("unjudged", p.unjudged), ("feed", p.feed), ("rapid", p.rapid), ("plunge", p.plunge), ("clean", p.clean)]
-                    .map(|(n, c)| format!("{n} {:.1}", seen(mode, sel, c)))
-                    .join(", ")
-            };
-            eprintln!("TABLE {mode:?} light {light} face: {}", row(p.select_hot));
-            eprintln!("TABLE {mode:?} light {light} edge: {}", row(p.select_warm));
-            eprintln!("TABLE {mode:?} light {light} stock drawn sel/plain: {:.1}", seen(mode, p.stock_drawn(true), p.stock_drawn(false)));
+            for (what, sel) in [("face", p.select_hot), ("edge", p.select_warm)] {
+                let cols = [("rest", p.rest), ("gouge", p.gouge), ("unjudged", p.unjudged), ("feed", p.feed), ("rapid", p.rapid), ("plunge", p.plunge), ("clean", p.clean)];
+                let row = cols.map(|(n, c)| (n, seen(mode, sel, c)));
+                eprintln!("TABLE {mode:?} light {light} {what}: {}", row.map(|(n, d)| format!("{n} {d:.1}")).join(", "));
+                for (n, d) in row {
+                    let exempt = n == "clean" || (n == "unjudged" && what == "face");
+                    assert!(exempt || d >= MIN_DE00, "{mode:?} light {light}: {what}/{n} {d:.1} < {MIN_DE00}");
+                }
+            }
+            let d = seen(mode, p.stock_drawn(true), p.stock_drawn(false));
+            eprintln!("TABLE {mode:?} light {light} stock drawn sel/plain: {d:.1}");
+            assert!(d >= MIN_DE00, "{mode:?} light {light}: selected/plain stock {d:.1}");
+        }
+    }
+}
+
+/// #8695: every pair of the ink table of the review, under each eye on each ground: the rapid
+/// against the open boundary and the direction arrow, the include boundary against the selected
+/// face and edge (`must_distinguish`), and the faded rapids of the other operations against a
+/// plain part, a selected part, the selection and the selected rapid
+/// (`must_distinguish_on_ground`). Before: protan and deutan dark rapid/open 0.0, tritan dark
+/// rapid/arrow 0.0, protan dark edge/include 2.2, tritan light rapid/open 5.8, normal dark
+/// other rapid/selected part 14.
+#[test]
+fn every_pair_of_the_ink_table_clears_the_floor() {
+    for light in [false, true] {
+        for mode in ALL {
+            let p = palette_for(mode, light);
+            let named = ["rapid/open boundary", "rapid/direction arrow", "selected face/include boundary", "selected edge/include boundary"];
+            let pairs = p.must_distinguish();
+            for name in named {
+                let Some((_, a, b)) = pairs.iter().find(|(n, ..)| *n == name) else { panic!("{name} is not in the table") };
+                let d = seen(mode, *a, *b);
+                eprintln!("TABLE ink {mode:?} light {light} {name}: {d:.1}");
+                assert!(d >= MIN_DE00, "{mode:?} light {light}: {name} {d:.1}");
+            }
+            for (name, a, b) in p.must_distinguish_on_ground(light) {
+                let d = seen(mode, a, b);
+                eprintln!("TABLE ink {mode:?} light {light} {name}: {d:.1}");
+                assert!(d >= MIN_DE00, "{mode:?} light {light}: {name} {d:.1}");
+            }
         }
     }
 }

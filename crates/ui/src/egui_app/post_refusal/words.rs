@@ -79,16 +79,27 @@ fn groups_head(after: &str) -> Option<&str> {
 
 /// The text of a script error without the word "Error", the script's place and its
 /// call stack. The mark stays. The engine writes the stack behind the words, on one
-/// line since #8341.
+/// line since #8341. Only the engine's own part goes (#8732): the first
+/// `(<file>.cps:<line>:<column>)` that the end of the text or a stack line (a new line, or
+/// four spaces and "at ") follows. The script's own words stay, also when they have such
+/// brackets or such words in the middle of a sentence.
 fn script_reason(why: &str) -> std::borrow::Cow<'_, str> {
     let said = why.strip_prefix(SCRIPT_MESSAGE_PREFIX).unwrap_or(why);
     let said = said.strip_prefix("Error: ").unwrap_or(said);
-    let place = said.match_indices(" (").find(|(i, _)| {
+    let place = said.match_indices(" (").find_map(|(i, _)| {
         let open = &said[i + 2..];
-        open.split(')').next().is_some_and(|inside| inside.contains(".cps:"))
+        let close = open.find(')')?;
+        let tail = &open[close + 1..];
+        (is_place(&open[..close]) && (tail.is_empty() || tail.starts_with('\n') || tail.starts_with("    at "))).then_some(i)
     });
-    let end = [place.map(|(i, _)| i), said.find('\n'), said.find("    at ")].into_iter().flatten().min();
-    format!("{SCRIPT_MESSAGE_PREFIX}{}", said[..end.unwrap_or(said.len())].trim_end()).into()
+    format!("{SCRIPT_MESSAGE_PREFIX}{}", said[..place.unwrap_or(said.len())].trim_end()).into()
+}
+
+/// `<file>.cps:<line>:<column>`, as the engine writes a place.
+fn is_place(s: &str) -> bool {
+    let mut parts = s.rsplitn(3, ':');
+    let digits = |p: Option<&str>| p.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+    digits(parts.next()) && digits(parts.next()) && parts.next().is_some_and(|f| f.ends_with(".cps") && f.len() > 4)
 }
 
 #[cfg(test)]

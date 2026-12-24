@@ -56,3 +56,61 @@ fn a_reopened_dialog_drops_the_hold_of_the_closed_one() {
     settle_hold(&mut h);
     assert_eq!((starts(&h), line(&h).as_str()), (2, "Verification: passed"));
 }
+
+/// #8720: a post that is refused brings its dialog back. The post file can have changed on
+/// the disk since the last reading, and no key sees it: the old "Verification: passed" must not
+/// stay on the dialog that comes back.
+#[test]
+fn a_refused_post_brings_the_dialog_back_without_the_last_reading() {
+    let good = posting::builtin_post_text("Fanuc").expect("the shipped post");
+    let bad = format!("{good}\nfunction onSection() {{ throw new Error(\"broken\"); }}\n");
+    let mut h = postable();
+    let file = std::env::temp_dir().join(format!("camcraft-8720-{}.cps", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft-8720-{}.nc", std::process::id()));
+    std::fs::write(&file, good).expect("script");
+    posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned()));
+    open(&mut h);
+    settle_hold(&mut h);
+    assert_eq!(line(&h), "Verification: passed");
+    std::fs::write(&file, bad).expect("script");
+    background(&mut h, LONG);
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::PostProgramFile(out.clone()));
+    st.drain_actions();
+    st.hold_post_dialog();
+    st.settle();
+    assert!(st.post_dialog.is_some(), "the refused post brought the dialog back: {}", *st.status);
+    assert!(st.post_jobs.hold.reading().is_none(), "and the reading of the older file is gone");
+    h.run_steps(3);
+    assert_ne!(line(&h), "Verification: passed", "the dialog does not read the older file");
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_file(&out);
+}
+
+/// #8720: a reading counts only while its key AND its stamp are the document's. A change that
+/// only the stamp sees (the planner choice, which the project does not save) and one that only
+/// the key sees (the machine of the document, written past the history) each drop it.
+#[test]
+fn a_reading_needs_both_the_key_and_the_stamp() {
+    let mut h = postable();
+    open(&mut h);
+    settle_hold(&mut h);
+    assert_eq!(line(&h), "Verification: passed");
+    background(&mut h, LONG);
+    let was = camcraft_app::operation::planner_choice::planner_choice(&h.state().state.world);
+    camcraft_app::operation::planner_choice::set_planner_choice(&h.state().state.world, !was);
+    h.run_steps(3);
+    assert_eq!(line(&h), "Verification: checking", "the stamp moved alone: the reading is dropped");
+    camcraft_app::operation::planner_choice::set_planner_choice(&h.state().state.world, was);
+    background(&mut h, Duration::ZERO);
+    settle_hold(&mut h);
+    assert_eq!(line(&h), "Verification: passed");
+    background(&mut h, LONG);
+    let world = &h.state().state.world;
+    let mut machine = camcraft_app::setup_mount::document_machine(world);
+    machine.0.push_str("-8720");
+    let (path, machine) = machine;
+    world.set(camcraft_app::schema::MachineDef { path, machine });
+    h.run_steps(3);
+    assert_eq!(line(&h), "Verification: checking", "the key moved alone: the reading is dropped");
+}

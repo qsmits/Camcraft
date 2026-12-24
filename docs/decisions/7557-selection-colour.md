@@ -59,3 +59,8 @@ selection blue.
 
 **Cost to change later.** Every colour is a token: a different selection
 colour is a theme change, not a code change.
+
+**Changed by #8695.** The faded rapids of the other operations are no longer the faded blue (dark
+ground) or the blue / near-black (light ground); see `docs/decisions/8695-ink-pairs.md`. Every
+rapid line is dashed, and the colour-vision sets moved their open boundary, include boundary and
+arrow. The selection and the rapid inks above stand.

@@ -385,3 +385,29 @@ fn the_viewer_warning_is_a_word_and_the_reason_is_a_row_of_the_card() {
     let st = &harness.state().state;
     assert!(st.issues_view.reasons.get("Post warning").is_some_and(|r| r.contains(LINE)), "the reason is in the Issues store");
 }
+
+/// #8720: the script warnings of the posted file stay with the viewer after the next edit of the
+/// document. The file on the disk did not change, so they still apply to it: the header keeps
+/// the word "WARNING - posted file" and the hover text (the Issues row goes with the edit).
+#[test]
+fn the_script_warnings_of_the_shown_file_stay_after_an_edit() {
+    const WARN: &str = "post script: the tool change is not at the safe height (8720)";
+    let mut harness = viewer();
+    {
+        let st = &mut harness.state_mut().state;
+        st.warn_post(WARN);
+        if let Some(v) = st.post_view.as_mut() {
+            v.not_judged = PostView::header_note(None, &[WARN.to_owned(), WARN.to_owned()]);
+        }
+    }
+    harness.run_steps(3);
+    assert!(harness.query_by_label("WARNING - see Issues").is_some(), "the warning is current");
+    harness.state_mut().state.doc_version += 1;
+    harness.run_steps(3);
+    assert!(harness.state().state.issues_view.reasons.get("Post warning").is_none(), "the Issues row goes with the edit");
+    assert!(harness.query_by_label("WARNING - posted file").is_some(), "the header keeps the word for the file it shows");
+    let note = harness.state().state.post_view.as_ref().and_then(|v| v.not_judged.clone());
+    assert_eq!(note.as_deref(), Some(WARN), "the hover text is the warning, once");
+    assert_eq!(PostView::header_note(Some("not judged".into()), &[WARN.into()]).as_deref(), Some("not judged; post script: the tool change is not at the safe height (8720)"));
+    assert_eq!(PostView::header_note(None, &[]), None);
+}

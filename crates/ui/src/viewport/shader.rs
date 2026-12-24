@@ -141,3 +141,7 @@ fn fs_region(in: VSOut) -> @location(0) vec4<f32> {
 }
 
 ";
+
+#[cfg(test)]
+#[path = "shader_tests.rs"]
+mod tests;

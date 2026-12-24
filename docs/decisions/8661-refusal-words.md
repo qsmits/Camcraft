@@ -17,3 +17,20 @@ go. The raw text stays in MCP, scripts, the log and the folded "Gate report".
   count and the head are of use there.
 
 **Cost to change later:** one function and its table test.
+
+## #8732 - Only the engine's own place goes from a script's reason
+
+**Decided.** `script_reason` ends the text at the first `(<file>.cps:<line>:<column>)` that
+the end of the text or a stack line (a new line, or four spaces and "at ") follows. Before,
+it ended at the first " (" with ".cps:" inside the brackets, or at the first four spaces and
+"at ", so a script's own "(see shop.cps: line 12) - use tool 6" or "set A    at least 3 mm"
+lost the words that tell the user what to do.
+
+- **Why:** the engine writes its place and its stack at the end only, so only a place of that
+  exact form at that position is the engine's. Two pins hold the two texts of the report.
+- **Limit:** a script that ends its own message in such brackets, or writes a stack line of
+  that form itself, loses that part, as before. "Gate report" has the full text.
+- **Dropped:** to read the stack from the end back (the stack can be longer than any fixed
+  count of lines).
+
+**Cost to change later:** one function and its table test.

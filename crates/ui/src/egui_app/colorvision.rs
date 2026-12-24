@@ -126,6 +126,14 @@ pub fn palette_live(session: &SessionPrefs) -> Semantic {
     palette_for(mode, light).with_selection(hot, warm)
 }
 
+/// The drawn faces of a plain part from the start view (the top and a flank) and the light
+/// that `fs_main` gives each: the plain part is `(0.66, 0.70, 0.76)` times the light, the
+/// selected one `sel_face` times it.
+const PART_TOP_LIGHT: f32 = 0.79;
+const PART_FLANK_LIGHT: f32 = 0.88;
+const PART_TOP: [f32; 3] = [0.52, 0.55, 0.60];
+const PART_FLANK: [f32; 3] = [0.58, 0.61, 0.66];
+
 /// The unselected edge inks the selection must stand off from: the
 /// shaded-mode edge and the wireframe line (viewport `fs_edge`). The
 /// values are rows of the line-ink table (#4209).
@@ -137,7 +145,7 @@ impl Semantic {
 /// M11.5's pick UX), named for the gate's
     /// refusal sentence.
     #[must_use]
-    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 18] {
+    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 22] {
         [
             ("clean/rest", self.clean, self.rest),
             ("clean/gouge", self.clean, self.gouge),
@@ -158,11 +166,39 @@ impl Semantic {
             ("include/exclude boundary", self.bound_include, self.bound_exclude),
             ("include/open boundary", self.bound_include, self.bound_open),
             ("exclude/open boundary", self.bound_exclude, self.bound_open),
+            // #8695: the rapid line runs over the boundary edges and beside the arrows, and
+            // a boundary edge is drawn over a selected face and edge.
+            ("rapid/open boundary", self.rapid, self.bound_open),
+            ("rapid/direction arrow", self.rapid, self.arrow),
+            ("selected face/include boundary", self.select_hot, self.bound_include),
+            ("selected edge/include boundary", self.select_warm, self.bound_include),
+        ]
+    }
+
+    /// The pairs that need the viewport ground, because one side is a faded line (#8695):
+    /// the rapids of the operations that are not selected (`rapid_others`, faded as
+    /// `ground_ink::other_rapid` fades them) against a plain part, a selected part, both
+    /// selection inks and the rapid of the selected operation. The part's drawn faces are
+    /// the top and a flank of the plain part from the start view, and the same two lights
+    /// on the selected part (`fs_main`: `base` or `sel_face` times the light).
+    #[must_use]
+    pub fn must_distinguish_on_ground(&self, light: bool) -> [(&'static str, [f32; 3], [f32; 3]); 7] {
+        let ground = if light { super::theme::Tokens::LIGHT.viewport } else { super::theme::Tokens::DARK.viewport };
+        let other = super::ground_ink::other_rapid(self.rapid_others, crate::path_overlay::OTHERS_DIM, ground);
+        let lit = |c: [f32; 3], k: f32| c.map(|v| v * k);
+        [
+            ("other rapid/plain part top", other, PART_TOP),
+            ("other rapid/plain part flank", other, PART_FLANK),
+            ("other rapid/selected part top", other, lit(self.select_hot, PART_TOP_LIGHT)),
+            ("other rapid/selected part flank", other, lit(self.select_hot, PART_FLANK_LIGHT)),
+            ("other rapid/selected face", other, self.select_hot),
+            ("other rapid/selected edge", other, self.select_warm),
+            ("other rapid/selected rapid", other, self.rapid),
         ]
     }
 
     /// The stock fill as `fs_stock` draws it over the dark ground, lit at
-    /// full key: the tint at its alpha (0.30 plain, 0.55 selected) over
+    /// full key: the tint at its alpha (0.30 plain, 0.70 selected) over
     /// the ground. The selection tokens are blues like the steel tint, so
     /// the pair is judged on what is drawn: tint and density. Selected
     /// stock wears `sel_edge` (the brighter blue) at 0.70: with `sel_face`

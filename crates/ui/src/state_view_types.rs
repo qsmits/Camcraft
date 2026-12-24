@@ -119,10 +119,29 @@ pub struct PostView {
     /// undoable, not saved; the block list belongs to the one program
     /// on screen, so a document switch retires the whole viewer.
     pub trace: bool,
-    /// The material sim's not-judged line for this program
-    /// (`posting::Posted::not_judged`), shown in the viewer's header
-    /// row; `None` when the sim judged it.
+    /// The header note of this program: the material sim's not-judged line
+    /// (`posting::Posted::not_judged`) and the script warnings of the file
+    /// (`posting::Posted::warnings`), made by [`PostView::header_note`]; the
+    /// viewer shows its word in the header row and the text on hover. `None`
+    /// when the sim judged it and the script said nothing. It belongs to the
+    /// file, so it stays after an edit of the document (#8720).
     pub not_judged: Option<String>,
+}
+
+impl PostView {
+    /// The header note of a posted file: the not-judged line, then each other
+    /// script warning once, in the words the window shows.
+    #[must_use]
+    pub fn header_note(not_judged: Option<String>, warnings: &[String]) -> Option<String> {
+        let mut parts: Vec<String> = Vec::new();
+        for text in not_judged.iter().chain(warnings) {
+            let text = crate::egui_app::post_refusal::words::shop_text(text);
+            if !text.is_empty() && !parts.contains(&text) {
+                parts.push(text);
+            }
+        }
+        (!parts.is_empty()).then(|| parts.join("; "))
+    }
 }
 
 /// A dock panel the ribbon's View door can close and reopen. The

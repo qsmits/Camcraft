@@ -124,6 +124,7 @@ impl State {
                 self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
+                    let not_judged = PostView::header_note(p.not_judged, &p.warnings);
                     self.post_view = Some(PostView {
                         path: first.path,
                         program: p.program,
@@ -132,7 +133,7 @@ impl State {
                         line: 0,
                         blocks: p.blocks,
                         trace: false,
-                        not_judged: p.not_judged,
+                        not_judged,
                     });
                     self.bind_post_warning();
                 }
@@ -161,6 +162,7 @@ impl State {
         self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
+            let not_judged = PostView::header_note(p.not_judged, &p.warnings);
             self.post_view = Some(PostView {
                 path: first.path,
                 program: p.program,
@@ -169,7 +171,7 @@ impl State {
                 line: 0,
                 blocks: p.blocks,
                 trace: false,
-                not_judged: p.not_judged,
+                not_judged,
             });
             self.bind_post_warning();
         }

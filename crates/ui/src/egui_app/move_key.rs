@@ -13,7 +13,7 @@
 //! operation's Heights group is open the heights key stands there and this
 //! card is not drawn. The ink is the path ink (`path_lines::move_colour`),
 //! a token group apart from the height-plane colours (decision 4 of
-//! 2026-11-28). Every path line draws solid, so every sample is solid.
+//! 2026-11-28). A rapid draws dashed (`path_lines::push_rapid`), so its sample is dashed.
 
 use camcraft_app::cl::MoveKind;
 
@@ -120,10 +120,14 @@ pub(crate) fn paint(
     for (row, name) in rows.iter().zip(names) {
         let h = name.size().y;
         let mid = y + h * 0.5;
-        painter.line_segment(
-            [egui::pos2(x, mid), egui::pos2(x + SWATCH, mid)],
-            egui::Stroke::new(2.0, hk::rgb8(row.rgb)),
-        );
+        let (from, to) = (egui::pos2(x, mid), egui::pos2(x + SWATCH, mid));
+        let stroke = egui::Stroke::new(2.0, hk::rgb8(row.rgb));
+        if row.kind == MoveKind::Rapid {
+            // The rapid line is dashed in the view, so is its sample (#8695).
+            painter.add(egui::Shape::dashed_line(&[from, to], stroke, SWATCH / 4.0, SWATCH / 6.0));
+        } else {
+            painter.line_segment([from, to], stroke);
+        }
         painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), name, ink.text);
         y += h + ROW_GAP;
     }

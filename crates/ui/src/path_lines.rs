@@ -20,6 +20,35 @@ use crate::operations::fold_warnings_located;
 /// The marker cross's half-arm, in chevron arms.
 const MARK_ARMS: f64 = 1.5;
 
+/// #8695: every rapid line is dashed. No ink keeps the rapid 20 CIEDE2000 units from the part's
+/// own edges and its wireframe in every mode and on both grounds (near-white on a grey wire is
+/// 13.5; near-black on a near-black edge is 7.4), so the rapid differs by form. This is the one
+/// place that makes a dash: a dash is `DASH_ARMS` and a gap `GAP_ARMS` chevron arms long, and a
+/// long rapid takes at most `MAX_DASHES` dashes (the dash grows), so the vertex budget stays.
+pub(crate) const DASH_ARMS: f64 = 4.0;
+pub(crate) const GAP_ARMS: f64 = 3.0;
+pub(crate) const MAX_DASHES: usize = 64;
+
+/// A rapid from `a` to `b` as dashes (two vertices each) in `c`. A segment of under two dashes, or
+/// one with a non-finite or zero arm, draws whole. The last dash ends on `b`.
+pub(crate) fn push_rapid(out: &mut Vec<[f32; 6]>, a: Point3, b: Point3, c: [f32; 3], arm: f64) {
+    let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
+    let len = (dx * dx + dy * dy + dz * dz).sqrt();
+    let period = ((DASH_ARMS + GAP_ARMS) * arm).max(len / MAX_DASHES as f64);
+    if !(arm.is_finite() && arm > 0.0 && len.is_finite() && len > 2.0 * period) {
+        push_line(out, a, b, c);
+        return;
+    }
+    let dash = period * DASH_ARMS / (DASH_ARMS + GAP_ARMS);
+    let n = (len / period).ceil() as usize;
+    let at = |t: f64| Point3::new(a.x + dx * t / len, a.y + dy * t / len, a.z + dz * t / len);
+    for i in 0..n {
+        let t0 = i as f64 * period;
+        let t1 = if i + 1 == n { len } else { (t0 + dash).min(len) };
+        push_line(out, at(t0), at(t1), c);
+    }
+}
+
 /// The colour one move draws in: the gouge colour when warned, else its
 /// kind's - dimmed by `dim` (unselected paths under "show all").
 #[must_use]
@@ -99,13 +128,18 @@ pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, di
             }
             continue;
         }
-        if out.len() + 10 > MAX_OVERLAY_VERTICES {
+        let room = if m.kind == MoveKind::Rapid { 2 * (MAX_DASHES + 1) + 8 } else { 10 };
+        if out.len() + room > MAX_OVERLAY_VERTICES {
             // A pathological cache (millions of file-loaded moves)
             // must not allocate millions of segments either.
             over_budget(out);
             return false;
         }
-        push_line(out, m.from, m.to, c);
+        if m.kind == MoveKind::Rapid {
+            push_rapid(out, m.from, m.to, c, arm);
+        } else {
+            push_line(out, m.from, m.to, c);
+        }
         if walking && m.kind == MoveKind::Feed {
             walk.tag(u32::try_from(out.len()).unwrap_or(u32::MAX));
             walking = walk.feed(&mut d.arrows, m.from, m.to, ink);
@@ -235,7 +269,8 @@ mod tests {
         assert!(d.arrows.iter().all(|v| v[3..6] == pal.arrow));
         assert_eq!((d.arrows[0][0], d.arrows[0][1]), (30.0, 0.0), "half a spacing into the feed travel");
         assert!(!d.lines.iter().any(|v| v[3..6] == pal.arrow), "the lines carry no arrow");
-        assert_eq!(d.lines.len(), 5 * 2, "five move lines");
+        // The rapid in (8 mm) is under two dashes and draws whole; the rapid out (11 mm) is 3 dashes.
+        assert_eq!(d.lines.len(), (4 + 3) * 2, "four move lines and the dashes of one rapid");
         assert_eq!(d.marks.len(), 6, "one warning cross, in its own list");
     }
 
@@ -256,6 +291,73 @@ mod tests {
         assert!(cache_lines(&mut d, &Toolpath::new(ClPath { moves, ..ClPath::default() }, Vec::new()), pal, 1.0, 0.6));
         assert_eq!(d.arrows.len(), 2 * 4, "one arrow on each feed");
         assert_eq!(d.arrow_at, [2, 4, 6, 8], "the arrow on feed k needs 2(k+1) line vertices");
+    }
+
+    /// #8694: the ink of a move. A rapid of the selected operation wears the rapid ink; a rapid of
+    /// another operation wears its own faded ink (`rapid_others`); a warned rapid of another
+    /// operation keeps the gouge colour, dimmed, and does not take the rapid ink back.
+    #[test]
+    fn the_rapids_of_other_operations_have_their_own_ink_and_a_warned_one_stays_gouge() {
+        use crate::egui_app::ground_ink::{dimmed, other_rapid};
+        let ground = crate::egui_app::theme::current().viewport;
+        for pal in [&Semantic::OFF, &Semantic::RED_GREEN, &Semantic::TRITAN, &Semantic::OFF_LIGHT_GROUND] {
+            let dim = crate::path_overlay::OTHERS_DIM;
+            assert_eq!(move_colour(pal, MoveKind::Rapid, false, 1.0), pal.rapid, "selected rapid");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, false, dim), other_rapid(pal.rapid_others, dim, ground), "plain rapid of another operation");
+            assert_ne!(move_colour(pal, MoveKind::Rapid, false, dim), dimmed(pal.rapid, dim, ground), "not the dimmed selected rapid ink");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, true, dim), dimmed(pal.gouge, dim, ground), "warned rapid of another operation");
+            assert_eq!(move_colour(pal, MoveKind::Rapid, true, 1.0), pal.gouge, "warned selected rapid");
+            assert_eq!(move_colour(pal, MoveKind::Feed, false, dim), dimmed(pal.feed, dim, ground), "feed of another operation");
+        }
+    }
+
+    /// The dashes of `push_rapid` as (start, end) distances along a rapid from the origin on X.
+    fn dashes(len: f64, arm: f64) -> Vec<(f64, f64)> {
+        let mut out = Vec::new();
+        push_rapid(&mut out, p(0.0, 0.0, 0.0), p(len, 0.0, 0.0), [1.0; 3], arm);
+        out.as_chunks::<2>().0.iter().map(|l| (f64::from(l[0][0]), f64::from(l[1][0]))).collect()
+    }
+
+    /// #8695: a rapid is the one dashed line (no ink keeps it 20 units from the part's edges and
+    /// wire, so it differs by form): dashes of 4 arms with gaps of 3, the last one ending on the
+    /// end of the move, in the move's colour; a feed and a plunge stay whole.
+    #[test]
+    fn a_rapid_is_dashed_and_a_feed_is_whole() {
+        let d = dashes(70.0, 1.0);
+        assert_eq!(d.len(), 10, "70 mm at 7 mm a period: ten dashes, {d:?}");
+        assert_eq!(d[0], (0.0, 4.0), "a dash of 4 arms from the start");
+        assert_eq!(d[1].0, 7.0, "after a gap of 3 arms");
+        assert_eq!(d.last().map(|x| x.1), Some(70.0), "the last dash ends on the end of the move");
+        for w in d.windows(2) {
+            assert!(w[1].0 > w[0].1, "a gap between the dashes: {w:?}");
+        }
+        let pal = &Semantic::OFF;
+        let moves = vec![
+            Move::new(MoveKind::Rapid, p(0.0, 0.0, 0.0), p(70.0, 0.0, 0.0), None),
+            Move::new(MoveKind::Feed, p(0.0, 5.0, 0.0), p(70.0, 5.0, 0.0), Some(500.0)),
+            Move::new(MoveKind::Plunge, p(0.0, 9.0, 10.0), p(0.0, 9.0, 0.0), Some(100.0)),
+        ];
+        let mut out = PathDraw::default();
+        assert!(cache_lines(&mut out, &Toolpath::new(ClPath { moves, ..ClPath::default() }, Vec::new()), pal, 1.0, 1.0));
+        let lines = out.lines.as_chunks::<2>().0;
+        let on = |y: f32| lines.iter().filter(|l| l[0][1] == y).count();
+        assert_eq!((on(0.0), on(5.0), on(9.0)), (10, 1, 1), "ten dashes, one feed line, one plunge line");
+        assert!(lines.iter().filter(|l| l[0][1] == 0.0).all(|l| l[0][3..6] == pal.rapid), "the dashes wear the rapid ink");
+    }
+
+    /// A short rapid, a bad arm and a very long rapid: whole, whole, and at most `MAX_DASHES`.
+    #[test]
+    fn a_short_rapid_is_whole_and_a_long_one_keeps_the_dash_budget() {
+        assert_eq!(dashes(10.0, 1.0), vec![(0.0, 10.0)], "under two periods draws whole");
+        for arm in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(dashes(70.0, arm).len(), 1, "an arm of {arm} draws the rapid whole");
+        }
+        let long = dashes(1.0e6, 1.0);
+        assert_eq!(long.len(), MAX_DASHES, "the dash grows, not the count");
+        assert_eq!(long.last().map(|x| x.1), Some(1.0e6));
+        let mut out = Vec::new();
+        push_rapid(&mut out, p(0.0, 0.0, 0.0), p(f64::NAN, 0.0, 0.0), [1.0; 3], 1.0);
+        assert_eq!(out.len(), 2, "a non-finite end draws one line, as before");
     }
 
     #[test]

@@ -51,3 +51,20 @@ document in front of the user.
 
 The debounce is one constant (`post_job::hold::DEBOUNCE`). A Check button
 adds one control and one call of `Hold::ask`.
+
+## #8720 - Follow-ups of the post window
+
+- **The viewer keeps the script warnings of the file that it shows.** The header note of a
+  posted file (`PostView::header_note`) is the not-judged line and the script warnings, once
+  each, in the words of the window. The word is "WARNING - see Issues" while the Issues row is
+  current and "WARNING - posted file" after the next edit of the document; the hover text is the
+  note. The file on the disk did not change, so its warnings still apply. *Dropped:* a second
+  field in `PostView` (sixteen literals); the note is one text, as the not-judged line was.
+- **A dialog that a refused post brings back forgets the last reading** (`return_dialog` calls
+  `hold.forget()`, as a dialog that opens does): the post file can have changed on the disk, and
+  no key sees it.
+- **A reading counts only while its key and its stamp are the document's.** A pin changes each
+  alone (the planner choice moves only the stamp; the document machine, written past the history,
+  moves only the key).
+
+**Cost to change later:** one function (`header_note`) and one call.

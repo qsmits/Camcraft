@@ -145,3 +145,20 @@ fn words_of_the_gate_in_a_name_or_a_message_take_nothing_away() {
         assert!(shop_text(&raw).contains(gouge), "a gouge is always shown: {raw}");
     }
 }
+
+/// #8732: the script's own reason keeps its end. Only the engine's place and call stack go:
+/// the last brackets `(<file>.cps:<line>:<column>)` that the end of the text or a stack line follows.
+#[test]
+fn the_end_of_the_scripts_own_reason_stays() {
+    let table = [
+        ("tool 5 is not listed (see shop.cps: line 12) - use tool 6", "tool 5 is not listed (see shop.cps: line 12) - use tool 6"),
+        ("tool 5 is not listed (see shop.cps: line 12) - use tool 6 (shop.cps:12:5)", "tool 5 is not listed (see shop.cps: line 12) - use tool 6"),
+        ("set A    at least 3 mm - use tool 6", "set A    at least 3 mm - use tool 6"),
+        ("set A    at least 3 mm - use tool 6 (shop.cps:7:9)    at onCommand (shop.cps:7:9)    at main (shop.cps:30:3)", "set A    at least 3 mm - use tool 6"),
+        ("two (a.cps:1:2) words (b.cps:3:4)\n    at f (b.cps:3:4)", "two (a.cps:1:2) words"),
+    ];
+    for (raw, want) in table {
+        let shown = shop_text(&format!("post engine: post script: {MARK}Error: {raw}"));
+        assert_eq!(shown, format!("{MARK}{want}"), "{raw}");
+    }
+}
