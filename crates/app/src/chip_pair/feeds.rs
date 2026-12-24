@@ -150,7 +150,16 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
 pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
     let mut out = posted(p);
     if let Some(path) = path.filter(|t| !t.moves.is_empty()) {
-        out.retain(|f| f.always || on_its_moves(f, &path.moves));
+        let (kept, dropped): (Vec<_>, Vec<_>) = out.into_iter().partition(|f| f.always || on_its_moves(f, &path.moves));
+        out = kept;
+        // A number that the path runs on another move than its row names stays
+        // judged by that row, unless a kept row states the same number.
+        for f in dropped {
+            let runs = path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6));
+            if runs && !out.iter().any(|k| (k.feed - f.feed).abs() < 1e-6) {
+                out.push(f);
+            }
+        }
     }
     out
 }

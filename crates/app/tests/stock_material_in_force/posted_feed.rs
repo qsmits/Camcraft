@@ -354,3 +354,30 @@ fn a_pass_feed_raised_for_a_thin_chip_is_judged_at_full_width_down_the_helix() {
     assert!(said.starts_with("Op1: lead-in feed 400 at 1500 rpm"), "{said}");
     assert_eq!(judge(200.0, 50.0), None, "stated entry feeds clear it: the thin pass itself is inside the table");
 }
+
+/// The plunge number on a level pass of the path, and on no plunge: no row but the
+/// plunge feed's states it, so that row judges it. x2.50 is refused, also after
+/// the project is opened again.
+#[test]
+fn a_number_on_another_move_than_its_row_names_is_judged_all_the_same() {
+    use camcraft_app::cl::MoveKind;
+    let w = pocket_job(Entry3D::Plunge, |p| *plunge_mut(p) = 600.0);
+    let e = model::find_by_name(&w, "Pocket1").expect("pocket");
+    let cached = model::toolpath_of(&w, &e).expect("a path");
+    let mut path = cached.path;
+    for m in &mut path.moves {
+        if m.feed == Some(600.0) {
+            m.feed = Some(60.0);
+        }
+    }
+    let level = path.moves.iter_mut().find(|m| m.kind == MoveKind::Feed && m.to.z == m.from.z && m.feed == Some(200.0)).expect("a level pass");
+    level.feed = Some(600.0);
+    e.entity_view(&w).set(camcraft_app::schema::Toolpath::new(path, cached.warnings));
+    let back = new_world();
+    camcraft_app::project::open(&back, &camcraft_app::project::save_text(&w).expect("save")).expect("open");
+    for w in [&w, &back] {
+        let said = chip_pair::problems(w).join("\n");
+        assert!(said.contains("Pocket1: plunge feed 600 at 1500 rpm") && said.contains("(x2.50)"), "{said:?}");
+        assert!(camcraft_app::posting::post_setup_unwritten(w).is_err(), "the post refuses it");
+    }
+}
