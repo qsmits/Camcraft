@@ -26,9 +26,14 @@ pub(in crate::egui_app) const MORE: &str = "More";
 /// The narrowest tab that is worth drawing, in points.
 const TAB_MIN: f32 = 110.0;
 
+/// Whether the bar has the menus Edit, View, Operations, Window and Help beside
+/// File. #7030 leaves them out: `false` here gives that bar, and nothing else
+/// changes. Before that, the switches of View > Panels need a second place.
+const MENUS_IN_BAR: bool = true;
+
 /// The menus after the kit's File button, in bar order.
 fn other_menus() -> Vec<Menu> {
-    Menu::ALL.iter().copied().filter(|m| *m != Menu::File).collect()
+    Menu::ALL.iter().copied().filter(|m| MENUS_IN_BAR && *m != Menu::File).collect()
 }
 
 /// How much of the row fits: the menus shown, the controls shown (Save,
