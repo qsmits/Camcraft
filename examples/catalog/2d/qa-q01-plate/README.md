@@ -5,8 +5,9 @@ The run of 2026-11-20 made it on v0.24.0 and posted it only after workarounds. I
 #3019 (the default lead on a contour with tabs was held for crossings), #3020 (a shallow
 spot into a 5 mm pilot was refused as a gouge), #3021 (pocket with an island left
 scallops, verify passed it) and #3022 (`set_operation_setup` re-sorted operations).
-All four are closed. This case runs q01 on main with none of the workarounds: the contour
-keeps its default lead and the spot goes into the pilot as it is.
+All four are closed. This case keeps the original 8 mm straight lead and spots into the
+pilot at the default depth. The script specifies that lead because a new contour now
+starts with an arc sized to the tool.
 
 The plate is clean-room, made by `model/gen_qa_q01_plate_obj.py`. It is 120 x 80 x 12 mm,
 corners R6, aluminium 6061. A 60 x 40 mm pocket (inner corners R4) is 6 mm deep around a
@@ -23,7 +24,7 @@ and the part top is Z-1. All dimensions are in millimetres.
 |---|---|---|---|
 | 1 | Face | EM-1000-4FL, 10 mm end mill | Takes the 1 mm skin to Z-1 (the part top) |
 | 2 | Pocket (2D Pocket) | EM-0600-4FL, 6 mm end mill | Two 3 mm levels to Z-7 around the island; the 6 mm tool fits the R4 corners |
-| 3 | Outside (2D Contour) | EM-1000-4FL | Outside, through to Z-13, four tabs 3 mm wide and 1 mm high, default lead |
+| 3 | Outside (2D Contour) | EM-1000-4FL | Outside, through to Z-13, four tabs 3 mm wide and 1 mm high, 8 mm straight lead |
 | 4 | Spot (Drill, `spot`) | SPOT-0600: DR-0600 as a 90 degree spot drill | A 2 mm dimple at all five holes, the 5 mm pilot included |
 | 5 | Peck drill (Drill, `deep`) | DR-0660, 6.6 mm drill | Four through holes, `G83` with a 4 mm peck |
 | 6 | Tap drill (Drill, `drill`) | DR-0500, 5.0 mm drill | The M6 pilot, 10 mm deep from the island top, `G81` |
@@ -41,7 +42,7 @@ modelled holders.
 - Pocket: the cuts reach Z-7 and none is nearer than 11 mm to the island centre (X63 Y43):
   the island radius 8 and the tool radius 3.
 - Outside: the levels are Z-4, Z-7, Z-10, Z-12 (the tab top) and Z-13. The last pass rides over
-  the tabs at Z-11.95. The corners are `G2` arcs. The lead is the default one.
+  the tabs at Z-11.95. The corners are `G2` arcs. The lead runs from Y38.192 to Y30.192.
 - Spot: five `G81` blocks to Z-3. Peck drill: four `G83` blocks, `Q4`, to Z-15.983 (the drill
   point passes 1 mm of break-through below the plate).
 - Tap drill: `G81 X63 Y43 Z-11`. Tap: `S600` and `G84 X63 Y43 Z-9 R0 F600`: the feed is the speed
