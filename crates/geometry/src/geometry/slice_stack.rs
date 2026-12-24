@@ -53,10 +53,16 @@ impl<'a> SectionStack<'a> {
     /// mesh check. For invalid inputs or overlapping ranges keep the
     /// ordinary reader (and its diagnostics).
     pub fn new(facets: &'a [Triangle], bodies: &'a [Range<usize>]) -> Option<Self> {
-        if bodies.len() >= 2
-            && (bodies.iter().any(|b| facets.get(b.clone()).is_none())
-                || bodies.windows(2).any(|w| w[0].end > w[1].start))
-        {
+        // An empty list denotes the whole mesh. Otherwise every facet
+        // must belong to exactly one body, in storage order.
+        let mut next = 0;
+        for body in bodies {
+            if body.start != next || body.is_empty() || body.end > facets.len() {
+                return None;
+            }
+            next = body.end;
+        }
+        if !bodies.is_empty() && next != facets.len() {
             return None;
         }
         let mut spans = Vec::with_capacity(facets.len());
@@ -116,3 +122,7 @@ impl<'a> SectionStack<'a> {
         (material_above_of(self.facets, self.bodies, z), self.facets.len())
     }
 }
+
+#[cfg(test)]
+#[path = "slice_stack_tests.rs"]
+mod tests;
