@@ -246,7 +246,8 @@ impl State {
             match operation::detect_holes_matching(&self.world, name, current, setup, &src, &t, size) {
                 Ok(Some(found)) => Ok(found),
                 Ok(None) => {
-                    let line = operation::hole_proposal::Sizes::read(&self.world, setup, &src, current).miss(&t);
+                    let line = operation::hole_proposal::drawn_threads_line(&self.world, name, setup, &src, current, &t)
+                        .unwrap_or_else(|| operation::hole_proposal::Sizes::read(&self.world, setup, &src, current).miss(&t));
                     if draft {
                         self.note_holes(name, &tool, line);
                     } else {

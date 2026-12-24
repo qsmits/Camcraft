@@ -3,7 +3,7 @@
 
 use camcraft_app::model;
 use camcraft_app::operation::{OpParams, OpType, hole_proposal};
-use camcraft_app::tools::Tool;
+use camcraft_app::tools::{Tool, ToolKind};
 use egui::Ui;
 
 use super::super::{
@@ -78,7 +78,10 @@ pub(in crate::egui_app) fn geometry(ui: &mut Ui, state: &mut State, setup: Optio
     explain(ui, state, &choices);
     summary::rows(ui, tip.as_deref());
     if count == 0 && !marks.pending && state.hole_message().is_none() {
-        let line = if marks.all_made {
+        let drills = tool.is_none_or(|t| t.kind == ToolKind::Drill);
+        let line = if let Some(line) = marks.threads.as_deref().filter(|_| drills) {
+            line
+        } else if marks.all_made {
             hole_proposal::ALL_MADE
         } else {
             "none yet - Detect holes reads them from the model"

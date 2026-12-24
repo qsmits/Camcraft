@@ -34,6 +34,8 @@ pub(crate) struct Marks {
     selected: Vec<Hole>,
     pub(crate) lines: Arc<Vec<[f32; 6]>>,
     pub(crate) all_made: bool,
+    /// What a Drill says when only holes with a drawn thread are left.
+    pub(crate) threads: Option<String>,
 }
 
 #[derive(Default)]
@@ -90,6 +92,7 @@ pub(crate) fn read(state: &State) -> Arc<Marks> {
         });
     }
     let remaining = Remaining::read(&state.world, op.setup.as_deref(), &key.source, Some(&key.name), &draft.params);
+    let remaining = remaining.openable(&state.world, &key.name, op.setup.as_deref(), &key.source, &draft.params, None, false);
     let mut lines = Vec::new();
     let quiet = key.ink.map(|v| v * crate::path_overlay::OTHERS_DIM);
     for (holes, ink, live) in [(selected, key.ink, true), (remaining.covered.as_slice(), quiet, false)] {
@@ -105,6 +108,7 @@ pub(crate) fn read(state: &State) -> Arc<Marks> {
     let marks = Arc::new(Marks {
         lines: Arc::new(lines),
         all_made: remaining.all_made(),
+        threads: remaining.threads_line(),
         sizes: remaining.sizes,
         selected: selected.to_vec(),
         pending: false,

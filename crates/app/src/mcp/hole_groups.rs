@@ -266,7 +266,7 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
     let operation::DetectedHoles { params: next, skipped, undersize, counterbores } = if let Some(t) = tool {
         match operation::detect_holes_by_tool(&env.world, &key, &op.params, setup, &op.src, filter, &t)? {
             None => {
-                let message = sizes.miss(&t);
+                let message = operation::hole_proposal::drawn_threads_line(&env.world, &key, setup, &op.src, &op.params, &t).unwrap_or_else(|| sizes.miss(&t));
                 return Ok(json!({
                     "operation": key, "status": "unchanged", "holes": 0, "radial_holes": 0,
                     "message": message, "sizes": size_rows(&sizes)

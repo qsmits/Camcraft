@@ -266,6 +266,54 @@ fn all_holes_have_an_operation_the_next_drill_waits_for_a_pick() {
     assert!(h.query_by_label(DONE).is_some(), "{:?}", structural::painted(&h));
 }
 
+/// The drawn M8 of the plate: a Drill cuts into it until a Tap is there.
+#[test]
+fn a_third_drill_starts_empty_and_a_tap_brings_its_drill_before_it() {
+    const M8: &str = "2 holes have a modeled M8x1.25 thread: add a Tap for them, then a Drill Ø6.8 is allowed, or use Thread.";
+    let mut h = plate(&[]);
+    for (n, d) in [(8, 5.5), (4, 8.0)] {
+        new_op(&mut h, OpType::Drill);
+        check(&h, n, d);
+    }
+    h.state_mut().state.op_groups.show_only(OpType::Drill, SEC_GEO);
+    crate::actions::add_operation_with(&mut h.state_mut().state, OpType::Drill.ordinal(), "DR-0800");
+    h.state_mut().state.drain_actions();
+    h.state_mut().state.sync_ops_ui();
+    h.run_steps(5);
+    let third = h.state().state.op_ui.name.clone();
+    assert!(page(&h).is_empty(), "{:?}", page(&h));
+    assert!(h.query_by_label(M8).is_some(), "{:?}", structural::painted(&h));
+    assert!(h.query_by_label(DONE).is_none());
+    click(&mut h, "M8 (2)");
+    assert_eq!(page(&h).len(), 2, "by hand they are taken");
+    let st = &mut h.state_mut().state;
+    while model::find_by_name(&st.world, &third).is_some() {
+        assert!(st.history.undo(&st.world));
+    }
+
+    rack(st, &["TAP-M8"]);
+    crate::actions::add_operation_with(st, OpType::Drill.ordinal(), "TAP-M8");
+    st.drain_actions();
+    st.sync_ops_ui();
+    let tap = st.op_ui.name.clone();
+    assert_eq!(drill(&st.op_ui.params).len(), 2);
+    crate::actions::add_operation_with(st, OpType::Drill.ordinal(), "DR-0800");
+    st.drain_actions();
+    st.sync_ops_ui();
+    h.run_steps(5);
+    let st = &h.state().state;
+    assert_eq!(st.op_ui.tool, "DR-0680", "{}", st.status);
+    assert_eq!(page(&h).len(), 2);
+    let order: Vec<String> = camcraft_app::setup::operation_order(&st.world).into_iter().map(|(n, _)| n).collect();
+    let place = |n: &str| order.iter().position(|o| o == n).expect("in the program");
+    assert_eq!(place(&st.op_ui.name) + 1, place(&tap), "{order:?}");
+    let name = st.op_ui.name.clone();
+    let st = &mut h.state_mut().state;
+    assert!(st.history.undo(&st.world), "one step");
+    assert!(model::find_by_name(&st.world, &name).is_none());
+    assert!(model::find_by_name(&st.world, "DR-0680").is_none());
+}
+
 /// Optional evidence. Replace the harness's placeholder with the actual
 /// 3D pass at the workspace's projection, including the operation marks.
 fn shot(h: &mut H, name: &str) {

@@ -97,6 +97,94 @@ fn detect_by_tool_uses_the_m6_record_for_a_non_nominal_minor() {
     }
 }
 
+const M8: &str = "2 holes have a modeled M8x1.25 thread: add a Tap for them, then a Drill Ø6.8 is allowed, or use Thread.";
+
+/// Two blocks of 20 in one solid, each with a plain through hole of `d`.
+fn write_plain_holes(path: &Path, d: f64) {
+    use camcraft_app::geometry::Point3;
+    const N: usize = 64;
+    let mut out = String::from("solid plate\n");
+    let mut face = |p: &[Point3]| {
+        for i in 1..p.len() - 1 {
+            out.push_str("facet normal 0 0 0\nouter loop\n");
+            for v in [p[0], p[i], p[i + 1]] {
+                out.push_str(&format!("vertex {} {} {}\n", v.x, v.y, v.z));
+            }
+            out.push_str("endloop\nendfacet\n");
+        }
+    };
+    for (cx, joined) in [(0.0, 1.0), (20.0, -1.0)] {
+        let at = |i: usize, outside: bool, z: f64| {
+            let (y, x) = (std::f64::consts::TAU * (i % N) as f64 / N as f64).sin_cos();
+            let r = if outside { 10.0 / x.abs().max(y.abs()) } else { d * 0.5 };
+            let flat = |v: f64| if outside && (v.abs() - 10.0).abs() < 1e-9 { 10.0 * v.signum() } else { v };
+            Point3::new(cx + flat(x * r), flat(y * r), z)
+        };
+        for i in 0..N {
+            let (a, b, c, e) = (at(i, true, 10.0), at(i + 1, true, 10.0), at(i + 1, false, 10.0), at(i, false, 10.0));
+            let low = |p: Point3| Point3::new(p.x, p.y, 0.0);
+            face(&[a, b, c, e]);
+            face(&[low(e), low(c), low(b), low(a)]);
+            face(&[low(c), low(e), e, c]);
+            let shared = (a.x - cx) * joined == 10.0 && (b.x - cx) * joined == 10.0;
+            if !shared {
+                face(&[low(a), low(b), b, a]);
+            }
+        }
+    }
+    out.push_str("endsolid plate\n");
+    std::fs::write(path, out).expect("write the plate");
+}
+
+/// What Generate refuses is not proposed: the tap drill of a drawn M8 cuts its wall.
+#[test]
+fn a_third_drill_leaves_the_drawn_threads_and_says_the_way() {
+    let mut c = plate();
+    c.ok("add_tool", json!({ "catalog": "DR-0680" }));
+    for (name, tool, n) in [("Small", "DR-0550", 8), ("Large", "DR-0800", 4)] {
+        let made = c.ok("add_operation", json!({ "kind": "Drill", "name": name, "source": "plate", "tool": tool }));
+        assert_eq!(made["hole_proposal"]["count"], n);
+    }
+    let third = c.ok("add_operation", json!({ "kind": "Drill", "name": "M8", "source": "plate", "tool": "DR-0680" }));
+    assert_eq!(third["hole_proposal"]["count"], 0, "{third}");
+    assert_eq!(third["hole_proposal"]["message"], M8);
+    let detect = json!({ "name": "M8", "tool": "DR-0680" });
+    let none = c.ok("detect_holes", detect.clone());
+    assert_eq!(none["status"], "unchanged");
+    assert_eq!(none["message"], M8);
+    assert!(none["sizes"].as_array().unwrap().iter().any(|s| s["label"] == "M8" && s["count"] == 2), "{none}");
+    let why = c.refused("generate", json!({ "name": "M8" }));
+    assert!(why.contains(M8), "{why}");
+
+    // By hand they are taken, and with a Tap on them Detect takes them too.
+    let found = c.ok("detect_holes", json!({ "model": "plate", "tool": "DR-0680" }));
+    let by_hand = found["groups"][0]["holes"].as_array().unwrap().iter()
+        .map(|h| json!({ "xy": h["xy"], "radius": h["radius"], "entry_z": h["entry_z"], "floor_z": h["floor_z"], "through": h["through"] }))
+        .collect::<Vec<_>>();
+    c.ok("edit_operation", json!({ "name": "M8", "params": { "holes": by_hand } }));
+    c.ok("undo", json!({}));
+    c.ok("add_tool", json!({ "catalog": "TAP-M8" }));
+    let tap = c.ok("add_operation", json!({ "kind": "Drill", "name": "Tap", "source": "plate", "tool": "TAP-M8" }));
+    assert_eq!(tap["hole_proposal"]["count"], 2, "a Tap is no Drill: {tap}");
+    assert_eq!(c.ok("detect_holes", detect)["holes"], 2);
+}
+
+#[test]
+fn a_plain_tap_drill_hole_is_still_proposed() {
+    let dir = std::env::temp_dir().join(format!("camcraft_plain_m8_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("plain.stl");
+    write_plain_holes(&file, 6.8);
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": file.to_str().unwrap(), "name": "plain" }));
+    c.ok("add_setup", json!({}));
+    c.ok("add_tool", json!({ "catalog": "DR-0680" }));
+    let made = c.ok("add_operation", json!({ "kind": "Drill", "name": "D", "source": "plain", "tool": "DR-0680" }));
+    assert_eq!(made["hole_proposal"]["count"], 2, "{made}");
+    assert_eq!(c.ok("detect_holes", json!({ "name": "D", "tool": "DR-0680" }))["holes"], 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_same_placement_is_recognized_once_across_tool_changes_and_detect_modes() {
     let (w, mut h) = live_plate();

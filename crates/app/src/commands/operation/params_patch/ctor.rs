@@ -12,7 +12,7 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 use super::fields::split_spindle_rpm;
-use crate::commands::{AddTool, BatchCommand, Command, CommandError, CreateOperation, EditOperationParams, HolderPick};
+use crate::commands::{AddTool, BatchCommand, Command, CommandError, CreateOperation, EditOperationParams, HolderPick, ReorderOperation};
 use crate::model;
 use crate::operation::{self, OpParams, SrcRef, hole_proposal};
 
@@ -80,17 +80,34 @@ impl CreateOperation {
             }
             None => tool,
         };
-        let proposed = Self::proposing_with_tool(world, name, selected, src, seed, patch);
+        let proposed = Self::patched(world, name, selected, src, seed, patch, Some(true)).map(|(cmd, report)| {
+            // A tap drill goes before its Tap: placed as the user would drag it.
+            let holes = hole_proposal::list(&cmd.operation.params).unwrap_or_default();
+            let tap = matches!(cmd.operation.params, OpParams::Drill { .. })
+                .then(|| hole_proposal::first_tap(world, setup.as_deref(), &cmd.operation.src, holes))
+                .flatten()
+                .filter(|_| report.is_some());
+            let order = tap.and_then(|tap| {
+                cmd.apply(world);
+                let order = ReorderOperation::new(world, name, &tap, false);
+                cmd.invert(world);
+                order.ok()
+            });
+            (cmd, report, order)
+        });
         if let Some(cmd) = add {
             cmd.invert(world);
             steps.push(Box::new(cmd));
         }
-        let (cmd, mut report) = proposed?;
+        let (cmd, mut report, order) = proposed?;
         if let Some(summary) = &mut report {
             summary.tool_taken = take.map(|(key, _)| key);
             summary.tool_note = (!notes.is_empty()).then(|| notes.join(". "));
         }
         steps.push(Box::new(cmd.with_proposed_source(world)));
+        if let Some(order) = order {
+            steps.push(Box::new(order));
+        }
         Ok((BatchCommand::new(format!("Add {name}"), steps), report))
     }
 
@@ -111,7 +128,7 @@ impl CreateOperation {
     pub(crate) fn proposing_with_tool(
         world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>,
     ) -> Result<(Self, Option<hole_proposal::Summary>), CommandError> {
-        Self::patched(world, name, tool, src, seed, patch, true)
+        Self::patched(world, name, tool, src, seed, patch, Some(false))
     }
 
     /// A new operation from the draft `seed` and an optional params patch
@@ -125,14 +142,14 @@ impl CreateOperation {
         seed: OpParams,
         patch: Option<&Value>,
     ) -> Result<Self, CommandError> {
-        Self::patched(world, name, tool, src, seed, patch, false).map(|(cmd, _)| cmd)
+        Self::patched(world, name, tool, src, seed, patch, None).map(|(cmd, _)| cmd)
     }
 
     fn patched(
-        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>, suggest: bool,
+        world: &World, name: &str, tool: &str, src: SrcRef, seed: OpParams, patch: Option<&Value>, suggest: Option<bool>,
     ) -> Result<(Self, Option<crate::operation::hole_proposal::Summary>), CommandError> {
         use crate::operation::{hole_proposal as proposal, origins::{Number, Origin}};
-        if patch.is_none() && (!suggest || proposal::list(&seed).is_none()) {
+        if patch.is_none() && (suggest.is_none() || proposal::list(&seed).is_none()) {
             return Self::new(world, name, tool, src, seed).map(|cmd| (cmd, None));
         }
         let (rpm, rest) = match patch {
@@ -140,9 +157,9 @@ impl CreateOperation {
             None => (None, serde_json::json!({})),
         };
         let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        let report = if suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
+        let report = if let Some(taps) = suggest && proposal::list(&params).is_some() && rest.get("holes").is_none() && rest.get("cross").is_none() {
             let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
-            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, cutter.as_ref(), &mut params))
+            Some(proposal::propose(world, crate::setup::active(world).as_deref(), &src, cutter.as_ref(), &mut params, taps))
         } else {
             None
         };

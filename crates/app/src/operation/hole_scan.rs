@@ -13,11 +13,12 @@ use crate::geometry::{Triangle, transform_point};
 use crate::model;
 use crate::schema::Location;
 
-pub(super) struct Scan {
+pub(in crate::operation) struct Scan {
     pub axial: Vec<Hole>,
     pub rings: Vec<Counterbore>,
     pub cross: Vec<(CrossHole, Option<String>)>,
     pub misfits: Vec<String>,
+    pub strokes: super::drawn_threads::Strokes,
 }
 
 fn analyze(facets: &[Triangle], table: Option<&BrepFaces>, loc: Location) -> Scan {
@@ -39,6 +40,7 @@ fn analyze(facets: &[Triangle], table: Option<&BrepFaces>, loc: Location) -> Sca
         rings,
         cross,
         misfits: misfits.iter().map(drilling::Unfitted::note).collect(),
+        strokes: Default::default(),
     }
 }
 
@@ -158,7 +160,7 @@ pub fn hole_scan_pending(world: &World, setup: Option<&str>, src: &SrcRef) -> bo
     Input::read(world, setup, src).is_some_and(|input| lookup(input, false).is_none())
 }
 
-pub(super) fn read(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Arc<Scan>, GenError> {
+pub(in crate::operation) fn read(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Arc<Scan>, GenError> {
     if let Some(input) = Input::read(world, setup, src) {
         return lookup(input, true)
             .ok_or_else(|| GenError::Invalid("hole recognition is pending".into()))?

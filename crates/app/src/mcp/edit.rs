@@ -162,7 +162,9 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         out["values_from"] = from;
     }
     if let Some(report) = proposal {
-        let message = if report.all_made {
+        let message = if let Some(line) = report.threads {
+            line
+        } else if report.all_made {
             operation::hole_proposal::ALL_MADE.to_owned()
         } else if let Some(d) = report.diameter {
             format!("Proposed {} holes of diameter {d:.3} mm.", report.count)
