@@ -341,6 +341,8 @@ fn other_readers() -> Readers {
         ("op_page/keys", "Escape"),
         ("op_page/menu", "Enter"),
         ("panes/input_owner", "Backspace Delete"),
+        // It says that a window held the Delete; the window owns the key.
+        ("panes/key_owner", "Delete"),
         ("panes/mode_button", "ArrowDown ArrowUp Escape"),
         ("panes/ribbon_search_ui", "ArrowDown ArrowUp Enter Escape S"),
         ("panes/section_drop", "Escape"),

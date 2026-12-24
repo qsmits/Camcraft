@@ -189,7 +189,7 @@ fn a_refusal_that_names_the_retract_of_the_post_lands_on_its_row() {
     generate_shallow(&mut h);
     open(&mut h);
     let all = texts(&h).join(" | ");
-    assert!(all.contains("does not state its safe Z retract"), "{all}");
+    assert!(all.contains("The post script says: \"machine LinuxCNC 3-axis does not state its safe Z retract"), "{all}");
     for word in ["script message", "post blocked", "warning(s)"] {
         assert!(!all.contains(word), "{word}: {all}");
     }

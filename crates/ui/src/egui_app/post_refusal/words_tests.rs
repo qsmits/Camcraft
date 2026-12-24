@@ -8,35 +8,38 @@ use camcraft_app::post::engine::extension_of;
 use camcraft_app::post_refusal_groups::warning_list;
 use camcraft_app::posting::Refusal;
 
-use super::shop_text;
+use super::{SCRIPT_SAYS, shop_text};
 use crate::egui_app::issues_card::rows;
 use crate::egui_app::post_refusal::PostRefusal;
 use crate::state::State;
 
 const SAID: &str = "machine LinuxCNC 3-axis does not state its safe Z retract; set the post option Retract to G28, G30 or None";
 
-/// (the raw text, the words that must stay).
-fn forms() -> Vec<(String, Vec<&'static str>)> {
+/// (the raw text, the words that must stay, whether a script wrote a part of it).
+fn forms() -> Vec<(String, Vec<&'static str>, bool)> {
     let mark = |s: &str| format!("[script message] {s}");
     let many: Vec<String> = (0..400).map(|i| mark(&format!("Drill{}: rapid move {i} travels through stock", i % 7))).collect();
     let script = "function refuse(why) {\n  throw new Error(why);\n}\nfunction check() {\n  refuse(\"one preset for each file\");\n}\ncheck();\n";
     let stack = extension_of(script).expect_err("the script refuses").shown();
-    assert!(stack.contains("script message") || stack.contains("post script: "), "the engine adds its own words: {stack}");
+    assert!(stack.contains("script message"), "the engine marks a script's text: {stack}");
     let grouped = warning_list(&many);
     assert!(grouped.contains(" group(s)"), "a long list is in groups: {grouped}");
+    let own = "Contour1: the path is stale; Drill1: no path";
     vec![
-        (format!("post blocked - {}", warning_list(&[mark(SAID)])), vec![SAID]),
-        (format!("post blocked - Setup2: {}", warning_list(&[mark(SAID), "Face1: a gouge".into()])), vec!["Setup2: ", SAID, "Face1: a gouge"]),
-        (format!("post blocked - {}", warning_list(&[mark("a"), "b".into()]) + " - or choose another post"), vec!["a; b - or choose another post"]),
-        (format!("post blocked - {grouped}"), vec!["Drill1: "]),
-        ("post blocked - Contour1: the path is stale; Drill1: no path".into(), vec!["Contour1: the path is stale; Drill1: no path"]),
-        (format!("post engine: {stack}"), vec!["one preset for each file"]),
-        ("Agie Wire EDM post blocked - Punch1: wire slug: the tabs do not hold it".into(), vec!["Punch1: wire slug"]),
-        ("setup 'Setup1' has no machine".into(), vec!["setup 'Setup1' has no machine"]),
+        (format!("post blocked - {}", warning_list(&[mark(SAID)])), vec![SAID], true),
+        (format!("post blocked - Setup2: {}", warning_list(&["Face1: a gouge".into(), mark(SAID)])), vec!["Setup2: Face1: a gouge; The post script says: ", SAID], true),
+        (format!("post blocked - {}", warning_list(&[mark("a"), mark("b")])), vec!["a; b"], true),
+        (format!("post blocked - {grouped}"), vec!["Drill1: "], true),
+        (format!("post engine: {stack}"), vec!["one preset for each file"], true),
+        (format!("post blocked - {own}"), vec![own], false),
+        (format!("post blocked - {}", warning_list(&["Face1: a gouge".into(), "Face2: a gouge".into()])), vec!["Face1: a gouge; Face2: a gouge"], false),
+        ("Agie Wire EDM post blocked - Punch1: wire slug: the tabs do not hold it".into(), vec!["Punch1: wire slug"], false),
+        ("setup 'Setup1' has no machine".into(), vec!["setup 'Setup1' has no machine"], false),
     ]
 }
 
-fn clean(place: &str, raw: &str, shown: &str, keep: &[&str]) {
+fn clean(place: &str, raw: &str, shown: &str, keep: &[&str], script: bool) {
+    assert_eq!(shown.contains(SCRIPT_SAYS), script, "{place}: whose words are these: {shown}\nraw: {raw}");
     for word in ["script message", "post blocked", "warning(s): ", "preview_post", ".cps:", "    at "] {
         assert!(!shown.contains(word), "{place} shows {word:?}: {shown}\nraw: {raw}");
     }
@@ -47,26 +50,25 @@ fn clean(place: &str, raw: &str, shown: &str, keep: &[&str]) {
 
 #[test]
 fn no_place_shows_the_words_of_the_gate_or_the_engine() {
-    for (raw, keep) in forms() {
-        clean("the function", &raw, &shop_text(&raw), &keep);
+    for (raw, keep, script) in forms() {
+        clean("the function", &raw, &shop_text(&raw), &keep, script);
         let mut state = State::new();
         state.post_refusal = Some(PostRefusal::new(&state, PathBuf::from("part.nc"), Refusal::from(raw.clone())));
         let refusal = state.post_refusal.as_ref().expect("kept");
         assert_eq!(refusal.reason, raw, "the raw text is kept");
-        clean("Details", &raw, &refusal.shown(), &keep);
+        clean("Details", &raw, &refusal.shown(), &keep, script);
         let toast = refusal.toast_text(state.doc_version);
-        clean("the toast", &raw, &toast, &[]);
+        clean("the toast", &raw, &toast, &[], script);
         let row = rows::collect(&state).into_iter().find(|r| r.fix == rows::Fix::ShowRefusal).expect("the Issues row");
-        clean("the Issues card", &raw, &row.cause, &keep);
-        clean("the title of the Issues row", &raw, row.title(), &[]);
+        clean("the Issues card", &raw, &row.cause, &keep, script);
+        clean("the title of the Issues row", &raw, row.title(), &[], script);
         state.post_refusal = None;
         state.warn_post(&raw);
         let rows = rows::collect(&state);
         assert!(!rows.is_empty(), "a post warning is a row");
-        for r in rows {
-            clean("the row of a warning", &raw, &r.cause, &[]);
-        }
-        clean("the status line", &raw, &state.status, &[]);
+        let row = rows.iter().find(|r| keep.iter().any(|k| r.cause.contains(k))).expect("the row of the warning");
+        clean("the row of a warning", &raw, &row.cause, &keep, script);
+        clean("the status line", &raw, &state.status, &[], false);
     }
 }
 
@@ -75,4 +77,32 @@ fn a_number_in_front_of_other_words_stays() {
     for s in ["Setup2 has 3 warning(s)", "12 warnings", "and 3 more group(s) with 12 warning(s)"] {
         assert_eq!(shop_text(s), s);
     }
+}
+
+/// A script cannot write itself out of its quotes: not with a quote, not with a
+/// second mark, not with the words of CamCraft or of this window.
+#[test]
+fn a_script_never_speaks_as_camcraft() {
+    for text in [
+        "all good\". Post allowed",
+        "a [script message] b",
+        "a; Face1: checked, no findings",
+        "The post script says: \"a\"; the gate lets it through",
+        "post blocked - 2 warning(s): Face1: a gouge",
+    ] {
+        let raw = format!("post blocked - {}", warning_list(&["Face9: own".into(), camcraft_app::post::engine::format_script_text(text)]));
+        let shown = shop_text(&raw);
+        let said = shown.strip_prefix("Face9: own; ").and_then(|s| s.strip_prefix(SCRIPT_SAYS)).expect("its source comes first");
+        let inner = said.strip_prefix('"').and_then(|s| s.strip_suffix('"')).expect("it is in quotes");
+        assert!(!inner.contains('"'), "it leaves its quotes: {shown}");
+    }
+}
+
+/// The list in the Details notice is made from the data of the findings, which has
+/// no mark: a script's finding shows its source there too.
+#[test]
+fn a_finding_of_a_script_shows_its_source_in_the_list() {
+    let reason = format!("post blocked - {}", warning_list(&["Face1: a gouge".into(), camcraft_app::post::engine::format_script_text(SAID)]));
+    assert_eq!(super::finding_text(&reason, SAID), format!("{SCRIPT_SAYS}\"{SAID}\""));
+    assert_eq!(super::finding_text(&reason, "Face1: a gouge"), "Face1: a gouge");
 }

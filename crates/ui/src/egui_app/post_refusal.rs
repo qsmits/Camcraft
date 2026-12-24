@@ -119,12 +119,13 @@ pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
                     for finding in &summary.findings {
                         ui.add(egui::Label::new(RichText::new(finding).color(error_ink)).wrap());
                     }
-                    ui.collapsing("Gate report", |ui| {
-                        super::error_text::error_text(ui, error_ink, &refusal.shown());
-                    });
                 } else {
-                    super::error_text::error_text(ui, error_ink, &refusal.shown());
+                    ui.add(egui::Label::new(RichText::new(refusal.shown()).color(error_ink)).wrap());
                 }
+                // The exact words of the gate, to copy into a report.
+                ui.collapsing("Gate report", |ui| {
+                    super::error_text::error_text(ui, error_ink, &refusal.reason);
+                });
             });
             ui.add(egui::Label::new(format!("Nothing was written to {file}; a program already there is unchanged.")).wrap());
             if changed_since {

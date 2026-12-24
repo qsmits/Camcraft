@@ -43,8 +43,8 @@ impl State {
                 unique.push(w);
             }
         }
-        if !unique.is_empty() {
-            self.warn_post(&unique.join("; "));
+        for w in unique {
+            self.warn_post(w);
         }
     }
 }

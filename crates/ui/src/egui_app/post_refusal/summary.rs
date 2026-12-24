@@ -84,7 +84,7 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             });
         }
     }
-    let mut findings: Vec<String> = rows.into_iter().map(|r| super::words::shop_text(&r.label())).collect();
+    let mut findings: Vec<String> = rows.into_iter().map(|r| super::words::finding_text(&refusal.reason, &r.label())).collect();
     if let Some(last) = findings.last_mut() {
         last.push_str(&refusal.hint);
     }
