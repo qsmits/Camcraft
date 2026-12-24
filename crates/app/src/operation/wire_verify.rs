@@ -128,7 +128,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             // cuts out of the stock before this one runs.
             let earlier = earlier_cuts(world, e)?;
             let closed = !matches!(side, CutSide::Open | CutSide::Centre);
-            let (whole, sections) = model_sections(world, e, &op, &hs, earlier.taken.as_ref(), closed)?;
+            let (whole, sections) = model_sections(world, e, &op, &hs, earlier.drilled.as_ref(), closed)?;
             if earlier.taken.is_some() {
                 drawn = Some(whole);
             }
@@ -178,15 +178,12 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             wire_diameter: Some(cond.wire_diameter),
             earlier: earlier_cut,
         };
-        let mut v = judge(&job);
+        let v = judge(&job);
         // #8347: subtracting earlier cuts must never clear a refusal on
-        // the plate as drawn. A second die pass is a note only when the
-        // drawn plate passes every check and the slug is already gone.
+        // the plate as drawn.
         if let Some(sections) = drawn {
             let original = judge(&WireJob { sections, earlier: None, ..job });
-            if original.findings.is_empty() && side == CutSide::Die {
-                v.findings.retain(|f| !matches!(f, WireFinding::NothingFreed { .. }));
-            } else if v.findings.is_empty() && !original.findings.is_empty() {
+            if v.findings.is_empty() && !original.findings.is_empty() {
                 return Ok(original);
             }
         }
@@ -278,14 +275,14 @@ fn drawn_sections(
 }
 
 /// The sections as the setup holds them, and with the earlier cuts taken out of
-/// the stock: each earlier wire cut at its own heights (#8360), and `taken`, what
-/// the drilled holes and the cuts of this plate take out (#8347).
+/// the stock: each earlier wire cut at its own heights (#8360), and `drilled`, the
+/// drilled holes, at every height (#8347).
 fn model_sections(
     world: &World,
     e: &Entity,
     op: &crate::schema::Operation,
     hs: &super::ResolvedHeights,
-    taken: Option<&crate::geo2d::Region>,
+    drilled: Option<&crate::geo2d::Region>,
     closed_follower: bool,
 ) -> Result<(Vec<WireSection>, Vec<WireSection>), String> {
     let setup = op.setup.as_deref();
@@ -303,8 +300,8 @@ fn model_sections(
         for prior in &priors {
             *st = cut_stock(st, s.z, &prior.as_ref(), closed_follower)?;
         }
-        if let Some(t) = taken {
-            *st = st.difference(t).map_err(|e| format!("the earlier cuts cannot be taken out of the stock at Z{:.3}: {e}", s.z))?;
+        if let Some(t) = drilled {
+            *st = st.difference(t).map_err(|e| format!("the drilled holes cannot be taken out of the stock at Z{:.3}: {e}", s.z))?;
         }
     }
     Ok((drawn, cut))

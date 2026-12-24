@@ -96,12 +96,6 @@ pub fn wire_clause(world: &World) -> WireClause {
                 if let Some(note) = crate::operation::wire_verify::sharp_corner_said(world, &e) {
                     said = format!("{said}; {note}");
                 }
-                // #8347 A: a closed cut that frees nothing passes only when
-                // an earlier cut already took its piece out (wire_verify).
-                let burnout = matches!(&op.params, OpParams::WireContour(w) if w.burnout.is_some());
-                if v.slugs.is_empty() && v.findings.is_empty() && v.skipped.is_none() && !burnout {
-                    said = format!("{said}; the piece it encloses was already taken out by an earlier cut");
-                }
                 // #8347: scrap the plate edge parts, and the plate's other contours.
                 for note in [crate::verify::wire::scrap_said(&v.scrap), crate::operation::wire_verify::others_said(world, &e)].into_iter().flatten() {
                     said = format!("{said}; {note}");

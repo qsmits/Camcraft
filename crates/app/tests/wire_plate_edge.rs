@@ -222,12 +222,11 @@ fn an_earlier_contour_made_before_its_setup_is_taken_out_too() {
     assert!(!err.contains("runs off the plate"), "{err}");
 }
 
-/// #8347 A: a die opening cut twice on the plate model (rough, then a
-/// second operation on the same rim). The second frees nothing because
-/// the first took the slug out: a note, not a refusal. A cut that frees
-/// nothing for any other reason stays refused (the slug law's own pins).
+/// #8360: a die opening cut twice on the plate model (rough, then a second
+/// operation on the same rim). The second frees nothing, because the first took
+/// the slug out: main refuses it, and so do we.
 #[test]
-fn a_die_opening_cut_a_second_time_is_a_note() {
+fn a_die_opening_cut_a_second_time_is_refused() {
     let plate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/agie/die-pair.obj");
     let script = include_str!("../../../examples/agie/die-pair.camscript")
         .replace("examples/agie/die-pair.obj", plate)
@@ -237,7 +236,6 @@ fn a_die_opening_cut_a_second_time_is_a_note() {
     let out = camcraft_app::script::run(&script);
     let gate = &out.result["gate"];
     let problems = gate["problems"].to_string();
-    assert!(!problems.contains("frees no material"), "the finish is no fault: {problems} / {:?}", out.errors);
-    let line = gate["not_judged"].as_str().unwrap_or_default();
-    assert!(line.contains("DieR2") && line.contains("the piece it encloses was already taken out by an earlier cut"), "{line} / {gate}");
+    assert!(problems.contains("DieR2: wire ") && problems.contains("frees no material"), "{problems} / {:?}", out.errors);
+    assert!(!problems.contains("DieR: wire "), "the first cut is right: {problems}");
 }

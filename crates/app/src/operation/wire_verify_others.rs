@@ -43,6 +43,10 @@ pub(super) struct Earlier {
     /// The earlier operations of other kinds (milling, boring, ...): what
     /// they take out of the plate is not judged (a named limit).
     pub(super) unjudged: Vec<String>,
+    /// What the drilled holes alone took out: the only part of `taken` that is
+    /// subtracted from the plate here. The wire cuts are taken out at their own
+    /// heights (`prior::prior_cuts`, #8360).
+    pub(super) drilled: Option<crate::geo2d::Region>,
     /// What the earlier WIRE cuts alone took out (third read: a start
     /// there is in the air - the piece is out).
     pub(super) wire_taken: Option<crate::geo2d::Region>,
@@ -234,6 +238,10 @@ fn holes(world: &World, setup: Option<&str>, name: &str, e: &Entity, out: &mut E
         return Ok(());
     }
     let region = crate::geo2d::Region::union_all(discs).map_err(|e| format!("the holes of {name} cannot be read: {e}"))?;
+    out.drilled = Some(match out.drilled.take() {
+        None => region.clone(),
+        Some(acc) => acc.union(&region).map_err(|e| format!("the holes of {name} cannot be joined to the other holes: {e}"))?,
+    });
     out.taken = Some(match out.taken.take() {
         None => region,
         Some(acc) => acc.union(&region).map_err(|e| format!("the holes of {name} cannot be joined to the earlier cuts: {e}"))?,
